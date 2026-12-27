@@ -38,7 +38,7 @@ function pane(compact: boolean, overrides: Partial<RepoGitListPaneProps> = {}) {
         workspaceId: 'local', isSplitWorkspace: compact, sidebarWidth: 300,
         branchRangeData: range, branchRangeFiles: [], baseMode: 'default-branch',
         workingChangesRefreshKey: 0, commits: [], selectedHashes: new Set(),
-        panelRef: { current: null }, searchInputRef: { current: null },
+        panelRef: { current: null }, searchQuery: '', searchInputRef: { current: null },
         ...overrides,
     } as RepoGitListPaneProps;
     return <RepoGitListPane {...props} />;

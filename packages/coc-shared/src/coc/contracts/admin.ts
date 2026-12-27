@@ -22,7 +22,6 @@ export interface AdminAutoProviderRoutingConfig {
 
 export interface AdminResolvedConfig {
   model?: string;
-  parallel?: number;
   timeout?: number | null;
   output?: AdminOutputFormat;
   toolCompactness?: 0 | 1 | 2 | 3;
@@ -30,7 +29,6 @@ export interface AdminResolvedConfig {
   chat?: {
     followUpSuggestions?: {
       enabled?: boolean;
-      count?: number;
     };
     askUser?: {
       enabled?: boolean;
@@ -71,7 +69,6 @@ export interface AdminResolvedConfig {
     };
   };
   features?: {
-    gitCommitLookup?: boolean;
     diffFilePicker?: boolean;
     chatPad?: boolean;
     autoAgentProviderRouting?: boolean;
@@ -116,13 +113,11 @@ export interface AdminConfigResponse {
 
 export interface AdminConfigUpdate {
   model?: string;
-  parallel?: number;
   timeout?: number | null;
   output?: AdminOutputFormat | string;
   toolCompactness?: 0 | 1 | 2 | 3;
   groupSingleLineMessages?: boolean;
   'chat.followUpSuggestions.enabled'?: boolean;
-  'chat.followUpSuggestions.count'?: number;
   'chat.askUser.enabled'?: boolean;
   /** null clears the stored value; '' also clears it. */
   'chat.globalSystemPrompt'?: string | null;
@@ -181,7 +176,6 @@ export interface RuntimeDashboardConfig {
     freehandEnabled: boolean;
     defaultProvider: AdminDefaultProvider;
     autoAgentProviderRoutingEnabled: boolean;
-    gitCommitLookupEnabled: boolean;
     /** Chat Pad sticky note (`features.chatPad`), default off. */
     chatPadEnabled: boolean;
     /** Big tasks as linked pull requests (`features.linkedPullRequests`), default off. */

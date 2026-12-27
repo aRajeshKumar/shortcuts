@@ -10,17 +10,6 @@
       "hasDefault": false
     },
     {
-      "key": "parallel",
-      "default": 5,
-      "runtime": "live",
-      "value": {
-        "gt": 0,
-        "integer": true,
-        "kind": "number"
-      },
-      "hasDefault": true
-    },
-    {
       "key": "output",
       "default": "table",
       "runtime": "live",
@@ -156,18 +145,6 @@
       "runtime": "live",
       "value": {
         "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "chat.followUpSuggestions.count",
-      "default": 3,
-      "runtime": "live",
-      "value": {
-        "integer": true,
-        "kind": "number",
-        "max": 5,
-        "min": 1
       },
       "hasDefault": true
     },
@@ -1875,15 +1852,6 @@
         "tab": "sandboxes",
         "testId": "toggle-move-threads-enabled"
       },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "features.gitCommitLookup",
-      "default": false,
-      "sourceTracked": false,
       "value": {
         "kind": "boolean"
       },

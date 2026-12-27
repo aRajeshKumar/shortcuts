@@ -745,14 +745,14 @@ exports[`Rust front services > saves settings the same either way 1`] = `
   "["GetSettings","repo",{}] | 200 {"values":{"defaultModel":" m ","disabledLlmTools":["web_search","web_search"],"maxRalphIterations":7}}",
   "["UpdateSettings","repo",{"values":{}}] | 400 {"code":"invalid_argument","message":"no settings given"}",
   "["GetSettings","repo",{}] | 200 {"values":{"defaultModel":" m ","disabledLlmTools":["web_search","web_search"],"maxRalphIterations":7}}",
-  "["UpdateSettings","server",{"values":{"chat.followUpSuggestions.count":2,"model":"m"}}] | 200 14421 characters, a2b92024c69c908738d2cb092daae2a50fd2fa522f8807dc1b1daa6d8a58bb95",
-  "["GetSettings","server",{"keys":["chat.followUpSuggestions.count","model","timeout"]}] | 200 10691 characters, fde2a2b16c71db91d8b76488ef0614bdfc368cfe9ea354549e12001a1c3c73fb",
-  "["UpdateSettings","server",{"values":{"chat.followUpSuggestions.count":"many"}}] | 400 {"code":"invalid_argument","message":"chat.followUpSuggestions.count must be an integer between 1 and 5"}",
-  "["GetSettings","server",{"keys":["chat.followUpSuggestions.count","model","timeout"]}] | 200 10691 characters, fde2a2b16c71db91d8b76488ef0614bdfc368cfe9ea354549e12001a1c3c73fb",
+  "["UpdateSettings","server",{"values":{"toolCompactness":2,"model":"m"}}] | 200 14232 characters, e93ea07fe62697f69c55f1aab604307be50d94ec49d1be081daa4cf0851c616c",
+  "["GetSettings","server",{"keys":["toolCompactness","model","timeout"]}] | 200 10534 characters, 369e960de2c95f72b1815e58a7ec96cfa8ad91a7a0c487637ab06087fadc341d",
+  "["UpdateSettings","server",{"values":{"toolCompactness":"many"}}] | 400 {"code":"invalid_argument","message":"toolCompactness must be 0, 1, 2, or 3"}",
+  "["GetSettings","server",{"keys":["toolCompactness","model","timeout"]}] | 200 10534 characters, 369e960de2c95f72b1815e58a7ec96cfa8ad91a7a0c487637ab06087fadc341d",
   "["UpdateSettings","server",{"values":{"nope":1}}] | 400 {"code":"invalid_argument","message":"not editable settings: nope"}",
-  "["GetSettings","server",{"keys":["chat.followUpSuggestions.count","model","timeout"]}] | 200 10691 characters, fde2a2b16c71db91d8b76488ef0614bdfc368cfe9ea354549e12001a1c3c73fb",
-  "["UpdateSettings","server",{"values":{"timeout":60},"removeKeys":["model"]}] | 200 14422 characters, dbe7800c55557e4578b5630ae663291e11a07c3d009add58504f02db1f3f2089",
-  "["GetSettings","server",{"keys":["chat.followUpSuggestions.count","model","timeout"]}] | 200 10692 characters, 84ae944a77696047cf0b7f3d7f691605d41eba43b7bc6fac68df2aaa9fce1855",
+  "["GetSettings","server",{"keys":["toolCompactness","model","timeout"]}] | 200 10534 characters, 369e960de2c95f72b1815e58a7ec96cfa8ad91a7a0c487637ab06087fadc341d",
+  "["UpdateSettings","server",{"values":{"timeout":60},"removeKeys":["model"]}] | 200 14233 characters, a4631cac8fc22e44aaabae44268ea75747f23ecbbd43012f783a417be82f9b2a",
+  "["GetSettings","server",{"keys":["toolCompactness","model","timeout"]}] | 200 10535 characters, f5c567c6cd9bc46369da3c83f906b013c93404e28644b4fa71f5eef507da8072",
 ]
 `;
 

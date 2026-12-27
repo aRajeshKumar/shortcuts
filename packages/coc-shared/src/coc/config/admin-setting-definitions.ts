@@ -271,8 +271,8 @@ export function readAdminSettingValue(def: AdminSettingDefinition, config: unkno
 
 /**
  * Build the RuntimeDashboardConfig.features flags derived from the registry.
- * Flags not backed by an admin setting (e.g. gitCommitLookupEnabled) are added
- * by the caller.
+ * Flags not backed by an admin setting (e.g. chatHistoryPagingEnabled) are
+ * added by the caller.
  */
 export function buildRuntimeFeatureFlags(config: unknown): Record<string, unknown> {
     const flags: Record<string, unknown> = {};

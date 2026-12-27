@@ -15,6 +15,8 @@ import { WorkingTreeAllFilesDiff } from '../working-tree/WorkingTreeAllFilesDiff
 import { WorkingChangesSummary } from '../working-tree/WorkingChangesSummary';
 import type { BranchRangeInfo } from '../branches/BranchChanges';
 import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-shared/coc';
+import { getGitReviewClient } from '../diff/diffSource';
+import { readCommitItem } from '../gitModels';
 import type { HunkTarget, RightPanelView, WorkingTreeStage } from './types';
 import { tr } from '../../../../i18n';
 
@@ -75,6 +77,8 @@ export function RepoGitDetailPane({
     });
     const switcher: CommitPickerOptions | undefined = onSelectCommit && {
         commits, loading: commitsLoading, error: commitsError, onRefresh: onRefreshCommits, onSelect: onSelectCommit, contextDrag,
+        lookup: async sha => readCommitItem(getGitReviewClient(workspaceId,
+            attachmentDestinationId === workspaceId ? null : attachmentDestinationId), workspaceId, sha),
         upstream: commitsUpstream ? { name: commitsUpstream, localCount: unpushedCount } : undefined,
         views: pickerViews(branchRangeData, onSelectBranchRange, onSelectWorkingChanges,
             <WorkingChangesSummary workspaceId={workspaceId} attachmentDestinationId={attachmentDestinationId} />),

@@ -3,8 +3,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useCommitReviewFiles } from '../hooks/useCommitReviewFiles';
 import { GitFileReview } from '../diff/GitFileReview';
-import { createCommitDiffSource, getGitReviewClient } from '../diff/diffSource';
-import { isGitCommitLookupEnabled } from '../../../utils/config';
+import { createCommitDiffSource } from '../diff/diffSource';
 import { useAllCommitComments } from '../hooks/useAllCommitComments';
 import { useSendReviewComments } from '../hooks/useSendReviewComments';
 import { CommentSidebar } from '../../../tasks/comments/CommentSidebar';
@@ -25,7 +24,6 @@ import type { DiffComment } from '../../../../comments/diff-comment-types';
 import type { AnyComment } from '../../../../comments/shared-comment-types';
 import type { GitCommitItem } from './CommitList';
 import { popOutOpened } from '../../../utils/popOutWindow';
-import { readCommitItem } from '../gitModels';
 import { tr } from '../../../../i18n';
 
 export interface CommitDetailProps {
@@ -40,8 +38,8 @@ export interface CommitDetailProps {
     scrollToFilePath?: string | null;
     onNavigateToFile?: (path: string, target: 'first' | 'last') => void;
     initialHunkTarget?: 'first' | 'last';
-    /** Recent commits and selection for the header's hash switcher; SHA lookup is added here, scoped to the owner. */
-    commitPicker?: Omit<CommitPickerOptions, 'lookup'>;
+    /** Recent commits and selection for the header's hash switcher. */
+    commitPicker?: CommitPickerOptions;
 }
 
 export function CommitDetail(props: CommitDetailProps) {
@@ -134,14 +132,8 @@ function CommitDetailBody({ workspaceId, attachmentDestinationId, hash, commit, 
         { id: 'chat', label: tr('git.toggleAiChat'), icon: <CommitDetailIcon name="spark" />, onClick: toggleChat, pressed: chatOpen, testId: 'toggle-chat-btn' },
         ...(!isPopOut && hash ? [{ id: 'popout', label: tr('git.openInNewWindow'), icon: <CommitDetailIcon name="out" />, onClick: handlePopOut, testId: 'commit-popout-btn' }] : []),
     ];
-    const routingTarget = attachmentDestinationId === workspaceId ? null : attachmentDestinationId;
     const header = useCommitReviewHeader({
-        commitPicker: commitPicker && {
-            ...commitPicker,
-            lookup: isGitCommitLookupEnabled()
-                ? sha => readCommitItem(getGitReviewClient(workspaceId, routingTarget), workspaceId, sha)
-                : undefined,
-        },
+        commitPicker,
         commit, fileCount: fileList.length, actions,
         resetKey: JSON.stringify([attachmentDestinationId ?? workspaceId, workspaceId, hash]),
     });

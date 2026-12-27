@@ -63,9 +63,9 @@ describe('CONFIG_SOURCE_KEYS is generated from the registries', () => {
     });
 
     it('does not source-track leaves flagged sourceTracked:false', () => {
-        // features.gitCommitLookup is merged but carries no source indicator.
-        expect(FILE_ONLY_NAMESPACE_LEAVES.some(l => l.key === 'features.gitCommitLookup' && l.sourceTracked === false)).toBe(true);
-        expect(CONFIG_SOURCE_KEYS).not.toContain('features.gitCommitLookup');
+        // skills.autoUpdate is merged but carries no source indicator.
+        expect(FILE_ONLY_NAMESPACE_LEAVES.some(l => l.key === 'skills.autoUpdate' && l.sourceTracked === false)).toBe(true);
+        expect(CONFIG_SOURCE_KEYS).not.toContain('skills.autoUpdate');
     });
 
     it('has no duplicate keys', () => {
@@ -85,7 +85,7 @@ describe('top-level scalar merge', () => {
 
     it('a file value wins over the default for each top-level scalar', () => {
         const overrides: Record<string, unknown> = {
-            model: 'gpt-x', parallel: 12, output: 'json', timeout: 99,
+            model: 'gpt-x', output: 'json', timeout: 99,
             toolCompactness: 1,
             groupSingleLineMessages: false, defaultProvider: 'codex',
             approvePermissions: true, mcpConfig: '/tmp/mcp.json', persist: false,
@@ -129,7 +129,7 @@ describe('file-only leaf source tracking', () => {
         });
     }
 
-    it('returns undefined for a non-tracked key (features.gitCommitLookup)', () => {
-        expect(sourceOf('features.gitCommitLookup', { features: { gitCommitLookup: true } } as CLIConfig)).toBeUndefined();
+    it('returns undefined for a non-tracked key (skills.autoUpdate)', () => {
+        expect(sourceOf('skills.autoUpdate', { skills: { autoUpdate: true } } as CLIConfig)).toBeUndefined();
     });
 });

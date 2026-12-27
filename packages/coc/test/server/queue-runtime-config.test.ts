@@ -76,7 +76,6 @@ describe('QueueRuntimeConfig — authoritative config path', () => {
             'chat:',
             '  followUpSuggestions:',
             '    enabled: false',
-            '    count: 5',
             '  askUser:',
             '    enabled: false',
             '',
@@ -94,7 +93,7 @@ describe('QueueRuntimeConfig — authoritative config path', () => {
         });
         expect(queueConfig.getRalphFinalCheckPolicy()).toEqual({ maxGapFixLoops: 9 });
         expect(queueConfig.getDefaultTimeoutMs()).toBe(42_000);
-        expect(queueConfig.getFollowUpSuggestions()).toEqual({ enabled: false, count: 5 });
+        expect(queueConfig.getFollowUpSuggestions()).toEqual({ enabled: false, count: 3 });
         expect(queueConfig.getAskUser()).toEqual({ enabled: false });
 
         // Guard against the values silently equalling the defaults.
@@ -178,10 +177,9 @@ describe('QueueRuntimeConfig — live updates', () => {
 
         await service.updateConfig({
             'chat.followUpSuggestions.enabled': false,
-            'chat.followUpSuggestions.count': 5,
         });
 
-        expect(queueConfig.getFollowUpSuggestions()).toEqual({ enabled: false, count: 5 });
+        expect(queueConfig.getFollowUpSuggestions()).toEqual({ enabled: false, count: 3 });
     });
 
     it('re-reads the Ask User toggle after an admin edit', async () => {
@@ -288,7 +286,7 @@ describe('createFixedQueueRuntimeConfig', () => {
         expect(DEFAULT_QUEUE_RUNTIME_CONFIG.getDefaultTimeoutMs()).toBe(DEFAULT_AI_TIMEOUT_MS);
         expect(DEFAULT_QUEUE_RUNTIME_CONFIG.getDefaultIdleTimeoutMs()).toBe(DEFAULT_AI_IDLE_TIMEOUT_MS);
         expect(DEFAULT_QUEUE_RUNTIME_CONFIG.getFollowUpSuggestions())
-            .toEqual(DEFAULT_CONFIG.chat.followUpSuggestions);
+            .toEqual({ ...DEFAULT_CONFIG.chat.followUpSuggestions, count: 3 });
         expect(DEFAULT_QUEUE_RUNTIME_CONFIG.getAskUser())
             .toEqual(DEFAULT_CONFIG.chat.askUser);
         expect(DEFAULT_QUEUE_RUNTIME_CONFIG.getSensitiveInput()).toEqual({ enabled: false });
@@ -305,7 +303,7 @@ describe('createFixedQueueRuntimeConfig', () => {
             config: {
                 timeout: 15,
                 idleTimeout: 45,
-                chat: { followUpSuggestions: { enabled: false, count: 1 }, askUser: { enabled: false } },
+                chat: { followUpSuggestions: { enabled: false }, askUser: { enabled: false } },
                 skills: { globalExtraFolders: ['/a'], autoDetectDefaultFolders: false },
                 ralph: { finalCheck: { maxGapFixLoops: 4 } },
             },
@@ -313,7 +311,7 @@ describe('createFixedQueueRuntimeConfig', () => {
 
         expect(queueConfig.getDefaultTimeoutMs()).toBe(15_000);
         expect(queueConfig.getDefaultIdleTimeoutMs()).toBe(45_000);
-        expect(queueConfig.getFollowUpSuggestions()).toEqual({ enabled: false, count: 1 });
+        expect(queueConfig.getFollowUpSuggestions()).toEqual({ enabled: false, count: 3 });
         expect(queueConfig.getAskUser()).toEqual({ enabled: false });
         expect(queueConfig.getSkillFolders())
             .toEqual({ globalExtraFolders: ['/a'], autoDetectDefaultFolders: false });

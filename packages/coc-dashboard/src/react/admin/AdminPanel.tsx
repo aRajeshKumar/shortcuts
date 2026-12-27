@@ -504,8 +504,6 @@ export function AdminPanel() {
                     <ChatExperienceCard
                         chatFollowUpEnabled={configFormCtl.chatFollowUpEnabled}
                         setChatFollowUpEnabled={configFormCtl.setChatFollowUpEnabled}
-                        chatFollowUpCount={configFormCtl.chatFollowUpCount}
-                        setChatFollowUpCount={configFormCtl.setChatFollowUpCount}
                         chatAskUserEnabled={configFormCtl.chatAskUserEnabled}
                         setChatAskUserEnabled={configFormCtl.setChatAskUserEnabled}
                         dirty={configFormCtl.chatDirty}

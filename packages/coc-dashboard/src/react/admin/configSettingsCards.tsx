@@ -1,7 +1,7 @@
 /** configSettingsCards — presentational cards for the AI behavior, Chat and Appearance settings pages. */
 import { useEffect, useState } from 'react';
 import { SettingsCard } from './SettingsCard';
-import { AdminAdvanced, AdminInputSuffix, AdminRow, AdminSeg, AdminToggle, SourceBadge } from './adminControls';
+import { AdminInputSuffix, AdminRow, AdminSeg, AdminToggle, SourceBadge } from './adminControls';
 import { LANGUAGES, type LanguageSetting } from '@plusplusoneplusplus/coc-shared/i18n';
 import type { Theme, ToolCompactness } from './useAdminPreferencesForm';
 import { tr } from '../../i18n';
@@ -37,55 +37,39 @@ export function AiExecutionCard({ configForm, setConfigForm, dirty, saving, onSa
             data-testid="settings-ai-execution"
         >
             <AdminRow
-                name={tr('admin.parallelism')}
-                hint={tr('admin.numberOfParallelAiTasksRead')}
+                name={tr('admin.timeout')}
+                hint={tr('admin.perTaskWallClockLimitLeave')}
             >
-                <input
-                    id="admin-config-parallel"
-                    type="number"
-                    min={1}
-                    className="ar-input ar-short"
-                    value={configForm.parallel}
-                    onChange={e => setConfigForm(f => ({ ...f, parallel: e.target.value }))}
-                />
-                <SourceBadge source={sources['parallel']} isDefault={isDefaultValue('parallel')} />
+                <AdminInputSuffix suffix="sec">
+                    <input
+                        id="admin-config-timeout"
+                        type="number"
+                        min={1}
+                        placeholder="21600"
+                        className="ar-input ar-short"
+                        value={configForm.timeout}
+                        onChange={e => setConfigForm(f => ({ ...f, timeout: e.target.value }))}
+                    />
+                </AdminInputSuffix>
+                <SourceBadge source={sources['timeout']} isDefault={isDefaultValue('timeout')} />
             </AdminRow>
-            <AdminAdvanced>
-                <AdminRow
-                    name={tr('admin.timeout')}
-                    hint={tr('admin.perTaskWallClockLimitLeave')}
-                >
-                    <AdminInputSuffix suffix="sec">
-                        <input
-                            id="admin-config-timeout"
-                            type="number"
-                            min={1}
-                            placeholder="21600"
-                            className="ar-input ar-short"
-                            value={configForm.timeout}
-                            onChange={e => setConfigForm(f => ({ ...f, timeout: e.target.value }))}
-                        />
-                    </AdminInputSuffix>
-                    <SourceBadge source={sources['timeout']} isDefault={isDefaultValue('timeout')} />
-                </AdminRow>
-                <AdminRow
-                    name={tr('admin.idleTimeout')}
-                    hint={tr('admin.killsASessionAfterThisLong')}
-                >
-                    <AdminInputSuffix suffix="sec">
-                        <input
-                            id="admin-config-idle-timeout"
-                            type="number"
-                            min={1}
-                            placeholder="3600"
-                            className="ar-input ar-short"
-                            value={configForm.idleTimeout ?? ''}
-                            onChange={e => setConfigForm(f => ({ ...f, idleTimeout: e.target.value }))}
-                        />
-                    </AdminInputSuffix>
-                    <SourceBadge source={sources['idleTimeout']} isDefault={isDefaultValue('idleTimeout')} />
-                </AdminRow>
-            </AdminAdvanced>
+            <AdminRow
+                name={tr('admin.idleTimeout')}
+                hint={tr('admin.killsASessionAfterThisLong')}
+            >
+                <AdminInputSuffix suffix="sec">
+                    <input
+                        id="admin-config-idle-timeout"
+                        type="number"
+                        min={1}
+                        placeholder="3600"
+                        className="ar-input ar-short"
+                        value={configForm.idleTimeout ?? ''}
+                        onChange={e => setConfigForm(f => ({ ...f, idleTimeout: e.target.value }))}
+                    />
+                </AdminInputSuffix>
+                <SourceBadge source={sources['idleTimeout']} isDefault={isDefaultValue('idleTimeout')} />
+            </AdminRow>
         </SettingsCard>
     );
 }
@@ -94,8 +78,6 @@ export function AiExecutionCard({ configForm, setConfigForm, dirty, saving, onSa
 export interface ChatExperienceCardProps extends SourceProps {
     chatFollowUpEnabled: boolean;
     setChatFollowUpEnabled: (v: boolean) => void;
-    chatFollowUpCount: string;
-    setChatFollowUpCount: (v: string) => void;
     chatAskUserEnabled: boolean;
     setChatAskUserEnabled: (v: boolean) => void;
     dirty: boolean;
@@ -106,7 +88,6 @@ export interface ChatExperienceCardProps extends SourceProps {
 
 export function ChatExperienceCard({
     chatFollowUpEnabled, setChatFollowUpEnabled,
-    chatFollowUpCount, setChatFollowUpCount,
     chatAskUserEnabled, setChatAskUserEnabled,
     dirty, saving, onSave, onCancel, sources, isDefaultValue,
 }: ChatExperienceCardProps) {
@@ -129,21 +110,6 @@ export function ChatExperienceCard({
                     onChange={setChatFollowUpEnabled}
                     data-testid="toggle-chat-followup-enabled"
                 />
-            </AdminRow>
-            <AdminRow
-                name={tr('admin.numberOfSuggestions')}
-                hint={tr('admin.n1To5')}
-            >
-                <input
-                    type="number"
-                    min={1}
-                    max={5}
-                    className="ar-input ar-short"
-                    value={chatFollowUpCount}
-                    onChange={e => setChatFollowUpCount(e.target.value)}
-                    data-testid="input-chat-followup-count"
-                />
-                <SourceBadge source={sources['chat.followUpSuggestions.count']} isDefault={isDefaultValue('chat.followUpSuggestions.count')} />
             </AdminRow>
             <AdminRow
                 name={tr('admin.askUserInteractiveQuestions')}

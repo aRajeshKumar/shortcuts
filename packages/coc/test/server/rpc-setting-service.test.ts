@@ -44,12 +44,12 @@ describe('SettingService in coc-server', () => {
 
     it('reports file, default and runtime sources', async () => {
         await start({ browserControl: { enabled: true }, claude: { enabled: false } });
-        const result = await client().getSettings({ scope: SERVER, keys: ['browserControl.enabled', 'claude.enabled', 'serve.port', 'parallel'] });
+        const result = await client().getSettings({ scope: SERVER, keys: ['browserControl.enabled', 'claude.enabled', 'serve.port', 'toolCompactness'] });
         expect(json(result.values)).toMatchObject({ 'browserControl.enabled': true, 'claude.enabled': false });
         expect(toJson(ValueSchema, result.defaults['browserControl.enabled']!)).toBe(false);
         expect(result.sources['browserControl.enabled']).toBe(SettingSource.FILE);
         expect(result.sources['claude.enabled']).toBe(SettingSource.FILE);
-        expect(result.sources['parallel']).toBe(SettingSource.DEFAULT);
+        expect(result.sources['toolCompactness']).toBe(SettingSource.DEFAULT);
         expect(result.sources['serve.host']).toBe(SettingSource.RUNTIME);
         expect(result.sources['serve.port']).toBe(SettingSource.RUNTIME);
     });
@@ -106,19 +106,19 @@ describe('SettingService in coc-server', () => {
             expect(Object.keys(all.values)).toEqual(expect.arrayContaining(['serve', 'features']));
             expect(all.revision).toBe(0n);
             expect(toJson(ValueSchema, all.defaults['serve.port']!)).toBe(4000);
-            const some = await client().getSettings({ scope: SERVER, keys: ['parallel', 'timeout', 'no.such.key'] });
-            expect(json(some.values)).toEqual({ parallel: toJson(ValueSchema, all.defaults.parallel!) });
+            const some = await client().getSettings({ scope: SERVER, keys: ['toolCompactness', 'timeout', 'no.such.key'] });
+            expect(json(some.values)).toEqual({ toolCompactness: toJson(ValueSchema, all.defaults.toolCompactness!) });
         });
 
         it('writes through the config file, bumps the revision and keeps other keys', async () => {
-            await client().updateSettings({ scope: SERVER, values: { parallel: v(3) } });
+            await client().updateSettings({ scope: SERVER, values: { toolCompactness: v(1) } });
             const res = await client().updateSettings({ scope: SERVER, values: { 'serve.serverName': v('box'), 'features.mcpServer': v(false) } });
             expect(res.revision).toBe(2n);
-            expect(json(res.values)).toMatchObject({ parallel: 3, serve: expect.objectContaining({ serverName: 'box' }), features: expect.objectContaining({ mcpServer: false }) });
+            expect(json(res.values)).toMatchObject({ toolCompactness: 1, serve: expect.objectContaining({ serverName: 'box' }), features: expect.objectContaining({ mcpServer: false }) });
             expect(res.sources['serve.serverName']).toBe(SettingSource.FILE);
             expect(fs.readFileSync(configPath, 'utf8')).toContain('serverName: box');
-            const read = await client().getSettings({ scope: SERVER, keys: ['parallel', 'serve.serverName'] });
-            expect(json(read.values)).toEqual({ parallel: 3, 'serve.serverName': 'box' });
+            const read = await client().getSettings({ scope: SERVER, keys: ['toolCompactness', 'serve.serverName'] });
+            expect(json(read.values)).toEqual({ toolCompactness: 1, 'serve.serverName': 'box' });
         });
 
         it('clears a nullable setting with null or remove_keys', async () => {
@@ -129,19 +129,19 @@ describe('SettingService in coc-server', () => {
         });
 
         it('resets any setting to its default with remove_keys, nullable or not', async () => {
-            await client().updateSettings({ scope: SERVER, values: { 'features.mcpServer': v(false), parallel: v(3) } });
-            const res = await client().updateSettings({ scope: SERVER, removeKeys: ['features.mcpServer', 'parallel'] });
+            await client().updateSettings({ scope: SERVER, values: { 'features.mcpServer': v(false), toolCompactness: v(1) } });
+            const res = await client().updateSettings({ scope: SERVER, removeKeys: ['features.mcpServer', 'toolCompactness'] });
             expect(res.sources['features.mcpServer']).toBe(SettingSource.DEFAULT);
-            expect(res.sources['parallel']).toBe(SettingSource.DEFAULT);
+            expect(res.sources['toolCompactness']).toBe(SettingSource.DEFAULT);
             const file = fs.readFileSync(configPath, 'utf8');
             expect(file).not.toContain('mcpServer');
-            expect(file).not.toMatch(/^parallel:/m);
+            expect(file).not.toMatch(/^toolCompactness:/m);
             await expect(client().updateSettings({ scope: SERVER, removeKeys: ['no.such.key'] })).rejects.toThrow(/not editable/);
         });
 
         it('reports when a written setting needs a restart', async () => {
             const restart = ADMIN_SETTING_DEFINITIONS.find(d => d.runtime === 'restartRequired' && d.value.kind === 'boolean');
-            const live = await client().updateSettings({ scope: SERVER, values: { parallel: v(2) } });
+            const live = await client().updateSettings({ scope: SERVER, values: { toolCompactness: v(2) } });
             expect(live.restartRequired).toBe(false);
             if (restart) {
                 const res = await client().updateSettings({ scope: SERVER, values: { [restart.key]: v(true) } });
@@ -152,22 +152,21 @@ describe('SettingService in coc-server', () => {
         it('rejects a bad value without writing, and takes good ones', async () => {
             const before = fs.readFileSync(configPath, 'utf8');
             const bad: [string, JsonValue][] = [
-                ['parallel', 0],
                 ['timeout', 0],
                 ['toolCompactness', 4],
                 ['toolCompactness', 1.5],
                 ['copilot.transformTransport', 'ftp'],
-                ['chat.followUpSuggestions.count', 6],
+                ['sandboxes.maxSandboxes', 0],
                 ['features.mcpServer', 'yes'],
                 ['serve.serverName', 'x'.repeat(65)],
-                ['parallel', null],
+                ['toolCompactness', null],
             ];
             for (const [key, value] of bad) {
                 await expect(client().updateSettings({ scope: SERVER, values: { [key]: v(value) } }), key).rejects.toMatchObject({ code: Code.InvalidArgument });
             }
             expect((await client().getSettings({ scope: SERVER })).revision).toBe(0n);
             expect(fs.readFileSync(configPath, 'utf8')).toBe(before);
-            const good: [string, JsonValue][] = [['toolCompactness', 0], ['toolCompactness', 3], ['chat.followUpSuggestions.count', 5], ['timeout', null]];
+            const good: [string, JsonValue][] = [['toolCompactness', 0], ['toolCompactness', 3], ['sandboxes.maxSandboxes', 5], ['timeout', null]];
             for (const [key, value] of good) {await client().updateSettings({ scope: SERVER, values: { [key]: v(value) } });}
         });
 

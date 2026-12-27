@@ -11,7 +11,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useCocClient } from '../../../repos/cloneRouting';
-import { isGitCommitLookupEnabled } from '../../../utils/config';
 import type { GitCommitItem } from '../commits/CommitList';
 import { knownCommitFor } from './knownCommit';
 import { selectedHashesOf } from './selectionModel';
@@ -213,7 +212,6 @@ export function useRepoGitSelection({
 
     /** Direct commit SHA lookup — used by search-input Enter and deep-link misses. */
     const lookupCommit = useCallback(async (sha: string, onOpened?: () => void) => {
-        if (!isGitCommitLookupEnabled()) return;
         const normalizedSha = sha.toLowerCase().trim();
         if (!isLookupCandidate(normalizedSha)) return;
 

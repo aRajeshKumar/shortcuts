@@ -55,7 +55,7 @@ describe('AdminPanel', () => {
                 return Promise.resolve({
                     ok: true,
                     json: () => Promise.resolve({
-                        resolved: { model: 'gpt-4', parallel: 2, timeout: 60, output: 'json' },
+                        resolved: { model: 'gpt-4', timeout: 60, output: 'json' },
                         sources: { model: 'file' },
                         configFilePath: '/home/user/.coc.yaml',
                     }),
@@ -70,7 +70,7 @@ describe('AdminPanel', () => {
 
         await gotoSettingsSubTab('ai');
         await waitFor(() => {
-            expect((document.getElementById('admin-config-parallel') as HTMLInputElement).value).toBe('2');
+            expect((document.getElementById('admin-config-timeout') as HTMLInputElement).value).toBe('60');
         });
     });
 
@@ -166,7 +166,7 @@ describe('AdminPanel', () => {
                 return Promise.resolve({
                     ok: true,
                     json: () => Promise.resolve({
-                        resolved: { parallel: 3, output: 'table' },
+                        resolved: { timeout: 3, output: 'table' },
                         sources: {},
                     }),
                 });
@@ -175,7 +175,7 @@ describe('AdminPanel', () => {
                 return Promise.resolve({
                     ok: true,
                     json: () => Promise.resolve({
-                        resolved: { model: '', parallel: 3, output: 'table' },
+                        resolved: { model: '', timeout: 3, output: 'table' },
                         sources: {},
                     }),
                 });
@@ -193,9 +193,9 @@ describe('AdminPanel', () => {
         });
 
         // Change a field to make the card dirty 
-        const parallelInput = document.getElementById('admin-config-parallel') as HTMLInputElement;
+        const timeoutInput = document.getElementById('admin-config-timeout') as HTMLInputElement;
         await act(async () => {
-            fireEvent.change(parallelInput, { target: { value: '4' } });
+            fireEvent.change(timeoutInput, { target: { value: '4' } });
         });
 
         // Click the AI & Execution card Save
@@ -210,7 +210,7 @@ describe('AdminPanel', () => {
             expect(putCalls.length).toBe(1);
         });
 
-        expect(capturedBody).toEqual({ parallel: 4, timeout: null, idleTimeout: null });
+        expect(capturedBody).toEqual({ timeout: 4, idleTimeout: null });
     });
 
     describe('tool compactness segmented control', () => {
@@ -237,7 +237,7 @@ describe('AdminPanel', () => {
                     return Promise.resolve({
                         ok: true,
                         json: () => Promise.resolve({
-                            resolved: { model: 'gpt-4', parallel: 2 },
+                            resolved: { model: 'gpt-4' },
                             sources: {},
                         }),
                     });
@@ -539,11 +539,11 @@ describe('AdminPanel', () => {
                         ok: true,
                         json: () => Promise.resolve({
                             resolved: {
-                                model: 'gpt-4', parallel: 2, timeout: 60, output: 'json',
+                                model: 'gpt-4', timeout: 60, output: 'json',
                                 toolCompactness: 1,
                                 terminal: { enabled: false }, notes: { enabled: false },
                                 myWork: { enabled: false },
-                                chat: { followUpSuggestions: { enabled: true, count: 3 }, askUser: { enabled: true } },
+                                chat: { followUpSuggestions: { enabled: true }, askUser: { enabled: true } },
                                 approvePermissions: false, mcpConfig: false, persist: true,
                                 ...extraResolved,
                             },
@@ -616,7 +616,7 @@ describe('AdminPanel', () => {
             await act(async () => { renderWithProviders(); });
             await gotoSettingsSubTab('ai');
             await act(async () => {
-                fireEvent.change(document.getElementById('admin-config-parallel')!, { target: { value: '7' } });
+                fireEvent.change(document.getElementById('admin-config-timeout')!, { target: { value: '7' } });
             });
             expect((screen.getByTestId('settings-ai-execution-save') as HTMLButtonElement).disabled).toBe(false);
         });
@@ -704,9 +704,9 @@ describe('AdminPanel', () => {
         // Every section with a Save button must save its own dirty values.
         it.each<[string, 'ai' | 'chat' | 'appearance', () => void, (writes: Array<{ url: string; body: any }>) => void]>([
             ['AI & Execution', 'ai', () => {
-                fireEvent.change(document.getElementById('admin-config-parallel')!, { target: { value: '7' } });
+                fireEvent.change(document.getElementById('admin-config-timeout')!, { target: { value: '7' } });
             }, writes => {
-                expect(writes.some(w => w.url.includes('/admin/config') && w.body.parallel === 7)).toBe(true);
+                expect(writes.some(w => w.url.includes('/admin/config') && w.body.timeout === 7)).toBe(true);
             }],
             ['Chat', 'chat', () => {
                 fireEvent.click(screen.getByTestId('toggle-chat-followup-enabled'));
@@ -898,7 +898,6 @@ describe('AdminPanel', () => {
             await waitFor(() => expect(writes).toHaveLength(1));
             expect(writes[0].body).toEqual({
                 'chat.followUpSuggestions.enabled': true,
-                'chat.followUpSuggestions.count': 3,
                 'chat.askUser.enabled': false,
             });
             await gotoSettingsSubTab('appearance');
@@ -928,14 +927,14 @@ describe('AdminPanel', () => {
             await gotoSettingsSubTab('ai');
             await waitFor(() => expect(screen.getByTestId('toggle-ralph-enabled')).toBeDefined());
             await act(async () => {
-                fireEvent.change(document.getElementById('admin-config-parallel')!, { target: { value: '7' } });
+                fireEvent.change(document.getElementById('admin-config-timeout')!, { target: { value: '7' } });
                 fireEvent.click(screen.getByTestId('toggle-ralph-enabled'));
             });
 
             await act(async () => { pressSave(); });
 
             await waitFor(() => expect(writes).toHaveLength(2));
-            expect(writes.some(w => w.body.parallel === 7)).toBe(true);
+            expect(writes.some(w => w.body.timeout === 7)).toBe(true);
             expect(writes.some(w => w.body['ralph.enabled'] === true)).toBe(true);
         });
 
@@ -1442,12 +1441,12 @@ describe('AdminPanel — Server display-name shortcut', () => {
         const { input, button } = await openServer();
         act(() => { fireEvent.change(input, { target: { value: 'renamed' } }); });
         await gotoSettingsSubTab('ai');
-        act(() => { fireEvent.change(document.getElementById('admin-config-parallel')!, { target: { value: '9' } }); });
+        act(() => { fireEvent.change(document.getElementById('admin-config-timeout')!, { target: { value: '9' } }); });
         await act(async () => { fireEvent.click(screen.getByTestId('admin-tab-server')); });
         await act(async () => { fireEvent.click(document.getElementById('admin-server-name-save')!); });
         expect(writes).toEqual([{ 'serve.serverName': 'renamed' }]);
         await gotoSettingsSubTab('ai');
-        expect((document.getElementById('admin-config-parallel') as HTMLInputElement).value).toBe('9');
+        expect((document.getElementById('admin-config-timeout') as HTMLInputElement).value).toBe('9');
         await act(async () => { fireEvent.click(screen.getByTestId('admin-tab-server')); });
         act(() => { fireEvent.change(document.getElementById('admin-server-name')!, { target: { value: 'hidden-draft' } }); });
         await act(async () => { fireEvent.click(screen.getByTestId('admin-tab-data')); });

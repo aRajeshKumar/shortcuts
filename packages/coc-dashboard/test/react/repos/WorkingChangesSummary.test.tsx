@@ -49,7 +49,7 @@ describe('formatWorkingChangesSummary', () => {
 describe('WorkingChangesSummary in the commit switcher', () => {
     function renderPicker() {
         render(<CommitHashPicker currentViewId="branch-range" picker={{
-            commits: [], onSelect: vi.fn(),
+            commits: [], onSelect: vi.fn(), lookup: vi.fn(),
             views: [{ id: 'working-changes', label: 'Uncommitted changes', onSelect: vi.fn(),
                 detail: <WorkingChangesSummary workspaceId="ws-1" /> }],
         }} />);

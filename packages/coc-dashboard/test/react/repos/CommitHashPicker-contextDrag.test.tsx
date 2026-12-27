@@ -15,8 +15,13 @@ import {
 import { readSessionContextDropPayloads, validateSessionContextDrop } from '../../../src/react/features/chat/sessionContextDrop';
 import { buildRemoteCloneKey } from '../../../src/react/repos/cloneIdentity';
 import { registerCloneBaseUrls, resetCloneRegistryForTests } from '../../../src/react/repos/cloneRegistry';
+import { rpcFetch, rpcRequestBody } from '../../helpers/rpc-fetch';
 import { applyRuntimeConfigPatch } from '../../../src/react/utils/config';
 
+vi.mock('../../../src/react/features/git/working-tree/WorkingTreeAllFilesDiff', () => ({
+    WorkingTreeAllFilesDiff: ({ switcher }: { switcher?: CommitPickerOptions }) =>
+        switcher ? <CommitHashPicker currentViewId="working-changes" picker={switcher} /> : null,
+}));
 // The commit review body is out of scope: render only the header switcher it receives.
 vi.mock('../../../src/react/features/git/commits/CommitDetail', () => ({
     CommitDetail: ({ hash, commitPicker }: { hash: string; commitPicker?: CommitPickerOptions }) =>
@@ -61,7 +66,7 @@ describe('CommitHashPicker recent-commit context drag', () => {
     const contextDrag = (c: GitCommitItem) => createGitCommitContextDragPayload(c, { activeWorkspaceId: member, sourceRoutingRef: null });
 
     it('writes a copy-only commit pointer for the dragged row', async () => {
-        render(<CommitHashPicker hash={CURRENT.hash} picker={{ commits: [CURRENT, OTHER], onSelect: vi.fn(), contextDrag }} />);
+        render(<CommitHashPicker hash={CURRENT.hash} picker={{ lookup: vi.fn(), commits: [CURRENT, OTHER], onSelect: vi.fn(), contextDrag }} />);
         await open();
         const other = row(OTHER);
         expect(other.getAttribute('draggable')).toBe('true');
@@ -80,7 +85,7 @@ describe('CommitHashPicker recent-commit context drag', () => {
 
     it('keeps click-to-select and menu close on a draggable row', async () => {
         const onSelect = vi.fn();
-        render(<CommitHashPicker hash={CURRENT.hash} picker={{ commits: [CURRENT, OTHER], onSelect, contextDrag }} />);
+        render(<CommitHashPicker hash={CURRENT.hash} picker={{ lookup: vi.fn(), commits: [CURRENT, OTHER], onSelect, contextDrag }} />);
         await open();
         await act(async () => { fireEvent.click(row(OTHER)); });
         expect(onSelect).toHaveBeenCalledWith(OTHER);
@@ -89,13 +94,13 @@ describe('CommitHashPicker recent-commit context drag', () => {
     });
 
     it('leaves rows click-only without a builder or when the builder declines', async () => {
-        const { unmount } = render(<CommitHashPicker hash={CURRENT.hash} picker={{ commits: [CURRENT, OTHER], onSelect: vi.fn() }} />);
+        const { unmount } = render(<CommitHashPicker hash={CURRENT.hash} picker={{ lookup: vi.fn(), commits: [CURRENT, OTHER], onSelect: vi.fn() }} />);
         await open();
         expect(row(OTHER).getAttribute('draggable')).toBe('false');
         expect(row(OTHER).getAttribute('data-session-context-source')).toBeNull();
         expect(row(OTHER).getAttribute('title')).toBe('other change');
         unmount();
-        render(<CommitHashPicker hash={CURRENT.hash} picker={{ commits: [CURRENT, OTHER], onSelect: vi.fn(), contextDrag: () => null }} />);
+        render(<CommitHashPicker hash={CURRENT.hash} picker={{ lookup: vi.fn(), commits: [CURRENT, OTHER], onSelect: vi.fn(), contextDrag: () => null }} />);
         await open();
         expect(row(OTHER).getAttribute('draggable')).toBe('false');
     });
@@ -152,5 +157,38 @@ describe('RepoGitDetailPane commit switcher ownership', () => {
         expect(row(OTHER).getAttribute('draggable')).toBe('false');
         await act(async () => { fireEvent.click(row(OTHER)); });
         expect(screen.queryByTestId('commit-hash-picker')).toBeNull();
+    });
+
+    describe('finding a commit by its ID', () => {
+        const found = { sha: 'feedface00000000000000000000000000000000', shortSha: 'feedfac', subject: 'older commit', author: 'B', committedAt: '2026-10-01T00:00:00Z', parentShas: ['p'], body: 'body' };
+
+        async function find(props: Partial<RepoGitDetailPaneProps>) {
+            const answer = rpcFetch({ 'GitService/GetCommit': () => ({ commit: found }) },
+                async () => new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
+            const url = (input: RequestInfo | URL) => String(input instanceof Request ? input.url : input);
+            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => answer(url(input), init));
+            const onSelectCommit = vi.fn();
+            renderPane({ onSelectCommit, ...props });
+            await open();
+            await act(async () => { fireEvent.change(screen.getByTestId('commit-hash-picker-input'), { target: { value: 'FEEDFACE' } }); });
+            await act(async () => { fireEvent.click(screen.getByTestId('commit-hash-picker-submit')); });
+            const asked = fetchSpy.mock.calls.filter(([input]) => url(input).endsWith('.GitService/GetCommit'));
+            expect(asked.map(([, init]) => rpcRequestBody(init as RequestInit).sha)).toEqual(['feedface']);
+            expect(onSelectCommit).toHaveBeenCalledWith(expect.objectContaining({ hash: found.sha, subject: 'older commit', body: 'body' }));
+            return url(asked[0][0]);
+        }
+        afterEach(() => vi.restoreAllMocks());
+
+        it('asks the server that owns the repo', async () => {
+            expect(await find({ attachmentDestinationId: route(member) })).toMatch(/^https:\/\/a\.example\/rpc\/coc\.v1\.GitService\/GetCommit$/);
+        });
+
+        it('asks this server for its own repo', async () => {
+            expect(await find({ attachmentDestinationId: member })).not.toContain('example');
+        });
+
+        it('works from the uncommitted changes too', async () => {
+            await find({ attachmentDestinationId: member, view: { type: 'working-tree-all' } as RepoGitDetailPaneProps['view'] });
+        });
     });
 });

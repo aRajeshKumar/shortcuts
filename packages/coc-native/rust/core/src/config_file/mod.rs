@@ -258,24 +258,24 @@ mod tests {
 
     #[test]
     fn a_change_keeps_the_rest_of_the_file() {
-        let text = "mine: 1\nchat:\n  own: x\n  askUser:\n    enabled: false\nparallel: 3\n";
+        let text = "mine: 1\nchat:\n  own: x\n  askUser:\n    enabled: false\ntimeout: 3\n";
         let config = parse(text, "f").unwrap().config;
         let remove = ["chat.askUser.enabled".to_owned(), "nope".to_owned()];
         let (config, effects) = update(
             config,
-            &patch(r#"{"parallel":7,"cron.enabled":false,"unknown":1,"serve.serverName":""}"#),
+            &patch(r#"{"timeout":7,"cron.enabled":false,"unknown":1,"serve.serverName":""}"#),
             &remove,
         )
         .unwrap();
         assert_eq!(
             dump(&config),
-            "parallel: 7\nchat:\n  askUser: {}\n  own: x\nmine: 1\ncron:\n  enabled: false\n"
+            "timeout: 7\nchat:\n  askUser: {}\n  own: x\nmine: 1\ncron:\n  enabled: false\n"
         );
         let named: Vec<_> = effects.iter().map(|e| (e.key, e.runtime)).collect();
         assert_eq!(
             named,
             [
-                ("parallel", "live"),
+                ("timeout", "live"),
                 ("serve.serverName", "live"),
                 ("cron.enabled", "restartRequired"),
                 ("chat.askUser.enabled", "live"),
@@ -285,10 +285,10 @@ mod tests {
 
     #[test]
     fn refuses_values_and_configs_that_do_not_fit() {
-        let error = update(None, &patch(r#"{"parallel":0,"output":"x"}"#), &[]).unwrap_err();
+        let error = update(None, &patch(r#"{"timeout":0,"output":"x"}"#), &[]).unwrap_err();
         assert_eq!(
             error,
-            "parallel must be a number greater than 0; output must be one of: table, json, csv, markdown"
+            "output must be one of: table, json, csv, markdown; timeout must be a number greater than 0, or null to clear"
         );
         let error = update(None, &patch(r#"{"features.teamsReactionDelegation":true}"#), &[]);
         assert_eq!(
@@ -304,10 +304,10 @@ mod tests {
         for text in ["", "# nothing\n", "null", "text", "5"] {
             assert_eq!(parse(text, "f").unwrap(), empty, "{text:?}");
         }
-        let error = parse("parallel: x\nserve: { port: 0 }", "/c.yaml").unwrap_err();
+        let error = parse("timeout: x\nserve: { port: 0 }", "/c.yaml").unwrap_err();
         assert_eq!(
             error,
-            "Failed to load /c.yaml: Invalid config file:\n  - parallel: Invalid input: expected number, received string\n  - serve.port: Too small: expected number to be >0"
+            "Failed to load /c.yaml: Invalid config file:\n  - timeout: Invalid input: expected number, received string\n  - serve.port: Too small: expected number to be >0"
         );
         assert!(parse("a: [", "/c.yaml").unwrap_err().starts_with("Failed to parse /c.yaml: "));
         let routed = parse(

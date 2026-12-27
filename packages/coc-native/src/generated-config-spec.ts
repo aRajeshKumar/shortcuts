@@ -22,7 +22,6 @@ export const DEFAULT_BUNDLED_SKILLS: readonly string[] = [
 ];
 export const CONFIG_SPEC = {
     "model": setting({ "runtime": "live", "value": {"kind":"string","nonEmpty":true}, default: undefined }),
-    "parallel": setting({ "default": 5, "runtime": "live", "value": {"gt":0,"integer":true,"kind":"number"} }),
     "output": setting({ "default": "table", "runtime": "live", "value": {"kind":"enum","values":["table","json","csv","markdown"]} } as const),
     "approvePermissions": setting({ "default": false, "value": {"kind":"boolean"} }),
     "mcpConfig": setting({ "value": {"kind":"string"}, default: undefined }),
@@ -35,8 +34,7 @@ export const CONFIG_SPEC = {
         "orchestratorAutoCompactTokens": setting({ "default": 100000, "runtime": "live", "ui": {"advanced":true,"control":{"min":1,"type":"number"},"group":"aiModes","hint":"A project chat that has no auto-compaction setting of its own turns it on at this token count, so its context stays small as thread results pile up. Each project chat can change or disable its own setting.","label":"Project chat auto-compaction threshold (tokens)","order":50.5,"tab":"chat","testId":"input-orchestrator-auto-compact-tokens"}, "value": {"integer":true,"kind":"number","max":9007199254740991,"min":1} }),
         "orchestratorThreadAutoCompactTokens": setting({ "default": 500000, "runtime": "live", "ui": {"advanced":true,"control":{"min":1,"type":"number"},"group":"aiModes","hint":"New threads started by an orchestrator enable auto-compaction at this token count. Providers may compact earlier to fit their context limits. Each thread can change or disable its own setting.","label":"Orchestrator thread auto-compaction threshold (tokens)","order":51,"tab":"chat","testId":"input-orchestrator-thread-auto-compact-tokens"}, "value": {"integer":true,"kind":"number","max":9007199254740991,"min":1} }),
         "followUpSuggestions": {
-            "enabled": setting({ "default": true, "runtime": "live", "value": {"kind":"boolean"} }),
-            "count": setting({ "default": 3, "runtime": "live", "value": {"integer":true,"kind":"number","max":5,"min":1} })
+            "enabled": setting({ "default": true, "runtime": "live", "value": {"kind":"boolean"} })
         },
         "askUser": {
             "enabled": setting({ "default": true, "runtime": "live", "value": {"kind":"boolean"} })
@@ -216,7 +214,6 @@ export const CONFIG_SPEC = {
         "linkedPullRequests": setting({ "default": false, "runtime": "live", "runtimeFlag": "linkedPullRequestsEnabled", "ui": {"badge":"experimental","group":"aiModes","hint":"The project chat can split a big task into GitHub pull requests that build on each other. You approve the plan once; each part gets its own thread, and CoC merges them in order as their checks pass.","label":"Linked pull requests","order":55,"tab":"ai","testId":"toggle-linked-pull-requests-enabled"}, "value": {"kind":"boolean"} }),
         "reviewTesting": setting({ "default": false, "runtime": "live", "runtimeFlag": "reviewTestingEnabled", "ui": {"badge":"experimental","group":"aiModes","hint":"Adds a Review button to pull requests. Claude, Codex or Copilot looks for bugs in the change, following the rules in the repo's REVIEW.md if it has one.","label":"AI review","order":56,"tab":"ai","testId":"toggle-review-testing-enabled"}, "value": {"kind":"boolean"} }),
         "moveThreads": setting({ "default": false, "runtime": "live", "runtimeFlag": "moveThreadsEnabled", "ui": {"badge":"experimental","group":"sandboxes","hint":"A project thread's menu can move it to another CoC server, with its chats, code changes and ignored files such as .env. The other server must have this on too, and host sandboxes for other servers.","label":"Move threads between computers","order":25,"tab":"sandboxes","testId":"toggle-move-threads-enabled"}, "value": {"kind":"boolean"} }),
-        "gitCommitLookup": setting({ "default": false, "sourceTracked": false, "value": {"kind":"boolean"} }),
         "chatPad": setting({ "default": false, "runtime": "live", "runtimeFlag": "chatPadEnabled", "ui": {"badge":"experimental","group":"review","hint":"A sticky note at the top-right of each chat where the AI saves key facts (IDs, accounts, times) with the pad_set tool. You can copy, edit, add and delete rows.","label":"Chat Pad","order":35,"tab":"chat","testId":"toggle-chat-pad-enabled"}, "value": {"kind":"boolean"} }),
         "autoAgentProviderRouting": setting({ "default": false, "runtime": "restartRequired", "runtimeFlag": "autoAgentProviderRoutingEnabled", "value": {"kind":"boolean"} }),
         "teamsMessages": setting({ "default": true, "runtime": "live", "ui": {"group":"teamsMessages","hint":"Show your Teams chats in the Messages view, with desktop notifications and the unread badge. Turn off to stop all Teams chat syncing and live updates right away. The Teams channel bridge, @coc own commands and reactions below have their own settings.","label":"Enable Messages","order":10,"tab":"teamsMessages","testId":"toggle-teams-messages-enabled"}, "value": {"kind":"boolean"} }),

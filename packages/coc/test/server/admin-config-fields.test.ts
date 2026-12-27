@@ -39,12 +39,6 @@ describe('validate()', () => {
         });
     });
 
-    describe('parallel', () => {
-        it('rejects zero', () => {
-            expect(fieldFor('parallel').validate(0)).toMatch(/greater than 0/);
-        });
-    });
-
     describe('idleTimeout', () => {
         it('rejects zero — blank means default, not "disabled"', () => {
             expect(fieldFor('idleTimeout').validate(0)).toMatch(/greater than 0/);
@@ -66,24 +60,6 @@ describe('validate()', () => {
         });
         it('rejects string of 65 chars', () => {
             expect(fieldFor('serve.serverName').validate('a'.repeat(65))).toMatch(/64 characters/);
-        });
-    });
-
-    describe('chat.followUpSuggestions.count', () => {
-        it('accepts 1', () => {
-            expect(fieldFor('chat.followUpSuggestions.count').validate(1)).toBeUndefined();
-        });
-        it('accepts 5', () => {
-            expect(fieldFor('chat.followUpSuggestions.count').validate(5)).toBeUndefined();
-        });
-        it('rejects 0', () => {
-            expect(fieldFor('chat.followUpSuggestions.count').validate(0)).toMatch(/1 and 5/);
-        });
-        it('rejects 6', () => {
-            expect(fieldFor('chat.followUpSuggestions.count').validate(6)).toMatch(/1 and 5/);
-        });
-        it('rejects float', () => {
-            expect(fieldFor('chat.followUpSuggestions.count').validate(2.5)).toMatch(/1 and 5/);
         });
     });
 

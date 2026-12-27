@@ -27,10 +27,6 @@ vi.mock('../../../src/react/repos/cloneRouting', async importOriginal => ({
     ...(await importOriginal<object>()),
     useCocClient: () => client,
 }));
-vi.mock('../../../src/react/utils/config', async importOriginal => ({
-    ...(await importOriginal<object>()),
-    isGitCommitLookupEnabled: () => false,
-}));
 
 const commits: GitCommit[] = Array.from({ length: 51 }, (_, index) => ({
     hash: (51 - index).toString(16).padStart(40, '0'),

@@ -40,10 +40,10 @@ beforeEach(() => {
         if (url.includes('/admin/config')) {
             return Promise.resolve(jsonResponse({
                 resolved: {
-                    model: 'gpt-4', parallel: 2, timeout: 60, output: 'json',
+                    model: 'gpt-4', timeout: 60, output: 'json',
                     toolCompactness: 1,
                     terminal: { enabled: false }, notes: { enabled: false }, myWork: { enabled: false },
-                    chat: { followUpSuggestions: { enabled: true, count: 3 }, askUser: { enabled: true } },
+                    chat: { followUpSuggestions: { enabled: true }, askUser: { enabled: true } },
                 },
                 sources: {},
             }));

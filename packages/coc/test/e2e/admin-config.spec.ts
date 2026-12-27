@@ -84,7 +84,6 @@ test.afterEach(async ({ page }) => {
 const MOCK_CONFIG_RESPONSE = {
     resolved: {
         model: 'gpt-4',
-        parallel: 2,
         timeout: 3600,
         idleTimeout: 900,
         output: 'json',
@@ -93,11 +92,10 @@ const MOCK_CONFIG_RESPONSE = {
         mcpConfig: false,
         persist: true,
         serve: { port: 4000, host: '127.0.0.1', dataDir: '/tmp/coc' },
-        chat: { followUpSuggestions: { enabled: true, count: 3 } },
+        chat: { followUpSuggestions: { enabled: true } },
     },
     sources: {
         model: 'file',
-        parallel: 'default',
         timeout: 'default',
         idleTimeout: 'file',
         output: 'file',
@@ -148,8 +146,7 @@ test.describe('Admin: Configuration section', () => {
         await gotoSettingsSubTab(page, 'ai');
 
         // Config form should be populated from resolved values
-        await expect(page.locator('#admin-config-parallel')).toHaveValue('2', { timeout: 5000 });
-        await expect(page.locator('#admin-config-timeout')).toHaveValue('3600');
+        await expect(page.locator('#admin-config-timeout')).toHaveValue('3600', { timeout: 5000 });
         await expect(page.locator('#admin-config-idle-timeout')).toHaveValue('900');
 
         // configFilePath is on the Server tab
@@ -178,10 +175,10 @@ test.describe('Admin: Configuration section', () => {
 
         await navigateToAdmin(page, serverUrl);
         await gotoSettingsSubTab(page, 'ai');
-        await expect(page.locator('#admin-config-parallel')).toHaveValue('2', { timeout: 5000 });
+        await expect(page.locator('#admin-config-timeout')).toHaveValue('3600', { timeout: 5000 });
 
         // Change a value to make the Task limits card dirty
-        await page.fill('#admin-config-parallel', '4');
+        await page.fill('#admin-config-timeout', '1800');
 
         // Intercept the PUT request to verify payload
         const putPromise = page.waitForRequest(req =>
@@ -192,7 +189,7 @@ test.describe('Admin: Configuration section', () => {
 
         const putReq = await putPromise;
         const body = JSON.parse(putReq.postData() ?? '{}').values;
-        expect(body.parallel).toBe(4);
+        expect(body.timeout).toBe(1800);
         // Values with no control on the page are left alone.
         expect(body).not.toHaveProperty('output');
         expect(body).not.toHaveProperty('model');
@@ -200,31 +197,6 @@ test.describe('Admin: Configuration section', () => {
         // Toast should appear
         await expect(page.locator('.toast-success')).toBeVisible({ timeout: 5000 });
         await expect(page.locator('.toast-success')).toContainText('Settings saved');
-    });
-
-    test('config save validation rejects parallelism less than 1', async ({ page, serverUrl }) => {
-        await routeServerConfig(page, (route, req) => {
-            if (req.method() === 'GET') {
-                return route.fulfill({
-                    status: 200,
-                    contentType: 'application/json',
-                    body: JSON.stringify(MOCK_CONFIG_RESPONSE),
-                });
-            }
-            return route.continue();
-        });
-
-        await navigateToAdmin(page, serverUrl);
-        await gotoSettingsSubTab(page, 'ai');
-        await expect(page.locator('#admin-config-parallel')).toHaveValue('2', { timeout: 5000 });
-
-        // Set invalid parallel value
-        await page.fill('#admin-config-parallel', '0');
-        await page.click('[data-testid="settings-ai-execution-save"]');
-
-        // Error toast should appear with validation message
-        await expect(page.locator('.toast-error')).toBeVisible({ timeout: 5000 });
-        await expect(page.locator('.toast-error')).toContainText('Parallelism must be at least 1');
     });
 
     test('config save validation rejects negative timeout', async ({ page, serverUrl }) => {
@@ -241,10 +213,9 @@ test.describe('Admin: Configuration section', () => {
 
         await navigateToAdmin(page, serverUrl);
         await gotoSettingsSubTab(page, 'ai');
-        await expect(page.locator('#admin-config-parallel')).toHaveValue('2', { timeout: 5000 });
+        await expect(page.locator('#admin-config-timeout')).toHaveValue('3600', { timeout: 5000 });
 
         // Set invalid timeout value (-5)
-        await page.locator('[data-testid="settings-ai-execution"] summary').click();
         await page.fill('#admin-config-timeout', '-5');
         await page.click('[data-testid="settings-ai-execution-save"]');
 
@@ -402,9 +373,7 @@ test.describe('Admin: Chat settings', () => {
 
         await navigateToAdmin(page, serverUrl);
         await gotoSettingsSubTab(page, 'chat');
-        await expect(page.locator('[data-testid="input-chat-followup-count"]')).toHaveValue('3', { timeout: 5000 });
-
-        await page.fill('[data-testid="input-chat-followup-count"]', '5');
+        await page.locator('[data-testid="toggle-chat-followup-enabled"]').evaluate((el) => (el as HTMLInputElement).click());
 
         const putPromise = page.waitForRequest(req =>
             isServerConfigUpdate(req),
@@ -414,34 +383,10 @@ test.describe('Admin: Chat settings', () => {
 
         const putReq = await putPromise;
         const body = JSON.parse(putReq.postData() ?? '{}').values;
-        expect(body['chat.followUpSuggestions.count']).toBe(5);
+        expect(body['chat.followUpSuggestions.enabled']).toBe(false);
 
         await expect(page.locator('.toast-success')).toBeVisible({ timeout: 5000 });
         await expect(page.locator('.toast-success')).toContainText('Settings saved');
-    });
-
-    test('chat count validation rejects out-of-range value', async ({ page, serverUrl }) => {
-        await routeServerConfig(page, (route, req) => {
-            if (req.method() === 'GET') {
-                return route.fulfill({
-                    status: 200,
-                    contentType: 'application/json',
-                    body: JSON.stringify(MOCK_CONFIG_RESPONSE),
-                });
-            }
-            return route.continue();
-        });
-
-        await navigateToAdmin(page, serverUrl);
-        await gotoSettingsSubTab(page, 'chat');
-        await expect(page.locator('[data-testid="input-chat-followup-count"]')).toHaveValue('3', { timeout: 5000 });
-
-        // Set invalid count (0)
-        await page.fill('[data-testid="input-chat-followup-count"]', '0');
-        await page.click('[data-testid="settings-chat-save"]');
-
-        await expect(page.locator('.toast-error')).toBeVisible({ timeout: 5000 });
-        await expect(page.locator('.toast-error')).toContainText('Follow-up count must be an integer between 1 and 5');
     });
 });
 

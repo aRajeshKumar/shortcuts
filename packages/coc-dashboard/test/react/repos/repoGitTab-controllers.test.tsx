@@ -74,11 +74,6 @@ vi.mock('../../../src/react/contexts/QueueContext', () => ({
     useQueue: () => ({ dispatch: queueDispatch }),
 }));
 
-vi.mock('../../../src/react/utils/config', () => ({
-    isGitCommitLookupEnabled: () => lookupEnabled,
-}));
-let lookupEnabled = true;
-
 import { useRepoGitData } from '../../../src/react/features/git/repoGitTab/useRepoGitData';
 import { useRepoGitSelection } from '../../../src/react/features/git/repoGitTab/useRepoGitSelection';
 import { persistGitView } from '../../../src/react/features/git/repoGitTab/selectionModel';
@@ -121,7 +116,6 @@ beforeEach(() => {
     appDispatch.mockClear();
     queueDispatch.mockClear();
     appState = { workspaces: [] };
-    lookupEnabled = true;
     resetKnownCommitForTests();
     _resetRepoGitPrefetch();
     localStorage.clear();
@@ -585,8 +579,7 @@ describe('useRepoGitSelection', () => {
             expect(clientFor(WS).git.getCommit).not.toHaveBeenCalled();
         });
 
-        it('fetches a commit outside the loaded page, even with search lookup off', async () => {
-            lookupEnabled = false;
+        it('fetches a commit outside the loaded page', async () => {
             const remote = commit('ffffffffffff');
             clientFor(WS).git.getCommit.mockResolvedValue(remote);
             const { result } = setup();
@@ -663,7 +656,6 @@ describe('useRepoGitSelection', () => {
         const a = commit('aaaaaaaaaaaa');
 
         it.each(['ws-alpha', 'remote:owner:ws-alpha'])('opens an outgoing commit outside the history page without a lookup (%s)', () => {
-            lookupEnabled = false;
             const outgoing = commit('ffffffffffff');
             rememberKnownCommit(WS, outgoing);
             const { result } = setup([a]);
@@ -785,13 +777,6 @@ describe('useRepoGitSelection', () => {
         it('ignores a query that is not SHA-shaped', async () => {
             const { result } = setup([]);
             await act(async () => { await result.current.lookupCommit('fix typo'); });
-            expect(clientFor(WS).git.getCommit).not.toHaveBeenCalled();
-        });
-
-        it('does not look up when the feature flag is off', async () => {
-            lookupEnabled = false;
-            const { result } = setup([]);
-            await act(async () => { await result.current.lookupCommit('ffffffffffff'); });
             expect(clientFor(WS).git.getCommit).not.toHaveBeenCalled();
         });
 

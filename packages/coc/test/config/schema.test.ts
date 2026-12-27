@@ -19,7 +19,6 @@ describe('CLIConfigSchema', () => {
     it('validates full valid config', () => {
         const config = {
             model: 'gpt-4',
-            parallel: 10,
             output: 'json' as const,
             approvePermissions: true,
             mcpConfig: '/path/to/mcp.yaml',
@@ -53,20 +52,6 @@ describe('CLIConfigSchema', () => {
     it('validates port at boundary values', () => {
         expect(CLIConfigSchema.parse({ serve: { port: 1 } }).serve?.port).toBe(1);
         expect(CLIConfigSchema.parse({ serve: { port: 65535 } }).serve?.port).toBe(65535);
-    });
-
-    // ========================================================================
-    // Invalid configs - parallel
-    // ========================================================================
-
-    it('rejects zero parallel', () => {
-        expect(() => CLIConfigSchema.parse({ parallel: 0 }))
-            .toThrow();
-    });
-
-    it('rejects decimal parallel', () => {
-        expect(() => CLIConfigSchema.parse({ parallel: 5.5 }))
-            .toThrow();
     });
 
     // ========================================================================
@@ -133,38 +118,17 @@ describe('CLIConfigSchema', () => {
         expect(() => CLIConfigSchema.parse({ toolCompactness: 1.5 }))
             .toThrow();
     });
-
-    // ========================================================================
-    // chat.followUpSuggestions
-    // ========================================================================
-
-    it('validates chat.followUpSuggestions.count in range 1-5', () => {
-        for (const count of [1, 3, 5]) {
-            const result = CLIConfigSchema.parse({ chat: { followUpSuggestions: { count } } });
-            expect(result.chat?.followUpSuggestions?.count).toBe(count);
-        }
-    });
-
-    it('rejects chat.followUpSuggestions.count = 0', () => {
-        expect(() => CLIConfigSchema.parse({ chat: { followUpSuggestions: { count: 0 } } }))
-            .toThrow();
-    });
-
-    it('rejects chat.followUpSuggestions.count = 6', () => {
-        expect(() => CLIConfigSchema.parse({ chat: { followUpSuggestions: { count: 6 } } }))
-            .toThrow();
-    });
 });
 
 describe('validateConfigWithSchema', () => {
     it('throws with formatted error message for invalid input', () => {
-        expect(() => validateConfigWithSchema({ parallel: -5 }))
+        expect(() => validateConfigWithSchema({ timeout: -5 }))
             .toThrow('Invalid config file:');
     });
 
     it('includes field path in error message', () => {
-        expect(() => validateConfigWithSchema({ parallel: -5 }))
-            .toThrow('parallel:');
+        expect(() => validateConfigWithSchema({ timeout: -5 }))
+            .toThrow('timeout:');
     });
 
     it('includes nested field path in error message', () => {
@@ -174,11 +138,11 @@ describe('validateConfigWithSchema', () => {
 
     it('reports multiple errors', () => {
         try {
-            validateConfigWithSchema({ parallel: -5, timeout: -10 });
+            validateConfigWithSchema({ toolCompactness: -5, timeout: -10 });
             expect.unreachable('Should have thrown');
         } catch (e: unknown) {
             const msg = (e as Error).message;
-            expect(msg).toContain('parallel:');
+            expect(msg).toContain('toolCompactness:');
             expect(msg).toContain('timeout:');
         }
     });

@@ -333,7 +333,7 @@ async fn installs_deletes_and_turns_off_skills_and_tells_node() {
         std::fs::write(file, text).unwrap();
     };
     write("bundled/cron/SKILL.md", "---\nname: cron\ndescription: B\n---\nBody");
-    write("config.yaml", "parallel: 3\n");
+    write("config.yaml", "timeout: 3\n");
     let (registry, seen) = front(dir.path(), true).await;
     let told = |seen: &Seen| {
         let calls = std::mem::take(&mut *seen.lock().unwrap());
@@ -371,7 +371,7 @@ async fn installs_deletes_and_turns_off_skills_and_tells_node() {
     assert_eq!(told(&seen), 2);
     let saved = std::fs::read_to_string(dir.path().join("config.yaml")).unwrap();
     let skills = "skills:\n  globalExtraFolders:\n    - /x\n  autoDetectDefaultFolders: true\n";
-    assert_eq!(saved, format!("parallel: 3\n{skills}"));
+    assert_eq!(saved, format!("timeout: 3\n{skills}"));
 
     call(&registry, "DeleteExtension", json!({ "id": "skill:cron" })).await.unwrap();
     assert!(!dir.path().join("skills/cron").exists());

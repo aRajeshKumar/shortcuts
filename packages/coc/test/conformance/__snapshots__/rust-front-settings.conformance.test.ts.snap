@@ -3,7 +3,7 @@
 exports[`Rust front settings > applies what coc-server saved to the running Node server 1`] = `
 [
   [
-    "UpdateSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"values":{"plugins.enabled":false},"removeKeys":[]} | 200 14613 characters, 19a47d463de31ab7d107b40b98407f60a6140d67b9e9286279930875a2dc8ed7",
+    "UpdateSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"values":{"plugins.enabled":false},"removeKeys":[]} | 200 14424 characters, 266bd55043f0ff1e4eb5dc38c712c171a80b2716602b7fca1775b0e961ce9066",
     "<data>/config.yaml: model: m-3
 timeout: 60
 plugins:
@@ -11,7 +11,7 @@ plugins:
 ",
   ],
   [
-    "UpdateSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"values":{"plugins.enabled":true},"removeKeys":[]} | 200 14612 characters, 58f4c46e116e81e86e826ebf80f6be52814a954927bd474addd8d37cbff5474f",
+    "UpdateSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"values":{"plugins.enabled":true},"removeKeys":[]} | 200 14423 characters, ed55c6c6b1d96eb0809c1af88e765bcde148d56cb7b6f53246cc82ff1a9bfbff",
     "<data>/config.yaml: model: m-3
 timeout: 60
 plugins:
@@ -19,7 +19,7 @@ plugins:
 ",
   ],
   [
-    "UpdateSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"values":{"plugins.enabled":false},"removeKeys":[]} | 200 14613 characters, ec4d3d38c8e46edfabc9214b3cf0b33e21415a7d6d72db1501ce642dabcdb68f",
+    "UpdateSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"values":{"plugins.enabled":false},"removeKeys":[]} | 200 14424 characters, 9fa149ad6c45ea32dc757fc75bd85aa0c2fa1b366215813396d38986612f1116",
     "<data>/config.yaml: model: m-3
 timeout: 60
 plugins:
@@ -32,7 +32,7 @@ plugins:
 exports[`Rust front settings > keeps a config edited by hand, and says so when it is broken 1`] = `
 [
   [
-    "GetSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"keys":["timeout"]} | 200 10646 characters, 4b24e5cfdba52836031e1c5e99b9585a8588a1b90d2cd90ea88b1c8bbc2a0a60",
+    "GetSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"keys":["timeout"]} | 200 10504 characters, f1d2816b659121249c9dda50c98dce0744d39b91138e52e3edf5f29886c7023c",
     "<data>/config.yaml: # mine
 timeout: 45
 serve:
@@ -40,7 +40,7 @@ serve:
 ",
   ],
   [
-    "UpdateSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"values":{"model":"m-1"},"removeKeys":[]} | 200 14612 characters, 097ea099c726cadb91d606da43256106da6539c2721c29bc643a66c72711c699",
+    "UpdateSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"values":{"model":"m-1"},"removeKeys":[]} | 200 14423 characters, cb78f4baececc910e915de2d74e25bc08bd3101bb89bca8e5f141e4fb6c139cd",
     "<data>/config.yaml: timeout: 45
 serve:
   theme: dark
@@ -53,10 +53,10 @@ model: m-1
 ",
   ],
   [
-    "GetSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"keys":["model"]} | 200 10665 characters, 10c98bfaf263dc2b01d789c1006bd761f2a873ab625510d8129a674acb37147e",
+    "GetSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"keys":["model"]} | 200 10523 characters, a18c18eaaddcdb2474a828d1cad224dc0645a78fe6e78b20c850ce7e33f6c73d",
   ],
   [
-    "UpdateSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"values":{"model":"m-3"},"removeKeys":[]} | 200 14615 characters, f98e061f54cce34fae865171d14d2b493ab5f72eda7756c24e452ba8d8e06e0b",
+    "UpdateSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"values":{"model":"m-3"},"removeKeys":[]} | 200 14426 characters, 81931db247e6bbfbe110287551075f5330036ff261940bad8daf74615e558a6c",
     "<data>/config.yaml: timeout: 45
 model: m-3
 ",
@@ -100,10 +100,10 @@ exports[`Rust front settings > reads and saves a repo's instructions 1`] = `
 exports[`Rust front settings > reads and saves account rules and bindings 1`] = `
 [
   [
-    "GetSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"keys":["accounts.rules"]} | 200 10674 characters, be44d05e54eb47e676a65b88d3f43963e08866d36e1ff2fe4cdbfcd497ee743c",
+    "GetSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"keys":["accounts.rules"]} | 200 10532 characters, 846f9e4b4b85c42f2ac1750fe0abfbf7f335688ad222a167934b21ce0099ef10",
   ],
   [
-    "UpdateSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"values":{"accounts.rules":[{"pattern":"github.com/acme/*","login":" me "}]},"removeKeys":[]} | 200 14677 characters, fd6e20beac347176aa1f0542ff2f092eb51d575875d65db48c2b9037723eb1ad",
+    "UpdateSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"values":{"accounts.rules":[{"pattern":"github.com/acme/*","login":" me "}]},"removeKeys":[]} | 200 14488 characters, fe59100fbe52f89900f73e850a005c61548779ea808d5b4d41bed6256e66013a",
     "<data>/accounts.json: {
   "version": 1,
   "accounts": [],
@@ -214,7 +214,7 @@ exports[`Rust front settings > reads and saves account rules and bindings 1`] = 
 }",
   ],
   [
-    "UpdateSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"values":{},"removeKeys":["accounts.rules"]} | 200 14635 characters, a7b89f2242c5ba1ec6ad8181b1493e39b8df42c23b28a88e918a9b3a9aabf53f",
+    "UpdateSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"values":{},"removeKeys":["accounts.rules"]} | 200 14446 characters, 5643fcb2fdc5d0fe28a7b7ff52ceb80a72b639aa7d03faab9dd175e489c8e7db",
     "<data>/accounts.json: {
   "version": 1,
   "accounts": [],
@@ -236,10 +236,10 @@ exports[`Rust front settings > reads and saves account rules and bindings 1`] = 
 exports[`Rust front settings > reads and saves integrations and browser sites 1`] = `
 [
   [
-    "GetSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"keys":["integrations.adoOrgUrl","integrations.tavilyApiKey","integrations.hasTavilyApiKey","browser.approvedSites"]} | 200 11037 characters, ee85113e9a1f1d3167b7008ac924cc22a4956c648467cde6eb72812d0a29b8e3",
+    "GetSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"keys":["integrations.adoOrgUrl","integrations.tavilyApiKey","integrations.hasTavilyApiKey","browser.approvedSites"]} | 200 10895 characters, c53c8640cbceb308036a87245012baf218e8a4c2d271622484161e8bbbd48364",
   ],
   [
-    "UpdateSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"values":{"integrations.adoOrgUrl":" https://dev.azure.com/o ","integrations.tavilyApiKey":"tv-key","timeout":60},"removeKeys":[]} | 200 14666 characters, 70e5fcb8867bb95f3f9b004523826c5867502c07c3e9f3dd8ab2f9d32178a68a",
+    "UpdateSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"values":{"integrations.adoOrgUrl":" https://dev.azure.com/o ","integrations.tavilyApiKey":"tv-key","timeout":60},"removeKeys":[]} | 200 14477 characters, e7e4cf6dc03220904fa46c339035b4ca615f91c397a1a14a45739016d740a87d",
     "<data>/config.yaml: model: m-3
 timeout: 60
 ",
@@ -255,10 +255,10 @@ timeout: 60
 }",
   ],
   [
-    "GetSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"keys":["integrations.adoOrgUrl","integrations.tavilyApiKey","integrations.hasTavilyApiKey","browser.approvedSites","timeout"]} | 200 11072 characters, e931d32d61101d920f04e2bfb41a2cbe6bda4691a48888b4e3014998e3187ac7",
+    "GetSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"keys":["integrations.adoOrgUrl","integrations.tavilyApiKey","integrations.hasTavilyApiKey","browser.approvedSites","timeout"]} | 200 10930 characters, f81ded31bd5f71cdbb9757e47c8c0d06d061d55881907da06a54751bd15f3b5e",
   ],
   [
-    "UpdateSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"values":{"browser.approvedSites":["https://Docs.Example.com/x","example.org"]},"removeKeys":[]} | 200 14669 characters, 4e60994e837bf5a3c06816a669bfea02dff4f7e48d46269c7924430858892e80",
+    "UpdateSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"values":{"browser.approvedSites":["https://Docs.Example.com/x","example.org"]},"removeKeys":[]} | 200 14480 characters, 7c77600f404eaebb98487d49143ace727ccc45edd74000153213538bcfb0d88d",
     "<data>/browser-approved-sites.json: {
   "sites": [
     "example.com",
@@ -277,7 +277,7 @@ timeout: 60
     "UpdateSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"values":{"browser.approvedSites":"x"},"removeKeys":[]} | 400 {"code":"invalid_argument","message":"browser.approvedSites must be a list of strings"}",
   ],
   [
-    "UpdateSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"values":{"browser.approvedSites":["https://MAIL.Google.com:443/inbox","http://GOOGLE.com./other"]},"removeKeys":[]} | 200 14654 characters, 2971c91a9de54d50d907abac99e360809a501f29b2f270b6e9ae218f5042f711",
+    "UpdateSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"values":{"browser.approvedSites":["https://MAIL.Google.com:443/inbox","http://GOOGLE.com./other"]},"removeKeys":[]} | 200 14465 characters, e47ab3228e8392c6bf248a8fc60a2de40c8cf158bd32cd04539f36b9e896eca7",
     "<data>/browser-approved-sites.json: {
   "sites": [
     "google.com"
@@ -358,7 +358,7 @@ timeout: 60
     "UpdateSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"values":{"integrations.hasTavilyApiKey":true},"removeKeys":[]} | 400 {"code":"invalid_argument","message":"read-only settings: integrations.hasTavilyApiKey"}",
   ],
   [
-    "UpdateSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"values":{},"removeKeys":["integrations.adoOrgUrl","browser.approvedSites"]} | 200 14961 characters, c568d37f8758115dd1e992258f3c38bf9d41ba47127cf5c11aa36060729c0ddc",
+    "UpdateSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"values":{},"removeKeys":["integrations.adoOrgUrl","browser.approvedSites"]} | 200 14772 characters, 3bfe387803ef03621bc4d13336600ffe78f0028bc93a2ff4f639bbdf3f5eaa4d",
     "<data>/providers.json: {
   "providers": {
     "tavily": {
@@ -460,7 +460,7 @@ exports[`Rust front settings > reads and saves task folders 1`] = `
 exports[`Rust front settings > reads and saves the config file 1`] = `
 [
   [
-    "GetSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"keys":[]} | 200 14412 characters, 54b3246b95d46fda6f5a717688a8facf197b27cee784d224f1c94e69e9fae149",
+    "GetSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"keys":[]} | 200 14223 characters, 264815b3ec449b7cb28a0513261e69e33999da16669c4414f9a52c8185e6be1b",
     "<data>/config.yaml: terminal:
   enabled: false
 skills:
@@ -469,10 +469,10 @@ skills:
 ",
   ],
   [
-    "GetSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"keys":["serve.port","model","chat.nope","features"]} | 200 11287 characters, 9d9b64bc9d7ca74d6a1a707ff9da9cc995e24a0e431fdb163a493b27f6712b37",
+    "GetSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"keys":["serve.port","model","chat.nope","features"]} | 200 11121 characters, a68253a51946f0eb9a55a4a23765dba31f1862f0b1f1f966f1efd171da31d5c8",
   ],
   [
-    "UpdateSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"values":{"plugins.enabled":true,"timeout":90},"removeKeys":[]} | 200 14434 characters, c79113cd4d17f8e7bfad6661923076162f5640f42e7a831c55adb6b6dd105cd8",
+    "UpdateSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"values":{"plugins.enabled":true,"timeout":90},"removeKeys":[]} | 200 14245 characters, 9d0eda2fa4787099a2e6b0409469c746f9b5f75bdd03ccaeed9b26bb7a12e026",
     "<data>/config.yaml: terminal:
   enabled: false
 skills:
@@ -484,10 +484,10 @@ plugins:
 ",
   ],
   [
-    "GetSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"keys":["plugins.enabled"]} | 200 10674 characters, 51924d14fe4882be290e0fa0541e312bf06dd09bd7bb31ccdca287851e8f8fd5",
+    "GetSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"keys":["plugins.enabled"]} | 200 10532 characters, c99ed6e8584e7e67d76990f939b60521d4e813289a499e39db941514ad8c4dd5",
   ],
   [
-    "UpdateSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"values":{"timeout":120},"removeKeys":["plugins.enabled"]} | 200 14438 characters, d73550999e1fe658b93a0c95088fe832d4735aa41d8032076be98c2d9fc23f61",
+    "UpdateSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"values":{"timeout":120},"removeKeys":["plugins.enabled"]} | 200 14249 characters, c9f009c32e06140c705e47467afd1236885c27b63f9223f7f1755277faaaaecc",
     "<data>/config.yaml: timeout: 120
 terminal:
   enabled: false
@@ -498,7 +498,7 @@ skills:
 ",
   ],
   [
-    "UpdateSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"values":{},"removeKeys":["timeout"]} | 200 14427 characters, 4f41b6f3c26e548d2d0ef764cccbdc88411324d37a5d11e70dec25fcb9c91759",
+    "UpdateSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"values":{},"removeKeys":["timeout"]} | 200 14238 characters, 96bc18e78e5ceedfa08e2d16a3d90d093910617d3c52ad9ece5871a6e96c7c3d",
     "<data>/config.yaml: terminal:
   enabled: false
 plugins: {}
@@ -520,7 +520,7 @@ skills:
     "UpdateSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"values":{},"removeKeys":[]} | 400 {"code":"invalid_argument","message":"no settings given"}",
   ],
   [
-    "GetSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"keys":[]} | 200 14427 characters, 4f41b6f3c26e548d2d0ef764cccbdc88411324d37a5d11e70dec25fcb9c91759",
+    "GetSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"keys":[]} | 200 14238 characters, 96bc18e78e5ceedfa08e2d16a3d90d093910617d3c52ad9ece5871a6e96c7c3d",
   ],
 ]
 `;

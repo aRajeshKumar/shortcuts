@@ -219,11 +219,6 @@ describe('runtime feature flags', () => {
         }
     });
 
-    it('includes the hand-mapped gitCommitLookupEnabled flag', () => {
-        const flags = buildRuntimeFeatures(DEFAULT_CONFIG) as Record<string, unknown>;
-        expect(flags.gitCommitLookupEnabled).toBe(false);
-    });
-
     it('falls back to absentFallback ?? default for partial configs', () => {
         const flags = buildRuntimeFeatureFlags({});
         for (const def of ADMIN_SETTING_DEFINITIONS) {

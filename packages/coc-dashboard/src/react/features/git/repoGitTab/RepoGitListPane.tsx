@@ -11,7 +11,6 @@ import { CommitList, type GitCommitItem } from '../commits/CommitList';
 import { BranchChanges, type BranchRangeInfo } from '../branches/BranchChanges';
 import { WorkingTree } from '../working-tree/WorkingTree';
 import { WorktreeList } from '../working-tree/WorktreeList';
-import { isGitCommitLookupEnabled } from '../../../utils/config';
 import { isLookupCandidate } from './useRepoGitSelection';
 import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-shared/coc';
 import type { GitRepoStateInfo } from './types';
@@ -175,7 +174,7 @@ export function RepoGitListPane(props: RepoGitListPaneProps) {
         />
     );
 
-    const shaLookupReady = isGitCommitLookupEnabled() && isLookupCandidate(searchQuery.trim());
+    const shaLookupReady = isLookupCandidate(searchQuery.trim());
 
     return (
         <aside
@@ -214,8 +213,8 @@ export function RepoGitListPane(props: RepoGitListPaneProps) {
                                 onHideSearch();
                                 return;
                             }
-                            // SHA lookup on Enter (feature-gated)
-                            if (e.key === 'Enter' && isGitCommitLookupEnabled() && isLookupCandidate(searchQuery.trim())) {
+                            // SHA lookup on Enter
+                            if (e.key === 'Enter' && isLookupCandidate(searchQuery.trim())) {
                                 e.preventDefault();
                                 onCommitLookup(searchQuery.trim());
                             }

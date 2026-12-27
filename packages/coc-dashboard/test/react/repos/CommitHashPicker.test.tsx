@@ -19,7 +19,7 @@ const SIBLING = commit('a335fd7ff00000000000000000000000000000cc', 'chore: share
 
 function renderPicker(options: Partial<CommitPickerOptions> = {}) {
     const onSelect = vi.fn();
-    const picker: CommitPickerOptions = { commits: [CURRENT, OTHER], onSelect, ...options };
+    const picker: CommitPickerOptions = { commits: [CURRENT, OTHER], onSelect, lookup: vi.fn(), ...options };
     const view = render(<CommitHashPicker hash={CURRENT.hash} picker={picker} />);
     return { onSelect, picker, view };
 }
@@ -111,7 +111,7 @@ describe('CommitHashPicker', () => {
     it('on a non-commit view shows a chevron-only trigger and marks that view current', async () => {
         const onWorking = vi.fn();
         const onSelect = vi.fn();
-        render(<CommitHashPicker currentViewId="working-changes" picker={{ commits: [CURRENT, OTHER], onSelect, views: [
+        render(<CommitHashPicker currentViewId="working-changes" picker={{ lookup: vi.fn(), commits: [CURRENT, OTHER], onSelect, views: [
             { id: 'working-changes', label: 'Uncommitted changes', onSelect: onWorking },
         ] }} />);
         expect(trigger().getAttribute('aria-label')).toBe('Switch commit or view');
@@ -138,9 +138,9 @@ describe('CommitHashPicker', () => {
         const { view } = renderPicker({ commits: [], loading: true });
         await open();
         expect(screen.getByRole('status').textContent).toBe('Loading recent commits…');
-        view.rerender(<CommitHashPicker hash={CURRENT.hash} picker={{ commits: [], error: 'boom', onSelect: vi.fn() }} />);
+        view.rerender(<CommitHashPicker hash={CURRENT.hash} picker={{ lookup: vi.fn(), commits: [], error: 'boom', onSelect: vi.fn() }} />);
         expect(screen.getByRole('alert').textContent).toBe('Could not load recent commits: boom');
-        view.rerender(<CommitHashPicker hash={CURRENT.hash} picker={{ commits: [], onSelect: vi.fn() }} />);
+        view.rerender(<CommitHashPicker hash={CURRENT.hash} picker={{ lookup: vi.fn(), commits: [], onSelect: vi.fn() }} />);
         expect(screen.getByText('No recent commits')).toBeTruthy();
         expect(screen.queryByRole('list')).toBeNull();
     });
@@ -236,17 +236,6 @@ describe('CommitHashPicker', () => {
         expect(screen.getByTestId('commit-hash-picker')).toBeTruthy();
         await act(async () => { fireEvent.change(input(), { target: { value: 'deadbeef1' } }); });
         expect(screen.queryByTestId('commit-hash-picker-error')).toBeNull();
-    });
-
-    it('reports unmatched or ambiguous SHAs locally when direct lookup is off', async () => {
-        const { onSelect } = renderPicker({ commits: [CURRENT, OTHER, SIBLING] });
-        await open();
-        await submit('deadbeef');
-        expect(screen.getByTestId('commit-hash-picker-error').textContent).toBe('No recent commit matches this SHA');
-        await submit('a335fd7');
-        expect(screen.getByTestId('commit-hash-picker-error').textContent).toBe('Ambiguous SHA: add more characters');
-        await submit('a335fd73');
-        expect(onSelect).toHaveBeenCalledWith(OTHER);
     });
 
     it('ignores a lookup that settles after the picker closed', async () => {

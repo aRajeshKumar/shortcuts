@@ -149,9 +149,6 @@ pub fn features(config: &Js) -> Js {
     let text = config.stringify().unwrap_or_default();
     let config_value = serde_json::from_str(&text).unwrap_or_default();
     let mut features = Js::from_value(&shared_helpers::runtime_flags(&config_value));
-    let lookup = config.prop("features").prop("gitCommitLookup");
-    let lookup = if lookup.is_nullish() { Js::Bool(false) } else { lookup };
-    features.set("gitCommitLookupEnabled", lookup);
     features.set("chatHistoryPagingEnabled", Js::Bool(true));
     features
 }

@@ -18,7 +18,6 @@ import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 export function buildRuntimeFeatures(config: Partial<ResolvedCLIConfig>): RuntimeDashboardConfig['features'] {
     return {
         ...buildRuntimeFeatureFlags(config),
-        gitCommitLookupEnabled: config.features?.gitCommitLookup ?? false,
         // Capability signals, not settings: remote dashboards check them
         // because owners older than these features do not advertise them.
         chatHistoryPagingEnabled: true,

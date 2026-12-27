@@ -37,7 +37,7 @@ describe('RuntimeConfigService', () => {
     describe('initialization', () => {
         it('should resolve defaults when no config file exists', () => {
             const svc = new RuntimeConfigService({ configPath });
-            expect(svc.config.parallel).toBe(DEFAULT_CONFIG.parallel);
+            expect(svc.config.toolCompactness).toBe(DEFAULT_CONFIG.toolCompactness);
             expect(svc.config.ralph.enabled).toBe(false);
             expect(svc.config.dreams.enabled).toBe(false);
             expect(svc.config).not.toHaveProperty('sentinel');
@@ -54,13 +54,13 @@ describe('RuntimeConfigService', () => {
 
         it('should load config from file at construction', () => {
             writeConfig({
-                parallel: 10,
+                timeout: 10,
                 ralph: { enabled: true },
                 dreams: { enabled: true },
                 sentinel: { enabled: true },
             });
             const svc = new RuntimeConfigService({ configPath });
-            expect(svc.config.parallel).toBe(10);
+            expect(svc.config.timeout).toBe(10);
             expect(svc.config.ralph.enabled).toBe(true);
             expect(svc.config.dreams.enabled).toBe(true);
             expect(svc.config).not.toHaveProperty('sentinel');
@@ -72,24 +72,24 @@ describe('RuntimeConfigService', () => {
             const svc = new RuntimeConfigService({ configPath });
             expect(svc.sources['ralph.enabled']).toBe('file');
             expect(svc.sources['dreams.enabled']).toBe('default');
-            // parallel is not in file, should be default
-            expect(svc.sources['parallel']).toBe('default');
+            // toolCompactness is not in file, should be default
+            expect(svc.sources['toolCompactness']).toBe('default');
         });
 
         it('should use fileConfig when provided instead of reading from disk', () => {
             // Write a config file with ralph enabled
-            writeConfig({ ralph: { enabled: true }, dreams: { enabled: true }, parallel: 99 });
-            // But pass fileConfig that disables ralph and sets different parallel
+            writeConfig({ ralph: { enabled: true }, dreams: { enabled: true }, toolCompactness: 0 });
+            // But pass fileConfig that disables ralph and sets a different toolCompactness
             const svc = new RuntimeConfigService({
                 configPath,
-                fileConfig: { ralph: { enabled: false }, parallel: 5 },
+                fileConfig: { ralph: { enabled: false }, toolCompactness: 1 },
             });
             // fileConfig should win over file on disk
             expect(svc.config.ralph.enabled).toBe(false);
             expect(svc.config.dreams.enabled).toBe(DEFAULT_CONFIG.dreams.enabled);
-            expect(svc.config.parallel).toBe(5);
+            expect(svc.config.toolCompactness).toBe(1);
             expect(svc.sources['ralph.enabled']).toBe('file');
-            expect(svc.sources['parallel']).toBe('file');
+            expect(svc.sources['toolCompactness']).toBe('file');
             expect(svc.sources['dreams.enabled']).toBe('default');
         });
     });
@@ -252,18 +252,18 @@ describe('RuntimeConfigService', () => {
         });
 
         it('should reject invalid field values without mutating disk or revision', async () => {
-            writeConfig({ parallel: 5 });
+            writeConfig({ timeout: 5 });
             const svc = new RuntimeConfigService({ configPath });
 
             await expect(
-                svc.updateConfig({ 'parallel': -1 }),
-            ).rejects.toThrow('parallel must be a number greater than 0');
+                svc.updateConfig({ 'timeout': -1 }),
+            ).rejects.toThrow('timeout must be a number greater than 0');
 
             expect(svc.revision).toBe(0);
 
             // Disk should be unchanged
             const raw = yaml.load(fs.readFileSync(configPath, 'utf-8')) as CLIConfig;
-            expect(raw.parallel).toBe(5);
+            expect(raw.timeout).toBe(5);
         });
 
         it('should reject patch with no valid editable fields', async () => {
@@ -274,7 +274,7 @@ describe('RuntimeConfigService', () => {
         });
 
         it('should reject defaultProvider auto', async () => {
-            writeConfig({ parallel: 5 });
+            writeConfig({ timeout: 5 });
             const svc = new RuntimeConfigService({ configPath });
 
             await expect(
@@ -386,7 +386,7 @@ describe('RuntimeConfigService', () => {
             const snapshots: RuntimeConfigSnapshot[] = [];
 
             svc.onChange(snap => snapshots.push(snap));
-            await svc.updateConfig({ 'parallel': -1 }).catch(() => {});
+            await svc.updateConfig({ 'timeout': -1 }).catch(() => {});
 
             expect(snapshots).toHaveLength(0);
         });
@@ -431,13 +431,13 @@ describe('RuntimeConfigService', () => {
 
     describe('config precedence', () => {
         it('should preserve existing config values when updating unrelated fields', async () => {
-            writeConfig({ parallel: 10, ralph: { enabled: true } });
+            writeConfig({ timeout: 10, ralph: { enabled: true } });
             const svc = new RuntimeConfigService({ configPath });
 
             await svc.updateConfig({ 'cron.enabled': true });
 
             // Pre-existing values should be preserved
-            expect(svc.config.parallel).toBe(10);
+            expect(svc.config.timeout).toBe(10);
             expect(svc.config.ralph.enabled).toBe(true);
             expect(svc.config.cron.enabled).toBe(true);
         });

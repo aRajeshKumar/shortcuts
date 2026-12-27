@@ -5,6 +5,7 @@
  *   BranchChanges — feature-branch summary and file list
  */
 
+import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -99,6 +100,31 @@ test.describe('Git sub-tab — CommitList', () => {
             // Collapse by clicking again
             await firstRow.click();
             await expect(page.getByTestId(`commit-files-${shortHash}`)).toBeHidden();
+        } finally {
+            safeRmSync(tmpDir);
+        }
+    });
+
+    test('finds a commit of another branch by its ID', async ({ page, serverUrl }) => {
+        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-git-cl-'));
+        try {
+            const repoDir = createMultiCommitRepo(tmpDir);
+            const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], { cwd: repoDir, encoding: 'utf8' }).trim();
+            git('checkout', '-q', '-b', 'side');
+            git('commit', '-q', '--allow-empty', '-m', 'docs: only on the side branch');
+            const sha = git('rev-parse', 'HEAD');
+            git('checkout', '-q', '-');
+            await navigateToGitTab(page, serverUrl, 'ws-cl-4', 'cl-find', repoDir);
+            const rows = page.locator('[data-testid^="commit-row-"]');
+            await expect(rows).toHaveCount(3, { timeout: 10_000 });
+
+            await rows.first().click();
+            await page.keyboard.press('/');
+            await page.getByTestId('git-search-input').fill(sha.slice(0, 10));
+            await expect(page.getByTestId('git-commit-lookup-hint')).toBeVisible();
+            await page.getByTestId('git-search-input').press('Enter');
+
+            await expect(page.getByTestId('commit-detail')).toContainText('docs: only on the side branch', { timeout: 10_000 });
         } finally {
             safeRmSync(tmpDir);
         }

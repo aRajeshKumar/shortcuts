@@ -236,7 +236,7 @@ export function buildAdminNavGroups(): AdminNavGroup[] {
 /** Words people search for that a page's own label doesn't contain. */
 const PAGE_KEYWORDS: Record<string, string> = {
     'settings:appearance': 'theme dark light language layout look display 语言 中文',
-    'settings:ai': 'agent ralph parallel timeout limits tools',
+    'settings:ai': 'agent ralph timeout limits tools',
     'settings:features': 'features pull requests terminal artifacts canvas kusto',
     'settings:providers': 'github azure devops ado credentials token sign in login providers',
     'settings:integrations': 'mcp oauth links onenote editor',

@@ -14,12 +14,11 @@ import { type ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 function createMockRuntimeConfigService(overrides: Partial<ResolvedCLIConfig> = {}, revision = 0): RuntimeConfigService {
     const config: ResolvedCLIConfig = {
         model: 'test-model',
-        parallel: 1,
         timeout: 30,
         output: 'table',
         toolCompactness: 1,
         groupSingleLineMessages: false,
-        chat: { followUpSuggestions: { enabled: false, count: 3 }, askUser: { enabled: false } },
+        chat: { followUpSuggestions: { enabled: false }, askUser: { enabled: false } },
         serve: { serverName: undefined },
         terminal: { enabled: true },
         notes: { enabled: true },
@@ -29,7 +28,7 @@ function createMockRuntimeConfigService(overrides: Partial<ResolvedCLIConfig> = 
         vimNavigation: { enabled: false },
         cron: { enabled: false },
         mcpOauth: { enabled: false },
-        features: { gitCommitLookup: false },
+        features: {},
         defaultModels: {},
         ...overrides,
     } as unknown as ResolvedCLIConfig;
@@ -109,8 +108,6 @@ describe('buildRuntimeDashboardConfig', () => {
     it('reflects features.gitWorktreeExecution = true from config (AC-01 capability flag)', () => {
         const svc = createMockRuntimeConfigService({
             features: {
-                gitCommitLookup: false,
-               
                 gitWorktreeExecution: true,
             },
         } as any);
@@ -122,8 +119,6 @@ describe('buildRuntimeDashboardConfig', () => {
         const svc = createMockRuntimeConfigService({
             defaultProvider: 'claude',
             features: {
-                gitCommitLookup: false,
-               
                 autoAgentProviderRouting: true,
             },
         } as any);

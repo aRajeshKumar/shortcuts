@@ -36,6 +36,9 @@ export interface QueueFollowUpSuggestionsConfig {
     readonly count: number;
 }
 
+/** How many follow-ups a reply suggests at most. */
+const FOLLOW_UP_COUNT = 3;
+
 /** Ask User interactive-tool policy applied when a chat turn is built. */
 export interface QueueAskUserConfig {
     readonly enabled: boolean;
@@ -140,7 +143,7 @@ function readFromSnapshot(config: ResolvedCLIConfig): {
     return {
         timeoutMs: resolveDefaultTimeoutMs(config.timeout),
         idleTimeoutMs: resolveDefaultIdleTimeoutMs(config.idleTimeout),
-        followUpSuggestions: config.chat.followUpSuggestions,
+        followUpSuggestions: { enabled: config.chat.followUpSuggestions.enabled, count: FOLLOW_UP_COUNT },
         askUser: config.chat.askUser,
         skillFolders: {
             globalExtraFolders: config.skills.globalExtraFolders,
@@ -221,8 +224,7 @@ export function createFixedQueueRuntimeConfig(overrides: {
     const followUpSuggestions: QueueFollowUpSuggestionsConfig = overrides.followUpSuggestions ?? {
         enabled: file?.chat?.followUpSuggestions?.enabled
             ?? DEFAULT_CONFIG.chat.followUpSuggestions.enabled,
-        count: file?.chat?.followUpSuggestions?.count
-            ?? DEFAULT_CONFIG.chat.followUpSuggestions.count,
+        count: FOLLOW_UP_COUNT,
     };
     const askUser: QueueAskUserConfig = overrides.askUser ?? {
         enabled: file?.chat?.askUser?.enabled ?? DEFAULT_CONFIG.chat.askUser.enabled,

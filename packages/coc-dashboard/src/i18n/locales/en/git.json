@@ -137,8 +137,6 @@
     "labelCountCommits_one": "{{label}} · {{count}} commit",
     "labelCountCommits_other": "{{label}} · {{count}} commits",
     "enter740HexCharactersOf": "Enter 7–40 hex characters of a commit SHA",
-    "ambiguousShaAddMoreCharacters": "Ambiguous SHA: add more characters",
-    "noRecentCommitMatchesThisSha": "No recent commit matches this SHA",
     "commitNotFoundOrAmbiguousSha": "Commit not found or ambiguous SHA",
     "unknownError": "unknown error",
     "couldNotLookUpCommitMessage": "Could not look up commit: {{message}}",

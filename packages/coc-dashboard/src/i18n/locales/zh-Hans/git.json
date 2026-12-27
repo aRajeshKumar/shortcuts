@@ -132,8 +132,6 @@
     "unpushedCountCommits_other": "未推送 · {{count}} 个提交",
     "labelCountCommits_other": "{{label}} · {{count}} 个提交",
     "enter740HexCharactersOf": "请输入提交 SHA 的 7–40 位十六进制字符",
-    "ambiguousShaAddMoreCharacters": "SHA 不唯一：请输入更多字符",
-    "noRecentCommitMatchesThisSha": "最近的提交中没有匹配此 SHA 的",
     "commitNotFoundOrAmbiguousSha": "未找到提交或 SHA 不唯一",
     "unknownError": "未知错误",
     "couldNotLookUpCommitMessage": "无法查找提交：{{message}}",

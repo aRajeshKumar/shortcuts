@@ -54,7 +54,6 @@ describe('Config', () => {
             const configPath = path.join(tmpDir, 'config.yaml');
             fs.writeFileSync(configPath, `
 model: gpt-4
-parallel: 10
 output: json
 approvePermissions: true
 mcpConfig: ~/.copilot/mcp-config.json
@@ -63,7 +62,6 @@ timeout: 300
             const result = loadConfigFile(configPath);
             expect(result).toBeDefined();
             expect(result!.model).toBe('gpt-4');
-            expect(result!.parallel).toBe(10);
             expect(result!.output).toBe('json');
             expect(result!.approvePermissions).toBe(true);
             expect(result!.mcpConfig).toBe('~/.copilot/mcp-config.json');
@@ -112,9 +110,19 @@ timeout: 300
             expect(() => loadConfigFile(configPath)).toThrow('duplicated mapping key');
         });
 
-        it('should throw for invalid parallel value (string)', () => {
-            const configPath = path.join(tmpDir, 'bad-parallel.yaml');
-            fs.writeFileSync(configPath, 'parallel: "not-a-number"\n');
+        it('still loads a file with settings that were removed', () => {
+            const configPath = path.join(tmpDir, 'removed.yaml');
+            fs.writeFileSync(configPath, 'parallel: 10\nmodel: gpt-4\nchat:\n  followUpSuggestions:\n    enabled: false\n    count: 5\nfeatures:\n  gitCommitLookup: false\n');
+            const result = resolveConfig(configPath);
+            expect(result.model).toBe('gpt-4');
+            expect(result.chat.followUpSuggestions).toEqual({ enabled: false });
+            expect(result).not.toHaveProperty('parallel');
+            expect(result.features).not.toHaveProperty('gitCommitLookup');
+        });
+
+        it('should throw for an invalid number (string)', () => {
+            const configPath = path.join(tmpDir, 'bad-number.yaml');
+            fs.writeFileSync(configPath, 'timeout: "not-a-number"\n');
             expect(() => loadConfigFile(configPath)).toThrow('Invalid config file');
         });
 
@@ -225,11 +233,10 @@ timeout: 300
         it('should not let undefined override overwrite base', () => {
             const base: ResolvedCLIConfig = {
                 model: 'gpt-4',
-                parallel: 10,
                 output: 'json',
                 approvePermissions: true,
                 persist: false,
-                chat: { followUpSuggestions: { enabled: true, count: 3 }, askUser: { enabled: true } },
+                chat: { followUpSuggestions: { enabled: true }, askUser: { enabled: true } },
                 terminal: { enabled: false },
                 myWork: { enabled: false },
                 ralph: { enabled: false },
@@ -238,7 +245,6 @@ timeout: 300
             const override: CLIConfig = {};
             const result = mergeConfig(base, override);
             expect(result.model).toBe('gpt-4');
-            expect(result.parallel).toBe(10);
             expect(result.persist).toBe(false);
         });
 
@@ -325,7 +331,7 @@ timeout: 300
             const result = resolveConfig(configPath);
             expect(result.model).toBe('gpt-4');
             expect(result.output).toBe('csv');
-            expect(result.parallel).toBe(5); // Default
+            expect(result.toolCompactness).toBe(3); // Default
         });
 
         it('should ignore a configured file backend when resolving settings', () => {
@@ -399,7 +405,6 @@ timeout: 300
 
         it('should mark all sources as default when no config file exists', () => {
             const result = getResolvedConfigWithSource(path.join(tmpDir, 'nonexistent.yaml'));
-            expect(result.resolved.parallel).toBe(DEFAULT_CONFIG.parallel);
             expect(result.resolved.output).toBe(DEFAULT_CONFIG.output);
             expect(result.resolved.approvePermissions).toBe(DEFAULT_CONFIG.approvePermissions);
             expect(result.resolved.persist).toBe(DEFAULT_CONFIG.persist);
@@ -409,11 +414,11 @@ timeout: 300
 
         it('should mark overridden top-level fields as file', () => {
             const configPath = path.join(tmpDir, 'config.yaml');
-            fs.writeFileSync(configPath, 'model: gpt-4\nparallel: 10\noutput: json\n');
+            fs.writeFileSync(configPath, 'model: gpt-4\ntoolCompactness: 1\noutput: json\n');
             const result = getResolvedConfigWithSource(configPath);
 
             expect(result.sources['model']).toBe('file');
-            expect(result.sources['parallel']).toBe('file');
+            expect(result.sources['toolCompactness']).toBe('file');
             expect(result.sources['output']).toBe('file');
             expect(result.sources['approvePermissions']).toBe('default');
             expect(result.sources['mcpConfig']).toBe('default');
@@ -442,7 +447,6 @@ timeout: 300
             const configPath = path.join(tmpDir, 'full.yaml');
             fs.writeFileSync(configPath, [
                 'model: gpt-4',
-                'parallel: 20',
                 'output: csv',
                 'approvePermissions: true',
                 'mcpConfig: /tmp/mcp.json',
@@ -456,7 +460,6 @@ timeout: 300
                 '  orchestratorThreadAutoCompactTokens: 350000',
                 '  followUpSuggestions:',
                 '    enabled: false',
-                '    count: 2',
                 '  askUser:',
                 '    enabled: false',
                 '  threadResultBatching:',
@@ -698,7 +701,6 @@ timeout: 300
             const configPath = path.join(tmpDir, 'comprehensive.yaml');
             fs.writeFileSync(configPath, [
                 'model: gpt-4.1',
-                'parallel: 12',
                 'output: markdown',
                 'approvePermissions: true',
                 'mcpConfig: ${HOME}/mcp.json',
@@ -712,7 +714,6 @@ timeout: 300
                 '  orchestratorThreadAutoCompactTokens: 350000',
                 '  followUpSuggestions:',
                 '    enabled: false',
-                '    count: 4',
                 '  askUser:',
                 '    enabled: true',
                 '  threadResultBatching:',
@@ -847,7 +848,6 @@ timeout: 300
                       "enabled": true,
                     },
                     "followUpSuggestions": {
-                      "count": 4,
                       "enabled": false,
                     },
                     "orchestratorAutoCompactTokens": 80000,
@@ -902,7 +902,6 @@ timeout: 300
                     "chatPad": false,
                     "chatStylePrompts": {},
                     "defaultChatStyle": "default",
-                    "gitCommitLookup": false,
                     "gitWorktreeExecution": true,
                     "linkedPullRequests": false,
                     "mcpServer": true,
@@ -974,7 +973,6 @@ timeout: 300
                     "enabled": true,
                   },
                   "output": "markdown",
-                  "parallel": 12,
                   "persist": false,
                   "plugins": {
                     "enabled": true,
@@ -1080,7 +1078,6 @@ timeout: 300
                   "browserControl.shareSignInEnabled": "default",
                   "canvasExtensions.enabled": "default",
                   "chat.askUser.enabled": "file",
-                  "chat.followUpSuggestions.count": "file",
                   "chat.followUpSuggestions.enabled": "file",
                   "chat.globalSystemPrompt": "default",
                   "chat.orchestratorAutoCompactTokens": "file",
@@ -1148,7 +1145,6 @@ timeout: 300
                   "model": "file",
                   "myWork.enabled": "file",
                   "output": "file",
-                  "parallel": "file",
                   "persist": "file",
                   "plugins.enabled": "default",
                   "pullRequests.autoRepairProjectThreads": "file",
@@ -1248,25 +1244,25 @@ timeout: 300
 
         it('should write config as valid YAML that can be read back', () => {
             const configPath = path.join(tmpDir, 'config.yaml');
-            const config: CLIConfig = { model: 'gpt-4', parallel: 10, output: 'json' };
+            const config: CLIConfig = { model: 'gpt-4', timeout: 10, output: 'json' };
             writeConfigFile(configPath, config);
 
             const loaded = loadConfigFile(configPath);
             expect(loaded).toBeDefined();
             expect(loaded!.model).toBe('gpt-4');
-            expect(loaded!.parallel).toBe(10);
+            expect(loaded!.timeout).toBe(10);
             expect(loaded!.output).toBe('json');
         });
 
         it('should overwrite an existing config file', () => {
             const configPath = path.join(tmpDir, 'config.yaml');
             writeConfigFile(configPath, { model: 'old-model' });
-            writeConfigFile(configPath, { model: 'new-model', parallel: 3 });
+            writeConfigFile(configPath, { model: 'new-model', timeout: 3 });
 
             const loaded = loadConfigFile(configPath);
             expect(loaded).toBeDefined();
             expect(loaded!.model).toBe('new-model');
-            expect(loaded!.parallel).toBe(3);
+            expect(loaded!.timeout).toBe(3);
         });
 
         it('should create parent directories when missing', () => {

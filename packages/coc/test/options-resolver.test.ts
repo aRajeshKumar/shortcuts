@@ -90,7 +90,6 @@ describe('resolveServeOptions', () => {
 
     it('should fall back to config when no serve config exists', () => {
         const config: ResolvedCLIConfig = {
-            parallel: 5,
             output: 'table',
             approvePermissions: false,
             persist: true,

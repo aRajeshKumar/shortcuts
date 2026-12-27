@@ -1165,13 +1165,13 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 ['repo', { values: { defaultModels: { ask: '' }, maxRalphIterations: 7 }, removeKeys: ['autoPull'] }],
                 ['repo', { values: { maxRalphIterations: 100000 } }],
                 ['repo', { values: {} }],
-                ['server', { values: { 'chat.followUpSuggestions.count': 2, model: 'm' } }],
-                ['server', { values: { 'chat.followUpSuggestions.count': 'many' } }],
+                ['server', { values: { 'toolCompactness': 2, model: 'm' } }],
+                ['server', { values: { 'toolCompactness': 'many' } }],
                 ['server', { values: { nope: 1 } }],
                 ['server', { values: { timeout: 60 }, removeKeys: ['model'] }],
             ] as Array<['user' | 'repo' | 'server', JsonObject]>) {
                 await both('UpdateSettings', scope, request);
-                await both('GetSettings', scope, scope === 'server' ? { keys: ['chat.followUpSuggestions.count', 'model', 'timeout'] } : {});
+                await both('GetSettings', scope, scope === 'server' ? { keys: ['toolCompactness', 'model', 'timeout'] } : {});
             }
             expectLogged(log);
             // Changes made at the same time are all kept.

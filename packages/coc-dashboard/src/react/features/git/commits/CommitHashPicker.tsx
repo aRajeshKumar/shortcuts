@@ -29,8 +29,8 @@ export interface CommitPickerOptions {
     /** Re-read the owning repository through the host's refresh flow. */
     onRefresh?: () => void;
     error?: string | null;
-    /** Server lookup for a SHA outside `commits`; absent when direct lookup is off. */
-    lookup?: (sha: string) => Promise<GitCommitItem>;
+    /** Server lookup for a SHA outside `commits`. */
+    lookup: (sha: string) => Promise<GitCommitItem>;
     /** Opens the commit in the same review surface. */
     onSelect: (commit: GitCommitItem) => void;
     /** Other views of the same repository, listed above the recent commits. */
@@ -108,10 +108,6 @@ export function CommitHashPicker({ hash = '', currentViewId, picker }: { hash?: 
         }
         const matches = picker.commits.filter(c => c.hash.toLowerCase().startsWith(value));
         if (matches.length === 1) { choose(matches[0]); return; }
-        if (!picker.lookup) {
-            setLookup({ status: 'error', message: matches.length > 1 ? tr('git.ambiguousShaAddMoreCharacters') : tr('git.noRecentCommitMatchesThisSha') });
-            return;
-        }
         const generation = generationRef.current += 1;
         setLookup({ status: 'busy' });
         picker.lookup(value).then(

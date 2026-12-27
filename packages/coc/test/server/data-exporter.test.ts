@@ -212,13 +212,13 @@ describe('exportAllData', () => {
     // ========================================================================
 
     it('includes serverConfig when config.yaml exists', async () => {
-        writeFile(path.join(dataDir, 'config.yaml'), 'model: gpt-4\nparallel: 10\n');
+        writeFile(path.join(dataDir, 'config.yaml'), 'model: gpt-4\ntimeout: 10\n');
 
         const payload = await exportAllData({ store, dataDir, loadConfigFile });
 
         expect(payload.serverConfig).toBeDefined();
         expect(payload.serverConfig!.model).toBe('gpt-4');
-        expect(payload.serverConfig!.parallel).toBe(10);
+        expect(payload.serverConfig!.timeout).toBe(10);
 
         const validation = validateExportPayload(payload);
         expect(validation).toEqual({ valid: true });

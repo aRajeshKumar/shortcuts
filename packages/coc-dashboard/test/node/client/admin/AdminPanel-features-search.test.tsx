@@ -411,8 +411,8 @@ describe('AdminPanel — settings search', () => {
 
     it('covers settings outside the registry cards (AI & Execution, Dreams)', async () => {
         render(<AdminPanel />);
-        await search('parallel');
-        expect(results().getByRole('spinbutton', { name: /parallelism/i }).id).toBe('admin-config-parallel');
+        await search('wall-clock');
+        expect(results().getByRole('spinbutton', { name: /^timeout/i }).id).toBe('admin-config-timeout');
 
         fireEvent.change(screen.getByTestId('admin-settings-search-input'), { target: { value: 'idle check interval' } });
         expect(await screen.findByTestId('dreams-idle-check-interval-minutes')).toBeTruthy();

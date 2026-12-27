@@ -19,7 +19,6 @@ export interface UserPreferences {
 /** CLI configuration from ~/.coc.yaml. */
 export interface CLIConfig {
     model?: string;
-    parallel?: number;
     output?: 'table' | 'json' | 'csv' | 'markdown';
     approvePermissions?: boolean;
     mcpConfig?: string;
@@ -30,7 +29,6 @@ export interface CLIConfig {
     chat?: {
         followUpSuggestions?: {
             enabled?: boolean;
-            count?: number;
         };
         askUser?: {
             enabled?: boolean;

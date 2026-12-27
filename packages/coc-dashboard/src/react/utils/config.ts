@@ -42,7 +42,6 @@ interface DashboardConfig {
     /** Whether Auto agent provider routing is enabled. */
     autoAgentProviderRoutingEnabled?: boolean;
     /** Whether direct commit SHA lookup in the Git tab is enabled (feature flag). */
-    gitCommitLookupEnabled?: boolean;
     /** Whether cross-clone cherry-pick transfer in the Git tab is enabled (feature flag). */
     /** Chat Pad sticky note in chats (feature flag `features.chatPad`, default off). */
     chatPadEnabled?: boolean;
@@ -309,12 +308,6 @@ export function isBrowserDemoRecordingEnabled(): boolean {
 export function isAutoAgentProviderRoutingEnabled(): boolean {
     return getConfig().autoAgentProviderRoutingEnabled === true;
 }
-
-/** Returns true when direct commit SHA lookup in the Git tab is enabled. */
-export function isGitCommitLookupEnabled(): boolean {
-    return getConfig().gitCommitLookupEnabled === true;
-}
-
 
 /** The Chat Pad card is opt-in (`features.chatPad`). */
 export function isChatPadEnabled(): boolean {

@@ -5,7 +5,7 @@
  * switched on/off for the project.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ExtensionKind, ExtensionSetting, InstallAction, SkillOrigin } from '@plusplusoneplusplus/coc-api';
 
@@ -102,6 +102,7 @@ describe('ProjectRepoExtensions', () => {
         rpc.deleteExtension.mockResolvedValue({});
         rpc.installExtension.mockResolvedValue({ results: [{ name: 'new-skill', action: InstallAction.INSTALLED, reason: '' }] });
     });
+    afterEach(() => { vi.restoreAllMocks(); });
 
     it('lists the project\'s own and its repos\' skills and servers, read with the project id as the repo', async () => {
         render(<ProjectRepoExtensions projectId="group-p" />);
@@ -174,11 +175,51 @@ describe('ProjectRepoExtensions', () => {
     });
 
     it('removes a project server and shows why an action failed', async () => {
+        vi.spyOn(window, 'confirm').mockReturnValue(true);
         rpc.deleteExtension.mockRejectedValueOnce(new Error('nope'));
         render(<ProjectRepoExtensions projectId="group-p" />);
         fireEvent.click(await screen.findByTestId('project-settings-mcp-remove'));
         await waitFor(() => expect(rpc.deleteExtension).toHaveBeenCalledWith({ id: 'mcp:docs', repoId: 'group-p' }));
         expect((await screen.findByTestId('project-settings-extensions-error')).textContent).toContain('nope');
+    });
+
+    describe('asks before removing', () => {
+        it('keeps a project server when the question is declined', async () => {
+            const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+            render(<ProjectRepoExtensions projectId="group-p" />);
+            fireEvent.click(await screen.findByTestId('project-settings-mcp-remove'));
+            expect(confirmSpy).toHaveBeenCalledTimes(1);
+            expect(confirmSpy.mock.calls[0][0]).toContain('docs');
+            expect(rpc.deleteExtension).not.toHaveBeenCalled();
+            expect(screen.getAllByTestId('project-settings-mcp-server')).toHaveLength(2);
+            expect(screen.getAllByTestId('project-settings-mcp-server')[0].textContent).toContain('docs');
+        });
+
+        it('removes exactly the chosen project server when the question is accepted', async () => {
+            vi.spyOn(window, 'confirm').mockReturnValue(true);
+            render(<ProjectRepoExtensions projectId="group-p" />);
+            fireEvent.click(await screen.findByTestId('project-settings-mcp-remove'));
+            await waitFor(() => expect(rpc.deleteExtension).toHaveBeenCalledTimes(1));
+            expect(rpc.deleteExtension).toHaveBeenCalledWith({ id: 'mcp:docs', repoId: 'group-p' });
+        });
+
+        it('keeps a project skill when the question is declined', async () => {
+            const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+            render(<ProjectRepoExtensions projectId="group-p" />);
+            fireEvent.click(await screen.findByTestId('project-settings-skill-remove'));
+            expect(confirmSpy).toHaveBeenCalledTimes(1);
+            expect(confirmSpy.mock.calls[0][0]).toContain('deploy');
+            expect(rpc.deleteExtension).not.toHaveBeenCalled();
+            expect(screen.getAllByTestId('project-settings-skill')[0].textContent).toContain('deploy');
+        });
+
+        it('removes exactly the chosen project skill when the question is accepted', async () => {
+            vi.spyOn(window, 'confirm').mockReturnValue(true);
+            render(<ProjectRepoExtensions projectId="group-p" />);
+            fireEvent.click(await screen.findByTestId('project-settings-skill-remove'));
+            await waitFor(() => expect(rpc.deleteExtension).toHaveBeenCalledTimes(1));
+            expect(rpc.deleteExtension).toHaveBeenCalledWith({ id: 'skill:deploy', repoId: 'group-p' });
+        });
     });
 
     it('shows a read error in place of the list', async () => {

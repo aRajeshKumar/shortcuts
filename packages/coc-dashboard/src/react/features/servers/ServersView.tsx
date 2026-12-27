@@ -962,6 +962,8 @@ export function ServersView() {
     };
 
     const handleRemove = async (id: string) => {
+        const server = servers.find(s => s.id === id);
+        if (!confirm(tr('servers.removeServerConfirm', { label: server?.label ?? id }))) return;
         await removeRemoteServer(id, ...ownerArg);
         setServers(await listRemoteServers(...ownerArg));
     };

@@ -3,7 +3,7 @@
  */
 
 import { rpcFetch } from '../../helpers/rpc-fetch';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import { useEffect, useState } from 'react';
 import type { SettingsSection } from '../../../src/react/types/dashboard';
@@ -41,6 +41,7 @@ const mockClient = vi.hoisted(() => ({
     workspaces: {
         getInstructions: vi.fn(),
         updateInstruction: vi.fn(),
+        removeInstruction: vi.fn(),
         gitInfo: vi.fn(),
     },
     // Chat reads (the Info section's recent processes) go through chatReads(client).
@@ -65,6 +66,9 @@ vi.mock('../../../src/react/hooks/useApi', () => ({
         'SettingService/UpdateSettings': async req => {
             for (const [key, content] of Object.entries(req.values ?? {})) {
                 await mockClient.workspaces.updateInstruction(req.scope.id, key.replace(/^instructions\./, ''), { content });
+            }
+            for (const key of req.removeKeys ?? []) {
+                await mockClient.workspaces.removeInstruction(req.scope.id, key.replace(/^instructions\./, ''));
             }
             return { values: req.values ?? {} };
         },
@@ -306,6 +310,41 @@ describe('RepoSettingsTab redesigned sidebar', () => {
         await act(async () => { fireEvent.click(screen.getByTestId('nav-item-notes')); });
         expect(screen.getByTestId('notes-settings-section')).toBeTruthy();
         expect(location.hash).toBe(panel ? '#repos/ws-1/chats' : '#repos/ws-1/settings/notes');
+    });
+
+    describe('deleting instructions', () => {
+        afterEach(() => { vi.restoreAllMocks(); });
+
+        it('asks first, naming the mode, and declining keeps the text and sends nothing', async () => {
+            const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+            mockClient.workspaces.getInstructions.mockResolvedValue({ base: 'Saved instructions', ask: null, autopilot: null });
+            await act(async () => { await renderSettingsTab({ initialSection: 'instructions' }); });
+            const input = await screen.findByTestId('instr-textarea-base');
+
+            await act(async () => { fireEvent.click(screen.getByTestId('instr-delete-base')); });
+
+            expect(confirmSpy).toHaveBeenCalledTimes(1);
+            expect(confirmSpy.mock.calls[0][0]).toContain('Base');
+            expect(mockClient.workspaces.removeInstruction).not.toHaveBeenCalled();
+            expect(mockClient.workspaces.updateInstruction).not.toHaveBeenCalled();
+            expect(input).toHaveValue('Saved instructions');
+            expect(screen.getByTestId('instr-delete-base')).toBeTruthy();
+        });
+
+        it('accepting deletes exactly that mode\'s instructions once', async () => {
+            vi.spyOn(window, 'confirm').mockReturnValue(true);
+            mockClient.workspaces.getInstructions.mockResolvedValue({ base: 'Saved instructions', ask: null, autopilot: null });
+            await act(async () => { await renderSettingsTab({ initialSection: 'instructions' }); });
+            const input = await screen.findByTestId('instr-textarea-base');
+
+            await act(async () => { fireEvent.click(screen.getByTestId('instr-delete-base')); });
+
+            expect(mockClient.workspaces.removeInstruction).toHaveBeenCalledTimes(1);
+            expect(mockClient.workspaces.removeInstruction).toHaveBeenCalledWith('ws-1', 'base');
+            expect(mockToast).toHaveBeenCalledWith('Instructions deleted', 'success');
+            expect(input).toHaveValue('');
+            expect(screen.queryByTestId('instr-delete-base')).toBeNull();
+        });
     });
 
     it('renders Repository and Agent group labels in the sidebar', async () => {

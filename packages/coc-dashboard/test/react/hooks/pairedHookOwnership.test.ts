@@ -115,7 +115,7 @@ beforeEach(() => {
     }
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('paired template mechanics', () => {
     it('keeps script update semantics, optional script fields, and skill post-actions distinct', async () => {
@@ -132,6 +132,7 @@ describe('paired template mechanics', () => {
         expect(state.local.preferences.patchRepo).toHaveBeenLastCalledWith('workspace', {
             scriptTemplates: [{ ...script, args: '--new' }],
         });
+        vi.spyOn(window, 'confirm').mockReturnValue(true);
         act(() => skills.result.current.deleteTemplate('skill'));
         expect(state.local.preferences.patchRepo).toHaveBeenLastCalledWith('workspace', { skillTemplates: [] });
     });

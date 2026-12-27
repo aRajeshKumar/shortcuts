@@ -141,5 +141,6 @@
     "openInPanel": "在面板中打开 ↗",
     "failedToLoadDiagramRenderer": "无法加载图表渲染器",
     "connectingEllipsis": "正在连接…",
-    "idleLower": "空闲"
+    "idleLower": "空闲",
+    "removeServerConfirm": "移除服务器“{{label}}”？"
 }

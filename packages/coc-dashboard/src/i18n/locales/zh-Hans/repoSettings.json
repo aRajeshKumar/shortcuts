@@ -121,6 +121,7 @@
     "failedToSaveInstructions": "无法保存指令",
     "instructionsDeleted": "已删除指令",
     "failedToDeleteInstructions": "无法删除指令",
+    "deleteInstructionsConfirm": "删除“{{mode}}”指令？其内容将丢失。",
     "diffSecSAgo": "{{diffSec}} 秒前",
     "minsMAgo": "{{mins}} 分钟前",
     "pathCopiedToClipboard": "已将路径复制到剪贴板",

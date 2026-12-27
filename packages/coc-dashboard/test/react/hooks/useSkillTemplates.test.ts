@@ -34,6 +34,7 @@ describe('useSkillTemplates', () => {
 
     afterEach(() => {
         vi.clearAllMocks();
+        vi.restoreAllMocks();
     });
 
     // ── Initial load ──────────────────────────────────────────────
@@ -172,6 +173,7 @@ describe('useSkillTemplates', () => {
     // ── deleteTemplate ────────────────────────────────────────────
 
     it('deleteTemplate removes the template and PATCHes the server', async () => {
+        vi.spyOn(window, 'confirm').mockReturnValue(true);
         const existing = [
             { id: 'ta', name: 'A', model: '', mode: 'ask' as const, skills: [] },
             { id: 'tb', name: 'B', model: '', mode: 'task' as const, skills: [] },
@@ -195,6 +197,7 @@ describe('useSkillTemplates', () => {
     });
 
     it('deleteTemplate is a no-op for unknown id', async () => {
+        const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
         const existing = [{ id: 'ta', name: 'A', model: '', mode: 'ask' as const, skills: [] }];
         fetchMock
             .mockResolvedValueOnce(makePrefsResponse(existing))
@@ -206,10 +209,30 @@ describe('useSkillTemplates', () => {
         act(() => { result.current.deleteTemplate('nonexistent'); });
 
         expect(result.current.templates).toHaveLength(1);
-        // PATCH still fires (idempotent persist)
+        expect(confirmSpy).not.toHaveBeenCalled();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('deleteTemplate asks first, naming the template, and declining keeps it without a PATCH', async () => {
+        const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+        const existing = [{ id: 'ta', name: 'Review run', model: '', mode: 'ask' as const, skills: [] }];
+        fetchMock
+            .mockResolvedValueOnce(makePrefsResponse(existing))
+            .mockResolvedValue(makePatchResponse());
+
+        const { result } = renderHook(() => useSkillTemplates('ws1'));
+        await waitFor(() => expect(result.current.loaded).toBe(true));
+
+        act(() => { result.current.deleteTemplate('ta'); });
+
+        expect(confirmSpy).toHaveBeenCalledTimes(1);
+        expect(confirmSpy.mock.calls[0][0]).toContain('Review run');
+        expect(result.current.templates).toHaveLength(1);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
     it('deleting all templates PATCHes an empty array', async () => {
+        vi.spyOn(window, 'confirm').mockReturnValue(true);
         const existing = [{ id: 'ta', model: '', mode: 'task' as const, skills: [] }];
         fetchMock
             .mockResolvedValueOnce(makePrefsResponse(existing))

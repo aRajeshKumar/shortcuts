@@ -141,5 +141,6 @@
     "openInPanel": "Open in panel ↗",
     "failedToLoadDiagramRenderer": "Failed to load diagram renderer",
     "connectingEllipsis": "connecting…",
-    "idleLower": "idle"
+    "idleLower": "idle",
+    "removeServerConfirm": "Remove the server “{{label}}”?"
 }

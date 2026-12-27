@@ -12,7 +12,7 @@ import { McpServersPanel } from '../skills/McpServersPanel';
 import { AgentSkillsPanel } from '../skills/AgentSkillsPanel';
 import { useWorkspaceSkillsController } from '../skills/useWorkspaceSkillsController';
 import { useWorkspaceMcpConfigController } from '../skills/useWorkspaceMcpConfigController';
-import { CustomInstructionsPanel } from '../skills/CustomInstructionsPanel';
+import { CustomInstructionsPanel, INSTRUCTION_MODE_LABELS } from '../skills/CustomInstructionsPanel';
 import type { InstructionMode } from '../skills/CustomInstructionsPanel';
 import type { SettingsSection } from '../../types/dashboard';
 import type { RepoData } from '../../repos/repoGrouping';
@@ -224,6 +224,7 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
     };
 
     const handleInstrDelete = async (mode: InstructionMode) => {
+        if (!confirm(tr('repoSettings.deleteInstructionsConfirm', { mode: INSTRUCTION_MODE_LABELS[mode] }))) return;
         setInstrSaving(true);
         try {
             await repoInstructionsApi(client).remove(workspaceId, mode);

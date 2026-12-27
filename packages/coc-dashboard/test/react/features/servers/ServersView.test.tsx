@@ -346,6 +346,7 @@ describe('ServersView', () => {
     });
 
     it('clicking Remove calls backend remove and refreshes the list', async () => {
+        vi.spyOn(window, 'confirm').mockReturnValue(true);
         registryMocks.listRemoteServers
             .mockResolvedValueOnce([URL_REMOTE])
             .mockResolvedValueOnce([]);
@@ -361,6 +362,46 @@ describe('ServersView', () => {
 
         expect(registryMocks.removeRemoteServer).toHaveBeenCalledWith('a');
         await waitFor(() => expect(screen.getAllByTestId('server-card')).toHaveLength(1));
+    });
+
+    it('Remove asks first, naming the server, and declining sends nothing and keeps it', async () => {
+        const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+        registryMocks.listRemoteServers.mockResolvedValue([URL_REMOTE]);
+
+        render(<ServersView />);
+        switchToGrid();
+        await waitFor(() => expect(screen.getAllByTestId('server-card')).toHaveLength(2));
+
+        fireEvent.click(screen.getByTestId('server-card-menu-btn'));
+        await act(async () => {
+            fireEvent.click(screen.getByTestId('server-card-menu-remove'));
+        });
+
+        expect(confirmSpy).toHaveBeenCalledTimes(1);
+        expect(confirmSpy.mock.calls[0][0]).toContain(URL_REMOTE.label);
+        expect(registryMocks.removeRemoteServer).not.toHaveBeenCalled();
+        expect(screen.getAllByTestId('server-card')).toHaveLength(2);
+    });
+
+    it('accepting the Remove question removes exactly that server once', async () => {
+        vi.spyOn(window, 'confirm').mockReturnValue(true);
+        registryMocks.listRemoteServers
+            .mockResolvedValueOnce([URL_REMOTE, SSH_REMOTE])
+            .mockResolvedValueOnce([URL_REMOTE]);
+
+        render(<ServersView />);
+        switchToGrid();
+        await waitFor(() => expect(screen.getAllByTestId('server-card')).toHaveLength(3));
+
+        const sshCard = screen.getAllByTestId('server-card').find(card => card.textContent?.includes(SSH_REMOTE.label))!;
+        fireEvent.click(within(sshCard).getByTestId('server-card-menu-btn'));
+        await act(async () => {
+            fireEvent.click(screen.getByTestId('server-card-menu-remove'));
+        });
+
+        expect(registryMocks.removeRemoteServer).toHaveBeenCalledTimes(1);
+        expect(registryMocks.removeRemoteServer).toHaveBeenCalledWith(SSH_REMOTE.id);
+        await waitFor(() => expect(screen.getAllByTestId('server-card')).toHaveLength(2));
     });
 
     it('clicking Reconnect on an SSH server calls backend reconnect and refreshes', async () => {

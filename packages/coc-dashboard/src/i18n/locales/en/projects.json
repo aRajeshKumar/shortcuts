@@ -143,6 +143,8 @@
     "whatDoYouWantToWork": "What do you want to work on?",
     "describeTheGoalDropFilesHere": "Describe the goal. Drop files here to add them to the project.",
     "removeName": "Remove {{name}}",
+    "removeSkillConfirm": "Remove the skill “{{name}}”?",
+    "removeMcpServerConfirm": "Remove the MCP server “{{name}}” with its command and environment values?",
     "addFiles": "Add files",
     "startTheProjectChatOnThis": "Start the project chat on this goal when the project is created",
     "addReposOrFoldersOptional": "Add repos or folders (optional)",

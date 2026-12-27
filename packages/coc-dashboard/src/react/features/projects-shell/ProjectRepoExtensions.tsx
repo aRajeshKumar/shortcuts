@@ -222,9 +222,12 @@ export function ProjectRepoExtensions({ projectId, baseUrl }: { projectId: strin
             updateMask: mask('repo_setting'), repoId: projectId,
         });
     }, skills.reload);
-    const removeSkill = (skill: ProjectSkill) => run(`skill:${skill.name}`, async () => {
-        await client().deleteExtension({ id: `skill:${skill.name}`, repoId: projectId });
-    }, skills.reload);
+    const removeSkill = (skill: ProjectSkill) => {
+        if (!confirm(tr('projects.removeSkillConfirm', { name: skill.name }))) return;
+        void run(`skill:${skill.name}`, async () => {
+            await client().deleteExtension({ id: `skill:${skill.name}`, repoId: projectId });
+        }, skills.reload);
+    };
     const addSkill = (source: string) => run('add-skill', async () => {
         const res = await client().installExtension({ kind: ExtensionKind.SKILL, source, repoId: projectId });
         const ok = (a: InstallAction) => a === InstallAction.INSTALLED || a === InstallAction.REPLACED;
@@ -251,9 +254,12 @@ export function ProjectRepoExtensions({ projectId, baseUrl }: { projectId: strin
             updateMask: mask('mcp_policy.enabled_servers'), repoId: projectId,
         });
     }, servers.reload);
-    const removeServer = (server: ProjectMcpServer) => run(`mcp:${server.name}`, async () => {
-        await client().deleteExtension({ id: `mcp:${server.name}`, repoId: projectId });
-    }, servers.reload);
+    const removeServer = (server: ProjectMcpServer) => {
+        if (!confirm(tr('projects.removeMcpServerConfirm', { name: server.name }))) return;
+        void run(`mcp:${server.name}`, async () => {
+            await client().deleteExtension({ id: `mcp:${server.name}`, repoId: projectId });
+        }, servers.reload);
+    };
     const addServer = (x: { name: string; transport: string; commandLine: string; url: string; env: string }) => run('add-server', async () => {
         const [command, ...args] = splitCommandLine(x.commandLine);
         await client().installExtension({
@@ -296,7 +302,7 @@ export function ProjectRepoExtensions({ projectId, baseUrl }: { projectId: strin
                             <span className={cn('font-mono text-[13px]', !s.enabled && 'opacity-60')}>{s.name}</span>
                             {s.repo && <span className={PILL} title={tr('projects.fromTheRepoRepo', { repo: s.repo })} data-testid="project-settings-skill-repo">{s.repo}</span>}
                             <span className="ml-auto flex items-center gap-1">
-                                {!s.repo && removeButton(tr('projects.removeName', { name: s.name }), `skill:${s.name}`, () => void removeSkill(s), 'project-settings-skill-remove')}
+                                {!s.repo && removeButton(tr('projects.removeName', { name: s.name }), `skill:${s.name}`, () => removeSkill(s), 'project-settings-skill-remove')}
                                 <Switch label={s.name} checked={s.enabled} disabled={busy === `skill:${s.name}`} onChange={on => void toggleSkill(s, on)} testId="project-settings-skill-switch" />
                             </span>
                         </div>
@@ -316,7 +322,7 @@ export function ProjectRepoExtensions({ projectId, baseUrl }: { projectId: strin
                             {s.note && <span className={PILL}>{s.note}</span>}
                             <span className="ml-auto flex items-center gap-1">
                                 {s.needsSignIn && <button type="button" className={BUTTON} disabled={busy === `mcp:${s.name}`} onClick={() => void signIn(s)} data-testid="project-settings-mcp-sign-in">{tr('projects.signIn')}</button>}
-                                {!s.repo && removeButton(tr('projects.removeName', { name: s.name }), `mcp:${s.name}`, () => void removeServer(s), 'project-settings-mcp-remove')}
+                                {!s.repo && removeButton(tr('projects.removeName', { name: s.name }), `mcp:${s.name}`, () => removeServer(s), 'project-settings-mcp-remove')}
                                 {<Switch label={s.name} checked={s.enabled} disabled={busy === `mcp:${s.name}`} onChange={on => void toggleServer(s, on)} testId="project-settings-mcp-switch" />}
                             </span>
                         </div>

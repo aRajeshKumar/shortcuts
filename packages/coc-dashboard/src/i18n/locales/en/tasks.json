@@ -182,6 +182,8 @@
     "saveAsTemplate": "💾 Save as template…",
     "noSavedTemplates": "No saved templates.",
     "deleteTemplate": "Delete template",
+    "deleteTemplateConfirm": "Delete the template “{{name}}”?",
+    "deleteThisTemplate": "Delete this template?",
     "enqueuing": "Enqueuing…",
     "enqueue2": "▶ Enqueue",
     "promptScript3": "🛠️ Prompt & Script",

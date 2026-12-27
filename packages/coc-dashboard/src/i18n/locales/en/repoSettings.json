@@ -123,6 +123,7 @@
     "failedToSaveInstructions": "Failed to save instructions",
     "instructionsDeleted": "Instructions deleted",
     "failedToDeleteInstructions": "Failed to delete instructions",
+    "deleteInstructionsConfirm": "Delete the {{mode}} instructions? Their text is lost.",
     "diffSecSAgo": "{{diffSec}}s ago",
     "minsMAgo": "{{mins}}m ago",
     "pathCopiedToClipboard": "Path copied to clipboard",

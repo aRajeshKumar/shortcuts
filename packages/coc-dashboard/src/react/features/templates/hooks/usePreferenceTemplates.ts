@@ -6,7 +6,7 @@ import { useRequestScope } from '../../../hooks/useRequestScope';
 import { getUserPreferences, patchUserPreferences } from '../../../api/settings';
 import { tr } from '../../../../i18n';
 
-export function usePreferenceTemplates<T extends { id: string }>(
+export function usePreferenceTemplates<T extends { id: string; name?: string }>(
     wsId: string | undefined,
     key: 'scriptTemplates' | 'skillTemplates',
     isTemplate: (value: unknown) => value is T,
@@ -71,6 +71,10 @@ export function usePreferenceTemplates<T extends { id: string }>(
     }, [changeTemplates]);
 
     const deleteTemplate = useCallback((id: string) => {
+        const template = templatesRef.current.find(t => t.id === id);
+        if (!template) return;
+        const message = template.name ? tr('tasks.deleteTemplateConfirm', { name: template.name }) : tr('tasks.deleteThisTemplate');
+        if (!confirm(message)) return;
         changeTemplates(previous => previous.filter(template => template.id !== id));
     }, [changeTemplates]);
 

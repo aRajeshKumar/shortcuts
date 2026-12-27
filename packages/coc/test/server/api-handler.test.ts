@@ -6,7 +6,7 @@
  * Uses port 0 (OS-assigned) for test isolation.
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, onTestFinished, vi } from 'vitest';
 import { chatSettingsRequest } from '../helpers/chat-settings-rpc-request';
 import * as http from 'http';
 import { parseQueryParams, stripExcludedFields } from '@plusplusoneplusplus/coc-server';
@@ -16,6 +16,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { safeRmSync } from '../helpers/safe-rm';
 import { patchProcess, seedProcess } from '../helpers/seed-process';
+import { ScriptedAgent } from '../conformance/scripted-agent';
+import { installFakeCopilot } from '../conformance/without-node';
 import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest, type RustServer } from '../helpers/rust-server';
 import { chatReadsRequest } from '../helpers/chat-reads-rpc-request';
 import { chatMessageRequest, isChatMessageWireRequest } from '../helpers/chat-message-rpc-request';
@@ -522,7 +524,11 @@ describe('API Handler', () => {
         });
 
         it('should return 202 and append user turn', async () => {
-            const srv = await startServer();
+            // The turn waits in a scripted agent until the test has seen the chat running.
+            const agent = await ScriptedAgent.start();
+            onTestFinished(() => agent.close());
+            const store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
+            const srv = server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir, env: { ...installFakeCopilot(dataDir), ...agent.env } });
             await srv.store.registerWorkspace({ id: 'ws-message', name: 'Message', rootPath: dataDir });
             const proc = makeProcess({ sdkSessionId: 'sess-abc', status: 'completed', workspaceId: 'ws-message' });
             await seedProcess(srv.store, proc);
@@ -534,9 +540,11 @@ describe('API Handler', () => {
             expect(body.turnIndex).toBe(0);
 
             // Verify the process was updated to running status (user turn is saved inside the executor)
+            const turn = await agent.turn('Follow up question');
             const getRes = await request(`${srv.url}/api/processes/${proc.id}`);
             const getBody = JSON.parse(getRes.body);
             expect(getBody.process.status).toBe('running');
+            turn.end();
         });
     });
 

@@ -38,6 +38,15 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
 
     const read = (request: object) => sameAnswer<{ queue: Loose }>(front.url, 'getQueue', request);
 
+    /**
+     * Folders as on Linux, where the recording was made: a Mac's temporary folder is under
+     * /var/folders (or /private/var/folders once resolved), not /tmp.
+     */
+    function inTmp(text: string): string {
+        const tmps = [...new Set([fs.realpathSync.native(os.tmpdir()), os.tmpdir()])].filter(tmp => tmp !== '/tmp');
+        return tmps.reduce((shown, tmp) => shown.replaceAll(`${tmp}${path.sep}`, '/tmp/'), text);
+    }
+
     /** Without what differs between two runs: ids by their order, and times. */
     function alike(repo: string, value: unknown): unknown {
         const seen: string[] = [];
@@ -47,7 +56,7 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
             if (/^\d{4}-\d\d-\d\dT/.test(part)) {return 'time';}
             const made = chats[repo].findIndex(id => part === id || `queue_${part}` === id);
             if (made >= 0) {return `task ${made}`;}
-            if (!/^(pause|marker|\d{13}|[\da-f]{8}-[\da-f]{4}-)/.test(part)) {return part.replaceAll(repo, 'REPO').replaceAll(path.basename(root), 'ROOT').replaceAll(front.dataDir, 'DATA').replace(/@ \d\d:\d\d$/, '@ TIME');}
+            if (!/^(pause|marker|\d{13}|[\da-f]{8}-[\da-f]{4}-)/.test(part)) {return inTmp(part).replaceAll(repo, 'REPO').replaceAll(path.basename(root), 'ROOT').replaceAll(inTmp(front.dataDir), 'DATA').replace(/@ \d\d:\d\d$/, '@ TIME');}
             if (!seen.includes(part)) {seen.push(part);}
             return `id ${seen.indexOf(part)}`;
         });
@@ -80,7 +89,10 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
 
     beforeAll(async () => {
         root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-queue-calls-')));
-        front = await startRustFront('127.0.0.1', { CLAUDE_CONFIG_DIR: path.join(root, 'claude') }, false, undefined, ['features:', '  chatPad: true', 'claude:', '  enabled: true']);
+        // Attachments go to a folder in coc-server's temporary folder, and a preview of a prompt that
+        // names one is cut at a fixed length: /tmp on every machine but Windows keeps its text alike.
+        const tmp: Record<string, string> = process.platform === 'win32' ? {} : { TMPDIR: '/tmp' };
+        front = await startRustFront('127.0.0.1', { CLAUDE_CONFIG_DIR: path.join(root, 'claude'), ...tmp }, false, undefined, ['features:', '  chatPad: true', 'claude:', '  enabled: true']);
         // A Claude session whose last message, `u2`, can be taken back.
         const sessions = path.join(root, 'claude', 'projects', '-here');
         fs.mkdirSync(sessions, { recursive: true });
@@ -277,8 +289,8 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
         const task = { ...row, payload: JSON.parse(row.payload), config: JSON.parse(row.config) };
         for (const file of task.payload.attachments ?? []) {expect(fs.existsSync(file.path)).toBe(true);}
         const text = JSON.stringify({ chat, message, task }, (_, part) => (typeof part === 'number' && part > 1.79e12) || (typeof part === 'string' && /^\d{4}-\d\d-\d\dT/.test(part)) ? 'time' : part);
-        const names = [[chat.id.replace('queue_', ''), 'TASK'], ...chats[repo].map((id, n) => [id.replace('queue_', ''), `EARLIER ${n}`]), [repo, 'REPO'], [path.basename(root), 'ROOT'], [front.dataDir, 'DATA'], ...(project ? [[project, 'PROJECT']] : [])];
-        const made = JSON.parse(names.reduce((shown, [own, name]) => shown.replaceAll(own, name), text)
+        const names = [[chat.id.replace('queue_', ''), 'TASK'], ...chats[repo].map((id, n) => [id.replace('queue_', ''), `EARLIER ${n}`]), [repo, 'REPO'], [path.basename(root), 'ROOT'], [inTmp(front.dataDir), 'DATA'], ...(project ? [[project, 'PROJECT']] : [])];
+        const made = JSON.parse(names.reduce((shown, [own, name]) => shown.replaceAll(own, name), inTmp(text))
             .replace(/coc-attach-\w+/g, 'FOLDER').replace(/@ \d\d:\d\d"/g, '@ TIME"').replace(/"chainId":"[^"]+"/g, '"chainId":"CHAIN"').replace(/"repo_id":"[0-9a-f]{16,}"/, '"repo_id":"PATH"')
             .replace(/"repoId":"[0-9a-f]{16,}"/g, '"repoId":"PATH"')) as Loose;
         // The order of its keys is kept too.

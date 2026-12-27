@@ -337,6 +337,21 @@ class Host {
         return id;
     }
 
+    /** Once the reply of the chat is there and only its background tasks run, as its page hears it. */
+    async replied(chatId: string): Promise<void> {
+        const closed = new AbortController();
+        const request = fromJson(WatchRequestSchema, { subscriptions: [{ id: 'c', chat: { activity: true, chatId } }] });
+        try {
+            for await (const message of this.client(EventService).watch(request, { signal: closed.signal })) {
+                const { activity } = toJson(WatchResponseSchema, message) as { activity?: { kind: string; data: { agentIdle?: boolean } } };
+                if (activity?.kind === 'background-tasks' && activity.data.agentIdle) {return;}
+            }
+            throw new Error(`the watch of ${chatId} ended before its reply was there`);
+        } finally {
+            closed.abort();
+        }
+    }
+
     /** What is told of the scripts around the chat, `count` times; `begun` is called once they are heard. */
     async steps(chatId: string, count: number, begun: () => Promise<unknown> = async () => {}): Promise<JsonObject[]> {
         const go = path.join(this.dir, 'repo/go');
@@ -764,8 +779,8 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
 
     it('ends the background tasks of a finished reply at Stop: the chat is done, not cancelled', async () => {
         const id = await host.create('background', ChatMode.UNSPECIFIED, 'claude');
-        const idle = () => JSON.stringify(host.turns(id).at(-1));
-        await until(() => expect(idle()).toContain('started'));
+        // The reply's text is stored before its end is heard: a Stop in between ends the reply itself.
+        await host.replied(id);
         await host.client(ChatService).stopChat({ id });
         await host.settled(id, 'completed', 2);
         expect(words(host, id).at(-1)).toContain('started');

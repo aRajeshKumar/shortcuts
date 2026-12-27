@@ -40,6 +40,24 @@ export function installFakeCodex(dir: string, models: object[], before = ''): vo
     fs.writeFileSync(path.join(home, 'package.json'), JSON.stringify({ name: `@openai/${name}` }));
 }
 
+/** Where a server whose entry is in `dir` finds its Copilot CLI. */
+const copilotIn = (dir: string) => {
+    const platform = `${process.platform}-${process.arch}`;
+    return path.join(dir, 'node_modules/@github', `copilot-sdk-${platform}`, 'prebuilds', platform, 'copilot-runtime');
+};
+
+/**
+ * Puts the fake Copilot CLI beside the entry of a server started in `dir`, with `cli.log` there, and the
+ * folder of the skills CoC ships, which a turn reads; answers what its environment needs. With a
+ * `ScriptedAgent`'s env its turns go to that agent.
+ */
+export function installFakeCopilot(dir: string): Record<string, string> {
+    fs.mkdirSync(path.join(dir, 'node_modules/@plusplusoneplusplus/forge/resources'), { recursive: true });
+    // Windows can't write one that an agent of a server just killed still runs.
+    if (!fs.existsSync(copilotIn(dir)) && !fs.existsSync(`${copilotIn(dir)}.exe`)) {writeFakeProgram(copilotIn(dir), FAKE_COPILOT);}
+    return { COPILOT_GITHUB_TOKEN: 'fake', FAKE_COPILOT_LOG: path.join(dir, 'cli.log'), FAKE_COPILOT_LAST_LINE: '1' };
+}
+
 /**
  * Start one with its files in `dir`: `data`, the folder `repo` for the repo `repo`, whose settings are
  * `preferences`, and `cli.log` and `claude.log` with what the CLIs got.
@@ -48,14 +66,9 @@ export function installFakeCodex(dir: string, models: object[], before = ''): vo
 export function startWithoutNode(dir: string, repo: string, preferences: object = {}, config = '', env: Record<string, string> = {}): Promise<RustFront> {
     for (const folder of [`data/repos/${repo}`, 'repo', 'home', 'node_modules/@plusplusoneplusplus/forge/resources']) {fs.mkdirSync(path.join(dir, folder), { recursive: true });}
     const platform = `${process.platform}-${process.arch}`;
-    const programs = [
-        [path.join(dir, 'node_modules/@github', `copilot-sdk-${platform}`, 'prebuilds', platform, 'copilot-runtime'), FAKE_COPILOT],
-        [path.join(dir, 'node_modules/@anthropic-ai', `claude-agent-sdk-${platform}`, 'claude'), FAKE_CLAUDE],
-    ];
-    for (const [program, script] of programs) {
-        // Windows can't write one that an agent of a server just killed still runs.
-        if (!fs.existsSync(program) && !fs.existsSync(`${program}.exe`)) {writeFakeProgram(program, script);}
-    }
+    const copilot = installFakeCopilot(dir);
+    const claude = path.join(dir, 'node_modules/@anthropic-ai', `claude-agent-sdk-${platform}`, 'claude');
+    if (!fs.existsSync(claude) && !fs.existsSync(`${claude}.exe`)) {writeFakeProgram(claude, FAKE_CLAUDE);}
     const entry = path.join(dir, 'entry.cjs');
     fs.writeFileSync(entry, 'throw new Error("this test runs without Node");\n');
     fs.writeFileSync(path.join(dir, 'data/config.yaml'), 'defaultProvider: copilot\nclaude:\n  enabled: true\ndangerousCommandGuard:\n  enabled: true\nskills:\n  autoUpdate: false\n  defaultSkills: []\n' + (config.includes('terminal:') ? '' : 'terminal:\n  enabled: false\n') + config);
@@ -63,9 +76,7 @@ export function startWithoutNode(dir: string, repo: string, preferences: object 
     return startRustFront('127.0.0.1', {
         HOME: path.join(dir, 'home'),
         USERPROFILE: path.join(dir, 'home'),
-        COPILOT_GITHUB_TOKEN: 'fake',
-        FAKE_COPILOT_LOG: path.join(dir, 'cli.log'),
-        FAKE_COPILOT_LAST_LINE: '1',
+        ...copilot,
         ANTHROPIC_API_KEY: 'fake',
         FAKE_CLAUDE_LOG: path.join(dir, 'claude.log'),
         FAKE_CLAUDE_LAST_LINE: '1',

@@ -6107,7 +6107,7 @@ exports[`Rust front queue calls > edits messages 13`] = `"updateMessage {"messag
 
 exports[`Rust front queue calls > edits messages 14`] = `"updateMessage {"message":{"id":"t0","chatId":"unknown"},"updateMask":"role"} | 400 {"code":"invalid_argument","message":"can't update role"}"`;
 
-exports[`Rust front queue calls > ends the running tasks 1`] = `"updateQueue {"repoId":"ws-ours","failRunning":true} | 200 {"queue":{"repoId":"ws-ours","stats":{"queued":1,"running":23,"cancelled":48,"total":72,"repoGate":{"chainId":"UUID","implementTaskId":"TASK"}}}}"`;
+exports[`Rust front queue calls > ends the running tasks 1`] = `"updateQueue {"repoId":"ws-ours","failRunning":true} | 200 {"queue":{"repoId":"ws-ours","stats":{"queued":1,"running":6,"cancelled":48,"total":55,"repoGate":{"chainId":"UUID","implementTaskId":"TASK"}}}}"`;
 
 exports[`Rust front queue calls > ends the running tasks 2`] = `
 [
@@ -12281,7 +12281,7 @@ exports[`Rust front queue calls > removes markers, waiting tasks and finished ch
 exports[`Rust front queue calls > removes markers, waiting tasks and finished chats 7`] = `
 {
   "body": {
-    "cleared": 3,
+    "cleared": 6,
     "queue": {
       "repoId": "REPO",
       "stats": {

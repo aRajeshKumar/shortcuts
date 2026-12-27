@@ -35,6 +35,7 @@ use prost_types::Timestamp;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+use super::chat_delete::chat_of;
 use super::chat_reads::{blocking, ChatReads};
 use super::chat_send::Sends;
 use super::queue_rows::{
@@ -52,6 +53,8 @@ const CONTROLS: [&str; 4] =
     ["paused", "autopilot_paused", "task_delay_minutes", "autopilot_task_delay_minutes"];
 const FINISHED: [&str; 3] = ["completed", "failed", "cancelled"];
 const RUNNING: [&str; 2] = ["running", "cancelling"];
+/// The states of a chat that works or is about to.
+const WORKING: [&str; 4] = ["created", "queued", "running", "cancelling"];
 const HISTORY_ROWS: i64 = 200;
 /// Between the writes that clear many chats, for the other process's writes.
 const CLEAR_PAUSE: Duration = Duration::from_millis(5);
@@ -539,6 +542,13 @@ async fn clear_chats(database: Database, node: &crate::rpc::Upstream, repo: &str
     }
 }
 
+/// The chat of a task: the one it goes on with, or else the one it starts. A
+/// pause marker has none.
+fn chat_of_task(task: &Js) -> Option<String> {
+    let first = || format!("{QUEUE_PREFIX}{}", text(task, "id"));
+    task.get("kind").is_none().then(|| chat_of(task).unwrap_or_else(first))
+}
+
 /// A chat that has no record yet: it waits in the queue, or ended there.
 fn queued_chat(id: &str, queue: QueueTask) -> Chat {
     let state = match queue.status.as_str() {
@@ -652,7 +662,10 @@ impl ChatQueue {
         if req.clear_queued && has_queue {
             let waiting = self.queues.read(own, |queue| queue.tasks.state().stats(0.0).queued);
             answer.cleared += count(waiting.into_iter().sum());
+            let chats = |queue: Tasks| queue.tasks.items().filter_map(chat_of_task).collect::<Vec<_>>();
+            let chats = self.queues.read(own, chats);
             self.change(own, "clear", json!([])).await?;
+            self.end_cleared(chats.into_iter().flatten().collect()).await;
         }
         if req.clear_history {
             if has_queue {
@@ -673,6 +686,37 @@ impl ChatQueue {
             GetQueueRequest { repo_id: repo.to_owned(), stats_only: has_queue, ..Default::default() };
         answer.queue = Some(self.read(stats).await?);
         Ok(answer)
+    }
+
+    /// End the chats whose waiting tasks a cleared queue took, as StopChat with
+    /// `keep_queued` (the queue panel's Cancel) ends a chat that waits: it is
+    /// cancelled, a new chat and the chat of a later message alike, and what
+    /// waits in it stays for its next turn. A chat that another task still goes
+    /// on with is left to it; one that has no record (a script) has nothing to end.
+    async fn end_cleared(&self, chats: HashSet<String>) {
+        for chat in chats {
+            let open = |queue: Tasks| {
+                let mut tasks = queue.tasks.items().chain(queue.tasks.running());
+                tasks.any(|task| chat_of_task(task).as_deref() == Some(chat.as_str()))
+            };
+            if self.queues.read(None, open).contains(&true) {
+                continue;
+            }
+            let working = match self.stored(&chat).await {
+                Ok(stored) => stored.is_some_and(|stored| WORKING.contains(&text(&stored, "status"))),
+                Err(error) => {
+                    eprintln!("[Queue] cannot read the cleared chat {chat}: {error:?}");
+                    continue;
+                }
+            };
+            if !working {
+                continue;
+            }
+            let args = json!({ "keepWaiting": true });
+            if let Err(error) = self.act(&chat, "stop", args).await {
+                eprintln!("[Queue] cannot end the cleared chat {chat}: {error:?}");
+            }
+        }
     }
 
     async fn set_controls(

@@ -23,7 +23,8 @@ The schema and migrations belong to Rust: `packages/coc-native/rust/core/src/sto
 - Read history in bounded pages (`getProcessHistory`). Loading full transcripts for lists or streams is a performance bug.
 - Heavy reads run on the native read pool. Synchronous reads on the server thread must stay index-only.
 - Archived and deleted turns are excluded from history, search and prompt context.
-- Startup finalizes runs left `running` by an unclean shutdown, then restores queued ones.
+- Startup finalizes runs left `running` by an unclean shutdown, then restores queued ones. A new chat is stored before its task, so a `queued` chat with no task is a start cut off on the way: leave it for its caller to repeat.
+- A cleared queue ends each chat whose waiting task it took as StopChat with `keep_queued` does: `cancelled`, a new chat or a later message's alike, and what waits in the chat stays for its next turn.
 
 ## Compaction
 

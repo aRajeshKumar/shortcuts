@@ -268,7 +268,8 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
         const { body: queued } = await update({ clearQueued: true });
         expect(queued.cleared).toBe(4);
         const { body: finished } = await update({ clearHistory: true });
-        expect(finished.cleared).toBe(3);
+        // The chats the clear ended are finished too.
+        expect(finished.cleared).toBe(6);
         const { queue } = await read({ repoId: repo, includeHistory: true });
         expect(queue.history).toBeUndefined();
         await read({ includeHistory: true, includeRepos: true });

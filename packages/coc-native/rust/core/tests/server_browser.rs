@@ -2,6 +2,8 @@
 //! TypeScript answered) against `core::server_browser` and
 //! `core::peer_channel::routing`.
 
+use std::path::{Path, PathBuf};
+
 use coc_native_core::peer_channel::routing;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::server_browser::run;
@@ -114,4 +116,55 @@ fn an_exit_names_the_signal_or_code_and_what_was_printed() {
         message(vec![("sandboxBlocked", Js::Bool(true)), ("executable", Js::str("/b/chromium"))]);
     assert!(blocked.contains("/b/chromium") && blocked.contains("AppArmor profile"));
     assert!(!blocked.contains("--no-sandbox"));
+}
+
+/// The browser found with these variables, or why there is none.
+fn found(platform: &str, env: &[(&str, &Path)], home: &Path) -> Result<PathBuf, String> {
+    let path = |path: &Path| Js::str(path.to_str().unwrap());
+    let env = env.iter().map(|(name, value)| (*name, path(value))).collect();
+    run(&Js::obj(vec![
+        ("op", Js::str("findChromium")),
+        ("platform", Js::str(platform)),
+        ("env", Js::obj(env)),
+        ("home", path(home)),
+    ]))
+    .map(|found| found.js_string().into())
+}
+
+#[test]
+fn an_installed_browser_comes_before_the_newest_of_playwright() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let program = |parts: &[&str]| {
+        let file = parts.iter().fold(home.to_owned(), |path, part| path.join(part));
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, "").unwrap();
+        #[cfg(unix)]
+        std::fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+            .unwrap();
+        file
+    };
+    let bin = home.join("bin");
+    let path: &[(&str, &Path)] = &[("PATH", &bin)];
+    let none = found("linux", path, home).unwrap_err();
+    assert!(none.contains("npx playwright install --with-deps chromium"), "{none}");
+
+    let cache = [".cache", "ms-playwright"];
+    program(&[&cache[..], &["chromium-998", "chrome-linux", "chrome"]].concat());
+    let newest = program(&[&cache[..], &["chromium-1200", "chrome-linux64", "chrome"]].concat());
+    program(&[&cache[..], &["chromium_headless_shell-1300", "chrome-linux", "chrome"]].concat());
+    assert_eq!(found("linux", path, home), Ok(newest));
+    let installed = program(&["bin", "chromium"]);
+    assert_eq!(found("linux", path, home), Ok(installed));
+
+    let edge = program(&["Program Files", "Microsoft", "Edge", "Application", "msedge.exe"]);
+    let programs = home.join("Program Files");
+    assert_eq!(found("win32", &[("PROGRAMFILES", &programs)], home), Ok(edge));
+
+    // A named browser is the only one looked at.
+    let named = program(&["custom"]);
+    assert_eq!(found("linux", &[("COC_BROWSER_PATH", &named), path[0]], home), Ok(named));
+    let missing = home.join("nope");
+    let refused = found("linux", &[("COC_BROWSER_PATH", &missing), path[0]], home).unwrap_err();
+    assert!(refused.contains("COC_BROWSER_PATH does not point"), "{refused}");
 }

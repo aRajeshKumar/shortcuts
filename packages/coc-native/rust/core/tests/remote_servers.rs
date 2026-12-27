@@ -1,6 +1,8 @@
 //! Replays `fixtures/remote_servers/golden.json` (what coc's pre-port
 //! TypeScript answered) against `core::remote_servers`.
 
+use std::path::Path;
+
 use crate::chat_database;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::remote_servers::runtime::RemoteServerRuntime;
@@ -153,14 +155,40 @@ fn a_connected_tunnel_that_keeps_failing_is_reconnected() {
 #[test]
 fn the_server_identity_is_kept_and_never_replaced() {
     let dir = tempfile::tempdir().unwrap();
-    let data = dir.path().join("data");
-    let data = data.to_str().unwrap();
-    let id = identity::get_or_create(data).unwrap();
-    assert_eq!(identity::get_or_create(data).unwrap(), id);
-    let file = dir.path().join("data/server-identity.json");
-    std::fs::write(&file, "{}").unwrap();
-    assert!(identity::get_or_create(data).is_err());
-    assert_eq!(std::fs::read_to_string(&file).unwrap(), "{}");
+    let data = dir.path().join("nested/data");
+    // Servers that start at the same time agree on one.
+    let ids: Vec<String> = std::thread::scope(|scope| {
+        let start = || identity::get_or_create(data.to_str().unwrap()).unwrap();
+        let started: Vec<_> = (0..8).map(|_| scope.spawn(start)).collect();
+        started.into_iter().map(|server| server.join().unwrap()).collect()
+    });
+    assert!(ids.iter().all(|id| *id == ids[0] && id.len() == 36), "{ids:?}");
+    assert_eq!(identity::get_or_create(data.to_str().unwrap()).unwrap(), ids[0]);
+    let names = |dir: &Path| -> Vec<_> {
+        std::fs::read_dir(dir).unwrap().map(|entry| entry.unwrap().file_name()).collect()
+    };
+    assert_eq!(names(&data), ["server-identity.json"]);
+    let other = dir.path().join("other");
+    assert_ne!(identity::get_or_create(other.to_str().unwrap()).unwrap(), ids[0]);
+
+    let file = data.join("server-identity.json");
+    for broken in [
+        "",
+        "{",
+        "null",
+        "{}",
+        r#"{"serverIdentity":42}"#,
+        r#"{"serverIdentity":"http://localhost:4000"}"#,
+        r#"{"serverIdentity":"registry-alias"}"#,
+    ] {
+        std::fs::write(&file, broken).unwrap();
+        assert!(identity::get_or_create(data.to_str().unwrap()).is_err(), "{broken}");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), broken);
+    }
+    std::fs::remove_file(&file).unwrap();
+    std::fs::create_dir(&file).unwrap();
+    assert!(identity::get_or_create(data.to_str().unwrap()).is_err());
+    assert_eq!(names(&data), ["server-identity.json"]);
 }
 
 #[test]

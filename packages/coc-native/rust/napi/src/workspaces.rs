@@ -1,14 +1,13 @@
-//! N-API binding for project files, the My Work notes and the server's own
-//! folders (`core::workspaces`). `src/project-files.ts`, `src/my-work.ts` and
-//! `src/server-folders.ts` wrap it.
+//! N-API binding for the My Work notes (`core::workspaces`).
+//! `src/my-work.ts` wraps it.
 //!
 //! Operations cross as JSON text and answer `{"value": …}` or
 //! `{"error": {kind, message, code?, status?}}`, from which the wrapper
 //! rebuilds the error the TypeScript threw. What the TypeScript did with
-//! promises runs on the blocking pool; project files stay synchronous.
+//! promises runs on the blocking pool.
 
 use coc_native_core::ralph::json::Js;
-use coc_native_core::workspaces::{ensure_root, my_work, server_fs, Outcome};
+use coc_native_core::workspaces::{ensure_root, my_work, Outcome};
 use napi::{Error, Result};
 use napi_derive::napi;
 
@@ -49,35 +48,4 @@ pub async fn my_work_notes_run(notes_dir: String, op_json: String) -> Result<Str
 #[napi]
 pub fn workspace_ensure_root(root: String, seed_my_work: bool) -> String {
     answer(ensure_root(&root, seed_my_work).map(Js::Bool))
-}
-
-/// `raw` with `~` expanded, resolved; the home folder when blank.
-#[napi]
-pub fn server_folder_resolve(raw: String, home: String) -> String {
-    server_fs::resolve_path(&raw, &home)
-}
-
-/// One folder's sub-folders for the repo folder picker.
-#[napi]
-pub async fn server_folder_browse(dir: String, show_hidden: bool) -> Result<String> {
-    let wsl = server_fs::default_wsl_home().await;
-    blocking(move || server_fs::browse_for_picker(&dir, show_hidden, wsl)).await
-}
-
-/// A file of at most 1 MiB. The caller checks that the path is trusted.
-#[napi]
-pub async fn server_file_read(path: String) -> Result<String> {
-    blocking(move || server_fs::read(&path)).await
-}
-
-/// True when a workspace root holds `.git`.
-#[napi]
-pub fn workspace_has_git_directory(root: String) -> bool {
-    server_fs::has_git_directory(&root)
-}
-
-/// Git repos at `dir` and its direct children that are not `registered` roots.
-#[napi]
-pub async fn workspace_discover_repos(dir: String, registered: Vec<String>) -> Result<String> {
-    blocking(move || server_fs::discover_repos(&dir, &registered)).await
 }

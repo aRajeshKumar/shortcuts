@@ -10,7 +10,9 @@
 #[path = "support/chat_database.rs"]
 mod chat_database;
 
+mod chat_bindings;
 mod chat_move;
+mod chat_pads;
 mod chat_rules;
 mod chat_tools;
 mod copy;
@@ -43,3 +45,4 @@ mod store_workspace;
 mod task_comments;
 mod task_queue;
 mod trigger_store;
+mod worktrees;

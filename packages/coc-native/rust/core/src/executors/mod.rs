@@ -4,11 +4,11 @@
 //! of a follow-up, the reply text of a turn and the prompt a queued task
 //! carries. Also the skill folder resolution and staging (`skill_config`),
 //! the chat-style re-injection decision (`chat_style`) and the chat title
-//! text (`title`). The executors' policies (`src/executor-policies.ts`): the
+//! text (`title`). The executors' policies: the
 //! tool-call ledger fold (`tool_ledger`), the chat image policy
 //! (`chat_image`), the reasoning half of the turn policy (`turn_policy`) and
 //! the LLM tool approval gate's fixed rules (`tool_approval`). The
-//! executors' decisions (`src/executor-decisions.ts`): the provider handoff
+//! executors' decisions: the provider handoff
 //! (`conversation_handoff`), the per-turn tool preferences
 //! (`tool_preferences`), the skill source rules (`skill_sources`), the chat
 //! turn's guidance and thread list decision (`turn_context`) and the process

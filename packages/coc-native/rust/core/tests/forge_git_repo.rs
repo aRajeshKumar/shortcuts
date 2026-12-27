@@ -19,7 +19,11 @@ use coc_native_core::forge_git::repo::{
 use coc_native_core::forge_git::transport::{ProcessSpawner, Route};
 use coc_native_core::git::log::Commit;
 use coc_native_core::git::GitErrorKind;
+use coc_native_core::ralph::json::Js;
+use coc_native_core::sqlite::Database;
+use coc_native_core::store::schema;
 use coc_native_core::transcripts::json::Json;
+use coc_native_core::worktrees::Worktrees;
 
 fn golden() -> Json {
     Json::parse(include_str!("fixtures/forge_git_repo/golden.json")).unwrap()
@@ -385,6 +389,37 @@ fn forge_git_repo_matches_the_typescript() {
         checked += 1;
     }
     assert!(checked > 100, "only {checked} steps replayed");
+
+    // Git takes a submodule from a folder only when that is allowed.
+    std::env::set_var("GIT_ALLOW_PROTOCOL", "file");
+    a_new_worktree_has_its_submodules(&base);
+}
+
+fn a_new_worktree_has_its_submodules(base: &Path) {
+    let run = |dir: &Path, args: &[&str]| {
+        let args: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
+        git(dir.to_str().unwrap(), &args, false)
+    };
+    let (library, source) = (base.join("library"), base.join("with-library"));
+    for dir in [&library, &source] {
+        std::fs::create_dir(dir).unwrap();
+        run(dir, &["init", "-q"]);
+        std::fs::write(dir.join("file.txt"), "text\n").unwrap();
+        run(dir, &["add", "-A"]);
+        run(dir, &["commit", "-q", "-m", "first"]);
+    }
+    run(&source, &["submodule", "add", "-q", library.to_str().unwrap(), "vendor/lib"]);
+    run(&source, &["commit", "-q", "-m", "add the library"]);
+
+    let database = Database::open(":memory:", false).unwrap();
+    schema::initialize(&database).unwrap();
+    let worktrees = Worktrees::new(database, base.join("data").to_str().unwrap()).unwrap();
+    let input = Js::obj(vec![("workspaceId", Js::str("ws")), ("runId", Js::str("run-1"))]);
+    let repo = RepoGit::open(source.to_str().unwrap(), None);
+    let made = worktrees.create(&repo, &input).ok().unwrap();
+    assert_eq!(made.prop("submoduleError"), Js::Undef);
+    let checkout = PathBuf::from(made.prop("worktree").prop("path").js_string());
+    assert!(checkout.join("vendor/lib/file.txt").is_file());
 }
 
 mod wsl {

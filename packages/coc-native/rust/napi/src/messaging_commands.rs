@@ -1,26 +1,10 @@
-//! N-API binding for the replies to chat commands and the job notices of the
-//! Teams and WhatsApp bridges (`core::messaging`). `src/messaging-commands.ts`
-//! wraps it and applies each bridge's text styling to the segments.
+//! N-API binding for the identity a chat bridge saves on a conversation it
+//! controls (`core::messaging::control`). `src/messaging-commands.ts` wraps it.
 
 use coc_native_core::messaging::control::{self, Claim};
-use coc_native_core::messaging::topics::{self};
 use napi::bindgen_prelude::Either;
 use napi::{Error, Result, Status};
 use napi_derive::napi;
-
-#[napi(object)]
-pub struct NativeChatWorkspace {
-    pub id: String,
-    pub name: Option<String>,
-    pub root_path: Option<String>,
-}
-
-/// Index of the workspace a `select repo` argument names.
-#[napi]
-pub fn find_chat_workspace(workspaces: Vec<NativeChatWorkspace>, arg: String) -> Option<u32> {
-    let workspaces: Vec<_> = workspaces.into_iter().map(|ws| (ws.id, ws.name)).collect();
-    topics::find_workspace(&workspaces, &arg).map(|index| index as u32)
-}
 
 /// A bridge's fixed identity in `metadata.botControl`.
 #[napi(object)]

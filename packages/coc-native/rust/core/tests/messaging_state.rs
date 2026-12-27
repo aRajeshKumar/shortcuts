@@ -8,7 +8,9 @@ use std::path::Path;
 
 use crate::chat_database;
 use coc_native_core::messaging::attempts::TeamsAttempts;
-use coc_native_core::messaging::pending_images::{Added, Context, PendingImages, Refusal, Target};
+use coc_native_core::messaging::pending_images::{
+    Added, Context, PendingImages, Refusal, Target, MAX_CONTEXTS, MAX_IMAGES, TTL_MS,
+};
 use coc_native_core::messaging::teams_state::{
     bind_channel, channel_binding, ChannelBinding, ChannelBindingError, ChannelIdentity,
     TeamsUserStates, UserState,
@@ -17,6 +19,7 @@ use coc_native_core::messaging::whatsapp_state::{read_receipts, WhatsAppSelectio
 use coc_native_core::messaging::{echo, files, job_ledger};
 use coc_native_core::preferences::Val;
 use coc_native_core::sqlite::{Database, Parameters, Value as Sql};
+use coc_native_core::store::schema;
 use serde_json::{json, Value};
 
 /// The golden, or the file named by `MESSAGING_STATE_GOLDEN`.
@@ -383,4 +386,97 @@ fn echoes() {
         });
         assert_eq!(json!(matches), case["matches"], "{case}");
     }
+}
+
+/// The moments the recorded scripts don't hit exactly.
+#[test]
+fn waiting_images_end_at_their_time_and_stay_with_their_sender() {
+    let context = |conversation: &str, thread: Option<&str>, sender: &str| Context {
+        platform: "teams".into(),
+        conversation_id: conversation.into(),
+        thread_id: thread.map(Into::into),
+        sender_id: sender.into(),
+    };
+    let target = |workspace: &str| Target { workspace_id: workspace.into(), chat_id: None };
+    let (mine, ws) = (context("c", None, "s"), target("ws"));
+    let mut pending = PendingImages::default();
+    let batch = |added| match added {
+        Ok(Added::Batch(number)) => number,
+        other => panic!("{other:?}"),
+    };
+
+    // More images don't give the first ones more time.
+    pending.add(&mine, &ws, "1", 1, 0.0).unwrap();
+    pending.add(&mine, &ws, "2", 1, TTL_MS - 1.0).unwrap();
+    assert_eq!(pending.count(&mine, &ws, TTL_MS - 1.0), Ok(2));
+    assert_eq!(pending.count(&mine, &target("other"), TTL_MS - 1.0), Ok(0));
+    assert_eq!(pending.count(&mine, &ws, TTL_MS), Ok(0));
+    assert_eq!(pending.take(&mine, &ws, TTL_MS), Err(Refusal::Expired));
+    assert_eq!(pending.take(&mine, &ws, TTL_MS), Ok(None));
+
+    // A message sent again after its images were used adds nothing.
+    let now = TTL_MS * 3.0;
+    let first = batch(pending.add(&mine, &ws, "3", 1, now));
+    assert_eq!(pending.take(&mine, &ws, now), Ok(Some(first)));
+    assert_eq!(pending.add(&mine, &target("other"), "3", 1, now), Ok(Added::Duplicate));
+    // One that was refused as too much can be sent again.
+    let full = batch(pending.add(&mine, &ws, "4", MAX_IMAGES, now));
+    assert_eq!(pending.add(&mine, &ws, "5", 1, now), Err(Refusal::BatchLimit));
+    assert_eq!(pending.take(&mine, &ws, now), Ok(Some(full)));
+    assert!(matches!(pending.add(&mine, &ws, "5", 1, now), Ok(Added::Batch(_))));
+
+    // Ids that hold a separator are not one another.
+    let (left, right) = (context("a\0b", None, "c"), context("a", None, "b\0c"));
+    let of_left = batch(pending.add(&left, &ws, "1", 1, now));
+    assert_eq!(pending.take(&right, &ws, now), Ok(None));
+    assert_eq!(pending.take(&left, &ws, now), Ok(Some(of_left)));
+
+    // Ending a thread ends it for all its senders, and no other thread.
+    let senders = ["1", "2"].map(|sender| context("c", Some("t"), sender));
+    let elsewhere = context("c", Some("other"), "1");
+    for context in senders.iter().chain([&elsewhere]) {
+        pending.add(context, &ws, "m", 1, now).unwrap();
+    }
+    pending.discard_conversation("teams", "c", Some("t")).unwrap();
+    assert!(senders.iter().all(|context| pending.has(context) == Ok(false)));
+    assert_eq!(pending.has(&elsewhere), Ok(true));
+}
+
+#[test]
+fn a_full_server_refuses_images_instead_of_dropping_another_senders() {
+    let context = |sender: usize| Context {
+        platform: "whatsapp".into(),
+        conversation_id: "c".into(),
+        thread_id: None,
+        sender_id: format!("sender-{sender}"),
+    };
+    let ws = Target { workspace_id: "ws".into(), chat_id: None };
+    let mut pending = PendingImages::default();
+    for sender in 0..MAX_CONTEXTS {
+        pending.add(&context(sender), &ws, "m", 1, 0.0).unwrap();
+    }
+    let one_more = context(MAX_CONTEXTS);
+    assert_eq!(pending.add(&one_more, &ws, "m", 1, 0.0), Err(Refusal::Capacity));
+    assert!(pending.take(&context(0), &ws, 0.0).unwrap().is_some());
+    assert!(pending.add(&one_more, &ws, "m", 1, 0.0).is_ok());
+}
+
+#[test]
+fn an_ended_teams_attempt_is_kept_for_exactly_thirty_days() {
+    const DAYS_30: i64 = 30 * 24 * 60 * 60 * 1000;
+    let db = chat_database::open();
+    schema::initialize(&db).unwrap();
+    let results = |attempts: &mut TeamsAttempts, now| -> Vec<Value> {
+        let list: Value = serde_json::from_str(&attempts.list(now).unwrap()).unwrap();
+        list.as_array().unwrap().iter().map(|attempt| attempt["result"].clone()).collect()
+    };
+    let mut attempts = TeamsAttempts::open(db.clone(), 0).unwrap();
+    let ended = attempts.start(0).unwrap();
+    attempts.finish(&ended, "disconnected", None, 0).unwrap();
+    attempts.start(0).unwrap();
+    let mut restarted = TeamsAttempts::open(db.clone(), DAYS_30).unwrap();
+    assert_eq!(results(&mut restarted, DAYS_30), ["interrupted", "disconnected"]);
+    assert_eq!(results(&mut restarted, DAYS_30 + 1), ["interrupted"]);
+    let mut later = TeamsAttempts::open(db, DAYS_30 + 1).unwrap();
+    assert_eq!(results(&mut later, DAYS_30 + 1), ["interrupted"]);
 }

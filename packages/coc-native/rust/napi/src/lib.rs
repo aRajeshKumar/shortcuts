@@ -13,7 +13,6 @@
 // where the N-API proc macro's exported entry points look unused to rustc.
 #![cfg_attr(test, allow(dead_code))]
 
-mod agent_rules;
 mod api_core;
 mod base;
 mod canvas_extension_host;
@@ -25,13 +24,9 @@ mod chat_pads;
 mod chat_tools;
 mod comments;
 mod config_file;
-mod connector;
-mod cron;
 mod delegation;
 mod devtunnel;
 mod dreams;
-mod executor_decisions;
-mod executor_policies;
 mod forge_ai;
 mod forge_git_repo;
 mod forge_git_services;
@@ -46,12 +41,9 @@ mod language_servers;
 mod live_relays;
 mod llm_tool_registry;
 mod llm_tools;
-mod messaging;
 mod messaging_commands;
-mod messaging_state;
 mod notes_files;
 mod notes_roots;
-mod notes_sync;
 mod plugin_store;
 mod plugins;
 mod preferences;

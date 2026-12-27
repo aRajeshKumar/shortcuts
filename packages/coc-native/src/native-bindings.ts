@@ -403,23 +403,6 @@ export declare class NativeNoteChatBindingsHandle {
   deleteFolder(workspaceId: string, folder: string): number
 }
 
-/** One connection's batches of images waiting for instructions. */
-export declare class NativePendingImages {
-  constructor()
-  /**
-   * `batch` is the batch the images join; without one the message is a
-   * duplicate.
-   */
-  add(context: NativePendingImageContext, target: NativePendingImageTarget, messageId: string, images: number, now: number): NativePendingImageOutcome
-  /** `count` is 1 when the sender has a batch. */
-  has(context: NativePendingImageContext): NativePendingImageOutcome
-  count(context: NativePendingImageContext, target: NativePendingImageTarget, now: number): NativePendingImageOutcome
-  take(context: NativePendingImageContext, target: NativePendingImageTarget, now: number): NativePendingImageOutcome
-  discard(context: NativePendingImageContext): NativePendingImageOutcome
-  discardConversation(platform: string, conversationId: string, threadId?: string | undefined | null): NativePendingImageOutcome
-  dispose(): void
-}
-
 export declare class NativePluginStore {
   /** `root` is `<dataDir>/plugins`. */
   constructor(root: string)
@@ -972,22 +955,6 @@ export declare class NativeTaskQueueStateHandle {
   stats(now: number): QueueStateStats
 }
 
-/**
- * The Teams connection history over a shared `NativeDatabaseHandle`. Times
- * are epoch milliseconds.
- */
-export declare class NativeTeamsAttempts {
-  constructor(database: NativeDatabaseHandle, now: number)
-  /** The attempts as JSON text, newest first. */
-  list(now: number): string
-  start(now: number): string
-  phase(id: string, stage: string, now: number): void
-  finish(id: string, result: string, category: string | undefined | null, now: number): void
-  poll(id: string, succeeded: boolean, now: number): void
-  send(id: string, accepted: boolean, now: number): void
-  event(id: string, event: string, reason: string | undefined | null, now: number): void
-}
-
 /** Each chat's latest tool inventory; creating it creates the table. */
 export declare class NativeToolInventoryHandle {
   constructor(database: NativeDatabaseHandle)
@@ -1080,12 +1047,6 @@ export interface AgentProvidersQuotaResponse {
   providers: ProviderQuotaResult[]
   lastUpdated: string | null
 }
-
-/**
- * Runs one decision (`op` names it; see `agent_rules::run`). Arguments and
- * answers are JSON text; `null` stands for `undefined`.
- */
-export declare function agentRule(op: string, argsJson: string): string | null
 
 /**
  * Completed events grouped by `groupBy` (`provider` when empty) with TTFT
@@ -1613,13 +1574,6 @@ export interface ChecklistToolCall {
   status?: string
 }
 
-/**
- * Split into chunks of at most `limit` UTF-16 code units on natural
- * boundaries, keeping every character. Throws for a `limit` that is not an
- * integer of at least 2.
- */
-export declare function chunkWhatsAppText(text: string, limit: number): Array<string>
-
 export interface CiFixCheck {
   name: string
   detailsUrl?: string
@@ -1632,13 +1586,6 @@ export interface CiFixOtherChecks {
 
 /** `clearWorkspaceExecutionCaches`. */
 export declare function clearWorkspaceExecutionCaches(): void
-
-/**
- * The queue input of a resolve chat; attached files resolve with
- * `path.win32` when `win32`, else `path.posix`, against `cwd` for a
- * relative root.
- */
-export declare function commentResolutionTaskInputJson(runJson: string, win32: boolean, cwd: string): string
 
 export interface CommentsConfig {
   version: number
@@ -1720,15 +1667,6 @@ export declare function deleteWorkspaceArtifacts(dataDir: string, workspaceId: s
 
 /** The cached URL with `port` swapped in (kept when absent). */
 export declare function deriveDevTunnelPublicUrl(knownUrl?: string | undefined | null, port?: number | undefined | null): string | null
-
-/**
- * A short English summary of `expr`, or `expr` unchanged when it has no
- * common shape. Never throws.
- */
-export declare function describeCronExpression(expr: string): string
-
-/** How a Teams desktop result part names its receipt. */
-export declare function desktopResultLabel(receipt: string): string
 
 export declare function detectEmphasis(text: string): MarkdownEmphasis
 
@@ -1911,12 +1849,6 @@ export declare function embeddableHtmlFile(workspace: PreviewRequest, path: stri
 /** A filesystem-safe directory name for a root path. */
 export declare function encodeRootPath(rootPath: string): string
 
-/** Escape every HTML special character. */
-export declare function escapeTeamsHtml(text: string): string
-
-/** Escape Markdown punctuation in plain text sent as Markdown. */
-export declare function escapeTeamsMarkdown(text: string): string
-
 /** `normaliseExcalidrawScene`: the pretty-printed scene, or an error. */
 export interface ExcalidrawSceneResult {
   ok: boolean
@@ -1932,200 +1864,6 @@ export interface ExcalidrawSceneResult {
  * `git <args> failed: <stderr>`.
  */
 export declare function execGit(args: Array<string>, repoRoot: string, options?: GitExecOptions | undefined | null): Promise<string>
-
-/** `applyLlmToolPreferences` on tool names. */
-export declare function executorApplyLlmToolPreferences(addons: Array<ExecutorToolAddon>, disabled?: Array<string> | undefined | null): ExecutorToolPreferences
-
-/** The ask_user conflict error text, if any. */
-export declare function executorAskUserConflict(toolNames: Array<string> | undefined | null, nativeCallback: boolean): string | null
-
-/** The browser mode note. */
-export declare function executorBrowserModePrompt(guidance?: string | undefined | null): string
-
-/** Whether a prompt holds the `/browser` command. */
-export declare function executorBrowserModeRequested(query: string): boolean
-
-/**
- * `buildConversationHandoff` on `{ turns?, cutoffTurnIndex?, targetProvider,
- * contextWindow?, extendedBudget? }` (turns slimmed by the wrapper).
- */
-export declare function executorBuildConversationHandoff(inputJson: string): string | null
-
-/** One installed canvas extension. */
-export interface ExecutorCanvasExtension {
-  extensionKey: string
-  description?: string
-}
-
-/** `CHAT_IMAGE_FAILURE_TEXT` as JSON. */
-export declare function executorChatImageFailureText(): string
-
-/** Indexes of the image file attachments. */
-export declare function executorChatImageIndexes(attachments: Array<ExecutorImageAttachment>): Array<number>
-
-/**
- * Cleans a turn's attachment temp folder, keeping its images. Synchronous
- * like the `fs.*Sync` code it replaced: callers rely on the folder being
- * clean when it returns. `true` when the folder could not be listed.
- */
-export declare function executorCleanupChatAttachmentTempDir(cwd: string, tempDir: string, attachments: Array<ExecutorImageAttachment>, images: Array<string | undefined | null>): boolean
-
-/**
- * The `CHAT_IMAGE_FAILURE_TEXT` key refusing images for a Copilot model, if
- * any. `model_json` is `{ id, vision }` of the catalog entry.
- */
-export declare function executorCopilotImageModelFailure(modelId?: string | undefined | null, modelJson?: string | undefined | null): string | null
-
-/** The handoff's constants and the web search guidance suffix, as JSON. */
-export declare function executorDecisionConstants(): string
-
-/**
- * The dream run ids a result's `processes` names (JSON), when the metadata
- * has a `dream` object (JSON) to put them on.
- */
-export declare function executorDreamProcessIds(dreamJson?: string | undefined | null, processesJson?: string | undefined | null): ExecutorDreamProcessIds | null
-
-/** The dream run ids a result names. */
-export interface ExecutorDreamProcessIds {
-  analyzerProcessId?: string
-  criticProcessId?: string
-}
-
-/** `estimateHandoffTokens`. */
-export declare function executorEstimateHandoffTokens(text: string): number
-
-/** The error of a follow-up that ended `failed` or `cancelled`. */
-export declare function executorFollowUpFailure(status?: string | undefined | null, errorJson?: string | undefined | null): string | null
-
-/**
- * The `globalDisabledSkills` of a parsed `preferences.json` (JSON text), as
- * JSON; the strict check's failure throws its message.
- */
-export declare function executorGlobalDisabledSkills(prefsJson: string, strict: boolean): string
-
-/** `conversationHandoffOmittedHistory`. */
-export declare function executorHandoffOmittedHistory(handoff?: string | undefined | null): boolean
-
-/** `resolveHandoffTokenBudget`. */
-export declare function executorHandoffTokenBudget(contextWindow: number | undefined | null, extended: boolean): number
-
-/** One attachment: its `type` (when a string) and `String(path)`. */
-export interface ExecutorImageAttachment {
-  kind?: string
-  path: string
-}
-
-/** Whether a string is shaped like an absolute plan file path. */
-export declare function executorIsPlanFilePath(value: string): boolean
-
-/** Whether a status is terminal. */
-export declare function executorIsTerminalStatus(status: string): boolean
-
-/** The token fields a finished turn writes, as JSON. */
-export declare function executorLifecycleTokenUpdates(currentJson: string, usageJson?: string | undefined | null): string
-
-/** The approval gate's fixed texts and limits, as JSON. */
-export declare function executorLlmToolApprovalConstants(): string
-
-/** The approval card's label for a tool. */
-export declare function executorLlmToolApprovalLabel(toolName: string): string
-
-/** The tools of a turn the approval gate holds. */
-export declare function executorLlmToolGatedTools(approvalRequired: Array<string>, toolNames: Array<string>): Array<string>
-
-/** `[...new Set([...(existing ?? []), ...extra])]` on JSON arrays. */
-export declare function executorMergeSkillNames(existingJson: string | undefined | null, extraJson: string): string
-
-/** `resolvePersistedReasoningEffort` on the config's `models` block. */
-export declare function executorPersistedReasoningEffort(provider: string, modelId?: string | undefined | null, modelsJson?: string | undefined | null): string | null
-
-/**
- * Whether an orchestrator's thread list goes out in full, on `{ state?,
- * sessionCarriesHistory, turns, compaction? }` (turns slimmed).
- */
-export declare function executorProjectThreadsDigestFull(inputJson: string): boolean
-
-/**
- * The turn's reasoning effort and Copilot context tier. `input_json` is
- * `{ provider, modelId?, model?, requestedEffort?, lowestEffort, models? }`.
- */
-export declare function executorResolveTurnReasoning(inputJson: string): string
-
-/** The first `.plan.md` the `tool-complete` tool calls (JSON array) created. */
-export declare function executorScanForPlanFile(toolCallsJson: string): string | null
-
-/**
- * The status a finished (`success`) or failed (`failure`) turn settles in;
- * `null` when the process is already terminal.
- */
-export declare function executorSettledStatus(outcome: string, currentStatus: string | undefined | null, cancelRequested: boolean): string | null
-
-/** The title policy for a chat of `provider`; `null` for one with none. */
-export declare function executorTitleGenerationPolicy(provider: string): ExecutorTitlePolicy | null
-
-/** The error for a title made with another model than the one asked for. */
-export declare function executorTitleModelMismatch(effectiveModel: string | undefined | null, expected: string): string | null
-
-/** The provider that names a chat, with its title model (and effort). */
-export interface ExecutorTitlePolicy {
-  provider: string
-  model: string
-  reasoningEffort?: string
-}
-
-/** One addon of `applyLlmToolPreferences`. */
-export interface ExecutorToolAddon {
-  toolNames: Array<string>
-  suffix: string
-}
-
-/**
- * The ledger entries (JSON array) of a live timeline and, for the `any`
- * scope, the stored turns' timelines.
- */
-export declare function executorToolLedgerList(liveJson: string, storedJson?: string | undefined | null, excludeIdJson?: string | undefined | null): string
-
-/** Which tools each addon keeps, and the tool guidance. */
-export interface ExecutorToolPreferences {
-  masks: Array<Array<boolean>>
-  toolGuidance: string
-}
-
-/** The project thread guidance constants by their old names, as JSON. */
-export declare function executorTurnGuidance(): string
-
-/** The turn's tool guidance and prompt prefix. */
-export declare function executorTurnText(input: ExecutorTurnTextInput): ExecutorTurnText
-
-/** A turn's tool guidance and prompt prefix. */
-export interface ExecutorTurnText {
-  toolGuidance: string
-  browserPrompt: string
-}
-
-/** What a turn's tool guidance and prompt prefix are made of. */
-export interface ExecutorTurnTextInput {
-  baseGuidance: string
-  canvasExtensions?: Array<ExecutorCanvasExtension>
-  orchestrator: boolean
-  projectChat: boolean
-  projectThread: boolean
-  toolNames: Array<string>
-  orchestratorGuidance: string
-  threadResolveToolName: string
-  threadResolveGuidance: string
-  projectThreadsDigest: string
-  browserPrompt: string
-}
-
-export declare function executorUnifiedSkillLayers(projectDirs: Array<string>, pluginDirs: Array<string>, globalDirs: Array<string>, globalEnabled: boolean): ExecutorUnifiedSkillLayers
-
-/** The unified project > plugin > Global layers. */
-export interface ExecutorUnifiedSkillLayers {
-  pluginDirs: Array<string>
-  globalDirs: Array<string>
-  unifiedDirs: Array<string>
-}
 
 export declare function expireCronEntry(cron: NativeCronEntry): NativeCronChange
 
@@ -2147,9 +1885,6 @@ export declare function filterApprovalRequiredLlmToolNames(toolNames: Array<stri
 export declare function filterRemovedLlmToolNames(toolNames: Array<string>): Array<string>
 
 export declare function findAllOccurrences(content: string, search: string): Array<number>
-
-/** Index of the workspace a `select repo` argument names. */
-export declare function findChatWorkspace(workspaces: Array<NativeChatWorkspace>, arg: string): number | null
 
 export declare function findFuzzyMatch(content: string, search: string, startLine: number, options?: AnchorMatchConfig | undefined | null): FuzzyMatch | null
 
@@ -2238,39 +1973,6 @@ export declare function forgeSkillsExtractSection(content: string, sectionName: 
 export declare function forgeSkillsVersionFromFile(skillMdPath: string): string | null
 
 export declare function formatDevTunnelConfig(json?: string | undefined | null): DevTunnelConfigFormat
-
-/**
- * An answer as ordered Teams HTML replies. Throws `RangeError` for a bad
- * limit and `TypeError` for a request label that is not an identifier.
- */
-export declare function formatTeamsAnswerChunks(answer: string, labels: NativeTeamsAnswerLabels): Array<string>
-
-/**
- * Safe Teams HTML for a Markdown (or, with `html`, ready HTML) message, with
- * the attribution in its first text block.
- */
-export declare function formatTeamsOutbound(text: string, html: boolean): string
-
-/** A relayed question as one Teams HTML post. */
-export declare function formatTeamsQuestion(question: NativeTeamsQuestion): string
-
-/** A relayed question as bounded Teams HTML posts, the hint in the last one. */
-export declare function formatTeamsQuestionChunks(question: NativeTeamsQuestion): Array<string>
-
-/** A Markdown answer for WhatsApp: tables become labeled lines. */
-export declare function formatWhatsAppAnswer(text: string): string
-
-/** Bold sender, agent/repo/title lines, then the message. */
-export declare function formatWhatsAppOutbound(turn: NativeWhatsAppOutbound): string
-
-/**
- * Bold question lines, one option per line, an optional quoted draft, then
- * the reply hint.
- */
-export declare function formatWhatsAppQuestion(question: NativeWhatsAppQuestion): string
-
-/** A desktop result split into WhatsApp messages, each headed by its receipt. */
-export declare function formatWhatsAppResultChunks(text: string, receipt: string): Array<string>
 
 export interface FuzzyMatch {
   offset: number
@@ -2680,20 +2382,12 @@ export declare function hashText(text: string): string
 
 export declare function hasMermaidBlocks(content: string): boolean
 
-/** Whether the bytes start with the signature of the declared raster type. */
-export declare function hasRasterImageSignature(mimeType: string, data: Buffer): boolean
-
-/** The user-safe text of an image download error code, or `null`. */
-export declare function imageDownloadErrorMessage(code: string): string | null
-
 /**
  * Apply the process database schema and migrations, then stamp the current
  * `user_version`. A database below the supported floor is refused, before
  * anything is written, with a `[sqlite-schema:too-old:<version>]` error.
  */
 export declare function initializeProcessDatabase(database: NativeDatabaseHandle): void
-
-export declare function inspectCronExpression(expr: string, afterMs: number, timeZone: string): NativeCronReport
 
 /**
  * Installs a definition's server into CoC's data folder. Resolves with null,
@@ -2722,9 +2416,6 @@ export declare function isLinuxAbsolutePath(p: string): boolean
 export declare function isLlmToolApprovalGateable(toolName: string): boolean
 
 export declare function isOrderedListItem(line: string): boolean
-
-/** Whether the MIME type names a PNG, JPEG, GIF or WebP image (lowercase). */
-export declare function isRasterImageMimeType(mimeType: string): boolean
 
 /** Whether the tool no longer exists. */
 export declare function isRemovedLlmToolName(toolName: string): boolean
@@ -2765,9 +2456,6 @@ export declare function isWslExecutionContext(context: NativeWorkspaceExecutionC
 export declare function isWslPath(pathLike: string): boolean
 
 export declare function isWslUncPath(p: string): boolean
-
-/** Indexes of the ledger rows that stay when one is added at `now`. */
-export declare function jobNoticesToKeep(created: Array<number>, now: number): Array<number>
 
 /** Built-in definitions as a JSON array, in preset order. */
 export declare function languageServerBuiltInDefinitions(): string
@@ -3001,18 +2689,6 @@ export interface MermaidContext {
   elementType?: 'node' | 'edge'
 }
 
-/** Every control command, in parse and help order. */
-export declare function messagingCommandSpecs(): Array<NativeMessagingCommandSpec>
-
-/** The grouped command layout for `specs`, as styled segments. */
-export declare function messagingHelpCommandSegments(specs: Array<NativeHelpCommandSpec>): Array<NativeHelpSegment>
-
-/** The connectors' help as styled segments. */
-export declare function messagingHelpSegments(platformName?: string | undefined | null, fixedTeamsChannel?: boolean | undefined | null): Array<NativeHelpSegment>
-
-/** The chat mode prefixes, in help order. */
-export declare function messagingModeSpecs(): Array<NativeMessagingModeSpec>
-
 /** Starts the move and answers the settings; an empty `folder` is the default. */
 export declare function moveArtifactsFolder(dataDir: string, projectId: string, sandboxes: Array<string>, folder: string, leaveMissing: boolean): Promise<string>
 
@@ -3086,12 +2762,6 @@ export interface NativeChatRecovery {
   resume: boolean
 }
 
-export interface NativeChatWorkspace {
-  id: string
-  name?: string
-  rootPath?: string
-}
-
 /** One compaction batch. Bytes are UTF-16 code units of the rewritten columns. */
 export interface NativeCompactionBatch {
   scanned: number
@@ -3158,19 +2828,6 @@ export interface NativeCronEntry {
   prompt: string
   model?: string
   workspaceId?: string
-}
-
-/**
- * What the dashboard shows about `expr`: `error` is why it never runs, when it
- * is refused (`stillRuns`: it runs anyway, as saved); `description` the expression in words; `nextMs` the first run
- * after `afterMs` in `timeZone`. Never throws, so a schedule saved before the
- * check existed still reads.
- */
-export interface NativeCronReport {
-  error?: string
-  stillRuns: boolean
-  description: string
-  nextMs?: number
 }
 
 /**
@@ -3249,26 +2906,6 @@ export interface NativeForkOptions {
   keepTitle?: boolean
 }
 
-/** A help entry supplied by a consumer with its own grammar. */
-export interface NativeHelpCommandSpec {
-  group: string
-  usage: string
-  summary: string
-  example?: string
-}
-
-/** One run of help text. */
-export interface NativeHelpSegment {
-  /** `text` (literal), `escape`, `strong` or `code`. */
-  style: string
-  text: string
-  /**
-   * For `strong`/`code` without that formatter: apply `escape` rather than
-   * leaving the text as is.
-   */
-  escapeFallback: boolean
-}
-
 export interface NativeLabeledTaskRoot {
   absolutePath: string
   label: string
@@ -3279,36 +2916,6 @@ export interface NativeMaskVerdict {
   accepted: boolean
   /** The indices of the paths that are not updatable, in mask order. */
   unknown: Array<number>
-}
-
-/** One parsed message, flattened; the wrapper rebuilds the tagged union. */
-export interface NativeMessagingCommand {
-  /** `list-repos`, `select-repo`, …, `chat`, `chat-explicit` or `invalid`. */
-  type: string
-  args: string
-  /** `chat-explicit` only. */
-  chatId?: string
-  /** `chat`/`chat-explicit` with a mode prefix only. */
-  mode?: string
-  /** `list-topics` only. */
-  verbose?: boolean
-}
-
-/** One control command's help entry. */
-export interface NativeMessagingCommandSpec {
-  type: string
-  group: string
-  usage: string
-  summary: string
-  example?: string
-  /** Only these connectors parse and advertise the command; all when unset. */
-  platforms?: Array<string>
-}
-
-/** A chat mode prefix and its help summary. */
-export interface NativeMessagingModeSpec {
-  mode: string
-  summary: string
 }
 
 /** One `note_chat_bindings` row. */
@@ -3345,44 +2952,6 @@ export interface NativePageWindow {
 export interface NativePendingAskUserCount {
   processId: string
   count: number
-}
-
-/** Whose images they are. */
-export interface NativePendingImageContext {
-  platform: string
-  conversationId: string
-  threadId?: string
-  senderId: string
-}
-
-/**
- * What an operation did. `refusal` is the code of a refused one; `ended`
- * lists the batches whose images are no longer needed, refused or not.
- */
-export interface NativePendingImageOutcome {
-  refusal?: string
-  batch?: number
-  count: number
-  ended: Array<number>
-}
-
-export interface NativePendingImageRefusal {
-  code: string
-  message: string
-}
-
-/** The limits and texts of waiting images. */
-export interface NativePendingImageRules {
-  maxImages: number
-  ttlMs: number
-  maxContexts: number
-  refusals: Array<NativePendingImageRefusal>
-}
-
-/** The repo and chat the images are for. */
-export interface NativePendingImageTarget {
-  workspaceId: string
-  chatId?: string
 }
 
 export interface NativePinOrderEntry {
@@ -3491,14 +3060,6 @@ export interface NativeRecentProcessFilter {
   includeArchived?: boolean
 }
 
-/** Failure evidence of one relayed request. */
-export interface NativeRelayedRequestFailure {
-  interruptionReason?: string
-  content?: string
-  processError?: string
-  closed: boolean
-}
-
 export interface NativeRelayFailure {
   interrupted: boolean
   interruptionReason?: string
@@ -3597,24 +3158,6 @@ export interface NativeTaskRootOptions {
   dataDir: string
   rootPath: string
   workspaceId: string
-}
-
-/** How an answer's parts are labeled and bounded. */
-export interface NativeTeamsAnswerLabels {
-  request: string
-  context?: string
-  reservedContext?: string
-  legacyAttribution: boolean
-  maxBytes: number
-}
-
-/** A relayed question's parts. */
-export interface NativeTeamsQuestion {
-  progress?: string
-  question: string
-  options: Array<string>
-  draft?: string
-  hint: string
 }
 
 export interface NativeToolInventory {
@@ -3720,25 +3263,6 @@ export interface NativeWatchStep {
   ms: number
 }
 
-/** A container turn relayed to WhatsApp. */
-export interface NativeWhatsAppOutbound {
-  role: string
-  agent: string
-  repo: string
-  title: string
-  content: string
-  userName?: string
-}
-
-/** A question asked over WhatsApp. */
-export interface NativeWhatsAppQuestion {
-  progress?: string
-  question: string
-  options: Array<string>
-  draft?: string
-  hint: string
-}
-
 /**
  * An execution context. `kind` is `windows` or `wsl`; the other fields are
  * set only for the kind they belong to.
@@ -3752,13 +3276,6 @@ export interface NativeWorkspaceExecutionContext {
 }
 
 export declare function needsRelocationCheck(content: string, anchor: BaseAnchorData, startLine: number, endLine: number, startColumn: number, endColumn: number): boolean
-
-/**
- * The first minute after `afterMs` that `expr` matches in the IANA zone
- * `timeZone` (UTC when unknown), as epoch milliseconds, or `null` when
- * nothing matches within 366 days. Throws as `validateCronExpression` does.
- */
-export declare function nextCronTimeMs(expr: string, afterMs: number, timeZone: string): number | null
 
 /**
  * The index of the buffered message a finished turn starts (the first one
@@ -3888,13 +3405,6 @@ export declare function parseKustoState(content?: string | undefined | null): st
 
 export declare function parseMermaidBlocks(content: string): Array<CodeBlock>
 
-/**
- * Parse one inbound message with the shared grammar. `platform` (`teams` or
- * `whatsapp`) enables that connector's platform-limited commands;
- * `fixedTeamsChannel` applies with `teams` only.
- */
-export declare function parseMessagingCommand(text: string, platformName?: string | undefined | null, fixedTeamsChannel?: boolean | undefined | null): NativeMessagingCommand
-
 export declare function parseTable(lines: Array<string>, startIndex: number): ParsedTableAt | null
 
 export declare function parseTableAlignments(line: string): Array<'left' | 'center' | 'right'>
@@ -3910,8 +3420,6 @@ export declare function parseWslUncPath(p: string): WslUncPath | null
  * active is left as is (outcome `refused`, with the error).
  */
 export declare function pauseCronEntry(cron: NativeCronEntry, reason: string, requireActive: boolean): NativeCronChange
-
-export declare function pendingImageRules(): NativePendingImageRules
 
 /** A chat and its new pin time. */
 export interface PinnedChat {
@@ -3930,15 +3438,6 @@ export interface PinOrderResult {
   chats: Array<PinnedChat>
   groups: Array<ChatGroupState>
 }
-
-/**
- * Plan a mirror copy of one tree over another: the old `copyDirContents`
- * decisions, in the order it made them.
- */
-export declare function planSyncMirror(input: SyncMirrorPlanInput): Array<SyncMirrorOp>
-
-/** Decide the reconcile's union merge of two trees. Paths are unique per side. */
-export declare function planSyncUnionMerge(local: Array<SyncTreeFile>, remote: Array<SyncTreeFile>): SyncMergePlan
 
 export declare function pluginsDataDir(root: string, id: string): string
 
@@ -4384,12 +3883,6 @@ export declare function readCanvasVersionMeta(file: string): string
 /** The file's global preferences, normalized for read. */
 export declare function readGlobalPreferencesFile(filePath: string): string
 
-/**
- * A workspace's notice ledger as JSON text, checked; imports the Teams rows
- * of `archived_file` when there is no `file` yet.
- */
-export declare function readJobNoticeLedger(file: string, archivedFile: string, workspaceId: string): string
-
 /** The stored configuration as JSON text: `{ value, status, warnings }`. */
 export declare function readLanguageServerConfig(dataDir: string, workspaceId: string): string
 
@@ -4399,16 +3892,7 @@ export declare function readPreferencesFile(filePath: string): string
 /** A repo's validated preferences, `{}` when missing or bad. */
 export declare function readRepoPreferencesFile(filePath: string, policyIn: PreferencesToolPolicy): string
 
-/** A workspace's WhatsApp request receipts as JSON text, checked. */
-export declare function readWhatsAppReceipts(file: string, workspaceId: string): string
-
 export declare function referenceHelperConstants(): string
-
-/**
- * The failure text safe to send to a chat: one of `safeTexts`, a provider
- * limit with its reset time, or the fixed text. Never the raw error.
- */
-export declare function relayFailureMessage(failure: NativeRelayedRequestFailure, safeTexts: Array<string>): string
 
 /**
  * A preparation finished: granted = its slot goes to the oldest waiter,
@@ -4730,15 +4214,6 @@ export declare function selectLanguageServersForWorkspace(candidates: Array<Lang
 /** Runs one operation (`op` names it; see `server_browser::run`). */
 export declare function serverBrowserRun(opJson: string): string
 
-/** A file of at most 1 MiB. The caller checks that the path is trusted. */
-export declare function serverFileRead(path: string): Promise<string>
-
-/** One folder's sub-folders for the repo folder picker. */
-export declare function serverFolderBrowse(dir: string, showHidden: boolean): Promise<string>
-
-/** `raw` with `~` expanded, resolved; the home folder when blank. */
-export declare function serverFolderResolve(raw: string, home: string): string
-
 /** Forgets what was read of one workspace, or of all of them. */
 export declare function serverGitForgetReads(workspaceId?: string | undefined | null): void
 
@@ -4789,157 +4264,11 @@ export interface StoppedChatResumeState {
   sdkSessionId?: string
 }
 
-/** The text after a leading `[global]` (any case) and whitespace, or `null`. */
-export declare function stripWhatsAppGlobalPrefix(text: string): string | null
-
 /**
  * The compact parameter list of a JSON schema given as JSON text, as JSON
  * text; undefined when it is not an object schema.
  */
 export declare function summarizeLlmToolParametersJson(schemaJson: string): string | null
-
-/** What a sync git operation answered; only its field is set. */
-export interface SyncGitAnswer {
-  flag?: boolean
-  text?: string
-  /** `ensureRemote`: `unchanged`, `updated` or `added`. */
-  remoteChange?: string
-  files?: Array<string>
-  tree?: Array<SyncTreeFile>
-}
-
-/**
- * One sync git operation. `op` names it (`isUsable`, `ensureRemote`,
- * `clone`, `hasRemoteCommits`, `hasRemoteChanges`, `stageAll`, `commit`,
- * `pull`, `push`, `pushTag`, `tag`, `headSha`, `fetchHeadSha`, `readTree`,
- * `defaultBranch`, `setHeadToBranch`, `resetMixed`, `conflictedFiles`,
- * `add`, `checkoutTheirs`); the other fields are its arguments.
- */
-export interface SyncGitOp {
-  op: string
-  remote?: string
-  message?: string
-  name?: string
-  rev?: string
-  branch?: string
-  file?: string
-  ignore?: Array<string>
-}
-
-/** Run one sync git operation in the mirror at `dir`. */
-export declare function syncGitRun(dir: string, op: SyncGitOp): Promise<SyncGitAnswer>
-
-/** How many paths landed in each outcome. */
-export interface SyncMergeCounts {
-  identical: number
-  addedFromLocal: number
-  keptFromRemote: number
-  combined: number
-  keptBothBinary: number
-}
-
-/** The union merge's decision for one path. */
-export interface SyncMergeEntry {
-  path: string
-  /**
-   * `identical`, `addedFromLocal`, `keptFromRemote`, `combined` or
-   * `keptBothBinary`.
-   */
-  outcome: string
-  /** `keptBothBinary` only: where the local version is parked. */
-  localVariantPath?: string
-}
-
-/** Every path's decision, in JavaScript sort order, plus the report lists. */
-export interface SyncMergePlan {
-  entries: Array<SyncMergeEntry>
-  counts: SyncMergeCounts
-  /** Paths for the conflict resolver. */
-  combined: Array<string>
-  /** Paths where both binaries were kept. */
-  flagged: Array<string>
-}
-
-/**
- * One step of a mirror plan. Paths are root-relative, `/`-separated, and
- * empty for the root.
- */
-export interface SyncMirrorOp {
-  /** `mkdir` (recursive), `remove`, or `copy`. */
-  kind: string
-  /** The destination path. */
-  path: string
-  /** `copy`: the source path. */
-  src?: string
-  /** `remove`: a directory, removed recursively; otherwise unlinked. */
-  recursive?: boolean
-  /**
-   * `copy`: sizes matched, mtimes did not — compare bytes first, and only
-   * realign the mtime when they are identical.
-   */
-  compare?: boolean
-}
-
-/** What to mirror, and how. */
-export interface SyncMirrorPlanInput {
-  /** The source root's entries; absent when it does not exist. */
-  src?: Array<SyncTreeEntry>
-  /** The destination root's entries; absent when it does not exist. */
-  dest?: Array<SyncTreeEntry>
-  /** Basenames never copied nor deleted, compared exactly at every depth. */
-  ignore: Array<string>
-  /** Whether destination entries the source lacks are deleted. */
-  mirrorDeletes: boolean
-  /** Destination-only entries with an mtime at or after this are kept. */
-  preserveNewerThanMs?: number
-  srcNames: SyncNameFolding
-  destNames: SyncNameFolding
-}
-
-/** How one volume compares names. */
-export interface SyncNameFolding {
-  /** `Note.md` and `note.md` are the same entry (Windows, default macOS). */
-  caseInsensitive: boolean
-  /** NFC and NFD spellings are the same entry (macOS). */
-  normalizeUnicode: boolean
-}
-
-/** The message for the reconcile's squashed commit. */
-export declare function syncReconcileCommitMessage(localCount: number, remoteCount: number, plan: SyncMergePlan): string
-
-/** The steady-state resolution commit's message. */
-export declare function syncResolutionCommitMessage(files: Array<SyncResolvedFile>): string
-
-/** How a strategy reads in the commit body and the UI. */
-export declare function syncResolutionStrategyLabel(strategy: string): string
-
-/**
- * One conflicted note and how it was resolved: `ai`, `simple` or
- * `keptRemoteFallback`.
- */
-export interface SyncResolvedFile {
-  path: string
-  strategy: string
-}
-
-/** One directory entry of a snapshot, in readdir order. */
-export interface SyncTreeEntry {
-  name: string
-  /** The `Dirent`'s directory bit. */
-  isDir: boolean
-  /** `fs.stat` size, absent when the stat failed or was not taken. */
-  size?: number
-  /** `fs.stat` mtime in ms, absent when the stat failed or was not taken. */
-  mtimeMs?: number
-  /** A directory's entries; absent when unreadable or not descended into. */
-  children?: Array<SyncTreeEntry>
-}
-
-/** One file of a tree, by repo-relative POSIX path. */
-export interface SyncTreeFile {
-  path: string
-  bytes: Buffer
-}
 
 /**
  * A preparation asks for a slot (`maxPreparing`, at least 1): granted =
@@ -4958,9 +4287,6 @@ export interface TaskTypeDef {
   exclusive: boolean
   visible: boolean
 }
-
-/** A Markdown code span whose fence is longer than any backtick run in `text`. */
-export declare function teamsCodeSpan(text: string): string
 
 export interface ThreadResultBatch {
   title: string
@@ -5083,13 +4409,6 @@ export interface UsageLimitRetryState {
 /** The controller a claim names, or why it is invalid. */
 export declare function validateBotControlClaim(claim: NativeBotControlClaim): string | NativeBotController
 
-/**
- * Throw when `expr` would never run (`Invalid cron expression: Hour must be
- * 0 to 23`); return otherwise. The check every writer of an expression shares.
- * `timeZone` is the zone the schedule runs in (the machine's when absent).
- */
-export declare function validateCronExpression(expr: string, timeZone?: string | undefined | null): void
-
 export declare function validateGlobalPreferencesJson(rawJson: string): string
 
 /** Validate one definition given as JSON; `{ok, definition}` or `{ok, errors}` JSON. */
@@ -5109,12 +4428,6 @@ export declare function validateNotesRootPath(rootPath: string): string | null
 
 export declare function validatePerRepoPreferencesJson(rawJson: string, policyIn: PreferencesToolPolicy): string
 
-/**
- * `invalid` or `size-limit` for an outbound attachment that must not be
- * sent, `null` when it may be.
- */
-export declare function validateWhatsAppMedia(bytes: Buffer, filename: string, mimeType: string): string | null
-
 /** Milliseconds until a wakeup at `Date.parse(firesAt)` is due, never negative. */
 export declare function wakeupDelayMs(firesAtMs: number, nowMs: number): number
 
@@ -5132,9 +4445,6 @@ export declare function warmWslDistroCache(): Promise<void>
  */
 export declare function watchStep(now: number, readAt: number, minIntervalMs: number, resyncMs: number, idleMs: number, hasFeed: boolean, moved: boolean): NativeWatchStep
 
-/** The user-safe text of a WhatsApp attachment error code, or `null`. */
-export declare function whatsAppMediaErrorMessage(code: string): string | null
-
 export interface WindowsExecutionContext {
   kind: 'windows'
   workingDirectory?: string
@@ -5142,20 +4452,11 @@ export interface WindowsExecutionContext {
 
 export declare function windowsPathToWslPath(p: string): string | null
 
-/** Markdown without its top-level quotations. */
-export declare function withoutMarkdownBlockquotes(text: string): string
-
-/** Git repos at `dir` and its direct children that are not `registered` roots. */
-export declare function workspaceDiscoverRepos(dir: string, registered: Array<string>): Promise<string>
-
 /**
  * Creates a virtual workspace's root, seeding the My Work notes on first use
  * when asked; answers whether it seeded.
  */
 export declare function workspaceEnsureRoot(root: string, seedMyWork: boolean): string
-
-/** True when a workspace root holds `.git`. */
-export declare function workspaceHasGitDirectory(root: string): boolean
 
 /**
  * Validates and stores a configuration (`{ definitions?, searchPaths?,

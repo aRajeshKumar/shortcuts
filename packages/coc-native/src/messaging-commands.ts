@@ -1,13 +1,12 @@
 /**
- * The identity a chat bridge saves on a conversation it controls, and finding
- * the workspace a chat command names. Answers are pinned by
- * `rust/core/tests/messaging_commands.rs`.
+ * The identity a chat bridge saves on a conversation it controls.
+ * Answers are pinned by `rust/core/tests/messaging_commands.rs`.
  */
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
 
-const FUNCTIONS = ['findChatWorkspace', 'botController', 'validateBotControlClaim'] as const;
+const FUNCTIONS = ['botController', 'validateBotControlClaim'] as const;
 
 type NativeCommandsAddon = Pick<typeof Bindings, typeof FUNCTIONS[number]>;
 
@@ -26,17 +25,6 @@ function native(): NativeCommandsAddon {
         checked = addon;
     }
     return addon as NativeCommandsAddon;
-}
-
-/** Stored and remote records can hold `null` for an unset field, which the addon rejects. */
-const set = <T>(value: T | null | undefined): T | undefined => value ?? undefined;
-
-/** Resolves a workspace by 1-based list position, exact id, or case-insensitive name/id. */
-export function findChatWorkspace<W extends { id: string; name?: string }>(
-    workspaces: readonly W[], nameOrIndex: string,
-): W | undefined {
-    const index = native().findChatWorkspace(workspaces.map(({ id, name }) => ({ id, name: set(name) })), nameOrIndex);
-    return typeof index === 'number' ? workspaces[index] : undefined;
 }
 
 /** A bridge's fixed identity in `metadata.botControl`. */

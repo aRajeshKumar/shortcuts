@@ -289,6 +289,20 @@ fn a_full_side_note_thread_takes_no_more_turns() {
 }
 
 #[test]
+fn each_chat_has_its_own_side_notes_and_a_broken_file_has_none() {
+    let dir = tempfile::tempdir().unwrap();
+    let of = |chat| SideNotes::new(dir.path().to_str().unwrap(), "w", chat);
+    for (chat, answer) in [("a", "A"), ("b", "B")] {
+        of(chat).add(&Js::obj(vec![("answer", Js::str(answer))]), "n", "now").unwrap();
+    }
+    assert_eq!(of("a").list().len(), 1);
+    assert_eq!(of("b").list()[0].prop("answer"), Js::str("B"));
+    let file = dir.path().join("repos/w/chat-sidenotes").join(file_name("a"));
+    std::fs::write(file, "{ not json").unwrap();
+    assert!(of("a").list().is_empty());
+}
+
+#[test]
 fn a_moved_chat_takes_its_side_notes_along() {
     let dir = tempfile::tempdir().unwrap();
     let data_dir = dir.path().to_str().unwrap();

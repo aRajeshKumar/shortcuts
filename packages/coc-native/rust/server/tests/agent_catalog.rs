@@ -93,12 +93,14 @@ async fn a_tool_that_fails_is_left_alone_for_a_while() {
     assert!(catalog.models("codex", &launch).await.is_empty());
     assert!(catalog.models("codex", &launch).await.is_empty());
     assert_eq!(tool.starts(), 1);
+    assert!(catalog.models_failure("codex").is_some_and(|why| !why.is_empty()));
 
     std::fs::remove_file(tool.at("fail")).unwrap();
     assert_eq!(catalog.fresh_models("codex", &launch).await.unwrap().len(), 1);
     std::fs::write(tool.at("fail"), "").unwrap();
     assert!(catalog.fresh_models("codex", &launch).await.is_err());
     assert_eq!(catalog.models("codex", &launch).await.len(), 1, "the last list there was");
+    assert_eq!(catalog.models_failure("codex"), None, "there is a list");
 }
 
 #[tokio::test]

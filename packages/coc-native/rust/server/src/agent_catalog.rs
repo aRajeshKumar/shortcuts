@@ -163,7 +163,8 @@ async fn outcome<T: Clone>(mut reading: Reading<T>) -> Option<T> {
 struct KnownModels {
     /// The last list that had any.
     models: Option<(Models, Instant)>,
-    retry_at: Option<Instant>,
+    /// When a read that failed is tried again, and why it failed.
+    retry: Option<(Instant, String)>,
     reading: Option<Reading<ModelsRead>>,
 }
 
@@ -253,7 +254,7 @@ impl AgentCatalog {
         let reading = {
             let mut state = lock(&known);
             let now = Instant::now();
-            let retry = state.retry_at.is_none_or(|at| now >= at);
+            let retry = state.retry.as_ref().is_none_or(|(at, _)| now >= *at);
             if let Some((models, read_at)) = state.models.clone() {
                 if now - read_at >= MODELS_FRESH && retry {
                     read_models(&known, &mut state, provider, launch);
@@ -266,6 +267,14 @@ impl AgentCatalog {
             read_models(&known, &mut state, provider, launch)
         };
         outcome(reading).await.and_then(Result::ok).unwrap_or_default()
+    }
+
+    /// Why no models of `provider` are known, once its tool was asked for them.
+    pub fn models_failure(&self, provider: &str) -> Option<String> {
+        let known = self.known_models(provider);
+        let state = lock(&known);
+        let failed = state.retry.as_ref().filter(|_| state.models.is_none());
+        failed.map(|(_, failure)| failure.clone())
     }
 
     /// The provider's models as its tool lists them now.
@@ -348,12 +357,12 @@ fn read_models(
             match (failure, &read) {
                 (None, Ok(models)) => {
                     state.models = Some((Arc::clone(models), Instant::now()));
-                    state.retry_at = None;
+                    state.retry = None;
                 }
                 (failure, _) => {
                     let failure = failure.unwrap_or_default();
                     eprintln!("[coc-server] reading the models of {provider}: {failure}");
-                    state.retry_at = Some(Instant::now() + MODELS_RETRY);
+                    state.retry = Some((Instant::now() + MODELS_RETRY, failure.to_owned()));
                 }
             }
         }

@@ -73,7 +73,8 @@ impl OwnProviders {
         }
     }
 
-    /// `turn-model`: the catalog's entry for `model`, missing for an unknown one.
+    /// `turn-model`: the catalog's entry for `model`, missing for an unknown one;
+    /// `unread` is why the provider's models are not known.
     pub async fn turn_model(&self, body: &Value) -> Value {
         let (provider, id) = (text(&body["provider"]), body["model"].as_str());
         let models = match self.models(provider).await {
@@ -82,7 +83,12 @@ impl OwnProviders {
         };
         match entry(provider, &models, id) {
             Ok(Some(model)) => json!({ "model": value(&model) }),
-            Ok(None) => json!({}),
+            Ok(None) => {
+                let why = self.catalog.models_failure(provider);
+                let name = label(provider).unwrap_or(provider);
+                let unread = why.map(|why| format!("{name}'s models could not be read: {why}"));
+                json!({ "unread": unread })
+            }
             Err(error) => json!({ "error": error }),
         }
     }
@@ -733,14 +739,16 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_provider_that_is_off_has_an_error_and_a_missing_tool_no_models() {
+    async fn a_provider_that_is_off_has_an_error_and_a_missing_tool_says_so() {
         let dir = tempfile::tempdir().unwrap();
         let ask = json!({ "provider": "codex", "model": "m" });
         let off = providers(dir.path(), "codex:\n  enabled: false\n");
         let error = off.turn_model(&ask).await["error"].take();
         assert!(error.as_str().unwrap().starts_with("Codex provider is currently disabled."));
         let on = providers(dir.path(), "codex:\n  enabled: true\n");
-        assert_eq!(on.turn_model(&ask).await, json!({}));
+        let why = on.turn_model(&ask).await["unread"].take();
+        let why = why.as_str().unwrap();
+        assert!(why.starts_with("Codex's models could not be read: Codex CLI not found"), "{why}");
     }
 
     #[cfg(unix)]

@@ -238,7 +238,7 @@ fn has_images(attachments: &[Value]) -> bool {
 /// Copilot takes images only for a model known to see them.
 async fn check_sees_images(node: &Upstream, model: Option<&str>) -> Result<(), String> {
     let known = match model {
-        Some(_) => catalog_entry(node, "copilot", model, true).await?,
+        Some(_) => catalog_entry(node, "copilot", model, true).await?.0,
         None => None,
     };
     let known = known.map(
@@ -252,19 +252,20 @@ async fn check_sees_images(node: &Upstream, model: Option<&str>) -> Result<(), S
 }
 
 /// The provider's entry for the model, when it has one; with `own`, only from
-/// its own list.
+/// its own list. Without one, also why the provider's models are not known.
 async fn catalog_entry(
     node: &Upstream,
     provider: &str,
     model: Option<&str>,
     own: bool,
-) -> Result<Option<Value>, String> {
+) -> Result<(Option<Value>, Option<String>), String> {
     let ask = json!({ "provider": provider, "model": model, "own": own });
     let mut answer = ask_node(node, "turn-model", &ask).await?;
     if let Some(error) = text(&answer, "error") {
         return Err(error.to_owned());
     }
-    Ok(Some(answer["model"].take()).filter(Value::is_object))
+    let unread = text(&answer, "unread").map(str::to_owned);
+    Ok((Some(answer["model"].take()).filter(Value::is_object), unread))
 }
 
 /// The model to run, and whether it is the repo's default. A name somebody
@@ -511,7 +512,7 @@ async fn settings(
     };
     let (asked, model_is_default) =
         model(provider, asked_model, chose, place.default_model.as_deref())?;
-    let info = catalog_entry(node, provider, asked.as_deref(), false).await?;
+    let (info, unread) = catalog_entry(node, provider, asked.as_deref(), false).await?;
     let info = info.as_ref();
     let asked_effort = match ask.start {
         Start::First => text(&ask.config, "reasoningEffort"),
@@ -533,7 +534,9 @@ async fn settings(
             lowest_effort: orchestrator,
             models: Some(&context.models),
         },
-    )?;
+    )
+    // Every effort is refused while the model's levels aren't known.
+    .map_err(|error| unread.unwrap_or(error))?;
 
     // A default isn't recorded, and the chat's own stays while the model's
     // levels aren't known.

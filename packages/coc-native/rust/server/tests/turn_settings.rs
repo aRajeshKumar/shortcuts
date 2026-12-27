@@ -19,7 +19,8 @@ struct Setup {
 }
 
 /// A server with the repo `r`, in a folder of its own. `context` is laid over
-/// what Node answers to `turn-context`; `models` are every provider's.
+/// what Node answers to `turn-context`; `models` are every provider's, or why
+/// they could not be read.
 async fn setup(context: Value, models: Value) -> Setup {
     let dir = tempfile::tempdir().unwrap();
     let data = dir.path().join("data");
@@ -54,6 +55,9 @@ async fn setup(context: Value, models: Value) -> Setup {
     };
     let model = move |body: &str| {
         let asked: Value = serde_json::from_str(body).unwrap();
+        if let Some(why) = models.as_str() {
+            return json!({ "result": { "unread": why } }).to_string();
+        }
         let mut models = models.as_array().unwrap().iter();
         let model = models.find(|model| model["id"] == asked["model"]);
         json!({ "result": { "model": model } }).to_string()
@@ -145,6 +149,17 @@ async fn a_first_message_uses_the_repos_defaults_and_servers() {
     let config = json!({ "model": "gpt-5", "reasoningEffort": "xhigh" });
     let refused = setup.resolve(payload, config, json!({ "id": "p" })).await.unwrap_err();
     assert!(refused.contains("xhigh"), "{refused}");
+}
+
+#[tokio::test]
+async fn an_effort_nobody_can_check_fails_with_why_the_models_are_not_known() {
+    let why = "Copilot's models could not be read: Not authenticated.";
+    let setup = setup(json!({}), json!(why)).await;
+    let payload = json!({ "kind": "chat", "prompt": "Hi", "mode": "ask", "workspaceId": "r" });
+    let start = |config| setup.resolve(payload.clone(), config, json!({ "id": "p" }));
+    let refused = start(json!({ "model": "gpt-5", "reasoningEffort": "medium" })).await;
+    assert_eq!(refused.unwrap_err(), why);
+    start(json!({ "model": "gpt-5" })).await.unwrap();
 }
 
 #[tokio::test]

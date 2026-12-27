@@ -17,7 +17,7 @@
 //! No turn takes this path yet. Tests compare it with Node's over the internal
 //! channel (`turn_prompt/prompt`).
 
-mod stopped;
+pub(crate) mod stopped;
 mod written;
 
 use std::sync::{Arc, OnceLock};

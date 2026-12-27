@@ -1,31 +1,38 @@
-//! What the agent was writing when the person stopped its last reply. A stop
+//! What the agent was writing when its last reply was cut off: the person
+//! stopped it, the server restarted or was killed, or an error ended it. A stop
 //! kills Claude's CLI before the unfinished message reaches its session, Codex
 //! drops it on `turn/interrupt`, and Copilot keeps it only while its CLI holds
-//! the session in memory (its event log has the abort, not the text). A
-//! history handed to a new session leaves stopped replies out. Yet the chat
-//! shows that text, so the next message tells the agent what it was.
+//! the session in memory (its event log has the abort, not the text); an
+//! agent that ends with the server, or with an error, keeps no more. A history
+//! handed to a new session leaves cut-off replies out. Yet the chat shows that
+//! text, so the next message tells the agent what it was.
 //!
 //! The note is read from the stored chat alone: the reply just before the new
-//! message. So it goes with one message only, and the same after a restart,
-//! in a fork (which copies the turns) and wherever the turn runs.
+//! message. So it goes with one message only, be it the person's or the one
+//! that continues a chat after a restart, and the same after a restart, in a
+//! fork (which copies the turns) and wherever the turn runs. A restart leaves
+//! the reply as `restart_recovery` (or Node's `finalize-orphaned-turn.ts`)
+//! settled it, also when the server was killed or does not continue chats.
 
 use coc_native_core::executors::{as_str, get, truthy};
+use coc_native_core::processes::restart_intent::is_restart_error;
 use serde_json::Value;
 
+use crate::restart_recovery::CANCELLED;
 use crate::turn_end::STOPPED;
 
-/// How many characters of the stopped text the note keeps: its end.
+/// How many characters of the unfinished text the note keeps: its end.
 pub(super) const KEPT: usize = 4_000;
 
-/// The note for the message that follows a reply the person stopped while its
+/// The note for the message that follows a reply that was cut off while its
 /// last text was being written; `None` for any other.
-pub(super) fn note(chat: &Value) -> Option<String> {
-    unfinished(chat).map(|text| note_of(&text))
+pub(crate) fn note(chat: &Value) -> Option<String> {
+    unfinished(chat).map(|(why, text)| note_of(why, &text))
 }
 
-/// The text the stopped reply ended with, when it ended with text: a tool call
-/// or anything else after the last text means the text was done.
-fn unfinished(chat: &Value) -> Option<String> {
+/// Why the reply ended and the text it ended with, when it ended with text: a
+/// tool call or anything else after the last text means the text was done.
+fn unfinished(chat: &Value) -> Option<(&'static str, String)> {
     let turns = get(Some(chat), "conversationTurns").and_then(Value::as_array)?;
     // The new message, and any before it that got no reply, come first.
     let reply = turns
@@ -33,13 +40,13 @@ fn unfinished(chat: &Value) -> Option<String> {
         .rev()
         .filter(|turn| !truthy(turn.get("displayOnly")))
         .find(|turn| as_str(turn.get("role")) != Some("user"))?;
-    let stopped = as_str(reply.get("role")) == Some("assistant")
+    let cut_off = as_str(reply.get("role")) == Some("assistant")
         && !truthy(reply.get("deletedAt"))
-        && truthy(reply.get("interrupted"))
-        && as_str(reply.get("interruptionReason")) == Some(STOPPED);
-    if !stopped {
+        && truthy(reply.get("interrupted"));
+    if !cut_off {
         return None;
     }
+    let reason = as_str(reply.get("interruptionReason")).unwrap_or_default();
     let timeline =
         reply.get("timeline").and_then(Value::as_array).filter(|items| !items.is_empty());
     let text = match timeline {
@@ -50,13 +57,26 @@ fn unfinished(chat: &Value) -> Option<String> {
             }
             as_str(last.get("content"))?
         }
-        None => as_str(reply.get("content"))?,
+        // What a reply that had written nothing shows instead.
+        None => as_str(reply.get("content"))
+            .filter(|text| text.strip_prefix("Error: ") != Some(reason))?,
     };
     let text = text.trim();
-    (!text.is_empty()).then(|| text.to_owned())
+    (!text.is_empty()).then(|| (why(reason), text.to_owned()))
 }
 
-fn note_of(text: &str) -> String {
+/// How the note begins for a reply that ended for `reason`.
+fn why(reason: &str) -> &'static str {
+    if reason == STOPPED || reason == CANCELLED {
+        "The person stopped your previous reply while you were still writing it"
+    } else if is_restart_error(reason) {
+        "The CoC server restarted while you were still writing your previous reply"
+    } else {
+        "An error ended your previous reply while you were still writing it"
+    }
+}
+
+fn note_of(why: &str, text: &str) -> String {
     let count = text.chars().count();
     let (intro, kept) = if count > KEPT {
         let kept: String = text.chars().skip(count - KEPT).collect();
@@ -69,9 +89,8 @@ fn note_of(text: &str) -> String {
         ("This is what the chat shows of it:".to_owned(), text.to_owned())
     };
     format!(
-        "<stopped_reply>\nThe person stopped your previous reply while you were still writing \
-         it, so your own record of this chat may lack its last part. {intro}\n\n{kept}\n\
-         </stopped_reply>"
+        "<stopped_reply>\n{why}, so your own record of this chat may lack its last part. \
+         {intro}\n\n{kept}\n</stopped_reply>"
     )
 }
 
@@ -134,14 +153,74 @@ mod tests {
         assert_eq!(note(&chat(stopped("  \n", json!([text("  \n")])))), None);
     }
 
+    /// `reply` as a restart left it: the reply that was being written ended
+    /// for `reason`, the way `running_work::end_reply` (and Node's
+    /// `finalizeOrphanedProcess`) store it.
+    fn ended(reply: &Value, reason: &str) -> Value {
+        let mut ended = reply.clone();
+        ended["interruptionReason"] = json!(reason);
+        ended
+    }
+
+    const ORPHANED: &str = "Process orphaned by server restart";
+    const RESTART: &str = "<stopped_reply>\nThe CoC server restarted while you were still writing";
+
     #[test]
-    fn nothing_when_the_reply_was_not_stopped_by_the_person() {
-        let mut ended = stopped("Once upon a time", json!([text("Once upon a time")]));
-        ended["interruptionReason"] = json!("Process orphaned by server restart");
-        assert_eq!(note(&chat(ended.clone())), None);
-        ended.as_object_mut().unwrap().remove("interrupted");
-        ended.as_object_mut().unwrap().remove("interruptionReason");
-        assert_eq!(note(&chat(ended)), None);
+    fn a_reply_a_restart_cut_off_gives_its_last_text_and_says_the_server_restarted() {
+        let writing = stopped(
+            "Done. Once upon a time",
+            json!([text("Done."), tool(), text("Once upon a time")]),
+        );
+        // How the next start settles it: after a stop whose drain time was
+        // over, after `kill -9`, whether the chat continues by itself or not,
+        // and when its task is queued again.
+        let told = note(&chat(ended(&writing, ORPHANED))).expect("a note");
+        assert!(told.starts_with(RESTART), "{told}");
+        assert!(!told.contains("The person"), "{told}");
+        assert!(told.ends_with("\n\nOnce upon a time\n</stopped_reply>"), "{told}");
+        assert!(!told.contains("Done."), "{told}");
+        // A stored reply without a timeline.
+        let plain = ended(&stopped("Once upon a", json!([])), ORPHANED);
+        let told = note(&chat(plain)).expect("a note");
+        assert!(told.starts_with(RESTART), "{told}");
+        assert!(told.contains("\n\nOnce upon a\n"), "{told}");
+    }
+
+    #[test]
+    fn nothing_when_a_restart_cut_off_a_reply_that_wrote_nothing() {
+        let empty = ended(&stopped(&format!("Error: {ORPHANED}"), json!([])), ORPHANED);
+        assert_eq!(note(&chat(empty)), None);
+        let tools = ended(&stopped(&format!("Error: {ORPHANED}"), json!([tool()])), ORPHANED);
+        assert_eq!(note(&chat(tools)), None);
+    }
+
+    #[test]
+    fn a_stop_keeps_its_own_words_also_when_a_restart_settled_it() {
+        let writing = stopped("Once upon a time", json!([text("Once upon a time")]));
+        for stop in [writing.clone(), ended(&writing, "Process cancelled")] {
+            let told = note(&chat(stop)).expect("a note");
+            let words = "<stopped_reply>\nThe person stopped your previous reply while you were \
+                         still writing it, so your own record of this chat may lack its last part.";
+            assert!(told.starts_with(words), "{told}");
+            assert!(!told.contains("restarted"), "{told}");
+        }
+    }
+
+    #[test]
+    fn a_reply_an_error_ended_says_so() {
+        let writing = stopped("Once upon a time", json!([text("Once upon a time")]));
+        let note = note(&chat(ended(&writing, "Copilot lost its connection"))).expect("a note");
+        assert!(note.starts_with("<stopped_reply>\nAn error ended your previous reply"), "{note}");
+        assert!(note.contains("\n\nOnce upon a time\n"), "{note}");
+    }
+
+    #[test]
+    fn nothing_when_the_reply_was_not_cut_off() {
+        let mut done = stopped("Once upon a time", json!([text("Once upon a time")]));
+        done.as_object_mut().unwrap().remove("interrupted");
+        assert_eq!(note(&chat(done.clone())), None);
+        done.as_object_mut().unwrap().remove("interruptionReason");
+        assert_eq!(note(&chat(done)), None);
         let mut deleted = stopped("Once upon a time", json!([text("Once upon a time")]));
         deleted["deletedAt"] = json!("2026-01-01T00:00:00.000Z");
         assert_eq!(note(&chat(deleted)), None);
@@ -149,16 +228,19 @@ mod tests {
 
     #[test]
     fn only_the_message_right_after_the_stop_gets_it() {
-        let mut later = chat(stopped("Once upon a time", json!([text("Once upon a time")])));
-        let turns = later["conversationTurns"].as_array_mut().unwrap();
-        turns.push(json!({ "role": "assistant", "content": "A fox.", "turnIndex": 3 }));
-        turns.push(json!({ "role": "user", "content": "Shorter", "turnIndex": 4 }));
-        assert_eq!(note(&later), None);
-        // A line only shown in the chat does not count as a reply.
-        let mut shown = chat(stopped("Once upon a time", json!([text("Once upon a time")])));
-        let turns = shown["conversationTurns"].as_array_mut().unwrap();
-        turns.insert(2, json!({ "role": "assistant", "content": "Note", "displayOnly": true }));
-        assert!(note(&shown).is_some());
+        let writing = stopped("Once upon a time", json!([text("Once upon a time")]));
+        for reply in [writing.clone(), ended(&writing, ORPHANED)] {
+            let mut later = chat(reply.clone());
+            let turns = later["conversationTurns"].as_array_mut().unwrap();
+            turns.push(json!({ "role": "assistant", "content": "A fox.", "turnIndex": 3 }));
+            turns.push(json!({ "role": "user", "content": "Shorter", "turnIndex": 4 }));
+            assert_eq!(note(&later), None);
+            // A line only shown in the chat does not count as a reply.
+            let mut shown = chat(reply);
+            let turns = shown["conversationTurns"].as_array_mut().unwrap();
+            turns.insert(2, json!({ "role": "assistant", "content": "Note", "displayOnly": true }));
+            assert!(note(&shown).is_some());
+        }
     }
 
     #[test]

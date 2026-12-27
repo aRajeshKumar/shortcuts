@@ -559,3 +559,25 @@ async fn the_queues_finish_before_a_stop_and_what_runs_is_written_down() {
     assert!(drained.await.unwrap());
     assert_eq!(server.queues.note_cut_off(dir, "shutdown"), Ok(0));
 }
+
+#[tokio::test]
+async fn a_stop_does_not_wait_for_the_tasks_of_a_paused_queue_which_stay() {
+    use std::time::{Duration, Instant};
+
+    let server = Server::new("{}");
+    let id = server.add(chat_task(json!({ "prompt": "Later" }))).await;
+    // A task that can start is waited for.
+    assert!(!server.queues.drain(Duration::from_millis(50)).await);
+
+    // As a paused project holds its queue.
+    server.change("pause", json!([null])).await;
+    let began = Instant::now();
+    assert!(server.queues.drain(Duration::from_secs(30)).await);
+    assert!(began.elapsed() < Duration::from_secs(5), "{:?}", began.elapsed());
+    assert_eq!(server.queued()[0].3, std::slice::from_ref(&id));
+    assert_eq!(server.chat(&id).unwrap()["status"], "queued");
+
+    let server = server.restarted(QueueOptions::default());
+    assert_eq!(server.queued()[0].3, std::slice::from_ref(&id));
+    assert_eq!(server.chat(&id).unwrap()["status"], "queued");
+}

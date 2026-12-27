@@ -1,5 +1,7 @@
 use coc_native_core::processes::restart_intent::read_restart_intent;
-use coc_native_core::store::process_ops::{insert_process_json, insert_turn_json};
+use coc_native_core::store::process_ops::{
+    get_process_json, insert_process_json, insert_turn_json,
+};
 
 use super::*;
 use crate::chat_database::ChatDatabase;
@@ -220,4 +222,43 @@ async fn nothing_continues_when_the_settings_say_so() {
         assert_eq!(server.state("cut"), Js::Undef, "{config}");
         assert_eq!(text(&server.head("cut"), "status"), Some("failed"));
     }
+}
+
+/// What the next message of a chat that was cut off while it wrote tells the
+/// agent, read from what the start stored.
+#[test]
+fn the_next_message_of_a_chat_that_was_cut_off_tells_what_it_was_writing() {
+    let server = Server::new("{}");
+    let writing = |chat: &str, status: &str| {
+        server.chat(chat, status, json!({}));
+        let turn = json!({
+            "role": "assistant", "content": "Once upon a time", "turnIndex": 0,
+            "timestamp": "2026-01-01T00:00:00.000Z", "streaming": true,
+            "timeline": [{
+                "type": "content", "content": "Once upon a time",
+                "timestamp": "2026-01-01T00:00:00.000Z",
+            }],
+        });
+        insert_turn_json(&server.database(), chat, &turn.to_string()).unwrap();
+    };
+    // Its drain time was over or the server was killed; its task goes on;
+    // the person was stopping it.
+    writing("cut", "running");
+    writing("goes-on", "running");
+    writing("stopping", "cancelling");
+    server.recovery.settle(&HashSet::from(["goes-on".to_owned()])).unwrap();
+    let told = |chat: &str| {
+        let whole = get_process_json(&server.database(), chat).unwrap().unwrap();
+        let mut whole: Value = serde_json::from_str(&whole).unwrap();
+        let next = json!({ "role": "user", "content": PLANS.message, "turnIndex": 2 });
+        whole["conversationTurns"].as_array_mut().unwrap().push(next);
+        crate::turn_prompt::stopped::note(&whole)
+    };
+    for chat in ["cut", "goes-on"] {
+        let note = told(chat).unwrap_or_else(|| panic!("{chat}: no note"));
+        assert!(note.starts_with("<stopped_reply>\nThe CoC server restarted"), "{chat}: {note}");
+        assert!(note.ends_with("\n\nOnce upon a time\n</stopped_reply>"), "{chat}: {note}");
+    }
+    let note = told("stopping").expect("a note");
+    assert!(note.starts_with("<stopped_reply>\nThe person stopped"), "{note}");
 }

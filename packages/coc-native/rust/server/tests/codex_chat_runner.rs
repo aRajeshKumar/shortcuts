@@ -4,7 +4,7 @@
 //! app-server` (run with `node`; skipped when `node` is missing), and
 //! `turn_end` stores it. Node is a fake that answers the runner's queries.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::path::Path;
@@ -32,7 +32,10 @@ use coc_server::chat_runner::ChatTurns;
 use coc_server::chat_turns::Provider;
 use coc_server::codex_provider::{CodexLaunch, CodexProvider, END_TURN};
 use coc_server::internal::Registry;
+use coc_server::live_config::LiveConfig;
+use coc_server::restart_recovery::RestartRecovery;
 use coc_server::rpc::Upstream;
+use coc_server::stores::Stores;
 use coc_server::turn_prompt::TurnPrompt;
 use coc_server::turns::{Outcome, Turn};
 use coc_server::wsl_agent::WslAgents;
@@ -298,12 +301,9 @@ impl Setup {
         assert_eq!(self.end()["outcome"], "cancelled");
     }
 
-    /// Run the task to its end, with `during` beside it.
-    async fn run<F: std::future::Future<Output = ()>>(
-        &self,
-        during: impl FnOnce(CancellationToken) -> F,
-    ) -> Outcome {
-        let task = Turn {
+    /// The chat's task.
+    fn task(&self) -> Turn {
+        Turn {
             queue: 1,
             task_id: "task".into(),
             attempt: 1,
@@ -316,11 +316,57 @@ impl Setup {
             timeout_ms: None,
             payload: "{}".into(),
             config: "{}".into(),
+        }
+    }
+
+    /// Run the chat's turn and end the server while Codex writes: its drain
+    /// time is over, or it is killed. The reply's row is left as the server
+    /// last stored it.
+    async fn server_ends_while_writing(&self) {
+        let runner =
+            self.turns.runner(self.upstream.clone(), vec![("codex", self.provider.clone())]);
+        let run = runner.run(self.task(), CancellationToken::new());
+        let written = async {
+            // The text is stored every few seconds while it streams.
+            let stored = |turn: &Value| {
+                turn["streaming"] == true
+                    && turn["content"].as_str().is_some_and(|text| text.ends_with("a lantern"))
+            };
+            while !self.turns().iter().any(stored) {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            self.turns.stop().await;
         };
+        let cut_off = async {
+            tokio::select! {
+                outcome = run => panic!("the turn ended: {outcome:?}"),
+                () = written => {}
+            }
+        };
+        tokio::time::timeout(WAIT, cut_off).await.expect("the reply is stored");
+    }
+
+    /// What the next start does with the chats the last run cut off.
+    fn settle_after_restart(&self) {
+        let data = self.dir.path().join("data");
+        let stores = Stores {
+            chats: Some(self.chats.clone()),
+            settings: Some(LiveConfig::default()),
+            ..Stores::default()
+        };
+        let recovery = RestartRecovery::new(&stores, data.to_str().unwrap()).unwrap();
+        recovery.settle(&HashSet::new()).unwrap();
+    }
+
+    /// Run the task to its end, with `during` beside it.
+    async fn run<F: std::future::Future<Output = ()>>(
+        &self,
+        during: impl FnOnce(CancellationToken) -> F,
+    ) -> Outcome {
         let runner =
             self.turns.runner(self.upstream.clone(), vec![("codex", self.provider.clone())]);
         let cancel = CancellationToken::new();
-        let run = runner.run(task, cancel.clone());
+        let run = runner.run(self.task(), cancel.clone());
         let (outcome, ()) = tokio::time::timeout(WAIT, async { tokio::join!(run, during(cancel)) })
             .await
             .expect("the task ends");
@@ -644,6 +690,37 @@ async fn the_message_after_a_stop_tells_codex_after_a_restart_too() {
     let told = sent.last().unwrap();
     assert!(told.contains("<stopped_reply>"), "{told}");
     assert!(told.contains("Once upon a time, a fox found a lantern"), "{told}");
+}
+
+#[tokio::test]
+async fn the_message_after_a_restart_cut_off_a_reply_tells_codex_once_what_it_was_writing() {
+    // The chat continues by itself, or the person writes first.
+    for next in ["Continue where you left off.", "What was it about?"] {
+        let setup = setup!("Please write slowly");
+        setup.server_ends_while_writing().await;
+        let setup = setup.restarted().await;
+        setup.settle_after_restart();
+        let cut_off = setup.turns().pop().unwrap();
+        let reason = "Process orphaned by server restart";
+        assert_eq!(cut_off["interruptionReason"], reason, "{cut_off}");
+
+        setup.send(next);
+        setup.run(|_| async {}).await;
+        let sent = setup.sent();
+        let told = sent.last().unwrap();
+        let at = |text: &str| told.find(text).unwrap_or_else(|| panic!("no {text:?} in {told}"));
+        assert!(at("<stopped_reply>\nThe CoC server restarted") < at("a fox found a lantern"));
+        assert!(at("</stopped_reply>") < at(next));
+        assert!(!told.contains("The person stopped"), "{told}");
+        let turns = setup.turns();
+        assert_eq!(turns[turns.len() - 2]["content"], next);
+
+        setup.send("Make it shorter");
+        setup.run(|_| async {}).await;
+        let sent = setup.sent();
+        let last = sent.last().unwrap();
+        assert!(last.contains("Make it shorter") && !last.contains("stopped_reply"), "{last}");
+    }
 }
 
 #[tokio::test]

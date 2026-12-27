@@ -132,7 +132,7 @@ mod relayed_calls;
 pub mod remote_relay;
 pub mod remote_servers;
 pub mod repo_events;
-mod restart_recovery;
+pub mod restart_recovery;
 mod review_tests;
 pub mod rpc;
 pub mod running_work;

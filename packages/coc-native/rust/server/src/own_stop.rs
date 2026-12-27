@@ -1,7 +1,8 @@
 //! How this server ends when no Node server runs (`without_node`; coc's
 //! `commands/serve.ts` and `buildCloseHandler`). It first writes down the runs
 //! that its end may cut off, which `restart_recovery` continues at the next
-//! start. Then the queues take nothing new and get time to finish, unless
+//! start. Then the queues take nothing new and get time to finish what runs
+//! and what can still start (not the tasks of a paused queue), unless
 //! `--no-drain` was given or a second request to stop comes.
 
 use std::time::Duration;
@@ -56,8 +57,9 @@ impl OwnQueues {
             .ok_or_else(|| "the runs that this stop cuts off could not be saved".to_owned())
     }
 
-    /// Take no new tasks and wait up to `limit` for those there are; whether
-    /// all of them ended.
+    /// Take no new tasks and wait up to `limit` for those that run and those
+    /// that wait and can start; whether all of them ended. The tasks of a
+    /// paused queue can't start, so they stay for the next start.
     pub async fn drain(&self, limit: Duration) -> bool {
         for queue in self.tasks().read(None, |queue| queue.id) {
             if let Err(error) = self.tasks().make(queue, "enterDrainMode", &[]) {
@@ -65,7 +67,7 @@ impl OwnQueues {
             }
         }
         let idle = async {
-            while self.tasks().read(None, |queue| queue.tasks.state().is_idle()).contains(&false) {
+            while self.tasks().have_work(now_millis() as f64) {
                 tokio::time::sleep(LOOK_EVERY).await;
             }
         };

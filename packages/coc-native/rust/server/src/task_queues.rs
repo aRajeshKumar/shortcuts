@@ -319,6 +319,15 @@ impl Queue {
         }
     }
 
+    /// Whether a task runs, or one that waits can start now. A paused or
+    /// stopped queue starts none.
+    fn has_work(&mut self, now: f64) -> bool {
+        if !self.runs.is_empty() || self.tasks.running().next().is_some() {
+            return true;
+        }
+        self.opens_at.is_some() && !self.tasks.state().is_paused() && self.tasks.peek(now).is_some()
+    }
+
     /// What to ask Node now, if anything. A queue that `is_held` starts nothing.
     fn next(
         &mut self,
@@ -566,6 +575,13 @@ impl TaskQueues {
             tasks: &queue.tasks,
         });
         queues.map(&mut read).collect()
+    }
+
+    /// Whether a queue runs a task, or has one that can start now.
+    pub fn have_work(&self, now: f64) -> bool {
+        let mut state = self.lock();
+        // Queue 0 only carries folder changes.
+        state.queues.iter_mut().any(|(id, queue)| *id > 0 && queue.has_work(now))
     }
 
     /// What still runs for a task the queues know. A chat that moved away and

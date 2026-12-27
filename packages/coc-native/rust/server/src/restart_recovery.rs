@@ -34,6 +34,8 @@ use crate::stores::Stores;
 use crate::turn_start::came_since;
 
 const ORPHANED: &str = "Process orphaned by server restart";
+/// Why a reply ended that the person was stopping when the server went down.
+pub(crate) const CANCELLED: &str = "Process cancelled";
 /// The plans to continue a chat.
 const PLANS: Kind = Kind {
     key: "restartResume",
@@ -362,7 +364,7 @@ fn settle_chat(database: &Database, chat: &str, continued: &HashSet<String>) -> 
         return Ok(false);
     }
     let (empty, reason) = match status {
-        "cancelled" => (String::new(), "Process cancelled"),
+        "cancelled" => (String::new(), CANCELLED),
         _ => (format!("Error: {ORPHANED}"), ORPHANED),
     };
     end_reply(database, chat, &empty, reason, &now)?;

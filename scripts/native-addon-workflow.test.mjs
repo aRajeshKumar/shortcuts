@@ -286,7 +286,8 @@ test("node_modules is saved from main only, and every push warms it", () => {
     assert.match(restore.uses, /^actions\/cache\/restore@/);
     const save = steps.find((step) => /^actions\/cache\/save@/.test(step.uses ?? ""));
     assert.ok(save, "node-deps saves on main");
-    assert.equal(save.if, "steps.cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request'");
+    // Not from pull requests, nor from dispatch runs on other branches.
+    assert.equal(save.if, "steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'");
     assert.equal(save.with.key, "${{ steps.cache.outputs.cache-primary-key }}");
     assert.equal(save.with.path, restore.with.path);
     const warm = jobOf("node-modules-warm");

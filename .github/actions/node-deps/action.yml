@@ -6,7 +6,10 @@ description: >-
   native npm dependencies. Pull requests only restore: a copy saved on a pull
   request is private to it, and at ~900 MB per OS those copies filled the
   repository's 10 GB cache and evicted main's native binaries within minutes.
-  main saves it (the node-modules-warm job on every push, and the nightly run).
+  Only main saves it (the node-modules-warm job on every push, and the nightly
+  run): a dispatch run on another branch whose lockfile differs saved its own
+  copies too (1.7 GB for one branch on Dec 27), and those pushed main's macOS
+  Rust caches out.
 inputs:
   before-install:
     description: Shell command to run before `npm ci` on a cache miss.
@@ -58,7 +61,7 @@ runs:
         fi
         find node_modules packages/*/node_modules -mindepth 1 -maxdepth 2 -type d \( -name '*linuxmusl-*' -o -name '*-linux-*-musl' \) -prune -print -exec rm -rf {} +
 
-    - if: steps.cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+    - if: steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
       uses: actions/cache/save@v5
       with:
         path: |

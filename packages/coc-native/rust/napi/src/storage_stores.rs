@@ -6,7 +6,6 @@
 
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::documents::{self, Documents};
-use coc_native_core::store::tool_inventory::{self, Inventory, InventoryTurn};
 use coc_native_core::store::turn_performance::{
     self, TurnPerformanceFilter, TurnPerformanceRecord,
 };
@@ -230,107 +229,5 @@ impl NativeTurnPerformanceHandle {
     #[napi]
     pub fn delete_all(&self) -> Result<()> {
         turn_performance::delete_all_turns(&self.database).map_err(to_napi_error)
-    }
-}
-
-// ============================================================================
-// Tool inventory
-// ============================================================================
-
-#[napi(object)]
-pub struct NativeToolInventoryTurn {
-    pub workspace_id: String,
-    pub process_id: String,
-    pub turn_id: String,
-    pub turn_index: f64,
-    pub provider: String,
-    pub started_at: String,
-}
-
-impl From<NativeToolInventoryTurn> for InventoryTurn {
-    fn from(turn: NativeToolInventoryTurn) -> Self {
-        Self {
-            workspace_id: turn.workspace_id,
-            process_id: turn.process_id,
-            turn_id: turn.turn_id,
-            turn_index: turn.turn_index,
-            provider: turn.provider,
-            started_at: turn.started_at,
-        }
-    }
-}
-
-impl From<InventoryTurn> for NativeToolInventoryTurn {
-    fn from(turn: InventoryTurn) -> Self {
-        Self {
-            workspace_id: turn.workspace_id,
-            process_id: turn.process_id,
-            turn_id: turn.turn_id,
-            turn_index: turn.turn_index,
-            provider: turn.provider,
-            started_at: turn.started_at,
-        }
-    }
-}
-
-#[napi(object)]
-pub struct NativeToolInventory {
-    /// `unavailable`, `pending` or `captured`.
-    pub state: String,
-    pub turn: Option<NativeToolInventoryTurn>,
-    /// The captured inventory, as JSON text.
-    pub snapshot: Option<String>,
-}
-
-/// Each chat's latest tool inventory; creating it creates the table.
-#[napi]
-pub struct NativeToolInventoryHandle {
-    database: Database,
-}
-
-#[napi]
-impl NativeToolInventoryHandle {
-    #[napi(constructor)]
-    pub fn new(database: &NativeDatabaseHandle) -> Result<Self> {
-        tool_inventory::ensure_tool_inventory_table(&database.database).map_err(to_napi_error)?;
-        Ok(Self { database: database.database.clone() })
-    }
-
-    /// Store the turn's inventory; false when the turn no longer owns the row.
-    #[napi]
-    pub fn record(
-        &self,
-        turn: NativeToolInventoryTurn,
-        inventory: String,
-        unsafe_schemas: Vec<u32>,
-    ) -> Result<bool> {
-        tool_inventory::record_inventory(&self.database, &turn.into(), &inventory, &unsafe_schemas)
-            .map_err(to_napi_error)
-    }
-
-    /// `null` when the process is missing or another workspace's.
-    #[napi]
-    pub fn get(
-        &self,
-        workspace_id: String,
-        process_id: String,
-    ) -> Result<Option<NativeToolInventory>> {
-        let found = tool_inventory::read_inventory(&self.database, &workspace_id, &process_id)
-            .map_err(to_napi_error)?;
-        Ok(found.map(|inventory| match inventory {
-            Inventory::Unavailable => {
-                NativeToolInventory { state: "unavailable".into(), turn: None, snapshot: None }
-            }
-            Inventory::Pending(turn) => NativeToolInventory {
-                state: "pending".into(),
-                turn: Some(turn.into()),
-                snapshot: None,
-            },
-            Inventory::Captured(turn, snapshot) => NativeToolInventory {
-                state: "captured".into(),
-                turn: Some(turn.into()),
-                snapshot: Some(snapshot),
-            },
-        }))
     }
 }

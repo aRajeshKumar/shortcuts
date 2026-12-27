@@ -191,3 +191,16 @@ fn a_pick_reads_the_gates_the_state_holds() {
     state.gates_mut().release("r", Some("c1"));
     assert_eq!(state.pick_next(&queue, PickMode::Peek, 0.0), Some(0));
 }
+
+#[test]
+fn gates_outlive_a_restore_and_end_with_a_reset() {
+    let mut state = TaskQueueState::new();
+    assert!(state.gates_mut().activate("", "c1", "t1").is_none());
+    assert!(state.gates_mut().release("r1", None).is_none());
+    assert!(state.gates_mut().update("r1", "c1", None, &RepoGateUpdate::default()).is_none());
+    let gate = state.gates_mut().activate("r1", "c1", "t1");
+    state.restore(TaskQueueState::new().snapshot());
+    assert_eq!(state.gates().get("r1"), gate.as_ref());
+    state.reset();
+    assert!(state.gates().entries().is_empty());
+}

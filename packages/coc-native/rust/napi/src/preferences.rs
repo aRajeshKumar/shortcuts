@@ -18,13 +18,6 @@ pub struct PreferencesToolPolicy {
     pub max_additional_notes_roots: u32,
 }
 
-/// A merge result: the merged preferences and the validated patch, as JSON.
-#[napi(object)]
-pub struct PreferencesPatchJson {
-    pub preferences_json: String,
-    pub patch_json: String,
-}
-
 fn policy(p: &PreferencesToolPolicy) -> ToolPolicy {
     ToolPolicy {
         removed_llm_tools: p.removed_llm_tools.clone(),
@@ -43,66 +36,10 @@ fn text(v: &Val) -> String {
     v.stringify().unwrap_or_else(|| "null".to_owned())
 }
 
-#[napi]
-pub fn validate_per_repo_preferences_json(
-    raw_json: String,
-    policy_in: PreferencesToolPolicy,
-) -> Result<String> {
-    Ok(text(&preferences::validate_per_repo_preferences(&parse(&raw_json)?, &policy(&policy_in))))
-}
-
-#[napi]
-pub fn validate_global_preferences_json(raw_json: String) -> Result<String> {
-    Ok(text(&preferences::validate_global_preferences(&parse(&raw_json)?)))
-}
-
-#[napi]
-pub fn normalize_global_preferences_for_read_json(global_json: String) -> Result<String> {
-    Ok(text(&preferences::normalize_global_preferences_for_read(&parse(&global_json)?)))
-}
-
-fn patch_json(result: preferences::PatchResult) -> PreferencesPatchJson {
-    PreferencesPatchJson {
-        preferences_json: text(&result.preferences),
-        patch_json: text(&result.patch),
-    }
-}
-
-#[napi]
-pub fn apply_repo_preferences_patch_json(
-    existing_json: String,
-    raw_patch_json: String,
-    policy_in: PreferencesToolPolicy,
-) -> Result<PreferencesPatchJson> {
-    let existing = parse(&existing_json)?;
-    let patch = parse(&raw_patch_json)?;
-    Ok(patch_json(preferences::apply_repo_preferences_patch(
-        Some(&existing),
-        &patch,
-        &policy(&policy_in),
-    )))
-}
-
-#[napi]
-pub fn apply_global_preferences_patch_json(
-    existing_json: String,
-    raw_patch_json: String,
-) -> Result<PreferencesPatchJson> {
-    let existing = parse(&existing_json)?;
-    let patch = parse(&raw_patch_json)?;
-    Ok(patch_json(preferences::apply_global_preferences_patch(Some(&existing), &patch)))
-}
-
 /// `{ global? }` from the global preferences file, `{}` when missing or bad.
 #[napi]
 pub fn read_preferences_file(file_path: String) -> String {
     text(&preferences::read_preferences(&file_path))
-}
-
-/// The file's global preferences, normalized for read.
-#[napi]
-pub fn read_global_preferences_file(file_path: String) -> String {
-    text(&preferences::read_global_preferences(&file_path))
 }
 
 /// Writes the data as given, pretty-printed, through a temp file.
@@ -127,15 +64,4 @@ pub fn write_repo_preferences_file(
     preferences::write_repo_preferences(&file_path, &parse(&data_json)?, &policy(&policy_in))
         .map(|v| text(&v))
         .map_err(Error::from_reason)
-}
-
-/// The per-mode default model, else the repo-wide one, from the repo's file.
-#[napi]
-pub fn resolve_repo_default_model(
-    file_path: String,
-    mode: Option<String>,
-    policy_in: PreferencesToolPolicy,
-) -> Option<String> {
-    let prefs = preferences::read_repo_preferences(&file_path, &policy(&policy_in));
-    preferences::resolve_default_model(&prefs, mode.as_deref())
 }

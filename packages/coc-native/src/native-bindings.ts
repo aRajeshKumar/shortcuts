@@ -98,18 +98,6 @@ export declare class ForgeGitCancellation {
   cancel(): void
 }
 
-/**
- * Scoped Rust-owned patch snapshots keyed by object IDs or supplied bytes.
- * Work runs on workers; `dispose` rejects later calls.
- */
-export declare class GitPatchStore {
-  /** `mode` is `commit` or `show` (no head), or `range` or `comparison`. */
-  revisionPatch(mode: string, base: string, head?: string | undefined | null, path?: string | undefined | null, context?: number | undefined | null, maxLines?: number | undefined | null, options?: GitExecOptions | undefined | null): Promise<PatchResult>
-  /** Drop retained snapshots; pending computations cannot publish. */
-  refresh(): void
-  dispose(): void
-}
-
 /** Browser commands sent to desktop windows: windows, turns, prompts, takeovers. */
 export declare class NativeBrowserRelay {
   constructor()
@@ -140,21 +128,6 @@ export declare class NativeCanvasExtensionHost {
   output(event: string, snapshot?: string | undefined | null): void
   /** Revoke outstanding scripts and tool requests at once. */
   cancelScripts(): void
-}
-
-/** A staged and journalled candidate package. */
-export declare class NativeCanvasPublication {
-  /**
-   * Recover the owner's packages, stage the candidate and journal it.
-   * `args` is the tool's arguments as JSON text.
-   */
-  static begin(store: NativeCanvasStore, workspaceId: string, processId: string, cwd: string, roots: Array<string>, args: string): NativeCanvasPublication
-  plan(): CanvasPublicationPlan
-  /**
-   * Save the opened instances (`titles` in plan order) and commit. The
-   * published record comes first.
-   */
-  commit(titles: Array<string>): CanvasPublicationWrites
 }
 
 /** The canvas and artifact record store over one data directory. */
@@ -189,23 +162,6 @@ export declare class NativeCanvasStore {
   isHeld(workspaceId: string, canvasId: string): boolean
   /** Reports recorded since the last call, oldest first. */
   takeCorruptionReports(): Array<CanvasCorruptionReport>
-}
-
-/**
- * One `EventService.Watch` changes subscription's pending scopes, a pair per
- * topic (by index). Each signal merges in with the proved `merge_scope`: no
- * workspace or item is lost or repeated, and a signal that names none widens
- * the topic to "any" until it is taken.
- */
-export declare class NativeChangeScopes {
-  constructor(topics: number)
-  /**
-   * One signal of `topic`: its workspace (none = any) and the items it
-   * names (none = none named). An unknown topic index is ignored.
-   */
-  record(topic: number, workspaceId?: string | undefined | null, ids?: Array<string> | undefined | null): void
-  /** The topic's pending scope, cleared (empty for an unknown topic index). */
-  take(topic: number): NativeChangeScope
 }
 
 /** The chats bound to commits, or to pull requests, one per key and scope. */
@@ -562,27 +518,6 @@ export declare class NativeProcessStoreHandle {
   promptAutocompleteContextJson(prefix: string, options?: NativeAutocompleteOptions | undefined | null): string
 }
 
-/** One forge `QueueExecutor`'s concurrency slots and cancel marks. */
-export declare class NativeQueueExecutorStateHandle {
-  /** Throws the message the executor's constructor threw. */
-  constructor(options: QueueExecutorConcurrencyOptions)
-  maxConcurrency(): number | null
-  sharedConcurrency(): number | null
-  exclusiveConcurrency(): number | null
-  setMaxConcurrency(n?: number | undefined | null): void
-  setSharedConcurrency(n?: number | undefined | null): void
-  setExclusiveConcurrency(n?: number | undefined | null): void
-  /** A token for the slot taken, or nothing when none is free. */
-  tryAcquire(exclusive: boolean): number | null
-  release(token: number): void
-  counts(): QueueExecutorSlotCounts
-  /** `keepRunning` is `config.cancelRunning === false`. */
-  requestCancel(taskId: string, status: string | undefined | null, keepRunning: boolean): boolean
-  isCancelled(taskId: string): boolean
-  forgetCancelled(taskId: string): boolean
-  clearCancelled(): void
-}
-
 /** The queue store's queries over one shared `NativeDatabaseHandle`. */
 export declare class NativeQueueStoreHandle {
   constructor(database: NativeDatabaseHandle)
@@ -611,21 +546,6 @@ export declare class NativeQueueStoreHandle {
   /** `gate` is JSON; `null` clears it. */
   setRepoGateState(repoId: string, gate?: string | undefined | null): void
   removeQueueRepoState(repoId: string): number
-}
-
-/**
- * One forge `RepoQueueRegistry`'s repository keys. `cwd` is Node's
- * `process.cwd()` at the call.
- */
-export declare class NativeRepoQueueKeysHandle {
-  constructor()
-  getOrInsert(cwd: string, repoPath: string): QueueRegistryAdmission
-  find(cwd: string, repoPath: string): QueueRegistryKey | null
-  /** Nothing when nothing moved; throws when the new path has a queue. */
-  relocate(cwd: string, previous: string, next: string): QueueRegistryRelocation | null
-  remove(cwd: string, repoPath: string): QueueRegistryKey | null
-  entries(): Array<QueueRegistryKey>
-  clear(): Array<QueueRegistryKey>
 }
 
 /** The side notes of one chat. Notes cross as JSON text. */
@@ -685,283 +605,6 @@ export declare class NativeTaskGroupStoreHandle {
   /** Oldest link first, so the last entry for a process is its latest. */
   listMemberships(workspaceId: string, groupType?: string | undefined | null): Array<NativeTaskGroupMembership>
   removeGroup(workspaceId: string, groupId: string): boolean
-}
-
-/**
- * The scheduling state of one task queue: pauses, cooldowns, drain mode,
- * paused repositories and their pause reasons, busy conversations,
- * repository gates, the queue order and running set, and the history.
- * Task objects stay with the manager.
- */
-export declare class NativeTaskQueueStateHandle {
-  constructor()
-  /** Everything the state holds. */
-  snapshot(): QueueStateSnapshot
-  /**
-   * Replace the scheduling state with `snapshot`; the gates and the order
-   * stay.
-   */
-  restore(snapshot: QueueStateSnapshot): void
-  /**
-   * Back to a fresh queue's state, gates, order and history included;
-   * the history's cap and the pause reasons stay.
-   */
-  reset(): void
-  /** Pause the queue, until `until` when finite. Whether anything changed. */
-  pause(until?: number | undefined | null): boolean
-  resume(): boolean
-  isPaused(): boolean
-  pausedUntil(): number | null
-  /**
-   * Pause autopilot work, until `until` when finite. Whether anything
-   * changed.
-   */
-  pauseAutopilot(until?: number | undefined | null): boolean
-  resumeAutopilot(): boolean
-  isAutopilotPaused(): boolean
-  autopilotPausedUntil(): number | null
-  /** Whether a timed queue or autopilot pause is in force. */
-  hasTimedPause(): boolean
-  /**
-   * Set the scope's cooldown, or turn it off with `null`. The range is the
-   * caller's to check. Whether the setting changed.
-   */
-  setTaskDelayMinutes(scopeName: string, minutes?: number | undefined | null): boolean
-  taskDelayMinutes(scopeName: string): number | null
-  /**
-   * Whether a cooldown is set and a task has ended since: only then can
-   * the scope hold anything back.
-   */
-  taskDelayArmed(scopeName: string): boolean
-  /** A task ended at `now`; `exclusive` also starts the autopilot clock. */
-  recordTaskEnd(now: number, exclusive: boolean): void
-  /** Whether drain mode was entered (it was off). */
-  enterDrainMode(): boolean
-  /** Whether drain mode was left (it was on). */
-  exitDrainMode(): boolean
-  isDraining(): boolean
-  /**
-   * Whether the repository was newly paused; only then is `reason` (JSON)
-   * recorded.
-   */
-  pauseRepo(repoId: string, reason?: string | undefined | null): boolean
-  /** Whether the repository was paused; only then is its reason dropped. */
-  resumeRepo(repoId: string): boolean
-  isRepoPaused(repoId: string): boolean
-  /** In pause order. */
-  pausedRepos(): Array<string>
-  /** Why the repository was paused (JSON), or `null`. */
-  pauseReason(repoId: string): string | null
-  /** Every pause reason, in `Map` order. */
-  pauseReasons(): Array<QueuePauseReason>
-  /** A task of conversation `processId` started running. */
-  taskStarted(processId: string): void
-  /** A task of conversation `processId` stopped running. */
-  taskEnded(processId: string): void
-  /** An execution of `taskId` owns conversation `processId` until it settles. */
-  beginExecution(taskId: string, processId: string): void
-  endExecution(taskId: string): void
-  /** A copy of the repository's gate, or `null`. */
-  repoGate(repoId: string): RepoGateRecord | null
-  hasRepoGate(repoId: string): boolean
-  /** Every gate, in activation order. */
-  repoGates(): Array<RepoGateEntry>
-  /**
-   * Put a persisted gate in place; a repository that has one keeps its
-   * position.
-   */
-  restoreRepoGate(repoId: string, gate: RepoGateRecord): void
-  /**
-   * Gate the repository for `chainId`, unless it has a gate or an id is
-   * empty. The new gate, or `null`.
-   */
-  activateRepoGate(repoId: string, chainId: string, implementTaskId: string): RepoGateRecord | null
-  /**
-   * Merge `update` into the gate when it is `chainId`'s and, given
-   * `implementTaskId`, that task's. The merged gate, or `null` when none
-   * matched.
-   */
-  updateRepoGate(repoId: string, chainId: string, implementTaskId: string | undefined | null, update: RepoGateUpdateRecord): RepoGateRecord | null
-  /**
-   * Remove the repository's gate if `chainId` (when given) is its chain.
-   * The released gate, or `null`.
-   */
-  releaseRepoGate(repoId: string, chainId?: string | undefined | null): RepoGateRecord | null
-  /** Every queued item's key, in order. */
-  queuedKeys(): Array<number>
-  /** Queued items, pause markers included. */
-  queuedLength(): number
-  /** Queued tasks, pause markers excluded. */
-  queuedTaskCount(): number
-  /** The first queued item with `id`; `kind` is `task`, `marker` or `any`. */
-  findQueued(id: string, kind: string): QueueOrderSlot | null
-  /** Append an item; its key. */
-  pushQueued(item: QueueSchedulerEntry, status?: string | undefined | null): number
-  /**
-   * Insert a task where the scheduler puts it: admission routing
-   * (`route`) or priority order alone. Its key.
-   */
-  insertQueued(item: QueueSchedulerEntry, status: string | undefined | null, route: boolean): number
-  /** Insert an item at `index`, clamped to the end; its key. */
-  insertQueuedAt(index: number, item: QueueSchedulerEntry, status?: string | undefined | null): number
-  /** Whether the item with `key` was queued and is now removed. */
-  removeQueued(key: number): boolean
-  /**
-   * Move the item at `from` to `to`, clamped to the end. Whether `from`
-   * was in range.
-   */
-  moveQueued(from: number, to: number): boolean
-  /**
-   * The first queued task with `id` swaps with the item before it. Its
-   * key, when it moved.
-   */
-  moveQueuedUp(id: string): number | null
-  /**
-   * The first queued task with `id` swaps with the item after it. Its
-   * key, when it moved.
-   */
-  moveQueuedDown(id: string): number | null
-  /** The first queued task with `id` goes to the head. */
-  moveQueuedToTop(id: string): QueueOrderTopMove | null
-  /**
-   * The first queued task with `id` goes to `target`, clamped to the
-   * queue (`NaN` is the head, a fraction truncates).
-   */
-  moveQueuedToPosition(id: string, target: number): QueueOrderMove | null
-  /**
-   * Insert an item at `index`, clamped to the queue as `Math.max(0,
-   * Math.min(index, length))` and truncated (`NaN` is the head); its key.
-   */
-  insertQueuedClamped(index: number, item: QueueSchedulerEntry, status?: string | undefined | null): number
-  /** The 1-based place of the first queued item with `id`, or -1. */
-  queuedPosition(id: string): number
-  /**
-   * Why `enqueue` may not admit a task (draining, or `max_queue_size`
-   * queued tasks when it is positive), as the message it throws.
-   */
-  checkAdmission(maxQueueSize: number): string | null
-  /**
-   * Replace the fields and status of the item with `key`, which keeps its
-   * place. Whether it was queued.
-   */
-  syncQueued(key: number, item: QueueSchedulerEntry, status?: string | undefined | null): boolean
-  /** Empty the queue; the keys it held, in order. */
-  clearQueued(): Array<number>
-  /** Every queued task loses its admission. */
-  clearQueuedAdmissions(): void
-  /** The queued items in order, with keys and statuses. */
-  queuedItems(): Array<QueueOrderItem>
-  /** Set a running task by id; one that runs already is replaced in place. */
-  setRunning(item: QueueSchedulerEntry, status?: string | undefined | null): void
-  /** Whether a task with `id` was running and is now removed. */
-  deleteRunning(id: string): boolean
-  /** The running tasks in start order, with statuses. */
-  runningItems(): Array<QueueOrderItem>
-  /**
-   * Whether finished tasks are kept, and the cap (`Number(maxHistorySize)`:
-   * `NaN` never trims, anything else trims as `slice(0, maxSize)`).
-   */
-  configureHistory(keep: boolean, maxSize: number): void
-  /**
-   * Record a finished task as the newest entry and trim to the cap; `null`
-   * when history is off.
-   */
-  addHistory(id: string, status?: string | undefined | null): QueueHistoryAdd | null
-  /** The key of the newest entry with `id`, or `null`. */
-  findHistory(id: string): number | null
-  /** Whether the entry with `key` was in history and is now removed. */
-  removeHistory(key: number): boolean
-  /** Replace an entry's id and status in place. Whether it was there. */
-  syncHistory(key: number, id: string, status?: string | undefined | null): boolean
-  /** Empty the history; the keys it held, newest first. */
-  clearHistory(): Array<number>
-  /** The keys of the entries with `status` (all when absent), newest first. */
-  historyKeys(status?: string | undefined | null): Array<number>
-  /** How many entries have `status` (all when absent). */
-  historyCount(status?: string | undefined | null): number
-  /** The entries, newest first. */
-  historyItems(): Array<QueueHistoryItem>
-  /**
-   * History statuses that can hold a successor back: per id, the newest
-   * entry's status when it is `queued` or `running`.
-   */
-  historyStatuses(): Array<QueueHistoryStatus>
-  /**
-   * The queued item that runs next, or `null`. `mode` is `peek` or
-   * `dequeue`; nothing is removed.
-   */
-  pickQueued(mode: string, now: number): QueueOrderSlot | null
-  /**
-   * Which timed pauses and freezes of queued tasks expired by `now`.
-   * Nothing is applied.
-   */
-  sweepQueued(now: number): QueueOrderSweep
-  /** When the scope's cooldown elapses over the queue, or `null`. */
-  queuedTaskDelayUntil(scopeName: string, now: number): number | null
-  /**
-   * Release the scope's pending cooldown over the queue. Whether one was
-   * pending.
-   */
-  skipQueuedTaskDelay(scopeName: string, now: number): boolean
-  /** The dependency links for the task `taskId` joining conversation `processId`. */
-  planQueuedAdmission(processId: string, hasPredecessorKey: boolean, beforeQueued: boolean, taskId: string): QueueOrderAdmission
-  /** The key of the queued task whose chain takes `repoId`'s released gate. */
-  queuedGateSuccessor(repoId: string, releasedChain: string): number | null
-  /** Whether nothing is queued (markers aside) or running. */
-  isIdle(): boolean
-  /**
-   * The queued item with `key` starts running with `item` (its current
-   * fields), marking its conversation busy. Whether it was queued.
-   */
-  startQueued(key: number, item: QueueSchedulerEntry): boolean
-  /**
-   * The history entry with `key` runs again with `item`. Whether it was
-   * in the history.
-   */
-  startFromHistory(key: number, item: QueueSchedulerEntry): boolean
-  /**
-   * Running task `id`, of conversation `processId` (the task's current
-   * one), ended at `now` with `status`: it leaves the running set, frees
-   * the conversation, goes to the history and starts the cooldown clocks
-   * (the autopilot one only for `exclusive` work). The history entry, or
-   * `null` when history is off.
-   */
-  finishRunning(id: string, processId: string | undefined | null, status: string, now: number, exclusive: boolean): QueueHistoryAdd | null
-  /**
-   * Running task `id` goes back to the queue in priority order with
-   * `item`, freeing conversation `processId`. Its queue key.
-   */
-  requeueRunning(id: string, processId: string | undefined | null, item: QueueSchedulerEntry): number
-  /**
-   * The history entry with `key` is queued again with `item`, routed as
-   * an admission. Its queue key, or `null` when it was not in history.
-   */
-  requeueFromHistory(key: number, item: QueueSchedulerEntry): number | null
-  /**
-   * The queued item with `key` (task `id`) goes to the history with
-   * `status`. The history entry, or `null` when it was not queued or
-   * history is off.
-   */
-  finishQueued(key: number, id: string, status: string): QueueHistoryAdd | null
-  /** The keys of queued tasks that wait for task `id`, in queue order. */
-  queuedSuccessors(id: string): Array<number>
-  /**
-   * Undo a failed admission: the queued item with `key` (if still queued) leaves, and
-   * `repoId`'s gate goes when that admission of `taskId` opened it.
-   * Whether the gate was released.
-   */
-  rollbackAdmission(key: number | undefined | null, repoId: string | undefined | null, taskId: string, hadGate: boolean): boolean
-  /** What `getStats()` reports at `now`; sweep expiries first. */
-  stats(now: number): QueueStateStats
-}
-
-/** Each chat's latest tool inventory; creating it creates the table. */
-export declare class NativeToolInventoryHandle {
-  constructor(database: NativeDatabaseHandle)
-  /** Store the turn's inventory; false when the turn no longer owns the row. */
-  record(turn: NativeToolInventoryTurn, inventory: string, unsafeSchemas: Array<number>): boolean
-  /** `null` when the process is missing or another workspace's. */
-  get(workspaceId: string, processId: string): NativeToolInventory | null
 }
 
 /** The trigger store's queries over one shared `NativeDatabaseHandle`. */
@@ -1040,9 +683,6 @@ export interface AddCanvasCommentResult {
   notFound: boolean
 }
 
-/** Check a root path to add to the configured roots. */
-export declare function addNotesRoot(rootPath: string, existing: Array<string>): NativeNotesRootChange
-
 export interface AgentProvidersQuotaResponse {
   providers: ProviderQuotaResult[]
   lastUpdated: string | null
@@ -1075,13 +715,6 @@ export interface AnchorRelocationResult {
   confidence: number
   reason: 'exact_match' | 'fuzzy_match' | 'context_match' | 'line_fallback' | 'not_found'
 }
-
-export declare function applyGlobalPreferencesPatchJson(existingJson: string, rawPatchJson: string): PreferencesPatchJson
-
-export declare function applyRepoPreferencesPatchJson(existingJson: string, rawPatchJson: string, policyIn: PreferencesToolPolicy): PreferencesPatchJson
-
-/** `sandboxes`: the workspaces of the project's sandboxes on this computer. */
-export declare function artifactsFolderSettings(dataDir: string, projectId: string, sandboxes: Array<string>): Promise<string>
 
 /** One file appended to a stored user prompt. */
 export interface AttachedFileBlock {
@@ -1152,9 +785,6 @@ export interface BaseAnchorData {
   originalLine: number
   textHash: string
 }
-
-/** Most specific matching pattern, or undefined. */
-export declare function bestLanguageServerPattern(patterns: Array<string>, filePath: string): string | null
 
 /** The controller of a bridge. */
 export declare function botController(source: string): NativeBotController
@@ -1319,27 +949,6 @@ export interface CanvasCorruptionReport {
   errorCode?: string
 }
 
-/** `assertManagedPath`. */
-export declare function canvasExtAssertManagedPath(dataDir: string, target: string): void
-
-/** Mark a generated package as being deleted; the package as JSON text. */
-export declare function canvasExtBeginDeletion(store: NativeCanvasStore, workspaceId: string, processId: string, extensionKey: string): string
-
-/**
- * `readCanvasExtensionInstance`'s verdict: `ok`, `not-extension`, `syntax`
- * (the caller lets `JSON.parse` throw) or `invalid`.
- */
-export declare function canvasExtCheckInstance(canvasType: string, content: string): string
-
-/** A successful open clears a generated package's failed replacement. */
-export declare function canvasExtConfirmPackage(store: NativeCanvasStore, workspaceId: string, processId: string, extensionKey: string): void
-
-/** Remove the records of every package generated for the owner; their ids. */
-export declare function canvasExtDeleteGeneratedRecords(store: NativeCanvasStore, workspaceId: string, processId: string): Array<string>
-
-/** One extensions directory's folders (`discoverDirectory`), on a worker. */
-export declare function canvasExtDiscoverDirectory(directory: string, ownerWorkspaceId: string, repoRoot?: string | undefined | null): Promise<Array<DiscoveredCanvasExtensionEntry>>
-
 /**
  * One thing the host tells Node, in order:
  *
@@ -1384,104 +993,14 @@ export interface CanvasExtensionHostStart {
   callbacks: Array<string>
 }
 
-/** A conversation that owns extension state. */
-export interface CanvasExtensionOwnerRef {
-  workspaceId: string
-  processId: string
-}
-
-/** Remove a marked package with its state and records; the records as JSON text. */
-export declare function canvasExtFinishDeletion(store: NativeCanvasStore, workspaceId: string, processId: string, id: string): Array<string>
-
-/** `generatedExtensionKey`. */
-export declare function canvasExtGeneratedExtensionKey(workspaceId: string, processId: string, id: string): string
-
 /** `generatedOwnerRoot`. */
 export declare function canvasExtGeneratedOwnerRoot(dataDir: string, workspaceId: string, processId: string): string
-
-/** `generatedPackageRoot`. */
-export declare function canvasExtGeneratedPackageRoot(dataDir: string, workspaceId: string, processId: string, id: string): string
 
 /** `listGeneratedPackages` as a JSON array. */
 export declare function canvasExtListGeneratedPackages(dataDir: string, workspaceId: string, processId: string): string
 
-/**
- * Every saved instance of a conversation, newest first: a JSON array of
- * `{ canvas, instance }`.
- */
-export declare function canvasExtListInstances(store: NativeCanvasStore, workspaceId: string, processId: string): string
-
-/** `listSessionWorkspaceOwners(dataDir)`, on a worker. */
-export declare function canvasExtListSessionOwners(dataDir: string): Promise<Array<CanvasExtensionOwnerRef>>
-
-/** `readGeneratedPackage` as JSON text, or `null` without a publication. */
-export declare function canvasExtReadGeneratedPackage(dataDir: string, workspaceId: string, processId: string, id: string): string | null
-
-/** `readSource`; `source` is `null` when the caller's value is not a string. */
-export declare function canvasExtReadSource(source: string | undefined | null, roots: Array<string>, limit: number): Buffer
-
-/** Undo or finish the publications and deletions a stopped server left. */
-export declare function canvasExtReconcilePublications(store: NativeCanvasStore, workspaceId: string, processId: string): void
-
-/** `removeManagedPath`. */
-export declare function canvasExtRemoveManagedPath(dataDir: string, target: string): void
-
-/** The saved `{ canvas, instance }` an open request means, as JSON text. */
-export declare function canvasExtResolveInstance(store: NativeCanvasStore, workspaceId: string, processId: string, extensionKey: string, canvasId: string, instanceId?: string | undefined | null): string | null
-
 /** `sessionWorkspacePath(dataDir, owner)`. */
 export declare function canvasExtSessionWorkspacePath(dataDir: string, workspaceId: string, processId: string): string
-
-/**
- * `stageGeneratedPackage`; `args` is the tool's `{ sourcePath, assets }` as
- * JSON text. Answers the staged package as JSON text.
- */
-export declare function canvasExtStageGeneratedPackage(dataDir: string, workspaceId: string, processId: string, cwd: string, roots: Array<string>, args: string, id: string, revision: string): string
-
-/** `writeGeneratedPublication`; `publication` is JSON text. */
-export declare function canvasExtWriteGeneratedPublication(dataDir: string, workspaceId: string, processId: string, publication: string): void
-
-/** One `session.mcp.list` server. */
-export interface CanvasMcpServerEntry {
-  name: string
-  status: string
-  source: string
-}
-
-/** A resolved MCP server's name and definition source. */
-export interface CanvasMcpServerSource {
-  name: string
-  source: string
-}
-
-/** `session.mcp.list`'s servers from a resolution and `enabledMcpServers`. */
-export declare function canvasMcpServerStatuses(servers: Array<CanvasMcpServerSource>, enabled?: Array<string> | undefined | null): Array<CanvasMcpServerEntry>
-
-/** An instance to open on a candidate package. `input` is JSON text. */
-export interface CanvasPublicationOpening {
-  canvasId: string
-  instanceId: string
-  input?: string
-  title?: string
-}
-
-/**
- * What coc runs between staging a candidate and committing it.
- * `candidate` and `previous` are packages as JSON text.
- */
-export interface CanvasPublicationPlan {
-  candidate: string
-  previous?: string
-  declaredCanvasId: string
-  requiredCanvasIds: Array<string>
-  openings: Array<CanvasPublicationOpening>
-}
-
-/** Canvas records written, as JSON text, and why the cleanup after them stopped. */
-export interface CanvasPublicationWrites {
-  canvases: Array<string>
-  cleanupError?: string
-}
 
 export interface CanvasReference {
   canvasId: string
@@ -1494,13 +1013,6 @@ export interface CanvasReferenceOwner {
   workspaceId: string
   processId: string
 }
-
-/**
- * The topics (by index) whose feed version moved since a subscription last
- * sent them, in order. Proved: exactly those. Extra entries of the longer
- * list are ignored.
- */
-export declare function changedFeedTopics(seen: Array<number>, versions: Array<number>): Array<number>
 
 /** A chat folder. */
 export interface ChatFolder {
@@ -1538,12 +1050,6 @@ export interface ChatImageChoice {
 
 /** The line that names a turn's images in its prompt; empty without images. */
 export declare function chatImageIdsBlock(images: Array<string>): string
-
-/**
- * What a chat a restart left `running` or `cancelling` becomes. Proved in
- * coc-api-core. Any other `status` is returned as is, without a resume.
- */
-export declare function chatRestartRecovery(status: string, compacting: boolean, prior: string, followUpQueued: boolean): NativeChatRecovery
 
 /** Fields a chat title can come from, most explicit first. */
 export interface ChatTitleSource {
@@ -1615,25 +1121,10 @@ export interface CommitChatContext {
   commitMessage?: string
 }
 
-/** The compact type label of one property schema given as JSON text. */
-export declare function compactLlmToolParamTypeJson(propJson: string): string
-
-/** Count a finished tick: outcome `ignored`, `paused` or `reschedule`. */
-export declare function completeCronTick(cron: NativeCronEntry, success: boolean, nowMs: number): NativeCronChange
-
-/** Reconnect delay for attempt `index`, jittered ±20% by `random` in `[0, 1)`. */
-export declare function computeDevTunnelBackoffMs(index: number, random: number): number
-
 export declare function computeRemoteHash(raw: string): string
 
 /** Runs one operation (`op` names it; see `config_file::run`). */
 export declare function configFileRun(opJson: string): string
-
-/**
- * The next page token after a store page that started at `offset`, returned
- * `returned` rows and says whether more follow; empty when paging ends.
- */
-export declare function continuePage(offset: number, returned: number, hasMore: boolean): string
 
 export declare function createAnchorData(content: string, startLine: number, endLine: number, startColumn: number, endColumn: number, options?: AnchorMatchConfig | undefined | null): BaseAnchorData
 
@@ -1662,18 +1153,12 @@ export declare function defaultDevTunnelId(computerName: string, suffix?: string
  */
 export declare function delegationRun(opJson: string): string
 
-/** Deletes the artifacts of a workspace that is being deleted. */
-export declare function deleteWorkspaceArtifacts(dataDir: string, workspaceId: string): void
-
 /** The cached URL with `port` swapped in (kept when absent). */
 export declare function deriveDevTunnelPublicUrl(knownUrl?: string | undefined | null, port?: number | undefined | null): string | null
 
 export declare function detectEmphasis(text: string): MarkdownEmphasis
 
 export declare function detectHeadingLevel(line: string): number
-
-/** Ids of the candidates the workspace appears to use, in candidate order. */
-export declare function detectLanguageServerLanguages(workspaceRoot: string, candidates: Array<LanguageServerDetectionCandidate>, maxDepth?: number | undefined | null, maxEntries?: number | undefined | null): Array<string>
 
 export declare function detectLineType(line: string, inCodeBlock: boolean): 'heading' | 'blockquote' | 'unordered-list' | 'ordered-list' | 'task-list' | 'horizontal-rule' | 'code-fence-start' | 'code-fence-end' | 'table-row' | 'paragraph' | 'empty'
 
@@ -1740,13 +1225,6 @@ export interface DevTunnelHostEvent {
 /** The canonical URL for `port` in `devtunnel port list` output. */
 export declare function devTunnelPortListUrl(output: string, port: number): string | null
 
-/** A public URL's parts. */
-export interface DevTunnelPublicUrlParts {
-  code: string
-  port: number
-  cluster: string
-}
-
 /**
  * Given the results of the commands run so far, the next reconcile command
  * or the outcome: create-or-reuse the tunnel, then keep exactly one HTTP
@@ -1775,8 +1253,6 @@ export interface DevTunnelSpawnError {
   code?: string
   message: string
 }
-
-export declare function devTunnelUrlMatchesPort(url: string, port: number): boolean
 
 export interface DiffComment {
   id: string
@@ -1826,23 +1302,6 @@ export interface DiffCommentSelection {
   endColumn: number
 }
 
-/** `DiscoveredCanvasExtension` as the folder scan finds it. */
-export interface DiscoveredCanvasExtensionEntry {
-  extensionKey: string
-  name: string
-  ownerWorkspaceId: string
-  extensionPath: string
-  cwd: string
-  description?: string
-  contentHash: string
-}
-
-/** The existing task folders of a workspace with their opaque ids. */
-export declare function discoverTaskDerivedNotesRoots(dataDir: string, workspaceId: string, workspaceRoot?: string | undefined | null, win32?: boolean | undefined | null): Array<NativeTaskDerivedNotesRoot>
-
-/** `JSON.stringify` of the registry without the tools of features that are off. */
-export declare function effectiveLlmToolRegistryJson(flagsIn?: LlmToolRegistryFlags | undefined | null): string
-
 /** The real path of an HTML file that may be shown in a sandboxed frame. */
 export declare function embeddableHtmlFile(workspace: PreviewRequest, path: string, home: string): Promise<string>
 
@@ -1855,17 +1314,6 @@ export interface ExcalidrawSceneResult {
   content?: string
   error?: string
 }
-
-/**
- * Run `git -C <repoRoot> <args>` and resolve with its trimmed stdout.
- *
- * No shell is involved, so arguments containing spaces need no quoting. A
- * non-zero exit, a timeout, or output past the buffer cap all reject with
- * `git <args> failed: <stderr>`.
- */
-export declare function execGit(args: Array<string>, repoRoot: string, options?: GitExecOptions | undefined | null): Promise<string>
-
-export declare function expireCronEntry(cron: NativeCronEntry): NativeCronChange
 
 export declare function extractContext(content: string, start: number, end: number, options?: AnchorMatchConfig | undefined | null): AnchorContext
 
@@ -1894,9 +1342,6 @@ export declare function followProjectArtifacts(dataDir: string, workspaceId: str
 /** -1, 0 or 1; null when either side is not a `major[.minor[.patch]]` version. */
 export declare function forgeCompareVersions(a: string, b: string): number | null
 
-/** Final text of the latest request; null when `turns` has no response to it. */
-export declare function forgeFinalReplyText(turns: Array<any>): string | null
-
 /**
  * Run `git <args>` for `repoRoot` (host or WSL) and resolve with stdout,
  * one trailing line ending removed; rejects `git <args> failed: <stderr>`.
@@ -1924,53 +1369,9 @@ export interface ForgeGitExecOptions {
  */
 export declare function forgeGitServices(repoRoot: string, op: string, inputJson: string, cancellation?: ForgeGitCancellation | undefined | null): Promise<string>
 
-export declare function forgeLatestNoteText(turns: Array<any>): string
-
 export declare function forgeMessagePreview(content: string | undefined | null, maxLength: number): string | null
 
-export declare function forgeQueueEnsureProcessId(id: string): string
-
-export declare function forgeQueueFailurePlan(retryOnFailure: boolean, retryCount?: number | undefined | null, retryAttempts?: number | undefined | null, retryDelayMs?: number | undefined | null): QueueExecutorFailurePlan
-
-/**
- * `hours` is `undefined` for an indefinite freeze; the wrapper passes any
- * other value that is not a number as `NaN`.
- */
-export declare function forgeQueueFreezeUntil(hours: number | undefined | null, now: number): QueueFreezeUntil
-
-export declare function forgeQueueIsProcessId(id: string): boolean
-
-export declare function forgeQueueIsValidPauseHours(value: number): boolean
-
-export declare function forgeQueueIsValidTaskDelay(value: number): boolean
-
-export declare function forgeQueueMarkerPauseUntil(durationHours: number | undefined | null, now: number): number | null
-
-/** Sums per-repository counts in order, as `getStats().totals`. */
-export declare function forgeQueueRegistryTotals(stats: Array<QueueRegistryTotals>): QueueRegistryTotals
-
-/**
- * The `RangeError` message for a cooldown setting, if it is invalid;
- * `minutes` is `null` for off, `NaN` for any value that is not a number.
- */
-export declare function forgeQueueTaskDelayError(minutes?: number | undefined | null): string | null
-
-export declare function forgeQueueTaskTimeout(timeoutMs?: number | undefined | null): number | null
-
-export declare function forgeQueueToProcessId(taskId: string): string
-
-export declare function forgeQueueToTaskId(processId: string): string | null
-
 export declare function forgeReplyPreview(content?: string | undefined | null): string | null
-
-/** The bundled skills registry as JSON text (`{ name, description, relativePath }[]`). */
-export declare function forgeSkillsBundledRegistry(): string
-
-/** Trimmed body of a `## Section: <name>` block; `null` when absent. */
-export declare function forgeSkillsExtractSection(content: string, sectionName: string): string | null
-
-/** `parseSkillVersionFromFile(path)`. Synchronous. */
-export declare function forgeSkillsVersionFromFile(skillMdPath: string): string | null
 
 export declare function formatDevTunnelConfig(json?: string | undefined | null): DevTunnelConfigFormat
 
@@ -2000,380 +1401,8 @@ export declare function getWslExecutablePath(): string
 
 export declare function getWslUncRoot(p: string): string | null
 
-/** One branch as the branch list renders it. */
-export interface GitBranchEntry {
-  /** Short name — `main` locally, `origin/main` for a remote branch. */
-  name: string
-  isCurrent: boolean
-  isRemote: boolean
-  /** The part before the first `/` of a remote branch's name. */
-  remoteName?: string
-  lastCommitSubject: string
-  /** `%(committerdate:relative)`, e.g. `3 days ago`. */
-  lastCommitDate: string
-}
-
-/** Which slice of the branch list to read. */
-export interface GitBranchListOptions {
-  /** Remote branches instead of local ones. */
-  remote: boolean
-  /**
-   * Branches to return. Zero returns the total with no rows, which is how
-   * the count-only callers ask their question.
-   */
-  limit: number
-  offset: number
-  /** Case-insensitive substring the branch *name* must contain. */
-  search?: string
-}
-
-/** One page of the branch list. */
-export interface GitBranchPage {
-  branches: Array<GitBranchEntry>
-  /** Matching branches in the whole repository, not just on this page. */
-  totalCount: number
-  hasMore: boolean
-}
-
-/**
- * Read the checked-out branch, its upstream, and the drift between them.
- *
- * One opened repository in place of the four `rev-parse` / `symbolic-ref` /
- * `rev-list` children the Git tab used to spawn for this. Resolves with `null`
- * when HEAD names nothing — an unborn branch — which the caller has always
- * treated as an absent status rather than a failure.
- */
-export declare function gitBranchStatus(repoRoot: string): Promise<GitBranchStatus | null>
-
-/**
- * The checked-out branch and its drift from upstream.
- *
- * `hasUncommittedChanges` is missing on purpose: the caller already has that
- * answer and merges it in, rather than paying for a second status read here.
- */
-export interface GitBranchStatus {
-  /** Empty when HEAD is detached. */
-  name: string
-  isDetached: boolean
-  /** The commit HEAD points at; only present when detached. */
-  detachedHash?: string
-  ahead: number
-  behind: number
-  /** Remote tracking branch, e.g. `origin/main`; absent when unconfigured. */
-  trackingBranch?: string
-}
-
-/**
- * Read the files a commit touched, with their line counts and its parent.
- *
- * Three children share one crossing: Git supplies the parent list and the
- * two NUL-delimited `diff-tree` runs are joined in Rust. Root commits compare
- * against the empty tree; merges compare against the first parent.
- */
-export declare function gitCommitFiles(repoRoot: string, commit: string, options?: GitExecOptions | undefined | null): Promise<GitCommitFiles>
-
-/**
- * The checked-out branch's short name — `rev-parse --abbrev-ref HEAD` without
- * the child process.
- *
- * Not {@link git_branch_status} with the extra fields discarded: that resolves
- * the upstream and walks the history twice to count the drift, and this
- * question needs neither.
- *
- * Resolves with `null` for the three cases the caller has always read alike: a
- * detached HEAD, a repository with no commits yet, and a branch literally
- * named `HEAD`. The CLI reported all three as `HEAD` or as a non-zero exit,
- * and both became `null`.
- */
-export declare function gitCurrentBranchName(repoRoot: string): Promise<string | null>
-
-/**
- * The repository's primary remote URL: `origin`, or the first remote by name
- * when `origin` is not configured.
- *
- * One call over one opened repository, where the TypeScript spawned between
- * one and three children to ask the same question. Resolves with `null` for a
- * repository with no remotes; rejects only when the path is not a repository,
- * which the caller reads as `undefined` too.
- */
-export declare function gitDetectRemoteUrl(repoRoot: string): Promise<string | null>
-
-/**
- * Render a unified diff of two contents that are already in memory.
- *
- * No repository is involved: the contents are written to a private temp
- * directory, compared with `git diff --no-index`, and the directory is removed
- * before this resolves — one crossing where the TypeScript spent an
- * `fs.mkdtemp`, two writes, a `spawn` and an `fs.rm`.
- *
- * Resolves with an empty string when the two contents are identical. Exit code
- * 1 means "they differ", which is the answer rather than a failure, so only a
- * genuine error rejects — with the usual `git <args> failed: <stderr>` text.
- */
-export declare function gitDiffNoIndex(input: GitNoIndexDiffInput, options?: GitExecOptions | undefined | null): Promise<string>
-
-/**
- * The working-tree root containing `path` — `git rev-parse --show-toplevel`
- * without the child process.
- *
- * Resolves with `null` for every case the caller reads as "not a repository":
- * a path that does not exist, a path outside any repository, and a bare
- * repository, where `--show-toplevel` fails because there is no work tree.
- * `path` is expected absolute; the caller resolves relative paths with Node's
- * `path.resolve` so the process's own working directory keeps deciding what a
- * relative path means.
- */
-export declare function gitDiscoverRepoRoot(path: string): Promise<string | null>
-
-/**
- * Per-call overrides for one git invocation. Every field is optional;
- * omitting all of them uses a 30 s timeout and a 50 MiB output cap.
- */
-export interface GitExecOptions {
-  /**
-   * Bytes of stdout (and of stderr) kept before the call fails.
-   * Defaults to 50 MiB.
-   */
-  maxBuffer?: number
-  /** Milliseconds before the child is killed. Defaults to 30 000. */
-  timeout?: number
-  /**
-   * Working directory for the child. `-C` already points git at the repo, so
-   * this is rarely needed.
-   */
-  cwd?: string
-  /**
-   * Environment overrides layered on top of the environment Node already
-   * has. `GIT_TERMINAL_PROMPT`, `GIT_EDITOR` and `GIT_SEQUENCE_EDITOR` are
-   * what callers set; `PATH`, `HOME` and `SSH_AUTH_SOCK` are inherited, so
-   * `push` and `pull` still reach the user's credential helper and agent.
-   */
-  env?: Record<string, string>
-}
-
-/**
- * Read a page of the branch list, in git's own `refname` order.
- *
- * Backed by `gix`, so a page costs no child processes — and no shell either:
- * the TypeScript built a `git branch | grep | tail | head` pipeline whose
- * Windows half had to be spelled with `findstr` instead.
- */
-export declare function gitListBranches(repoRoot: string, options: GitBranchListOptions): Promise<GitBranchPage>
-
-/**
- * One commit, field-for-field the `GitCommit` the Git tab renders — minus
- * `repositoryRoot` and `repositoryName`, which the TypeScript caller fills in
- * because building paths is `path.join`'s job and stays in Node.
- */
-export interface GitLogCommit {
-  hash: string
-  shortHash: string
-  subject: string
-  /** The message after the title (`%b`), trimmed; empty when there is none. */
-  body: string
-  authorName: string
-  authorEmail: string
-  /** ISO 8601 strict, in the author's own timezone offset (`%aI`). */
-  date: string
-  /** "3 days ago" (`%ar`). */
-  relativeDate: string
-  /** Space-separated parent hashes (`%P`); empty for a root commit. */
-  parentHashes: string
-  /** Decoration names (`%D`), already split and trimmed. */
-  refs: Array<string>
-  /**
-   * Whether the commit is on `HEAD` but not on its upstream. Absent when
-   * nobody asked — reading a single commit never computed it.
-   */
-  isAheadOfRemote?: boolean
-}
-
-/**
- * Read a page of commit history, newest first.
- *
- * Backed by `gix`, so a page costs no child processes: the walk, the ref
- * decoration and the unpushed-commit set all come out of one open repository.
- * An unborn branch resolves to an empty page rather than rejecting, matching
- * what the Git tab showed for a repository with no commits.
- */
-export declare function gitLogCommits(repoRoot: string, options: GitLogOptions): Promise<GitLogPage>
-
-/** Which slice of history to read — the `CommitLoadOptions` the service takes. */
-export interface GitLogOptions {
-  /** Commits per page. */
-  maxCount: number
-  /** Commits to skip before the page starts. */
-  skip: number
-  /** Case-insensitive substring the commit message must contain. */
-  search?: string
-  /** Include relative dates and ref decoration in CLI history reads. */
-  includeDetails?: boolean
-}
-
-/** One page of history, plus whether asking for the next one is worthwhile. */
-export interface GitLogPage {
-  commits: Array<GitLogCommit>
-  hasMore: boolean
-}
-
-/**
- * The two contents to compare, and what the rendered headers should call them.
- *
- * An object rather than four positional strings, because the two contents and
- * the two labels are the same type and swapping a pair silently inverts the
- * diff.
- */
-export interface GitNoIndexDiffInput {
-  /** The content on the left of the diff. */
-  before: string
-  /** The content on the right of the diff. */
-  after: string
-  /**
-   * What the `diff --git` and `---` headers should name — `a/<path>` for a
-   * file that existed, `/dev/null` for one that did not. Built by the
-   * caller, like every other path this capability handles.
-   */
-  beforeLabel: string
-  /** What the `diff --git` and `+++` headers should name. */
-  afterLabel: string
-  /** Lines of context around each change (git's `-U<n>`); git's three when absent. */
-  contextLines?: number
-}
-
-/** Which ref a range is measured against, and whether that was the ref asked for. */
-export interface GitRangeBaseRef {
-  /** Absent when the repository has no default branch to fall back to. */
-  baseRef?: string
-  /** The `GitRangeBaseMode` actually used — not always the one requested. */
-  baseMode: string
-  /** True when `upstream` was asked for but the branch has no upstream. */
-  baseModeFallback: boolean
-}
-
-/**
- * How many commits `headRef` has that `baseRef` does not.
- *
- * `git rev-list --count <base>..<head>` as a `gix` walk. A revision that names
- * nothing counts zero, which is what the TypeScript's `parseInt(...) || 0`
- * produced from the failed command.
- */
-export declare function gitRangeCountAhead(repoRoot: string, baseRef: string, headRef: string): Promise<number>
-
-/**
- * The best merge base between two revisions.
- *
- * Resolves with `null` for unrelated histories and for a revision that names
- * nothing — both of which `git merge-base` reported by exiting non-zero, and
- * the caller turned into a null.
- */
-export declare function gitRangeMergeBase(repoRoot: string, one: string, two: string): Promise<string | null>
-
-/**
- * Resolve the ref a range should be measured against.
- *
- * `baseMode` is a `GitRangeBaseMode` member; anything else reads as
- * `default-branch`, matching what the route does with a misspelled `?base=`.
- * Asking for `upstream` on a branch with no upstream resolves to the default
- * branch with `baseModeFallback` set, rather than to nothing.
- */
-export declare function gitRangeResolveBaseRef(repoRoot: string, baseMode: string): Promise<GitRangeBaseRef>
-
-/**
- * Read branch, tracking and working-tree metadata with one git command.
- *
- * Still the CLI rather than `gix`: the answer includes whether the tree is
- * dirty, and deciding that means the index refresh and `.gitignore` walk git
- * already does.
- */
-export declare function gitRepositoryStatus(repoRoot: string): Promise<GitRepositoryStatus>
-
-/** Repository metadata from one `git status --porcelain=v2 --branch` call. */
-export interface GitRepositoryStatus {
-  /** Current branch name, or `HEAD` when detached. */
-  branch: string
-  isDetached: boolean
-  /** Whether the index or working tree holds any change at all. */
-  dirty: boolean
-  ahead: number
-  behind: number
-  /** Configured upstream branch; absent when there is none. */
-  trackingBranch?: string
-  /** Whether the repository has no commits yet. */
-  unborn: boolean
-}
-
-/**
- * The repository's git directory for `path` — `git rev-parse --git-dir`
- * without the child process, and already absolute.
- *
- * The caller used to wrap the CLI's answer in `path.isAbsolute`/`path.join`,
- * because git prints a bare `.git` from the work tree root; that resolution
- * happens here instead.
- *
- * In a linked worktree this is `.git/worktrees/<name>`, not the main
- * repository's `.git` — the worktree-specific directory, which is where an
- * in-progress rebase, merge or cherry-pick leaves the sentinel files the
- * caller opens this directory to look for.
- *
- * Resolves with `null` when `path` does not exist or is outside any
- * repository.
- */
-export declare function gitResolvedGitDir(path: string): Promise<string | null>
-
 /** Runs one rule (`op` names it; see `server_git::git_rules::run`). */
 export declare function gitRuleRun(opJson: string): string
-
-/**
- * Read the full working-tree change list for a repository.
- *
- * Runs `git status --porcelain -z --untracked-files=all` and parses it, so the
- * output never crosses the boundary as text. Defaults to the 15 s timeout the
- * working-tree read path has always used, rather than the 30 s command default.
- */
-export declare function gitStatusEntries(repoRoot: string, options?: GitExecOptions | undefined | null): Promise<GitStatusEntry[]>
-
-/**
- * One working-tree change, with the path spelled exactly as git printed it.
- *
- * `status` and `stage` are the `GitChangeStatus` and `GitChangeStage` string
- * unions verbatim, so the TypeScript side casts rather than translates. The
- * path stays repository-relative: `path.join` and `path.basename` decide what
- * the UI shows, and their separator handling belongs in Node.
- */
-export interface GitStatusEntry {
-  path: string
-  /** Source path of a rename or copy; absent otherwise. */
-  originalPath?: string
-  status: string
-  stage: string
-}
-
-/**
- * HEAD's raw `branch.<name>.remote` and `branch.<name>.merge` entries.
- *
- * Three of the four child processes this replaces — `symbolic-ref` and two
- * `config --get-all`s — ran immediately before every `fetch` and `pull`.
- *
- * Deliberately reads config and nothing else. The tracking branch reported by
- * {@link git_branch_status} requires the upstream ref to *exist*, which is
- * right for a status view and wrong here: a branch tracking a ref nobody has
- * fetched yet is exactly what the caller is about to fetch.
- *
- * Resolves with `null` only for a detached HEAD. Whether the values add up to
- * a usable upstream — and which of the caller's four messages the user sees
- * when they do not — stays in TypeScript.
- */
-export declare function gitUpstreamConfig(repoRoot: string): Promise<GitUpstreamConfig | null>
-
-/** HEAD's raw upstream configuration — facts, not a verdict. */
-export interface GitUpstreamConfig {
-  /** The short name of the branch HEAD points at, born or not. */
-  branchName: string
-  /** Every `branch.<name>.remote` value, in git's order. */
-  remotes: Array<string>
-  /** Every `branch.<name>.merge` value, in git's order. */
-  remoteRefs: Array<string>
-}
 
 /** `hasEncodedPathEscape`. */
 export declare function hasEncodedPathEscape(rawPath: string): boolean
@@ -2469,31 +1498,11 @@ export declare function languageServerConfigPath(dataDir: string, workspaceId: s
  */
 export declare function languageServerConfigResponse(dataDir: string, workspaceId: string, runtimes: string, facts: LanguageServerHostFacts): string
 
-/** The parts of a definition detection reads. */
-export interface LanguageServerDetectionCandidate {
-  id: string
-  rootMarkers?: Array<string>
-  filePatterns?: Array<string>
-}
-
-/** Detection's excluded directories and default limits. */
-export declare function languageServerDetectionLimits(): LanguageServerDetectionLimits
-
-/** Detection's fixed limits. */
-export interface LanguageServerDetectionLimits {
-  excludedDirectories: Array<string>
-  maxDepth: number
-  maxEntries: number
-}
-
 /** One inherited environment variable, in key order. */
 export interface LanguageServerEnvEntry {
   key: string
   value?: string
 }
-
-/** Lowercase extension with its dot, or `""`. */
-export declare function languageServerFileExtension(filePath: string): string
 
 /**
  * One thing the host tells Node, in order:
@@ -2542,28 +1551,6 @@ export interface LanguageServerPathEntry {
   value: string
 }
 
-/** Literal (non-wildcard) UTF-16 units in a pattern. */
-export declare function languageServerPatternSpecificity(pattern: string): number
-
-/** One existence check of the project-root walk. */
-export interface LanguageServerRootProbe {
-  /** The root when `candidate` exists. */
-  dir: string
-  candidate: string
-}
-
-/**
- * The resolved workspace root and the marker probes from the file's
- * directory up to it, for a caller that checks existence itself.
- */
-export declare function languageServerRootProbes(rootMarkers: Array<string>, workspaceRoot: string, relativePath: string, cwd: string): LanguageServerRootWalk
-
-/** The workspace root and the probes of the walk towards it. */
-export interface LanguageServerRootWalk {
-  root: string
-  probes: Array<LanguageServerRootProbe>
-}
-
 /**
  * Answers one adapter question (`op`, e.g. `prepare`, `resolveRoot`,
  * `rust.resolve`, `installer.plan`) for a JSON request. Probes named in
@@ -2573,34 +1560,12 @@ export interface LanguageServerRootWalk {
  */
 export declare function languageServerRuntime(op: string, request: string, injected: Array<string>, host: (arg: string) => string): string
 
-/** The parts of a definition selection reads. */
-export interface LanguageServerSelectionCandidate {
-  id: string
-  filePatterns: Array<string>
-  priority?: number
-}
-
-/** Ids of the presets whose server is found on the host. */
-export declare function languageServerToolchainPresetIds(): Array<string>
-
 export declare function levenshteinDistance(a: string, b: string): number
 
 export interface LineColumn {
   line: number
   column: number
 }
-
-/**
- * The workspace's notes root list: default, task-derived, then the
- * configured roots that are not a task root.
- */
-export declare function listNotesRoots(dataDir: string, workspaceId: string, workspaceRoot: string, additionalRoots: Array<string>, win32?: boolean | undefined | null): Array<NativeNotesRootEntry>
-
-/**
- * For each tool name, whether it stays enabled under `disabled` (the default
- * list when absent).
- */
-export declare function llmToolEnabledMask(toolNames: Array<string>, disabled?: Array<string> | undefined | null): Array<boolean>
 
 /** The tool-name groups. */
 export declare function llmToolGroups(): LlmToolGroups
@@ -2620,27 +1585,8 @@ export interface LlmToolGroups {
   removed: Array<string>
 }
 
-/** `JSON.stringify` of the parameter-schema mirror. */
-export declare function llmToolParameterSchemasJson(): string
-
-/** Feature flags that hide tools; absent or false hides the feature's tools. */
-export interface LlmToolRegistryFlags {
-  cronEnabled?: boolean
-  canvasExtensionsEnabled?: boolean
-  kustoEnabled?: boolean
-  browserControlEnabled?: boolean
-  llmToolSystemOneEnabled?: boolean
-  chatPadEnabled?: boolean
-}
-
 /** `JSON.stringify` of the full tool table, in display order. */
 export declare function llmToolRegistryJson(): string
-
-/**
- * `JSON.stringify` of the settings page's tool list: the effective registry
- * with parameter summaries and `approvalGateable`.
- */
-export declare function llmToolSettingsListJson(flagsIn?: LlmToolRegistryFlags | undefined | null): string
 
 export declare function mapSystemErrorCode(nodeCode: string): ErrorCode
 
@@ -2674,9 +1620,6 @@ export declare function matchesLanguageServerPattern(pattern: string, filePath: 
 /** Maximum number of additional notes roots per workspace. */
 export declare function maxAdditionalNotesRoots(): number
 
-/** Built-ins layered with a JSON array of workspace definitions; JSON array. */
-export declare function mergeLanguageServerDefinitions(configuredJson: string): string
-
 export interface MermaidContext {
   diagramId: string
   nodeId?: string
@@ -2691,28 +1634,6 @@ export interface MermaidContext {
 
 /** Starts the move and answers the settings; an empty `folder` is the default. */
 export declare function moveArtifactsFolder(dataDir: string, projectId: string, sandboxes: Array<string>, folder: string, leaveMissing: boolean): Promise<string>
-
-/**
- * Move `id` to the front of the full project order (a newly pinned project
- * lands on top of Pinned); added when absent. Proved in coc-api-core.
- */
-export declare function moveProjectToFront(current: Array<string>, id: string): Array<string>
-
-/**
- * Move `id` to `place` (from 0) in the full project order; the ids between
- * shift by one. A place past the end moves it last, a negative one first; an
- * id not in the order leaves the order as it is. Proved in coc-api-core.
- */
-export declare function moveProjectToPlace(current: Array<string>, id: string, place: number): Array<string>
-
-/**
- * Runs one operation on the My Work notes in `notes_dir` (see
- * `my_work::run_on_disk`).
- */
-export declare function myWorkNotesRun(notesDir: string, opJson: string): Promise<string>
-
-/** Runs one operation on My Work note text (see `my_work::run`). */
-export declare function myWorkTextRun(opJson: string): string
 
 export interface NativeAutocompleteOptions {
   workspaceId?: string
@@ -2739,27 +1660,11 @@ export interface NativeBotController {
   label: string
 }
 
-/**
- * The workspaces and items one topic changed in since the subscription last
- * sent it. Empty when a change named none (meaning any).
- */
-export interface NativeChangeScope {
-  workspaceIds: Array<string>
-  ids: Array<string>
-}
-
 /** A chat bound to a commit or a pull request. */
 export interface NativeChatBinding {
   key: string
   taskId: string
   createdAt: string
-}
-
-export interface NativeChatRecovery {
-  /** The status to store: queued, completed, failed or cancelled. */
-  status: string
-  /** Schedule the restart "continue" resume for the chat. */
-  resume: boolean
 }
 
 /** One compaction batch. Bytes are UTF-16 code units of the rewritten columns. */
@@ -2804,13 +1709,6 @@ export interface NativeConversationSearchPage {
   total: number
 }
 
-/** A cron after a change, what the change did, and the error to report. */
-export interface NativeCronChange {
-  cron: NativeCronEntry
-  outcome: string
-  error?: string
-}
-
 /** A `crons` row. Absent optional fields are `null` in the database. */
 export interface NativeCronEntry {
   id: string
@@ -2853,13 +1751,6 @@ export interface NativeDatabaseOptions {
   readonly?: boolean
 }
 
-export interface NativeExistingTaskRoot {
-  absolutePath: string
-  label: string
-  /** `primary`, `legacy` or `configured`. */
-  source: string
-}
-
 /** A preview; `type` says which of the optional fields are there. */
 export interface NativeFilePreview {
   /** `directory`, `image`, `image-too-large` or `file`. */
@@ -2880,26 +1771,6 @@ export interface NativeFilePreview {
   content?: string
 }
 
-/**
- * What the server knows when a follow-up message arrives for a chat; see
- * `FollowUpFacts` in coc-api-core for each field.
- */
-export interface NativeFollowUpFacts {
-  hasQueue: boolean
-  compactionPending: boolean
-  taskExists: boolean
-  taskRunning: boolean
-  taskQueued: boolean
-  processLive: boolean
-  changesMode: boolean
-  browserDemo: boolean
-  canSteer: boolean
-  immediate: boolean
-  plainWhileIdle: boolean
-  review: boolean
-  waitingInput: boolean
-}
-
 export interface NativeForkOptions {
   workspaceId?: string
   workingDirectory?: string
@@ -2909,13 +1780,6 @@ export interface NativeForkOptions {
 export interface NativeLabeledTaskRoot {
   absolutePath: string
   label: string
-}
-
-export interface NativeMaskVerdict {
-  /** The mask names at least one path and every path is updatable. */
-  accepted: boolean
-  /** The indices of the paths that are not updatable, in mask order. */
-  unknown: Array<number>
 }
 
 /** One `note_chat_bindings` row. */
@@ -2935,20 +1799,6 @@ export interface NativeNotesRootChange {
   errorMessage?: string
 }
 
-export interface NativeNotesRootEntry {
-  rootId: string
-  label: string
-  isDefault: boolean
-  isProtected?: boolean
-}
-
-export interface NativePageWindow {
-  start: number
-  end: number
-  /** The token of the next page; empty on the last page. */
-  nextPageToken: string
-}
-
 export interface NativePendingAskUserCount {
   processId: string
   count: number
@@ -2965,21 +1815,6 @@ export interface NativePluginHttpAnswer {
   /** The number of the error the host function threw, with its message. */
   error?: number
   message?: string
-}
-
-/** The preparation semaphore's counts. */
-export interface NativePrepareSlots {
-  running: number
-  waiting: number
-}
-
-/**
- * The semaphore after a step, and whether the caller runs (take) or wakes
- * the oldest waiter (release).
- */
-export interface NativePrepareSlotStep {
-  slots: NativePrepareSlots
-  granted: boolean
 }
 
 export interface NativeProcessHistoryPage {
@@ -3095,14 +1930,6 @@ export interface NativeRunResult {
   lastInsertRowid: number
 }
 
-/** Whether one more sandbox may start; see `admit` in coc-api-core. */
-export interface NativeSandboxAdmission {
-  /** `admit`, `server-full` or `repo-full`. */
-  kind: string
-  /** For `repo-full`: the index in `requested` of the first full repository. */
-  index?: number
-}
-
 export interface NativeSeenEntry {
   processId: string
   /** `null` marks the process unseen. */
@@ -3118,12 +1945,6 @@ export interface NativeSqliteReadStats {
 export interface NativeStorageCounts {
   processes: number
   workspaces: number
-}
-
-export interface NativeTaskDerivedNotesRoot {
-  rootId: string
-  absolutePath: string
-  label: string
 }
 
 export interface NativeTaskGroupChildLink {
@@ -3158,23 +1979,6 @@ export interface NativeTaskRootOptions {
   dataDir: string
   rootPath: string
   workspaceId: string
-}
-
-export interface NativeToolInventory {
-  /** `unavailable`, `pending` or `captured`. */
-  state: string
-  turn?: NativeToolInventoryTurn
-  /** The captured inventory, as JSON text. */
-  snapshot?: string
-}
-
-export interface NativeToolInventoryTurn {
-  workspaceId: string
-  processId: string
-  turnId: string
-  turnIndex: number
-  provider: string
-  startedAt: string
 }
 
 /** One `triggers` row; `event`, `action`, `binding` and `delivery` are JSON text. */
@@ -3253,16 +2057,6 @@ export interface NativeWakeupTimes {
   firesAt: string
 }
 
-/** What a feed-driven Watch stream does next. */
-export interface NativeWatchStep {
-  /**
-   * `delay` (sleep `ms`, then ask again), `read`, or `wait` (wait for the
-   * topic at most `ms`, then ask again).
-   */
-  kind: string
-  ms: number
-}
-
 /**
  * An execution context. `kind` is `windows` or `wsl`; the other fields are
  * set only for the kind they belong to.
@@ -3278,13 +2072,6 @@ export interface NativeWorkspaceExecutionContext {
 export declare function needsRelocationCheck(content: string, anchor: BaseAnchorData, startLine: number, endLine: number, startColumn: number, endColumn: number): boolean
 
 /**
- * The index of the buffered message a finished turn starts (the first one
- * not obsolete; the obsolete ones before it are dropped), or `null` when
- * none remains or the chat was cancelled. Proved in coc-api-core.
- */
-export declare function nextPendingToDrain(obsolete: Array<boolean>, cancelled: boolean): number | null
-
-/**
  * `normaliseExcalidrawScene` of JSON text (`isText`: the raw string the
  * tool received) or of a parsed value serialized to JSON.
  */
@@ -3298,11 +2085,6 @@ export declare function normalizeExecutionPath(pathLike: string): string
 
 /** `normalizeExecutionPathAsync`. */
 export declare function normalizeExecutionPathAsync(pathLike: string): Promise<string>
-
-export declare function normalizeGlobalPreferencesForReadJson(globalJson: string): string
-
-/** The POSIX workspace-relative form used for matching. */
-export declare function normalizeLanguageServerPath(filePath: string): string
 
 /**
  * A root-relative note path with forward slashes only; `null` when it is
@@ -3354,33 +2136,6 @@ export interface NoteRootRequest {
 
 export declare function offsetToLineColumn(content: string, offset: number): LineColumn
 
-/**
- * Open a patch store. A WSL scope requires its distro and absolute Linux root;
- * only host scopes execute Git inside Rust.
- */
-export declare function openGitPatchStore(workspaceId: string, root: string, distro?: string | undefined | null): GitPatchStore
-
-/**
- * The offset a list RPC's `page_token` names: 0 for the empty token, the
- * number for 1 to 15 ASCII digits, `None` (a bad token) for anything else.
- * Proved in coc-api-core.
- */
-export declare function pageOffset(token: string): number | null
-
-/**
- * The page size to serve: `requested`, or `fallback` when it is 0 or not a
- * whole number, never above `max`. `max` counts as at least 1 and `fallback`
- * is kept between 1 and `max`.
- */
-export declare function pageSize(requested: number, fallback: number, max: number): number
-
-/**
- * The window of a `total`-item list starting at `offset` with at most `size`
- * items (at least 1). Proved to stay in the list, end the paging and meet
- * the next window.
- */
-export declare function pageWindow(total: number, offset: number, size: number): NativePageWindow
-
 export declare function parseCodeBlocks(content: string): Array<CodeBlock>
 
 /** Parse and validate the file's text (`invalid JSON` is an error too). */
@@ -3394,11 +2149,6 @@ export declare function parseDevTunnelConfigValue(json?: string | undefined | nu
 
 /** Connected hosts reported by `devtunnel show <id>`. */
 export declare function parseDevTunnelHostConnections(output: string): number | null
-
-/** The unique HTTP ports in `devtunnel port list` output (JSON or table). */
-export declare function parseDevTunnelHttpPorts(output: string): Array<number>
-
-export declare function parseDevTunnelPublicUrl(url: string): DevTunnelPublicUrlParts | null
 
 /** `parseKustoState`: the validated state as JSON text. */
 export declare function parseKustoState(content?: string | undefined | null): string
@@ -3414,12 +2164,6 @@ export declare function parseTableRow(line: string): Array<string>
 export declare function parseTables(content: string): Array<ParsedTable>
 
 export declare function parseWslUncPath(p: string): WslUncPath | null
-
-/**
- * Pause a cron (outcome `paused`). With `requireActive`, a cron that is not
- * active is left as is (outcome `refused`, with the error).
- */
-export declare function pauseCronEntry(cron: NativeCronEntry, reason: string, requireActive: boolean): NativeCronChange
 
 /** A chat and its new pin time. */
 export interface PinnedChat {
@@ -3446,18 +2190,8 @@ export declare function pluginsExtractTarball(gz: Buffer, destDir: string, subdi
 
 export declare function pluginsIsEnabled(enablementJson: string, id: string, projectId?: string | undefined | null, chatId?: string | undefined | null): boolean
 
-export declare function pluginsReadManifest(dir: string, fallbackName?: string | undefined | null): Promise<string>
-
-export declare function pluginsReadMarketplace(root: string): Promise<string>
-
 /** The normalized state as JSON text. */
 export declare function pluginsReadState(root: string): Promise<string>
-
-/** A merge result: the merged preferences and the validated patch, as JSON. */
-export interface PreferencesPatchJson {
-  preferencesJson: string
-  patchJson: string
-}
 
 /** The LLM tool registry lists and notes-root limit validation filters with. */
 export interface PreferencesToolPolicy {
@@ -3510,9 +2244,6 @@ export interface PreviewRequest {
  * most 500), an image, or a folder's first entries.
  */
 export declare function previewWorkspaceFile(workspace: PreviewRequest, path: string, lines?: number | undefined | null): Promise<NativeFilePreview>
-
-/** Whether a process has the process database at `path` open. */
-export declare function processDatabaseInUse(path: string): boolean
 
 /**
  * The schema version `initializeProcessDatabase` stamps and the oldest one
@@ -3580,244 +2311,6 @@ export interface QueueChatJob {
 /** The mode of each job, in order; `null` when it is unknown. */
 export declare function queueChatJobModes(database: NativeDatabaseHandle | undefined | null, jobs: Array<QueueChatJob>): Array<'ask' | 'autopilot' | 'ralph' | null>
 
-/**
- * One concurrency option: `present` says whether the options object had
- * the key at all (`value` absent with `present` is `undefined`).
- */
-export interface QueueExecutorConcurrencyOption {
-  present: boolean
-  value?: number
-}
-
-export interface QueueExecutorConcurrencyOptions {
-  max: QueueExecutorConcurrencyOption
-  shared: QueueExecutorConcurrencyOption
-  exclusive: QueueExecutorConcurrencyOption
-}
-
-/** A failed task's fate: `retry` with the wait and the attempt it reports. */
-export interface QueueExecutorFailurePlan {
-  retry: boolean
-  delayMs?: number
-  attempt?: number
-}
-
-/** What the shared and exclusive slots hold. */
-export interface QueueExecutorSlotCounts {
-  sharedLimit: number
-  sharedRunning: number
-  exclusiveLimit: number
-  exclusiveRunning: number
-}
-
-/** A timed freeze's deadline, or the `RangeError` message for its hours. */
-export interface QueueFreezeUntil {
-  until?: number
-  error?: string
-}
-
-/**
- * What adding a finished task did: its key, and the keys trimmed off the
- * oldest end (the new key among them when the cap keeps nothing).
- */
-export interface QueueHistoryAdd {
-  key: number
-  trimmed: Array<number>
-}
-
-/** A history entry: its key, the task's id and its status. */
-export interface QueueHistoryItem {
-  key: number
-  id: string
-  status?: string
-}
-
-/** A history task's status that can hold a successor back. */
-export interface QueueHistoryStatus {
-  id: string
-  status: string
-}
-
-/** Which same-conversation task a newly admitted one waits for. */
-export interface QueueOrderAdmission {
-  /**
-   * Whether `config.processPredecessorId` is written (to `predecessorId`,
-   * `undefined` when absent).
-   */
-  setPredecessor: boolean
-  predecessorId?: string
-  /** Keys of queued tasks that now wait for the new task, in queue order. */
-  heads: Array<number>
-}
-
-/**
- * A queued or running item as the order holds it. `key` is absent for a
- * running task (running tasks are named by id).
- */
-export interface QueueOrderItem {
-  key?: number
-  status?: string
-  entry: QueueSchedulerEntry
-}
-
-/** A queued task an edit by id found: its key and whether it moved. */
-export interface QueueOrderMove {
-  key: number
-  moved: boolean
-}
-
-/** A queued item: its key and its index in the queue. */
-export interface QueueOrderSlot {
-  key: number
-  index: number
-}
-
-/** What expired by `now`; nothing is applied. */
-export interface QueueOrderSweep {
-  resume: boolean
-  resumeAutopilot: boolean
-  /** Keys of queued tasks whose timed freeze ended, in queue order. */
-  unfreeze: Array<number>
-}
-
-/**
- * A queued task moved to the top: its key and, when it moved, the key of
- * the item that headed the queue.
- */
-export interface QueueOrderTopMove {
-  key: number
-  headKey?: number
-}
-
-/** Why a repository was paused: the caller's JSON. */
-export interface QueuePauseReason {
-  repoId: string
-  reason: string
-}
-
-export interface QueueRegistryAdmission {
-  path: string
-  slot: number
-  added: boolean
-}
-
-export interface QueueRegistryKey {
-  path: string
-  slot: number
-}
-
-export interface QueueRegistryRelocation {
-  slot: number
-  previous: string
-  next: string
-}
-
-export interface QueueRegistryTotals {
-  queued: number
-  running: number
-  completed: number
-  failed: number
-  cancelled: number
-  total: number
-}
-
-/** One queue item. A pause marker sets only `marker` and `id`. */
-export interface QueueSchedulerEntry {
-  marker?: boolean
-  id: string
-  /** `high`, `normal` or `low`; anything else, or none, ranks as `NaN`. */
-  priority?: string
-  /** Epoch ms; absent is `NaN`. */
-  createdAt?: number
-  /** `task.processId` when a non-empty string. */
-  processId?: string
-  /**
-   * The conversation the task executes in (`processId ?? payload.processId
-   * ?? 'queue_' + id` for chat), when a string.
-   */
-  ownerProcessId?: string
-  /** `config.processPredecessorId`; the stored order derives its status. */
-  predecessorId?: string
-  frozen?: boolean
-  frozenUntil?: number
-  admitted?: boolean
-  /** The manager's `isExclusive` answer; absent without a classifier. */
-  exclusive?: boolean
-  /** `getTaskRepoId(task) ?? task.repoId`, when non-empty. */
-  repoId?: string
-  /** `getTaskRepoId(task)`, when non-empty: what a repository pause matches. */
-  pausedRepoId?: string
-  /** `config.prGate.chainId`. */
-  chainId?: string
-  /** `continuationOfSessionId`, when non-empty. */
-  continuationOf?: string
-  /** `config.respectQueueBarriers`. */
-  respectBarriers?: boolean
-}
-
-/** A conversation an execution owns until it settles. */
-export interface QueueStateReservation {
-  taskId: string
-  processId: string
-}
-
-/** Everything the state holds. */
-export interface QueueStateSnapshot {
-  paused: boolean
-  /** When the queue pause ends; absent for a manual pause. */
-  pausedUntil?: number
-  autopilotPaused: boolean
-  autopilotPausedUntil?: number
-  /** Configured cooldown minutes per scope; absent when off. */
-  allDelayMinutes?: number
-  autopilotDelayMinutes?: number
-  /**
-   * When the last task in scope ended; absent when none has, or the wait
-   * was skipped.
-   */
-  allLastEndAt?: number
-  autopilotLastEndAt?: number
-  draining: boolean
-  /** In pause order. */
-  pausedRepos: Array<string>
-  /** Conversations of running tasks, in start order. */
-  runningProcessIds: Array<string>
-  executionReservations: Array<QueueStateReservation>
-}
-
-/** `getStats()`: counts, pauses, cooldowns and the first pause reason. */
-export interface QueueStateStats {
-  queued: number
-  running: number
-  completed: number
-  failed: number
-  cancelled: number
-  total: number
-  isPaused: boolean
-  pausedUntil?: number
-  isDraining: boolean
-  pausedRepos: Array<string>
-  isAutopilotPaused: boolean
-  autopilotPausedUntil?: number
-  /** The `all` cooldown when one is set. */
-  taskDelayMinutes?: number
-  /** When it elapses, when it holds anything back. */
-  taskDelayUntil?: number
-  autopilotTaskDelayMinutes?: number
-  autopilotTaskDelayUntil?: number
-  /** The first pause reason, as the caller's JSON. */
-  pauseReason?: string
-}
-
-/** `buildFinalCheckPrompt`. */
-export declare function ralphBuildFinalCheckPrompt(inputJson: string): string
-
-/** `buildRalphIterationPrompt`. */
-export declare function ralphBuildIterationPrompt(inputJson: string): string
-
-/** `buildRalphSubmitPrompt`. */
-export declare function ralphBuildSubmitPrompt(inputJson: string): string
-
 export interface RalphContext {
   originalGoal: string
   maxIterations?: number
@@ -3836,29 +2329,14 @@ export declare function ralphDecideFinalCheckActions(inputJson: string, jsonErro
 /** `decideRalphIterationActions` without `adapterContext`, as JSON. */
 export declare function ralphDecideIterationActions(inputJson: string, jsonError: (arg: string) => string): string
 
-/** `formatHumanInputSection`; `request_context` is the asking request's `context`. */
-export declare function ralphFormatHumanInputSection(inputJson: string, requestContext?: string | undefined | null): string
-
-/** `formatProgressSection`. */
-export declare function ralphFormatProgressSection(iteration: number, signal: string, timestamp: string, body?: string | undefined | null): string
-
-/** `extractGoalSpecFromGrillingResponse`. */
-export declare function ralphGrillingExtractGoalSpec(text?: string | undefined | null): string | null
-
 /** `RalphGrillingStore.goalPath`. */
 export declare function ralphGrillingGoalPath(dataDir: string, workspaceId: string, sessionId: string): string
-
-/** `goalRevision`: sha256 (hex) of the trimmed text. */
-export declare function ralphGrillingGoalRevision(text: string): string
 
 /** Runs one grilling operation (see `grilling::run`). */
 export declare function ralphGrillingRun(dataDir: string, opJson: string): Promise<string>
 
 /** `parseProgressSections`: JSON array of `{ iteration, signal, timestamp, body }`. */
 export declare function ralphParseProgressSections(progressMd: string): string
-
-/** `parseRalphSubmitResult`, as JSON. */
-export declare function ralphParseSubmitResult(response: string, jsonError: (arg: string) => string): string
 
 /** `getSessionDir` and the three file paths under it. */
 export declare function ralphSessionPaths(dataDir: string, workspaceId: string, sessionId: string): RalphSessionPaths
@@ -3877,12 +2355,6 @@ export interface RalphSessionPaths {
  */
 export declare function ralphSessionStoreRun(dataDir: string, opJson: string, nowIso: string): Promise<string>
 
-/** `readVersionMeta`: a snapshot's metadata as JSON text. */
-export declare function readCanvasVersionMeta(file: string): string
-
-/** The file's global preferences, normalized for read. */
-export declare function readGlobalPreferencesFile(filePath: string): string
-
 /** The stored configuration as JSON text: `{ value, status, warnings }`. */
 export declare function readLanguageServerConfig(dataDir: string, workspaceId: string): string
 
@@ -3894,19 +2366,7 @@ export declare function readRepoPreferencesFile(filePath: string, policyIn: Pref
 
 export declare function referenceHelperConstants(): string
 
-/**
- * A preparation finished: granted = its slot goes to the oldest waiter,
- * else the slot is freed. Proved: a waiter is woken whenever there is one.
- */
-export declare function releasePrepareSlot(slots: NativePrepareSlots, max: number): NativePrepareSlotStep
-
 export declare function relocateAnchorPosition(content: string, anchor: BaseAnchorData, options?: AnchorMatchConfig | undefined | null): AnchorRelocationResult
-
-/**
- * Runs one stateless operation (`op` names it; see `remote_servers::run`).
- * Answers `null` for no value; throws the message a refused request shows.
- */
-export declare function remoteServersRun(opJson: string): string
 
 /** Check a root path to remove from the configured roots. */
 export declare function removeNotesRoot(dataDir: string, workspaceId: string, workspaceRoot: string, rootPath: string, existing: Array<string>, win32?: boolean | undefined | null): NativeNotesRootChange
@@ -3948,100 +2408,14 @@ export interface RepoEventTrigger {
   filters?: RepoEventFilter[]
 }
 
-/** One repository's gate. */
-export interface RepoGateEntry {
-  repoId: string
-  gate: RepoGateRecord
-}
-
-/**
- * A repository gate: forge's `RepoGateState` (`PrGateChainMetadata` plus
- * the implement task). `keys` lists the object's own keys in order; a key
- * may be listed without a value, as one assigned `undefined` is.
- */
-export interface RepoGateRecord {
-  keys: Array<string>
-  chainId: string
-  /** The chain's first task, whose execution defines the PR commit range. */
-  implementTaskId: string
-  implementProcessId?: string
-  /** `pr-submit` for the server-created PR-submit task. */
-  taskKind?: string
-  baselineSha?: string
-  endSha?: string
-  commitShas?: Array<string>
-  /** `commits-recorded` or `no-commits`. */
-  outcome?: string
-  /** `pending`, `submitted` or `failed`. */
-  submissionStatus?: string
-  prUrl?: string
-  prNumber?: number
-  reason?: string
-}
-
-/**
- * A partial gate merged like `Object.assign`: the keys it names, in order,
- * and their values; a named key without a value clears the field. The chain
- * and implement task are not updated.
- */
-export interface RepoGateUpdateRecord {
-  keys: Array<string>
-  implementProcessId?: string
-  taskKind?: string
-  baselineSha?: string
-  endSha?: string
-  commitShas?: Array<string>
-  outcome?: string
-  submissionStatus?: string
-  prUrl?: string
-  prNumber?: number
-  reason?: string
-}
-
-/** True for a project icon or color key (a short lowercase slug). */
-export declare function repoGroupIsAppearanceKey(value: string): boolean
-
-/** True for a saved environment's id (`env_` and hex). */
-export declare function repoGroupIsEnvironmentId(value: string): boolean
-
-/** True for a well-formed group workspace id (`group-<slug>`). */
-export declare function repoGroupIsId(id: string): boolean
-
-/** True for a branch name git accepts and cannot read as an option. */
-export declare function repoGroupIsSafeBranchName(value: string): boolean
-
 /** Waits for the lock on the project files of `data_dir`. */
 export declare function repoGroupLock(dataDir: string): Promise<RepoGroupLock>
-
-/**
- * A project file path with forward slashes; null when it is not a plain
- * relative path.
- */
-export declare function repoGroupNormalizeFilePath(value: string): string | null
-
-/** A model choice (JSON) read tolerantly; null when it picks nothing. */
-export declare function repoGroupParseModelChoice(valueJson: string): string | null
-
-/** One member's sandbox setup (JSON) read tolerantly; null when it sets nothing. */
-export declare function repoGroupParseSandboxSetup(valueJson: string): string | null
-
-/** `text` with the user name and password of every URL replaced by `***`. */
-export declare function repoGroupRedactUrlCredentials(text: string): string
-
-/**
- * True when two folders are the same or one holds the other, by the path
- * rules of `platform` (a `process.platform`; default this host's).
- */
-export declare function repoGroupRootsOverlap(left: string, right: string, platform?: string | undefined | null): boolean
 
 /**
  * Runs one group operation (`op` names it; see `repo_groups::ops::run`).
  * `now_iso` is the time a change is stamped with.
  */
 export declare function repoGroupRun(dataDir: string, opJson: string, nowIso: string): string
-
-/** True when a repo URL carries a password or a personal user name. */
-export declare function repoGroupUrlHasCredentials(url: string): boolean
 
 export interface RepoIdentity {
   normalizedOrigin: string | null
@@ -4093,18 +2467,6 @@ export interface ResolvedWorkspaceFile {
   size: number
 }
 
-/** The task roots that exist as directories, canonical and deduplicated. */
-export declare function resolveExistingTaskRoots(options: NativeTaskRootOptions, additionalPaths: Array<string>, win32?: boolean | undefined | null): Array<NativeExistingTaskRoot>
-
-/** LSP language id from the extension map, else the first language id. */
-export declare function resolveLanguageServerLanguageId(languageIds: Array<string>, extensionLanguageIds: Record<string, string> | undefined | null, relativePath: string): string | null
-
-/**
- * Nearest directory from the file up to the workspace root holding a root
- * marker on disk, or the workspace root.
- */
-export declare function resolveLanguageServerRoot(rootMarkers: Array<string>, workspaceRoot: string, relativePath: string, cwd: string): string
-
 /** Resolve a Notes `root` request parameter for a workspace. */
 export declare function resolveNotesRoot(dataDir: string, workspaceId: string, workspaceRoot?: string | undefined | null, rootParam?: string | undefined | null, additionalRoots?: Array<string> | undefined | null, win32?: boolean | undefined | null): NativeResolvedNotesRoot
 
@@ -4116,9 +2478,6 @@ export declare function resolvePathForHostFilesystemAsync(basePath: string, segm
 
 /** `resolvePathInExecutionContext`. */
 export declare function resolvePathInExecutionContext(basePath: string, segments?: Array<string> | undefined | null): string
-
-/** The per-mode default model, else the repo-wide one, from the repo's file. */
-export declare function resolveRepoDefaultModel(filePath: string, mode: string | undefined | null, policyIn: PreferencesToolPolicy): string | null
 
 export declare function resolveRepoIdentity(input?: RepoIdentityInput | undefined | null): RepoIdentity
 
@@ -4140,14 +2499,6 @@ export interface RestartResumeState {
   wakeupId: string
   fired?: boolean
 }
-
-/**
- * Where a follow-up goes: `direct`, `buffer`, `steer` or `enqueue`. Proved in
- * coc-api-core: a new turn never starts while one is live for the chat or a
- * compaction is pending, and a steer only joins a running turn in the same
- * mode. A running task implies `taskExists`.
- */
-export declare function routeFollowUp(facts: NativeFollowUpFacts): string
 
 /**
  * Run `devtunnel args…`, killing its tree after `timeoutMs`. Never rejects:
@@ -4176,25 +2527,6 @@ export declare function runSandboxOpSync(op: string, argsJson: string, contextJs
 export declare function runtimeHelperConstants(): string
 
 /**
- * May a sandbox holding the `requested` repository keys start, given the
- * `active` sandboxes' keys, the server cap and `limits[i]` for
- * `requested[i]`? Proved: admitted only when the server is below its cap
- * and every requested repository below its own (each active sandbox counts
- * once per repository it holds); a refusal names the server cap first, then
- * the first full repository. Missing limits count as 0.
- */
-export declare function sandboxAdmission(active: Array<Array<string>>, maxTotal: number, requested: Array<string>, limits: Array<number>): NativeSandboxAdmission
-
-/**
- * Whether writing `bytes` leaves at least `reserve` free on a disk with
- * `free` bytes, `held` of which other preparations hold. Proved exact.
- */
-export declare function sandboxFitsDisk(free: number, held: number, bytes: number, reserve: number): boolean
-
-/** Whether writing `bytes` leaves `reserve` free (`held` taken by others). */
-export declare function sandboxFitsDisk(free: number, held: number, bytes: number, reserve: number): boolean
-
-/**
  * Store an image or PDF in the root's attachment folder under a fresh name;
  * only `fileName`'s extension is used.
  */
@@ -4204,12 +2536,6 @@ export declare function scoreMatch(content: string, offset: number, length: numb
 
 /** The public URL for `port` in captured `devtunnel host` output. */
 export declare function selectDevTunnelUrl(text: string, port: number): string | null
-
-/** Indexes of the candidates that claim the file, in preference order. */
-export declare function selectLanguageServersForFile(candidates: Array<LanguageServerSelectionCandidate>, relativePath: string): Array<number>
-
-/** Indexes of every candidate in preference order, ignoring file patterns. */
-export declare function selectLanguageServersForWorkspace(candidates: Array<LanguageServerSelectionCandidate>): Array<number>
 
 /** Runs one operation (`op` names it; see `server_browser::run`). */
 export declare function serverBrowserRun(opJson: string): string
@@ -4236,9 +2562,6 @@ export declare function sharedHelper(operation: string, argsJson: string): strin
 
 export declare function sharedHelperData(): string
 
-/** A host name as shown to people, without its LAN suffix (`.local`, `.lan`). */
-export declare function shortHostName(host: string): string
-
 /** Name of a chat's side note file. */
 export declare function sideNoteFileName(processId: string): string
 
@@ -4263,20 +2586,6 @@ export interface StoppedChatResumeState {
   failedAt?: string
   sdkSessionId?: string
 }
-
-/**
- * The compact parameter list of a JSON schema given as JSON text, as JSON
- * text; undefined when it is not an object schema.
- */
-export declare function summarizeLlmToolParametersJson(schemaJson: string): string | null
-
-/**
- * A preparation asks for a slot (`maxPreparing`, at least 1): granted =
- * run now, else it waits. With `wait` false (prewarming) it never waits.
- * Proved: never more running than the cap, and a wait only while every slot
- * is taken.
- */
-export declare function takePrepareSlot(slots: NativePrepareSlots, max: number, wait: boolean): NativePrepareSlotStep
 
 /** `path.normalize(p)`, lowercased when `lowercase` (the win32 platform). */
 export declare function taskRootPathComparisonKey(canonicalPath: string, lowercase: boolean, win32?: boolean | undefined | null): string
@@ -4390,12 +2699,6 @@ export interface UnfiledChats {
   groups: Array<ChatGroupState>
 }
 
-/**
- * Whether an update mask is accepted, given whether each path is updatable.
- * Proved in coc-api-core.
- */
-export declare function updateMaskVerdict(known: Array<boolean>): NativeMaskVerdict
-
 export interface UsageLimitRetryState {
   provider: string
   failedAt: string
@@ -4409,24 +2712,8 @@ export interface UsageLimitRetryState {
 /** The controller a claim names, or why it is invalid. */
 export declare function validateBotControlClaim(claim: NativeBotControlClaim): string | NativeBotController
 
-export declare function validateGlobalPreferencesJson(rawJson: string): string
-
-/** Validate one definition given as JSON; `{ok, definition}` or `{ok, errors}` JSON. */
-export declare function validateLanguageServerDefinitionJson(rawJson: string): string
-
-/** Validate a JSON list of definitions; `{definitions, errors}` JSON. */
-export declare function validateLanguageServerDefinitionsJson(rawJson: string): string
-
-/**
- * Validate search paths given as JSON for Windows (`win32`) or POSIX rules;
- * `{searchPaths, errors}` JSON.
- */
-export declare function validateLanguageServerSearchPaths(rawJson: string, win32: boolean): string
-
 /** Why a candidate root path cannot be added, or `null`. */
 export declare function validateNotesRootPath(rootPath: string): string | null
-
-export declare function validatePerRepoPreferencesJson(rawJson: string, policyIn: PreferencesToolPolicy): string
 
 /** Milliseconds until a wakeup at `Date.parse(firesAt)` is due, never negative. */
 export declare function wakeupDelayMs(firesAtMs: number, nowMs: number): number
@@ -4437,26 +2724,12 @@ export declare function wakeupTimes(nowMs: number, delayMs: number): NativeWakeu
 /** Warm the cache before establishing synchronous workspace identities. */
 export declare function warmWslDistroCache(): Promise<void>
 
-/**
- * The next step of a Watch stream that last read at `readAt` (ms since the
- * epoch). Proved: never reads sooner than `minIntervalMs` after the last
- * read; reads once the topic moved or `resyncMs` passed; never waits past
- * the resync or `idleMs`. Without a feed it polls every `minIntervalMs`.
- */
-export declare function watchStep(now: number, readAt: number, minIntervalMs: number, resyncMs: number, idleMs: number, hasFeed: boolean, moved: boolean): NativeWatchStep
-
 export interface WindowsExecutionContext {
   kind: 'windows'
   workingDirectory?: string
 }
 
 export declare function windowsPathToWslPath(p: string): string | null
-
-/**
- * Creates a virtual workspace's root, seeding the My Work notes on first use
- * when asked; answers whether it seeded.
- */
-export declare function workspaceEnsureRoot(root: string, seedMyWork: boolean): string
 
 /**
  * Validates and stores a configuration (`{ definitions?, searchPaths?,

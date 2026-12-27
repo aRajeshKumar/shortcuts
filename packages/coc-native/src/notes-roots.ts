@@ -24,15 +24,11 @@ export type NativeNotesRootsAddon = Pick<
     | 'resolveTaskRoot'
     | 'resolveAllTaskRoots'
     | 'taskRootPathComparisonKey'
-    | 'resolveExistingTaskRoots'
-    | 'discoverTaskDerivedNotesRoots'
     | 'canonicalizeExistingNotesDirectory'
     | 'resolveNotesRoot'
     | 'validateNotesRootPath'
     | 'encodeRootPath'
     | 'maxAdditionalNotesRoots'
-    | 'listNotesRoots'
-    | 'addNotesRoot'
     | 'removeNotesRoot'
 >;
 
@@ -74,15 +70,6 @@ export interface TaskRootOptions {
 
 export type ExistingTaskRootSource = 'primary' | 'legacy' | 'configured';
 
-export interface ExistingTaskRoot {
-    /** Canonical absolute directory path after resolving symlinks. */
-    absolutePath: string;
-    /** User-facing Notes collection label. */
-    label: string;
-    /** Source used to derive this root. */
-    source: ExistingTaskRootSource;
-}
-
 function taskRootOptions(options: TaskRootOptions): Bindings.NativeTaskRootOptions {
     return { dataDir: options.dataDir, rootPath: options.rootPath, workspaceId: options.workspaceId };
 }
@@ -115,34 +102,10 @@ export function taskRootPathComparisonKey(
     return loadNativeNotesRoots().taskRootPathComparisonKey(canonicalPath, platform === 'win32');
 }
 
-/**
- * Task roots that currently exist as directories, canonical and deduplicated
- * so the primary and legacy labels win when task settings reach the same
- * directory through another path.
- */
-export function resolveExistingTaskRoots(
-    options: TaskRootOptions,
-    additionalPaths: string[],
-    platform?: NodeJS.Platform,
-): ExistingTaskRoot[] {
-    return loadNativeNotesRoots()
-        .resolveExistingTaskRoots(taskRootOptions(options), additionalPaths, flavour(platform))
-        .map(root => ({ ...root, source: root.source as ExistingTaskRootSource }));
-}
-
 // ── Notes roots ─────────────────────────────────────────────────────────────
 
 /** Maximum number of additional notes roots per workspace. */
 export const MAX_ADDITIONAL_NOTES_ROOTS = 10;
-
-export interface TaskDerivedNotesRoot {
-    /** Opaque root identity accepted by Notes file operations. */
-    rootId: string;
-    /** Canonical absolute directory path. */
-    absolutePath: string;
-    /** Display label derived from the task-root source. */
-    label: string;
-}
 
 export interface ResolvedNotesRoot {
     /** Absolute path to the notes root directory. */
@@ -158,19 +121,6 @@ export interface ResolvedNotesRoot {
 export interface NotesRootResolveError {
     error: string;
     statusCode: number;
-}
-
-/**
- * The existing task folders of one workspace (tasks-settings.json folder
- * paths included) with stable opaque ids. Client paths are never decoded.
- */
-export function discoverTaskDerivedNotesRoots(
-    dataDir: string,
-    workspaceId: string,
-    workspaceRoot: string | undefined,
-    platform?: NodeJS.Platform,
-): TaskDerivedNotesRoot[] {
-    return loadNativeNotesRoots().discoverTaskDerivedNotesRoots(dataDir, workspaceId, workspaceRoot, flavour(platform));
 }
 
 /** The canonical path of an existing directory, or undefined. */

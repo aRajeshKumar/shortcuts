@@ -73,47 +73,15 @@ export interface LanguageServerDefinitionError {
 
 /** The slice of the addon this capability needs. */
 export interface NativeLanguageServersAddon {
-    normalizeLanguageServerPath: typeof Bindings.normalizeLanguageServerPath;
-    languageServerFileExtension: typeof Bindings.languageServerFileExtension;
     matchesLanguageServerPattern: typeof Bindings.matchesLanguageServerPattern;
-    bestLanguageServerPattern: typeof Bindings.bestLanguageServerPattern;
-    languageServerPatternSpecificity: typeof Bindings.languageServerPatternSpecificity;
-    selectLanguageServersForFile: typeof Bindings.selectLanguageServersForFile;
-    selectLanguageServersForWorkspace: typeof Bindings.selectLanguageServersForWorkspace;
-    resolveLanguageServerLanguageId: typeof Bindings.resolveLanguageServerLanguageId;
-    languageServerRootProbes: typeof Bindings.languageServerRootProbes;
-    resolveLanguageServerRoot: typeof Bindings.resolveLanguageServerRoot;
     languageServerBuiltInDefinitions: typeof Bindings.languageServerBuiltInDefinitions;
-    languageServerToolchainPresetIds: typeof Bindings.languageServerToolchainPresetIds;
-    mergeLanguageServerDefinitions: typeof Bindings.mergeLanguageServerDefinitions;
-    validateLanguageServerDefinitionJson: typeof Bindings.validateLanguageServerDefinitionJson;
-    validateLanguageServerDefinitionsJson: typeof Bindings.validateLanguageServerDefinitionsJson;
-    validateLanguageServerSearchPaths: typeof Bindings.validateLanguageServerSearchPaths;
     languageServerPathEntry: typeof Bindings.languageServerPathEntry;
-    detectLanguageServerLanguages: typeof Bindings.detectLanguageServerLanguages;
-    languageServerDetectionLimits: typeof Bindings.languageServerDetectionLimits;
 }
 
 const REQUIRED: readonly (keyof NativeLanguageServersAddon)[] = [
-    'normalizeLanguageServerPath',
-    'languageServerFileExtension',
     'matchesLanguageServerPattern',
-    'bestLanguageServerPattern',
-    'languageServerPatternSpecificity',
-    'selectLanguageServersForFile',
-    'selectLanguageServersForWorkspace',
-    'resolveLanguageServerLanguageId',
-    'languageServerRootProbes',
-    'resolveLanguageServerRoot',
     'languageServerBuiltInDefinitions',
-    'languageServerToolchainPresetIds',
-    'mergeLanguageServerDefinitions',
-    'validateLanguageServerDefinitionJson',
-    'validateLanguageServerDefinitionsJson',
-    'validateLanguageServerSearchPaths',
     'languageServerPathEntry',
-    'detectLanguageServerLanguages',
-    'languageServerDetectionLimits',
 ];
 
 function isLanguageServersAddon(addon: unknown): addon is NativeLanguageServersAddon {

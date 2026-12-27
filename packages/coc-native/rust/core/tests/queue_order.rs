@@ -12,7 +12,7 @@ use std::fs;
 use std::path::Path;
 
 use coc_native_core::queue_scheduler::{DelayScope, PickMode, QueueEntry};
-use coc_native_core::queue_state::{QueueStateSnapshot, TaskQueueState};
+use coc_native_core::queue_state::{ItemKind, QueueStateSnapshot, TaskQueueState};
 use serde_json::{json, Value};
 
 fn golden() -> Value {
@@ -223,4 +223,64 @@ fn reset_clears_the_order_and_restore_keeps_it() {
     assert_eq!(state.order().keys(), [key]);
     state.reset();
     assert_eq!(state, TaskQueueState::new());
+}
+
+fn task(id: &str) -> QueueEntry {
+    QueueEntry { id: id.into(), ..Default::default() }
+}
+
+#[test]
+fn items_are_found_by_first_match_and_move_like_a_splice() {
+    let mut state = TaskQueueState::new();
+    let order = state.order_mut();
+    let marker = order.push(QueueEntry { marker: true, ..task("x") }, None);
+    let first = order.push(task("x"), Some("queued".into()));
+    let second = order.push(task("x"), Some("queued".into()));
+    assert_eq!(order.find("x", ItemKind::Any), Some(0));
+    assert_eq!(order.find("x", ItemKind::Task), Some(1));
+    assert_eq!(order.find("y", ItemKind::Task), None);
+    assert_eq!((order.len(), order.task_count()), (3, 2));
+    assert!(order.move_item(0, 99));
+    assert_eq!(order.keys(), [first, second, marker]);
+    assert!(order.sync(second, QueueEntry { frozen: true, ..task("x") }, Some("queued".into())));
+    assert!(order.entries()[1].frozen);
+    assert!(order.remove(first));
+    assert!(!order.remove(first));
+    assert!(!order.sync(first, task("x"), None));
+    assert_eq!(order.clear(), [second, marker]);
+    assert!(order.is_empty());
+}
+
+#[test]
+fn a_waiting_task_starts_once_its_predecessor_has_ended() {
+    let mut state = TaskQueueState::new();
+    let waiter =
+        QueueEntry { process_id: Some("p".into()), predecessor_id: Some("a".into()), ..task("w") };
+    state.order_mut().push(waiter, Some("queued".into()));
+    assert_eq!(state.pick_queued(PickMode::Peek, 0.0), Some(0));
+    state.history_mut().configure(true, 10.0);
+    state.history_mut().add("a", Some("running".into()));
+    assert_eq!(state.pick_queued(PickMode::Peek, 0.0), None);
+    state.order_mut().set_running(task("a"), Some("completed".into()));
+    assert_eq!(state.pick_queued(PickMode::Peek, 0.0), Some(0));
+    assert!(state.order_mut().delete_running("a"));
+    assert_eq!(state.pick_queued(PickMode::Peek, 0.0), None);
+}
+
+#[test]
+fn cleared_admissions_hold_a_task_while_autopilot_is_paused() {
+    let mut state = TaskQueueState::new();
+    state.pause_autopilot(None);
+    let held = QueueEntry {
+        exclusive: Some(true),
+        admitted: true,
+        owner_process_id: Some("p".into()),
+        ..task("a")
+    };
+    state.order_mut().push(held, Some("queued".into()));
+    assert_eq!(state.pick_queued(PickMode::Peek, 0.0), Some(0));
+    state.order_mut().clear_admissions();
+    assert_eq!(state.pick_queued(PickMode::Peek, 0.0), None);
+    let plan = state.plan_queued_admission("p", false, true, "new");
+    assert_eq!(plan.heads, [0]);
 }

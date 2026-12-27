@@ -27,7 +27,6 @@ export interface NativeDevTunnelAddon {
     NativeDevTunnelHostManager: typeof Bindings.NativeDevTunnelHostManager;
     NativeDevTunnelHostRecovery: typeof Bindings.NativeDevTunnelHostRecovery;
     canonicalDevTunnelPublicUrl: typeof Bindings.canonicalDevTunnelPublicUrl;
-    computeDevTunnelBackoffMs: typeof Bindings.computeDevTunnelBackoffMs;
     defaultDevTunnelId: typeof Bindings.defaultDevTunnelId;
     deriveDevTunnelPublicUrl: typeof Bindings.deriveDevTunnelPublicUrl;
     devTunnelCliCandidates: typeof Bindings.devTunnelCliCandidates;
@@ -35,13 +34,10 @@ export interface NativeDevTunnelAddon {
     devTunnelPortListUrl: typeof Bindings.devTunnelPortListUrl;
     devTunnelReconcileStep: typeof Bindings.devTunnelReconcileStep;
     devTunnelSingleHttpPort: typeof Bindings.devTunnelSingleHttpPort;
-    devTunnelUrlMatchesPort: typeof Bindings.devTunnelUrlMatchesPort;
     formatDevTunnelConfig: typeof Bindings.formatDevTunnelConfig;
     parseDevTunnelConfigText: typeof Bindings.parseDevTunnelConfigText;
     parseDevTunnelConfigValue: typeof Bindings.parseDevTunnelConfigValue;
     parseDevTunnelHostConnections: typeof Bindings.parseDevTunnelHostConnections;
-    parseDevTunnelHttpPorts: typeof Bindings.parseDevTunnelHttpPorts;
-    parseDevTunnelPublicUrl: typeof Bindings.parseDevTunnelPublicUrl;
     resolveDevTunnelDurationMs: typeof Bindings.resolveDevTunnelDurationMs;
     runDevTunnelCli: typeof Bindings.runDevTunnelCli;
     selectDevTunnelUrl: typeof Bindings.selectDevTunnelUrl;
@@ -49,7 +45,6 @@ export interface NativeDevTunnelAddon {
 
 const FUNCTIONS = [
     'canonicalDevTunnelPublicUrl',
-    'computeDevTunnelBackoffMs',
     'defaultDevTunnelId',
     'deriveDevTunnelPublicUrl',
     'devTunnelCliCandidates',
@@ -57,13 +52,10 @@ const FUNCTIONS = [
     'devTunnelPortListUrl',
     'devTunnelReconcileStep',
     'devTunnelSingleHttpPort',
-    'devTunnelUrlMatchesPort',
     'formatDevTunnelConfig',
     'parseDevTunnelConfigText',
     'parseDevTunnelConfigValue',
     'parseDevTunnelHostConnections',
-    'parseDevTunnelHttpPorts',
-    'parseDevTunnelPublicUrl',
     'resolveDevTunnelDurationMs',
     'runDevTunnelCli',
     'selectDevTunnelUrl',

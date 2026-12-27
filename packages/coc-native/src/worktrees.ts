@@ -4,7 +4,6 @@
  * under `<dataDir>/repos/<workspaceId>/git-worktrees/`.
  */
 
-import { logGitService } from './branch-service';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
 import { type NativeDatabase, nativeDatabaseHandle, withSqliteError } from './sqlite';
@@ -81,13 +80,7 @@ export class GitWorktrees {
      * anything is made.
      */
     async create(repoRoot: string, input: CreateWorktreeInput): Promise<WorktreeRecord> {
-        const { worktree, submoduleError } = read<{ worktree: WorktreeRecord; submoduleError?: string }>(
-            await this.handle.create(repoRoot, JSON.stringify(input)),
-        );
-        if (submoduleError) {
-            logGitService('Git', `Submodule update failed in ${worktree.path}; continuing without it: ${submoduleError.slice(0, 500)}`, undefined, 'warn');
-        }
-        return worktree;
+        return read<{ worktree: WorktreeRecord }>(await this.handle.create(repoRoot, JSON.stringify(input))).worktree;
     }
 
     /**

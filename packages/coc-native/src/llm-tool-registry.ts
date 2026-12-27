@@ -57,24 +57,17 @@ export type LlmToolGroups = Bindings.LlmToolGroups;
 export interface NativeLlmToolRegistryAddon {
     llmToolRegistryJson: typeof Bindings.llmToolRegistryJson;
     llmToolGroups: typeof Bindings.llmToolGroups;
-    effectiveLlmToolRegistryJson: typeof Bindings.effectiveLlmToolRegistryJson;
-    llmToolSettingsListJson: typeof Bindings.llmToolSettingsListJson;
     isScriptableLlmTool: typeof Bindings.isScriptableLlmTool;
     isRemovedLlmToolName: typeof Bindings.isRemovedLlmToolName;
     isLlmToolApprovalGateable: typeof Bindings.isLlmToolApprovalGateable;
     filterRemovedLlmToolNames: typeof Bindings.filterRemovedLlmToolNames;
     filterApprovalRequiredLlmToolNames: typeof Bindings.filterApprovalRequiredLlmToolNames;
-    llmToolEnabledMask: typeof Bindings.llmToolEnabledMask;
-    llmToolParameterSchemasJson: typeof Bindings.llmToolParameterSchemasJson;
-    summarizeLlmToolParametersJson: typeof Bindings.summarizeLlmToolParametersJson;
-    compactLlmToolParamTypeJson: typeof Bindings.compactLlmToolParamTypeJson;
 }
 
 const REQUIRED = [
-    'llmToolRegistryJson', 'llmToolGroups', 'effectiveLlmToolRegistryJson', 'llmToolSettingsListJson',
+    'llmToolRegistryJson', 'llmToolGroups',
     'isScriptableLlmTool', 'isRemovedLlmToolName', 'isLlmToolApprovalGateable', 'filterRemovedLlmToolNames',
-    'filterApprovalRequiredLlmToolNames', 'llmToolEnabledMask', 'llmToolParameterSchemasJson',
-    'summarizeLlmToolParametersJson', 'compactLlmToolParamTypeJson',
+    'filterApprovalRequiredLlmToolNames',
 ] as const;
 
 let cached: NativeLlmToolRegistryAddon | undefined;

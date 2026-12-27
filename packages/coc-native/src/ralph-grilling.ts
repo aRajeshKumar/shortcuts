@@ -11,15 +11,11 @@ import { decode, encode, rethrowStoreError } from './ralph-internals';
 
 /** The slice of the addon this capability needs. */
 export interface NativeRalphGrillingAddon {
-    ralphGrillingGoalRevision: typeof Bindings.ralphGrillingGoalRevision;
-    ralphGrillingExtractGoalSpec: typeof Bindings.ralphGrillingExtractGoalSpec;
     ralphGrillingGoalPath: typeof Bindings.ralphGrillingGoalPath;
     ralphGrillingRun: typeof Bindings.ralphGrillingRun;
 }
 
 const ADDON_FUNCTIONS: readonly (keyof NativeRalphGrillingAddon)[] = [
-    'ralphGrillingGoalRevision',
-    'ralphGrillingExtractGoalSpec',
     'ralphGrillingGoalPath',
     'ralphGrillingRun',
 ];

@@ -28,10 +28,6 @@ export function loadNativeChatTools(): NativeChatToolsAddon {
     );
 }
 
-function run<T>(op: { op: string } & Record<string, unknown>): T {
-    return JSON.parse(loadNativeChatTools().chatToolRun(JSON.stringify(op))) as T;
-}
-
 /** The selection a side note is about, with the text around it to find it again. */
 export interface ChatSideNoteAnchor {
     selectedText: string;
@@ -61,21 +57,6 @@ export interface ChatSideNote {
     /** The whole thread, once it has a follow-up; turn 0 repeats `question` and `answer`. */
     turns?: ChatSideNoteTurn[];
     createdAt: string;
-}
-
-/** The chip label of a selection. */
-export function buildSideNoteLabel(selectedText: string): string {
-    return run({ op: 'sideNoteLabel', text: selectedText });
-}
-
-/** Identifies the selected text when its turn renders again. */
-export function fingerprintSelection(selectedText: string): string {
-    return run({ op: 'fingerprint', text: selectedText });
-}
-
-/** A note's turns; one without a thread is its own question and answer. */
-export function threadTurns(note: ChatSideNote): ChatSideNoteTurn[] {
-    return note.turns?.length ? note.turns : [{ question: note.question, answer: note.answer }];
 }
 
 /** Name of a chat's side note file in {@link CHAT_SIDENOTES_DIR_NAME}. */

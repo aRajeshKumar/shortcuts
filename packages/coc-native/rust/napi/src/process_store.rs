@@ -38,12 +38,6 @@ pub fn initialize_process_database(database: &NativeDatabaseHandle) -> Result<()
     schema::initialize(&database.database).map_err(to_napi_error)
 }
 
-/// Whether a process has the process database at `path` open.
-#[napi]
-pub fn process_database_in_use(path: String) -> Result<bool> {
-    Database::in_use(path).map_err(to_napi_error)
-}
-
 #[napi(object)]
 pub struct NativeProcessSchemaInfo {
     pub version: i64,

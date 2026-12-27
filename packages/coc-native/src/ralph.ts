@@ -13,24 +13,12 @@ import { decode, jsonParseError } from './ralph-internals';
 /** The slice of the addon this capability needs. */
 export interface NativeRalphAddon {
     ralphParseProgressSections: typeof Bindings.ralphParseProgressSections;
-    ralphFormatProgressSection: typeof Bindings.ralphFormatProgressSection;
-    ralphFormatHumanInputSection: typeof Bindings.ralphFormatHumanInputSection;
-    ralphBuildIterationPrompt: typeof Bindings.ralphBuildIterationPrompt;
-    ralphBuildFinalCheckPrompt: typeof Bindings.ralphBuildFinalCheckPrompt;
-    ralphBuildSubmitPrompt: typeof Bindings.ralphBuildSubmitPrompt;
-    ralphParseSubmitResult: typeof Bindings.ralphParseSubmitResult;
     ralphDecideIterationActions: typeof Bindings.ralphDecideIterationActions;
     ralphDecideFinalCheckActions: typeof Bindings.ralphDecideFinalCheckActions;
 }
 
 const ADDON_FUNCTIONS: readonly (keyof NativeRalphAddon)[] = [
     'ralphParseProgressSections',
-    'ralphFormatProgressSection',
-    'ralphFormatHumanInputSection',
-    'ralphBuildIterationPrompt',
-    'ralphBuildFinalCheckPrompt',
-    'ralphBuildSubmitPrompt',
-    'ralphParseSubmitResult',
     'ralphDecideIterationActions',
     'ralphDecideFinalCheckActions',
 ];
@@ -341,26 +329,6 @@ export interface RalphInputRequest {
 /** Parse the iteration sections of a progress.md journal (em dash or legacy hyphen headings). */
 export function parseProgressSections(progressMd: string): ParsedProgressSection[] {
     return JSON.parse(loadNativeRalph().ralphParseProgressSections(progressMd)) as ParsedProgressSection[];
-}
-
-export interface BuildRalphIterationPromptInput {
-    /** The user's original goal text from the grilling phase. */
-    originalGoal?: string;
-    /** Absolute path to the per-session progress.md. */
-    progressPath?: string;
-    /** Absolute path to the per-session context.md. */
-    contextPath?: string;
-    /** Current iteration number (1-based). Defaults to 1 when omitted. */
-    currentIteration?: number;
-    /** Maximum iterations allowed in this loop. Defaults to 20 when omitted. */
-    maxIterations?: number;
-    /** The user's answers to the previous RALPH_NEEDS_INPUT batch, if resuming from one. */
-    humanInput?: RalphHumanInput;
-}
-
-/** The user prompt of each Ralph iteration: skill pointer, session state, then the goal block. */
-export function buildRalphIterationPrompt(input: BuildRalphIterationPromptInput = {}): string {
-    return loadNativeRalph().ralphBuildIterationPrompt(JSON.stringify(input));
 }
 
 // ============================================================================

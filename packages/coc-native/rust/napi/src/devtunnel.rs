@@ -19,7 +19,7 @@ use coc_native_core::devtunnel::manager::{
 };
 use coc_native_core::devtunnel::recovery::HostRecovery;
 use coc_native_core::devtunnel::run::run_cli;
-use coc_native_core::devtunnel::timing::{compute_backoff_ms, DurationSetting};
+use coc_native_core::devtunnel::timing::DurationSetting;
 use coc_native_core::devtunnel::url;
 use coc_native_core::transcripts::json::Json;
 use napi::bindgen_prelude::{AsyncTask, Function};
@@ -183,12 +183,6 @@ pub fn dev_tunnel_reconcile_step(
     }
 }
 
-/// The unique HTTP ports in `devtunnel port list` output (JSON or table).
-#[napi]
-pub fn parse_dev_tunnel_http_ports(output: String) -> Vec<f64> {
-    cli::parse_http_ports(&output)
-}
-
 /// The single HTTP port in a `port list` result; `null` when the call failed
 /// or there is not exactly one.
 #[napi]
@@ -214,12 +208,6 @@ pub fn resolve_dev_tunnel_duration_ms(setting: String, raw: Option<String>) -> R
     DurationSetting::parse(&setting).map(|setting| setting.resolve_ms(raw.as_deref())).ok_or_else(
         || Error::new(Status::InvalidArg, format!("unknown dev tunnel duration {setting}")),
     )
-}
-
-/// Reconnect delay for attempt `index`, jittered ±20% by `random` in `[0, 1)`.
-#[napi]
-pub fn compute_dev_tunnel_backoff_ms(index: f64, random: f64) -> f64 {
-    compute_backoff_ms(index, random)
 }
 
 /// Reconnect episode and liveness state for one managed host.
@@ -256,23 +244,6 @@ impl NativeDevTunnelHostRecovery {
     }
 }
 
-/// A public URL's parts.
-#[napi(object)]
-pub struct DevTunnelPublicUrlParts {
-    pub code: String,
-    pub port: u32,
-    pub cluster: String,
-}
-
-#[napi]
-pub fn parse_dev_tunnel_public_url(url: String) -> Option<DevTunnelPublicUrlParts> {
-    url::parse_public_url(&url).map(|parts| DevTunnelPublicUrlParts {
-        code: parts.code,
-        port: parts.port,
-        cluster: parts.cluster,
-    })
-}
-
 #[napi]
 pub fn canonical_dev_tunnel_public_url(url: String) -> Option<String> {
     url::canonical_public_url(&url)
@@ -285,11 +256,6 @@ pub fn derive_dev_tunnel_public_url(
     port: Option<f64>,
 ) -> Option<String> {
     url::derive_public_url(known_url.as_deref(), port)
-}
-
-#[napi]
-pub fn dev_tunnel_url_matches_port(url: String, port: f64) -> bool {
-    url::url_matches_port(&url, port)
 }
 
 /// The public URL for `port` in captured `devtunnel host` output.

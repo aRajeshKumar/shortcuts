@@ -4,7 +4,7 @@
 //! Structured values cross as JSON text; fallible calls answer
 //! `{ ok } | { error: { kind, message } }`. `src/plugins.ts` wraps them.
 
-use coc_native_core::plugins::{manifest, result_json, spec, state, tar, Json, PluginError};
+use coc_native_core::plugins::{result_json, spec, state, tar, Json, PluginError};
 use napi::bindgen_prelude::{AsyncTask, Buffer};
 use napi::{Error, Result};
 use napi_derive::napi;
@@ -25,21 +25,6 @@ fn err(error: PluginError) -> String {
 
 fn other(message: String) -> String {
     err(PluginError::other(message))
-}
-
-#[napi(ts_return_type = "Promise<string>")]
-pub fn plugins_read_marketplace(root: String) -> AsyncTask<Blocking<String>> {
-    AsyncTask::new(Blocking::new(move || Ok(result_json(manifest::read_marketplace(&root)))))
-}
-
-#[napi(ts_return_type = "Promise<string>")]
-pub fn plugins_read_manifest(
-    dir: String,
-    fallback_name: Option<String>,
-) -> AsyncTask<Blocking<String>> {
-    AsyncTask::new(Blocking::new(move || {
-        Ok(result_json(manifest::read_plugin_manifest(&dir, fallback_name.as_deref())))
-    }))
 }
 
 /// `{ ok: { files, skipped } } | { error }` as JSON text.

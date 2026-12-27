@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { toJson } from '@bufbuild/protobuf';
 import { Code, type Client } from '@connectrpc/connect';
 import { ChatService, createCocClient, createCocTransport, ProjectService, SandboxApplyMode, SandboxApplyResultSchema, SandboxCloseCheckSchema, SandboxFirstChatState, SandboxPullRequestResultSchema, SandboxSchema, SandboxService, SandboxState, SandboxThreadSchema, type SandboxThread } from '@plusplusoneplusplus/coc-api';
-import { getOrCreateServerIdentity, NativeDatabase } from '@plusplusoneplusplus/coc-native';
+import { followProjectArtifacts, getOrCreateServerIdentity, moveArtifactsFolder, NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { expectLogged } from './answer-log';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
@@ -227,8 +227,18 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
         seen.parkedAgain = plain(toJson(SandboxSchema, (await setState(two.id, SandboxState.PARKED)).sandbox!));
         seen.removedTwo = plain(toJson(SandboxSchema, (await client.deleteSandbox({ id: two.id, force: true })).sandbox!));
         seen.kept = chats().length;
+        const own = path.join(front.dataDir, 'repos', two.workspaceId, 'artifacts', 'plan');
+        fs.mkdirSync(own, { recursive: true });
+        fs.writeFileSync(path.join(own, 'canvas.json'), '{}');
+        const chosen = fs.mkdtempSync(path.join(os.tmpdir(), 'artifacts-of-p-'));
+        followProjectArtifacts(front.dataDir, two.workspaceId, 'group-p');
+        await moveArtifactsFolder(front.dataDir, 'group-p', [two.workspaceId], chosen, false);
+        const artifact = path.join(chosen, two.workspaceId, 'plan');
+        expect(fs.existsSync(artifact)).toBe(true);
         seen.purged = plain(toJson(SandboxSchema, (await client.deleteSandbox({ id: two.id, purge: true })).sandbox!));
         seen.leftChats = chats();
+        expect(fs.existsSync(artifact)).toBe(false);
+        fs.rmSync(chosen, { recursive: true });
         seen.removedThreads = await threads();
         seen.removedLink = link('rc1');
 

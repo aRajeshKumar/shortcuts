@@ -2,8 +2,7 @@ import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './load
 import type * as Bindings from './native-bindings';
 
 const FUNCTIONS = [
-    'forgeCompareVersions', 'forgeMessagePreview', 'forgeReplyPreview', 'forgeFinalReplyText',
-    'forgeLatestNoteText',
+    'forgeCompareVersions', 'forgeMessagePreview', 'forgeReplyPreview',
 ] as const;
 
 export type NativeForgeUtilsAddon = Pick<typeof Bindings, typeof FUNCTIONS[number]>;
@@ -37,24 +36,3 @@ export function computeReplyPreview(content: string | undefined | null): string 
     return loadNativeForgeUtils().forgeReplyPreview(content) ?? undefined;
 }
 
-type TurnRecord = Record<string, unknown>;
-
-/**
- * The final answer of a chat's latest run: the text after its last real tool
- * call, or its successful task_complete summary; '' when its last response has
- * none (still streaming, interrupted, or it ended on a tool). Undefined when
- * `turns` holds no response to the latest request. A message steered into a
- * running response does not start a new request.
- */
-export function finalReplyText(turns: readonly object[]): string | undefined {
-    return loadNativeForgeUtils().forgeFinalReplyText(turns as TurnRecord[]) ?? undefined;
-}
-
-/**
- * What a running chat last said: the newest finished note of its latest
- * response, else the previous request's final answer (or newest note); ''
- * when there is none.
- */
-export function latestNoteText(turns: readonly object[]): string {
-    return loadNativeForgeUtils().forgeLatestNoteText(turns as TurnRecord[]);
-}

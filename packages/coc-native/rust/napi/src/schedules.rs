@@ -5,7 +5,7 @@
 //! the process store.
 
 use coc_native_core::schedules::cron_policy::{
-    self, CronSkipReason, CronTickAction, CronTickInput, CronTickOutcome,
+    self, CronSkipReason, CronTickAction, CronTickInput,
 };
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::cron::{self, CronRecord, WakeupRecord};
@@ -325,61 +325,6 @@ pub fn cron_tick_action(input: NativeCronTickInput) -> NativeCronTickAction {
         CronTickAction::Enqueue => ("enqueue", None),
     };
     NativeCronTickAction { action: action.to_owned(), reason }
-}
-
-/// A cron after a change, what the change did, and the error to report.
-#[napi(object)]
-pub struct NativeCronChange {
-    pub cron: NativeCronEntry,
-    pub outcome: String,
-    pub error: Option<String>,
-}
-
-fn change(cron: CronRecord, outcome: &str, error: Option<String>) -> NativeCronChange {
-    NativeCronChange { cron: cron.into(), outcome: outcome.to_owned(), error }
-}
-
-/// Count a finished tick: outcome `ignored`, `paused` or `reschedule`.
-#[napi]
-pub fn complete_cron_tick(
-    cron: NativeCronEntry,
-    success: bool,
-    now_ms: f64,
-) -> Result<NativeCronChange> {
-    let mut cron: CronRecord = cron.into();
-    let outcome = cron_policy::complete_cron_tick(&mut cron, success, now_ms).map_err(failure)?;
-    let outcome = match outcome {
-        CronTickOutcome::Ignored => "ignored",
-        CronTickOutcome::Paused => "paused",
-        CronTickOutcome::Reschedule => "reschedule",
-    };
-    Ok(change(cron, outcome, None))
-}
-
-/// Pause a cron (outcome `paused`). With `requireActive`, a cron that is not
-/// active is left as is (outcome `refused`, with the error).
-#[napi]
-pub fn pause_cron_entry(
-    cron: NativeCronEntry,
-    reason: String,
-    require_active: bool,
-) -> NativeCronChange {
-    let mut cron: CronRecord = cron.into();
-    if !require_active {
-        cron_policy::pause_cron(&mut cron, &reason);
-        return change(cron, "paused", None);
-    }
-    match cron_policy::pause_active_cron(&mut cron, &reason) {
-        Ok(()) => change(cron, "paused", None),
-        Err(error) => change(cron, "refused", Some(error)),
-    }
-}
-
-#[napi]
-pub fn expire_cron_entry(cron: NativeCronEntry) -> NativeCronChange {
-    let mut cron: CronRecord = cron.into();
-    cron_policy::expire_cron(&mut cron);
-    change(cron, "expired", None)
 }
 
 /// Milliseconds until a wakeup at `Date.parse(firesAt)` is due, never negative.

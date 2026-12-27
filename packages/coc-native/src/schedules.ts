@@ -20,16 +20,13 @@ export interface NativeSchedulesAddon {
     NativeCronStoreHandle: typeof Bindings.NativeCronStoreHandle;
     NativeWakeupStoreHandle: typeof Bindings.NativeWakeupStoreHandle;
     cronTickAction: typeof Bindings.cronTickAction;
-    completeCronTick: typeof Bindings.completeCronTick;
-    pauseCronEntry: typeof Bindings.pauseCronEntry;
-    expireCronEntry: typeof Bindings.expireCronEntry;
     wakeupDelayMs: typeof Bindings.wakeupDelayMs;
     wakeupTimes: typeof Bindings.wakeupTimes;
 }
 
 const CLASSES = ['NativeCronStoreHandle', 'NativeWakeupStoreHandle'] as const;
 const FUNCTIONS = [
-    'cronTickAction', 'completeCronTick', 'pauseCronEntry', 'expireCronEntry',
+    'cronTickAction',
     'wakeupDelayMs', 'wakeupTimes',
 ] as const;
 
@@ -106,16 +103,6 @@ function fromCron(cron: NativeCronRecord): Bindings.NativeCronEntry {
         model: cron.model ?? undefined,
         workspaceId: cron.workspaceId ?? undefined,
     };
-}
-
-/** Copy the fields a cron rule may change back onto the caller's object. */
-function applyCron(target: NativeCronRecord, next: Bindings.NativeCronEntry): void {
-    target.status = next.status;
-    target.pausedReason = next.pausedReason ?? null;
-    target.nextTickAt = next.nextTickAt ?? null;
-    target.lastTickAt = next.lastTickAt ?? null;
-    target.tickCount = next.tickCount;
-    target.consecutiveFailures = next.consecutiveFailures;
 }
 
 /**
@@ -195,17 +182,6 @@ export function cronTickAction(cron: NativeCronRecord, state: NativeCronTickStat
         processStatus: state.processStatus,
     });
     return (result.action === 'pause' ? { action: 'pause', reason: result.reason ?? '' } : { action: result.action }) as NativeCronTickAction;
-}
-
-/**
- * Count a finished tick on `cron` (in place): a success resets the failure
- * streak and records the tick; the third failure in a row pauses the cron.
- * `reschedule` means arm the next tick.
- */
-export function completeCronTick(cron: NativeCronRecord, success: boolean, nowMs = Date.now()): 'ignored' | 'paused' | 'reschedule' {
-    const change = loadNativeSchedules().completeCronTick(fromCron(cron), success, nowMs);
-    applyCron(cron, change.cron);
-    return change.outcome as 'ignored' | 'paused' | 'reschedule';
 }
 
 // ============================================================================

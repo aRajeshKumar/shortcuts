@@ -135,7 +135,7 @@ export function buildNative(options = {}) {
 
         // Core DTOs must survive a cached build as well as wrapper declarations.
         const missingExports = [
-            'openGitPatchStore', 'NativeDatabaseHandle', 'GitCommitFiles',
+            'initializeProcessDatabase', 'NativeDatabaseHandle', 'NativeCronEntry',
         ].filter(
             exportName => !new RegExp(`^export (?:declare )?(?:class|function|interface|type) ${exportName}\\b`, 'm')
                 .test(generated),

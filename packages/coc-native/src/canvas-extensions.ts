@@ -22,38 +22,14 @@ import type * as Bindings from './native-bindings';
 /** The exact addon slice this module requires. */
 export interface NativeCanvasExtensionsAddon {
     canvasExtSessionWorkspacePath: typeof Bindings.canvasExtSessionWorkspacePath;
-    canvasExtListSessionOwners: typeof Bindings.canvasExtListSessionOwners;
-    canvasExtDiscoverDirectory: typeof Bindings.canvasExtDiscoverDirectory;
-    canvasExtCheckInstance: typeof Bindings.canvasExtCheckInstance;
     canvasExtGeneratedOwnerRoot: typeof Bindings.canvasExtGeneratedOwnerRoot;
-    canvasExtGeneratedPackageRoot: typeof Bindings.canvasExtGeneratedPackageRoot;
-    canvasExtGeneratedExtensionKey: typeof Bindings.canvasExtGeneratedExtensionKey;
-    canvasExtAssertManagedPath: typeof Bindings.canvasExtAssertManagedPath;
-    canvasExtRemoveManagedPath: typeof Bindings.canvasExtRemoveManagedPath;
-    canvasExtReadGeneratedPackage: typeof Bindings.canvasExtReadGeneratedPackage;
     canvasExtListGeneratedPackages: typeof Bindings.canvasExtListGeneratedPackages;
-    canvasExtWriteGeneratedPublication: typeof Bindings.canvasExtWriteGeneratedPublication;
-    canvasExtReadSource: typeof Bindings.canvasExtReadSource;
-    canvasExtStageGeneratedPackage: typeof Bindings.canvasExtStageGeneratedPackage;
-    canvasMcpServerStatuses: typeof Bindings.canvasMcpServerStatuses;
-    canvasExtListInstances: typeof Bindings.canvasExtListInstances;
-    canvasExtResolveInstance: typeof Bindings.canvasExtResolveInstance;
-    canvasExtDeleteGeneratedRecords: typeof Bindings.canvasExtDeleteGeneratedRecords;
-    canvasExtReconcilePublications: typeof Bindings.canvasExtReconcilePublications;
-    canvasExtBeginDeletion: typeof Bindings.canvasExtBeginDeletion;
-    canvasExtFinishDeletion: typeof Bindings.canvasExtFinishDeletion;
-    canvasExtConfirmPackage: typeof Bindings.canvasExtConfirmPackage;
-    NativeCanvasPublication: typeof Bindings.NativeCanvasPublication;
 }
 
 const EXPORTS = [
-    'canvasExtSessionWorkspacePath', 'canvasExtListSessionOwners', 'canvasExtDiscoverDirectory', 'canvasExtCheckInstance',
-    'canvasExtGeneratedOwnerRoot', 'canvasExtGeneratedPackageRoot',
-    'canvasExtGeneratedExtensionKey', 'canvasExtAssertManagedPath', 'canvasExtRemoveManagedPath',
-    'canvasExtReadGeneratedPackage', 'canvasExtListGeneratedPackages', 'canvasExtWriteGeneratedPublication',
-    'canvasExtReadSource', 'canvasExtStageGeneratedPackage', 'canvasMcpServerStatuses',
-    'canvasExtListInstances', 'canvasExtResolveInstance', 'canvasExtDeleteGeneratedRecords', 'canvasExtReconcilePublications',
-    'canvasExtBeginDeletion', 'canvasExtFinishDeletion', 'canvasExtConfirmPackage', 'NativeCanvasPublication',
+    'canvasExtSessionWorkspacePath',
+    'canvasExtGeneratedOwnerRoot',
+    'canvasExtListGeneratedPackages',
 ] as const;
 
 let cached: NativeCanvasExtensionsAddon | undefined;

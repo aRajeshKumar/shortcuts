@@ -16,9 +16,7 @@ use std::sync::Arc;
 use coc_native_core::canvas::edits::{self, CommentError, SaveOutcome};
 use coc_native_core::canvas::excalidraw;
 use coc_native_core::canvas::fsx::Failure;
-use coc_native_core::canvas::{
-    folder_moves, ids, js, kusto, location, read_version_meta, CanvasStore,
-};
+use coc_native_core::canvas::{folder_moves, ids, js, kusto, location, CanvasStore};
 use coc_native_core::transcripts::json::Json;
 use napi::bindgen_prelude::{AsyncTask, Function};
 use napi::{Env, Error, Result, Status, Task};
@@ -341,17 +339,6 @@ impl Task for ArtifactsFolderTask {
     }
 }
 
-/// `sandboxes`: the workspaces of the project's sandboxes on this computer.
-#[napi(ts_return_type = "Promise<string>")]
-pub fn artifacts_folder_settings(
-    data_dir: String,
-    project_id: String,
-    sandboxes: Vec<String>,
-) -> AsyncTask<ArtifactsFolderTask> {
-    let (folder, leave_missing) = (None, false);
-    AsyncTask::new(ArtifactsFolderTask { data_dir, project_id, sandboxes, folder, leave_missing })
-}
-
 /// Starts the move and answers the settings; an empty `folder` is the default.
 #[napi(ts_return_type = "Promise<string>")]
 pub fn move_artifacts_folder(
@@ -378,12 +365,6 @@ pub fn follow_project_artifacts(
     project_id: String,
 ) -> Result<()> {
     location::follow_project(&data_dir, &workspace_id, &project_id).map_err(thrown)
-}
-
-/// Deletes the artifacts of a workspace that is being deleted.
-#[napi]
-pub fn delete_workspace_artifacts(data_dir: String, workspace_id: String) -> Result<()> {
-    location::delete_all(&data_dir, &workspace_id).map_err(thrown)
 }
 
 /// `isValidCanvasId` for a string.
@@ -442,10 +423,4 @@ pub fn create_empty_kusto_state(seed_json: Option<String>) -> Result<String> {
         None => Json::Null,
     };
     Ok(kusto::create_empty_kusto_state(&seed).stringify())
-}
-
-/// `readVersionMeta`: a snapshot's metadata as JSON text.
-#[napi]
-pub fn read_canvas_version_meta(file: String) -> Result<String> {
-    read_version_meta(&file).map(|v| v.stringify()).map_err(thrown)
 }

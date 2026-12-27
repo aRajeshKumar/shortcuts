@@ -14,7 +14,7 @@ import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './load
 import type * as Bindings from './native-bindings';
 
 const FUNCTIONS = [
-    'pluginsReadMarketplace', 'pluginsReadManifest', 'pluginsExtractTarball', 'pluginsDataDir', 'pluginsReadState',
+    'pluginsExtractTarball', 'pluginsDataDir', 'pluginsReadState',
     'pluginsIsEnabled', 'NativePluginStore',
 ] as const;
 
@@ -81,12 +81,6 @@ export interface MarketplaceEntry {
     /** An https page about the plugin. */
     homepage?: string;
     source: PluginSourceSpec;
-}
-
-export interface MarketplaceCatalog {
-    name: string;
-    description?: string;
-    plugins: MarketplaceEntry[];
 }
 
 export interface GitHubRepoRef { host: string; owner: string; repo: string }
@@ -209,20 +203,6 @@ function unwrap<T>(text: string, thrown: unknown[] = []): T {
         throw error;
     }
     throw new Error(message);
-}
-
-/** Find and parse the marketplace file under an extracted marketplace root. */
-export async function readMarketplace(root: string): Promise<MarketplaceCatalog> {
-    return unwrap(await loadNativePlugins().pluginsReadMarketplace(root));
-}
-
-/**
- * Detect a plugin folder's format and list its components. Throws when the
- * folder holds no manifest and no component at all (not a plugin). `fallbackName`
- * is used when the manifest has no name or one that is no folder name.
- */
-export async function readPluginManifest(dir: string, fallbackName?: string): Promise<PluginManifestSummary> {
-    return unwrap(await loadNativePlugins().pluginsReadManifest(dir, fallbackName));
 }
 
 /**

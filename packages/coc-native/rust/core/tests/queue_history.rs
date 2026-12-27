@@ -142,3 +142,42 @@ fn pause_reason_changes_match_the_pre_port_manager() {
         assert_eq!(reason_state(&state), c["after"], "{c}");
     }
 }
+
+#[test]
+fn entries_are_newest_first_and_a_trim_reports_what_it_dropped() {
+    let mut state = TaskQueueState::new();
+    let history = state.history_mut();
+    history.configure(true, 2.0);
+    let a = history.add("a", Some("completed".into())).unwrap();
+    let b = history.add("a", None).unwrap();
+    assert!(a.trimmed.is_empty());
+    assert_eq!(history.find("a"), Some(b.key));
+    let c = history.add("c", Some("failed".into())).unwrap();
+    assert_eq!(c.trimmed, [a.key]);
+    assert_eq!(history.keys(None), [c.key, b.key]);
+    assert_eq!(history.keys(Some("failed")), [c.key]);
+    assert!(history.sync(b.key, "b", Some("running".into())));
+    assert_eq!(history.reachable_statuses(), [("b".to_owned(), "running".to_owned())]);
+    assert!(!history.sync(a.key, "a", None));
+    assert_eq!(history.find("a"), None);
+    assert!(history.remove(b.key));
+    assert!(!history.remove(b.key));
+    history.configure(true, 0.0);
+    let d = history.add("d", None).unwrap();
+    assert_eq!(d.trimmed, [d.key, c.key]);
+    history.configure(false, 5.0);
+    assert!(history.add("e", None).is_none());
+    assert!(history.is_empty());
+}
+
+#[test]
+fn a_reset_empties_the_history_and_keeps_its_cap() {
+    let mut state = TaskQueueState::new();
+    state.history_mut().configure(true, 1.0);
+    state.history_mut().add("a", Some("completed".into()));
+    state.reset();
+    assert!(state.history().is_empty());
+    state.history_mut().add("b", None);
+    assert_eq!(state.history_mut().add("c", None).unwrap().trimmed.len(), 1);
+    assert_eq!(state.history_mut().clear().len(), 1);
+}

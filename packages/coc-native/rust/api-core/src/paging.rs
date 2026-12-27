@@ -235,7 +235,7 @@ mod tests {
         assert_eq!(parse("0"), Some(0));
         assert_eq!(parse("120"), Some(120));
         assert_eq!(parse("999999999999999"), Some(999_999_999_999_999));
-        for bad in ["-3", "12abc", " 1", "1.5", "1e3", "1000000000000000", "+1"] {
+        for bad in ["-3", "12abc", " 1", "3 ", "1.5", "1e3", "1000000000000000", "+1", "٣"] {
             assert_eq!(parse(bad), None, "{bad}");
         }
     }

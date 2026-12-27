@@ -11,15 +11,11 @@ import type * as Bindings from './native-bindings';
 
 /** The slice of the addon this capability needs. */
 export interface NativeRemoteServersAddon {
-    remoteServersRun: typeof Bindings.remoteServersRun;
     serverIdentity: typeof Bindings.serverIdentity;
-    shortHostName: typeof Bindings.shortHostName;
 }
 
 const ADDON_EXPORTS: readonly (keyof NativeRemoteServersAddon)[] = [
-    'remoteServersRun',
     'serverIdentity',
-    'shortHostName',
 ];
 
 let cached: NativeRemoteServersAddon | undefined;

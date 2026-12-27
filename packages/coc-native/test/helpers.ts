@@ -1,23 +1,8 @@
-/**
- * Shared setup for the boundary suite.
- *
- * These tests exercise the real compiled addon, which is required rather than
- * optional: a missing or broken binary fails this module at import, so a
- * botched native build cannot be mistaken for a green run. There is no opt-out
- * that turns these suites into skips.
- */
+/** Shared setup for the boundary suite. */
 
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { loadNativeGit } from '../src/git';
-import type { NativeGitAddon } from '../src/git';
-import { resetNativeAddonCache } from '../src/loader';
-
-resetNativeAddonCache();
-
-/** The required git slice of the same compiled addon. */
-export const gitAddon: NativeGitAddon = loadNativeGit();
 
 /**
  * Remove a temp directory, best effort.

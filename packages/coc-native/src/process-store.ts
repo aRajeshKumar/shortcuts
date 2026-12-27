@@ -163,7 +163,6 @@ export interface NativePromptAutocompleteRows {
 export interface NativeProcessStoreAddon {
     NativeProcessStoreHandle: typeof Bindings.NativeProcessStoreHandle;
     initializeProcessDatabase: typeof Bindings.initializeProcessDatabase;
-    processDatabaseInUse: typeof Bindings.processDatabaseInUse;
     processSchemaInfo: typeof Bindings.processSchemaInfo;
 }
 
@@ -213,11 +212,6 @@ export function initializeProcessDatabase(database: NativeDatabase): void {
         if (match) throw new NativeSchemaTooOldError(Number(match[1]), (error as Error).message.slice(match[0].length));
         throw error;
     }
-}
-
-/** Whether any process, this one included, has the process database at `dbPath` open. */
-export function processDatabaseInUse(dbPath: string): boolean {
-    return withSqliteError(() => loadNativeProcessStore().processDatabaseInUse(dbPath));
 }
 
 /** The schema version the native initializer stamps and the oldest it upgrades. */

@@ -495,7 +495,7 @@ describe('native build execution', () => {
         expect(() => assertTransactionReady(root)).toThrow('Incomplete napi-rs filesystem transaction');
     });
 
-    it.each(['GitCommitFiles', 'openGitPatchStore'])(
+    it.each(['NativeCronEntry', 'initializeProcessDatabase'])(
         'rejects missing %s declarations without overwriting committed bindings',
         missing => {
             const { generated, options } = fixture();
@@ -536,7 +536,7 @@ describe('native build execution', () => {
     it('updates bindings when regenerated core DTOs change', () => {
         const { generated, options } = fixture();
         buildNative(options);
-        const changed = generated.replace('export interface GitCommitFiles {', 'export interface GitCommitFiles {\n  syntheticField?: string');
+        const changed = generated.replace('export interface NativeCronEntry {', 'export interface NativeCronEntry {\n  syntheticField?: string');
         options.run.mockImplementation((_command: string, args: string[]) => {
             fs.writeFileSync(path.join(root, args[args.indexOf('--dts') + 1]), changed);
         });

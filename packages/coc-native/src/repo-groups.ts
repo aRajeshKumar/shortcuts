@@ -24,31 +24,11 @@ import type * as Bindings from './native-bindings';
 export interface NativeRepoGroupsAddon {
     repoGroupRun: typeof Bindings.repoGroupRun;
     repoGroupLock: typeof Bindings.repoGroupLock;
-    repoGroupIsId: typeof Bindings.repoGroupIsId;
-    repoGroupIsEnvironmentId: typeof Bindings.repoGroupIsEnvironmentId;
-    repoGroupIsAppearanceKey: typeof Bindings.repoGroupIsAppearanceKey;
-    repoGroupIsSafeBranchName: typeof Bindings.repoGroupIsSafeBranchName;
-    repoGroupUrlHasCredentials: typeof Bindings.repoGroupUrlHasCredentials;
-    repoGroupRedactUrlCredentials: typeof Bindings.repoGroupRedactUrlCredentials;
-    repoGroupNormalizeFilePath: typeof Bindings.repoGroupNormalizeFilePath;
-    repoGroupParseModelChoice: typeof Bindings.repoGroupParseModelChoice;
-    repoGroupParseSandboxSetup: typeof Bindings.repoGroupParseSandboxSetup;
-    repoGroupRootsOverlap: typeof Bindings.repoGroupRootsOverlap;
 }
 
 const ADDON_FUNCTIONS: readonly (keyof NativeRepoGroupsAddon)[] = [
     'repoGroupRun',
     'repoGroupLock',
-    'repoGroupIsId',
-    'repoGroupIsEnvironmentId',
-    'repoGroupIsAppearanceKey',
-    'repoGroupIsSafeBranchName',
-    'repoGroupUrlHasCredentials',
-    'repoGroupRedactUrlCredentials',
-    'repoGroupNormalizeFilePath',
-    'repoGroupParseModelChoice',
-    'repoGroupParseSandboxSetup',
-    'repoGroupRootsOverlap',
 ];
 
 let cached: NativeRepoGroupsAddon | undefined;
@@ -403,11 +383,6 @@ export async function claimRepoGroupOrchestrator(
 }
 
 // ---------------------------------------------------------------- access
-
-/** True when two roots are the same folder or one holds the other. */
-export function repoGroupRootsOverlap(left: string, right: string, platform: NodeJS.Platform = process.platform): boolean {
-    return loadNativeRepoGroups().repoGroupRootsOverlap(left, right, platform);
-}
 
 export function writeSavedProjectOrder(dataDir: string, ids: readonly string[]): void {
     runRepoGroupOp(dataDir, { op: 'writeOrder', ids });

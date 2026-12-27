@@ -19,6 +19,7 @@ use bytes::Bytes;
 use coc_base::exec::{exec_file, ExecOptions};
 use coc_base::logging::hostname;
 use coc_base::paths::is_wsl_unc_path;
+use coc_native_core::canvas::location::delete_all as delete_artifacts;
 use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::llm_tools::{Host, HostFuture, ToolError, ToolResult};
 use coc_native_core::ralph::json::Js;
@@ -516,13 +517,19 @@ impl Inner {
             }
         }
         let (id, workspace) = (id.to_owned(), record.prop("workspaceId").js_string());
-        let folder = Path::new(&self.data_dir).join("repos").join(&workspace);
+        let data_dir = self.data_dir.clone();
+        let folder = Path::new(&data_dir).join("repos").join(&workspace);
         let store = self.stores.chats.as_ref().and_then(Store::open);
         let store = store.ok_or("the chat database is not open")?;
         blocking(move || {
             let forgotten = store.first_chats()?.delete(RECORDS_KEY, &id);
             forgotten.map_err(|error| error.to_string())?;
             remove_workspace(&store.database, &workspace).map_err(|error| error.to_string())?;
+            // Its project may keep artifacts in a folder of its own. While that
+            // one is unplugged or read-only, the files stay there.
+            if let Err(error) = delete_artifacts(&data_dir, &workspace) {
+                eprintln!("[coc-server] artifacts of sandbox {id} not deleted: {}", error.message);
+            }
             match std::fs::remove_dir_all(&folder) {
                 Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
                     Err(format!("cannot delete the data of sandbox {id}: {error}"))

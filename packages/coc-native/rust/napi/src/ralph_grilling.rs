@@ -32,18 +32,6 @@ fn tagged(error: GrillingError) -> Error {
     Error::from_reason(text)
 }
 
-/// `goalRevision`: sha256 (hex) of the trimmed text.
-#[napi]
-pub fn ralph_grilling_goal_revision(text: String) -> String {
-    grilling::goal_revision(&text)
-}
-
-/// `extractGoalSpecFromGrillingResponse`.
-#[napi]
-pub fn ralph_grilling_extract_goal_spec(text: Option<String>) -> Option<String> {
-    grilling::extract_goal_spec(text.as_deref())
-}
-
 /// `RalphGrillingStore.goalPath`.
 #[napi]
 pub fn ralph_grilling_goal_path(

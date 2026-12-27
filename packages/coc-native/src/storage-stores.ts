@@ -17,12 +17,11 @@ import { type NativeDatabase, nativeDatabaseHandle, withSqliteError } from './sq
 export interface NativeStorageStoresAddon {
     NativeDocumentsHandle: typeof Bindings.NativeDocumentsHandle;
     NativeTurnPerformanceHandle: typeof Bindings.NativeTurnPerformanceHandle;
-    NativeToolInventoryHandle: typeof Bindings.NativeToolInventoryHandle;
     noteDocumentsWritten: typeof Bindings.noteDocumentsWritten;
 }
 
 const REQUIRED = [
-    'NativeDocumentsHandle', 'NativeTurnPerformanceHandle', 'NativeToolInventoryHandle', 'noteDocumentsWritten',
+    'NativeDocumentsHandle', 'NativeTurnPerformanceHandle', 'noteDocumentsWritten',
 ] as const;
 
 let cached: NativeStorageStoresAddon | undefined;
@@ -44,8 +43,6 @@ export function loadNativeStorageStores(): NativeStorageStoresAddon {
 // ============================================================================
 // Documents
 // ============================================================================
-
-export const DOCUMENTS_TABLE = 'documents';
 
 /**
  * Marks every cached `documents` listing stale. For code that writes the table

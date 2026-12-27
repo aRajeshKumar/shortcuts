@@ -48,21 +48,6 @@ pub struct NativeLabeledTaskRoot {
     pub label: String,
 }
 
-#[napi(object)]
-pub struct NativeExistingTaskRoot {
-    pub absolute_path: String,
-    pub label: String,
-    /// `primary`, `legacy` or `configured`.
-    pub source: String,
-}
-
-#[napi(object)]
-pub struct NativeTaskDerivedNotesRoot {
-    pub root_id: String,
-    pub absolute_path: String,
-    pub label: String,
-}
-
 /// A resolved root (`rootId` set) or a refusal (`error` and `statusCode` set).
 #[napi(object)]
 pub struct NativeResolvedNotesRoot {
@@ -72,14 +57,6 @@ pub struct NativeResolvedNotesRoot {
     pub root_id: Option<String>,
     pub error: Option<String>,
     pub status_code: Option<u32>,
-}
-
-#[napi(object)]
-pub struct NativeNotesRootEntry {
-    pub root_id: String,
-    pub label: String,
-    pub is_default: bool,
-    pub is_protected: Option<bool>,
 }
 
 /// The normalized root path to write (`rootPath`), or a refusal
@@ -142,51 +119,6 @@ pub fn task_root_path_comparison_key(
     win32: Option<bool>,
 ) -> String {
     with_path(win32, |np| core::task_root_path_comparison_key(np, lowercase, &canonical_path))
-}
-
-/// The task roots that exist as directories, canonical and deduplicated.
-#[napi]
-pub fn resolve_existing_task_roots(
-    options: NativeTaskRootOptions,
-    additional_paths: Vec<String>,
-    win32: Option<bool>,
-) -> Vec<NativeExistingTaskRoot> {
-    with_path(win32, |np| {
-        core::resolve_existing_task_roots(np, &HostFs, options.core(), &additional_paths)
-    })
-    .into_iter()
-    .map(|r| NativeExistingTaskRoot {
-        absolute_path: r.absolute_path,
-        label: r.label,
-        source: r.source.as_str().to_owned(),
-    })
-    .collect()
-}
-
-/// The existing task folders of a workspace with their opaque ids.
-#[napi]
-pub fn discover_task_derived_notes_roots(
-    data_dir: String,
-    workspace_id: String,
-    workspace_root: Option<String>,
-    win32: Option<bool>,
-) -> Vec<NativeTaskDerivedNotesRoot> {
-    with_path(win32, |np| {
-        core::discover_task_derived_notes_roots(
-            np,
-            &HostFs,
-            &data_dir,
-            &workspace_id,
-            workspace_root.as_deref(),
-        )
-    })
-    .into_iter()
-    .map(|r| NativeTaskDerivedNotesRoot {
-        root_id: r.root_id,
-        absolute_path: r.absolute_path,
-        label: r.label,
-    })
-    .collect()
 }
 
 /// The canonical path of an existing directory, or `null`.
@@ -252,42 +184,6 @@ pub fn encode_root_path(root_path: String) -> String {
 #[napi]
 pub fn max_additional_notes_roots() -> u32 {
     MAX_ADDITIONAL_NOTES_ROOTS as u32
-}
-
-/// The workspace's notes root list: default, task-derived, then the
-/// configured roots that are not a task root.
-#[napi]
-pub fn list_notes_roots(
-    data_dir: String,
-    workspace_id: String,
-    workspace_root: String,
-    additional_roots: Vec<String>,
-    win32: Option<bool>,
-) -> Vec<NativeNotesRootEntry> {
-    with_path(win32, |np| {
-        core::list_notes_roots(
-            np,
-            &HostFs,
-            &data_dir,
-            &workspace_id,
-            &workspace_root,
-            &additional_roots,
-        )
-    })
-    .into_iter()
-    .map(|e| NativeNotesRootEntry {
-        root_id: e.root_id,
-        label: e.label,
-        is_default: e.is_default,
-        is_protected: e.is_protected,
-    })
-    .collect()
-}
-
-/// Check a root path to add to the configured roots.
-#[napi]
-pub fn add_notes_root(root_path: String, existing: Vec<String>) -> NativeNotesRootChange {
-    change(core::add_notes_root(&root_path, &existing))
 }
 
 /// Check a root path to remove from the configured roots.

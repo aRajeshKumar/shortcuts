@@ -158,24 +158,15 @@ export const PREFERENCES_FILE_NAME = 'preferences.json';
 
 /** The slice of the addon this capability needs. */
 export interface NativePreferencesAddon {
-    validatePerRepoPreferencesJson: typeof Bindings.validatePerRepoPreferencesJson;
-    validateGlobalPreferencesJson: typeof Bindings.validateGlobalPreferencesJson;
-    normalizeGlobalPreferencesForReadJson: typeof Bindings.normalizeGlobalPreferencesForReadJson;
-    applyRepoPreferencesPatchJson: typeof Bindings.applyRepoPreferencesPatchJson;
-    applyGlobalPreferencesPatchJson: typeof Bindings.applyGlobalPreferencesPatchJson;
     readPreferencesFile: typeof Bindings.readPreferencesFile;
-    readGlobalPreferencesFile: typeof Bindings.readGlobalPreferencesFile;
     writePreferencesFile: typeof Bindings.writePreferencesFile;
     readRepoPreferencesFile: typeof Bindings.readRepoPreferencesFile;
     writeRepoPreferencesFile: typeof Bindings.writeRepoPreferencesFile;
-    resolveRepoDefaultModel: typeof Bindings.resolveRepoDefaultModel;
 }
 
 const ADDON_FUNCTIONS: Array<keyof NativePreferencesAddon> = [
-    'validatePerRepoPreferencesJson', 'validateGlobalPreferencesJson', 'normalizeGlobalPreferencesForReadJson',
-    'applyRepoPreferencesPatchJson', 'applyGlobalPreferencesPatchJson', 'readPreferencesFile',
-    'readGlobalPreferencesFile', 'writePreferencesFile', 'readRepoPreferencesFile', 'writeRepoPreferencesFile',
-    'resolveRepoDefaultModel',
+    'readPreferencesFile',
+    'writePreferencesFile', 'readRepoPreferencesFile', 'writeRepoPreferencesFile',
 ];
 
 function isPreferencesAddon(addon: unknown): addon is NativePreferencesAddon {

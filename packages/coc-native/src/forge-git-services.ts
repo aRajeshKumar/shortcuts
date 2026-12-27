@@ -13,7 +13,6 @@
  * here because their bytes come from a JavaScript callback.
  */
 
-import { logGitService } from './branch-service';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
 
@@ -77,7 +76,6 @@ export interface LocalPatch {
 interface Envelope<T> {
     result?: T;
     error?: string;
-    logs: Array<{ message: string; error?: string }>;
 }
 
 async function call<T>(repoRoot: string, op: string, input: Record<string, unknown> = {}, signal?: AbortSignal): Promise<T> {
@@ -91,9 +89,6 @@ async function call<T>(repoRoot: string, op: string, input: Record<string, unkno
         envelope = JSON.parse(await native.forgeGitServices(repoRoot, op, JSON.stringify(input), cancellation)) as Envelope<T>;
     } finally {
         signal?.removeEventListener('abort', abort);
-    }
-    for (const line of envelope.logs) {
-        logGitService('Git', line.message, line.error === undefined ? undefined : new Error(line.error));
     }
     signal?.throwIfAborted();
     if (envelope.error !== undefined) throw new Error(envelope.error);

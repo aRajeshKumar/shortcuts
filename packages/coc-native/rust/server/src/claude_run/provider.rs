@@ -289,6 +289,10 @@ impl Follow<'_> {
                     Some(steer) => self.steer(steer).await,
                     None => steers = false,
                 },
+                Some(answer) = self.links.end_tasks.recv() => {
+                    // Dropped when the run is over: that is a no.
+                    let _ = self.handle.0.commands.send(Command::StopTasks { answer });
+                }
                 line = lines.recv() => {
                     let Some(line) = line else {
                         self.reply.error.get_or_insert("Claude ended without a result".into());

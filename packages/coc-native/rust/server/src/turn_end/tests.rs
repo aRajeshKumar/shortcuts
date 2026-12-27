@@ -226,6 +226,7 @@ async fn round(
     let links = Links {
         events: events_tx,
         steers: steer_rx,
+        end_tasks: mpsc::unbounded_channel().1,
         cancel: cancel.clone(),
         guard,
         mcp_tokens: Arc::new(NoTokens),

@@ -208,6 +208,12 @@ impl ChatEnds {
                 false => Stopped::Idle(status),
             });
         }
+        if let Some(turns) = self.turns.get() {
+            if turns.end_tasks(chat).await {
+                eprintln!("[Process] stop-background-tasks id={chat}");
+                return Ok(Stopped::Done(json!({ "backgroundTasksStopped": true })));
+            }
+        }
         if now.is_some() && !over {
             let id = chat.to_owned();
             let stopping = vec![("status", Js::str("cancelling"))];

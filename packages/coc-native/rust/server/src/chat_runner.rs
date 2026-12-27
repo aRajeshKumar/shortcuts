@@ -108,6 +108,7 @@ struct Running {
 #[derive(Clone)]
 struct Steers {
     to_provider: mpsc::UnboundedSender<Steer>,
+    end_tasks: mpsc::UnboundedSender<oneshot::Sender<bool>>,
     /// Read for as long as a message is on its way. Whether Node stores one that
     /// was taken.
     taking: Arc<RwLock<AtomicBool>>,
@@ -407,6 +408,18 @@ impl ChatTurns {
         self.0.idle.subscribe()
     }
 
+    /// End the background tasks of `chat` when only they keep its turn open;
+    /// the turn then ends well. Whether it did.
+    pub(crate) async fn end_tasks(&self, chat: &str) -> bool {
+        let steers = match self.0.running().get(chat) {
+            Some(running) if running.idle => running.steers.clone(),
+            _ => None,
+        };
+        let Some(steers) = steers else { return false };
+        let (ended, answer) = oneshot::channel();
+        steers.end_tasks.send(ended).is_ok() && answer.await.unwrap_or(false)
+    }
+
     /// Give the running turn of `chat` a message; `None` when it does not take
     /// it. With an `id` the reply shows where it came.
     pub(crate) async fn steer(
@@ -665,10 +678,12 @@ impl ChatRunner {
         };
         let (events, mut reported) = mpsc::unbounded_channel();
         let (to_provider, steers) = mpsc::unbounded_channel();
+        let (end_tasks, tasks_to_end) = mpsc::unbounded_channel();
         let taking = Arc::<RwLock<AtomicBool>>::default();
         if let Some(running) = self.turns.running().get_mut(chat) {
             running.steers = Some(Steers {
                 to_provider,
+                end_tasks,
                 taking: Arc::clone(&taking),
                 provider: turn.settings.provider.clone(),
                 asks: tools.told.has("ask_user"),
@@ -678,6 +693,7 @@ impl ChatRunner {
         let links = Links {
             events: events.clone(),
             steers,
+            end_tasks: tasks_to_end,
             cancel: stop.clone(),
             guard: Guard {
                 enabled: turn.settings.guard_commands,

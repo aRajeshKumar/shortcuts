@@ -15,9 +15,8 @@ use coc_server::chat_turns::{
     Ask, CocTools, CompactError, Compaction, Event, Links, McpTokens, Prepared, Prompt, Provider,
     Reply, Settings, Steer,
 };
-use coc_server::claude_run::{chat_run, ClaudeProvider};
+use coc_server::claude_run::ClaudeProvider;
 use coc_server::claude_turns::ClaudeTurns;
-use coc_server::internal::Registry;
 use coc_server::turn_guard::{Approvals, Approver, Decision, Guard};
 use coc_server::turns::Turn;
 use coc_server::wsl_agent::WslAgents;
@@ -58,6 +57,7 @@ struct Setup {
 struct Outside {
     events: mpsc::UnboundedReceiver<Event>,
     steers: mpsc::UnboundedSender<Steer>,
+    end_tasks: mpsc::UnboundedSender<oneshot::Sender<bool>>,
     cancel: CancellationToken,
 }
 
@@ -139,10 +139,12 @@ impl Setup {
     ) -> (Outside, tokio::task::JoinHandle<Reply>) {
         let (events_in, events) = mpsc::unbounded_channel();
         let (steers, steers_out) = mpsc::unbounded_channel();
+        let (end_tasks, tasks_to_end) = mpsc::unbounded_channel();
         let cancel = CancellationToken::new();
         let links = Links {
             events: events_in.clone(),
             steers: steers_out,
+            end_tasks: tasks_to_end,
             cancel: cancel.clone(),
             guard: Guard {
                 enabled: turn.settings.guard_commands,
@@ -156,7 +158,7 @@ impl Setup {
         };
         let provider = self.provider.clone();
         let run = tokio::spawn(async move { provider.run(&turn, links).await });
-        (Outside { events, steers, cancel }, run)
+        (Outside { events, steers, end_tasks, cancel }, run)
     }
 
     async fn reply(&self, turn: Prepared) -> (Reply, Vec<Event>) {
@@ -283,8 +285,6 @@ async fn a_message_joins_the_turn_and_a_stop_ends_it() {
 #[tokio::test]
 async fn background_tasks_are_ended_by_the_chats_run() {
     let setup = scripted().await;
-    let mut registry = Registry::default();
-    setup.turns.register(&mut registry);
     let (mut outside, run) = setup.start(setup.turn("background"), None);
     let tasks = async {
         loop {
@@ -295,11 +295,11 @@ async fn background_tasks_are_ended_by_the_chats_run() {
         }
     };
     tokio::time::timeout(WAIT, tasks).await.unwrap();
-    let stop =
-        || registry.get("claude_turns", "stopTasks").unwrap()(json!({ "run": chat_run("c") }));
     let mut stopped = false;
     for _ in 0..200 {
-        stopped = stop().await.unwrap()["stopped"] == true;
+        let (ended, answer) = oneshot::channel();
+        outside.end_tasks.send(ended).unwrap();
+        stopped = answer.await.unwrap_or(false);
         if stopped {
             break;
         }

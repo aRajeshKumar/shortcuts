@@ -905,6 +905,14 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                     if let Some(completion) = completion.filter(|_| completes) {
                         tokio::spawn(completion.warm_up(node.clone()));
                     }
+                    if own_answers.is_some() {
+                        if let Some(catalog) = stores.agent_catalog.clone() {
+                            tokio::spawn(services::agent_providers::warm_up(node.clone(), catalog));
+                        }
+                        if let Some(chats) = stores.chats.clone() {
+                            tokio::spawn(credentials::warm_ado(chats));
+                        }
+                    }
                     if let Some(delivery) = stores.chat_delivery.clone() {
                         tokio::spawn(delivery.start(node.clone()));
                     }

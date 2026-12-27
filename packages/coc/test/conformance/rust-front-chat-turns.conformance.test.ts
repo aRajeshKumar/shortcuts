@@ -750,6 +750,15 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
         expect(seen.slice(0, 2)).toEqual(['Lost', 'Lost']);
     }, 60_000);
 
+    it('ends the background tasks of a finished reply at Stop: the chat is done, not cancelled', async () => {
+        const id = await host.create('background', ChatMode.UNSPECIFIED, 'claude');
+        const idle = () => JSON.stringify(host.turns(id).at(-1));
+        await until(() => expect(idle()).toContain('started'));
+        await host.client(ChatService).stopChat({ id });
+        await host.settled(id, 'completed', 2);
+        expect(words(host, id).at(-1)).toContain('started');
+    }, 60_000);
+
     it.each(['copilot', 'claude', 'codex'])('keeps a message sent right after Stop behind the stopped reply of %s', async provider => {
         // Node stores it late when the CLI takes long to end.
         const heard = host.listen(provider);

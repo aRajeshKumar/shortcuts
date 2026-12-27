@@ -264,6 +264,14 @@ async fn list_models(providers: &Providers) -> Result<Vec<Vec<Model>>, Answer> {
     Ok(lists)
 }
 
+/// Read every provider's models, so that the first model picker has them. The
+/// call that needs them tells why they can't be read.
+pub async fn warm_up(node: Upstream, catalog: AgentCatalog) {
+    if let Ok(providers) = Providers::ask(&node, &catalog, false).await {
+        let _ = list_models(&providers).await;
+    }
+}
+
 /// The usage read last, or with `refresh` what the providers say now. Node,
 /// which pauses the queue by it, hears of a read made here.
 async fn quota(providers: &Providers, refresh: bool) -> Result<agent_catalog::Quota, Answer> {

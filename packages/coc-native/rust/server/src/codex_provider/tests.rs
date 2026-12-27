@@ -147,6 +147,7 @@ impl Host {
         let links = Links {
             events,
             steers: steered,
+            end_tasks: mpsc::unbounded_channel().1,
             cancel: cancel.clone(),
             guard,
             mcp_tokens: Arc::new(NoTokens),

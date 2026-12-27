@@ -14,7 +14,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 
 use auth::github::{GitHubTokenStore, GitHubTokenStoreOptions};
 use auth::microsoft::{
@@ -28,15 +28,18 @@ use coc_native_core::providers::accounts::{
     parse_account_remote, resolve_account, AccountContext, AccountProvider, AccountResolution,
     AccountsFile, ConnectedAccount,
 };
+use coc_native_core::providers::factory::detect_provider_type;
 use coc_native_core::providers::token::{
     AccessToken, AdoCliAccount, AdoTokenResolver, ResolveAdoAccessTokenOptions, TokenFetcher,
     TokenRequest,
 };
-use coc_native_core::providers::ProviderError;
+use coc_native_core::providers::{ProviderError, ProviderType};
 use coc_native_core::ralph::json::Js;
+use coc_native_core::store::process_ops::get_workspaces_json;
 use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 
+use crate::chat_database::ChatDatabase;
 use crate::rpc::{self, RpcError, Upstream};
 
 /// What the Node server answers for a repo folder.
@@ -174,7 +177,7 @@ pub struct GitHubCredential {
 }
 
 /// Finds credentials; cheap to clone. Holds Azure DevOps tokens until they near
-/// their end, in memory only.
+/// their end, in memory only, and by default for this whole process.
 #[derive(Clone)]
 pub struct Credentials {
     ado: AdoTokenResolver,
@@ -182,7 +185,9 @@ pub struct Credentials {
 
 impl Default for Credentials {
     fn default() -> Self {
-        Self::with_ado_tokens(azure_cli_tokens())
+        static ADO: LazyLock<AdoTokenResolver> =
+            LazyLock::new(|| AdoTokenResolver::new(azure_cli_tokens()));
+        Self { ado: ADO.clone() }
     }
 }
 
@@ -271,6 +276,31 @@ impl Credentials {
             error => CredentialError::Failed(error.to_string()),
         })
     }
+}
+
+/// Get the tokens of the Azure DevOps repos of `chats`, since the first one
+/// takes the Azure CLI seconds. The call that needs one tells why it can't be
+/// had.
+pub async fn warm_ado(chats: ChatDatabase) {
+    let Some(data_dir) = chats.data_dir() else { return };
+    let Ok(workspaces) = chats.transaction(get_workspaces_json).await else { return };
+    let remotes = ado_remotes(&workspaces);
+    if remotes.is_empty() {
+        return;
+    }
+    let Ok(accounts) = read_accounts(&data_dir).await else { return };
+    for remote_url in remotes {
+        let context = AccountContext { remote_url, ..AccountContext::default() };
+        if let Ok(account) = picked_account(&accounts, &context) {
+            let _ = Credentials::default().ado_token(&data_dir, account.as_ref()).await;
+        }
+    }
+}
+
+fn ado_remotes(workspaces: &str) -> Vec<String> {
+    let Some(Js::Arr(workspaces)) = Js::parse(workspaces) else { return Vec::new() };
+    let remotes = workspaces.iter().map(|workspace| workspace.prop("remoteUrl").js_string());
+    remotes.filter(|remote| detect_provider_type(remote) == Some(ProviderType::Ado)).collect()
 }
 
 fn azure_cli_account(account: &ConnectedAccount) -> Result<AdoCliAccount, CredentialError> {
@@ -462,4 +492,19 @@ fn azure_cli_provider(request: &TokenRequest) -> Result<MicrosoftTokenProvider, 
 
 fn provider_error(error: AuthError) -> ProviderError {
     ProviderError::Auth { message: error.to_string(), code: format!("{:?}", error.code) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_azure_devops_repos_get_a_token_ahead() {
+        let workspaces = r#"[
+            { "remoteUrl": "https://dev.azure.com/org/project/_git/repo" },
+            { "remoteUrl": "https://github.com/owner/repo.git" },
+            { "id": "a folder without a remote" }
+        ]"#;
+        assert_eq!(ado_remotes(workspaces), ["https://dev.azure.com/org/project/_git/repo"]);
+    }
 }

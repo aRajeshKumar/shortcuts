@@ -316,7 +316,7 @@ impl CopilotProvider {
         approve: bool,
         wsl: Option<Arc<WslAgent>>,
     ) -> Option<Reply> {
-        let Links { events, mut steers, cancel, guard, mcp_tokens } = links;
+        let Links { events, mut steers, cancel, guard, mcp_tokens, .. } = links;
         let answers = Answers { approve, guard, mcp_tokens, events: events.clone() };
         let mut stopped = false;
         let mut steerable = true;

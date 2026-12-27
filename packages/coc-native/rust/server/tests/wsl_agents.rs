@@ -264,6 +264,7 @@ impl Distro {
         let links = Links {
             events: events.clone(),
             steers: steered,
+            end_tasks: mpsc::unbounded_channel().1,
             cancel: cancel.clone(),
             guard: Guard {
                 enabled: false,

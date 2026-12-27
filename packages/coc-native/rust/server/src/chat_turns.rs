@@ -304,6 +304,9 @@ pub struct Steer {
 pub struct Links {
     pub events: mpsc::UnboundedSender<Event>,
     pub steers: mpsc::UnboundedReceiver<Steer>,
+    /// Asks the turn to end the background tasks of its finished reply, and to
+    /// say whether it did.
+    pub end_tasks: mpsc::UnboundedReceiver<oneshot::Sender<bool>>,
     /// Fires when the user stops the turn.
     pub cancel: CancellationToken,
     /// Asked before every shell command the provider wants permission for.

@@ -1,11 +1,13 @@
 use std::sync::Mutex;
 
+use axum::body::Body;
 use coc_api::v1::{
     Chat, ChatListDetail, ChatMode, ChatState, ChatView, CreateChatRequest, CreateChatResponse,
     DeliveryMode, GetChatRequest, GetChatResponse, ListMessagesRequest, ListMessagesResponse,
     ListReposRequest, ListReposResponse, Message, QueueTask, QueuedMessage, Repo, Role,
     SendMessageRequest, SendMessageResponse, StopChatRequest, StopChatResponse,
 };
+use http_body_util::BodyExt;
 
 use super::*;
 use crate::json::{decode, json_struct, struct_json};
@@ -31,7 +33,7 @@ fn peer(address: &str) -> SocketAddr {
     format!("{address}:5000").parse().unwrap()
 }
 
-async fn read(answer: Response<ProxyBody>) -> (u16, Value) {
+async fn read(answer: Response<Body>) -> (u16, Value) {
     let status = answer.status().as_u16();
     let body = answer.into_body().collect().await.unwrap().to_bytes();
     (status, serde_json::from_slice(&body).unwrap_or(Value::Null))

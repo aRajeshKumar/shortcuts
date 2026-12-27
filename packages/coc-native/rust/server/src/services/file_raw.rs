@@ -16,9 +16,11 @@
 //! from the dashboard's origin. A file goes out as it is read, whatever its
 //! size; one that can't be read to its end ends the connection.
 
+use std::convert::Infallible;
 use std::io::{self, ErrorKind};
 use std::path::Path;
 
+use axum::body::Body;
 use axum::extract::{self, State};
 use axum::response::{IntoResponse, Response as AxumResponse};
 use bytes::{Bytes, BytesMut};
@@ -37,8 +39,6 @@ use coc_native_core::task_files::preview::IMAGE_TYPES;
 use coc_native_core::transcripts::json::Json;
 use coc_native_core::workspaces::project_files;
 use futures_util::stream;
-use http_body_util::{BodyExt, Full, StreamBody};
-use hyper::body::Frame;
 use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
 use hyper::{Method, Response, StatusCode};
 use serde_json::json;
@@ -50,7 +50,6 @@ use super::file_previews::{home, Previews};
 use super::file_service::blocking;
 use super::sandbox_messages::text;
 use super::{Answer, Registry, ServiceContext};
-use crate::proxy::{self, ProxyBody};
 use crate::web_pages;
 
 pub const RAW: &str = "/api/raw";
@@ -135,7 +134,7 @@ impl From<Refusal> for Refused {
     }
 }
 
-type Sent = Result<Response<ProxyBody>, Refused>;
+type Sent = Result<Response<Body>, Refused>;
 
 /// The query; a name that is missing is empty.
 struct Query(Vec<(String, String)>);
@@ -349,7 +348,7 @@ fn artifact_thumbnail(record: &Json, seen: Option<&HeaderValue>) -> Sent {
     }
     let etag = format!("\"r{}\"", revision(record));
     let mut res = if seen.is_some_and(|seen| seen.as_bytes() == etag.as_bytes()) {
-        let mut res = Response::new(proxy::empty());
+        let mut res = Response::new(Body::empty());
         *res.status_mut() = StatusCode::NOT_MODIFIED;
         res
     } else {
@@ -378,17 +377,17 @@ impl OpenFile {
     }
 
     /// The file as the body, which nobody may take for another type.
-    fn send(self) -> Response<ProxyBody> {
+    fn send(self) -> Response<Body> {
         // Not more than its length, should it grow.
         let parts = stream::unfold(self.file.take(self.size), next_part);
-        let mut res = Response::new(BodyExt::boxed(StreamBody::new(parts)));
+        let mut res = Response::new(Body::from_stream(parts));
         res.headers_mut().insert(header::CONTENT_LENGTH, self.size.into());
         set(&mut res, header::X_CONTENT_TYPE_OPTIONS, "nosniff");
         res
     }
 }
 
-type Part = Result<Frame<Bytes>, hyper::Error>;
+type Part = Result<Bytes, Infallible>;
 
 /// The next part of the file. After a failure none comes, and hyper ends the
 /// connection of a body that is too short.
@@ -396,7 +395,7 @@ async fn next_part(mut file: Take<File>) -> Option<(Part, Take<File>)> {
     let mut part = BytesMut::with_capacity(CHUNK);
     match file.read_buf(&mut part).await {
         Ok(0) => None,
-        Ok(_) => Some((Ok(Frame::data(part.freeze())), file)),
+        Ok(_) => Some((Ok(part.freeze()), file)),
         Err(error) => {
             eprintln!("[coc-server] reading a file that is being sent failed: {error}");
             None
@@ -446,11 +445,11 @@ fn failed(what: &str, failure: Failure) -> Refused {
     }
 }
 
-fn bytes_answer(body: Bytes) -> Response<ProxyBody> {
-    Response::new(Full::new(body).map_err(|never| match never {}).boxed())
+fn bytes_answer(body: Bytes) -> Response<Body> {
+    Response::new(Body::from(body))
 }
 
-fn set(res: &mut Response<ProxyBody>, name: HeaderName, value: &str) {
+fn set(res: &mut Response<Body>, name: HeaderName, value: &str) {
     let value = HeaderValue::from_str(value).expect("these headers are plain text");
     res.headers_mut().insert(name, value);
 }

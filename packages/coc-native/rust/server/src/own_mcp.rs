@@ -6,19 +6,19 @@
 use std::net::SocketAddr;
 use std::sync::{Arc, OnceLock};
 
+use axum::body::Body;
 use axum::extract::State;
 use axum::Extension;
 use bytes::Bytes;
 use coc_native_core::ralph::json::Js;
 use futures_util::future::join_all;
-use http_body_util::BodyExt;
 use hyper::header::{self, HeaderMap, HeaderValue};
 use hyper::{Method, Response, StatusCode};
 use serde_json::{json, Value};
 
 use crate::live_config::LiveConfig;
 use crate::proxy::json_answer;
-use crate::proxy::{empty, Asker, ProxyBody, Whole};
+use crate::proxy::{Asker, Whole};
 use crate::services::{from_this_machine, Registry};
 use crate::web_pages;
 
@@ -69,7 +69,7 @@ async fn answered(
     method: Method,
     headers: HeaderMap,
     Whole(body): Whole,
-) -> Response<ProxyBody> {
+) -> Response<Body> {
     let on = forced || live.as_ref().is_some_and(is_on);
     answer(&tools, on, &method, asker.peer, &headers, &body).await
 }
@@ -87,7 +87,7 @@ async fn answer(
     peer: SocketAddr,
     headers: &HeaderMap,
     body: &Bytes,
-) -> Response<ProxyBody> {
+) -> Response<Body> {
     if !on {
         return refuse(
             StatusCode::NOT_FOUND,
@@ -110,7 +110,7 @@ async fn answer(
             let answers: Vec<String> = answers.into_iter().flatten().collect();
             match (answers.as_slice(), batch) {
                 ([], _) => {
-                    let mut accepted = Response::new(empty());
+                    let mut accepted = Response::new(Body::empty());
                     *accepted.status_mut() = StatusCode::ACCEPTED;
                     accepted
                 }
@@ -123,12 +123,12 @@ async fn answer(
     }
 }
 
-fn json_text(status: StatusCode, text: String) -> Response<ProxyBody> {
-    json_answer(status, text).map(|body| body.map_err(|never| match never {}).boxed())
+fn json_text(status: StatusCode, text: String) -> Response<Body> {
+    json_answer(status, text)
 }
 
 /// A request that is no MCP call.
-fn refuse(status: StatusCode, code: i64, why: &str) -> Response<ProxyBody> {
+fn refuse(status: StatusCode, code: i64, why: &str) -> Response<Body> {
     let error = json!({ "code": code, "message": why });
     json_text(status, json!({ "jsonrpc": "2.0", "error": error, "id": null }).to_string())
 }

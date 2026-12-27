@@ -26,6 +26,7 @@ use std::time::Duration;
 
 use auth::pairing::gate::{is_tailnet_address, Door, PhoneGate, Verdict};
 use auth::pairing::{has_devices, PairingMode};
+use axum::body::Body;
 use coc_native_core::shared_reference::remote_path_units;
 use hyper::header::{self, HeaderMap, HeaderValue};
 use hyper::{Response, StatusCode, Uri};
@@ -36,7 +37,7 @@ use tokio::task::JoinHandle;
 use tokio_util::sync::{CancellationToken, DropGuard};
 
 use crate::pairings::PhonePairings;
-use crate::proxy::{self, Front, ProxyBody};
+use crate::proxy::Front;
 
 /// A phone's credential: `<device id> <device secret>`.
 const DEVICE_HEADER: &str = "x-coc-device";
@@ -73,7 +74,7 @@ impl Gate {
         headers: &HeaderMap,
         upgrade: bool,
         phone: &PhoneUse,
-    ) -> Option<Response<ProxyBody>> {
+    ) -> Option<Response<Body>> {
         let door =
             door.or_else(|| is_tailnet_address(&peer.ip().to_string()).then_some(Door::Tailnet))?;
         if decoded_path(uri.path()).is_none() {
@@ -202,7 +203,7 @@ pub(crate) fn decoded_path(path: &str) -> Option<String> {
     String::from_utf8(decoded).ok().filter(|decoded| !decoded.contains('\0'))
 }
 
-fn refused(verdict: Verdict, upgrade: bool) -> Option<Response<ProxyBody>> {
+fn refused(verdict: Verdict, upgrade: bool) -> Option<Response<Body>> {
     let (status, body) = match verdict {
         Verdict::Allow => return None,
         Verdict::Unauthenticated => (
@@ -217,7 +218,7 @@ fn refused(verdict: Verdict, upgrade: bool) -> Option<Response<ProxyBody>> {
     Some(refusal(status, "application/json", body, upgrade))
 }
 
-pub(crate) fn invalid_address(upgrade: bool) -> Response<ProxyBody> {
+pub(crate) fn invalid_address(upgrade: bool) -> Response<Body> {
     let body = r#"{"error":"Invalid request address"}"#;
     refusal(StatusCode::BAD_REQUEST, "application/json; charset=utf-8", body, upgrade)
 }
@@ -228,8 +229,8 @@ fn refusal(
     content_type: &'static str,
     body: &'static str,
     upgrade: bool,
-) -> Response<ProxyBody> {
-    let mut res = Response::new(if upgrade { proxy::empty() } else { proxy::text(body) });
+) -> Response<Body> {
+    let mut res = Response::new(if upgrade { Body::empty() } else { Body::from(body) });
     *res.status_mut() = status;
     let (name, value) =
         if upgrade { (header::CONNECTION, "close") } else { (header::CONTENT_TYPE, content_type) };

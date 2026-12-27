@@ -10,9 +10,9 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
+use axum::body::Body;
 use bytes::Bytes;
 use futures_util::{SinkExt, StreamExt};
-use http_body_util::{BodyExt, Full};
 use hyper::header::{self, HeaderName, HeaderValue};
 use hyper::upgrade::Upgraded;
 use hyper::{Request, Response, StatusCode};
@@ -25,7 +25,6 @@ use tokio_tungstenite::tungstenite::protocol::{
 use tokio_tungstenite::tungstenite::{Message, Utf8Bytes};
 use tokio_tungstenite::WebSocketStream;
 
-use crate::proxy::ProxyBody;
 use crate::services::{Code, Codec, Registry};
 use crate::streams::{self, Item, Items};
 
@@ -41,13 +40,13 @@ pub type Socket = WebSocketStream<TokioIo<Upgraded>>;
 
 /// Answers the WebSocket handshakes of one path, once the caller has checked
 /// who asks.
-pub type SocketHandler = Arc<dyn Fn(Request<()>) -> Response<Full<Bytes>> + Send + Sync>;
+pub type SocketHandler = Arc<dyn Fn(Request<()>) -> Response<Body> + Send + Sync>;
 
 /// Answers a WebSocket handshake; `serve` then runs with the open socket.
 pub fn open<F>(
     mut req: Request<()>,
     serve: impl FnOnce(Socket) -> F + Send + 'static,
-) -> Response<Full<Bytes>>
+) -> Response<Body>
 where
     F: Future<Output = ()> + Send + 'static,
 {
@@ -56,7 +55,7 @@ where
         given.is_some_and(|given| given.eq_ignore_ascii_case(wanted))
     };
     let valid = is(header::UPGRADE, "websocket") && is(header::SEC_WEBSOCKET_VERSION, "13");
-    let mut res = Response::new(Full::default());
+    let mut res = Response::new(Body::empty());
     let Some(key) = req.headers().get(header::SEC_WEBSOCKET_KEY).filter(|_| valid) else {
         *res.status_mut() = StatusCode::BAD_REQUEST;
         return res;
@@ -111,9 +110,8 @@ pub fn is_ours<B>(req: &Request<B>) -> bool {
 }
 
 /// Open the socket and serve its one call.
-pub fn accept(local: Registry, req: Request<()>) -> Response<ProxyBody> {
+pub fn accept(local: Registry, req: Request<()>) -> Response<Body> {
     open(req, move |socket| async move { serve(socket, &local).await })
-        .map(|body| body.map_err(|never| match never {}).boxed())
 }
 
 async fn serve(mut socket: Socket, local: &Registry) {

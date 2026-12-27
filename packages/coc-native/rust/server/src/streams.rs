@@ -11,20 +11,18 @@
 //!
 //! A client that goes away stops the handler.
 
-use std::pin::Pin;
-use std::task::{Context, Poll};
+use std::convert::Infallible;
 use std::time::Duration;
 
+use axum::body::Body;
 use bytes::{BufMut, Bytes, BytesMut};
-use http_body_util::BodyExt;
-use hyper::body::{Body, Frame};
+use futures_util::stream;
 use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
 use hyper::Response;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
 use crate::calls::{self, Compression};
-use crate::proxy::ProxyBody;
 use crate::services::{self, Code, Codec, ConnectError};
 
 /// Connect's envelope flags.
@@ -106,7 +104,7 @@ pub fn refused(error: &ConnectError) -> Items {
 }
 
 /// `items` as the HTTP answer to `request`.
-pub fn respond(mut items: Items, codec: Codec, request: &HeaderMap) -> Response<ProxyBody> {
+pub fn respond(mut items: Items, codec: Codec, request: &HeaderMap) -> Response<Body> {
     let (out, res) = Out::open(content_type(codec), request);
     let timeout = timeout(request).ok().flatten();
     let until = timeout.map(|timeout| Instant::now() + timeout);
@@ -153,10 +151,12 @@ pub struct Out {
 
 impl Out {
     /// A streamed answer to `request`, and where its messages go.
-    pub fn open(content_type: &'static str, request: &HeaderMap) -> (Out, Response<ProxyBody>) {
+    pub fn open(content_type: &'static str, request: &HeaderMap) -> (Out, Response<Body>) {
         let compression = calls::STREAM.accepted(request);
-        let (send, receive) = mpsc::channel(16);
-        let mut res = Response::new(Stream(receive).boxed());
+        let (send, mut receive) = mpsc::channel(16);
+        let mut res = Response::new(Body::from_stream(stream::poll_fn(move |cx| {
+            receive.poll_recv(cx).map(|bytes| bytes.map(Ok::<_, Infallible>))
+        })));
         let headers = res.headers_mut();
         services::add_cors(headers, request);
         headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
@@ -183,23 +183,10 @@ impl Out {
     }
 }
 
-/// A response body of whatever arrives on a channel.
-struct Stream(mpsc::Receiver<Bytes>);
-
-impl Body for Stream {
-    type Data = Bytes;
-    type Error = hyper::Error;
-
-    fn poll_frame(
-        mut self: Pin<&mut Self>,
-        cx: &mut Context<'_>,
-    ) -> Poll<Option<Result<Frame<Bytes>, hyper::Error>>> {
-        self.0.poll_recv(cx).map(|bytes| bytes.map(|bytes| Ok(Frame::data(bytes))))
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use http_body_util::BodyExt;
+
     use super::*;
 
     #[test]

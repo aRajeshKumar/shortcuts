@@ -13,11 +13,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use axum::body::Body;
 use axum::extract::State;
 use bytes::Bytes;
 use coc_base::logging::hostname;
 use coc_native_core::preferences::read_global_preferences;
-use http_body_util::{BodyExt, Full};
 use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
 use hyper::{Method, Response, StatusCode, Uri};
 use serde::Deserialize;
@@ -28,7 +28,6 @@ use tokio::sync::OnceCell;
 use crate::calls::Compression;
 use crate::live_config::{LiveConfig, NOT_OPEN};
 use crate::phone_ports::{decoded_path, invalid_address};
-use crate::proxy::{self, ProxyBody};
 use crate::services::{server_info, Registry};
 
 /// What the log calls every address that [`is_page`].
@@ -136,13 +135,13 @@ impl WebPages {
         registry.serve_pages(page, self.clone());
     }
 
-    async fn answer(&self, uri: &Uri, headers: &HeaderMap) -> Result<Response<ProxyBody>, String> {
+    async fn answer(&self, uri: &Uri, headers: &HeaderMap) -> Result<Response<Body>, String> {
         let Some(path) = decoded_path(&uri.path().replace('\\', "/")) else {
             return Ok(invalid_address(false));
         };
         let options = self.options.get().ok_or("it is not open yet")?;
         if path == ICON {
-            let mut res = Response::new(full(icon(&hostname()).into()));
+            let mut res = Response::new(Body::from(icon(&hostname())));
             set(&mut res, header::CONTENT_TYPE, "image/svg+xml");
             set(&mut res, header::CACHE_CONTROL, "public, max-age=86400");
             return Ok(res);
@@ -167,7 +166,7 @@ impl WebPages {
         &self,
         path: PathBuf,
         request: &HeaderMap,
-    ) -> Result<Option<Response<ProxyBody>>, String> {
+    ) -> Result<Option<Response<Body>>, String> {
         let end = path.extension().map(|end| end.to_string_lossy().to_ascii_lowercase());
         let end = end.unwrap_or_default();
         let is_text = TEXT_TYPES.iter().any(|(text, _)| *text == end);
@@ -185,18 +184,14 @@ impl WebPages {
             is_file.then(|| std::fs::read(&path)).transpose()
         });
         let Some(body) = body.await? else { return Ok(None) };
-        let mut res = Response::new(full(body.into()));
+        let mut res = Response::new(Body::from(body));
         set(&mut res, header::CONTENT_TYPE, type_of(&end, &OTHER_TYPES));
         set(&mut res, header::CACHE_CONTROL, "public, max-age=3600");
         set(&mut res, header::X_CONTENT_TYPE_OPTIONS, "nosniff");
         Ok(Some(res))
     }
 
-    async fn page(
-        &self,
-        options: &Options,
-        request: &HeaderMap,
-    ) -> Result<Response<ProxyBody>, String> {
+    async fn page(&self, options: &Options, request: &HeaderMap) -> Result<Response<Body>, String> {
         let css = self.bundle(options, "css").await?;
         let js = self.bundle(options, "js").await?;
         let snapshot = self.live.snapshot().ok_or(NOT_OPEN)?;
@@ -226,7 +221,7 @@ impl WebPages {
                 // `/api/health` tells an open page the same id.
                 build: &build_of(&css, &js),
             };
-            let mut res = Response::new(full(html.html().into()));
+            let mut res = Response::new(Body::from(html.html()));
             set(&mut res, header::CONTENT_TYPE, "text/html; charset=utf-8");
             res
         };
@@ -281,11 +276,11 @@ impl WebPages {
     }
 }
 
-async fn page(State(pages): State<WebPages>, uri: Uri, headers: HeaderMap) -> Response<ProxyBody> {
+async fn page(State(pages): State<WebPages>, uri: Uri, headers: HeaderMap) -> Response<Body> {
     pages.answer(&uri, &headers).await.unwrap_or_else(|error| {
         eprintln!("[coc-server] serving {} failed: {error}", uri.path());
         let body = json!({ "error": format!("The dashboard can't be shown: {error}") });
-        let mut res = Response::new(full(body.to_string().into()));
+        let mut res = Response::new(Body::from(body.to_string()));
         *res.status_mut() = StatusCode::INTERNAL_SERVER_ERROR;
         set(&mut res, header::CONTENT_TYPE, "application/json; charset=utf-8");
         res
@@ -299,17 +294,13 @@ async fn blocking<T: Send + 'static>(
     done.map_err(|error| error.to_string())
 }
 
-fn full(body: Bytes) -> ProxyBody {
-    Full::new(body).map_err(|never| match never {}).boxed()
-}
-
-fn not_modified() -> Response<ProxyBody> {
-    let mut res = Response::new(proxy::empty());
+fn not_modified() -> Response<Body> {
+    let mut res = Response::new(Body::empty());
     *res.status_mut() = StatusCode::NOT_MODIFIED;
     res
 }
 
-fn set(res: &mut Response<ProxyBody>, name: HeaderName, value: &str) {
+fn set(res: &mut Response<Body>, name: HeaderName, value: &str) {
     let value = HeaderValue::from_str(value).expect("the dashboard's headers are plain text");
     res.headers_mut().insert(name, value);
 }
@@ -395,7 +386,7 @@ async fn text_answer(
     cache: &str,
     etag: &str,
     request: &HeaderMap,
-) -> Result<Response<ProxyBody>, String> {
+) -> Result<Response<Body>, String> {
     let compressible = file.body.len() >= COMPRESS_MIN_BYTES;
     let mut res = if has_seen(request, etag) {
         not_modified()
@@ -410,7 +401,7 @@ async fn text_answer(
             }
             None => &file.body,
         };
-        let mut res = Response::new(full(body.clone()));
+        let mut res = Response::new(Body::from(body.clone()));
         set(&mut res, header::CONTENT_TYPE, content_type);
         if let Some(encoding) = encoding {
             set(&mut res, header::CONTENT_ENCODING, encoding);

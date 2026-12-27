@@ -21,7 +21,7 @@ use hyper_util::client::legacy::{connect::HttpConnector, Client};
 use hyper_util::rt::{TokioExecutor, TokioIo};
 use tokio::time::Instant;
 
-use crate::proxy::{self, drain_refused, local_error, ProxyBody};
+use crate::proxy::{self, drain_refused, local_error};
 use crate::remote_servers::RemoteServers;
 use crate::services::{from_phone, PHONE_HEADERS};
 
@@ -94,7 +94,7 @@ impl RemoteRelay {
     }
 
     /// Asks the server that the path names; `upgrades` for a WebSocket.
-    pub(crate) async fn answer(&self, req: Request<Body>, upgrades: bool) -> Response<ProxyBody> {
+    pub(crate) async fn answer(&self, req: Request<Body>, upgrades: bool) -> Response<Body> {
         let sent = match self.target(req.uri(), req.headers()) {
             Ok(target) => return self.pass_on(target, req, upgrades).await,
             Err(refusal) => refusal,
@@ -121,12 +121,7 @@ impl RemoteRelay {
         target.ok().and_then(|target| target.as_str().parse().ok()).ok_or(INVALID)
     }
 
-    async fn pass_on(
-        &self,
-        target: Uri,
-        mut req: Request<Body>,
-        upgrades: bool,
-    ) -> Response<ProxyBody> {
+    async fn pass_on(&self, target: Uri, mut req: Request<Body>, upgrades: bool) -> Response<Body> {
         let asker = upgrades.then(|| hyper::upgrade::on(&mut req));
         let (parts, body) = req.into_parts();
         let last_sent = Arc::new(Mutex::new(Instant::now()));
@@ -172,7 +167,7 @@ impl RemoteRelay {
                 return refused((StatusCode::BAD_GATEWAY, "Unexpected remote upgrade"));
             }
             clean_answer(answer.headers_mut());
-            return answer.map(BodyExt::boxed);
+            return answer.map(Body::new);
         };
         if !switched {
             return refused((StatusCode::BAD_GATEWAY, "Remote WebSocket upgrade refused"));
@@ -186,7 +181,7 @@ impl RemoteRelay {
             let (mut asker, mut other) = (TokioIo::new(asker), TokioIo::new(other));
             let _ = tokio::io::copy_bidirectional(&mut asker, &mut other).await;
         });
-        answer.map(|_| proxy::empty())
+        answer.map(|_| Body::empty())
     }
 }
 
@@ -224,6 +219,6 @@ fn clean_answer(headers: &mut HeaderMap) {
     }
 }
 
-fn refused((status, message): Refusal) -> Response<ProxyBody> {
+fn refused((status, message): Refusal) -> Response<Body> {
     local_error(status, message)
 }

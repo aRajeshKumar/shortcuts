@@ -2,10 +2,9 @@
 //! trigger: `POST /api/workspaces/<id>/schedules/<id>/fire`.
 
 use axum::extract::{Path, State};
-use bytes::Bytes;
+use axum::body::Body;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::schedules::fire::{bearer_token, fire_text};
-use http_body_util::Full;
 use hyper::{header, HeaderMap, Method, Response, StatusCode};
 
 use super::project_service::registered_repos;
@@ -33,7 +32,7 @@ async fn fired(
     Path(schedule): Path<(String, String)>,
     headers: HeaderMap,
     Whole(body): Whole,
-) -> Response<Full<Bytes>> {
+) -> Response<Body> {
     let token = headers.get(header::AUTHORIZATION).and_then(|value| value.to_str().ok());
     let body = String::from_utf8_lossy(&body);
     let (status, body) = answer(&runs, &chats, Some(schedule), token, &body).await;

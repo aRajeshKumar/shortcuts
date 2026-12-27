@@ -6,6 +6,7 @@
 
 use std::sync::Arc;
 
+use axum::body::Body;
 use bytes::Bytes;
 use coc_api::v1::{BatchRead, BatchReadsRequest, BatchReadsResponse};
 use coc_native_core::transcripts::json::Json;
@@ -13,7 +14,6 @@ use hyper::header::HeaderMap;
 use hyper::Response;
 use tokio::task::JoinSet;
 
-use crate::proxy::ProxyBody;
 use crate::services::{self, Answer, Code, Codec, ConnectError, Handler, Registry};
 use crate::streams::{self, Out, END_STREAM};
 
@@ -72,7 +72,7 @@ fn is_read(method: &str) -> bool {
 }
 
 /// Run a split batch, for a request with these headers.
-pub fn run(split: Split, headers: &HeaderMap) -> Response<ProxyBody> {
+pub fn run(split: Split, headers: &HeaderMap) -> Response<Body> {
     let (out, res) = Out::open(streams::content_type(split.codec), headers);
     let batch = Arc::new(Batch { codec: split.codec, out });
     tokio::spawn(async move {

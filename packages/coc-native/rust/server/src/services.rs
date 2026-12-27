@@ -21,6 +21,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 
+use axum::body::Body;
 use axum::extract::{Request, State};
 use axum::middleware::{from_fn_with_state, Next};
 use axum::response::Response as AxumResponse;
@@ -30,7 +31,6 @@ use base64::Engine;
 use bytes::Bytes;
 use coc_api::{Message, Name};
 use coc_native_core::transcripts::json::write_js_string;
-use http_body_util::{BodyExt, Full};
 use hyper::header::{self, HeaderMap, HeaderValue};
 use hyper::{Method, Response, StatusCode};
 use tokio::sync::mpsc;
@@ -39,7 +39,6 @@ use crate::batch;
 use crate::calls;
 use crate::json;
 use crate::phone_ports::decoded_path;
-use crate::proxy::{self, ProxyBody};
 use crate::remote_relay::{self, RemoteRelay};
 use crate::rpc::Upstream;
 use crate::stores::Stores;
@@ -548,7 +547,7 @@ impl Registry {
         method: &Method,
         uri: &hyper::Uri,
         headers: &HeaderMap,
-    ) -> Option<Response<ProxyBody>> {
+    ) -> Option<Response<Body>> {
         if method != Method::OPTIONS {
             return None;
         }
@@ -557,7 +556,7 @@ impl Registry {
         if path == web_pages::MCP || path.starts_with(remote_relay::PREFIX) {
             return None;
         }
-        let mut res = Response::new(proxy::empty());
+        let mut res = Response::new(Body::empty());
         *res.status_mut() = StatusCode::NO_CONTENT;
         let add = if uri.path().starts_with(RPC_PREFIX) { add_cors } else { add_http_cors };
         add(res.headers_mut(), headers);
@@ -813,8 +812,8 @@ fn is_loopback_origin(origin: &str) -> bool {
 }
 
 /// connect-node's answer to a request that is no call of its method.
-pub fn refuse(status: StatusCode, request: &HeaderMap) -> Response<ProxyBody> {
-    let mut res = Response::new(Full::default().map_err(|never| match never {}).boxed());
+pub fn refuse(status: StatusCode, request: &HeaderMap) -> Response<Body> {
+    let mut res = Response::new(Body::empty());
     *res.status_mut() = status;
     add_cors(res.headers_mut(), request);
     res
@@ -833,7 +832,7 @@ pub fn method_headers(path: &str) -> &'static [(&'static str, &'static str)] {
 /// The response for an answered call, with the headers connect-node and coc's
 /// CORS policy (`shared/cors.ts`, `rpc/rpc-handler.ts`) put on it.
 /// `request` is the answered request's headers.
-pub async fn respond(answer: Answer, codec: Codec, request: &HeaderMap) -> Response<ProxyBody> {
+pub async fn respond(answer: Answer, codec: Codec, request: &HeaderMap) -> Response<Body> {
     let mut own_headers = Vec::new();
     let (status, content_type, body) = match answer {
         Answer::Message(bytes) => (StatusCode::OK, codec.content_type(), bytes),
@@ -847,7 +846,7 @@ pub async fn respond(answer: Answer, codec: Codec, request: &HeaderMap) -> Respo
     let compressed = compression.compress(&body).await;
     let encoding = compression.name().filter(|_| compressed.is_some());
     let body = compressed.unwrap_or(body);
-    let mut res = Response::new(Full::new(body).map_err(|never| match never {}).boxed());
+    let mut res = Response::new(Body::from(body));
     *res.status_mut() = status;
     let headers = res.headers_mut();
     add_cors(headers, request);
@@ -895,6 +894,7 @@ pub fn add_http_cors(headers: &mut HeaderMap, request: &HeaderMap) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use http_body_util::BodyExt;
 
     #[test]
     fn a_failed_query_says_when_it_took_too_long() {

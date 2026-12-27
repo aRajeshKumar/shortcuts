@@ -18,7 +18,7 @@ use axum::routing::any;
 use axum::Router;
 use bytes::Bytes;
 use coc_native_core::ralph::json::Js;
-use http_body_util::{combinators::BoxBody, BodyExt, Full, LengthLimitError, Limited};
+use http_body_util::{BodyExt, LengthLimitError, Limited};
 use hyper::body::{Body as _, Incoming};
 use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
 use hyper::{Method, Response, StatusCode};
@@ -33,9 +33,6 @@ use crate::live_config::LiveConfig;
 use crate::phone_ports::{decoded_path, Gate, PhoneUse};
 use crate::services::Route;
 use crate::{batch, calls, services, streams, web_pages, websocket};
-
-/// Response body: the upstream's streamed body, or a short local error.
-pub type ProxyBody = BoxBody<Bytes, hyper::Error>;
 
 /// How long a body answered locally may take to arrive.
 const LOCAL_BODY_TIMEOUT: Duration = Duration::from_secs(30);
@@ -423,7 +420,7 @@ async fn rest(shared: Arc<Shared>, req: Request) -> AxumResponse {
     as_it_is(head, answer)
 }
 
-fn no_such_address(req: &Request) -> Response<ProxyBody> {
+fn no_such_address(req: &Request) -> Response<Body> {
     let path = req.uri().path();
     if path.starts_with(services::RPC_PREFIX) {
         return services::refuse(StatusCode::NOT_FOUND, req.headers());
@@ -439,11 +436,11 @@ fn no_such_address(req: &Request) -> Response<ProxyBody> {
     let kind = HeaderValue::from_static("application/json; charset=utf-8");
     res.headers_mut().insert(header::CONTENT_TYPE, kind);
     services::add_http_cors(res.headers_mut(), req.headers());
-    res.map(|body| body.map_err(|never| match never {}).boxed())
+    res
 }
 
-pub(crate) fn json_answer(status: StatusCode, body: String) -> Response<Full<Bytes>> {
-    let mut res = Response::new(Full::new(body.into()));
+pub(crate) fn json_answer(status: StatusCode, body: String) -> Response<Body> {
+    let mut res = Response::new(Body::from(body));
     *res.status_mut() = status;
     res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
     res
@@ -469,7 +466,7 @@ fn as_it_is(head: bool, mut res: AxumResponse) -> AxumResponse {
 pub struct Whole(pub Bytes);
 
 impl<S: Send + Sync> FromRequest<S> for Whole {
-    type Rejection = Response<ProxyBody>;
+    type Rejection = Response<Body>;
 
     async fn from_request(req: Request, _: &S) -> Result<Self, Self::Rejection> {
         read_local(req.into_body()).await.map(Whole)
@@ -477,7 +474,7 @@ impl<S: Send + Sync> FromRequest<S> for Whole {
 }
 
 /// Answer a request that is no call of the method it names.
-async fn refuse_call(status: StatusCode, req: Request) -> Response<ProxyBody> {
+async fn refuse_call(status: StatusCode, req: Request) -> Response<Body> {
     let headers = req.headers().clone();
     drain_refused(req).await;
     services::refuse(status, &headers)
@@ -486,7 +483,7 @@ async fn refuse_call(status: StatusCode, req: Request) -> Response<ProxyBody> {
 /// The body of a call that may be answered here, or the answer when it is too
 /// large or did not arrive whole. One that declares a long body (a recording)
 /// gets more time.
-async fn read_local(body: Body) -> Result<Bytes, Response<ProxyBody>> {
+async fn read_local(body: Body) -> Result<Bytes, Response<Body>> {
     let limit = services::MAX_BODY;
     let length = body.size_hint().upper().unwrap_or(limit).min(limit);
     let timeout = LOCAL_BODY_TIMEOUT + Duration::from_secs(length / SLOWEST_BODY);
@@ -497,10 +494,6 @@ async fn read_local(body: Body) -> Result<Bytes, Response<ProxyBody>> {
         }
         _ => Err(local_error(StatusCode::BAD_REQUEST, "the request body did not arrive")),
     }
-}
-
-fn full(bytes: Bytes) -> ProxyBody {
-    Full::new(bytes).map_err(|never: Infallible| match never {}).boxed()
 }
 
 /// Read and drop the body of a request that is refused, up to
@@ -567,17 +560,9 @@ pub(crate) fn restore_upgrade(headers: &mut HeaderMap, protocol: Option<HeaderVa
     }
 }
 
-pub fn empty() -> ProxyBody {
-    Full::new(Bytes::new()).map_err(|never: Infallible| match never {}).boxed()
-}
-
-pub fn text(body: &'static str) -> ProxyBody {
-    full(Bytes::from_static(body.as_bytes()))
-}
-
-pub(crate) fn local_error(status: StatusCode, message: &str) -> Response<ProxyBody> {
+pub(crate) fn local_error(status: StatusCode, message: &str) -> Response<Body> {
     let body = format!("{{\"error\":\"{message}\"}}");
-    let mut res = Response::new(Full::new(Bytes::from(body)).map_err(|n| match n {}).boxed());
+    let mut res = Response::new(Body::from(body));
     *res.status_mut() = status;
     res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
     res

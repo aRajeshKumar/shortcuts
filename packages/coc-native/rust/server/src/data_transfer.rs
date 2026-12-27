@@ -16,6 +16,7 @@
 
 use std::sync::Arc;
 
+use axum::body::Body;
 use axum::extract::{RawQuery, State};
 use bytes::Bytes;
 use coc_api::v1::{WipeDataRequest, WipeDataResponse};
@@ -27,7 +28,6 @@ use coc_native_core::storage_snapshot::validate::validate_export_payload;
 use coc_native_core::storage_snapshot::wipe_plan::{WipePlan, WipeSummary};
 use coc_native_core::storage_snapshot::{export, fs};
 use coc_native_core::store::task_group_domain::now_iso;
-use http_body_util::{BodyExt, Full};
 use hyper::header::{self, HeaderMap, HeaderValue};
 use hyper::{Method, Response, StatusCode};
 use serde_json::{json, Value};
@@ -36,7 +36,7 @@ use tokio::sync::Mutex;
 use crate::canvas_extensions::CanvasExtensions;
 use crate::chat_database::ChatDatabase;
 use crate::live_config;
-use crate::proxy::{ProxyBody, Whole};
+use crate::proxy::Whole;
 use crate::rpc::{self, Upstream};
 use crate::services::server_info::wipe_stats;
 use crate::services::{failed as call_failed, Answer, Registry, ServiceContext};
@@ -70,7 +70,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     });
 }
 
-async fn export_all(State(transfer): State<DataTransfer>) -> Response<ProxyBody> {
+async fn export_all(State(transfer): State<DataTransfer>) -> Response<Body> {
     transfer.export().await.unwrap_or_else(|error| failed("export", &error))
 }
 
@@ -79,7 +79,7 @@ async fn import_all(
     RawQuery(query): RawQuery,
     headers: HeaderMap,
     Whole(body): Whole,
-) -> Response<ProxyBody> {
+) -> Response<Body> {
     // On its own: a client that leaves must not stop it half way.
     let running = tokio::spawn(transfer.import(query, headers, body));
     let done = running.await.map_err(|error| error.to_string());
@@ -103,7 +103,7 @@ impl DataTransfer {
         Ok((database, dir.to_string_lossy().into_owned()))
     }
 
-    async fn export(self) -> Result<Response<ProxyBody>, String> {
+    async fn export(self) -> Result<Response<Body>, String> {
         let (database, data_dir) = self.store()?;
         let now = now_iso();
         let file = format!("coc-export-{}.json", now[..19].replace(':', "-"));
@@ -124,7 +124,7 @@ impl DataTransfer {
         query: Option<String>,
         headers: HeaderMap,
         body: Bytes,
-    ) -> Result<Response<ProxyBody>, String> {
+    ) -> Result<Response<Body>, String> {
         let content_type = headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok());
         let content_type = content_type.unwrap_or_default().split(';').next().unwrap_or_default();
         if !content_type.trim().eq_ignore_ascii_case("application/json") {
@@ -261,8 +261,8 @@ async fn blocking<T: Send + 'static>(
     tokio::task::spawn_blocking(work).await.map_err(|error| error.to_string())?
 }
 
-fn answer(status: StatusCode, body: String) -> Response<ProxyBody> {
-    let body = Full::new(Bytes::from(body)).map_err(|never| match never {}).boxed();
+fn answer(status: StatusCode, body: String) -> Response<Body> {
+    let body = Body::from(Bytes::from(body));
     let mut res = Response::new(body);
     *res.status_mut() = status;
     let json = HeaderValue::from_static("application/json; charset=utf-8");
@@ -270,14 +270,14 @@ fn answer(status: StatusCode, body: String) -> Response<ProxyBody> {
     res
 }
 
-fn refused(status: StatusCode, message: &str, code: &str) -> Response<ProxyBody> {
+fn refused(status: StatusCode, message: &str, code: &str) -> Response<Body> {
     let body = json!({ "error": message, "code": code });
     // serde_json sorts the keys; Node's error comes first.
     let body = format!("{{\"error\":{},\"code\":{}}}", body["error"], body["code"]);
     answer(status, body)
 }
 
-fn failed(what: &str, error: &str) -> Response<ProxyBody> {
+fn failed(what: &str, error: &str) -> Response<Body> {
     eprintln!("[coc-server] {what} failed: {error}");
     answer(
         StatusCode::INTERNAL_SERVER_ERROR,

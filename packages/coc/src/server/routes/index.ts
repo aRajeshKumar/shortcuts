@@ -514,7 +514,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // Connectors register their completion/result transports below.
     const sendToConversationRuntime: SendToConversationRuntimeOptions = {
         serverIdentity: getOrCreateServerIdentity(dataDir),
-        cancelConversation: (processId, workspaceId) => cancelConversation(store, bridge, processId, workspaceId),
+        cancelConversation: (processId, workspaceId) => cancelConversation(store, bridge, processId, workspaceId, { keepWaiting: true }),
         isAutoProviderRoutingAvailable: () => isAutoProviderRoutingActive() && !!agentProvidersQuotaCache,
         validateProvider: validateSendToConversationProvider,
         getEffortTiersForProvider,
@@ -792,7 +792,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             environments: new EnvironmentStore(dataDir),
             deleteChat: (processId, workspaceId) => tryDeleteHistoryEntry(processId, store, bridge, workspaceId, undefined),
             // "Resolve and close sandbox" after the user confirmed stopping its running chats.
-            cancelChat: (processId, workspaceId) => cancelConversation(store, bridge, processId, workspaceId),
+            cancelChat: (processId, workspaceId) => cancelConversation(store, bridge, processId, workspaceId, { keepWaiting: true }),
             isEnabled: () => sandboxesConfig()?.hostEnabled === true,
             maxSandboxes: () => sandboxesConfig()?.maxSandboxes ?? DEFAULT_CONFIG.sandboxes.maxSandboxes,
             location: () => wslSandboxes.current() ?? sandboxesConfig()?.location,
@@ -955,7 +955,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         dataDir,
         pauseQueue: workspaceId => queueOps.pause({ repoId: workspaceId }),
         resumeQueue: workspaceId => queueOps.resume({ repoId: workspaceId }),
-        cancelChat: processId => chatSettings.cancel(processId),
+        cancelChat: processId => chatSettings.cancel(processId, { keepWaiting: true }),
         hasActiveTask: processId => ['queued', 'running'].includes(bridge.findTaskByProcessId(processId)?.status ?? ''),
         sendMessage: (processId, content) => sendProjectMessage({ processId, content, deliveryMode: 'enqueue' }),
         localThreads: async projectId => (await sendToConversationRuntime.projectThreads?.list(projectId) ?? [])

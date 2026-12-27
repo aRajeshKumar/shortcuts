@@ -29,7 +29,8 @@ use coc_native_core::sqlite::{Database, Error};
 use coc_native_core::store::note_chat;
 use coc_native_core::store::process::delete_process;
 use coc_native_core::store::process_ops::{
-    get_process_head_json, get_workspaces_json, insert_process_json, message_preview,
+    edit_pending_messages, get_process_head_json, get_workspaces_json, insert_process_json,
+    message_preview, PendingMessageEdit,
 };
 use coc_native_core::store::queue_persistence::RestartPolicy;
 use serde_json::{json, Map, Value};
@@ -541,17 +542,30 @@ impl Inner {
         Ok(Ok(()))
     }
 
-    /// `queue-cancel` `{task}`
+    /// `queue-cancel` `{task}`. The message a waiting task carries goes with
+    /// it, as in Node (`multi-repo-queue-router.ts`).
     fn cancel(&self, body: &Value) -> Answer {
         let Some(task) = body["task"].as_str() else { return Ok(None) };
+        let mut carried = None;
         let cancelled = match self.queue_of(task) {
             Some(queue) => {
+                let payload = self
+                    .queues
+                    .read(Some(queue), |of| of.tasks.task(task).map(|task| task.prop("payload")));
+                carried = payload.into_iter().flatten().next();
                 self.queues.make(queue, "cancelTask", &[Js::str(task)])? == Js::Bool(true)
             }
             None => false,
         };
         if cancelled {
             eprintln!("[Queue] cancel task={task}");
+            let carried = carried.map(|payload| {
+                (payload.prop("processId"), payload.prop("deferredMessage").prop("id"))
+            });
+            if let Some((Js::Str(chat), Js::Str(message))) = carried {
+                let gone = PendingMessageEdit::Remove(&message);
+                edit_pending_messages(&self.database()?, &chat, gone).map_err(|e| e.to_string())?;
+            }
         }
         Ok(Some(json!({ "cancelled": cancelled })))
     }

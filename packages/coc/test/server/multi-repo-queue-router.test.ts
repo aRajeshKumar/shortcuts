@@ -36,6 +36,7 @@ import { MultiRepoQueueRouter } from '../../src/server/queue/multi-repo-queue-ro
 import * as queueExecutorBridgeMod from '../../src/server/queue/queue-executor-bridge';
 import * as path from 'node:path';
 import { registerQueueRoutes } from '../../src/server/queue/queue-handler';
+import { processOperationAdmission } from '../../src/server/processes/process-operation-admission';
 
 // ============================================================================
 // Helpers
@@ -100,6 +101,37 @@ describe('MultiRepoQueueRouter', () => {
             });
             expect(queue.getAll().map(task => task.payload.prompt)).toEqual([...pending, 'wake']);
         } finally { bridge.dispose(); }
+    });
+
+    it('keeps the messages of the waiting tasks a keepWaiting stop cancels; a plain stop takes them', async () => {
+        const { bridge, registry, store } = createBridge();
+        const root = process.cwd();
+        try {
+            await store.addProcess({ id: 'kept', type: 'chat', status: 'running', startTime: new Date(),
+                promptPreview: '', workingDirectory: root, metadata: { workspaceId: 'ws-kept', mode: 'ask' } });
+            const messages = [
+                { id: 'one', content: 'One', createdAt: new Date().toISOString() },
+                { id: 'result', relayRequestId: 'result', content: 'Done', createdAt: new Date().toISOString() },
+            ];
+            for (const message of messages) await store.appendPendingMessage('kept', message);
+            bridge.getOrCreateBridge(root);
+            const queue = registry.getQueueForRepo(root);
+            const stop = async (round: string, options?: { keepWaiting?: boolean }) => {
+                for (const message of messages) {
+                    queue.enqueue({ id: `pending-kept-${message.id}${round}`, processId: 'kept', type: 'chat', priority: 'normal',
+                        payload: { kind: 'chat', processId: 'kept', prompt: message.content, deferredMessage: message }, config: {} });
+                }
+                await bridge.cancelProcess('kept', options);
+                // The removal of a cancelled task's message waits for the chat's lock.
+                await processOperationAdmission.runExclusive('kept', async () => undefined);
+                return (await store.getProcess('kept'))?.pendingMessages?.map(message => message.id);
+            };
+            expect(await stop('', { keepWaiting: true })).toEqual(['one', 'result']);
+            expect(queue.getTask('pending-kept-one')?.status).toBe('cancelled');
+            expect(await stop('-again')).toEqual([]);
+        } finally {
+            bridge.dispose();
+        }
     });
 
     it('recovers pending messages only on the recorded parent workspace queue', async () => {

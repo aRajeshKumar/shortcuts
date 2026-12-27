@@ -131,6 +131,33 @@ async fn a_stop_gives_back_what_the_person_sent_and_keeps_the_rest() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_projects_stop_keeps_what_waits_and_the_stop_button_still_gives_it_back() {
+    let server = setup();
+    let file = json!([{ "type": "file", "path": "a.txt", "displayName": "a.txt" }]);
+    let waiting = [
+        message("one", "first", json!({ "mode": "ask", "model": "m-1", "attachments": file })),
+        message("result", "A thread is done", json!({ "relayRequestId": "result" })),
+        message("two", "second", json!({})),
+    ];
+    server.chat("queue_a", "running", json!(waiting));
+    let task = server.queue("queue_a").await;
+
+    // How a project's pause and RestartProjectChat stop a chat.
+    let stop = json!({ "chatId": "queue_a", "action": "stop" });
+    assert_eq!(server.ask("project-chat", stop).await, json!({ "failed": null }));
+    let chat = server.stored("queue_a");
+    assert_eq!(chat["status"], "cancelled");
+    assert_eq!(chat["pendingMessages"], json!(waiting));
+    assert_eq!(server.task(&task).as_deref(), Some("cancelled"));
+
+    // While it is stopped the person can still take theirs back with Stop.
+    let done = server.act("queue_a", "stop", Value::Null).await;
+    assert_eq!(done, json!({ "done": { "restoredMessages": ["first", "second"] } }));
+    let left = server.stored("queue_a")["pendingMessages"].clone();
+    assert_eq!(left, json!([waiting[1]]));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_finished_chat_keeps_its_status_when_what_waits_is_stopped() {
     let server = setup();
     server.chat("queue_a", "completed", json!([]));

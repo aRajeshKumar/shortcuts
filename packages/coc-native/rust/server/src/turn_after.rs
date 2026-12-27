@@ -582,9 +582,13 @@ impl After<'_> {
             }
             return self.remove_waiting(&id).await;
         }
-        let deferred = pending_message_task(&chat, message);
-        if self.task(&deferred.prop("id").js_string()).is_some() {
-            return Ok(());
+        let mut deferred = pending_message_task(&chat, message);
+        // A task that a stop cancelled while keeping the message never took
+        // it: the message gets a new one.
+        match self.task(&deferred.prop("id").js_string()) {
+            Some(task) if task.prop("status") != Js::str("cancelled") => return Ok(()),
+            Some(_) => deferred = deferred.spread(vec![("id", Js::Undef)]),
+            None => {}
         }
         let compaction = chat.prop("metadata").prop("compaction").prop("state");
         let compacting =

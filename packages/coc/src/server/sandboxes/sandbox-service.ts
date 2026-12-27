@@ -72,7 +72,7 @@ export interface SandboxServiceOptions {
     onRecordSaved?: (record: SandboxInfo) => void;
     /** Called once a sandbox is deleted for good (not parked): its pull request watches end. */
     onDeleted?: (record: SandboxInfo) => void;
-    /** Stop one running or queued chat (as the chat's Stop does); without it, closing a busy sandbox stays refused. */
+    /** Stop one running or queued chat, keeping what waits in it; without it, closing a busy sandbox stays refused. */
     cancelChat?: (processId: string, workspaceId: string) => Promise<unknown>;
     /** Delete one chat for good (queue history and process store); default: the process store only. */
     deleteChat?: (processId: string, workspaceId: string) => Promise<unknown>;

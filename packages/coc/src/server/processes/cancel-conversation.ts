@@ -33,12 +33,23 @@ export interface ConversationCancellationResult {
     backgroundTasksStopped?: boolean;
 }
 
+export interface ConversationCancellationOptions {
+    /**
+     * A stop the server makes for its own reasons or for another chat (a
+     * project's pause or restart, a sandbox that closes, an agent's cancel):
+     * what the user queued stays pending, as CoC's own messages do, and
+     * drains after the chat's next turn.
+     */
+    keepWaiting?: boolean;
+}
+
 /** Shared stop lifecycle for REST and tools; never removes history or appends a turn. */
 export async function cancelConversation(
     store: ProcessStore,
     bridge: QueueExecutorBridge | undefined,
     processId: string,
     workspaceId?: string,
+    options: ConversationCancellationOptions = {},
 ): Promise<ConversationCancellationResult> {
     if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(processId) || processId === 'queue_') {
         throw badRequest('Invalid local conversation processId.');
@@ -71,7 +82,7 @@ export async function cancelConversation(
         // queued messages stay for the chat's next turn.
         const hasPendingWork = queuedTask?.status === 'queued' || queuedTask?.status === 'running'
             || activeTask?.status === 'queued' || activeTask?.status === 'running'
-            || !!current?.pendingMessages?.some(isUserTypedPendingMessage);
+            || (!options.keepWaiting && !!current?.pendingMessages?.some(isUserTypedPendingMessage));
         const terminalWithoutPending = TERMINAL_STATUSES.has(status) && !hasPendingWork;
         const compaction = bridge?.findCompactionTask?.(canonicalId);
         const runningTask = activeTask?.status === 'running' ? bridge?.getTask?.(activeTask.id) : undefined;
@@ -108,7 +119,7 @@ export async function cancelConversation(
         let timer: ReturnType<typeof setTimeout> | undefined;
         try {
             await Promise.race([
-                bridge.cancelProcess(canonicalId),
+                options.keepWaiting ? bridge.cancelProcess(canonicalId, { keepWaiting: true }) : bridge.cancelProcess(canonicalId),
                 new Promise<never>((_, reject) => {
                     timer = setTimeout(() => reject(new APIError(504, 'Conversation cancellation timed out.', 'CANCEL_TIMEOUT')), CANCEL_TIMEOUT_MS);
                 }),
@@ -123,7 +134,7 @@ export async function cancelConversation(
         // are not dropped: a lost thread result is never reported again. They
         // stay pending, start no turn now, and drain after the chat's next turn.
         const restoredMessages: string[] = [];
-        for (const message of updated?.pendingMessages ?? []) {
+        for (const message of options.keepWaiting ? [] : updated?.pendingMessages ?? []) {
             if (!isUserTypedPendingMessage(message)) continue;
             await store.removePendingMessage(canonicalId, message.id);
             const text = (message.displayContent ?? message.content ?? '').trim();

@@ -13,6 +13,7 @@ use coc_native_core::ralph::json::Js;
 use coc_native_core::schedules::iso_from_ms;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::cron::{self, CronRecord, WakeupRecord};
+use coc_native_core::store::documents::Documents;
 use coc_native_core::store::process_ops::{
     edit_pending_messages, get_process_json, insert_process_json, PendingMessageEdit,
 };
@@ -702,6 +703,93 @@ async fn a_message_that_only_got_its_task_becomes_the_turn_at_the_next_start() {
     assert_eq!(again.deliver("key", &input).await, taken(0));
     again.settle().await;
     assert_eq!(again.asked(), Vec::<Value>::new());
+}
+
+#[tokio::test]
+async fn a_stopped_chat_goes_on_with_what_is_sent_and_what_waited_follows() {
+    // As a project's pause leaves a chat: stopped, with what the person sent
+    // and a thread's result waiting.
+    let data = folder(|database| {
+        let waits = json!([
+            { "id": "one", "content": "First", "createdAt": "now" },
+            { "id": "result", "relayRequestId": "result", "content": "Done", "createdAt": "now" },
+            { "id": "two", "content": "Second", "createdAt": "now" },
+        ]);
+        database
+            .exec(&format!(
+                "UPDATE processes SET status = 'cancelled', \
+                 metadata = json_set(metadata, '$.__pendingMessages', json('{waits}'))"
+            ))
+            .unwrap();
+        let receipts = Documents::new(database.clone(), "chat-message-receipts").unwrap();
+        for id in ["one", "result", "two"] {
+            let kept = json!({ "chatId": CHAT }).to_string();
+            receipts.put("ws", id, &kept, now_ms() as i64).unwrap();
+        }
+    });
+    // A restart meanwhile gives none of them a turn.
+    let server = start(&data, answers(true)).await;
+    server.settle().await;
+    assert_eq!(server.asked(), Vec::<Value>::new());
+
+    // The resume's message is the next turn; the others wait for its end.
+    assert_eq!(server.deliver("key", &typed("Go on", "codex")).await, taken(0));
+    let task = server.asked_for_one().await;
+    assert_eq!(task["id"], "a");
+    let ids: Vec<_> = server.waiting().iter().map(|message| message["id"].clone()).collect();
+    assert_eq!(ids, ["one", "result", "two"]);
+}
+
+#[tokio::test]
+async fn what_a_pause_kept_with_its_tasks_waits_through_a_restart_and_the_resume_goes_first() {
+    let data = folder(|database| {
+        let waits = json!([{ "id": "one", "content": "First", "createdAt": "now" }]);
+        database
+            .exec(&format!(
+                "UPDATE processes SET metadata = json_set(metadata, '$.__pendingMessages', json('{waits}'))"
+            ))
+            .unwrap();
+    });
+    let server = start(&data, answers(true)).await;
+    // A thread's result gives it, and the message before it, a task.
+    assert_eq!(offer(&server, "a", false).await, result("reported"));
+    server.until("both tasks", || server.asked().len() >= 2).await;
+    server.settle().await;
+    let mut tasks: Vec<Value> = Vec::new();
+    for task in server.asked() {
+        if !tasks.iter().any(|known| known["id"] == task["id"]) {
+            tasks.push(task);
+        }
+    }
+    assert_eq!(tasks.len(), 2, "{tasks:?}");
+    for task in &tasks {
+        server.queue("enqueue", json!([task])).await;
+    }
+    // A typed message waits behind the turn that runs. The pause stops the
+    // chat, cancels the tasks and keeps the three messages.
+    let two = json!({ "id": "two", "content": "Second", "createdAt": "now" }).to_string();
+    edit_pending_messages(&server.database, CHAT, PendingMessageEdit::Append(&two)).unwrap();
+    for task in &tasks {
+        server.queue("cancelTask", json!([task["id"]])).await;
+    }
+    server.set("status", "cancelled");
+    let ids = |server: &Server| -> Vec<Value> {
+        server.waiting().iter().map(|message| message["id"].clone()).collect()
+    };
+    let kept = ids(&server);
+    assert_eq!(kept.len(), 3);
+
+    // A restart meanwhile gives none of them a task, and takes none away.
+    let again = start(&data, answers(true)).await;
+    again.settle().await;
+    assert_eq!(again.asked(), Vec::<Value>::new());
+    assert_eq!(ids(&again), kept);
+    // The resume's message is the next turn; the others wait for its end
+    // (`turn_after` tests that they then run in order, once).
+    assert_eq!(again.deliver("key", &typed("Go on", "codex")).await, taken(0));
+    let task = again.asked_for_one().await;
+    assert_eq!(task["id"], "a");
+    assert_eq!(ids(&again), kept);
 }
 
 #[tokio::test]

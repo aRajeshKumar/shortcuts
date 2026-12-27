@@ -6,7 +6,10 @@
 //!
 //! A stop takes the chat's tasks out of the queue and ends the turn that runs.
 //! What the person sent that still waits goes back to them; what CoC itself has
-//! for the chat stays there for its next turn.
+//! for the chat stays there for its next turn. A stop the server makes for its
+//! own reasons or for another chat ([`ChatEnds::stop_keeping`]: a project's
+//! pause or restart, a sandbox that closes, an agent's `chats.cancel`) leaves
+//! what the person sent waiting too.
 
 use std::sync::OnceLock;
 
@@ -82,11 +85,13 @@ fn typed(chat: &Js) -> Vec<Js> {
     waiting
 }
 
-/// Take what the person sent out of `chat`, oldest first, and leave it stopped.
-fn give_back(database: &Database, chat: &str) -> Result<Vec<String>, Error> {
+/// Take what the person sent out of `chat`, oldest first, unless it is to
+/// keep waiting, and leave it stopped.
+fn give_back(database: &Database, chat: &str, keep_waiting: bool) -> Result<Vec<String>, Error> {
     let Some(now) = head(database, chat)? else { return Ok(Vec::new()) };
     let mut back = Vec::new();
-    for message in &typed(&now) {
+    let taken = if keep_waiting { Vec::new() } else { typed(&now) };
+    for message in &taken {
         edit_pending_messages(database, chat, PendingMessageEdit::Remove(text(message, "id")))?;
         let shown = string(message, "displayContent").unwrap_or_else(|| text(message, "content"));
         back.extend(Some(js_trim(shown).to_owned()).filter(|shown| !shown.is_empty()));
@@ -168,6 +173,16 @@ impl ChatEnds {
     /// Stop `chat` as its Stop button does. A turn that ran has stored its end
     /// by then, unless that takes long.
     pub async fn stop(&self, chat: &str) -> Result<Stopped, String> {
+        self.end(chat, false).await
+    }
+
+    /// Stop `chat` as [`Self::stop`] does, but what the person sent stays in
+    /// it, as what CoC has for it does, for after its next turn.
+    pub async fn stop_keeping(&self, chat: &str) -> Result<Stopped, String> {
+        self.end(chat, true).await
+    }
+
+    async fn end(&self, chat: &str, keep_waiting: bool) -> Result<Stopped, String> {
         let _held = self.locks.hold(chat).await;
         let id = chat.to_owned();
         let now = self.chats.transaction(move |database| head(database, &id)).await?;
@@ -177,7 +192,7 @@ impl ChatEnds {
         }
         let status = now.as_ref().map_or("queued", |now| text(now, "status")).to_owned();
         let over = OVER.contains(&&*status);
-        let sent = now.as_ref().is_some_and(|now| !typed(now).is_empty());
+        let sent = !keep_waiting && now.as_ref().is_some_and(|now| !typed(now).is_empty());
         if open.iter().any(|task| task.running && (task.compacts || !task.stoppable)) {
             return Ok(refused(409, "CONFLICT", "This running operation cannot be cancelled."));
         }
@@ -204,7 +219,8 @@ impl ChatEnds {
             turns.stop_turn(chat).await;
         }
         let id = chat.to_owned();
-        let back = self.chats.transaction(move |database| give_back(database, &id)).await?;
+        let give = move |database: &Database| give_back(database, &id, keep_waiting);
+        let back = self.chats.transaction(give).await?;
         if !self.open(chat).is_empty() {
             return Err("Conversation task was not cancelled.".into());
         }

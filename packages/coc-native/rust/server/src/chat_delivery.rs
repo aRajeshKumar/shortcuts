@@ -66,7 +66,9 @@ use coc_native_core::store::process_ops::{
     edit_pending_messages, get_process_head_json, get_process_json, insert_turn_json,
     PendingMessageEdit,
 };
-use coc_native_core::store::queue::{get_request_task_row, has_open_task, has_task_of_message};
+use coc_native_core::store::queue::{
+    get_request_task_row, has_live_task_of_message, has_open_task, has_task_of_message,
+};
 use coc_native_core::store::queue_persistence::INTERRUPTED_BY_RESTART;
 use coc_native_core::store::relay::{has_relay_receipt_turn, has_relay_user_turn};
 use serde::Deserialize;
@@ -652,6 +654,10 @@ impl ChatDelivery {
 
     /// Give the message `last` of `chat` its task in `queue`, and those that
     /// wait before it theirs first. `own` is its task, if not the usual one.
+    /// A stopped chat goes on with `last` alone: what waited in it, such as
+    /// what a project's pause kept, follows that turn (as Node has it). A
+    /// message whose task such a stop cancelled waits for the drain after the
+    /// chat's next turn, and so do those after it, to keep their order.
     async fn queue_waiting(
         &self,
         node: &Upstream,
@@ -664,15 +670,26 @@ impl ChatDelivery {
         let queue = queue.ok_or_else(|| {
             format!("no queue for the repo of chat {}", chat.prop("id").js_string())
         })?;
+        let stopped = is_stopped(chat);
+        let sent = own.is_some();
         for waiting in waiting_messages(chat) {
             let is_last = waiting.prop("id") == Js::str(last);
+            if stopped && !is_last {
+                continue;
+            }
             let task = own.take_if(|_| is_last);
             let task = task.unwrap_or_else(|| waiting_message::task(chat, &waiting, &repo));
             let of = (chat.prop("id").js_string(), waiting.prop("id").js_string());
-            let queued = self.chats.transaction(move |database| {
-                has_task_of_message(database, &task_id(&of.0, &of.1), &of.0, &of.1)
+            let tasks = self.chats.transaction(move |database| {
+                let id = task_id(&of.0, &of.1);
+                let any = has_task_of_message(database, &id, &of.0, &of.1)?;
+                Ok((any, any && has_live_task_of_message(database, &id, &of.0, &of.1)?))
             });
-            if !queued.await? {
+            let (queued, live) = tasks.await?;
+            if queued && !live && !is_last && !sent {
+                return Ok(());
+            }
+            if !queued {
                 let args = Js::Arr(vec![task]).stringify();
                 let body = json!({ "queue": queue, "op": "enqueue", "args": args });
                 rpc::query_and_wait(node, "queue-change", &body)
@@ -799,13 +816,16 @@ fn place(database: &Database, chat: &str, receipt: &str) -> Result<Place, Error>
         waiting_messages(chat).iter().any(|message| message.prop("id") == Js::str(receipt))
     };
     if let Some(task) = get_request_task_row(database, receipt)? {
-        if column(&task, "error").as_deref() == Some(INTERRUPTED_BY_RESTART) {
-            // Cut off before the message became the turn.
+        let ran = !matches!(task.get("started_at"), None | Some(SqlValue::Null));
+        let cancelled = column(&task, "status").as_deref() == Some("cancelled");
+        // Cut off before the message became the turn, or taken away by a stop
+        // that kept the message.
+        let cut_off = column(&task, "error").as_deref() == Some(INTERRUPTED_BY_RESTART);
+        if cut_off || (cancelled && !ran) {
             if let Some(chat) = head(database, chat)?.filter(waits) {
                 return Ok(Place::Waits(chat));
             }
         }
-        let ran = !matches!(task.get("started_at"), None | Some(SqlValue::Null));
         return Ok(match column(&task, "status").unwrap_or_default().as_str() {
             "completed" => Place::Over(Outcome::Completed),
             "failed" => {

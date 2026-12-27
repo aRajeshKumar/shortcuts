@@ -254,6 +254,44 @@ async fn a_completed_first_turn_gives_the_next_waiting_message_its_turn() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn what_a_pause_kept_with_cancelled_tasks_runs_after_the_resume_in_order_once() {
+    // Two typed messages and a thread's result; the first two had tasks, which
+    // the pause cancelled while it kept the messages.
+    let turns = json!([user(0, "Hi", json!({})), assistant(1, json!([]))]);
+    let setup = start(json!({}), turns).await;
+    setup.wait(&message("one", "One", json!({})));
+    setup.wait(&message("result", "Done", json!({ "relayRequestId": "result" })));
+    setup.wait(&message("two", "Two", json!({})));
+    for id in ["one", "result"] {
+        let id = format!("pending-{CHAT}-{id}");
+        let task = json!({
+            "id": id, "processId": CHAT, "type": "chat", "priority": "normal",
+            "payload": { "kind": "chat", "processId": CHAT, "prompt": "x" },
+            "config": {}, "displayName": "x",
+        });
+        setup.queue.change("enqueue", json!([task])).await;
+        setup.queue.change("cancelTask", json!([id])).await;
+    }
+    // The resume's turn ends, then each that waited in its turn.
+    for _ in 0..4 {
+        setup.done(&later(json!({}))).await;
+    }
+    let ran: Vec<(Value, Value)> = setup
+        .asked()
+        .into_iter()
+        .filter(|(op, _)| op == "enqueue")
+        .map(|(_, args)| (args[0]["payload"]["prompt"].clone(), args[0]["id"].clone()))
+        .collect();
+    let once = [
+        (json!("One"), Value::Null),
+        (json!("Done"), json!("result")),
+        (json!("Two"), Value::Null),
+    ];
+    assert_eq!(ran, once);
+    assert_eq!(setup.waiting(), Vec::<Value>::new());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_message_steered_into_the_turn_is_dropped_and_not_run_again() {
     let steered = steered_in("m0");
     let turns = json!([user(0, "Hi", json!({})), assistant(1, json!([])), steered]);

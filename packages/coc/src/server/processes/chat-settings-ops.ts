@@ -21,7 +21,7 @@ import { readEffectiveDisabledLlmTools } from '../preferences-handler';
 import { processOperationAdmission } from './process-operation-admission';
 import { cancelQueuedCompaction, compactProcess } from './compact-process';
 import { parseAutoCompactSettings, resumeAutoCompact, saveAutoCompactSettings } from './auto-compact';
-import { cancelConversation, type ConversationCancellationResult } from './cancel-conversation';
+import { cancelConversation, type ConversationCancellationOptions, type ConversationCancellationResult } from './cancel-conversation';
 
 /** Changes to a chat's own fields; unset = unchanged. */
 export interface ChatPatch {
@@ -52,7 +52,7 @@ export interface ChatSettingsOps {
     patch(id: string, patch: ChatPatch): Promise<AIProcess>;
     remove(id: string): Promise<void>;
     /** Stop the chat's queued or running work. 409 when it already ended. */
-    cancel(id: string): Promise<ConversationCancellationResult>;
+    cancel(id: string, options?: ConversationCancellationOptions): Promise<ConversationCancellationResult>;
     compact(id: string, instructions?: string): Promise<CompactOutcome>;
     /** Cancel a compaction still waiting in the queue. 409 when none is. */
     cancelCompaction(id: string): Promise<void>;
@@ -124,8 +124,8 @@ export function createChatSettingsOps(deps: ChatSettingsDeps): ChatSettingsOps {
             await store.removeProcess((await find(id)).id);
         },
 
-        async cancel(id) {
-            const result = await cancelConversation(store, bridge, id, undefined);
+        async cancel(id, options) {
+            const result = await cancelConversation(store, bridge, id, undefined, options);
             if (!result.cancelled) {throw new APIError(409, `Process is already in terminal state: ${result.status}`, 'CONFLICT');}
             return result;
         },

@@ -202,6 +202,59 @@ describe('Follow-up FIFO — server orchestration', () => {
         expect(resultTurns).toHaveLength(1);
     });
 
+    it('a stop that keeps what waits (project pause) leaves the messages and their cancelled tasks; after a restart they run once each after the resume turn', async () => {
+        const proc = createCompletedProcessWithSession('proc-pause', 'sess-pause');
+        proc.status = 'running';
+        const first: PendingMessage = { ...makePendingMessage('first', 'ask'), model: 'm-1', attachments: [{ type: 'file', path: 'a.txt', displayName: 'a.txt' }] };
+        const result: PendingMessage = { id: 'receipt-2', relayRequestId: 'receipt-2', content: '<coc-thread-result>done</coc-thread-result>', createdAt: new Date().toISOString() };
+        const second = makePendingMessage('second');
+        proc.pendingMessages = [first, result, second];
+        await store.addProcess(proc);
+
+        const stopped = await cancelConversation(store, {
+            cancelProcess: vi.fn(async () => { await store.updateProcess('proc-pause', { status: 'cancelled' }); }),
+            getTask: vi.fn(() => undefined),
+            findTaskByProcessId: vi.fn(() => undefined),
+        } as never, 'proc-pause', undefined, { keepWaiting: true });
+        expect(stopped).toMatchObject({ cancelled: true, status: 'cancelled' });
+        expect(stopped.restoredMessages).toBeUndefined();
+        const kept = await store.getProcess('proc-pause');
+        expect(kept?.pendingMessages).toEqual([first, result, second]);
+        expect(queueManager.enqueue).not.toHaveBeenCalled();
+
+        // The first two had tasks (a thread result queues those before it),
+        // which the pause cancelled; the router kept their messages.
+        for (const message of [first, result]) {
+            const id = `pending-proc-pause-${message.id}`;
+            queueManager.tasks.set(id, { ...followUpTask({ id, processId: 'proc-pause', content: message.content }), status: 'cancelled' });
+        }
+        // A restart: a new executor on the same store and queue.
+        executor = new CLITaskExecutor(store, { aiService: sdkMocks.service });
+        executor.setQueueManager(queueManager as any);
+
+        // The resume's own turn goes first; then each waiting message in order, once.
+        let task = followUpTask({ processId: 'proc-pause', content: 'The project was paused while you were working and has now resumed.' });
+        for (let turn = 0; turn < 4; turn++) {
+            queueManager.tasks.set(task.id, task);
+            await executor.execute(task);
+            const next = queueManager.enqueue.mock.calls[turn]?.[0] as QueuedTask | undefined;
+            if (!next) break;
+            task = { ...next, id: next.id ?? `drained-${turn}`, status: 'running' };
+        }
+        expect(drainedPrompts(queueManager)).toEqual(['first', '<coc-thread-result>done</coc-thread-result>', 'second']);
+        expect(queueManager.enqueue.mock.calls[0][0].payload).toMatchObject({ mode: 'ask' });
+        expect((await store.getProcess('proc-pause'))?.pendingMessages ?? []).toEqual([]);
+
+        // A plain Stop still hands typed messages back.
+        await store.updateProcess('proc-pause', { status: 'running', pendingMessages: [second] } as never);
+        const plain = await cancelConversation(store, {
+            cancelProcess: vi.fn(async () => { await store.updateProcess('proc-pause', { status: 'cancelled' }); }),
+            getTask: vi.fn(() => undefined),
+            findTaskByProcessId: vi.fn(() => undefined),
+        } as never, 'proc-pause');
+        expect(plain.restoredMessages).toEqual(['second']);
+    });
+
     it('drains message A before message B across successive completions', async () => {
         const proc = createCompletedProcessWithSession('proc-1', 'sess-1');
         proc.pendingMessages = [

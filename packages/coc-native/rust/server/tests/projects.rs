@@ -713,6 +713,27 @@ async fn a_pause_holds_every_queue_before_it_stops_the_running_chats() {
 }
 
 #[tokio::test]
+async fn a_restart_stops_the_running_project_chat_and_closes_its_process() {
+    let answers = [("project-chat", json!({ "failed": null }).into())];
+    let front = Front::start_answering("PROJECT_SERVICE", answers).await;
+    let data = tempfile::tempdir().unwrap();
+    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+    let database = project_with_chats(data.path(), &[("main", "group-a", "running")]);
+    front.node_got();
+    let restart =
+        || front.rpc("ProjectService/RestartProjectChat", json!({ "projectId": "group-a" }));
+    let chat =
+        |action: &str| ("project-chat".to_owned(), json!({ "chatId": "main", "action": action }));
+
+    // The stop that keeps what waits in the chat (`own_chat_ends` tests it).
+    assert_eq!(restart().await, json!({}));
+    assert_eq!(asked(&front), [chat("stop"), chat("close")]);
+    database.exec("UPDATE processes SET status = 'cancelled'").unwrap();
+    assert_eq!(restart().await, json!({}));
+    assert_eq!(asked(&front), [chat("close")]);
+}
+
+#[tokio::test]
 async fn a_reset_waits_for_node_to_hold_the_chat_and_refuses_one_that_is_not_idle() {
     let busy = Arc::new(AtomicBool::new(true));
     let hold = {

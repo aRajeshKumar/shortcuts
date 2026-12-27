@@ -13,7 +13,8 @@ use coc_native_core::remote_servers::identity::get_or_create;
 use coc_native_core::store::documents::Documents;
 use coc_native_core::store::process::delete_process;
 use coc_native_core::store::process_ops::{
-    get_process_head_json, insert_process_json, update_process_json,
+    edit_pending_messages, get_process_head_json, insert_process_json, update_process_json,
+    PendingMessageEdit,
 };
 use coc_server::own_answers::OwnAnswers;
 use coc_server::rpc::Upstream;
@@ -692,8 +693,16 @@ async fn stops_a_chat() {
             "status": "cancelled",
         } })
     };
+    // What the person sent to it stays there, for after its next turn.
+    let database = server.stores.chats.as_ref().unwrap().get().unwrap();
+    let typed = json!({ "id": "m", "content": "And then?", "createdAt": "now" });
+    let append = PendingMessageEdit::Append(&typed.to_string());
+    edit_pending_messages(&database, "plain", append).unwrap();
     let args = json!(["plain", "group-app"]);
     assert_eq!(server.operation("t", "chats.cancel", args.clone()).await, answer(true));
+    let head = get_process_head_json(&database, "plain", false).unwrap().unwrap();
+    let head: Value = serde_json::from_str(&head).unwrap();
+    assert_eq!(head["pendingMessages"], json!([typed]));
     assert_eq!(server.operation("t", "chats.cancel", args).await, answer(false));
     // By the name its first task would give it.
     let by_task = server.operation("t", "chats.cancel", json!(["queue_plain"])).await;

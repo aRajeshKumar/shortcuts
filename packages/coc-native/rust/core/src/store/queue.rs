@@ -200,6 +200,25 @@ pub fn has_task_of_message(
     Ok(task.get(&positional(of.map(text).into()))?.is_some())
 }
 
+/// Whether the message has a task as [`has_task_of_message`] finds it that
+/// was not cancelled: a task cancelled while the message stayed in the chat (a
+/// stop that keeps what waits) never took it.
+pub fn has_live_task_of_message(
+    database: &Database,
+    task_id: &str,
+    process_id: &str,
+    message_id: &str,
+) -> Result<bool> {
+    let task = database.prepare(
+        "SELECT 1 FROM queue_tasks
+         WHERE (id = ? OR (json_extract(payload, '$.processId') = ?
+             AND json_extract(payload, '$.deferredMessage.id') = ?))
+           AND error IS DISTINCT FROM ? AND status IS NOT 'cancelled'",
+    );
+    let of = [task_id, process_id, message_id, INTERRUPTED_BY_RESTART];
+    Ok(task.get(&positional(of.map(text).into()))?.is_some())
+}
+
 /// Whether the task waits and carries the message.
 pub fn is_waiting_task_of_message(
     database: &Database,

@@ -1622,11 +1622,14 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             return;
         }
         const deferred = pendingMessageTask(proc, nextMsg);
-        if (this.queueManager.getTask(deferred.id!)) return;
+        // A task that a stop cancelled while keeping the message never took it:
+        // the message gets a new one.
+        const earlier = this.queueManager.getTask(deferred.id!);
+        if (earlier && earlier.status !== 'cancelled') return;
         if (proc.metadata?.compaction?.state === 'queued' || proc.metadata?.compaction?.state === 'running'
             || this.queueManager.getAll?.().some(task => task.processId === processId
                 && task.payload.kind === 'compact' && ['queued', 'running'].includes(task.status))) {
-            this.queueManager.enqueue(deferred);
+            this.queueManager.enqueue(earlier ? { ...deferred, id: undefined } : deferred);
             return;
         }
         // The provider captured on the message wins over the conversation's

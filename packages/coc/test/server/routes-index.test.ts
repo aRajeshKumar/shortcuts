@@ -251,7 +251,8 @@ describe('registerAllRoutes', () => {
         expect(await runtime!.cancelConversation!('fixture', 'ws-fixture')).toEqual({
             processId: 'fixture', workspaceId: 'ws-fixture', cancelled: true, status: 'cancelled',
         });
-        expect(bridge.cancelProcess).toHaveBeenCalledExactlyOnceWith('fixture');
+        // An agent's cancel keeps what the user queued in the chat.
+        expect(bridge.cancelProcess).toHaveBeenCalledExactlyOnceWith('fixture', { keepWaiting: true });
         expect((await store.getProcess('fixture'))?.status).toBe('cancelled');
         expect(bridge.enqueue).not.toHaveBeenCalled();
     });

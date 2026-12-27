@@ -671,11 +671,12 @@ impl OwnAnswers {
         Some(answer)
     }
 
-    /// Stop `chat` as its Stop button does.
+    /// Stop `chat` for the server's own reasons (a project's pause or restart,
+    /// a sandbox that closes): what waits in it stays.
     pub(crate) fn stop_chat(&self, chat: String) -> BoxFuture<'_, Result<(), String>> {
         async move {
             let ends = self.ends.as_ref().ok_or("the queues are not this server's")?;
-            let stopped = ends.stop(&chat).await;
+            let stopped = ends.stop_keeping(&chat).await;
             self.work_changed(&chat).await;
             match stopped? {
                 Stopped::Refused { message, .. } => Err(message),
@@ -713,7 +714,7 @@ impl OwnAnswers {
         if workspace.is_some_and(|asked| owner != Js::Str(asked)) {
             return Ok(failed("NOT_FOUND", "Conversation not found"));
         }
-        let stopped = ends.stop(&chat).await;
+        let stopped = ends.stop_keeping(&chat).await;
         self.work_changed(&chat).await;
         let (cancelled, more) = match stopped? {
             Stopped::Done(more) => (true, more),

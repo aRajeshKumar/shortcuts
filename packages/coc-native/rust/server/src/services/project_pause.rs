@@ -82,7 +82,9 @@ fn cannot_reset(error: RpcError) -> Answer {
 
 impl Changes {
     /// Holds the queues of the project and of its sandboxes here, then stops
-    /// their running chats and remembers them.
+    /// their running chats and remembers them. What waits in a chat stays
+    /// there (Node's stop for `project-chat` keeps it) and runs after the turn
+    /// that the resume starts.
     pub(super) async fn pause(&self, project: &str) -> Result<(), Answer> {
         let workspaces = self.workspaces(project).await?;
         // New turns are held first, so none starts between the stop and the hold.
@@ -142,7 +144,8 @@ impl Changes {
     }
 
     /// Stops the project chat's turn and closes its warm process, so its next
-    /// turn starts a new one on the same session.
+    /// turn starts a new one on the same session. What waits in the chat stays
+    /// for after that turn.
     async fn restart_chat(&self, project: &str) -> Result<(), Answer> {
         let chat = self.project_chat(project).await?;
         if self.running(project).await?.contains(&chat) {

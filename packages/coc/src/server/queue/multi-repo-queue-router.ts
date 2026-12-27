@@ -86,6 +86,8 @@ export class MultiRepoQueueRouter extends EventEmitter {
 
     /** repoId (workspace ID) ↔ normalized rootPath. */
     private readonly repoPaths = new NativeRepoIdPaths();
+    /** Waiting tasks a stop cancels whose message stays in the chat (`keepWaiting`). */
+    private readonly keptOnCancel = new Set<string>();
     private readonly queueLink?: QueueLink;
     private readonly prMergeWatcher?: ImplementPlanPrMergeWatcher;
     /** Hears of a repo's queue when its first bridge is made. */
@@ -136,9 +138,10 @@ export class MultiRepoQueueRouter extends EventEmitter {
             this.emit('queueChange', { repoPath, repoId, ...event });
             const task = event.task;
             if (task?.status === 'cancelled' && task.processId) {
+                const kept = this.keptOnCancel.delete(task.id);
                 void processOperationAdmission.runExclusive(task.processId, async () => {
                     const deferred = task.payload.deferredMessage as { id: string } | undefined;
-                    if (deferred) await this.store.removePendingMessage(task.processId!, deferred.id);
+                    if (deferred && !kept) await this.store.removePendingMessage(task.processId!, deferred.id);
                     const proc = await getProcessInfo(this.store, task.processId!);
                     if (task.payload.kind === 'compact' && proc?.metadata?.compaction?.taskId === task.id
                         && proc.metadata.compaction.state === 'queued') {
@@ -394,7 +397,7 @@ export class MultiRepoQueueRouter extends EventEmitter {
         return false;
     }
 
-    async cancelProcess(processId: string): Promise<void> {
+    async cancelProcess(processId: string, options: { keepWaiting?: boolean } = {}): Promise<void> {
         let taskOwnerPath: string | undefined;
         for (const [rootPath, manager] of this.registry.getAllQueues()) {
             const tasks = manager.getAll().filter(task => (task.status === 'queued' || task.status === 'running')
@@ -404,6 +407,10 @@ export class MultiRepoQueueRouter extends EventEmitter {
             }
             for (const task of tasks) {
                 taskOwnerPath = rootPath;
+                // Its message stays waiting and drains after the chat's next turn.
+                if (options.keepWaiting && task.status === 'queued' && task.payload.deferredMessage) {
+                    this.keptOnCancel.add(task.id);
+                }
                 const executor = this.bridges.get(rootPath)?.executor;
                 if (executor) executor.cancelTask(task.id);
                 else if (!manager.cancelTask(task.id)) throw new Error('Conversation task could not be cancelled.');

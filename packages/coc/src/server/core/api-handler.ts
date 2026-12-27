@@ -46,8 +46,11 @@ export interface QueueExecutorBridge {
     getTask?(taskId: string): import('@plusplusoneplusplus/forge').QueuedTask | undefined;
     /** Remove only a queued task, without aborting its conversation. */
     cancelQueuedTask?(taskId: string): boolean;
-    /** Cancel a running process by aborting its live AI session. */
-    cancelProcess?(processId: string): Promise<void>;
+    /**
+     * Cancel a running process by aborting its live AI session. With
+     * `keepWaiting` the messages that waiting tasks carry stay in the chat.
+     */
+    cancelProcess?(processId: string, options?: { keepWaiting?: boolean }): Promise<void>;
     /** Steer a running process by injecting an immediate message into its SDK session. */
     steerProcess?(processId: string, message: string, steeringId?: string, attachments?: Attachment[]): Promise<boolean | SteeringBoundary>;
     /** Steer the waiting message in once the agent of the running turn has started, without waiting for it here. */

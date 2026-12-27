@@ -21,7 +21,7 @@ export interface ProjectPauseDeps {
     /** Pause / resume one workspace's queue. */
     pauseQueue(workspaceId: string): Promise<unknown>;
     resumeQueue(workspaceId: string): Promise<unknown>;
-    /** Stop a chat's running turn. */
+    /** Stop a chat's running turn; what waits in it stays for after its next turn. */
     cancelChat(processId: string): Promise<unknown>;
     /** Send a follow-up message to a chat (queued behind the resumed queue). */
     sendMessage(processId: string, content: string): Promise<unknown>;

@@ -281,8 +281,9 @@ describe('CoC service PowerShell scripts', () => {
     it('stops the devtunnel process tree after every serve iteration', () => {
       expect(serveLoop).toContain('function Stop-ProcessTree');
       expect(serveLoop).toContain('Where-Object { $_.ParentProcessId -eq $ProcessId }');
-      // The Windows walk queries Win32_Process once and recurses over that snapshot.
-      expect(serveLoop.match(/Get-CimInstance Win32_Process/g)).toHaveLength(1);
+      // Each Windows PowerShell 5.1 walk (the loop's, and the watchdog's for its
+      // own host) queries Win32_Process once and recurses over that snapshot.
+      expect(serveLoop.match(/Get-CimInstance Win32_Process/g)).toHaveLength(2);
       expect(serveLoop).toContain('Stop-ProcessTree -ProcessId $_.ProcessId -ProcessTable $ProcessTable');
       // PowerShell 7 uses .NET tree kill on Windows, Linux and macOS.
       expect(serveLoop).toContain('$root.Kill($true)');

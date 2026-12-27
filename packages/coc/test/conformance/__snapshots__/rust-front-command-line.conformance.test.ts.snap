@@ -1182,55 +1182,55 @@ Options:
 
 exports[`Rust front command line > scenarios > asks a server for its queue tasks > cancel t1 --reason why: asked 1`] = `
 [
-  "/rpc/coc.v1.ChatService/StopChat {"id":"queue_t1","reason":"why"}",
+  "/rpc/coc.v1.ChatService/StopChat {"id":"queue_t1","reason":"why","keepQueued":true}",
 ]
 `;
 
 exports[`Rust front command line > scenarios > asks a server for its queue tasks > cancel t1: asked 1`] = `
 [
-  "/rpc/coc.v1.ChatService/StopChat {"id":"queue_t1"}",
+  "/rpc/coc.v1.ChatService/StopChat {"id":"queue_t1","keepQueued":true}",
 ]
 `;
 
 exports[`Rust front command line > scenarios > asks a server for its queue tasks > cancel t1: asked 2`] = `
 [
-  "/rpc/coc.v1.ChatService/StopChat {"id":"queue_t1"}",
+  "/rpc/coc.v1.ChatService/StopChat {"id":"queue_t1","keepQueued":true}",
 ]
 `;
 
 exports[`Rust front command line > scenarios > asks a server for its queue tasks > cancel t1: asked 3`] = `
 [
-  "/rpc/coc.v1.ChatService/StopChat {"id":"queue_t1"}",
+  "/rpc/coc.v1.ChatService/StopChat {"id":"queue_t1","keepQueued":true}",
 ]
 `;
 
 exports[`Rust front command line > scenarios > asks a server for its queue tasks > cancel t1: asked 4`] = `
 [
-  "/rpc/coc.v1.ChatService/StopChat {"id":"queue_t1"}",
+  "/rpc/coc.v1.ChatService/StopChat {"id":"queue_t1","keepQueued":true}",
 ]
 `;
 
 exports[`Rust front command line > scenarios > asks a server for its queue tasks > cancel t1: asked 5`] = `
 [
-  "/rpc/coc.v1.ChatService/StopChat {"id":"queue_t1"}",
+  "/rpc/coc.v1.ChatService/StopChat {"id":"queue_t1","keepQueued":true}",
 ]
 `;
 
 exports[`Rust front command line > scenarios > asks a server for its queue tasks > cancel t1: asked 6`] = `
 [
-  "/rpc/coc.v1.ChatService/StopChat {"id":"queue_t1"}",
+  "/rpc/coc.v1.ChatService/StopChat {"id":"queue_t1","keepQueued":true}",
 ]
 `;
 
 exports[`Rust front command line > scenarios > asks a server for its queue tasks > cancel t1: asked 7`] = `
 [
-  "/rpc/coc.v1.ChatService/StopChat {"id":"queue_t1"}",
+  "/rpc/coc.v1.ChatService/StopChat {"id":"queue_t1","keepQueued":true}",
 ]
 `;
 
 exports[`Rust front command line > scenarios > asks a server for its queue tasks > cancel t1: asked 8`] = `
 [
-  "/rpc/coc.v1.ChatService/StopChat {"id":"queue_t1"}",
+  "/rpc/coc.v1.ChatService/StopChat {"id":"queue_t1","keepQueued":true}",
 ]
 `;
 

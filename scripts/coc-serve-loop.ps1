@@ -397,9 +397,48 @@ $DevTunnelWatchdogScript = {
         Test-Path $StopFile
     }
 
+    # Ids of every process below $ProcessId, from one process snapshot.
+    function Get-HostDescendantIds([int]$ProcessId) {
+        $children = @{}
+        if ($PSVersionTable.PSVersion.Major -ge 7) {
+            foreach ($p in @(Get-Process -ErrorAction SilentlyContinue)) {
+                $parent = $null
+                try { $parent = $p.Parent } catch { }
+                if (-not $parent) { continue }
+                if (-not $children.ContainsKey($parent.Id)) { $children[$parent.Id] = @() }
+                $children[$parent.Id] += $p.Id
+            }
+        } else {
+            foreach ($p in @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue)) {
+                $parentId = [int]$p.ParentProcessId
+                if (-not $children.ContainsKey($parentId)) { $children[$parentId] = @() }
+                $children[$parentId] += [int]$p.ProcessId
+            }
+        }
+        $found = @()
+        $next = @($ProcessId)
+        while ($next.Count -gt 0) {
+            $level = @($next | ForEach-Object { if ($children.ContainsKey($_)) { $children[$_] } } | Where-Object { $found -notcontains $_ })
+            $found += $level
+            $next = $level
+        }
+        $found
+    }
+
+    # Ends the host's whole tree and answers whether all of it ended within 10
+    # seconds. The tree is noted before the kill: a .cmd host's real process is
+    # a child of cmd.exe, and the kill returns before any of them has ended.
     function Stop-Host($Process) {
+        $tree = @($Process.Id) + @(Get-HostDescendantIds $Process.Id)
         if ($isWindowsHost) { & taskkill /T /F /PID $Process.Id 2>&1 | Out-Null } else { try { $Process.Kill($true) } catch {} }
-        $Process.WaitForExit(10000)
+        $deadline = (Get-Date).AddSeconds(10)
+        foreach ($id in $tree) {
+            $p = Get-Process -Id $id -ErrorAction SilentlyContinue
+            if (-not $p) { continue }
+            $left = [int][Math]::Max(0, ($deadline - (Get-Date)).TotalMilliseconds)
+            if (-not $p.WaitForExit($left)) { return $false }
+        }
+        $true
     }
 
     $isWindowsHost = ($null -eq $IsWindows) -or $IsWindows

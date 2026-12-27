@@ -87,6 +87,7 @@ impl Protocol for Lsp {
     const FRAMING: Framing = Framing::Lsp;
     const STDERR: StderrCapture = StderrCapture::Tail(STDERR_TAIL_CHARS);
     const DISPOSED_REASON: &'static str = "Connection disposed";
+    const ENDS_WITH_THIS_PROCESS: bool = true;
 
     fn classify(line: &str) -> Option<Classified<LspPayload, LspOutcome>> {
         if let Some(problem) = line.strip_prefix(LSP_REPORT) {

@@ -75,6 +75,9 @@ pub trait Protocol: Send + Sync + 'static {
     const STDERR: StderrCapture;
     /// The close reason [`Connection::dispose`] gives.
     const DISPOSED_REASON: &'static str;
+    /// Windows: the child, and what it starts, end when this process ends,
+    /// even when it is killed and stops nothing itself.
+    const ENDS_WITH_THIS_PROCESS: bool = false;
 
     /// Classify one line from [`Self::FRAMING`]; `None` ignores it.
     fn classify(line: &str) -> Option<Classified<Self::Params, Self::Outcome>>;
@@ -254,6 +257,25 @@ impl<P: Protocol> Inner<P> {
     }
 }
 
+/// Puts `child` in the job that ends with this process. What it started
+/// before this call is not in it; a child normally starts nothing that soon.
+#[cfg(windows)]
+fn ending_with_this_process(child: &std::process::Child) -> io::Result<()> {
+    use std::os::windows::io::AsRawHandle;
+    use std::sync::OnceLock;
+    static JOB: OnceLock<Result<crate::process_job::Job, String>> = OnceLock::new();
+    let job = JOB
+        .get_or_init(|| {
+            crate::process_job::Job::ending_with_this_process().map_err(|error| error.to_string())
+        })
+        .as_ref()
+        .map_err(|error| {
+            io::Error::other(format!("no job to end the child with this process: {error}"))
+        })?;
+    // SAFETY: the child's handle is open while `child` lives.
+    unsafe { job.add(child.as_raw_handle()) }
+}
+
 /// A live connection. Dropping it disposes it.
 pub struct Connection<P: Protocol> {
     inner: Arc<Inner<P>>,
@@ -276,6 +298,14 @@ impl<P: Protocol> Connection<P> {
             command.env_clear().envs(env.iter().map(|(k, v)| (k, v)));
         }
         let mut child = command.spawn().map_err(failed)?;
+        #[cfg(windows)]
+        if P::ENDS_WITH_THIS_PROCESS {
+            if let Err(error) = ending_with_this_process(&child) {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(failed(error));
+            }
+        }
         let stdin = child.stdin.take();
         let stdout = child.stdout.take();
         let stderr = child.stderr.take();

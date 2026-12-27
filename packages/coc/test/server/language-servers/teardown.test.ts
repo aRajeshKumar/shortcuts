@@ -327,7 +327,7 @@ describe('language-server teardown on a composed execution server', () => {
      * A running CoC with language support enabled for one workspace and one
      * document attached, i.e. exactly one fixture process alive.
      */
-    async function startServerWithAttachedDocument(workspaceId: string): Promise<{
+    async function startServerWithAttachedDocument(workspaceId: string, extraArgs: string[] = []): Promise<{
         url: string;
         pid: number;
         close: () => Promise<void>;
@@ -335,7 +335,7 @@ describe('language-server teardown on a composed execution server', () => {
         const dataDir = tempDir('coc-lsp-teardown-server-data-');
         const pidFile = pidPath();
         const write = writeLanguageServerConfig(dataDir, workspaceId, {
-            definitions: [echoDefinition(pidFile)],
+            definitions: [echoDefinition(pidFile, {}, extraArgs)],
         });
         expect(write.ok).toBe(true);
         const workspaceRoot = tempDir('coc-lsp-teardown-server-repo-');
@@ -397,8 +397,24 @@ describe('language-server teardown on a composed execution server', () => {
 
         await server.close();
 
-        // The close handler awaits the language-server dispose, so by the time
-        // it resolves there is nothing left to poll for.
-        expect(isRunning(server.pid)).toBe(false);
+        if (process.platform === 'win32') {
+            // Windows kills coc-server outright, and its job then ends the
+            // language server, which takes a moment after coc-server is gone.
+            await waitFor(() => !isRunning(server.pid), 'the language server to end with coc-server');
+        } else {
+            // coc-server stops its language servers before it exits.
+            expect(isRunning(server.pid)).toBe(false);
+        }
+    });
+
+    it.runIf(process.platform === 'win32')('ends a language server that ignores a closed stdin when coc-server is killed', async () => {
+        const server = await startServerWithAttachedDocument('ws-teardown-3', ['--stubborn']);
+        expect(isRunning(server.pid)).toBe(true);
+
+        // A kill on Windows lets coc-server stop nothing, and this server
+        // outlives its closed stdin: only coc-server's job can end it.
+        await server.close();
+
+        await waitFor(() => !isRunning(server.pid), 'the job to end the language server');
     });
 });

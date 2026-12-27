@@ -1,6 +1,6 @@
 /**
  * Queue controls over ChatService, in proto terms: UpdateQueue for a repo's queue (repo id "" = every repo's),
- * UpdateChat `queue.*` paths for one waiting task, StopChat to cancel one.
+ * UpdateChat `queue.*` paths for one waiting task, StopChat (keeping the chat's waiting messages) to cancel one.
  */
 
 import { timestampFromMs, type Timestamp } from '@bufbuild/protobuf/wkt';
@@ -97,7 +97,7 @@ export function admitQueuedTask(rpc: ChatRpc, taskId: string, admitted: boolean)
     return updateQueuedTask(rpc, taskId, ['queue.admitted'], { admitted });
 }
 
-/** Cancels a waiting or running task. */
+/** Cancels a waiting or running task. Messages the user typed into its chat that still wait stay there. */
 export function cancelQueuedTask(rpc: ChatRpc, taskId: string, reason = '') {
-    return rpc.stopChat({ id: chatIdOfQueueTask(taskId), reason });
+    return rpc.stopChat({ id: chatIdOfQueueTask(taskId), reason, keepQueued: true });
 }

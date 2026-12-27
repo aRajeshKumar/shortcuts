@@ -250,14 +250,15 @@ describe('CoC MCP chat tools', () => {
         const api = makeClient({ queue: { cancel: vi.fn(async () => { throw new ConnectError('done', Code.FailedPrecondition); }) } });
         const { json } = await call(api, 'cancel_thread', { thread: 'queue_t1' });
         expect(json).toEqual({ thread: 'queue_t1', cancelled: true, status: 'idle' });
-        expect(api.chat.stopChat).toHaveBeenCalledWith({ id: 'queue_t1' });
+        // An agent gets no composer: the user's waiting messages stay in the chat.
+        expect(api.chat.stopChat).toHaveBeenCalledWith({ id: 'queue_t1', keepQueued: true });
     });
 
     it('cancel_thread cancels a non-queue chat directly', async () => {
         const api = makeClient();
         await call(api, 'cancel_thread', { thread: 'p1' });
         expect(api.queue.cancel).not.toHaveBeenCalled();
-        expect(api.chat.stopChat).toHaveBeenCalledWith({ id: 'p1' });
+        expect(api.chat.stopChat).toHaveBeenCalledWith({ id: 'p1', keepQueued: true });
     });
 
     it('returns API failures as tool errors', async () => {

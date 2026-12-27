@@ -41,7 +41,8 @@ function refusalOf(error: unknown): { status: number; message: string; code?: st
 
 export function chatActsFrontRegistration({ store, chatActs, queueLink }: FrontChatActDeps): FrontRegistration {
     const acts: Record<string, (chatId: string, args: Record<string, unknown>) => Promise<unknown>> = {
-        'stop': chatId => chatActs.chatSettings.cancel(chatId),
+        /** `keepWaiting`: what the person sent stays waiting (StopChat's `keep_queued`). */
+        'stop': (chatId, { keepWaiting }) => chatActs.chatSettings.cancel(chatId, keepWaiting === true ? { keepWaiting: true } : undefined),
         'force-fail': (_, { task, reason }) => chatActs.queue.forceFail(task as string, reason as string | undefined),
         /** Of every queue; how many. */
         'force-fail-running': async (_, { reason }) => (await chatActs.queue.forceFailRunning(reason as string | undefined)).forceFailed,

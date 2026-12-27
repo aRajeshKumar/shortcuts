@@ -258,7 +258,8 @@ impl ChatQueue {
             || !self.chat(&id).await?.background_commands.is_empty();
         let mut restored_messages = Vec::new();
         if runs {
-            let stopped = self.act(&id, "stop", Value::Null).await?;
+            let keep = req.keep_queued.then(|| json!({ "keepWaiting": true }));
+            let stopped = self.act(&id, "stop", keep.unwrap_or(Value::Null)).await?;
             let stopped: Stopped = serde_json::from_value(stopped)
                 .map_err(|error| failed("reading how the chat stopped", error))?;
             restored_messages = stopped.restored_messages;

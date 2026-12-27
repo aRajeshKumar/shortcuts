@@ -7,7 +7,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
-import { ChatDecisionSchema, ChatListDetailSchema, DeleteMessageResponseSchema, MessageSchema, Role, StopChatResponseSchema, ChatSchema, ChatState } from '../src/gen/coc/v1/chat_pb';
+import { ChatDecisionSchema, ChatListDetailSchema, DeleteMessageResponseSchema, MessageSchema, Role, StopChatResponseSchema, ChatSchema, ChatState, StopChatRequestSchema } from '../src/gen/coc/v1/chat_pb';
 import { SideNoteSchema } from '../src/gen/coc/v1/side_note_pb';
 
 describe('StopChat restored messages', () => {
@@ -23,5 +23,13 @@ describe('StopChat restored messages', () => {
         // Quick Ask side notes are ROLE_SIDE_NOTE messages now.
         const note = create(MessageSchema, { id: 'sn_1', chatId: 'c1', role: Role.SIDE_NOTE, sideNote: create(SideNoteSchema, { turnIndex: 2, label: 'the cache' }) });
         expect(fromBinary(MessageSchema, toBinary(MessageSchema, note))).toMatchObject({ role: Role.SIDE_NOTE, sideNote: { turnIndex: 2, label: 'the cache' } });
+    });
+
+    it('sends keep_queued as field 4 and leaves it false by default', () => {
+        const keep = toBinary(StopChatRequestSchema, create(StopChatRequestSchema, { id: 'c1', keepQueued: true }));
+        expect([...keep.slice(-2)]).toEqual([0x20, 1]);
+        expect(fromBinary(StopChatRequestSchema, keep)).toMatchObject({ id: 'c1', keepQueued: true });
+        // Older clients send no field 4: the server hands the texts back as before.
+        expect(create(StopChatRequestSchema, { id: 'c1' }).keepQueued).toBe(false);
     });
 });

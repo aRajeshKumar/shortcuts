@@ -2,22 +2,37 @@
 //! `rust-front-approval-cards.conformance.test.ts` of coc stops running ones.
 
 use std::sync::Arc;
+use std::time::Duration;
 
+use bytes::Bytes;
+use coc_base::service_owner::ServiceOwners;
 use coc_base::store_owner::StoreOwners;
+use coc_native_core::store::documents::Documents;
 use coc_native_core::store::process_ops::{get_process_head_json, insert_process_json};
+use coc_native_core::store::queue::has_open_task;
 use coc_server::own_answers::OwnAnswers;
+use coc_server::rpc::Upstream;
+use coc_server::services::{self, Answer, Codec, Registry};
 use coc_server::stores::Stores;
+use coc_server::without_node::stand_in;
+use hyper::header::HeaderValue;
 use serde_json::{json, Value};
+
+const STOP_CHAT: &str = "coc.v1.ChatService/StopChat";
 
 struct Setup {
     dir: tempfile::TempDir,
     stores: Stores,
-    own: OwnAnswers,
+    own: Arc<OwnAnswers>,
 }
 
 /// A server whose queues start nothing by themselves.
 fn setup() -> Setup {
-    let dir = tempfile::tempdir().unwrap();
+    setup_in(tempfile::tempdir().unwrap())
+}
+
+/// [`setup`] on the data in `dir`.
+fn setup_in(dir: tempfile::TempDir) -> Setup {
     let data = dir.path().to_str().unwrap().to_owned();
     let config = dir.path().join("config.yaml").to_str().unwrap().to_owned();
     std::fs::write(&config, "{}").unwrap();
@@ -34,10 +49,51 @@ fn setup() -> Setup {
         dir.path(),
         Default::default(),
     );
-    Setup { own: own.unwrap(), dir, stores }
+    Setup { own: Arc::new(own.unwrap()), dir, stores }
 }
 
 impl Setup {
+    /// The server again on the same data, as after a restart.
+    fn restart(self) -> Setup {
+        let Setup { dir, .. } = self;
+        setup_in(dir)
+    }
+
+    /// Where this process answers in Node's place, as a server without Node
+    /// has it.
+    async fn node(&self) -> Upstream {
+        let addr = stand_in(Arc::clone(&self.own)).await.unwrap();
+        Upstream { addr, secret: HeaderValue::from_static("s") }
+    }
+
+    /// ChatService's StopChat, as a client calls it.
+    async fn stop_chat(&self, request: Value) -> Value {
+        let owners = [("COC_SERVICE_OWNER_CHAT_SERVICE".to_owned(), "server".to_owned())];
+        let owners = ServiceOwners::from_vars(services::SERVED, owners).unwrap();
+        let registry = Registry::for_owners(&owners, &self.node().await, &self.stores);
+        match registry.handler(STOP_CHAT).unwrap()(Codec::Json, Bytes::from(request.to_string()))
+            .await
+        {
+            Answer::Message(bytes) => serde_json::from_slice(&bytes).unwrap(),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// The receipts that SendMessage leaves for what the person sent to `chat`.
+    fn receipts(&self, chat: &str, messages: &[&str]) {
+        let database = self.stores.chats.as_ref().unwrap().get().unwrap();
+        let receipts = Documents::new(database, "chat-message-receipts").unwrap();
+        for id in messages {
+            receipts.put("ws", id, &json!({ "chatId": chat }).to_string(), 0).unwrap();
+        }
+    }
+
+    /// Whether a task of `chat` waits or runs, as stored.
+    fn has_open_task(&self, chat: &str) -> bool {
+        let database = self.stores.chats.as_ref().unwrap().get().unwrap();
+        has_open_task(&database, chat).unwrap()
+    }
+
     fn chat(&self, id: &str, status: &str, waiting: Value) {
         let folder = self.dir.path().to_str().unwrap();
         let chat = json!({
@@ -82,6 +138,11 @@ impl Setup {
     async fn act(&self, chat: &str, act: &str, args: Value) -> Value {
         self.ask("chat-act", json!({ "chatId": chat, "act": act, "args": args })).await
     }
+}
+
+/// The texts a StopChat answer hands back; none when it has no such field.
+fn restored(stopped: &Value) -> Vec<String> {
+    serde_json::from_value(stopped["restoredMessages"].clone()).unwrap_or_default()
 }
 
 fn message(id: &str, content: &str, more: Value) -> Value {
@@ -210,4 +271,70 @@ async fn work_that_must_not_be_stopped_goes_on() {
         let stored = server.stored(chat);
         assert_eq!((&stored["status"], &stored["error"]), (&json!("failed"), &json!("Lost")));
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stop_chat_with_keep_queued_keeps_what_waits_and_without_it_gives_it_back() {
+    let server = setup();
+    let waiting = json!([message("one", "first", json!({})), message("two", "second", json!({}))]);
+    for chat in ["queue_a", "queue_b"] {
+        server.chat(chat, "running", waiting.clone());
+    }
+    let (kept, given) = (server.queue("queue_a").await, server.queue("queue_b").await);
+
+    // A list's Cancel, the queue panel, a tool: the messages stay in the chat.
+    let stopped = server.stop_chat(json!({ "id": "queue_a", "keepQueued": true })).await;
+    assert_eq!(restored(&stopped), Vec::<String>::new());
+    assert_eq!(stopped["chat"]["id"], "queue_a");
+    let chat = server.stored("queue_a");
+    assert_eq!(chat["status"], "cancelled");
+    assert_eq!(chat["pendingMessages"], waiting);
+    assert_eq!(server.task(&kept).as_deref(), Some("cancelled"));
+
+    // The chat page's Stop, and clients that do not know the field: the texts
+    // come back for the composer and leave the chat.
+    let stopped = server.stop_chat(json!({ "id": "queue_b" })).await;
+    assert_eq!(restored(&stopped), ["first", "second"]);
+    let chat = server.stored("queue_b");
+    assert_eq!(chat["status"], "cancelled");
+    assert_eq!(chat["pendingMessages"].as_array().map_or(0, Vec::len), 0, "{chat}");
+    assert_eq!(server.task(&given).as_deref(), Some("cancelled"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_keep_queued_kept_starts_nothing_by_itself_also_after_a_restart() {
+    let server = setup();
+    let waiting = [
+        message("one", "first", json!({})),
+        message("two", "second", json!({})),
+        message("three", "third", json!({})),
+    ];
+    server.chat("queue_a", "running", json!(waiting));
+    server.receipts("queue_a", &["one", "two", "three"]);
+    server.queue("queue_a").await;
+    assert!(server.has_open_task("queue_a"));
+
+    let stopped = server.stop_chat(json!({ "id": "queue_a", "keepQueued": true })).await;
+    assert_eq!(restored(&stopped), Vec::<String>::new());
+    // The stopped chat gives none of them a turn; they wait, shown in it, and
+    // the person can still take one away there.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!server.has_open_task("queue_a"));
+    assert_eq!(server.stored("queue_a")["pendingMessages"], json!(waiting));
+    let removed = server.act("queue_a", "delete-queued", json!({ "message": "two" })).await;
+    assert_eq!(removed, json!({ "done": null }));
+    let left = json!([waiting[0], waiting[2]]);
+    assert_eq!(server.stored("queue_a")["pendingMessages"], left);
+
+    // A restart sees to messages that wait without a task: a stopped chat's
+    // keep waiting for its next turn (`chat_delivery` and `turn_after` test
+    // that they run after it, in order, once).
+    let server = server.restart();
+    let delivery = server.stores.chat_delivery.clone().unwrap();
+    delivery.start(server.node().await).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!server.has_open_task("queue_a"));
+    let chat = server.stored("queue_a");
+    assert_eq!(chat["status"], "cancelled");
+    assert_eq!(chat["pendingMessages"], left);
 }

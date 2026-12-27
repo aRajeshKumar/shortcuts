@@ -241,7 +241,7 @@ async fn continues_and_stops_a_thread() {
     let stops = Arc::new(Mutex::new(Vec::new()));
     let kept = Arc::clone(&stops);
     served.register_unary("coc.v1.ChatService/StopChat", move |ask: StopChatRequest| {
-        kept.lock().unwrap().push((ask.id.clone(), ask.reason.clone()));
+        kept.lock().unwrap().push((ask.id.clone(), ask.reason.clone(), ask.keep_queued));
         async move {
             // The first task of this one is over.
             if ask.id == "queue_old" && !ask.reason.is_empty() {
@@ -266,7 +266,8 @@ async fn continues_and_stops_a_thread() {
     assert_eq!(cancel("queue_old").await, Ok(stopped("queue_old")));
     assert_eq!(cancel("c").await, Ok(stopped("c")));
     let asked = [("queue_new", "enough"), ("queue_old", "enough"), ("queue_old", ""), ("c", "")];
-    let asked = asked.map(|(id, why)| (id.to_owned(), why.to_owned()));
+    // An agent gets no composer: each stop keeps what the person typed waiting.
+    let asked = asked.map(|(id, why)| (id.to_owned(), why.to_owned(), true));
     assert_eq!(*stops.lock().unwrap(), asked);
 }
 

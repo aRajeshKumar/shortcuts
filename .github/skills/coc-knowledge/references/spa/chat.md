@@ -10,6 +10,7 @@ Code is in `packages/coc-dashboard/src/react/features/chat/`. `ChatDetail` hosts
 - Messages between chats appear as compact rows that link to the other chat.
 - Questions (`ask_user`), decisions, checklists and artifacts have their own cards. Drafts survive a reload; sensitive answers are never stored.
 - Stopped, failed and usage-limited chats offer the actions that are valid for their saved session.
+- Stop in the chat puts the user's waiting messages back in the composer. Cancel from a list, the queue panel, the browser control or a tool sends StopChat's `keep_queued`: they stay waiting in the chat and run after its next turn.
 - Side questions and inline replies attach to a message without changing the main thread.
 
 Read-only Markdown has one engine, `shared/markdown/`. The Tiptap editor is only for notes. Untrusted text uses the safe flavor.

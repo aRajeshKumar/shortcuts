@@ -17,7 +17,9 @@ describe('concrete owner actions', () => {
     it('cancels ordinary tasks and queued follow-ups by task id, but process-only queued jobs by owner-scoped process id', async () => {
         const client = getCocClientFor('https://owner.test');
         // Every cancel is a StopChat: queue tasks by their `queue_<task id>`
-        // chat, process-only jobs by their chat id. StopChat carries no owner:
+        // chat, process-only jobs by their chat id. The list puts no text back
+        // in a composer, so each keeps the chat's waiting messages
+        // (keepQueued). StopChat carries no owner:
         // chat ids are unique per server, so the ws-b row (the second
         // queue_waiting call) is the one that fails.
         let waitingCalls = 0;
@@ -38,7 +40,8 @@ describe('concrete owner actions', () => {
         }, 'server');
         const result = await applyRepoGroupChatAction(model.queued, 'cancel', sources, 'https://owner.test');
         expect(stopChat.mock.calls).toEqual([
-            [{ id: 'queue_initial', reason: '' }], [{ id: 'queue_follow', reason: '' }], [{ id: 'queue_waiting' }], [{ id: 'queue_waiting' }],
+            [{ id: 'queue_initial', reason: '', keepQueued: true }], [{ id: 'queue_follow', reason: '', keepQueued: true }],
+            [{ id: 'queue_waiting', keepQueued: true }], [{ id: 'queue_waiting', keepQueued: true }],
         ]);
         expect(result.succeededByOwner).toEqual({ 'ws-a': 3 });
         expect(result.failed).toEqual([{ key: 'server|ws-b|queue_waiting', ownerWorkspaceId: 'ws-b', error: 'Owner B denied' }]);
@@ -46,7 +49,7 @@ describe('concrete owner actions', () => {
             'cancel', sources, 'https://owner.test');
         expect(retry.succeeded).toEqual(['server|ws-b|queue_waiting']);
         expect(stopChat).toHaveBeenCalledTimes(5);
-        expect(stopChat).toHaveBeenLastCalledWith({ id: 'queue_waiting' });
+        expect(stopChat).toHaveBeenLastCalledWith({ id: 'queue_waiting', keepQueued: true });
     });
 
     it.each(['pin', 'unpin', 'archive', 'unarchive', 'delete', 'cancel'] as const)('routes %s separately for colliding ids and retains partial failures', async action => {
@@ -64,8 +67,11 @@ describe('concrete owner actions', () => {
         expect(result.succeeded).toEqual(['server|ws-a|same']);
         expect(result.succeededByOwner).toEqual({ 'ws-a': 1 });
         expect(result.failed).toEqual([{ key: 'server|ws-b|same', ownerWorkspaceId: 'ws-b', error: 'Owner B denied' }]);
-        if (action === 'delete' || action === 'cancel') {
-            expect((action === 'delete' ? remove : cancel).mock.calls).toEqual([[{ id: 'same' }], [{ id: 'same' }]]);
+        if (action === 'delete') {
+            expect(remove.mock.calls).toEqual([[{ id: 'same' }], [{ id: 'same' }]]);
+        } else if (action === 'cancel') {
+            // Cancel in the list keeps the chat's waiting messages.
+            expect(cancel.mock.calls).toEqual([[{ id: 'same', keepQueued: true }], [{ id: 'same', keepQueued: true }]]);
         } else {
             expect(request.mock.calls.map(call => call[1]?.query?.workspace)).toEqual(['ws-a', 'ws-b']);
         }

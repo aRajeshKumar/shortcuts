@@ -512,7 +512,9 @@ impl Directory {
         let still_running = || {
             Failed::plain("The stop did not take effect (background commands are still running).")
         };
-        if let Err(error) = client.json(STOP_CHAT, &json!({ "id": chat })).await {
+        // The agent gets no composer: what the person typed that still waits stays.
+        let ask = json!({ "id": chat, "keepQueued": true });
+        if let Err(error) = client.json(STOP_CHAT, &ask).await {
             if let Some(status) = refused_status(&error) {
                 return Err(Failed::plain(format!(
                     "Remote server rejected the stop (HTTP {status})."

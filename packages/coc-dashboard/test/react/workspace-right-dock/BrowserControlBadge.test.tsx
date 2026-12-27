@@ -25,8 +25,8 @@ vi.mock('../../../src/react/api/cocClient', () => ({
     // The owner's client, by its baseUrl (the key its change signals are filed under).
     getSpaCocClient: () => client, getCocClientFor: (baseUrl?: string) => ({ ...remoteClient, options: { ...remoteClient.options, baseUrl } }),
 }));
-const client = { chatRpc: { stopChat: (req: { id: string }) => mocks.cancel(req.id) }, options: llmToolsOptions(ws => mocks.getConfig(ws)) };
-const remoteClient = { chatRpc: { stopChat: (req: { id: string }) => mocks.remoteCancel(req.id) }, options: llmToolsOptions(ws => mocks.remoteGetConfig(ws)) };
+const client = { chatRpc: { stopChat: (req: { id: string; keepQueued?: boolean }) => mocks.cancel(req.id, req.keepQueued) }, options: llmToolsOptions(ws => mocks.getConfig(ws)) };
+const remoteClient = { chatRpc: { stopChat: (req: { id: string; keepQueued?: boolean }) => mocks.remoteCancel(req.id, req.keepQueued) }, options: llmToolsOptions(ws => mocks.remoteGetConfig(ws)) };
 
 beforeEach(() => {
     mocks.enabled = true;
@@ -61,7 +61,7 @@ describe('AI controlling badge', () => {
         startBrowserControlActivity({ workspaceId: 'workspace-a', processId: 'process-a', tabId: 'remote|tab-a', sourceBaseUrl });
         render(<BrowserControlBadge workspaceId="workspace-a" tabId="remote|tab-a" routingRef="remote-owner" />);
         fireEvent.click(await screen.findByRole('button', { name: 'Stop AI browser control' }));
-        await waitFor(() => expect(mocks.remoteCancel).toHaveBeenCalledExactlyOnceWith('process-a'));
+        await waitFor(() => expect(mocks.remoteCancel).toHaveBeenCalledExactlyOnceWith('process-a', true));
         expect(mocks.remoteGetConfig).toHaveBeenCalledWith('workspace-a');
         expect(mocks.cancel).not.toHaveBeenCalled();
     });
@@ -108,7 +108,8 @@ describe('AI controlling badge', () => {
         start();
         mount();
         fireEvent.click(await screen.findByRole('button', { name: 'Stop AI browser control' }));
-        await waitFor(() => expect(mocks.cancel).toHaveBeenCalledExactlyOnceWith('process-a'));
+        // keepQueued: the user's waiting messages stay in the chat; nothing here puts them back in a composer.
+        await waitFor(() => expect(mocks.cancel).toHaveBeenCalledExactlyOnceWith('process-a', true));
         await waitFor(() => expect(screen.queryByText('AI controlling')).toBeNull());
     });
 

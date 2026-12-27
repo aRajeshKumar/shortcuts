@@ -8,7 +8,8 @@
 //! What the person sent that still waits goes back to them; what CoC itself has
 //! for the chat stays there for its next turn. A stop the server makes for its
 //! own reasons or for another chat ([`ChatEnds::stop_keeping`]: a project's
-//! pause or restart, a sandbox that closes, an agent's `chats.cancel`) leaves
+//! pause or restart, a sandbox that closes, an agent's `chats.cancel`), and a
+//! StopChat with `keep_queued` (a list's Cancel, the queue panel, tools), leaves
 //! what the person sent waiting too.
 
 use std::sync::OnceLock;
@@ -126,16 +127,21 @@ impl ChatEnds {
             })
         };
         Some(match body["act"].as_str()? {
-            "stop" => self.stop(body["chatId"].as_str()?).await.map(|stopped| match stopped {
-                Stopped::Done(done) => json!({ "done": done }),
-                Stopped::Idle(status) => json!({ "refused": {
-                    "status": 409, "code": "CONFLICT",
-                    "message": format!("Process is already in terminal state: {status}"),
-                } }),
-                Stopped::Refused { status, code, message } => {
-                    json!({ "refused": { "status": status, "code": code, "message": message } })
-                }
-            }),
+            // As the Stop button does; `keepWaiting` (StopChat's `keep_queued`)
+            // as [`Self::stop_keeping`] does.
+            "stop" => {
+                let (chat, keep_waiting) = (body["chatId"].as_str()?, args["keepWaiting"] == true);
+                self.end(chat, keep_waiting).await.map(|stopped| match stopped {
+                    Stopped::Done(done) => json!({ "done": done }),
+                    Stopped::Idle(status) => json!({ "refused": {
+                        "status": 409, "code": "CONFLICT",
+                        "message": format!("Process is already in terminal state: {status}"),
+                    } }),
+                    Stopped::Refused { status, code, message } => {
+                        json!({ "refused": { "status": status, "code": code, "message": message } })
+                    }
+                })
+            }
             "force-fail" => self.force_fail(args["task"].as_str()?, &reason()).await,
             "force-fail-running" => self.force_fail_running(&reason()).await,
             _ => return None,
@@ -170,18 +176,14 @@ impl ChatEnds {
         of.into_iter().flatten().collect()
     }
 
-    /// Stop `chat` as its Stop button does. A turn that ran has stored its end
-    /// by then, unless that takes long.
-    pub async fn stop(&self, chat: &str) -> Result<Stopped, String> {
-        self.end(chat, false).await
-    }
-
-    /// Stop `chat` as [`Self::stop`] does, but what the person sent stays in
+    /// Stop `chat` as its Stop button does, but what the person sent stays in
     /// it, as what CoC has for it does, for after its next turn.
     pub async fn stop_keeping(&self, chat: &str) -> Result<Stopped, String> {
         self.end(chat, true).await
     }
 
+    /// Stop `chat`; unless `keep_waiting`, what the person sent comes back. A
+    /// turn that ran has stored its end by then, unless that takes long.
     async fn end(&self, chat: &str, keep_waiting: bool) -> Result<Stopped, String> {
         let _held = self.locks.hold(chat).await;
         let id = chat.to_owned();

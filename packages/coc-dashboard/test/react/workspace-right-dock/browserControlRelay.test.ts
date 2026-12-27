@@ -18,8 +18,8 @@ const clients = vi.hoisted(() => ({
     remoteConfig: vi.fn(async (_workspace?: string) => ({ extensions: [{ name: 'browser' }], llmToolPolicy: { disabled: [] as string[] } })),
 }));
 vi.mock('../../../src/react/api/cocClient', () => ({
-    getSpaCocClient: () => ({ chatRpc: { stopChat: (req: { id: string }) => clients.cancel(req.id) }, options: llmToolsOptions(ws => clients.config(ws)) }),
-    getCocClientFor: () => ({ chatRpc: { stopChat: (req: { id: string }) => clients.remoteCancel(req.id) }, options: llmToolsOptions(ws => clients.remoteConfig(ws)) }),
+    getSpaCocClient: () => ({ chatRpc: { stopChat: (req: { id: string; keepQueued?: boolean }) => clients.cancel(req.id, req.keepQueued) }, options: llmToolsOptions(ws => clients.config(ws)) }),
+    getCocClientFor: () => ({ chatRpc: { stopChat: (req: { id: string; keepQueued?: boolean }) => clients.remoteCancel(req.id, req.keepQueued) }, options: llmToolsOptions(ws => clients.remoteConfig(ws)) }),
 }));
 
 afterEach(() => {
@@ -348,7 +348,7 @@ describe('SPA browser socket relay', () => {
         h.stop({ ...event, turnId: 'old' });
         expect(clients.remoteCancel).not.toHaveBeenCalled();
         h.stop(event); await tick();
-        expect(clients.remoteCancel).toHaveBeenCalledExactlyOnceWith('p');
+        expect(clients.remoteCancel).toHaveBeenCalledExactlyOnceWith('p', true);
         expect(clients.cancel).not.toHaveBeenCalled();
         expect(h.control.finish).toHaveBeenCalledWith('native-turn');
         h.relay.dispose();
@@ -835,7 +835,7 @@ describe('SPA browser socket relay', () => {
                 const [notice] = getBrowserControlNotices();
                 expect(notice.routingRef).toBe('remote:server:w');
                 await notice.stop();
-                expect(clients.remoteCancel).toHaveBeenCalledWith('p');
+                expect(clients.remoteCancel).toHaveBeenCalledWith('p', true);
                 expect(clients.cancel).not.toHaveBeenCalled();
                 notice.switchBack();
                 expect(window.location.hash).toBe(`#repos/${encodeURIComponent('remote:server:w')}/chats/p`);

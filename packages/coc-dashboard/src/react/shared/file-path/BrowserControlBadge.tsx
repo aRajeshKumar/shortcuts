@@ -41,7 +41,7 @@ export function BrowserControlBadge({ workspaceId, tabId, routingRef, viewId }: 
         setStopping(true);
         setError(null);
         try {
-            await chatRpc(client).stopChat({ id: processId });
+            await chatRpc(client).stopChat({ id: processId, keepQueued: true });
             if (activity.turnId) desktopBrowserBridge()?.control?.finish?.(activity.turnId);
             finishBrowserControlActivity(workspaceId, processId, baseUrl, activity.turnId);
         } catch {

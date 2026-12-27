@@ -46,7 +46,7 @@ export function createQueueTasksClient(chat: Chat): QueueTasksClient {
             return { task: queueTaskRow(found.queue) } as unknown as QueueTaskResponse;
         },
         async cancel(taskId, options = {}) {
-            await chat.stopChat({ id: chatIdOfQueueTask(taskId), reason: options.reason ?? '' });
+            await chat.stopChat({ id: chatIdOfQueueTask(taskId), reason: options.reason ?? '', keepQueued: true });
             return { cancelled: true };
         },
         async list(query) {

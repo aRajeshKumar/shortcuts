@@ -575,7 +575,8 @@ impl ChatTools {
         let id = target.id.clone();
         if id.starts_with(QUEUE_PREFIX) {
             let reason = text(args, "reason").unwrap_or_default();
-            let ask = StopChatRequest { id: id.clone(), reason, ..Default::default() };
+            let ask =
+                StopChatRequest { id: id.clone(), reason, keep_queued: true, ..Default::default() };
             match target.server.call::<StopChatResponse>(STOP_CHAT, &ask).await {
                 Ok(_) => return Ok(Js::obj(done)),
                 // Its first turn may be over while a later one runs.
@@ -583,7 +584,8 @@ impl ChatTools {
                 Err(error) => return Err(words(error)),
             }
         }
-        let ask = StopChatRequest { id, ..Default::default() };
+        // What the person typed that still waits stays in the chat.
+        let ask = StopChatRequest { id, keep_queued: true, ..Default::default() };
         let stopped: StopChatResponse = target.call(STOP_CHAT, &ask).await?;
         let status = stopped.chat.as_ref().map_or_else(|| "idle".to_owned(), state);
         done.push(("status", Js::Str(status)));

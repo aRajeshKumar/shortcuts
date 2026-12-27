@@ -739,7 +739,8 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                 return { serverIdentity, processId: request.processId, outcome: 'already-finished', status: before.status };
             }
             try {
-                await rejectedAsRest(() => service.stopChat({ id: request.processId }));
+                // The agent gets no composer: what the user typed that still waits stays in the chat.
+                await rejectedAsRest(() => service.stopChat({ id: request.processId, keepQueued: true }));
             } catch (err) {
                 if (err instanceof RemoteRejectedError) throw new Error(`Remote server rejected the stop (HTTP ${err.status}).`);
                 // The stop was sent; the server may have acted on it before the answer was lost.

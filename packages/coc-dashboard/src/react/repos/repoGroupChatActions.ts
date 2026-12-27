@@ -52,7 +52,8 @@ export async function applyRepoGroupChatAction(
             const owner = { workspace: row.ownerWorkspaceId };
             if (action === 'cancel') {
                 if (row.section === 'queued' && row.queueTaskId) await cancelQueuedTask(chatRpc(client), row.queueTaskId);
-                else await chatRpc(client).stopChat({ id: row.canonicalId });
+                // Nothing here puts the texts back in a composer, so the chat keeps its waiting messages.
+                else await chatRpc(client).stopChat({ id: row.canonicalId, keepQueued: true });
             } else if (action === 'delete') await chatRpc(client).deleteChat({ id: row.canonicalId });
             else await client.request(`/processes/${encodeURIComponent(row.canonicalId)}/${action === 'pin' || action === 'unpin' ? 'pin' : 'archive'}`, {
                 method: 'PATCH', query: owner,

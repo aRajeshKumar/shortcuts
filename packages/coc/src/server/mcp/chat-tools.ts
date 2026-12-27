@@ -68,9 +68,9 @@ export function createChatToolsClient(baseUrl: string, fetchImpl?: typeof fetch)
     };
 }
 
-/** ChatService.StopChat on the server behind `client`. */
+/** ChatService.StopChat on the server behind `client`; what the user typed that still waits stays in the chat. */
 async function stopChat(client: ChatToolsClient, chatId: string): Promise<string> {
-    const { chat } = await client.chat.stopChat({ id: chatId });
+    const { chat } = await client.chat.stopChat({ id: chatId, keepQueued: true });
     return chat ? RpcChatState[chat.state].toLowerCase() : 'idle';
 }
 

@@ -378,6 +378,8 @@ impl Inbound for Chats {
                 (200, json!({ "chat": chat }))
             }
             "StopChat" => {
+                // The agent gets no composer: the person's waiting messages stay.
+                assert_eq!(body["keepQueued"], true);
                 self.0.lock().unwrap().push(id.clone());
                 if id == "c3" {
                     return Box::pin(async { Err("no answer in time".to_owned()) });

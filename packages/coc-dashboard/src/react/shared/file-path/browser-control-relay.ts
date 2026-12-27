@@ -67,7 +67,7 @@ export function createBrowserSocketRelay(connection: Pick<ProcessWebSocketConnec
                 const scope = panelScopes.get(ref) ?? ref;
                 window.location.hash = `#repos/${encodeURIComponent(scope)}/chats/${encodeURIComponent(request.processId)}`;
             },
-            stop: async () => { await chatRpc(ownerClient()).stopChat({ id: request.processId }); },
+            stop: async () => { await chatRpc(ownerClient()).stopChat({ id: request.processId, keepQueued: true }); },
         });
     };
     /** Rejects (when `error` is set) and forgets a waiting request. */
@@ -242,7 +242,7 @@ export function createBrowserSocketRelay(connection: Pick<ProcessWebSocketConnec
         if (controlled.get(JSON.stringify([event.workspaceId, event.processId]))?.turnId !== event.turnId) return;
         stopping.add(event.turnId);
         const client = baseUrl ? getCocClientFor(baseUrl) : getSpaCocClient();
-        void chatRpc(client).stopChat({ id: event.processId }).then(() => {
+        void chatRpc(client).stopChat({ id: event.processId, keepQueued: true }).then(() => {
             control.finish?.(event.turnId);
             finishBrowserControlActivity(event.workspaceId, event.processId, baseUrl, event.turnId);
         }, () => console.warn('Could not stop browser control. Try again.')).finally(() => stopping.delete(event.turnId));

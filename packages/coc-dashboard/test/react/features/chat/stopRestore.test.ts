@@ -28,7 +28,9 @@ describe('Stop restores queued messages to the composer', () => {
         expect(await stopChatAndCollectRestored({ stopChat } as never, 'c1')).toMatchObject({
             restoredMessages: ['fix the docs', 'run lint'], chat: { id: 'c1' },
         });
+        // The chat page puts the texts back in its composer, so it asks for them: no keepQueued.
         expect(stopChat).toHaveBeenCalledWith({ id: 'c1' });
+        expect(stopChat.mock.calls[0][0]).not.toHaveProperty('keepQueued');
         // Nothing the user typed was queued (or only CoC's own messages were): nothing comes back.
         expect(await stopChatAndCollectRestored({ stopChat } as never, 'c2')).toMatchObject({ restoredMessages: [], chat: { id: 'c2' } });
     });

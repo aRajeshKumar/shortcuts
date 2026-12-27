@@ -1041,6 +1041,11 @@ message StopChatRequest {
   // its turn to stop; reason becomes its error.
   bool force_fail = 2;
   string reason = 3;
+  // The messages the person sent that still wait stay in the chat instead of
+  // coming back in restored_messages. They do not start the chat again; they
+  // run after its next turn. For callers that do not put the texts back in a
+  // composer (lists, the queue panel, tools).
+  bool keep_queued = 4;
 }
 
 message StopChatResponse {

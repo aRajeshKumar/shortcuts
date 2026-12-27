@@ -530,6 +530,8 @@ export class ProcessMessageDeliveryService {
                 ...requestCorrelation,
                 ...(input.resumeSessionId ? { resumeSessionId: input.resumeSessionId } : {}),
                 content: input.browserDemo ? input.contentWithContext ?? input.content : input.content,
+                // The agent gets the text of its files however long it waits.
+                ...(input.contentWithContext && !input.browserDemo ? { prompt: input.contentWithContext } : {}),
                 displayContent: input.displayContent,
                 ...(input.images ? { images: input.images } : {}),
                 ...(input.pasteExternalized ? { pasteExternalized: true } : {}),

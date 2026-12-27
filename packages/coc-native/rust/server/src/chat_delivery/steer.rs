@@ -23,7 +23,7 @@ use coc_base::workspace::{ExecutionContext, Host};
 use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::llm_tools::ask_user::open_questions_block;
 use coc_native_core::processes::chat_rules::steer_refusal;
-use coc_native_core::processes::waiting_message::{add_files, steered_turn, turn_receipt};
+use coc_native_core::processes::waiting_message::{add_files, prompt, steered_turn, turn_receipt};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::{Database, Error};
 use coc_native_core::store::process_ops::{
@@ -226,7 +226,9 @@ impl ChatDelivery {
             waiting.set("relayFrom", from.clone());
         }
         add_files(&mut waiting, files);
-        let joined = self.steer(turns, &chat_now, &waiting, receipt, text).await?;
+        // The agent gets the text of its files as it would in a turn of its own.
+        let text = prompt(&waiting).js_string();
+        let joined = self.steer(turns, &chat_now, &waiting, receipt, &text).await?;
         if let Some(joined) = &joined {
             tell_joined(node, chat, joined, "immediate", Some(receipt)).await;
         }
@@ -267,7 +269,7 @@ impl ChatDelivery {
                 return Ok(false);
             }
             let id = message.prop("id").js_string();
-            let text = message.prop("content").js_string();
+            let text = prompt(&message).js_string();
             let Some(joined) = self.steer(turns, &chat_now, &message, &id, &text).await? else {
                 return Ok(true);
             };

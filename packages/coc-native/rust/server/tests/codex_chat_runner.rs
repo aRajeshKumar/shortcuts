@@ -19,6 +19,8 @@ use axum::http::{HeaderValue, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::Router;
 use bytes::Bytes;
+use coc_native_core::processes::waiting_message;
+use coc_native_core::queue_ops::message::{prepare, Settings as MessageSettings};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::store::process_ops::{
     append_turn, edit_pending_messages, get_process_head_json, get_turns_json, insert_process_json,
@@ -516,6 +518,74 @@ async fn a_message_steers_the_running_codex_turn() {
     assert_eq!(end["response"], "steered: go left");
     let steered = setup.asked("turn-event").iter().any(|body| body["event"]["kind"] == "steered");
     assert!(steered);
+}
+
+impl Setup {
+    /// A message with `fruit.txt`, which Codex gets whole, and a file too long
+    /// for that, which it reads at its path, waits in the chat, as `SendMessage`
+    /// made it; what `SendMessage` got.
+    fn wait_with_files(&self) -> Js {
+        let database = self.chats.get().unwrap();
+        let chat = get_process_head_json(&database, "chat", true).unwrap().unwrap();
+        // "abc" 100 times.
+        let long = format!("data:text/plain;base64,{}", "YWJj".repeat(100));
+        let body = json!({
+            "content": "What fruit?",
+            "attachments": [
+                {
+                    "name": "fruit.txt", "mimeType": "text/plain", "size": 5,
+                    "dataUrl": "data:text/plain;base64,YXBwbGU=",
+                },
+                { "name": "long.txt", "mimeType": "text/plain", "size": 300, "dataUrl": long },
+            ],
+        });
+        let settings = MessageSettings { style: "terse".into(), browser: false };
+        let chat = Js::parse(&chat).unwrap();
+        let input = prepare(&chat, &Js::from_value(&body), &settings, self.dir.path());
+        let input = input.map_err(|refusal| refusal.message).unwrap();
+        let message = waiting_message::sent(&input, "m1", "2026-01-01T00:02:00.000Z");
+        let waits = PendingMessageEdit::Append(&message.to_json());
+        edit_pending_messages(&database, "chat", waits).unwrap();
+        input
+    }
+
+    /// The next run is the task of the message that waits in the chat.
+    fn run_waiting(&self) {
+        self.send("What fruit?");
+        let database = self.chats.get().unwrap();
+        let chat = get_process_head_json(&database, "chat", true).unwrap().unwrap();
+        let chat = Js::parse(&chat).unwrap();
+        let Js::Arr(waiting) = chat.prop("pendingMessages") else { panic!("nothing waits") };
+        let task = waiting_message::task(&chat, &waiting[0], "r");
+        self.node.begun.lock().unwrap()["payload"] = json!(task.prop("payload").to_json());
+    }
+}
+
+/// Where the file `name` of `input` was saved.
+fn path_of(input: &Js, name: &str) -> String {
+    let Js::Arr(files) = input.prop("attachments") else { panic!("no files") };
+    let file = files.iter().find(|file| file.prop("displayName") == Js::str(name));
+    file.unwrap().prop("path").js_string()
+}
+
+#[tokio::test]
+async fn codex_gets_the_files_of_a_message_that_waited_after_a_restart_too() {
+    for restart in [false, true] {
+        let setup = setup!("hello there");
+        setup.run(|_| async {}).await;
+        let input = setup.wait_with_files();
+        let long = path_of(&input, "long.txt");
+        let setup = if restart { setup.restarted().await } else { setup };
+        assert!(Path::new(&long).is_file(), "{long}");
+        setup.run_waiting();
+        setup.run(|_| async {}).await;
+        let sent = setup.sent();
+        let told = sent.last().unwrap();
+        assert!(told.contains("What fruit?"), "{restart}: {told}");
+        assert!(told.contains("apple"), "{restart}: {told}");
+        assert!(told.contains(&*long), "{restart}: named by its path: {told}");
+        assert!(!told.contains("abcabc"), "{restart}: {told}");
+    }
 }
 
 #[tokio::test]

@@ -305,3 +305,76 @@ async fn a_message_that_was_stopped_first_stops_its_chat() {
     assert_eq!(server.turns_of().len(), 2);
     assert!(!files.exists());
 }
+
+/// What `SendMessage` gets with `fruit.txt`, which the agent gets whole, and a
+/// file too long for that, which it reads at its path: as
+/// `queue_ops::message` prepares it for `chat`, with its files under `folder`.
+fn with_files(chat: &Js, folder: &std::path::Path) -> Js {
+    use coc_native_core::queue_ops::message::{prepare, Settings};
+    // "abc" 100 times.
+    let long = format!("data:text/plain;base64,{}", "YWJj".repeat(100));
+    let body = json!({
+        "content": "What fruit?",
+        "attachments": [
+            {
+                "name": "fruit.txt", "mimeType": "text/plain", "size": 5,
+                "dataUrl": "data:text/plain;base64,YXBwbGU=",
+            },
+            { "name": "long.txt", "mimeType": "text/plain", "size": 300, "dataUrl": long },
+        ],
+    });
+    let settings = Settings { style: "terse".into(), browser: false };
+    let prepared = prepare(chat, &Js::from_value(&body), &settings, folder);
+    prepared.map_err(|refusal| refusal.message).unwrap()
+}
+
+/// Where the file `name` of `input` was saved.
+fn path_of(input: &Js, name: &str) -> std::path::PathBuf {
+    let Js::Arr(files) = input.prop("attachments") else { panic!("no files") };
+    let file = files.iter().find(|file| file.prop("displayName") == Js::str(name));
+    std::path::PathBuf::from(file.unwrap().prop("path").js_string())
+}
+
+#[tokio::test]
+async fn a_message_with_files_that_waited_over_a_restart_gives_the_agent_their_text() {
+    use coc_native_core::processes::waiting_message;
+    use coc_native_core::store::process_ops::{edit_pending_messages, PendingMessageEdit};
+
+    for provider in ["claude", "codex", "copilot"] {
+        let metadata = json!({
+            "type": "chat", "workspaceId": "repo", "provider": provider, "mode": "ask",
+        });
+        let server = server(json!({ "metadata": metadata }));
+        let database = server.turns.0.database().unwrap();
+        let chat = get_process_head_json(&database, CHAT, true).unwrap().unwrap();
+        let chat = Js::parse(&chat).unwrap();
+        // It waits behind the chat's turn.
+        let input = with_files(&chat, server._directory.path());
+        let message = waiting_message::sent(&input, "m1", "2026-01-02T00:00:00.000Z");
+        let waits = PendingMessageEdit::Append(&message.to_json());
+        edit_pending_messages(&database, CHAT, waits).unwrap();
+        drop(database);
+
+        let server = server.restarted();
+        let stored = Js::from_value(&server.stored()["pendingMessages"][0]);
+        let (fruit, long) = (path_of(&input, "fruit.txt"), path_of(&input, "long.txt"));
+        assert!(fruit.is_file() && long.is_file(), "{provider}: its files are still there");
+        let task = waiting_message::task(&chat, &stored, "repo");
+        let (mut running, turn) = server.send(to_value(&task.prop("payload"))).await;
+        let payload = payload_of(&turn);
+        assert_eq!(payload["provider"], provider);
+        let prompt = payload["prompt"].as_str().unwrap();
+        assert!(prompt.starts_with("What fruit?\n\n<attached_file"), "{provider}: {prompt}");
+        assert!(prompt.contains("apple"), "{provider}: {prompt}");
+        let named = long.to_string_lossy();
+        assert!(prompt.contains(&*named), "{provider}: named by its path: {prompt}");
+        assert!(!prompt.contains("abcabc"), "{provider}: {prompt}");
+        assert_eq!(payload["attachments"].as_array().map(Vec::len), Some(2), "{provider}");
+        assert!(server.stored()["pendingMessages"].as_array().is_none_or(Vec::is_empty));
+
+        // Its files go once the turn is over.
+        server.set(vec![("status", Js::str("completed"))]);
+        server.end(&mut running, json!({ "outcome": "done", "response": "Apple" })).await;
+        assert!(!fruit.exists() && !long.exists(), "{provider}");
+    }
+}

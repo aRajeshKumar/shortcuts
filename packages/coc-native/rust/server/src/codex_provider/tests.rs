@@ -320,6 +320,46 @@ async fn a_message_steers_the_running_turn() {
     assert_eq!(reply.text, "steered: left");
 }
 
+/// A 1x1 PNG.
+const DOT: [u8; 70] = [
+    137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0,
+    0, 0, 31, 21, 196, 137, 0, 0, 0, 13, 73, 68, 65, 84, 120, 218, 99, 100, 96, 248, 95, 15, 0, 2,
+    135, 1, 128, 235, 71, 186, 146, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+];
+
+/// What joins a running turn with `fruit.txt` and an image, which the agent
+/// takes there as in a turn of its own.
+const WITH_FILES: &str =
+    "What fruit?\n\n<attached_file name=\"fruit.txt\">\napple\n</attached_file>";
+
+#[tokio::test]
+async fn a_message_with_files_joins_the_running_turn_with_them() {
+    let host = host!();
+    let image = host.data.path().join("dot.png");
+    std::fs::write(&image, DOT).unwrap();
+    let image = image.to_string_lossy().into_owned();
+    let mut running = host.start(host.turn("please wait"), Decision::Deny);
+    running.session().await;
+    loop {
+        let (taken, answer) = oneshot::channel();
+        let attachments = vec![json!({ "type": "file", "path": image, "displayName": "dot.png" })];
+        let steer = Steer { text: WITH_FILES.into(), attachments, taken };
+        running.steers.send(steer).ok().unwrap();
+        if tokio::time::timeout(WAIT, answer).await.unwrap().unwrap() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    running.end().await;
+    let steered = host.sent("turn/steer");
+    let input = steered.last().unwrap()["input"].as_array().unwrap().clone();
+    let text = input.iter().find(|part| part["type"] == "text").unwrap();
+    assert_eq!(text["text"], WITH_FILES);
+    let images: Vec<&Value> = input.iter().filter(|part| part["type"] == "localImage").collect();
+    assert_eq!(images.len(), 1, "{input:?}");
+    assert_eq!(images[0]["path"], image);
+}
+
 #[tokio::test]
 async fn every_layer_of_a_command_is_screened_before_it_runs() {
     let host = host!();

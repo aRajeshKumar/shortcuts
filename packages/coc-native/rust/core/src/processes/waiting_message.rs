@@ -127,7 +127,8 @@ pub fn waiting(chat: &Js, note: &Note, now: &str) -> Js {
 }
 
 /// Name in `message` the files that `queue_ops::create::save_attachments` saved
-/// for it.
+/// for it. What it says of them (its `prompt`) follows the message's text in
+/// what the agent gets, [`prompt`].
 pub fn add_files(message: &mut Js, files: &Js) {
     for key in ["attachments", "images", "imageTempDir", "fileAttachmentMeta"] {
         let value = files.prop(key);
@@ -135,14 +136,24 @@ pub fn add_files(message: &mut Js, files: &Js) {
             message.set(key, value);
         }
     }
+    if let Js::Str(context) = files.prop("prompt") {
+        if !context.is_empty() {
+            let content = message.prop("content");
+            message.set("prompt", Js::Str(format!("{}{context}", text(&content))));
+        }
+    }
+}
+
+/// What the agent gets of a waiting `message`: its text with the text or the
+/// path of each of its files, in its own turn as when it joins a running one.
+pub fn prompt(message: &Js) -> Js {
+    Some(message.prop("prompt")).filter(Js::truthy).unwrap_or_else(|| message.prop("content"))
 }
 
 /// A message a person sends, as it waits in its chat until its turn: `input` is
-/// what `queue_ops::message` makes of it.
-///
-/// `at_once`: no turn runs before it, so its task has the text of its files
-/// too. A message that waits longer only names them, as in Node.
-pub fn sent(input: &Js, id: &str, now: &str, at_once: bool) -> Js {
+/// what `queue_ops::message` makes of it. The agent gets the text of its files
+/// too, however long it waits.
+pub fn sent(input: &Js, id: &str, now: &str) -> Js {
     let with_files = Some(input.prop("contentWithContext")).filter(Js::truthy);
     let is_demo = input.prop("browserDemo").truthy();
     let content = with_files.clone().filter(|_| is_demo).unwrap_or_else(|| input.prop("content"));
@@ -154,7 +165,7 @@ pub fn sent(input: &Js, id: &str, now: &str, at_once: bool) -> Js {
     };
     set("resumeSessionId", input.prop("resumeSessionId"));
     set("content", content);
-    set("prompt", with_files.filter(|_| at_once && !is_demo).unwrap_or(Js::Undef));
+    set("prompt", with_files.filter(|_| !is_demo).unwrap_or(Js::Undef));
     for key in [
         "displayContent",
         "images",
@@ -265,12 +276,7 @@ pub fn task(chat: &Js, message: &Js, repo: &str) -> Js {
     let mut payload = vec![
         ("kind", Js::str("chat")),
         ("processId", own.clone()),
-        (
-            "prompt",
-            Some(message.prop("prompt"))
-                .filter(Js::truthy)
-                .unwrap_or_else(|| message.prop("content")),
-        ),
+        ("prompt", prompt(message)),
         ("workingDirectory", chat.prop("workingDirectory")),
         ("workspaceId", chat.prop("metadata").prop("workspaceId")),
         ("deferredMessage", message.clone()),
@@ -443,6 +449,105 @@ mod tests {
             chat.set(key, Js::parse(value).unwrap());
             assert!(peer_refusal(&chat).is_some(), "{key}: {value}");
         }
+    }
+
+    /// What `SendMessage` gets: `fruit.txt`, which the agent gets whole, a file
+    /// too long for that, which it reads at its path, and an image.
+    const WITH_FILES: &str = r#"{"content":"What fruit?","attachments":[
+        {"name":"fruit.txt","mimeType":"text/plain","size":5,"dataUrl":"data:text/plain;base64,YXBwbGU="},
+        {"name":"long.txt","mimeType":"text/plain","size":300,"dataUrl":"data:text/plain;base64,LONG"},
+        {"name":"dot.png","mimeType":"image/png","size":70,"dataUrl":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="}]}"#;
+
+    /// [`WITH_FILES`] as `queue_ops::message` prepares it for `chat`, with its
+    /// files saved under `folder`.
+    fn with_files(chat: &Js, folder: &std::path::Path) -> Js {
+        use crate::queue_ops::message::{prepare, Settings};
+        // "abc" 100 times.
+        let body = WITH_FILES.replace("LONG", &"YWJj".repeat(100));
+        let settings = Settings { style: "terse".into(), browser: false };
+        let prepared = prepare(chat, &Js::parse(&body).unwrap(), &settings, folder);
+        prepared.map_err(|refusal| refusal.message).unwrap()
+    }
+
+    /// The path the agent reads the file `name` of `input` at.
+    fn path_of(input: &Js, name: &str) -> String {
+        let Js::Arr(files) = input.prop("attachments") else { panic!("no files") };
+        let file = files.iter().find(|file| file.prop("displayName") == Js::str(name));
+        file.unwrap().prop("path").js_string()
+    }
+
+    #[test]
+    fn a_message_that_waits_gives_the_agent_its_files() {
+        let folder = tempfile::tempdir().unwrap();
+        for provider in ["claude", "codex", "copilot"] {
+            let mut chat = chat();
+            let metadata =
+                format!(r#"{{"mode":"ask","provider":"{provider}","workspaceId":"ws"}}"#);
+            chat.set("metadata", Js::parse(&metadata).unwrap());
+            let input = with_files(&chat, folder.path());
+            let message = sent(&input, "m", "now");
+            let payload = task(&chat, &message, "ws").prop("payload");
+            let prompt = payload.prop("prompt").js_string();
+            assert!(prompt.starts_with("What fruit?\n\n<attached_file"), "{provider}: {prompt}");
+            assert!(prompt.contains("apple"), "{provider}: {prompt}");
+            let long = path_of(&input, "long.txt");
+            assert!(std::path::Path::new(&long).is_file(), "{long}");
+            assert!(prompt.contains(&*long), "{provider}: named by its path: {prompt}");
+            assert!(!prompt.contains("abcabc"), "{provider}: {prompt}");
+            assert_eq!(payload.prop("provider"), Js::str(provider));
+            // The chat shows the text, and the files beside it.
+            assert_eq!(payload.prop("deferredMessage").prop("content"), Js::str("What fruit?"));
+            for key in ["attachments", "images", "imageTempDir", "fileAttachmentMeta"] {
+                assert_eq!(payload.prop(key), input.prop(key), "{provider}: {key}");
+            }
+            assert!(matches!(payload.prop("images"), Js::Arr(images) if images.len() == 1));
+        }
+    }
+
+    #[test]
+    fn a_message_without_files_or_of_a_demo_gives_the_agent_its_text() {
+        let pasted = "x".repeat(20_000);
+        let input = Js::obj(vec![
+            ("content", Js::Str(pasted.clone())),
+            ("pasteExternalized", Js::Bool(true)),
+        ]);
+        let message = sent(&input, "m", "now");
+        assert_eq!(message.get("prompt"), None);
+        assert_eq!(message.prop("pasteExternalized"), Js::Bool(true));
+        assert_eq!(task(&chat(), &message, "ws").prop("payload").prop("prompt"), Js::Str(pasted));
+
+        // A reviewed browser demo has the text of its files in its own.
+        let mut demo = with_files(&chat(), tempfile::tempdir().unwrap().path());
+        demo.set("browserDemo", Js::obj(vec![("inputAllowed", Js::Bool(false))]));
+        let message = sent(&demo, "m", "now");
+        assert_eq!(message.get("prompt"), None);
+        assert_eq!(prompt(&message), demo.prop("contentWithContext"));
+    }
+
+    #[test]
+    fn what_a_message_of_the_servers_own_says_of_its_files_reaches_the_agent() {
+        let kind = Kind::Chat { mode: None, effort: None };
+        let note = Note { receipt: "r", text: "Look", model: None, source: Js::Undef, kind };
+        let mut message = waiting(&chat(), &note, "now");
+        let block =
+            "\n\n<attached_file name=\"fruit.txt\" type=\"text/plain\">\napple\n</attached_file>";
+        let files = Js::obj(vec![
+            ("kind", Js::str("chat")),
+            ("prompt", Js::str(block)),
+            ("attachments", Js::parse(r#"[{"type":"file","path":"/t/fruit.txt"}]"#).unwrap()),
+            ("imageTempDir", Js::str("/t")),
+        ]);
+        add_files(&mut message, &files);
+        assert_eq!(message.prop("content"), Js::str("Look"));
+        let payload = task(&chat(), &message, "ws").prop("payload");
+        assert_eq!(payload.prop("prompt"), Js::Str(format!("Look{block}")));
+        assert_eq!(payload.prop("imageTempDir"), Js::str("/t"));
+
+        // Of images it says nothing.
+        let mut message = waiting(&chat(), &note, "now");
+        let images = Js::parse(r#"{"images":["data:image/png;base64,AA=="]}"#).unwrap();
+        add_files(&mut message, &images);
+        assert_eq!(prompt(&message), Js::str("Look"));
     }
 
     /// What coc's `pendingMessageTask` makes of the same message.

@@ -541,6 +541,24 @@ describe('ProcessMessageDeliveryService.deliver', () => {
         }));
     });
 
+    it('gives the agent the text of the files of a message that waits', async () => {
+        const store = makeStore();
+        const bridge = {
+            enqueue: vi.fn(),
+            findTaskByProcessId: vi.fn().mockReturnValue({ id: 't1', type: 'chat', status: 'running' }),
+        };
+        const attachments = [{ type: 'file' as const, path: '/tmp/coc-attach-x/fruit.txt' }];
+        const proc = makeProc({ status: 'running' });
+        const result = await makeService(store, bridge).deliver(proc, makeInput({
+            content: 'What fruit?', contentWithContext: 'What fruit?\n\n[fruit.txt: apple]', attachments,
+        }));
+
+        expect(result.path).toBe('buffered');
+        const waiting = store.appendPendingMessage.mock.calls[0][1] as PendingMessage;
+        expect(waiting).toMatchObject({ content: 'What fruit?', prompt: 'What fruit?\n\n[fruit.txt: apple]', attachments });
+        expect(pendingMessageTask(proc, waiting).payload).toMatchObject({ prompt: 'What fruit?\n\n[fruit.txt: apple]', attachments });
+    });
+
     describe('while only background tasks keep the turn open (agent idle)', () => {
         const idleSnapshot = (agentIdle: boolean) => ({
             backgroundAgents: [], backgroundShells: [{ id: 's1', description: 'vitest run' }],

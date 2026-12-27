@@ -87,7 +87,9 @@ async function onUser(message) {
     }
     if (waitingTurn) {
         waitingTurn = false;
-        reply(`steered: ${text}`);
+        const content = message.message.content;
+        const images = Array.isArray(content) ? content.filter(block => block.type === 'image').length : 0;
+        reply(`steered: ${text}${images ? ` +${images} image` : ''}`);
         return;
     }
     state('running');

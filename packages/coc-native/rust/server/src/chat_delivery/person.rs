@@ -193,13 +193,12 @@ impl ChatDelivery {
         input: &Js,
     ) -> Result<Option<Js>, String> {
         let now = iso_from_millis(now_millis());
-        let message = waiting_message::sent(input, receipt, &now, false);
+        let message = waiting_message::sent(input, receipt, &now);
         let sent_as = match input.prop("optimisticId") {
             Js::Str(id) => Some(id),
             _ => None,
         };
-        let text = Some(input.prop("contentWithContext")).filter(|text| !text.is_nullish());
-        let text = text.unwrap_or_else(|| input.prop("content"));
+        let text = waiting_message::prompt(&message);
         let text = if text.is_nullish() { String::new() } else { text.js_string() };
         let steering_id = sent_as.as_deref().unwrap_or(receipt);
         let joined = self.steer(turns, chat, &message, steering_id, &text).await?;
@@ -348,7 +347,7 @@ fn store(
     if matches!(route, Route::Steer) {
         return Ok(Stored::Joins(head(database, chat)?.unwrap_or(chat_now)));
     }
-    let message = waiting_message::sent(input, receipt, &iso_from_millis(now), starts);
+    let message = waiting_message::sent(input, receipt, &iso_from_millis(now));
     let json = message.stringify().unwrap_or_default();
     edit_pending_messages(database, chat, PendingMessageEdit::Append(&json))?;
     // One that waits for other work does not wake a chat stopped meanwhile.

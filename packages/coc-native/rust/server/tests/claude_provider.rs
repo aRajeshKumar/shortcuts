@@ -226,6 +226,35 @@ async fn the_guard_decides_a_dangerous_command_and_nothing_else_is_asked() {
     assert!(outside.rest().iter().any(|event| matches!(event, Event::Guarded(_))));
 }
 
+/// A 1x1 PNG.
+const DOT: [u8; 70] = [
+    137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0,
+    0, 0, 31, 21, 196, 137, 0, 0, 0, 13, 73, 68, 65, 84, 120, 218, 99, 100, 96, 248, 95, 15, 0, 2,
+    135, 1, 128, 235, 71, 186, 146, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+];
+
+/// What joins a running turn with `fruit.txt` and an image, which the agent
+/// takes there as in a turn of its own.
+const WITH_FILES: &str =
+    "What fruit?\n\n<attached_file name=\"fruit.txt\">\napple\n</attached_file>";
+
+#[tokio::test]
+async fn a_message_with_files_joins_the_turn_with_them() {
+    let setup = scripted().await;
+    let image = setup.folder.path().join("dot.png");
+    std::fs::write(&image, DOT).unwrap();
+    let file = json!({ "type": "file", "path": image.to_string_lossy(), "displayName": "dot.png" });
+    let (mut outside, run) = setup.start(setup.turn("please wait"), None);
+    outside.session().await;
+    outside.session().await;
+    let (taken, answer) = oneshot::channel();
+    let steer = Steer { text: WITH_FILES.into(), attachments: vec![file], taken };
+    outside.steers.send(steer).unwrap_or_else(|_| panic!("the turn runs"));
+    assert_eq!(answer.await, Ok(true));
+    let reply = tokio::time::timeout(WAIT, run).await.expect("the turn ends").unwrap();
+    assert_eq!(reply.text, format!("steered: {WITH_FILES} +1 image"));
+}
+
 #[tokio::test]
 async fn a_message_joins_the_turn_and_a_stop_ends_it() {
     let setup = scripted().await;

@@ -23,7 +23,17 @@ struct Running {
 impl Server {
     /// With the repo `repo`.
     fn new(config: &str) -> Self {
-        let directory = tempfile::tempdir().unwrap();
+        Self::on(tempfile::tempdir().unwrap(), config)
+    }
+
+    /// A new server on the data of this one, which ends: what a restart leaves.
+    fn restarted(self) -> Self {
+        let Self { turns, queues, _directory: directory } = self;
+        drop((turns, queues));
+        Self::on(directory, "{}")
+    }
+
+    fn on(directory: tempfile::TempDir, config: &str) -> Self {
         let data_dir = directory.path().to_str().unwrap().to_owned();
         let chats = ChatDatabase::default();
         chats.open(&data_dir).unwrap();

@@ -47,14 +47,7 @@ export function buildRequiredWorkspacePackages({
 export function resolveBuildCommit({
     rootDir = repoRoot,
     run = execFileSync,
-    env = process.env,
 } = {}) {
-    // Builds without a .git directory (the Docker image build context excludes
-    // it) pass the commit in explicitly.
-    const fromEnv = env.COC_BUILD_COMMIT?.trim();
-    if (fromEnv) {
-        return fromEnv;
-    }
     try {
         return run('git', ['rev-parse', 'HEAD'], {
             cwd: rootDir,
@@ -72,7 +65,7 @@ const RELEASE_TAG_PATTERN = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|
  * the checkout is past it, e.g. `3.5.85+12`, or `3.5.85` exactly on the tag.
  * Releases are cut by tag alone (the root manifest is never bumped), so the
  * manifest version says nothing about which release a source build is near.
- * Returns undefined without git or tags (shallow clones, Docker contexts).
+ * Returns undefined without git or tags (shallow clones).
  */
 export function resolveCheckoutVersion({
     rootDir = repoRoot,
@@ -115,7 +108,7 @@ export function writeBuildInfo({
     const version = tag
         ? tag.slice(1)
         : resolveCheckoutVersion({ rootDir, run }) ?? `${packageJson.version}-dev`;
-    const commit = resolveBuildCommit({ rootDir, run, env });
+    const commit = resolveBuildCommit({ rootDir, run });
     const outputPath = path.join(cocPackageRoot, 'src', 'server', 'core', 'build-info.ts');
 
     fs.mkdirSync(path.dirname(outputPath), { recursive: true });

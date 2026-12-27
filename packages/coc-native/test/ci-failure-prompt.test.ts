@@ -113,8 +113,8 @@ describe('buildCiFailurePrompt', () => {
     });
 
     it('asks for every listed failure to be fixed in one push, re-running only the failing tests', () => {
-        const prompt = buildCiFailurePrompt(7, [{ name: 'ci' }, { name: 'docker-build-smoke' }]);
-        expect(prompt).toContain('Failing checks (2):\n- ci\n- docker-build-smoke');
+        const prompt = buildCiFailurePrompt(7, [{ name: 'ci' }, { name: 'coc-serve-smoke' }]);
+        expect(prompt).toContain('Failing checks (2):\n- ci\n- coc-serve-smoke');
         expect(prompt).toContain('Fix every listed failure in ONE push');
         expect(prompt).toContain('Read the logs of EACH failing job');
         expect(prompt).toContain('Re-run only the failing tests/steps locally');
@@ -124,10 +124,10 @@ describe('buildCiFailurePrompt', () => {
     it('lists cancelled and still-running checks of the head when given', () => {
         const prompt = buildCiFailurePrompt(7, [{ name: 'ci' }], undefined, undefined, {
             cancelledChecks: [{ name: 'coc-test (windows, 2)', detailsUrl: 'https://ci/w2' }],
-            pendingChecks: [{ name: 'docker-build-smoke' }],
+            pendingChecks: [{ name: 'coc-serve-smoke' }],
         });
         expect(prompt).toMatch(/Cancelled checks[^\n]*\n- coc-test \(windows, 2\) — https:\/\/ci\/w2/);
-        expect(prompt).toMatch(/Still running[^\n]*\n- docker-build-smoke/);
+        expect(prompt).toMatch(/Still running[^\n]*\n- coc-serve-smoke/);
         const plain = buildCiFailurePrompt(7, [{ name: 'ci' }]);
         expect(plain).not.toContain('Cancelled checks');
         expect(plain).not.toContain('Still running');

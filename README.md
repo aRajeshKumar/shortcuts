@@ -102,30 +102,6 @@ session. Make the AppImage executable (`chmod +x CoC-<version>-x64.AppImage`),
 then launch it. Install FUSE 2 (`libfuse2` on Debian; `libfuse2t64` on Ubuntu 24.04),
 or launch with `--appimage-extract-and-run` when FUSE is unavailable.
 
-## Run with Docker
-
-The server ships as `ghcr.io/plusplusoneplusplus/coc` (Linux amd64/arm64):
-
-```bash
-docker run -d --name coc --network host \
-  -v coc-data:/data \
-  -v ~/projects:/work \
-  ghcr.io/plusplusoneplusplus/coc:latest
-# -> http://127.0.0.1:4000
-```
-
-Or `docker compose -f docker-compose.example.yml up -d`.
-
-- **Use `--network host`, not `-p`.** The server binds `127.0.0.1` inside the container, which bridge port publishing cannot reach. Docker Desktop needs 4.34+ with host networking enabled. For remote access, use an SSH forward, a dev tunnel, or an authenticating reverse proxy.
-- **Register repos by container path** (`/work/<name>`); chats, terminals, Git, and agents run inside the container.
-- **`/data` is `HOME`** and holds `~/.coc` plus agent logins. Keep it on a named volume.
-- **Agent auth:** pass `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, `ANTHROPIC_API_KEY`, or `OPENAI_API_KEY`, or mount `~/.copilot`, `~/.claude`, `~/.codex` under `/data/`.
-- **The container runs as uid 1000.** Add `--user $(id -u):$(id -g)` if bind-mounted repos need another owner.
-- **Optional first-boot seeding:** `COC_INIT_REPOS`, `COC_INIT_CONFIG`, `COC_INIT_SKILLS_DIR`, `GIT_AUTHOR_NAME`/`GIT_AUTHOR_EMAIL` (see [`docker/entrypoint.sh`](docker/entrypoint.sh)).
-- `docker stop` drains the queue before exit. `git` and `gh` are in the image; run the CLI with `docker exec coc coc ...`.
-
-For one managed instance per tenant behind an auth sidecar, see [`deploy/tenant/`](deploy/tenant/README.md).
-
 ## Build from source
 
 ```bash
@@ -135,7 +111,7 @@ npm ci
 npm run build
 ```
 
-In an existing clone, run `git submodule update --init --recursive` before `npm ci`, and again after pulling a submodule pointer change (including before Docker builds). The submodules are the Rust auth and messaging SDKs (with their Node bindings) under `packages/coc-native/sdks/`. The Tiptap editor packages come from npm: change them in their own repositories, publish a release, then bump the version here.
+In an existing clone, run `git submodule update --init --recursive` before `npm ci`, and again after pulling a submodule pointer change. The submodules are the Rust auth and messaging SDKs (with their Node bindings) under `packages/coc-native/sdks/`. The Tiptap editor packages come from npm: change them in their own repositories, publish a release, then bump the version here.
 
 ## Packages
 

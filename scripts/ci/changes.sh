@@ -7,7 +7,7 @@
 # "<<no patch>>" for a file GitHub sends no patch for (binary or too large).
 #
 # A draft pull request (DRAFT=true in the environment) gets the fast tier:
-# Linux only, and full=false, which skips the e2e, smoke, desktop and docker
+# Linux only, and full=false, which skips the e2e, smoke and desktop
 # jobs. Drafts cannot merge; marking one ready runs the full tier below.
 #
 # Main (push, schedule, dispatch) covers everything, except a manual run with

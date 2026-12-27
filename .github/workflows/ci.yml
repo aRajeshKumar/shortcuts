@@ -168,7 +168,7 @@ jobs:
       - name: ESLint config and package boundary guard tests
         run: node --test scripts/eslint-config.test.mjs scripts/check-package-boundaries.test.mjs scripts/merge-native-bindings.test.mjs
       - name: Run workflow policy tests
-        run: node --test scripts/release-workflow.test.mjs scripts/ci-npm-audit.test.mjs scripts/workflow-actions.test.mjs scripts/docker-workflow.test.mjs scripts/native-addon-workflow.test.mjs scripts/e2e-cache-workflow.test.mjs scripts/shared-build-workflow.test.mjs scripts/symbol-index-benchmark-workflow.test.mjs scripts/rust-toolchain-workflow.test.mjs scripts/ci/changes.test.mjs scripts/ci/stranded.test.mjs scripts/ci/cancel-runs.test.mjs scripts/ci/warm-main.test.mjs
+        run: node --test scripts/release-workflow.test.mjs scripts/ci-npm-audit.test.mjs scripts/workflow-actions.test.mjs scripts/native-addon-workflow.test.mjs scripts/e2e-cache-workflow.test.mjs scripts/shared-build-workflow.test.mjs scripts/symbol-index-benchmark-workflow.test.mjs scripts/rust-toolchain-workflow.test.mjs scripts/ci/changes.test.mjs scripts/ci/stranded.test.mjs scripts/ci/cancel-runs.test.mjs scripts/ci/warm-main.test.mjs
 
   # Each OS's consumers of coc-native wait only for that OS's addon: the Linux
   # jobs for coc-native-linux, the -windows twins for coc-native, the -macos
@@ -294,10 +294,9 @@ jobs:
   #
   # Windows builds here; Linux builds in coc-native-linux and macOS in
   # coc-native-macos, which run the same steps. They are separate jobs so each
-  # platform's consumers start as soon as their own addon exists: the
-  # Linux-only ones (e2e, the docker smoke) do not wait for Windows, and
-  # nothing on Linux or Windows waits for the macOS runner queue. The ci gate
-  # still requires every leg.
+  # platform's consumers start as soon as their own addon exists: e2e
+  # does not wait for Windows, and nothing on Linux or Windows waits for the
+  # macOS runner queue. The ci gate still requires every leg.
   coc-native:
     runs-on: ${{ matrix.os }}
     concurrency:  # MAIN_JOB_GROUP
@@ -837,7 +836,7 @@ jobs:
   # finished, whatever its result.
   macos-go:
     runs-on: ubuntu-latest
-    needs: [changes, dependency-security, lint, native-rust-checks, forge-test, coc-native-linux, coc-server-linux, build-shared, build-server, coc-test, coc-coverage, e2e, coc-serve-smoke, coc-desktop-test, docker-build-smoke]
+    needs: [changes, dependency-security, lint, native-rust-checks, forge-test, coc-native-linux, coc-server-linux, build-shared, build-server, coc-test, coc-coverage, e2e, coc-serve-smoke, coc-desktop-test]
     if: ${{ !cancelled() && needs.changes.outputs.macos == 'true' }}
     steps:
       - name: Check that Linux passed
@@ -1425,9 +1424,6 @@ jobs:
           node scripts/smoke-packaged-coc-server.mjs packages/coc-desktop/release "$triple"
           $display node scripts/smoke-packaged-desktop.mjs packages/coc-desktop/release "$triple"
 
-  # The server image (Dockerfile + docker/entrypoint.sh): a real linux/amd64
-  # build (no push), then health, the loopback-only bind, graceful drain, the
-  # same-netns sidecar path, and the CLI.
   coc-desktop-test-windows:
     name: coc-desktop-test-windows (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -1449,85 +1445,6 @@ jobs:
       matrix:
         os: [macos-15]
     steps: *coc-desktop-test-steps
-
-  docker-build-smoke:
-    runs-on: ubuntu-latest
-    # Linux only, so it waits for the Linux addon alone.
-    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && needs.coc-server-linux.result == 'success' && inputs.warm != true && needs.changes.outputs.full == 'true' }}
-    needs: [coc-native-linux, coc-server-linux, changes]
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          submodules: recursive
-
-      - uses: ./.github/actions/native-artifact
-        with:
-          os: ubuntu-latest
-          path: packages/coc-native/artifacts
-
-      - name: Stage the addon
-        run: |
-          node scripts/stage-native-binaries.mjs packages/coc-native/artifacts
-          test -f packages/coc-native/prebuilt/linux-x64-gnu/coc-native.linux-x64-gnu.node
-
-      - uses: docker/setup-buildx-action@v3
-
-      - name: Build image (linux/amd64, not pushed)
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          load: true
-          tags: coc:ci
-          build-args: |
-            BUILD_COMMIT=${{ github.sha }}
-
-      - name: Start container (host network, loopback bind) and verify health
-        run: |
-          docker run -d --name coc --network host coc:ci --host 127.0.0.1 --port 4111 --data-dir /data/.coc
-          bash scripts/ci/wait-for-health.sh http://127.0.0.1:4111/api/health 90 native || { docker logs coc; exit 1; }
-
-      - name: Assert the server is NOT reachable off-loopback
-        run: |
-          HOST_IP=$(hostname -I | awk '{print $1}')
-          if curl -sf --max-time 3 "http://${HOST_IP}:4111/api/health"; then
-            echo "✗ reachable on ${HOST_IP}:4111 — the server must be loopback-only"
-            exit 1
-          fi
-          # /proc/net/tcp: local address 0100007F:100F == 127.0.0.1:4111
-          docker exec coc sh -c 'grep -qi " 0100007F:100F " /proc/net/tcp'
-          if docker exec coc sh -c 'grep -qi " 00000000:100F " /proc/net/tcp /proc/net/tcp6'; then
-            echo "✗ found a 0.0.0.0/:: listener on 4111"
-            exit 1
-          fi
-          echo "✓ listener is bound to 127.0.0.1 only"
-
-      - name: Data lands on the volume and the process runs as the node user
-        run: |
-          docker exec coc sh -c 'test -f /data/.coc/processes.db' || { echo "✗ /data/.coc/processes.db missing"; docker exec coc ls -la /data/.coc; exit 1; }
-          [ "$(docker exec coc id -u)" = "1000" ]
-          echo "✓ processes.db is on /data and the server runs as uid 1000"
-
-      - name: Graceful stop drains and exits 0
-        run: |
-          docker stop -t 60 coc
-          code="$(docker inspect -f '{{.State.ExitCode}}' coc)"
-          echo "exit code: $code"
-          [ "$code" = "0" ] || { docker logs coc; exit 1; }
-
-      - name: Sidecar pattern smoke (same netns reaches loopback)
-        run: |
-          docker run -d --name coc2 coc:ci   # default bridge, no ports, loopback bind
-          docker run --rm --network container:coc2 curlimages/curl:latest \
-            sh -c 'for i in $(seq 1 90); do curl -sf http://127.0.0.1:4000/api/health && exit 0; sleep 1; done; exit 1' \
-            || { docker logs coc2; exit 1; }
-          docker stop -t 60 coc2
-
-      - name: CLI available in image
-        run: |
-          docker run --rm --entrypoint coc coc:ci --version
-          docker run --rm --entrypoint git coc:ci --version
-          docker run --rm --entrypoint gh coc:ci --version
 
   # Sandboxes and agents inside a real WSL distribution, driven from Windows.
   # The suites skip themselves where COC_WSL_DISTRO is not set.
@@ -1648,7 +1565,7 @@ jobs:
   ci:
     name: ${{ github.event_name == 'workflow_dispatch' && !inputs.macos && 'ci-without-macos' || 'ci' }}
     runs-on: ubuntu-latest
-    needs: [changes, dependency-security, native-rust-checks, native-rust-checks-macos, macos-go, lint, forge-test, forge-test-windows, forge-test-macos, coc-native-linux, coc-server-linux, coc-native, coc-server, coc-native-macos, coc-server-macos, build-shared, build-server, coc-test, coc-test-windows, coc-test-macos, coc-coverage, e2e, coc-serve-smoke, coc-serve-smoke-windows, coc-desktop-test, coc-desktop-test-windows, coc-desktop-test-macos, docker-build-smoke, wsl-sandbox-test]
+    needs: [changes, dependency-security, native-rust-checks, native-rust-checks-macos, macos-go, lint, forge-test, forge-test-windows, forge-test-macos, coc-native-linux, coc-server-linux, coc-native, coc-server, coc-native-macos, coc-server-macos, build-shared, build-server, coc-test, coc-test-windows, coc-test-macos, coc-coverage, e2e, coc-serve-smoke, coc-serve-smoke-windows, coc-desktop-test, coc-desktop-test-windows, coc-desktop-test-macos, wsl-sandbox-test]
     if: always()
     permissions:
       actions: read

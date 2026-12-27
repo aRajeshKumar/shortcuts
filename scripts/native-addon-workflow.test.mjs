@@ -51,7 +51,7 @@ function jobBlock(workflow, name) {
 // Notes capability, and repo listing and file search have no JavaScript lane.
 // Every workflow job that boots the server must wait for and download the
 // platform addon, and nothing may reintroduce a COC_NATIVE=0 opt-out.
-const BOOTS_THE_SERVER = ["coc-test", "coc-test-windows", "e2e", "coc-serve-smoke", "coc-serve-smoke-windows", "docker-build-smoke", "coc-desktop-test", "coc-desktop-test-windows"];
+const BOOTS_THE_SERVER = ["coc-test", "coc-test-windows", "e2e", "coc-serve-smoke", "coc-serve-smoke-windows", "coc-desktop-test", "coc-desktop-test-windows"];
 
 /** The addon job a consumer waits for: its own OS's coc-native leg. */
 const addonOf = (name) => name.endsWith("-macos") ? "coc-native-macos"
@@ -667,12 +667,12 @@ test('serve-loop builds skip repeated prebuild dependencies but still write buil
             cpSync(fileURLToPath(new URL(`../packages/${name}/scripts/prebuild.mjs`, import.meta.url)), join(scripts, 'prebuild.mjs'));
             const result = spawnSync(process.execPath, ['-e', 'import(process.argv[1]).then(m => m.runPrebuild())', join(scripts, 'prebuild.mjs')], {
                 encoding: 'utf8',
-                env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, CALLS: join(dir, 'calls'), COC_BUILD_DEPS_ALREADY_BUILT: '1', COC_BUILD_COMMIT: 'test-commit' },
+                env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, CALLS: join(dir, 'calls'), COC_BUILD_DEPS_ALREADY_BUILT: '1' },
             });
             assert.equal(result.status, 0, result.stdout + result.stderr);
         }
         assert.ok(!existsSync(join(dir, 'calls')), 'dependency builds must not run again');
-        assert.match(readFileSync(join(dir, 'packages/coc/src/server/core/build-info.ts'), 'utf8'), /test-commit/);
+        assert.match(readFileSync(join(dir, 'packages/coc/src/server/core/build-info.ts'), 'utf8'), /BUILD_VERSION = "1\.0\.0-dev"/);
     } finally {
         rmSync(dir, { recursive: true, force: true });
     }
@@ -1411,17 +1411,13 @@ test("the Rust lint and crate suites run beside coc-native, not ahead of it", ()
 
 // The repository's Actions cache holds 10 GB, and an entry pushed out of it is a
 // cold native build on every pull request. Only caches something reads may be
-// written: npm's download cache duplicates the node_modules cache, and the
-// docker layer cache was never hit.
+// written: npm's download cache duplicates the node_modules cache.
 test("CI writes no cache that nothing restores", () => {
     for (const name of Object.keys(ciWorkflow.jobs)) {
         for (const step of stepsOf(name)) {
             if (/^actions\/setup-node@/.test(step.uses ?? "")) {
                 assert.equal(step.with?.cache, undefined, `${name} must not cache npm downloads`);
                 assert.equal(step.with?.["package-manager-cache"], false, `${name} must turn off setup-node's automatic npm cache`);
-            }
-            if (/^docker\/build-push-action@/.test(step.uses ?? "")) {
-                assert.equal(step.with?.["cache-to"], undefined, `${name} must not export a docker layer cache`);
             }
         }
     }
@@ -1559,7 +1555,7 @@ test("a macOS leg GitHub never found a runner for drops out instead of blocking"
 
 // Drafts get the fast Linux tier; marking a pull request ready runs the rest.
 // Drafts cannot merge, so the gate lets the full-tier jobs skip on them.
-const FULL_TIER = ["e2e", "coc-serve-smoke", "coc-serve-smoke-windows", "coc-desktop-test", "coc-desktop-test-windows", "coc-desktop-test-macos", "docker-build-smoke"];
+const FULL_TIER = ["e2e", "coc-serve-smoke", "coc-serve-smoke-windows", "coc-desktop-test", "coc-desktop-test-windows", "coc-desktop-test-macos"];
 
 test("draft pull requests skip the full-tier jobs, and marking one ready runs them", () => {
     assert.deepEqual(ciWorkflow.on.pull_request.types, ["opened", "synchronize", "reopened", "ready_for_review"]);

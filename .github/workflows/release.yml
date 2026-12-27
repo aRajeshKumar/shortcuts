@@ -24,11 +24,9 @@ on:
   schedule:
     - cron: '17 9 * * *'
 
-# create-release needs the injected GITHUB_TOKEN to create a GitHub Release;
-# build-docker needs it to push to ghcr.io.
+# create-release needs the injected GITHUB_TOKEN to create a GitHub Release.
 permissions:
   contents: write
-  packages: write
 
 jobs:
   dependency-security:
@@ -496,129 +494,9 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Server image → ghcr.io/<owner>/coc. Runs beside the desktop builds; a
-  # docker failure does not block the desktop release (create-release does not
-  # need it) and vice versa.
-  # Tags: v3.4.8 → 3.4.8, 3.4, latest; v3.4.8-alpha.1 → 3.4.8-alpha.1 only.
-  build-docker:
-    needs: [dependency-security, build-native]
-    if: github.event_name != 'schedule'
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v5
-        with:
-          submodules: recursive
-          ref: ${{ github.event.inputs.tag || github.ref }}
-
-      # GHCR requires a lowercase image name; github.repository_owner is
-      # lowercase for this repo — fail loudly if that ever changes.
-      - name: Resolve image name
-        id: image
-        shell: bash
-        env:
-          OWNER: ${{ github.repository_owner }}
-        run: |
-          if [ "$OWNER" != "$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')" ]; then
-            echo "::error::repository owner '$OWNER' is not lowercase; GHCR image names must be lowercase"
-            exit 1
-          fi
-          echo "name=ghcr.io/${OWNER}/coc" >> "$GITHUB_OUTPUT"
-
-      - name: Resolve packaged commit
-        id: revision
-        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-
-      # Staged into the build context, not compiled in-image: the arm64 stage is
-      # qemu-emulated and building Rust there would dominate the build time.
-      - name: Download native addon binaries
-        uses: actions/download-artifact@v4
-        with:
-          pattern: coc-native-linux-*
-          path: packages/coc-native/artifacts
-
-      - name: Stage native addon binaries
-        shell: bash
-        run: |
-          node scripts/stage-native-binaries.mjs packages/coc-native/artifacts
-          test -f packages/coc-native/prebuilt/linux-x64-gnu/coc-native.linux-x64-gnu.node
-          test -f packages/coc-native/prebuilt/linux-x64-gnu/coc-native-sdks.linux-x64-gnu.node
-          test -f packages/coc-native/prebuilt/linux-x64-gnu/coc-symbols-lsp.linux-x64-gnu
-          test -f packages/coc-native/prebuilt/linux-x64-gnu/coc-server.linux-x64-gnu
-          test -f packages/coc-native/prebuilt/linux-arm64-gnu/coc-native.linux-arm64-gnu.node
-          test -f packages/coc-native/prebuilt/linux-arm64-gnu/coc-native-sdks.linux-arm64-gnu.node
-          test -f packages/coc-native/prebuilt/linux-arm64-gnu/coc-symbols-lsp.linux-arm64-gnu
-          test -f packages/coc-native/prebuilt/linux-arm64-gnu/coc-server.linux-arm64-gnu
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Log in to GHCR
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Docker metadata (tags, labels)
-        id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ${{ steps.image.outputs.name }}
-          tags: |
-            type=semver,pattern={{version}},value=${{ github.event.inputs.tag || github.ref_name }}
-            type=semver,pattern={{major}}.{{minor}},value=${{ github.event.inputs.tag || github.ref_name }}
-            type=raw,value=latest,enable=${{ !contains(github.event.inputs.tag || github.ref_name, '-') }}
-          labels: |
-            org.opencontainers.image.title=CoC
-            org.opencontainers.image.description=CoC (Copilot of Copilot) server
-
-      - name: Build and push (linux/amd64, linux/arm64)
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          build-args: |
-            BUILD_COMMIT=${{ steps.revision.outputs.commit }}
-            COC_RELEASE_TAG=${{ github.event.inputs.tag || github.ref_name }}
-          cache-from: type=gha,scope=release
-          cache-to: type=gha,mode=max,scope=release
-          provenance: false
-
-      # A packaging mistake must fail here before publishing a server image
-      # that cannot provide production Notes search.
-      - name: Smoke the pushed image and assert both native indexes loaded
-        shell: bash
-        run: |
-          IMAGE=$(echo "${{ steps.meta.outputs.tags }}" | head -n1)
-          docker run -d --name coc-release-smoke --network host "$IMAGE" \
-            --host 127.0.0.1 --port 4111 --data-dir /data/.coc
-          for i in $(seq 1 90); do
-            curl -sf http://127.0.0.1:4111/api/health > /dev/null 2>&1 && break
-            sleep 1
-          done
-          curl -sf http://127.0.0.1:4111/api/health \
-            | node -e 'const h=JSON.parse(require("fs").readFileSync(0,"utf8"));
-                       if (!h.nativeFileIndex?.loaded || !h.nativeNotesIndex?.loaded) {
-                         console.error("✗ native indexes did not load:", {
-                           fileIndex: h.nativeFileIndex?.reason,
-                           notesIndex: h.nativeNotesIndex?.reason,
-                         });
-                         process.exit(1);
-                       }
-                       console.log("✓ native file and Notes indexes loaded:", h.nativeNotesIndex.binaryPath);'
-          docker logs coc-release-smoke 2>&1 | grep -F "native file index: loaded"
-          docker logs coc-release-smoke 2>&1 | grep -F "native Notes index: loaded"
   # CoC for a computer without Node, one archive per system: built and tried
   # here, kept as an artifact for a few days, and not part of the release yet.
-  # create-release and build-docker don't wait for it.
+  # create-release doesn't wait for it.
   server-archive:
     needs: [dependency-security, build-native]
     runs-on: ${{ matrix.runner }}
@@ -674,11 +552,6 @@ jobs:
       - name: Try the server archive without Node
         shell: bash
         run: node scripts/smoke-server-archive.mjs server-archive/coc-server-*.tar.gz
-
-      # Not the image a release pushes (build-docker), which still has Node.
-      - name: Build and try the server image without Node
-        if: startsWith(matrix.triple, 'linux-')
-        run: bash scripts/ci/smoke-server-image.sh server-archive
 
       - name: Upload the server archive
         uses: actions/upload-artifact@v4
@@ -785,11 +658,6 @@ jobs:
           Requires a desktop session, glibc 2.36 or newer, and FUSE 2 support (Debian: \`libfuse2\`; Ubuntu 24.04: \`libfuse2t64\`).
           If FUSE is unavailable, run \`./CoC-${VERSION}-x64.AppImage --appimage-extract-and-run\`.
 
-          ### Docker (server only, Linux amd64/arm64)
-          \`\`\`
-          docker run --network host -v coc-data:/data ghcr.io/${OWNER}/coc:${VERSION}
-          \`\`\`
-          Then open http://127.0.0.1:4000. The server binds loopback inside the container, so use \`--network host\` (not \`-p\`). See the README's "Run with Docker" section.
           EOF
           } > "$notes_file"
 

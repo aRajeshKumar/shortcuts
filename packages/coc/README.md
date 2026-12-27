@@ -1,6 +1,6 @@
 # CoC (Copilot of Copilot)
 
-CLI, server, and web dashboard for running AI agent chats, queues, and schedules across repositories. Setup and Docker: [root README](../../README.md).
+CLI, server, and web dashboard for running AI agent chats, queues, and schedules across repositories. Setup: [root README](../../README.md).
 
 ```bash
 npm install -g @plusplusoneplusplus/coc

@@ -95,7 +95,7 @@ test("a nightly main run builds the native binaries and publishes nothing", () =
     for (const name of ["build-native", "native-rust-tests", "native-addon", "native-server"]) {
         assert.doesNotMatch(jobBlock(name), /^    if:/m, `${name} runs on the schedule too`);
     }
-    for (const name of ["build-mac", "build-win", "build-linux", "build-docker"]) {
+    for (const name of ["build-mac", "build-win", "build-linux"]) {
         assert.match(jobBlock(name), /^    if: github\.event_name != 'schedule'$/m, `${name} must not run on the schedule`);
     }
     assert.match(jobBlock("create-release"), /^    needs: \[build-mac, build-win, build-linux\]$/m);
@@ -130,9 +130,7 @@ test("the server archive is built and tried on every target and never released",
         assert.ok(job.includes(`triple: ${triple}`), triple);
     }
     assert.match(job, /build-server-archive\.mjs[\s\S]*smoke-server-archive\.mjs[\s\S]*name: coc-server-\$\{\{ matrix\.triple \}\}/);
-    for (const name of ["create-release", "build-docker"]) {
-        assert.doesNotMatch(jobBlock(name), /server-archive|coc-server-/, `${name} must not use it`);
-    }
+    assert.doesNotMatch(jobBlock("create-release"), /server-archive|coc-server-/, "create-release must not use it");
 });
 
 test("the server archive has what coc-server reads, and no Node server", t => {
@@ -228,7 +226,6 @@ test("release workflow ships the symbols language server with the addon", () => 
         ["build-mac", "darwin-arm64"],
         ["build-win", "win32-x64-msvc"],
         ["build-linux", "linux-x64-gnu"],
-        ["build-docker", "linux-x64-gnu"],
     ]) {
         const suffix = triple.startsWith("win32") ? "\\.exe" : "";
         assert.match(
@@ -266,9 +263,6 @@ test("release ships coc-server, the Rust front, in every desktop app", () => {
         assert.ok(smoke > job.indexOf("npm run dist:"), `${name} must smoke the packaged app after building it`);
         assert.ok(smoke < job.indexOf("actions/upload-artifact@v4"), `${name} must smoke it before uploading`);
     }
-    for (const triple of ["linux-x64-gnu", "linux-arm64-gnu"]) {
-        assert.match(jobBlock("build-docker"), new RegExp(`prebuilt/${triple}/coc-server\\.${triple}\n`));
-    }
 });
 
 test("desktop builds download only the native addon for their architecture", () => {
@@ -282,20 +276,13 @@ test("desktop builds download only the native addon for their architecture", () 
 
 test("release artifacts cannot bypass the required native addon", () => {
     assert.doesNotMatch(workflow, /allow_native_fallback/);
-    for (const name of ["build-mac", "build-win", "build-linux", "build-docker"]) {
+    for (const name of ["build-mac", "build-win", "build-linux"]) {
         const job = jobBlock(name);
         assert.match(job, /^    needs: \[dependency-security, build-native\]$/m);
         assert.doesNotMatch(job, /needs\.build-native\.result|if: >-/);
         assert.match(job, /Download native addon binaries/);
         assert.match(job, /Stage native addon binaries/);
     }
-});
-
-test("release image smoke requires both native indexes", () => {
-    const job = jobBlock("build-docker");
-    assert.match(job, /!h\.nativeFileIndex\?\.loaded \|\| !h\.nativeNotesIndex\?\.loaded/);
-    assert.match(job, /native file index: loaded/);
-    assert.match(job, /native Notes index: loaded/);
 });
 
 // The release page ships installers and their checksums. The coc-native-* artifacts are the

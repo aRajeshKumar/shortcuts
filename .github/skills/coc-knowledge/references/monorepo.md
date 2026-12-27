@@ -47,9 +47,8 @@ Dependencies resolve built output, so rebuild a changed package before testing o
 
 ## Release
 
-- Installers and the container image are built from `v*` tags by `.github/workflows/release.yml`. Use the `release` skill. The build stamps the tag and commit as the runtime version; the root manifest version is only a fallback.
+- Installers are built from `v*` tags by `.github/workflows/release.yml`. Use the `release` skill. The build stamps the tag and commit as the runtime version; the root manifest version is only a fallback.
 - Desktop targets: macOS arm64, Windows x64, Linux x64 AppImage, each with a `.sha256` file.
-- The `Dockerfile` image (`ghcr.io/plusplusoneplusplus/coc`, amd64 and arm64) runs as uid 1000 with data in `/data/.coc`, bound to loopback. Deployment behind an authenticating sidecar is in `deploy/tenant/`.
 
 ## Running as a service
 

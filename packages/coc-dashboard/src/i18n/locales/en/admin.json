@@ -338,6 +338,8 @@
     "pairAPhone": "Pair a phone",
     "noPhonesPaired": "No phones paired.",
     "lastUsedValue": "last used {{value}}",
+    "pairedValue": "paired {{value}}",
+    "toUseThisPhoneAgainPair": "To use this phone again, you have to pair it again with a QR code.",
     "failedToLoadPrompts": "Failed to load prompts",
     "promptTemplates": "Prompt Templates",
     "builtInAiInstructionsUsedBy": "Built-in AI instructions used by CoC (read-only).",

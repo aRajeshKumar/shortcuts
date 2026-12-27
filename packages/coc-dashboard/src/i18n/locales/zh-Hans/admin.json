@@ -336,6 +336,8 @@
     "pairAPhone": "配对手机",
     "noPhonesPaired": "没有已配对的手机。",
     "lastUsedValue": "上次使用 {{value}}",
+    "pairedValue": "配对于 {{value}}",
+    "toUseThisPhoneAgainPair": "要再次使用这部手机，必须重新扫描二维码配对。",
     "failedToLoadPrompts": "加载提示词失败",
     "promptTemplates": "提示词模板",
     "builtInAiInstructionsUsedBy": "CoC 使用的内置 AI 指令（只读）。",

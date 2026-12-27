@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { SettingsCard } from './SettingsCard';
+import { Dialog } from '../ui/Dialog';
+import { Button } from '../ui/Button';
 import { WhatsAppQRCode } from './WhatsAppConnectionUI';
 import { useAdminServer, type AdminServerAccess } from './adminTarget';
 import { startLiveRead } from '../api/liveRead';
@@ -35,6 +37,19 @@ export async function callDeviceRpc<T>(server: Pick<AdminServerAccess, 'fetch' |
 
 const MODE_LABELS: Record<Mode, string> = { PAIRING_MODE_SSH: 'SSH', PAIRING_MODE_DEV_TUNNEL: tr('admin.devTunnel'), PAIRING_MODE_TAILSCALE: tr('admin.tailscale') };
 
+/**
+ * "last used" only once the phone was seen after pairing; until then (and always for SSH phones, which the server cannot
+ * tell apart) lastSeenAt is the pairing time, so the phone shows when it was paired.
+ */
+function phoneTimeText(device: Pick<PhoneDevice, 'mode' | 'pairedAt' | 'lastSeenAt'>): string | null {
+    const format = (iso: string) => new Date(iso).toLocaleString(locale);
+    const { mode, pairedAt, lastSeenAt } = device;
+    if (mode !== 'PAIRING_MODE_SSH' && lastSeenAt && (!pairedAt || Date.parse(lastSeenAt) > Date.parse(pairedAt))) {
+        return tr('admin.lastUsedValue', { value: format(lastSeenAt) });
+    }
+    return pairedAt ? tr('admin.pairedValue', { value: format(pairedAt) }) : null;
+}
+
 function minutesLeft(expiresAt: string, now: number): number {
     return Math.max(0, Math.ceil((Date.parse(expiresAt) - now) / 60_000));
 }
@@ -52,6 +67,9 @@ export function PhonePairingCard() {
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
     const [now, setNow] = useState(() => Date.now());
+    const [removing, setRemoving] = useState<PhoneDevice | null>(null);
+    const [removeBusy, setRemoveBusy] = useState(false);
+    const removeBusyRef = useRef(false);
 
     const load = useCallback(async () => {
         try {
@@ -102,12 +120,19 @@ export function PhonePairingCard() {
         void load();
     };
 
-    const remove = async (device: PhoneDevice) => {
+    const remove = async () => {
+        if (!removing || removeBusyRef.current) return;
+        removeBusyRef.current = true;
+        setRemoveBusy(true);
         try {
-            await callDeviceRpc(server, 'DeleteDevice', { id: device.id });
+            await callDeviceRpc(server, 'DeleteDevice', { id: removing.id });
             void load();
         } catch (err) {
             setError(err instanceof Error ? err.message : String(err));
+        } finally {
+            removeBusyRef.current = false;
+            setRemoveBusy(false);
+            setRemoving(null);
         }
     };
 
@@ -141,16 +166,29 @@ export function PhonePairingCard() {
                 {error && <p role="alert" className="ar-error">{error}</p>}
                 <ul data-testid="phone-pairing-devices">
                     {devices?.length === 0 && <li>{tr('admin.noPhonesPaired')}</li>}
-                    {devices?.map(device => (
-                        <li key={device.id}>
-                            <span>{device.name}</span> · <span>{MODE_LABELS[device.mode] ?? device.mode}</span>
-                            {device.lastSeenAt && <> · <span>{tr('admin.lastUsedValue', { value: new Date(device.lastSeenAt).toLocaleString(locale) })}</span></>}
-                            {' '}
-                            <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={() => void remove(device)}>{tr('common.remove')}</button>
-                        </li>
-                    ))}
+                    {devices?.map(device => {
+                        const time = phoneTimeText(device);
+                        return (
+                            <li key={device.id}>
+                                <span>{device.name}</span> · <span>{MODE_LABELS[device.mode] ?? device.mode}</span>
+                                {time && <> · <span>{time}</span></>}
+                                {' '}
+                                <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={() => setRemoving(device)}>{tr('common.remove')}</button>
+                            </li>
+                        );
+                    })}
                 </ul>
             </div>
+            <Dialog open={removing !== null} onClose={removeBusy ? () => {} : () => setRemoving(null)} disableClose={removeBusy}
+                title={tr('admin.removeRemoving', { removing: removing?.name ?? '' })} trapFocus
+                footer={<>
+                    <Button variant="secondary" onClick={() => setRemoving(null)} disabled={removeBusy}>{tr('common.cancel')}</Button>
+                    <Button variant="danger" data-testid="phone-remove-confirm" onClick={() => void remove()} disabled={removeBusy}>
+                        {removeBusy ? tr('admin.removing') : tr('common.remove')}
+                    </Button>
+                </>}>
+                {tr('admin.toUseThisPhoneAgainPair')}
+            </Dialog>
         </SettingsCard>
     );
 }

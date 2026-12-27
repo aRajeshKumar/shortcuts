@@ -30,10 +30,10 @@ use coc_native_core::language_servers::runtimes::npath::NodePath;
 use coc_native_core::providers::dispatch::Service;
 use coc_native_core::providers::factory::{detect_provider_type, RemoteServices};
 use coc_native_core::providers::{
-    CheckLog, Comment, CommentThread, CreateReviewThreadInput, Id, MergePullRequestInput,
+    CheckLog, Comment, CommentThread, CreateReviewThreadInput, Id, Identity, MergePullRequestInput,
     MergePullRequestResult, ProviderError, ProviderResult, ProviderType, PullRequest,
     PullRequestCheck, PullRequestCommit, PullRequestsService, Reviewer, SearchCriteria,
-    SubmitReviewInput, SubmittedReview, Viewer,
+    SubmitReviewInput, SubmittedReview, UpdatePullRequestInput, Viewer,
 };
 use coc_native_core::ralph::json::Js;
 use coc_native_core::repos::rules;
@@ -1140,6 +1140,60 @@ impl Actions {
             Ok(provider!(service, set_reviewer_required(&repo, &pr, &reviewer, required))?)
         })
         .await
+    }
+
+    /// Asks `reviewers` (logins on GitHub, ids on Azure DevOps) to review.
+    pub async fn add_reviewers(
+        &self,
+        repo_id: &str,
+        number: &str,
+        reviewers: Vec<String>,
+    ) -> Outcome<()> {
+        let write =
+            self.write(repo_id, number, Changes::All, move |service, repo, pr| async move {
+                provider!(service, add_reviewers(&repo, &pr, &reviewers))?;
+                Ok(())
+            });
+        write.await.map(|_| ())
+    }
+
+    pub async fn remove_reviewer(
+        &self,
+        repo_id: &str,
+        number: &str,
+        reviewer: String,
+    ) -> Outcome<()> {
+        let write =
+            self.write(repo_id, number, Changes::All, move |service, repo, pr| async move {
+                Ok(provider!(service, remove_reviewer(&repo, &pr, &reviewer))?)
+            });
+        write.await.map(|_| ())
+    }
+
+    /// People who can be asked to review in `repo_id`, read fresh each time.
+    pub async fn people(&self, repo_id: &str, query: &str) -> Outcome<Vec<Identity>> {
+        let repo = self.repo(repo_id).await?;
+        let service = self.service(&repo).await?;
+        let found: ProviderResult<Vec<Identity>> = provider!(service, list_people(&repo.id, query));
+        found.map_err(|error| Failure::from(error).of_provider(false))
+    }
+
+    /// Changes the title, description, draft state, open or closed state or
+    /// labels; the next read of the pull request or a list sees the change.
+    pub async fn update(
+        &self,
+        repo_id: &str,
+        number: &str,
+        input: UpdatePullRequestInput,
+    ) -> Outcome<()> {
+        let caches = Arc::clone(&self.caches);
+        let write =
+            self.write(repo_id, number, Changes::All, move |service, repo, pr| async move {
+                provider!(service, update_pull_request(&repo, &pr, &input))?;
+                caches.lists.clear();
+                Ok(())
+            });
+        write.await.map(|_| ())
     }
 
     /// Merges now, unless the pull request's fresh detail says it can't be.

@@ -67,6 +67,19 @@ service PullRequestService {
   // FailedPrecondition when it can't be merged: not open, a draft, conflicts,
   // checks or reviews blocking, or the head moved past expected_head_sha.
   rpc MergePullRequest(MergePullRequestRequest) returns (MergePullRequestResponse);
+  // UpdatePullRequest changes the fields that are set and leaves the rest:
+  // title, description, draft or ready, closed or reopened (abandoned or
+  // reactivated on Azure DevOps) and labels (tags on Azure DevOps).
+  // Unimplemented when the provider can't change one of them.
+  rpc UpdatePullRequest(UpdatePullRequestRequest) returns (UpdatePullRequestResponse);
+  // AddReviewers asks people to review. Answers every reviewer afterwards.
+  rpc AddReviewers(AddReviewersRequest) returns (AddReviewersResponse);
+  // RemoveReviewer takes a reviewer off. On GitHub only a review that was asked
+  // for and not given yet can be taken back: FailedPrecondition otherwise.
+  rpc RemoveReviewer(RemoveReviewerRequest) returns (RemoveReviewerResponse);
+  // ListPeople finds people to ask for a review: the repo's assignable users
+  // on GitHub, the members of the project's teams on Azure DevOps.
+  rpc ListPeople(ListPeopleRequest) returns (ListPeopleResponse);
 }
 
 // Error detail on Unauthenticated answers when the repo's provider has no
@@ -638,4 +651,59 @@ message MergePullRequestResponse {
   // MERGED, or OPEN when the provider took the merge and finishes it shortly (Azure DevOps).
   PullRequestState state = 1;
   string merge_commit_sha = 2;
+}
+
+message UpdatePullRequestRequest {
+  string repo_id = 1;
+  int32 number = 2;
+  optional string title = 3;
+  // Markdown.
+  optional string description = 4;
+  // true turns it into a draft, false marks it ready for review.
+  optional bool draft = 5;
+  // true closes it (abandons it on Azure DevOps), false reopens it.
+  optional bool closed = 6;
+  // When set, the pull request's labels become exactly these.
+  PullRequestLabels labels = 7;
+}
+
+message PullRequestLabels {
+  repeated string names = 1;
+}
+
+message UpdatePullRequestResponse {
+  // As GetPullRequest reads it after the change.
+  PullRequest pull_request = 1;
+}
+
+message AddReviewersRequest {
+  string repo_id = 1;
+  int32 number = 2;
+  // Each one's Person.login when it has one (GitHub), else its Person.id.
+  repeated string reviewers = 3;
+}
+
+message AddReviewersResponse {
+  repeated Reviewer reviewers = 1;
+}
+
+message RemoveReviewerRequest {
+  string repo_id = 1;
+  int32 number = 2;
+  // Person.login when it has one (GitHub), else Person.id.
+  string reviewer = 3;
+}
+
+message RemoveReviewerResponse {
+  repeated Reviewer reviewers = 1;
+}
+
+message ListPeopleRequest {
+  string repo_id = 1;
+  // Part of a name or login; empty = everyone the server reads.
+  string query = 2;
+}
+
+message ListPeopleResponse {
+  repeated Person people = 1;
 }

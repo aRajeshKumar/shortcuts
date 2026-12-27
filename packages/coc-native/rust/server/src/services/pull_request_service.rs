@@ -20,8 +20,9 @@ use coc_api::v1::{
     PullRequestFileSides, PullRequestFilter, PullRequestState, ReviewComment,
     ReviewCommentPosition, ReviewEvent, ReviewThread, ReviewThreadKind, ReviewVote, Reviewer,
     SetAutoMergeRequest, SetAutoMergeResponse, SubmitReviewRequest, SubmitReviewResponse,
-    UpdateReviewThreadRequest, UpdateReviewThreadResponse, UpdateReviewerRequest,
-    UpdateReviewerResponse,
+    UpdatePullRequestRequest, UpdatePullRequestResponse, AddReviewersRequest, AddReviewersResponse,
+    RemoveReviewerRequest, RemoveReviewerResponse, ListPeopleRequest, ListPeopleResponse, UpdateReviewThreadRequest,
+    UpdateReviewThreadResponse, UpdateReviewerRequest, UpdateReviewerResponse,
 };
 use coc_api::{Message, Name};
 use coc_api_core::paging;
@@ -67,6 +68,10 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     method(registry, &actions, "UpdateReviewThread", update_review_thread);
     method(registry, &actions, "UpdateReviewer", update_reviewer);
     method(registry, &actions, "MergePullRequest", merge);
+    method(registry, &actions, "UpdatePullRequest", update);
+    method(registry, &actions, "AddReviewers", add_reviewers);
+    method(registry, &actions, "RemoveReviewer", remove_reviewer);
+    method(registry, &actions, "ListPeople", people);
     if let Some(chats) = &context.stores.chats {
         pull_request_state::register(registry, &context.node, chats);
     }
@@ -463,6 +468,110 @@ async fn merge(
         state: state.into(),
         merge_commit_sha: result.merge_commit_sha.unwrap_or_default(),
     })
+}
+
+async fn update(
+    actions: Actions,
+    req: UpdatePullRequestRequest,
+) -> Result<UpdatePullRequestResponse, Answer> {
+    let number = needed_pull_request(&req.repo_id, req.number)?;
+    if let Some(title) = &req.title {
+        need(title, "title")?;
+    }
+    let labels = match req.labels {
+        Some(labels) => {
+            let mut names: Vec<String> = Vec::new();
+            for name in labels.names {
+                need(&name, "labels.names")?;
+                let name = js_trim(&name).to_owned();
+                if !names.contains(&name) {
+                    names.push(name);
+                }
+            }
+            Some(names)
+        }
+        None => None,
+    };
+    let input = provider::UpdatePullRequestInput {
+        title: req.title.map(|title| js_trim(&title).to_owned()),
+        description: req.description,
+        target_branch: None,
+        status: req.closed.map(|closed| if closed { "closed" } else { "open" }.to_owned()),
+        is_draft: req.draft,
+        labels,
+    };
+    if input == provider::UpdatePullRequestInput::default() {
+        return Err(invalid("nothing to change: set title, description, draft, closed or labels"));
+    }
+    actions.update(&req.repo_id, &number, input).await?;
+    let read = GetPullRequestRequest { repo_id: req.repo_id, number: req.number, refresh: true };
+    let GetPullRequestResponse { pull_request } = get(actions, read).await?;
+    Ok(UpdatePullRequestResponse { pull_request })
+}
+
+async fn add_reviewers(
+    actions: Actions,
+    req: AddReviewersRequest,
+) -> Result<AddReviewersResponse, Answer> {
+    let number = needed_pull_request(&req.repo_id, req.number)?;
+    if req.reviewers.is_empty() {
+        return Err(invalid("reviewers is required"));
+    }
+    let mut keys: Vec<String> = Vec::new();
+    for key in &req.reviewers {
+        need(key, "reviewers")?;
+        let key = js_trim(key).to_owned();
+        if !keys.contains(&key) {
+            keys.push(key);
+        }
+    }
+    actions.add_reviewers(&req.repo_id, &number, keys).await?;
+    let reviewers = fresh_reviewers(&actions, req.repo_id, req.number).await?;
+    Ok(AddReviewersResponse { reviewers })
+}
+
+async fn remove_reviewer(
+    actions: Actions,
+    req: RemoveReviewerRequest,
+) -> Result<RemoveReviewerResponse, Answer> {
+    let number = needed_pull_request(&req.repo_id, req.number)?;
+    need(&req.reviewer, "reviewer")?;
+    let key = js_trim(&req.reviewer).to_owned();
+    actions.remove_reviewer(&req.repo_id, &number, key.clone()).await?;
+    let reviewers = fresh_reviewers(&actions, req.repo_id, req.number).await?;
+    // GitHub answers a removal it can't do (a given review) as if it did it.
+    let stayed = reviewers.iter().find(|r| r.person.as_ref().is_some_and(|p| key_of(p) == key));
+    if let Some(stayed) = stayed {
+        let name = stayed.person.as_ref().map_or("", |p| p.name.as_str());
+        let message = format!("{name} has already reviewed, so they can't be taken off");
+        return Err(ConnectError::new(Code::FailedPrecondition, message).into());
+    }
+    Ok(RemoveReviewerResponse { reviewers })
+}
+
+async fn people(actions: Actions, req: ListPeopleRequest) -> Result<ListPeopleResponse, Answer> {
+    need(&req.repo_id, "repo_id")?;
+    let found = actions.people(&req.repo_id, js_trim(&req.query)).await?;
+    Ok(ListPeopleResponse { people: found.iter().map(person).collect() })
+}
+
+/// What AddReviewers and RemoveReviewer take for a person.
+fn key_of(person: &Person) -> &str {
+    if person.login.is_empty() {
+        &person.id
+    } else {
+        &person.login
+    }
+}
+
+async fn fresh_reviewers(
+    actions: &Actions,
+    repo_id: String,
+    number: i32,
+) -> Result<Vec<Reviewer>, Answer> {
+    let read = ListReviewersRequest { repo_id, number, refresh: true };
+    let ListReviewersResponse { reviewers } = reviewers(actions.clone(), read).await?;
+    Ok(reviewers)
 }
 
 // ── Messages ────────────────────────────────────────────────────────────────

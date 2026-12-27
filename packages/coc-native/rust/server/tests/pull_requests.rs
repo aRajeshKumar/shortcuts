@@ -139,6 +139,37 @@ async fn reads_and_writes_go_to_the_provider_and_only_the_repo_is_nodes() {
     assert_eq!(taken(&calls), Vec::<String>::new());
     assert_eq!(asked(&front), [SCOPE; 3]);
 
+    // An edit goes to GitHub, then the detail is read again past the cache.
+    let edit = json!({ "repoId": "github", "number": 7, "title": " Eight ", "closed": false });
+    let edited = rpc("UpdatePullRequest", edit).await;
+    assert_eq!(edited["pullRequest"]["number"], 7, "{edited}");
+    let read = taken(&calls);
+    assert_eq!(read.iter().filter(|path| *path == "/repos/acme/app/pulls/7").count(), 2);
+    let nothing = rpc("UpdatePullRequest", seven.clone()).await;
+    assert_eq!(nothing["code"], "invalid_argument", "{nothing}");
+    let blank = rpc("UpdatePullRequest", json!({ "repoId": "github", "number": 7, "title": " " }));
+    assert_eq!(blank.await["code"], "invalid_argument");
+    assert_eq!(taken(&calls), Vec::<String>::new());
+    front.node_got();
+
+    // Reviewers are asked, taken back and found on GitHub.
+    let ask = json!({ "repoId": "github", "number": 7, "reviewers": ["bob", " bob "] });
+    let asked_for = rpc("AddReviewers", ask).await;
+    assert!(asked_for.get("code").is_none(), "{asked_for}");
+    let read = taken(&calls);
+    assert!(read.contains(&"/repos/acme/app/pulls/7/requested_reviewers".to_owned()), "{read:?}");
+    assert!(read.contains(&"/repos/acme/app/pulls/7/reviews".to_owned()), "{read:?}");
+    let taken_back = json!({ "repoId": "github", "number": 7, "reviewer": "bob" });
+    let removed = rpc("RemoveReviewer", taken_back).await;
+    assert!(removed.get("code").is_none(), "{removed}");
+    taken(&calls);
+    let people = rpc("ListPeople", json!({ "repoId": "github", "query": "b" })).await;
+    assert!(people.get("code").is_none(), "{people}");
+    assert_eq!(taken(&calls), ["/repos/acme/app/assignees"]);
+    let none = rpc("AddReviewers", seven.clone()).await;
+    assert_eq!(none["code"], "invalid_argument");
+    front.node_got();
+
     // The list of a repo that a page shows is read ahead; the diff of the same
     // commits is not read again.
     front.store("pull_requests/read-ahead", json!({ "repoIds": ["github"] })).await;

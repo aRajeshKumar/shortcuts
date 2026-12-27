@@ -189,6 +189,25 @@ pub trait PullRequestsService {
     ) -> ProviderResult<Reviewer> {
         unsupported()
     }
+    /// Takes a reviewer off the pull request. On GitHub only a review that is
+    /// still asked for can be taken back.
+    async fn remove_reviewer(
+        &self,
+        _repository_id: &str,
+        _pull_request_id: &Id,
+        _reviewer_id: &str,
+    ) -> ProviderResult<()> {
+        unsupported()
+    }
+    /// People who can be asked to review, whose name or login holds `query`
+    /// (all of them, up to the provider's page, when it is empty).
+    async fn list_people(
+        &self,
+        _repository_id: &str,
+        _query: &str,
+    ) -> ProviderResult<Vec<Identity>> {
+        unsupported()
+    }
     async fn get_check_log(
         &self,
         _repository_id: &str,

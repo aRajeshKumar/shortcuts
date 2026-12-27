@@ -311,6 +311,113 @@ async fn update_changes_the_target_branch_or_says_it_was_kept() {
 }
 
 #[tokio::test]
+async fn update_reactivates_first_then_edits_draft_and_tags() {
+    let f = fixture();
+    let mut draft = pr_json(42);
+    draft["isDraft"] = json!(true);
+    draft["labels"] = json!([{ "name": "bug" }, { "name": "ui" }]);
+    f.route("git.updatePullRequest", vec![ok(pr_json(42)), ok(draft.clone())]);
+    let mut tagged = draft;
+    tagged["labels"] = json!([{ "name": "ui" }, { "name": "p1" }]);
+    f.route("git.getPullRequestById", vec![ok(tagged)]);
+    f.route("git.deletePullRequestLabels", vec![ok(empty())]);
+    f.route("git.createPullRequestLabel", vec![ok(json!({ "name": "p1" }))]);
+    let update = UpdatePullRequestInput {
+        status: Some("open".into()),
+        title: Some("T".into()),
+        is_draft: Some(true),
+        labels: Some(vec!["ui".into(), "p1".into()]),
+        ..Default::default()
+    };
+    let pr = adapter(&f).update_pull_request("repo-id", &id(42), &update).await.unwrap();
+    assert_eq!((pr.status.as_str(), pr.labels), ("draft", vec!["ui".to_string(), "p1".into()]));
+    let edits = f.calls("git.updatePullRequest");
+    assert_eq!(edits[0].body, json!({ "status": "active" }));
+    assert_eq!(edits[1].body, json!({ "title": "T", "isDraft": true }));
+    assert!(f.call("git.deletePullRequestLabels").url.ends_with("/bug"));
+    assert_eq!(f.call("git.createPullRequestLabel").body, json!({ "name": "p1" }));
+    let names: Vec<_> = f.names().into_iter().filter(|n| n.starts_with("git.")).collect();
+    assert_eq!(
+        names,
+        [
+            "git.updatePullRequest",
+            "git.updatePullRequest",
+            "git.deletePullRequestLabels",
+            "git.createPullRequestLabel",
+            "git.getPullRequestById",
+        ]
+    );
+}
+
+#[tokio::test]
+async fn update_abandons_last_and_refuses_unknown_states() {
+    let f = fixture();
+    let mut abandoned = pr_json(42);
+    abandoned["status"] = json!("abandoned");
+    f.route("git.updatePullRequest", vec![ok(pr_json(42)), ok(abandoned)]);
+    let a = adapter(&f);
+    let close = UpdatePullRequestInput {
+        status: Some("closed".into()),
+        description: Some("why".into()),
+        ..Default::default()
+    };
+    let pr = a.update_pull_request("repo-id", &id(42), &close).await.unwrap();
+    assert_eq!(pr.status, "closed");
+    let edits = f.calls("git.updatePullRequest");
+    assert_eq!(edits[0].body, json!({ "description": "why" }));
+    assert_eq!(edits[1].body, json!({ "status": "abandoned" }));
+    let merged = UpdatePullRequestInput { status: Some("merged".into()), ..Default::default() };
+    let error = a.update_pull_request("repo-id", &id(42), &merged).await.unwrap_err();
+    assert_eq!(
+        error.message(),
+        "Can't set an Azure DevOps pull request to merged: use open or closed"
+    );
+    assert_eq!(f.calls("git.updatePullRequest").len(), 2);
+}
+
+#[tokio::test]
+async fn update_says_when_the_draft_change_was_ignored() {
+    let f = fixture();
+    f.route("git.updatePullRequest", vec![ok(pr_json(42))]);
+    let update = UpdatePullRequestInput { is_draft: Some(true), ..Default::default() };
+    let error = adapter(&f).update_pull_request("repo-id", &id(42), &update).await.unwrap_err();
+    assert_eq!(error.message(), "Azure DevOps did not make PR #42 a draft");
+}
+
+#[tokio::test]
+async fn removes_a_reviewer_and_finds_people_in_the_project_teams() {
+    let f = fixture();
+    f.route("git.deletePullRequestReviewer", vec![ok(empty())]);
+    let a = adapter(&f);
+    a.remove_reviewer("repo-id", &id(42), "r1").await.unwrap();
+    assert!(f.call("git.deletePullRequestReviewer").url.contains("/r1"));
+
+    f.route(
+        "core.getTeams",
+        vec![ok(json!({ "count": 2, "value": [{ "id": "t1" }, { "id": "t2" }] }))],
+    );
+    let member = |id: &str, name: &str, group: bool| {
+        json!({ "identity": { "id": id, "displayName": name, "uniqueName": format!("{id}@x.com"),
+                              "isContainer": group } })
+    };
+    f.route(
+        "core.getTeamMembersWithExtendedProperties",
+        vec![
+            ok(json!({ "count": 2, "value": [member("u2", "Zed", false), member("g1", "Devs", true)] })),
+            ok(json!({ "count": 2, "value": [member("u1", "Ann", false), member("u2", "Zed", false)] })),
+        ],
+    );
+    let people = a.list_people("repo-id", "").await.unwrap();
+    let names: Vec<_> = people.iter().map(|p| (p.id.as_str(), p.display_name.as_str())).collect();
+    assert_eq!(names, [("u1", "Ann"), ("u2", "Zed")]);
+    let calls = f.calls("core.getTeamMembersWithExtendedProperties");
+    assert!(calls[0].url.contains("/t1") && calls[1].url.contains("/t2"));
+    assert_eq!(calls[0].query("$top").as_deref(), Some("500"));
+    let found = a.list_people("repo-id", "u1@X").await.unwrap();
+    assert_eq!(found.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["u1"]);
+}
+
+#[tokio::test]
 async fn file_bytes_use_a_rooted_path_and_the_repo_override() {
     let f = fixture();
     f.route(

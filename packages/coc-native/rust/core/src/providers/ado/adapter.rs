@@ -65,6 +65,10 @@ pub struct AdoPullRequests {
 // ── mapping helpers ──────────────────────────────────────────
 
 /// A non-empty string field (JavaScript truthiness).
+/// How many of a project's teams, and of each team's members, people search reads.
+const PEOPLE_TEAMS: usize = 50;
+const PEOPLE_PER_TEAM: usize = 500;
+
 fn tstr<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
     get_str(value, key).filter(|s| !s.is_empty())
 }
@@ -1050,7 +1054,24 @@ impl AdoPullRequests {
         update: &UpdatePullRequestInput,
     ) -> Res<PullRequest> {
         let n = num(id)?;
+        let repo = self.effective(repository_id);
         self.forget(n);
+        // Azure DevOps takes a status change on its own: reactivate before the
+        // other edits, abandon after them.
+        let status = match update.status.as_deref() {
+            None => None,
+            Some("open") => Some("active"),
+            Some("closed") => Some("abandoned"),
+            Some(other) => {
+                return Err(Fail::plain(format!(
+                    "Can't set an Azure DevOps pull request to {other}: use open or closed"
+                )))
+            }
+        };
+        let mut last = None;
+        if status == Some("active") {
+            last = Some(self.rest.update_pull_request(repo, n, json!({"status": "active"})).await?);
+        }
         let mut body = Map::new();
         if let Some(title) = &update.title {
             body.insert("title".into(), json!(title));
@@ -1061,10 +1082,34 @@ impl AdoPullRequests {
         if let Some(target) = &update.target_branch {
             body.insert("targetRefName".into(), json!(format!("refs/heads/{target}")));
         }
-        let pr = self
-            .rest
-            .update_pull_request(self.effective(repository_id), n, Value::Object(body))
-            .await?;
+        if let Some(draft) = update.is_draft {
+            body.insert("isDraft".into(), json!(draft));
+        }
+        if !body.is_empty() {
+            last = Some(self.rest.update_pull_request(repo, n, Value::Object(body)).await?);
+        }
+        if let Some(labels) = &update.labels {
+            let current = match &last {
+                Some(pr) => pr.clone(),
+                None => self.rest.get_pull_request_by_id(n).await?,
+            };
+            let had = map_pull_request(&current, repository_id).labels;
+            for name in had.iter().filter(|name| !labels.contains(name)) {
+                self.rest.remove_label(repo, n, name).await?;
+            }
+            for name in labels.iter().filter(|name| !had.contains(name)) {
+                self.rest.add_label(repo, n, name).await?;
+            }
+            last = None;
+        }
+        if status == Some("abandoned") {
+            last =
+                Some(self.rest.update_pull_request(repo, n, json!({"status": "abandoned"})).await?);
+        }
+        let pr = match last {
+            Some(pr) if update.labels.is_none() => pr,
+            _ => self.rest.get_pull_request_by_id(n).await?,
+        };
         let pr = map_pull_request(&pr, repository_id);
         // Without the organization's retargeting feature the change can be
         // ignored in an answer that looks like a success.
@@ -1074,6 +1119,10 @@ impl AdoPullRequests {
                  request retargeting is turned on for the organization",
                 pr.target_branch
             )));
+        }
+        if let Some(draft) = update.is_draft.filter(|draft| *draft != pr.is_draft) {
+            let wanted = if draft { "a draft" } else { "published" };
+            return Err(Fail::plain(format!("Azure DevOps did not make PR #{n} {wanted}")));
         }
         Ok(pr)
     }
@@ -1426,6 +1475,46 @@ impl PullRequestsService for AdoPullRequests {
         let reviewers = reviewer_ids.iter().map(|id| json!({"id": id})).collect();
         let added = self.rest.add_reviewers(self.effective(repository_id), n, reviewers).await?;
         Ok(added.iter().map(map_reviewer).collect())
+    }
+
+    async fn remove_reviewer(
+        &self,
+        repository_id: &str,
+        id: &Id,
+        reviewer_id: &str,
+    ) -> ProviderResult<()> {
+        let n = num(id)?;
+        self.forget(n);
+        Ok(self.rest.remove_reviewer(self.effective(repository_id), n, reviewer_id).await?)
+    }
+
+    /// The members of the project's teams (people, not groups).
+    async fn list_people(
+        &self,
+        _repository_id: &str,
+        query: &str,
+    ) -> ProviderResult<Vec<Identity>> {
+        let needle = query.trim().to_lowercase();
+        let mut people: Vec<Identity> = Vec::new();
+        for team in self.rest.get_teams(PEOPLE_TEAMS).await? {
+            let Some(team_id) = get_str(&team, "id") else { continue };
+            for member in self.rest.get_team_members(team_id, PEOPLE_PER_TEAM).await? {
+                let identity = get(&member, "identity");
+                if identity.and_then(|i| get_bool(i, "isContainer")).unwrap_or(false) {
+                    continue;
+                }
+                let person = map_identity(identity);
+                let known = people.iter().any(|p| p.id == person.id);
+                let matches = needle.is_empty()
+                    || person.display_name.to_lowercase().contains(&needle)
+                    || person.email.as_deref().is_some_and(|e| e.to_lowercase().contains(&needle));
+                if !person.id.is_empty() && !known && matches {
+                    people.push(person);
+                }
+            }
+        }
+        people.sort_by_key(|p| p.display_name.to_lowercase());
+        Ok(people)
     }
 
     async fn get_diff(&self, repository_id: &str, id: &Id) -> ProviderResult<String> {

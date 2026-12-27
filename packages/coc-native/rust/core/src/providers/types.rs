@@ -383,8 +383,12 @@ pub struct UpdatePullRequestInput {
     pub description: Option<String>,
     /// The branch to merge into from now on.
     pub target_branch: Option<String>,
+    /// `closed` closes the pull request (abandons it on Azure DevOps), `open`
+    /// reopens it.
     pub status: Option<String>,
     pub is_draft: Option<bool>,
+    /// The whole set of labels (tags on Azure DevOps) it has from now on.
+    pub labels: Option<Vec<String>>,
 }
 
 /// Fields beyond the named ones (`[field: string]: unknown`) stay in `extra`.

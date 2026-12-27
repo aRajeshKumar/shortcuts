@@ -28,6 +28,7 @@ pub struct PullRequestsRest {
     git: OnceCell<Arc<AreaApi>>,
     build: OnceCell<Arc<AreaApi>>,
     policy: OnceCell<Arc<AreaApi>>,
+    core: OnceCell<Arc<AreaApi>>,
 }
 
 fn list(value: Option<Value>) -> Vec<Value> {
@@ -45,6 +46,7 @@ impl PullRequestsRest {
             git: OnceCell::new(),
             build: OnceCell::new(),
             policy: OnceCell::new(),
+            core: OnceCell::new(),
         }
     }
 
@@ -62,6 +64,10 @@ impl PullRequestsRest {
 
     async fn build(&self) -> Res<Arc<AreaApi>> {
         self.build.get_or_try_init(|| self.connection.area(BUILD_AREA_ID)).await.cloned()
+    }
+
+    async fn core(&self) -> Res<Arc<AreaApi>> {
+        self.core.get_or_try_init(|| self.connection.area(CORE_AREA_ID)).await.cloned()
     }
 
     fn proj(&self) -> Value {
@@ -131,6 +137,30 @@ impl PullRequestsRest {
         .await
         .map(|v| v.unwrap_or(Value::Null))
         .map_err(Fail::wrapper(format!("Failed to update pull request {id}")))
+    }
+
+    pub async fn add_label(&self, repo: &str, id: i64, name: &str) -> Res<()> {
+        let api = self.git().await?;
+        api.json(
+            "git.createPullRequestLabel",
+            self.pr_params(repo, id),
+            Some(json!({"name": name})),
+            None,
+            false,
+        )
+        .await
+        .map(|_| ())
+        .map_err(Fail::wrapper(format!("Failed to add tag {name} to PR {id}")))
+    }
+
+    pub async fn remove_label(&self, repo: &str, id: i64, name: &str) -> Res<()> {
+        let api = self.git().await?;
+        let mut params = self.pr_params(repo, id);
+        params["labelIdOrName"] = json!(name);
+        api.json("git.deletePullRequestLabels", params, None, None, false)
+            .await
+            .map(|_| ())
+            .map_err(Fail::wrapper(format!("Failed to remove tag {name} from PR {id}")))
     }
 
     pub async fn create_thread(&self, repo: &str, id: i64, thread: Value) -> Res<Value> {
@@ -257,6 +287,36 @@ impl PullRequestsRest {
         .await
         .map(list)
         .map_err(Fail::wrapper(format!("Failed to add reviewers to PR {id}")))
+    }
+
+    pub async fn remove_reviewer(&self, repo: &str, id: i64, reviewer_id: &str) -> Res<()> {
+        let api = self.git().await?;
+        let mut params = self.pr_params(repo, id);
+        params["reviewerId"] = json!(reviewer_id);
+        api.json("git.deletePullRequestReviewer", params, None, None, false)
+            .await
+            .map(|_| ())
+            .map_err(Fail::wrapper(format!("Failed to remove a reviewer from PR {id}")))
+    }
+
+    /// The project's teams, at most `top` of them.
+    pub async fn get_teams(&self, top: usize) -> Res<Vec<Value>> {
+        let api = self.core().await?;
+        let params = json!({"projectId": self.proj(), "$top": top});
+        api.json("core.getTeams", params, None, None, true)
+            .await
+            .map(list)
+            .map_err(Fail::wrapper("Failed to list the project's teams"))
+    }
+
+    /// A team's members, at most `top` of them.
+    pub async fn get_team_members(&self, team_id: &str, top: usize) -> Res<Vec<Value>> {
+        let api = self.core().await?;
+        let params = json!({"projectId": self.proj(), "teamId": team_id, "$top": top});
+        api.json("core.getTeamMembersWithExtendedProperties", params, None, None, true)
+            .await
+            .map(list)
+            .map_err(Fail::wrapper(format!("Failed to list the members of team {team_id}")))
     }
 
     pub async fn get_reviewers(&self, repo: &str, id: i64) -> Res<Vec<Value>> {

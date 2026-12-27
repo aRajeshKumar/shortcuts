@@ -98,6 +98,11 @@ impl Fixture {
         self.state.lock().unwrap().seen.iter().filter(|s| s.name == name).cloned().collect()
     }
 
+    /// Every call's endpoint name, in order.
+    pub(crate) fn names(&self) -> Vec<String> {
+        self.state.lock().unwrap().seen.iter().map(|s| s.name.clone()).collect()
+    }
+
     pub(crate) fn call(&self, name: &str) -> Seen {
         self.calls(name).pop().unwrap_or_else(|| {
             let seen: Vec<_> =

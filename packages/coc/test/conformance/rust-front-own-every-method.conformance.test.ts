@@ -159,6 +159,10 @@ const CALLS: Call[] = [
     ['PullRequestService/UpdateReviewer', { ...pr, reviewerId: 'x', required: true }],
     ['PullRequestService/GetCheckLog', { ...pr, checkId: '1' }],
     ['PullRequestService/MergePullRequest', pr],
+    ['PullRequestService/UpdatePullRequest', { ...pr, title: 'x' }],
+    ['PullRequestService/AddReviewers', { ...pr, reviewers: ['x'] }],
+    ['PullRequestService/RemoveReviewer', { ...pr, reviewer: 'x' }],
+    ['PullRequestService/ListPeople', repo],
 
     // Automations and dreams.
     ['AutomationService/CreateAutomation', { ...repo, automation: { name: 'Daily', triggers: [{ cron: { expression: '0 0 1 1 *' } }], action: { kind: 'AUTOMATION_ACTION_KIND_PROMPT', prompt: 'hello' } } }, (answer, made) => {made.automation = answer.automation.id;}],

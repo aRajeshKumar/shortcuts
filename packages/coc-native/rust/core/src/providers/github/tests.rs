@@ -312,6 +312,61 @@ async fn get_create_update_pull_request() {
 }
 
 #[tokio::test]
+async fn update_closes_turns_into_a_draft_and_sets_labels() {
+    let (base, log) = serve(|req| match req.route().as_str() {
+        "PATCH /repos/o/r/pulls/7" => {
+            let mut pr = pr_json();
+            pr["state"] = json!("closed");
+            ok(pr)
+        }
+        "POST /graphql" => ok(
+            json!({ "data": { "convertPullRequestToDraft": { "pullRequest": { "isDraft": true } } } }),
+        ),
+        "PUT /repos/o/r/issues/7/labels" => ok(json!([{ "name": "ui" }])),
+        "GET /repos/o/r/pulls/7" => {
+            let mut pr = pr_json();
+            pr["draft"] = json!(true);
+            pr["labels"] = json!([{ "name": "ui" }]);
+            ok(pr)
+        }
+        _ => status(404, "Not Found"),
+    });
+    let update = UpdatePullRequestInput {
+        status: Some("closed".into()),
+        is_draft: Some(true),
+        labels: Some(vec!["ui".into()]),
+        ..Default::default()
+    };
+    let pr = prs(&base).update_pull_request("o/r", &Id::Num(7), &update).await.unwrap();
+    assert_eq!((pr.status.as_str(), pr.labels), ("draft", vec!["ui".to_string()]));
+    let log = log.lock().unwrap();
+    let calls: Vec<_> = log.iter().map(|r| (r.route(), r.body.clone())).collect();
+    assert_eq!(calls[0], ("PATCH /repos/o/r/pulls/7".into(), r#"{"state":"closed"}"#.into()));
+    assert_eq!(calls[1].0, "POST /graphql");
+    assert!(calls[1].1.contains("convertPullRequestToDraft") && calls[1].1.contains("PR_node"));
+    assert_eq!(calls[2], ("PUT /repos/o/r/issues/7/labels".into(), r#"{"labels":["ui"]}"#.into()));
+    assert_eq!(calls[3].0, "GET /repos/o/r/pulls/7");
+    assert_eq!(calls.len(), 4);
+}
+
+#[tokio::test]
+async fn update_skips_a_draft_change_it_already_has_and_refuses_unknown_states() {
+    let (base, log) = serve(|req| match req.route().as_str() {
+        "GET /repos/o/r/pulls/7" => ok(pr_json()),
+        _ => status(404, "Not Found"),
+    });
+    let service = prs(&base);
+    let ready = UpdatePullRequestInput { is_draft: Some(false), ..Default::default() };
+    let pr = service.update_pull_request("o/r", &Id::Num(7), &ready).await.unwrap();
+    assert_eq!(pr.status, "open");
+    assert_eq!(paths(&log), ["GET /repos/o/r/pulls/7"]);
+    let merged = UpdatePullRequestInput { status: Some("merged".into()), ..Default::default() };
+    let error = service.update_pull_request("o/r", &Id::Num(7), &merged).await.unwrap_err();
+    assert!(error.to_string().contains("use open or closed"), "{error}");
+    assert_eq!(log.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn reads_file_bytes_through_content_and_blob_api() {
     let (base, log) = serve(|req| match req.route().as_str() {
         "GET /repos/o/r/contents/src/a.txt" => ok(
@@ -373,6 +428,50 @@ async fn add_reviewers_requests_then_reads() {
     let log = log.lock().unwrap();
     assert_eq!(log[0].route(), "POST /repos/o/r/pulls/7/requested_reviewers");
     assert_eq!(log[0].body, r#"{"reviewers":["bob"]}"#);
+}
+
+#[tokio::test]
+async fn reviewers_include_requests_and_a_request_can_be_taken_back() {
+    let (base, log) = serve(|req| match req.route().as_str() {
+        "GET /repos/o/r/pulls/7/reviews" => {
+            ok(json!([{ "id": 1, "user": user(2, "bob"), "state": "APPROVED" }]))
+        }
+        "GET /repos/o/r/pulls/7" => {
+            let mut pr = pr_json();
+            pr["requested_reviewers"] = json!([user(3, "cy")]);
+            ok(pr)
+        }
+        "DELETE /repos/o/r/pulls/7/requested_reviewers" => ok(pr_json()),
+        _ => status(404, "Not Found"),
+    });
+    let service = prs(&base);
+    let reviewers = service.get_reviewers("o/r", &Id::Num(7), None).await.unwrap();
+    let got: Vec<_> =
+        reviewers.iter().map(|r| (r.identity.login.clone().unwrap(), r.vote.as_str())).collect();
+    assert_eq!(got, [("bob".to_string(), "approved"), ("cy".to_string(), "no-vote")]);
+    service.remove_reviewer("o/r", &Id::Num(7), "cy").await.unwrap();
+    let log = log.lock().unwrap();
+    let last = log.last().unwrap();
+    assert_eq!(last.route(), "DELETE /repos/o/r/pulls/7/requested_reviewers");
+    assert_eq!(last.body, r#"{"reviewers":["cy"]}"#);
+}
+
+#[tokio::test]
+async fn people_are_the_assignable_users_that_match() {
+    let (base, log) = serve(|req| {
+        let page: Vec<Value> = if req.path.contains("&page=1") {
+            (0..100).map(|i| user(i, &format!("dev{i}"))).collect()
+        } else {
+            vec![user(100, "Alice")]
+        };
+        ok(Value::Array(page))
+    });
+    let service = prs(&base);
+    let people = service.list_people("o/r", " ALI ").await.unwrap();
+    assert_eq!(people.len(), 1);
+    assert_eq!((people[0].id.as_str(), people[0].login.as_deref()), ("100", Some("Alice")));
+    assert_eq!(service.list_people("o/r", "").await.unwrap().len(), 101);
+    assert!(paths(&log).iter().all(|p| p.starts_with("GET /repos/o/r/assignees?")));
 }
 
 #[tokio::test]

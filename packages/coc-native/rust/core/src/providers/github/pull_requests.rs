@@ -53,6 +53,9 @@ struct RefusalPatterns {
     permission: Regex,
 }
 
+/// Pages of 100 assignable users that people search reads.
+const PEOPLE_PAGES: i64 = 5;
+
 fn refusal_patterns() -> &'static RefusalPatterns {
     static P: OnceLock<RefusalPatterns> = OnceLock::new();
     P.get_or_init(|| {
@@ -919,19 +922,64 @@ impl PullRequestsService for GitHubPullRequests {
         pull_request_id: &Id,
         update: &UpdatePullRequestInput,
     ) -> ProviderResult<PullRequest> {
-        let data = self
-            .api
-            .json(
-                "pulls.update",
-                self.params(vec![
-                    ("pull_number", Some(Self::number(pull_request_id))),
-                    ("title", update.title.as_deref().map(jstr)),
-                    ("body", update.description.as_deref().map(jstr)),
-                    ("base", update.target_branch.as_deref().map(jstr)),
-                ]),
-            )
-            .await?;
-        Ok(map_pull_request(&data, &self.owner, &self.repo))
+        let number = Self::number(pull_request_id);
+        let state = match update.status.as_deref() {
+            None => None,
+            Some("open") => Some("open"),
+            Some("closed") => Some("closed"),
+            Some(other) => {
+                return Err(ProviderError::other(format!(
+                    "Can't set a GitHub pull request to {other}: use open or closed"
+                )))
+            }
+        };
+        let patch = vec![
+            ("title", update.title.as_deref().map(jstr)),
+            ("body", update.description.as_deref().map(jstr)),
+            ("base", update.target_branch.as_deref().map(jstr)),
+            ("state", state.map(jstr)),
+        ];
+        let mut data = if patch.iter().any(|(_, value)| value.is_some()) {
+            let mut params = vec![("pull_number", Some(number.clone()))];
+            params.extend(patch);
+            Some(self.api.json("pulls.update", self.params(params)).await?)
+        } else {
+            None
+        };
+        if let Some(draft) = update.is_draft {
+            let pr = match data.take() {
+                Some(pr) => pr,
+                None => self.pull(pull_request_id).await?,
+            };
+            if fbool(&pr, "draft") == Some(draft) {
+                data = Some(pr);
+            } else {
+                let mutation = if draft {
+                    "mutation($id:ID!){convertPullRequestToDraft(input:{pullRequestId:$id}){pullRequest{isDraft}}}"
+                } else {
+                    "mutation($id:ID!){markPullRequestReadyForReview(input:{pullRequestId:$id}){pullRequest{isDraft}}}"
+                };
+                let node_id = fstr(&pr, "node_id").unwrap_or("");
+                self.api.graphql(mutation, obj(vec![("id", Some(jstr(node_id)))])).await?;
+            }
+        }
+        if let Some(labels) = &update.labels {
+            self.api
+                .request(
+                    "issues.setLabels",
+                    self.params(vec![
+                        ("issue_number", Some(number)),
+                        ("labels", Some(jstrs(labels))),
+                    ]),
+                )
+                .await?;
+            data = None;
+        }
+        let pr = match data {
+            Some(pr) => pr,
+            None => self.pull(pull_request_id).await?,
+        };
+        Ok(map_pull_request(&pr, &self.owner, &self.repo))
     }
 
     /// Line comment threads (replies grouped under their first comment), plus
@@ -1038,14 +1086,72 @@ impl PullRequestsService for GitHubPullRequests {
             }
         }
         check_cancel(cancel)?;
-        Ok(reviews
+        let mut reviewers: Vec<Reviewer> = reviews
             .iter()
             .map(|r| Reviewer {
                 identity: map_user(r.get("user")),
                 vote: map_review_vote(fstr(r, "state")).to_string(),
                 is_required: false,
             })
-            .collect())
+            .collect();
+        // People asked to review who haven't yet.
+        let pr = self.pull(pull_request_id).await?;
+        for user in array_of(&pr, "requested_reviewers") {
+            reviewers.push(Reviewer {
+                identity: map_user(Some(user)),
+                vote: "no-vote".to_string(),
+                is_required: false,
+            });
+        }
+        Ok(reviewers)
+    }
+
+    async fn remove_reviewer(
+        &self,
+        _repository_id: &str,
+        pull_request_id: &Id,
+        reviewer_id: &str,
+    ) -> ProviderResult<()> {
+        self.api
+            .request(
+                "pulls.removeRequestedReviewers",
+                self.params(vec![
+                    ("pull_number", Some(Self::number(pull_request_id))),
+                    ("reviewers", Some(jstrs(&[reviewer_id.to_string()]))),
+                ]),
+            )
+            .await?;
+        Ok(())
+    }
+
+    /// The repo's assignable users, which are the ones GitHub lets you ask to review.
+    async fn list_people(
+        &self,
+        _repository_id: &str,
+        query: &str,
+    ) -> ProviderResult<Vec<Identity>> {
+        let needle = query.trim().to_lowercase();
+        let mut people = Vec::new();
+        for page in 1..=PEOPLE_PAGES {
+            let data = self
+                .api
+                .json(
+                    "issues.listAssignees",
+                    self.params(vec![("per_page", Some(jnum(100))), ("page", Some(jnum(page)))]),
+                )
+                .await?;
+            let items = data.as_array().cloned().unwrap_or_default();
+            let count = items.len();
+            people.extend(items.iter().map(|user| map_user(Some(user))).filter(|person| {
+                needle.is_empty()
+                    || person.login.as_deref().is_some_and(|l| l.to_lowercase().contains(&needle))
+                    || person.display_name.to_lowercase().contains(&needle)
+            }));
+            if count < 100 {
+                break;
+            }
+        }
+        Ok(people)
     }
 
     async fn add_reviewers(

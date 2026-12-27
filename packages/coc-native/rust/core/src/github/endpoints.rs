@@ -11,7 +11,9 @@ pub const ENDPOINTS: &[(&str, &str)] = &[
     ("issues.create", "POST /repos/{owner}/{repo}/issues"),
     ("issues.createComment", "POST /repos/{owner}/{repo}/issues/{issue_number}/comments"),
     ("issues.get", "GET /repos/{owner}/{repo}/issues/{issue_number}"),
+    ("issues.listAssignees", "GET /repos/{owner}/{repo}/assignees"),
     ("issues.listComments", "GET /repos/{owner}/{repo}/issues/{issue_number}/comments"),
+    ("issues.setLabels", "PUT /repos/{owner}/{repo}/issues/{issue_number}/labels"),
     ("issues.update", "PATCH /repos/{owner}/{repo}/issues/{issue_number}"),
     ("pulls.create", "POST /repos/{owner}/{repo}/pulls"),
     ("pulls.get", "GET /repos/{owner}/{repo}/pulls/{pull_number}"),
@@ -20,6 +22,10 @@ pub const ENDPOINTS: &[(&str, &str)] = &[
     ("pulls.listFiles", "GET /repos/{owner}/{repo}/pulls/{pull_number}/files"),
     ("pulls.listReviewComments", "GET /repos/{owner}/{repo}/pulls/{pull_number}/comments"),
     ("pulls.listReviews", "GET /repos/{owner}/{repo}/pulls/{pull_number}/reviews"),
+    (
+        "pulls.removeRequestedReviewers",
+        "DELETE /repos/{owner}/{repo}/pulls/{pull_number}/requested_reviewers",
+    ),
     (
         "pulls.requestReviewers",
         "POST /repos/{owner}/{repo}/pulls/{pull_number}/requested_reviewers",
@@ -34,6 +40,7 @@ pub const ENDPOINTS: &[(&str, &str)] = &[
     ("repos.getContent", "GET /repos/{owner}/{repo}/contents/{path}"),
     ("search.issuesAndPullRequests", "GET /search/issues"),
     ("users.getAuthenticated", "GET /user"),
+    ("users.getById", "GET /user/{account_id}"),
 ];
 
 /// The route for an Octokit method name.

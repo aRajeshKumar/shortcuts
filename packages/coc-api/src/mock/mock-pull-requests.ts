@@ -31,6 +31,9 @@ export interface MockPullRequest {
 /** The signed-in mock user, who writes reviews and comments. */
 const MOCK_ME = { id: 'u1', name: 'Mock User', login: 'mock-user' };
 
+/** Who the mock lets you ask for a review. */
+const MOCK_PEOPLE = [MOCK_ME, { id: 'u2', name: 'Other Dev', login: 'other-dev' }, { id: 'u3', name: 'Ana Reviewer', login: 'ana' }];
+
 const MINUTE = 60_000;
 
 export function defaultMockPullRequests(now: Date = new Date()): Record<string, MockPullRequest[]> {
@@ -440,6 +443,58 @@ export function createMockPullRequestService(repos: Record<string, MockPullReque
             p.autoMerge = { $typeName: 'coc.v1.AutoMerge', state: AutoMergeState.OFF, mergeMethod: '', blockedReason: '' };
             const mergeCommitSha = `${p.number}`.padEnd(40, 'm');
             return { state: PullRequestState.MERGED, mergeCommitSha };
+        },
+        updatePullRequest(req) {
+            const p = one(req.repoId, positive(req.number)).pullRequest;
+            const labels = req.labels?.names.map(n => n.trim());
+            if (req.title === undefined && req.description === undefined && req.draft === undefined && req.closed === undefined && !labels) {
+                throw new ConnectError('nothing to change: set title, description, draft, closed or labels', Code.InvalidArgument);
+            }
+            if (req.title !== undefined && !req.title.trim()) {throw new ConnectError('title is required', Code.InvalidArgument);}
+            if (labels?.some(n => !n)) {throw new ConnectError('labels.names is required', Code.InvalidArgument);}
+            if (p.state === PullRequestState.MERGED) {throw new ConnectError(`pull request ${req.number} is merged`, Code.FailedPrecondition);}
+            if (req.title !== undefined) {p.title = req.title.trim();}
+            if (req.description !== undefined) {p.description = req.description;}
+            if (req.closed === true) {
+                p.state = PullRequestState.CLOSED;
+                p.closedAt = timestampFromDate(new Date());
+            } else if (req.closed === false && p.state === PullRequestState.CLOSED) {
+                p.state = PullRequestState.OPEN;
+                p.closedAt = undefined;
+            }
+            if (req.draft !== undefined && p.state !== PullRequestState.CLOSED) {
+                p.state = req.draft ? PullRequestState.DRAFT : PullRequestState.OPEN;
+            }
+            if (labels) {p.labels = [...new Set(labels)];}
+            p.updatedAt = timestampFromDate(new Date());
+            return { pullRequest: p };
+        },
+        addReviewers(req) {
+            const p = one(req.repoId, positive(req.number)).pullRequest;
+            const keys = [...new Set(req.reviewers.map(k => k.trim()))];
+            if (!keys.length || keys.some(k => !k)) {throw new ConnectError('reviewers is required', Code.InvalidArgument);}
+            for (const key of keys) {
+                const found = MOCK_PEOPLE.find(m => m.login === key || m.id === key);
+                if (!found) {throw new ConnectError(`${key} can't be asked to review`, Code.NotFound);}
+                if (!p.reviewers.some(r => r.person?.id === found.id)) {
+                    p.reviewers.push({ $typeName: 'coc.v1.Reviewer', person: { $typeName: 'coc.v1.Person', ...found, avatarUrl: '' }, vote: ReviewVote.NONE, required: false, isViewer: found.id === MOCK_ME.id });
+                }
+            }
+            return { reviewers: p.reviewers };
+        },
+        removeReviewer(req) {
+            const p = one(req.repoId, positive(req.number)).pullRequest;
+            const key = req.reviewer.trim();
+            const at = p.reviewers.findIndex(r => r.person?.login === key || r.person?.id === key);
+            if (at < 0) {throw new ConnectError(`${key} is not a reviewer of pull request ${req.number}`, Code.NotFound);}
+            p.reviewers.splice(at, 1);
+            return { reviewers: p.reviewers };
+        },
+        listPeople(req) {
+            list(req.repoId);
+            const q = req.query.trim().toLowerCase();
+            return { people: MOCK_PEOPLE.filter(m => !q || m.name.toLowerCase().includes(q) || m.login.toLowerCase().includes(q))
+                .map(m => ({ $typeName: 'coc.v1.Person' as const, ...m, avatarUrl: '' })) };
         },
         setAutoMerge(req) {
             const p = one(req.repoId, req.number).pullRequest;

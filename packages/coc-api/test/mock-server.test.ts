@@ -685,6 +685,20 @@ describe('mock CoC server', () => {
         expect(merged.state).toBe(PullRequestState.MERGED);
         expect((await prs.getPullRequest({ repoId, number: 1306 })).pullRequest?.state).toBe(PullRequestState.MERGED);
 
+        await expect(prs.updatePullRequest({ repoId, number: 1316 })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(prs.updatePullRequest({ repoId, number: 1306, title: 'x' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        const edited = await prs.updatePullRequest({ repoId, number: 1316, title: ' Renamed ', draft: true, labels: { names: ['ui', 'ui', 'api'] } });
+        expect([edited.pullRequest?.title, edited.pullRequest?.state, edited.pullRequest?.labels]).toEqual(['Renamed', PullRequestState.DRAFT, ['ui', 'api']]);
+        expect((await prs.updatePullRequest({ repoId, number: 1316, closed: true })).pullRequest?.state).toBe(PullRequestState.CLOSED);
+        expect((await prs.updatePullRequest({ repoId, number: 1316, closed: false, draft: false })).pullRequest?.state).toBe(PullRequestState.OPEN);
+
+        expect((await prs.listPeople({ repoId, query: 'ANA' })).people.map(p => p.login)).toEqual(['ana']);
+        const added = await prs.addReviewers({ repoId, number: 1316, reviewers: ['ana', 'ana'] });
+        expect(added.reviewers.filter(r => r.person?.login === 'ana').map(r => r.vote)).toEqual([ReviewVote.NONE]);
+        await expect(prs.addReviewers({ repoId, number: 1316, reviewers: ['nobody'] })).rejects.toMatchObject({ code: Code.NotFound });
+        const removed = await prs.removeReviewer({ repoId, number: 1316, reviewer: 'ana' });
+        expect(removed.reviewers.some(r => r.person?.login === 'ana')).toBe(false);
+
         // PR 1312 carries the whole iOS review flow: description, mixed checks with a failed log, open and resolved threads.
         const rich = await prs.listPullRequestChecks({ repoId, number: 1312 });
         expect(rich.checks.map(c => c.state)).toEqual([CheckState.SUCCESS, CheckState.SUCCESS, CheckState.SUCCESS, CheckState.SKIPPED, CheckState.FAILURE]);

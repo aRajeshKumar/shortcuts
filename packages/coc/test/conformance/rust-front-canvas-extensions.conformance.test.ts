@@ -25,6 +25,9 @@ const SESSION = path.join(COC, 'test/fixtures/canvas-extensions/session-tools/ex
 const ws = 'ws-canvas';
 const owner = { workspaceId: ws, processId: 'chat/one' };
 const COUNTER_ID = `${ws}:counter/counter`;
+/** The counter at `url` answers no more. Another program may have its port by now. */
+const expectGone = async (url: string) =>
+    expect(await fetch(url).then(answer => answer.json()).catch(() => null) ?? {}).not.toHaveProperty('count');
 
 describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipped: ${why}]` : ''}`, () => {
     describe('the tools of a chat', () => {
@@ -127,7 +130,7 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
             expect(await call('manage_canvas', { action: 'close', instanceId: 'one' })).toEqual({ success: true, instanceId: 'one' });
             expect(await call('manage_canvas', { action: 'close', instanceId: 'one' })).toEqual({ success: true, instanceId: 'one' });
             expect(instance(opened.canvasId).closed).toBe(true);
-            await expect(fetch(opened.url)).rejects.toThrow();
+            await expectGone(opened.url);
             const again = await reopen(opened.canvasId);
             expect(again).toEqual({ instanceId: 'one', url: expect.any(String), embed: `canvas://${opened.canvasId}`, extensionKey: `${ws}:counter` });
             expect(instance(opened.canvasId).closed).toBeUndefined();
@@ -182,7 +185,7 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
                 extensionKey: `${ws}:counter`, refreshedCanvasIds: [canvasId],
             });
             expect(instance(canvasId)).toMatchObject({ title: 'Renamed', input: { count: 2 }, runtimeReload: { id: expect.any(String) } });
-            await expect(fetch(url)).rejects.toThrow();
+            await expectGone(url);
             fs.writeFileSync(file, 'process.exit(3);');
             await expect(reopen(canvasId, true)).rejects.toThrow();
             expect(instance(canvasId).runtimeReload).toEqual({ id: expect.any(String), error: expect.any(String) });
@@ -281,7 +284,7 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
             expect(opened).toMatchObject({ success: true });
             const { url, canvasId } = opened;
             await enable(false);
-            await vi.waitFor(() => expect(fetch(url)).rejects.toThrow(), 10_000);
+            await vi.waitFor(() => expectGone(url), 10_000);
             // The agent at work may ask on, and the next turn has no such tools.
             expect((await call('list_canvas_capabilities')).error.message).toBe('Canvas extensions are disabled');
             await rest();
@@ -308,7 +311,7 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
 
             await rest();
             await chats.updateChat({ chat: { id: 'chat/two', archived: true }, updateMask: { paths: ['archived'] } });
-            await vi.waitFor(() => expect(fetch(second.url)).rejects.toThrow(), 10_000);
+            await vi.waitFor(() => expectGone(second.url), 10_000);
             expect(canvasStore.getCanvas(ws, second.canvasId)).toBeTruthy();
         }, 60_000);
 
@@ -318,7 +321,7 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
             const { url } = await reopen(canvasId);
             await rest();
             await createCocClient(ProjectService, createCocTransport({ baseUrl: front.url })).deleteRepo({ id: ws });
-            await vi.waitFor(() => expect(fetch(url)).rejects.toThrow(), 10_000);
+            await vi.waitFor(() => expectGone(url), 10_000);
             await vi.waitFor(() => expect(listGeneratedPackages(data, owner)).toEqual([]), 10_000);
         }, 60_000);
     });
@@ -365,7 +368,7 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
     it('a saved canvas ends when its chat is archived or deleted', async () => {
         await withSavedCanvas({}, async (front, open, saved) => {
             const chats = createCocClient(ChatService, createCocTransport({ baseUrl: front.url }));
-            const ended = (url: string) => vi.waitFor(() => expect(fetch(url)).rejects.toThrow(), { timeout: 20_000, interval: 100 });
+            const ended = (url: string) => vi.waitFor(() => expectGone(url), { timeout: 20_000, interval: 100 });
             const url = await open();
             const { chat } = await chats.updateChat({ chat: { id: 'canvas-chat', archived: true }, updateMask: { paths: ['archived'] } });
             expect(chat!.archived).toBe(true);
@@ -381,7 +384,7 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
         await withSavedCanvas({}, async (front, open) => {
             const url = await open();
             await front.close();
-            await expect(fetch(url)).rejects.toThrow();
+            await expectGone(url);
         });
     }, 90_000);
 
@@ -389,7 +392,7 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
         await withSavedCanvas({}, async (front, open) => {
             const url = await open();
             await front.kill();
-            await vi.waitFor(() => expect(fetch(url)).rejects.toThrow(), { timeout: 20_000, interval: 100 });
+            await vi.waitFor(() => expectGone(url), { timeout: 20_000, interval: 100 });
         });
     }, 90_000);
 
@@ -400,7 +403,7 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
                 method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
             });
             expect(wiped.status, await wiped.text()).toBe(200);
-            await expect(fetch(url)).rejects.toThrow();
+            await expectGone(url);
             await open();
         });
     }, 90_000);

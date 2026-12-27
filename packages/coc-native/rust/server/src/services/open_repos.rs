@@ -2,8 +2,8 @@
 //! their git status.
 //!
 //! A page says so again and again; one that has been silent for ten minutes is
-//! gone. Node hears of each change (`open-repos-changed`), since it reads the
-//! pull requests of these repos ahead, and hands on the reports it gets itself
+//! gone. Each change is told (`open-repos-changed`), since the pull requests of
+//! these repos are read ahead; Node hands on the reports it gets itself
 //! (`git_status/open`).
 
 use std::collections::HashMap;

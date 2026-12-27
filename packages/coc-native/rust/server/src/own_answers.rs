@@ -93,8 +93,7 @@ const API_VERSION: i32 = 55;
 
 /// Notices for what only Node keeps in memory. Here it is read each time, or
 /// kept by the part that sends the notice.
-const IN_NODES_MEMORY: [&str; 6] = [
-    "open-repos-changed",
+const IN_NODES_MEMORY: [&str; 5] = [
     "remote-servers-listed",
     "mcp-config-changed",
     "agent-quota-read",
@@ -857,6 +856,13 @@ impl OwnAnswers {
         }
         if name == "provider-install" {
             self.providers.installs(body);
+            return true;
+        }
+        if name == "open-repos-changed" {
+            if let Some(actions) = self.stores.pull_requests.get() {
+                let ids = body["repoIds"].as_str().unwrap_or_default();
+                actions.read_ahead(serde_json::from_str(ids).unwrap_or_default());
+            }
             return true;
         }
         // The status line of the chat is written and the commands counted here.

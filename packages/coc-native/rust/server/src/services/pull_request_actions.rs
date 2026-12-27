@@ -7,8 +7,9 @@
 //! account it uses ([`pull_request_scope`]); tokens come from
 //! [`Credentials`] only when a provider is asked.
 //!
-//! Node's list refresher asks for a fresh list with the channel operation
-//! `pull_requests/refresh-list`, and what waits for a pull request's checks
+//! The lists of the repos that pages show are read ahead ([`Actions::read_ahead`],
+//! or Node's list refresher with the channel operation
+//! `pull_requests/refresh-list`), and what waits for a pull request's checks
 //! reads them with `pull_requests/checks`.
 
 use std::future::Future;
@@ -44,7 +45,7 @@ use coc_native_core::server_git::auto_pull_state::date_parse;
 use coc_native_core::shared_git::pull_requests::{sort_created_desc, PullRequestSortFacts};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tokio::task::{spawn_blocking, JoinSet};
+use tokio::task::{spawn_blocking, AbortHandle, JoinSet};
 
 use super::pull_request_cache::{now_ms, Cache, Lifetime};
 use super::{node_query_failed, Answer, Code, ConnectError};
@@ -55,6 +56,8 @@ use crate::internal::{ChannelError, ErrorCode};
 use crate::rpc::{self, RpcError, Upstream};
 
 const MINUTE_MS: f64 = 60_000.0;
+/// How often the lists of the open repos are read ahead.
+const READ_AHEAD_EVERY: Duration = Duration::from_secs(5 * 60);
 const LIST_LIFE: Lifetime = Lifetime::ms(60.0 * MINUTE_MS);
 const THREADS_LIFE: Lifetime = Lifetime::ms(10.0 * MINUTE_MS);
 const COMMITS_LIFE: Lifetime = Lifetime::ms(30.0 * MINUTE_MS);
@@ -361,6 +364,8 @@ pub struct Actions {
     credentials: Credentials,
     remotes: Arc<RemoteServices>,
     caches: Arc<Caches>,
+    /// Reads the lists of the open repos again and again.
+    ahead: Arc<Mutex<Option<AbortHandle>>>,
 }
 
 impl Actions {
@@ -370,6 +375,31 @@ impl Actions {
             credentials: Credentials::default(),
             remotes: Arc::default(),
             caches: Arc::new(Caches::new()),
+            ahead: Arc::default(),
+        }
+    }
+
+    /// Pages show `repos` now, and no others: keep their lists read, so that
+    /// opening one does not wait for its provider.
+    pub fn read_ahead(&self, repos: Vec<String>) {
+        let actions = self.clone();
+        let next = (!repos.is_empty()).then(|| {
+            let again = async move {
+                loop {
+                    for repo in repos.clone() {
+                        let actions = actions.clone();
+                        // On its own: a page may wait for this read when the
+                        // repos change. One that fails is read when it is shown.
+                        tokio::spawn(async move { _ = actions.refresh_list(&repo).await });
+                    }
+                    tokio::time::sleep(READ_AHEAD_EVERY).await;
+                }
+            };
+            tokio::spawn(again).abort_handle()
+        });
+        let mut ahead = self.ahead.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(before) = std::mem::replace(&mut *ahead, next) {
+            before.abort();
         }
     }
 

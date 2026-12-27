@@ -142,4 +142,12 @@ describe.skipIf(why !== undefined)(`Pull requests of agents without Node${why ? 
         expect(now!.pullRequests).toMatchObject([{ repo: 'app', url: opened.url }]);
         await until(() => sandboxes.deleteSandbox({ id, force: true }));
     }, 120_000);
+
+    it('reads the list of a repo that a page shows ahead', async () => {
+        const [clientId, listed] = ['a-page', expect.stringMatching(/^GET \/repos\/acme\/app\/pulls\?/)];
+        github.takeRequests();
+        await client(ProjectService).reportActiveRepo({ clientId, repoId: REPO });
+        await until(() => expect(github.takeRequests()).toContainEqual(listed));
+        await client(ProjectService).reportActiveRepo({ clientId, repoId: '' });
+    });
 });

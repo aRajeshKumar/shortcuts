@@ -368,14 +368,16 @@ exports[`Rust front pull requests > reads one pull request and what belongs to i
     "GET /repos/acme/app/pulls/1 application/vnd.github.v3+json ",
   ],
   [
-    "ListReviewers {"repoId":"app","number":1} | 200 {"reviewers":[{"person":{"id":"300","name":"rev","login":"rev","avatarUrl":"https://avatars.example/rev"},"vote":"REVIEW_VOTE_APPROVED"},{"person":{"id":"200","name":"me","login":"me","avatarUrl":"https://avatars.example/me"},"vote":"REVIEW_VOTE_REJECTED","isViewer":true}]}",
+    "ListReviewers {"repoId":"app","number":1} | 200 {"reviewers":[{"person":{"id":"300","name":"rev","login":"rev","avatarUrl":"https://avatars.example/rev"},"vote":"REVIEW_VOTE_APPROVED"},{"person":{"id":"200","name":"me","login":"me","avatarUrl":"https://avatars.example/me"},"vote":"REVIEW_VOTE_REJECTED","isViewer":true},{"person":{"id":"300","name":"bob","login":"bob","avatarUrl":"https://avatars.example/bob"},"vote":"REVIEW_VOTE_NONE"}]}",
+    "GET /repos/acme/app/pulls/1 application/vnd.github.v3+json ",
     "GET /repos/acme/app/pulls/1/reviews?per_page=100&page=1 application/vnd.github.v3+json ",
   ],
   [
-    "ListReviewers {"repoId":"app","number":1} | 200 {"reviewers":[{"person":{"id":"300","name":"rev","login":"rev","avatarUrl":"https://avatars.example/rev"},"vote":"REVIEW_VOTE_APPROVED"},{"person":{"id":"200","name":"me","login":"me","avatarUrl":"https://avatars.example/me"},"vote":"REVIEW_VOTE_REJECTED","isViewer":true}]}",
+    "ListReviewers {"repoId":"app","number":1} | 200 {"reviewers":[{"person":{"id":"300","name":"rev","login":"rev","avatarUrl":"https://avatars.example/rev"},"vote":"REVIEW_VOTE_APPROVED"},{"person":{"id":"200","name":"me","login":"me","avatarUrl":"https://avatars.example/me"},"vote":"REVIEW_VOTE_REJECTED","isViewer":true},{"person":{"id":"300","name":"bob","login":"bob","avatarUrl":"https://avatars.example/bob"},"vote":"REVIEW_VOTE_NONE"}]}",
   ],
   [
-    "ListReviewers {"repoId":"app","number":1,"refresh":true} | 200 {"reviewers":[{"person":{"id":"300","name":"rev","login":"rev","avatarUrl":"https://avatars.example/rev"},"vote":"REVIEW_VOTE_APPROVED"},{"person":{"id":"200","name":"me","login":"me","avatarUrl":"https://avatars.example/me"},"vote":"REVIEW_VOTE_REJECTED","isViewer":true}]}",
+    "ListReviewers {"repoId":"app","number":1,"refresh":true} | 200 {"reviewers":[{"person":{"id":"300","name":"rev","login":"rev","avatarUrl":"https://avatars.example/rev"},"vote":"REVIEW_VOTE_APPROVED"},{"person":{"id":"200","name":"me","login":"me","avatarUrl":"https://avatars.example/me"},"vote":"REVIEW_VOTE_REJECTED","isViewer":true},{"person":{"id":"300","name":"bob","login":"bob","avatarUrl":"https://avatars.example/bob"},"vote":"REVIEW_VOTE_NONE"}]}",
+    "GET /repos/acme/app/pulls/1 application/vnd.github.v3+json ",
     "GET /repos/acme/app/pulls/1/reviews?per_page=100&page=1 application/vnd.github.v3+json ",
   ],
   [
@@ -717,7 +719,8 @@ exports[`Rust front pull requests > writes to GitHub and drops the reads it chan
     "SubmitReview {"repoId":"app","number":1,"event":"REVIEW_EVENT_REJECT"} | 400 {"code":"failed_precondition","message":"GitHub has no \\"reject\\" review; use approve, request changes or comment"}",
   ],
   [
-    "ListReviewers {"repoId":"app","number":1} | 200 {"reviewers":[{"person":{"id":"300","name":"rev","login":"rev","avatarUrl":"https://avatars.example/rev"},"vote":"REVIEW_VOTE_APPROVED"},{"person":{"id":"200","name":"me","login":"me","avatarUrl":"https://avatars.example/me"},"vote":"REVIEW_VOTE_REJECTED","isViewer":true},{"person":{"id":"200","name":"me","login":"me","avatarUrl":"https://avatars.example/me"},"vote":"REVIEW_VOTE_NONE","isViewer":true}]}",
+    "ListReviewers {"repoId":"app","number":1} | 200 {"reviewers":[{"person":{"id":"300","name":"rev","login":"rev","avatarUrl":"https://avatars.example/rev"},"vote":"REVIEW_VOTE_APPROVED"},{"person":{"id":"200","name":"me","login":"me","avatarUrl":"https://avatars.example/me"},"vote":"REVIEW_VOTE_REJECTED","isViewer":true},{"person":{"id":"200","name":"me","login":"me","avatarUrl":"https://avatars.example/me"},"vote":"REVIEW_VOTE_NONE","isViewer":true},{"person":{"id":"300","name":"bob","login":"bob","avatarUrl":"https://avatars.example/bob"},"vote":"REVIEW_VOTE_NONE"}]}",
+    "GET /repos/acme/app/pulls/1 application/vnd.github.v3+json ",
     "GET /repos/acme/app/pulls/1/reviews?per_page=100&page=1 application/vnd.github.v3+json ",
   ],
   [

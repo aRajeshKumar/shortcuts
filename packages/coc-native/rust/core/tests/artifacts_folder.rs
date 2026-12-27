@@ -3,9 +3,12 @@
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::Write;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{mpsc, Arc};
+use std::time::Duration;
 
 use coc_native_core::canvas::fsx::Failure;
 use coc_native_core::canvas::location::{
@@ -271,14 +274,47 @@ fn a_move_stopped_anywhere_loses_nothing() {
     }
 }
 
+/// Sets `stop` when dropped, so a failed step ends the threads that wait
+/// for it and the failure is reported instead of hanging.
+struct StopOnDrop<'a>(&'a AtomicBool);
+
+impl Drop for StopOnDrop<'_> {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+}
+
+/// Ends the whole test run after `limit`, saying what `state` shows then:
+/// a test that waits forever is otherwise only cancelled, with no reason.
+fn time_limit(limit: Duration, state: impl Fn() -> String + Send + 'static) -> mpsc::Sender<()> {
+    let (done, finished) = mpsc::channel::<()>();
+    std::thread::spawn(move || {
+        if finished.recv_timeout(limit) == Err(mpsc::RecvTimeoutError::Timeout) {
+            // Past the test harness's capture, which an abort would drop.
+            let _ = writeln!(std::io::stderr(), "still running after {limit:?}: {}", state());
+            std::process::abort();
+        }
+    });
+    done
+}
+
 #[test]
 fn chats_keep_saving_during_a_move() {
     let w = World::new();
     let folders = [w.folder("a"), w.folder("b")];
     let (stop, saves) = (AtomicBool::new(false), AtomicUsize::new(0));
+    // Which move runs (0-2, 3 once all ended), and each thread's saves.
+    let progress: Arc<[AtomicUsize; 4]> = Arc::new(Default::default());
+    let shown = Arc::clone(&progress);
+    let _done = time_limit(Duration::from_secs(600), move || {
+        let [moving, a, b, c] = &*shown;
+        let load = |n: &AtomicUsize| n.load(Ordering::SeqCst);
+        format!("move {} of 3; saves per thread {} {} {}", load(moving), load(a), load(b), load(c))
+    });
     std::thread::scope(|scope| {
+        let _stop = StopOnDrop(&stop);
         for thread in 0..3 {
-            let (stop, saves, w) = (&stop, &saves, &w);
+            let (stop, saves, w, progress) = (&stop, &saves, &w, &progress);
             scope.spawn(move || {
                 // A store of its own, like another process has.
                 let store = CanvasStore::new(&w.data);
@@ -304,6 +340,7 @@ fn chats_keep_saving_during_a_move() {
                         assert_eq!(content, format!("{id}!"));
                     }
                     saves.fetch_add(1, Ordering::SeqCst);
+                    progress[thread + 1].fetch_add(1, Ordering::SeqCst);
                 }
                 assert!(store.take_reports().is_empty());
             });
@@ -311,8 +348,8 @@ fn chats_keep_saving_during_a_move() {
         for target in [Some(&*folders[0]), Some(&*folders[1]), None] {
             let moved = w.go(target).unwrap();
             assert_eq!(moved.not_deleted, None);
+            progress[0].fetch_add(1, Ordering::SeqCst);
         }
-        stop.store(true, Ordering::SeqCst);
     });
     assert!(saves.into_inner() >= 60);
     assert_eq!(w.content(PROJECT, "plan"), "second");

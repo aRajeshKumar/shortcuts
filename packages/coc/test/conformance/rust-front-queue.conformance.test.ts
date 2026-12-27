@@ -66,8 +66,7 @@ describe.skipIf(why !== undefined)(`Rust front task queue${why ? ` [skipped: ${w
         const { automation } = await automations.createAutomation({ repoId: REPO, automation: {
             name, action: { kind: AutomationActionKind.SCRIPT, prompt: `"${process.execPath}" task.js "${log}" ${name} ${ms}` },
         } });
-        // Answers when the script has ended.
-        void automations.runAutomation({ id: automation!.id }).catch(() => undefined);
+        await automations.runAutomation({ id: automation!.id });
         await until(() => expect(countQueued()).toBe(before + 1));
     }
 

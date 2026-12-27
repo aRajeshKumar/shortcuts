@@ -758,8 +758,7 @@ impl Service {
         Ok(GetAutomationResponse { automation, event_source: Some(event_source), skipped_events })
     }
 
-    /// Run a schedule now, which answers when the run has ended, or act on a
-    /// Ralph session.
+    /// Start a run of a schedule, or act on a Ralph session.
     async fn run(&self, req: RunAutomationRequest) -> Result<RunAutomationResponse, Answer> {
         if let Some((repo, session)) = ralph_session(&req.id) {
             let (automation, done) = self.ralph.act(&repo, &session, req.ralph_action).await?;
@@ -794,7 +793,7 @@ impl Service {
             .await?
             .map_err(|error| failed("reading the schedule's runs", error))?;
         let run = rows.into_iter().find(|row| row.id == ran).map(Run::from);
-        // The run may have stopped the schedule.
+        // A run that could not start may have stopped the schedule.
         let now = self.find(&req.id).await.unwrap_or(found);
         let automation = automation(&now.workspace, &now.time_zone, &now.entry, true);
         Ok(RunAutomationResponse {

@@ -37,6 +37,17 @@ struct Server {
     data: tempfile::TempDir,
 }
 
+/// The run of the schedule once it is over.
+async fn ended(chats: &Database, schedule: &str, run: &str) -> ScheduleRunRow {
+    loop {
+        let row = load_runs(chats, "ws", schedule).unwrap().into_iter().find(|row| row.id == run);
+        if let Some(row) = row.filter(|row| row.completed_at.is_some()) {
+            return row;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
 fn answers() -> Answers {
     let queued = |body: &str| {
         let body: Value = serde_json::from_str(body).unwrap();
@@ -151,9 +162,11 @@ impl Server {
     /// Have a person start a run; as for [`Self::fire`].
     fn by_hand(&self, id: &str, name: &str) {
         let (schedules, names) = (self.schedules.clone(), self.over.clone());
+        let chats = self.chats.get().unwrap();
         let (id, name) = (id.to_owned(), name.to_owned());
         tokio::spawn(async move {
-            assert!(schedules.run_by_hand("ws", None, &id, "").await.unwrap().is_some());
+            let run = schedules.run_by_hand("ws", None, &id, "").await.unwrap().unwrap();
+            ended(&chats, &id, &run).await;
             names.lock().unwrap().push(name);
         });
     }
@@ -384,7 +397,7 @@ async fn the_hourly_limit_and_the_state_refuse_a_fire() {
     let by_hand = async |id: &str| server.schedules.run_by_hand("ws", None, id, "").await.unwrap();
     assert_eq!(by_hand("gone").await, None);
     let run = by_hand(&id).await.unwrap();
-    let run = server.runs(&id).into_iter().find(|row| row.id == run).unwrap();
+    let run = ended(&server.chats.get().unwrap(), &id, &run).await;
     assert_eq!((run.trigger.as_str(), run.status.as_str()), ("manual", "completed"));
 }
 
@@ -557,7 +570,7 @@ async fn a_ralph_run_ends_with_its_session() {
     let session = asked(2).await["sessionId"].clone();
     let ended = json!({ "sessionId": session, "reason": "no-signal" });
     server.call("schedule_runs/ralph_ended", ended).await;
-    server.until("the last", || server.settled() == ["a", "b", "c"]).await;
+    server.until("the last", || server.told().len() == 6).await;
     let told = server.told();
     assert_eq!(told[3], "schedule-run-complete failed no luck");
     assert_eq!(told[5], "schedule-run-complete failed no-signal");
@@ -600,23 +613,22 @@ async fn a_person_runs_a_schedule_and_reads_its_events() {
     let schedule = server.schedule(json!({})).await;
     let id = automation_id("ws", &schedule);
     let run = json!({ "id": id, "text": "only the docs" });
-    let run = server.front.rpc("AutomationService/RunAutomation", run);
-    let work = async {
-        server.until("a task", || !server.tasks().is_empty()).await;
-        let task = server.tasks().remove(0);
-        assert_eq!(task["repoId"], "ws");
-        let got = server.front.rpc("AutomationService/GetAutomation", json!({ "id": id })).await;
-        assert_eq!(got["automation"]["running"], true);
-        assert_eq!(got["automation"]["lastRun"]["status"], "AUTOMATION_RUN_STATUS_RUNNING");
-        server.end(&task, "markCompleted", json!([task["id"], null])).await;
-    };
-    let (ran, ()) = tokio::join!(run, work);
+    let ran = server.front.rpc("AutomationService/RunAutomation", run).await;
     assert_eq!(ran["automation"]["id"], json!(id), "{ran}");
     let summary = json!([ran["run"]["trigger"], ran["run"]["status"], ran["run"]["summary"]]);
-    assert_eq!(summary, json!(["manual", "AUTOMATION_RUN_STATUS_SUCCEEDED", "only the docs"]));
-    assert_eq!(server.runs(&schedule).len(), 1);
-    assert_eq!(ran["automation"]["running"], Value::Null);
+    assert_eq!(summary, json!(["manual", "AUTOMATION_RUN_STATUS_RUNNING", "only the docs"]));
+    assert_eq!(ran["automation"]["running"], true);
     assert_eq!(ran["automation"]["lastRun"], ran["run"]);
+    let task = server.tasks().remove(0);
+    assert_eq!(task["repoId"], "ws");
+    server.end(&task, "markCompleted", json!([task["id"], null])).await;
+    server.until("the end", || server.told().len() == 2).await;
+    let got = server.front.rpc("AutomationService/GetAutomation", json!({ "id": id })).await;
+    assert_eq!(got["automation"]["running"], Value::Null);
+    let last = &got["automation"]["lastRun"];
+    assert_eq!(last["id"], ran["run"]["id"]);
+    assert_eq!(last["status"], "AUTOMATION_RUN_STATUS_SUCCEEDED");
+    assert_eq!(server.runs(&schedule).len(), 1);
     let list = json!({ "repoId": "ws", "skipLastRun": true });
     let listed = server.front.rpc("AutomationService/ListAutomations", list).await;
     assert_eq!(listed["automations"][0]["id"], json!(id));

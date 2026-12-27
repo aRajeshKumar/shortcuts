@@ -114,9 +114,12 @@ describe.skipIf(why !== undefined)(`Scripts without Node${why ? ` [skipped: ${wh
             action: { kind: 'AUTOMATION_ACTION_KIND_SCRIPT', prompt: script('built', 'one test failed', 4) },
         } });
         const { run } = await call('RunAutomation', { id: automation.id });
-        const { automations } = await call('ListAutomations', { repoId: REPO });
-        expect(run).toMatchObject({ status: 'AUTOMATION_RUN_STATUS_FAILED', error: 'Exit code 4' });
-        expect(automations.find(({ id }: { id: string }) => id === automation.id).state).toBe('AUTOMATION_STATE_STOPPED');
+        await until(async () => {
+            const { automations } = await call('ListAutomations', { repoId: REPO });
+            expect(automations.find(({ id }: { id: string }) => id === automation.id)).toMatchObject({
+                state: 'AUTOMATION_STATE_STOPPED', lastRun: { id: run.id, status: 'AUTOMATION_RUN_STATUS_FAILED', error: 'Exit code 4' },
+            });
+        });
         expect((await ended(run.chatId)).kept).toContain('one test failed');
     }, 60_000);
 

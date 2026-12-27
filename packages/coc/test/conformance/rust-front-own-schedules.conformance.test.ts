@@ -73,9 +73,10 @@ describe.skipIf(why !== undefined)(`Schedules without Node${why ? ` [skipped: ${
         expect(await names({})).toEqual(['Nightly', 'by hand']);
 
         const { run } = await client(AutomationService).runAutomation({ id });
-        expect(run?.status).toBe(AutomationRunStatus.SUCCEEDED);
-        const [listed] = (await list({ repoId: REPO })).filter(automation => automation.id === id);
-        expect(listed).toMatchObject({ running: false, lastRun: { id: run!.id } });
+        await until(async () => {
+            const [listed] = (await list({ repoId: REPO })).filter(automation => automation.id === id);
+            expect(listed).toMatchObject({ running: false, lastRun: { id: run!.id, status: AutomationRunStatus.SUCCEEDED } });
+        });
         expect((await client(ChatService).getChat({ id: run!.chatId })).chat?.state).toBe(ChatState.IDLE);
     }, 60_000);
 

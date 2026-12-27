@@ -796,8 +796,8 @@ impl ScheduleRuns {
         self.state().event_sources.insert(workspace.to_owned(), source);
     }
 
-    /// Run a schedule now because a person asked, and wait for the run's end;
-    /// answers the run's id. `None`: there is no such schedule.
+    /// Start a run of a schedule because a person asked; answers the run's id.
+    /// `None`: there is no such schedule.
     pub async fn run_by_hand(
         &self,
         workspace: &str,
@@ -811,11 +811,8 @@ impl ScheduleRuns {
         if !text.is_empty() {
             what.set("text", Js::str(text));
         }
-        let (over, ended) = oneshot::channel();
-        let fired = self.fire(key, Fire { what, over: Some(over) }).await?;
-        let Some(run) = fired["run"]["id"].as_str() else { return Ok(None) };
-        let _ = ended.await;
-        Ok(Some(run.to_owned()))
+        let fired = self.fire(key, Fire { what, over: None }).await?;
+        Ok(fired["run"]["id"].as_str().map(str::to_owned))
     }
 
     /// Whether `token` is that of the schedule's API trigger.

@@ -56,6 +56,21 @@ describe.skipIf(why !== undefined)(`Rust front schedule runs${why ? ` [skipped: 
         return automation;
     }
 
+    /** Run a schedule by hand; answers its run once that is over. */
+    async function runNow(id: string, body: object = {}) {
+        const { run } = await call('RunAutomation', { id, ...body });
+        return ended(id, run.id);
+    }
+
+    async function ended(id: string, run: string) {
+        return vi.waitFor(async () => {
+            const { runs } = await call('ListAutomationRuns', { id });
+            const found = runs.find((listed: { id: string }) => listed.id === run);
+            expect(found.status).not.toBe('AUTOMATION_RUN_STATUS_RUNNING');
+            return found;
+        }, { timeout: 30_000, interval: 100 });
+    }
+
     /** A schedule's stored runs, oldest first. */
     function rows(id: string) {
         const { scheduleId } = decodeAutomationId(id)!;
@@ -70,9 +85,11 @@ describe.skipIf(why !== undefined)(`Rust front schedule runs${why ? ` [skipped: 
         }
     }
 
-    it('runs by hand and answers when it is over', async () => {
-        const { id } = await create('hand', 50);
-        const { run } = await call('RunAutomation', { id, text: 'first\nline' });
+    it('runs by hand and answers when it has started', async () => {
+        const { id } = await create('hand', 3000);
+        const { run: started } = await call('RunAutomation', { id, text: 'first\nline' });
+        expect(started).toMatchObject({ status: 'AUTOMATION_RUN_STATUS_RUNNING', summary: 'first' });
+        const run = await ended(id, started.id);
         const { runs } = await call('ListAutomationRuns', { id });
         expect(runs).toEqual([run]);
         const seen = { status: run.status, summary: run.summary, trigger: run.trigger, said: said(), rows: rows(id) };
@@ -91,14 +108,14 @@ describe.skipIf(why !== undefined)(`Rust front schedule runs${why ? ` [skipped: 
             });
             return Promise.all(lists);
         };
-        const run = call('RunAutomation', { id });
+        const { automation, run } = await call('RunAutomation', { id });
         await until(async () => expect((await states())[0]).toContainEqual(expect.objectContaining({ name: 'slow', running: true, status: 'AUTOMATION_RUN_STATUS_RUNNING' })));
         const during = await states();
-        const { automation } = await run;
+        await ended(id, run.id);
         const seen = { during, after: await states(), answered: [automation.running, automation.lastRun.status] };
         expect(seen.during.map(list => list.length)).toEqual([2, 2, 0, 2, 2]);
         expect(seen.after[0]).toContainEqual({ name: 'slow', running: undefined, status: 'AUTOMATION_RUN_STATUS_SUCCEEDED', trigger: 'manual' });
-        expect(seen.answered).toEqual([undefined, 'AUTOMATION_RUN_STATUS_SUCCEEDED']);
+        expect(seen.answered).toEqual([true, 'AUTOMATION_RUN_STATUS_RUNNING']);
     }, 60_000);
 
     it('stops a schedule that failed and asks for it', async () => {
@@ -109,7 +126,7 @@ describe.skipIf(why !== undefined)(`Rust front schedule runs${why ? ` [skipped: 
             child.once('spawn', () => reject(new Error('The missing working directory unexpectedly exists')));
         });
         const { id } = await create('fails', 0, { onFailureStop: true }, { workingDirectory: cwd });
-        const { run } = await call('RunAutomation', { id });
+        const run = await runNow(id);
         expect(run.error).toBe(expected);
         let state = '';
         await until(async () => {
@@ -129,7 +146,7 @@ describe.skipIf(why !== undefined)(`Rust front schedule runs${why ? ` [skipped: 
         await call('UpdateAutomation', { automation: { id: repo.id, state: 'AUTOMATION_STATE_ACTIVE' }, updateMask: 'state' });
         const override = () => JSON.parse(fs.readFileSync(path.join(front.dataDir, 'repos', REPO, 'repo-schedule-overrides.json'), 'utf8'))['repo:repo-failure']?.status;
         expect(override()).toBe('active');
-        const { run } = await call('RunAutomation', { id: repo.id });
+        const run = await runNow(repo.id);
         expect(run).toMatchObject({ status: 'AUTOMATION_RUN_STATUS_FAILED', error: 'Exit code 3' });
         await until(() => expect(override()).toBe('stopped'));
         const { automations: after } = await call('ListAutomations', { repoId: REPO });
@@ -140,7 +157,7 @@ describe.skipIf(why !== undefined)(`Rust front schedule runs${why ? ` [skipped: 
     it.each([false, true])('records exit 3 and stop on failure %s', async stop => {
         const script = `"${process.execPath}" -e "console.log('hello'); console.error('details'); process.exit(3)"`;
         const { id } = await create(`exit-${stop}`, 0, { onFailureStop: stop }, {}, script);
-        const { run } = await call('RunAutomation', { id });
+        const run = await runNow(id);
         const db = new NativeDatabase(path.join(front.dataDir, 'processes.db'));
         try {
             const task = db.prepare('SELECT result FROM queue_tasks WHERE id = ?').get(run.chatId.replace(/^queue_/, '')) as { result: string };
@@ -166,17 +183,14 @@ describe.skipIf(why !== undefined)(`Rust front schedule runs${why ? ` [skipped: 
     it('records a stopped scheduled script as cancelled without stopping the schedule', async () => {
         const script = `"${process.execPath}" -e "setTimeout(() => {}, 30000)"`;
         const { id } = await create('stopped', 0, { onFailureStop: true }, {}, script);
-        const running = call('RunAutomation', { id });
-        let chatId = '';
+        const { run: started } = await call('RunAutomation', { id });
+        const { chatId } = started;
         await until(async () => {
-            const { runs } = await call('ListAutomationRuns', { id });
-            chatId = runs[0]?.chatId;
-            expect(chatId).toBeTruthy();
             const { chat } = await call('GetChat', { id: chatId });
             expect(chat.state).toBe('CHAT_STATE_WORKING');
         });
         await call('StopChat', { id: chatId });
-        const { run } = await running;
+        const run = await ended(id, started.id);
         const { automations } = await call('ListAutomations', { repoId: REPO });
         const seen = { status: run.status, state: automations.find((a: { id: string }) => a.id === id).state, rows: rows(id) };
         expect(seen).toMatchObject({ status: 'AUTOMATION_RUN_STATUS_CANCELLED', state: 'AUTOMATION_STATE_ACTIVE', rows: [{ status: 'cancelled' }] });

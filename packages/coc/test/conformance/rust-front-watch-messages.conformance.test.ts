@@ -166,7 +166,7 @@ describe.skipIf(why)('a chat\'s messages watched in the Rust front', () => {
         await pause(true);
         const automations = createCocClient(AutomationService, createCocTransport({ baseUrl: front.url }));
         const { automation } = await automations.createAutomation({ repoId, automation: { name: 'later', action: { kind: AutomationActionKind.SCRIPT, prompt: `"${process.execPath}" -e "console.log(1)"` } } });
-        void automations.runAutomation({ id: automation!.id }).catch(() => undefined);
+        await automations.runAutomation({ id: automation!.id });
         let task: string | undefined;
         for (const end = Date.now() + 15_000; !task && Date.now() < end;) {
             const item = (await chats().getQueue({ repoId })).queue?.queued[0]?.kind;

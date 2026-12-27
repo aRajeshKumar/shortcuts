@@ -45,6 +45,16 @@ async function clickScheduleItem(page: Page, name: string): Promise<void> {
 // Tests
 // ────────────────────────────────────────────────────────────────────────────
 
+/** A schedule's runs, once there are `count` and all have completed. */
+async function completedRuns(url: string, count: number): Promise<Record<string, unknown>[]> {
+    let history: Record<string, unknown>[] = [];
+    await expect.poll(async () => {
+        ({ history } = JSON.parse((await request(url)).body));
+        return history.map(run => run.status);
+    }, { timeout: 30_000 }).toEqual(Array(count).fill('completed'));
+    return history;
+}
+
 test.describe('Schedule Management - Edit, Delete & Run History', () => {
 
     // =========================================================================
@@ -186,16 +196,10 @@ test.describe('Schedule Management - Edit, Delete & Run History', () => {
         const run = JSON.parse(runRes.body) as { run: Record<string, unknown> };
         expect(run.run.processId).toMatch(/^queue_/);
 
-        const histRes = await request(
-            `${serverUrl}/api/workspaces/ws-mgmt-hist1/schedules/${schedule.id}/history`,
-        );
-        expect(histRes.status).toBe(200);
-        const hist = JSON.parse(histRes.body) as { history: Record<string, unknown>[] };
-        expect(hist.history).toHaveLength(1);
-        expect(hist.history[0].status).toBe('completed');
-        expect(hist.history[0].scheduleId).toBe(schedule.id);
-        expect(typeof hist.history[0].startedAt).toBe('string');
-        expect(typeof hist.history[0].durationMs).toBe('number');
+        const [ended] = await completedRuns(`${serverUrl}/api/workspaces/ws-mgmt-hist1/schedules/${schedule.id}/history`, 1);
+        expect(ended.scheduleId).toBe(schedule.id);
+        expect(typeof ended.startedAt).toBe('string');
+        expect(typeof ended.durationMs).toBe('number');
     });
 
     test('API: history entry contains processId for activity panel linkage', async ({ serverUrl }) => {
@@ -235,18 +239,11 @@ test.describe('Schedule Management - Edit, Delete & Run History', () => {
             );
         }
 
-        const histRes = await request(
-            `${serverUrl}/api/workspaces/ws-mgmt-hist3/schedules/${schedule.id}/history`,
-        );
-        const hist = JSON.parse(histRes.body) as { history: Record<string, unknown>[] };
-        expect(hist.history).toHaveLength(3);
+        const history = await completedRuns(`${serverUrl}/api/workspaces/ws-mgmt-hist3/schedules/${schedule.id}/history`, 3);
         // Each entry should have a valid startedAt
-        for (const r of hist.history) {
-            expect(r.status).toBe('completed');
-            expect(typeof r.startedAt).toBe('string');
-        }
+        for (const r of history) {expect(typeof r.startedAt).toBe('string');}
         // Newest-first: first entry has the latest startedAt
-        const timestamps = hist.history.map(r => r.startedAt as string);
+        const timestamps = history.map(r => r.startedAt as string);
         const sorted = [...timestamps].sort((a, b) => b.localeCompare(a));
         expect(timestamps).toEqual(sorted);
     });

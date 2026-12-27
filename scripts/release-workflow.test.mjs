@@ -31,6 +31,18 @@ test("release workflow can be dispatched for an existing tag", () => {
     assert.match(workflow, /TAG: \$\{\{ github\.event\.inputs\.tag \|\| github\.ref_name \}\}/);
 });
 
+test("release builds save no npm download cache, which crowded CI's Rust caches out", () => {
+    for (const [name, text] of [["release.yml", workflow], ["native-release-build", nativeBuild]]) {
+        const setups = text.split("uses: actions/setup-node@").slice(1);
+        assert.ok(setups.length > 0, `${name} sets up Node`);
+        for (const setup of setups) {
+            const block = setup.split(/\n\s*- /)[0];
+            assert.doesNotMatch(block, /^\s*cache:/m, `${name}: setup-node must not cache npm`);
+            assert.match(block, /package-manager-cache: false/, `${name}: setup-node must turn its automatic npm cache off`);
+        }
+    }
+});
+
 test("release workflow accepts stable and prerelease version tags", () => {
     assert.match(workflow, /'v\[0-9\]\+\.\[0-9\]\+\.\[0-9\]\+'/);
     assert.match(workflow, /'v\[0-9\]\+\.\[0-9\]\+\.\[0-9\]\+-\*'/);

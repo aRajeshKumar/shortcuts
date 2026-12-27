@@ -1323,6 +1323,7 @@
     "thisMessageIsStillAwaitingConfirmation": "此消息仍在等待确认。",
     "couldntSteerQueuedForAfterThis": "无法引导，已排到此轮次之后。",
     "failedToSendFollowUpMessage": "无法发送后续消息。",
+    "filesOfTheFailedMessageAreGone": "此消息的部分文件已不在附件中。请重新附加后再发送。",
     "theOrchestratorRunsAtItsModels": "编排器以其模型的最低推理强度运行，以便快速分派请求和回答。",
     "thePadChangedWhileYouWere": "编辑期间便笺发生了更改。已重新加载并保留你的文本；请再次保存。",
     "aKeyCannotBeEmpty": "键名不能为空。",

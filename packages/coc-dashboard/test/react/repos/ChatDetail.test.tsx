@@ -45,6 +45,7 @@ const { mockState } = vi.hoisted(() => ({
         sessionContextAttachmentsEnabled: false,
         compactNow: vi.fn().mockResolvedValue(undefined),
         sendFollowUp: vi.fn().mockResolvedValue(undefined),
+        retryFailedSend: vi.fn().mockResolvedValue(undefined),
         modelLookups: vi.fn(),
         closeFollowUpStream: vi.fn(),
         onSendComplete: vi.fn(),
@@ -162,6 +163,7 @@ vi.mock('../../../src/react/features/chat/hooks/useSendMessage', () => ({
         return {
             compactNow: mockState.compactNow,
             sendFollowUp: mockState.sendFollowUp,
+            retryFailedSend: mockState.retryFailedSend,
             closeFollowUpStream: mockState.closeFollowUpStream,
             onSendComplete: mockState.onSendComplete,
             pendingSend: mockState.pendingSend,
@@ -561,6 +563,7 @@ beforeEach(() => {
     // Reset mock state
     mockState.compactNow.mockReset().mockResolvedValue(undefined);
     mockState.sendFollowUp.mockReset().mockResolvedValue(undefined);
+    mockState.retryFailedSend.mockReset().mockResolvedValue(undefined);
     mockState.modelLookups.mockReset();
     mockState.closeFollowUpStream.mockReset();
     mockState.onSendComplete.mockReset();
@@ -1127,7 +1130,7 @@ describe('ChatDetail owner WebSocket refresh batching', () => {
         });
         expect(fixture.reads()).toBe(beforeRetry + 1);
         expect(screen.getByTestId('retry-btn')).toBeDisabled();
-        expect(mockState.sendFollowUp).not.toHaveBeenCalled();
+        expect(mockState.retryFailedSend).not.toHaveBeenCalled();
         // Read-only RPCs (e.g. the header's plugin list) are POSTs too; only REST POSTs submit.
         expect(fetchMock.mock.calls.some(([url, init]) => init?.method === 'POST' && !String(url).includes('/rpc/'))).toBe(false);
         await act(async () => resolveRead(new Response(JSON.stringify(fixture.data('recovered history')), {
@@ -1140,7 +1143,8 @@ describe('ChatDetail owner WebSocket refresh batching', () => {
             fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
             fireEvent.click(screen.getByTestId('retry-btn'));
         });
-        expect(mockState.sendFollowUp).toHaveBeenCalledExactlyOnceWith('Failed message', 'enqueue', expect.any(Object));
+        expect(mockState.retryFailedSend).toHaveBeenCalledOnce();
+        expect(mockState.sendFollowUp).not.toHaveBeenCalled();
     });
 
     it('reports a chat whose initial read 404s as not found', async () => {

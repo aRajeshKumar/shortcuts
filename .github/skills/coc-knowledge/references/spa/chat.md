@@ -26,7 +26,7 @@ New-chat, follow-up and review composers share `composerCore` for keys, menus, m
 - Toolbar controls collapse by composer width from the first paint; effort and style move into More actions before Send can be clipped.
 - Attachments: files, images, and context dragged from chats, commits or diffs.
 - Suggestions: ghost-text completion (Tab), prompt history (Up and Down at the text edges), slash commands, file and repo mentions, voice dictation.
-- A send that fails keeps the draft. An uncertain send is never repeated automatically.
+- A send that fails puts the message back in the composer, files included. Retry sends that same message, with its model, effort and key, so one that did arrive is not sent twice. Only a provider picked since then wins; it changes nothing else, not even the key. An uncertain send is never repeated automatically.
 
 Prompt history and completion stay within the workspace. Archived and deleted chats never feed them.
 

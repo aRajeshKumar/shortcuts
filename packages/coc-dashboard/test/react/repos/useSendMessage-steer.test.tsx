@@ -461,3 +461,116 @@ describe('useSendMessage — steer while running', () => {
         expect(keyOf(1)).not.toBe(keyOf(0));
     });
 });
+
+describe('useSendMessage — Retry after a failed send', () => {
+    const image = { id: 'img', name: 'shot.png', mimeType: 'image/png', category: 'image' as const,
+        size: 1, dataUrl: 'data:image/png;base64,SU1H' };
+    const doc = { id: 'doc', name: 'notes.txt', mimeType: 'text/plain', category: 'text' as const,
+        size: 1, dataUrl: 'data:text/plain;base64,RE9D' };
+
+    type ComposerSettings = Pick<UseSendMessageOptions, 'providerOverride' | 'modelOverride' | 'effortOverride'>;
+    /** The send hook wired to a real composer, as in ChatDetail. */
+    function renderComposer(options: UseSendMessageOptions) {
+        return renderHook((settings: ComposerSettings) => {
+            const files = useFileAttachments();
+            const paste = useTextPaste();
+            const context = useAttachedContext();
+            const send = useSendMessage({ ...options, ...settings, images: files.images, toPayload: files.toPayload,
+                getPastedContent: () => paste.pastedContent, getAttachedContext: context.getItems,
+                clearImages: files.clearAttachments, clearPaste: paste.clearPaste, clearAttachedContext: context.clear,
+                getComposerAttachments: () => ({ files: files.attachments, paste: paste.pastedContent, context: context.getItems() }),
+                restoreComposerAttachments: snapshot => {
+                    files.appendRestoredAttachments(snapshot.files);
+                    paste.restorePaste(snapshot.paste);
+                    context.restore(snapshot.context);
+                },
+            });
+            return { files, paste, context, send };
+        }, { initialProps: { providerOverride: options.providerOverride, modelOverride: options.modelOverride,
+            effortOverride: options.effortOverride } as ComposerSettings, wrapper });
+    }
+
+    async function failWithFiles(options: UseSendMessageOptions) {
+        sendSpy.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({});
+        const view = renderComposer(options);
+        act(() => {
+            view.result.current.files.restoreAttachments([doc, image]);
+            view.result.current.paste.restorePaste('pasted log');
+            view.result.current.context.add(1, 'user', 'earlier answer');
+        });
+        options.followUpInputRef.current = '/review look at these';
+        await act(async () => { await view.result.current.send.sendFollowUp(); });
+        expect(options.lastFailedMessageRef.current).not.toBe('');
+        return view;
+    }
+    const keyOf = (call: number) => (sendSpy.mock.calls[call][2] as { idempotencyKey?: string }).idempotencyKey;
+
+    const withSkill = { parseAndExtract: (text: string) => parseSlashCommands(text, ['review'], META_COMMANDS), dismissMenu: vi.fn() };
+
+    it.each([false, true])('sends the same files, image, paste, context, skill, mode, model and effort with the same key (running=%s)', async running => {
+        const options = makeOptions({ isActiveGeneration: running, selectedMode: 'autopilot', providerOverride: 'claude',
+            modelOverride: 'model-a', effortOverride: 'high', chatStyle: 'terse', slashCommands: withSkill });
+        const { result, rerender } = await failWithFiles(options);
+        expect(result.current.files.attachments.map(item => item.id)).toEqual(['doc', 'img']);
+
+        // The composer changed since, and its provider choice was cleared: the message keeps all of its own.
+        rerender({ providerOverride: undefined, modelOverride: 'model-b', effortOverride: 'low' });
+        await act(async () => { await result.current.send.retryFailedSend(); });
+
+        expect(sendSpy).toHaveBeenCalledTimes(2);
+        const [first, retry] = sendSpy.mock.calls.map(call => call[1]);
+        expect(retry).toEqual(first);
+        expect(retry).toMatchObject({
+            mode: 'autopilot', provider: 'claude', model: 'model-a', reasoningEffort: 'high', chatStyle: 'terse',
+            skillNames: ['review'], images: [image.dataUrl],
+            attachments: [doc, image].map(({ name, mimeType, size, dataUrl }) => ({ name, mimeType, size, dataUrl })),
+        });
+        expect(retry.content).toContain('look at these');
+        expect(retry.content).toContain('pasted log');
+        expect(retry.content).toContain('earlier answer');
+        expect(keyOf(1)).toBe(keyOf(0));
+        expect(options.lastFailedMessageRef.current).toBe('');
+        expect(result.current.files.attachments).toEqual([]);
+    });
+
+    it('sends to a provider picked for the retry, with the message\'s own model, effort and key', async () => {
+        const options = makeOptions({ providerOverride: 'claude', modelOverride: 'model-a', effortOverride: 'high' });
+        const { result, rerender } = await failWithFiles(options);
+
+        rerender({ providerOverride: 'codex', modelOverride: 'codex-model', effortOverride: 'low' });
+        await act(async () => { await result.current.send.retryFailedSend(); });
+
+        expect(sendSpy).toHaveBeenCalledTimes(2);
+        expect(sendSpy.mock.calls[1][1]).toEqual({ ...sendSpy.mock.calls[0][1], provider: 'codex' });
+        expect(sendSpy.mock.calls[1][1]).toMatchObject({ model: 'model-a', reasoningEffort: 'high' });
+        expect(keyOf(1)).toBe(keyOf(0));
+    });
+
+    it('says so instead of sending without files that are no longer attached', async () => {
+        const options = makeOptions();
+        const { result } = await failWithFiles(options);
+
+        act(() => result.current.files.removeAttachment('img'));
+        await act(async () => { await result.current.send.retryFailedSend(); });
+
+        expect(sendSpy).toHaveBeenCalledTimes(1);
+        expect(options.setError).toHaveBeenLastCalledWith(expect.stringContaining('no longer attached'));
+    });
+
+    it('sends an edited message again with its own files, not the composer', async () => {
+        sendSpy.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({});
+        const options = makeOptions({ followUpInputRef: { current: 'unrelated draft' } });
+        const { result } = renderComposer(options);
+
+        await act(async () => {
+            await result.current.send.sendFollowUp('edited text', 'enqueue', { includeComposerContext: false, attachmentsOverride: [image] });
+        });
+        await act(async () => { await result.current.send.retryFailedSend(); });
+
+        expect(sendSpy).toHaveBeenCalledTimes(2);
+        expect(sendSpy.mock.calls[1][1]).toEqual(sendSpy.mock.calls[0][1]);
+        expect(sendSpy.mock.calls[1][1]).toMatchObject({ content: 'edited text', images: [image.dataUrl] });
+        expect(keyOf(1)).toBe(keyOf(0));
+        expect(options.followUpInputRef.current).toBe('unrelated draft');
+    });
+});

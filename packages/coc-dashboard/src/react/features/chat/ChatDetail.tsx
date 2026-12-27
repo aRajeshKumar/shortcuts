@@ -19,7 +19,7 @@ import { DecisionHostProvider, settledFromStored, settledFromTurns, type Decisio
 import { useBrowserControlScope } from '../../shared/file-path/browser-control-scope';
 import { isRemoteWorkspace } from '../../repos/remoteWorkspaceAggregation';
 import { useWorkspaceRemoteUrl } from '../../repos/useWorkspaceRemoteUrl';
-import { getConversationTurns, getRetryProvider, isStopSettling, keepLongerTurns } from './conversation/chatConversationUtils';
+import { getConversationTurns, isStopSettling, keepLongerTurns } from './conversation/chatConversationUtils';
 import type { ChatHeaderMetadata } from './conversation/ChatMetadataButton';
 import { useQueue } from '../../contexts/QueueContext';
 import { useApp } from '../../contexts/AppContext';
@@ -1039,7 +1039,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         if (el) el.scrollTop = el.scrollHeight;
     }, [bottomPin]);
 
-    const { sendFollowUp, compactNow, closeFollowUpStream, onSendComplete, pendingSend, onQueuedMessagesRestored } = useSendMessage({
+    const { sendFollowUp, retryFailedSend, compactNow, closeFollowUpStream, onSendComplete, pendingSend, onQueuedMessagesRestored } = useSendMessage({
         onMessageSent: jumpToNewest,
         sourceSelectionId,
         processId,
@@ -1710,11 +1710,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
 
     const retryLastMessage = () => {
         if (!readScope.active || activeReadScope.current !== readScope || inputDisabled || sending || !lastFailedMessageRef.current) return;
-        const content = lastFailedMessageRef.current;
         lastFailedMessageRef.current = '';
-        void sendFollowUp(content, 'enqueue', {
-            providerOverride: getRetryProvider(turnsRef.current, pendingProvider),
-        });
+        void retryFailedSend();
     };
     const retryRead = () => {
         if (!currentReadError || readScope.pending || !readScope.active || activeReadScope.current !== readScope) return;

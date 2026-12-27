@@ -37,6 +37,12 @@ import { tr } from '../../../../i18n';
 type SetTurnsAndRef = (next: ClientConversationTurn[] | ((prev: ClientConversationTurn[]) => ClientConversationTurn[])) => void;
 
 type FollowUpMessageRequest = ProcessMessageRequest & { attachments?: AttachmentPayload[] };
+type SendSettings = Pick<ProcessMessageRequest, 'model' | 'reasoningEffort' | 'chatStyle'>;
+
+/** Only the settings that are set, in request order, so a retried request matches the first one. */
+function sendSettings({ model, reasoningEffort, chatStyle }: SendSettings): SendSettings {
+    return { ...(model ? { model } : {}), ...(reasoningEffort ? { reasoningEffort } : {}), ...(chatStyle ? { chatStyle } : {}) };
+}
 
 export interface SendFollowUpOptions {
     /** Generated sends need explicit admission failures, without waiting for the AI response. */
@@ -57,6 +63,17 @@ export interface SendFollowUpOptions {
     attachmentsOverride?: ChatAttachment[];
     /** One modifier-click snapshot; independent of the composer and other queued chips. */
     browserAnnotationSnapshot?: readonly BrowserAnnotationChip[];
+    /** Model, effort and style of a retried send; they win over the composer's. */
+    settingsOverride?: SendSettings;
+}
+
+/** The call of a send that failed; making it again sends the same message. */
+interface FailedSend {
+    content?: string;
+    deliveryMode: DeliveryMode;
+    options: SendFollowUpOptions;
+    /** Composer files the message had; the failure put them back in the composer. */
+    files: ChatAttachment[];
 }
 
 export interface UseSendMessageOptions {
@@ -215,6 +232,8 @@ export function useSendMessage({
     setCompacting,
 }: UseSendMessageOptions): {
     sendFollowUp: (overrideContent?: string, deliveryMode?: DeliveryMode, options?: SendFollowUpOptions) => Promise<void>;
+    /** Sends the last failed message again, with all it had. A provider picked since then wins. */
+    retryFailedSend: () => Promise<void>;
     compactNow: () => Promise<void>;
     closeFollowUpStream: () => void;
     onSendComplete: () => void;
@@ -226,6 +245,7 @@ export function useSendMessage({
     const resolveCurrentSendRef = useRef<(() => void) | null>(null);
     // A send that failed keeps its key, so sending the very same request again cannot deliver it twice.
     const failedSendKeyRef = useRef<{ signature: string; key: string } | null>(null);
+    const failedSendRef = useRef<FailedSend | null>(null);
     // Synchronous re-entry guard: the `/compact` POST is blocking and the conversation is not idle while it runs, so
     // any concurrent send (a second `/compact` or a normal follow-up) must be dropped. A ref closes the double-click
     // race that a React state flag would lose between renders.
@@ -270,9 +290,8 @@ export function useSendMessage({
         deliveryMode,
         ...(skillNames.length > 0 ? { skillNames } : {}),
         ...(requestedProvider ? { provider: requestedProvider } : {}),
-        ...(modelOverride ? { model: modelOverride } : {}),
-        ...(effortOverride ? { reasoningEffort: effortOverride } : {}),
-        ...(chatStyle ? { chatStyle } : {}),
+        ...(options.settingsOverride
+            ?? sendSettings({ model: modelOverride ?? undefined, reasoningEffort: effortOverride ?? undefined, chatStyle })),
         });
     }, [images, providerOverride, modelOverride, effortOverride, chatStyle, selectedMode, toPayload]);
 
@@ -388,6 +407,12 @@ export function useSendMessage({
         }
         const requestedProvider = options.providerOverride ?? providerOverride;
         const messageMode = options.modeOverride ?? selectedMode;
+        const rememberFailure = (text: string, files: ChatAttachment[] = [], request?: FollowUpMessageRequest) => {
+            lastFailedMessageRef.current = text;
+            failedSendRef.current = { content: overrideContent, deliveryMode, files,
+                options: { ...options, throwOnError: false, modeOverride: messageMode, providerOverride: requestedProvider,
+                    ...(request ? { settingsOverride: sendSettings(request) } : {}) } };
+        };
         const userText = (overrideContent ?? followUpInputRef.current).trim();
         const pastedContent = includeComposerContext ? (getPastedContent?.() ?? null) : null;
         const contextItems = includeComposerContext ? (getAttachedContext?.() ?? []) : [];
@@ -528,7 +553,7 @@ export function useSendMessage({
                 } else {
                     setError(getSpaCocClientErrorMessage(err, tr('chat.failedToPromoteChatToRalph')));
                 }
-                lastFailedMessageRef.current = userText;
+                rememberFailure(userText);
                 if (userText) setFollowUpInput(userText);
             } finally {
                 setSending(false);
@@ -589,8 +614,9 @@ export function useSendMessage({
         lastFailedMessageRef.current = '';
 
         const sendRequest = async () => {
-            // Everything that goes into the request counts; the optimistic id is new per attempt.
-            const { optimisticId: _optimisticId, ...stable } = messageRequest as Record<string, unknown>;
+            // Everything that goes into the request counts, except the optimistic id, new per attempt, and the
+            // provider: sending the same message to another provider must not deliver it twice either.
+            const { optimisticId: _optimisticId, provider: _provider, ...stable } = messageRequest as Record<string, unknown>;
             const signature = JSON.stringify([processId, ownerQuery ?? null, stable]);
             const failedKey = failedSendKeyRef.current;
             const idempotencyKey = failedKey?.signature === signature
@@ -641,7 +667,7 @@ export function useSendMessage({
                     const nextIdx = Math.max(0, ...prev.map(t => t.turnIndex ?? -1)) + 1;
                     return [
                         ...prev,
-                        { role: 'user' as const, content: rawContent, timestamp, timeline: [], turnIndex: nextIdx, optimisticId, ...(modelOverride ? { model: modelOverride } : {}) },
+                        { role: 'user' as const, content: rawContent, timestamp, timeline: [], turnIndex: nextIdx, optimisticId, ...(messageRequest.model ? { model: messageRequest.model } : {}) },
                     ];
                 });
             }
@@ -665,7 +691,7 @@ export function useSendMessage({
                 if (activeSendScope.current !== sendScope || sendScope.abort.signal.aborted) return;
                 if (optimisticId) dropOptimisticTurn();
                 setError(getSpaCocClientErrorMessage(error, tr('chat.failedToSendFollowUpMessage')));
-                lastFailedMessageRef.current = rawContent;
+                rememberFailure(rawContent, composerAttachments?.files, messageRequest);
                 if (options.throwOnError) throw error;
                 return;
             }
@@ -690,7 +716,7 @@ export function useSendMessage({
             const providerAttribution = provider ? { provider } : {};
             return [
                 ...prev,
-                { role: 'user' as const, content: rawContent, timestamp, timeline: [], turnIndex: nextIdx, pasteExternalized, ...providerAttribution, ...(modelOverride ? { model: modelOverride } : {}) },
+                { role: 'user' as const, content: rawContent, timestamp, timeline: [], turnIndex: nextIdx, pasteExternalized, ...providerAttribution, ...(messageRequest.model ? { model: messageRequest.model } : {}) },
                 { role: 'assistant' as const, content: '', timestamp, streaming: true, timeline: [], turnIndex: nextIdx + 1, ...providerAttribution },
             ];
         });
@@ -712,7 +738,7 @@ export function useSendMessage({
             } else {
                 setError(getSpaCocClientErrorMessage(err, tr('chat.failedToSendFollowUpMessage')));
             }
-            lastFailedMessageRef.current = rawContent;
+            rememberFailure(rawContent, composerAttachments?.files, messageRequest);
             removeStreamingPlaceholder();
             if (options.throwOnError) throw err;
         } finally {
@@ -724,7 +750,21 @@ export function useSendMessage({
         }
     }, [processId, taskId, draftKey, inputDisabled, sending, isActiveGeneration, selectedMode, images, archivedChatIds, unarchiveChat, modelOverride, providerOverride, activeProvider, buildMessageRequest, conversationRetrievalAvailable, workspaceId, messageOwnerWorkspaceId, commitContextOwner, compactConversation, compactionPending, scopedOwner, getMessageClient, sendScope, browserAnnotationOwner, getComposerAttachments, restoreComposerAttachments]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    return { sendFollowUp, compactNow, closeFollowUpStream, onSendComplete,
+    const retryFailedSend = async () => {
+        const failed = failedSendRef.current;
+        if (!failed) return;
+        const files = getComposerAttachments?.().files ?? [];
+        if (failed.files.some(file => !files.some(item => item.id === file.id))) {
+            setError(tr('chat.filesOfTheFailedMessageAreGone'));
+            return;
+        }
+        // The same request keeps its idempotency key, so a message that did arrive is not sent twice. Only a
+        // provider picked since then wins; the model and effort stay as they were sent.
+        await sendFollowUp(failed.content, failed.deliveryMode,
+            { ...failed.options, providerOverride: providerOverride ?? failed.options.providerOverride });
+    };
+
+    return { sendFollowUp, retryFailedSend, compactNow, closeFollowUpStream, onSendComplete,
         onQueuedMessagesRestored: messages => {
             for (const item of sendScope.pending.values()) {
                 if (messages.some(text => text.trim() === item.text.trim())) {

@@ -1358,6 +1358,7 @@
     "thisMessageIsStillAwaitingConfirmation": "This message is still awaiting confirmation.",
     "couldntSteerQueuedForAfterThis": "Couldn't steer — queued for after this turn.",
     "failedToSendFollowUpMessage": "Failed to send follow-up message.",
+    "filesOfTheFailedMessageAreGone": "Some files of this message are no longer attached. Attach them again, then send.",
     "theOrchestratorRunsAtItsModels": "The orchestrator runs at its model's lowest effort to route requests and answer quickly.",
     "thePadChangedWhileYouWere": "The pad changed while you were editing. It was reloaded and your text is kept; save again.",
     "aKeyCannotBeEmpty": "A key cannot be empty.",

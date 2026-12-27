@@ -13,6 +13,7 @@ import { PopOutCanvasShell } from './react/layout/PopOutCanvasShell';
 import { PopOutDevToolsShell } from './react/layout/PopOutDevToolsShell';
 import { DiagramViewerShell } from './react/features/diagrams';
 import { loadRuntimeConfig } from './react/utils/config';
+import { followRuntimeConfig } from './react/utils/followRuntimeConfig';
 import './react/shared/file-path/file-path-preview';
 import './react/features/repo-detail/explorer/monaco-setup';
 import { desktopBrowserBridge } from './react/shared/file-path/browser-bridge';
@@ -49,5 +50,7 @@ if (window.location.pathname.startsWith('/diagram/')) {
     // Non-fatal: falls back to bootstrap config embedded in HTML if API fails.
     loadRuntimeConfig().finally(() => {
         root.render(<><App /><BrowserWebviewLayer /></>);
+        // Settings changed on another device take effect without a reload.
+        followRuntimeConfig();
     });
 }

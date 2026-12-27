@@ -1,11 +1,12 @@
 /**
  * Dashboard config — reads server-provided configuration.
  *
- * Feature flags are refreshed at page load from the server's runtime config (ServerService.GetServer,
- * Server.features) so admin changes take effect on refresh without a server restart.
+ * Feature flags are read at page load from the server's runtime config (ServerService.GetServer,
+ * Server.features), and read again when that server signals a settings change or its change stream reconnects
+ * ({@link refreshRuntimeConfig}), so a setting changed on another device takes effect without a reload.
  */
-import { DEFAULT_CHAT_STYLE, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
-import { fetchRuntimeConfig } from '../api/runtimeConfig';
+import { ADMIN_SETTING_DEFINITIONS, DEFAULT_CHAT_STYLE, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
+import { fetchRuntimeConfig, type RuntimeConfigAnswer } from '../api/runtimeConfig';
 
 interface DashboardConfig {
     apiBasePath: string;
@@ -81,6 +82,17 @@ interface DashboardConfig {
 let _runtimeConfig: DashboardConfig | null = null;
 let _runtimeConfigPromise: Promise<void> | null = null;
 let _runtimeConfigLoaded = false;
+/** When the server that answered the runtime config started; another value means it restarted. */
+let _serverStartedAt: string | undefined;
+/** Counts {@link applyRuntimeConfigPatch} calls, so a read that began before a save cannot undo it. */
+let _patches = 0;
+let _readsStarted = 0;
+let _readApplied = 0;
+
+/** Runtime flags of settings that take effect only when the server restarts. */
+const RESTART_FLAGS = ADMIN_SETTING_DEFINITIONS
+    .filter(def => def.runtime === 'restartRequired' && def.runtimeFlag)
+    .map(def => def.runtimeFlag as string);
 
 export const DASHBOARD_CONFIG_UPDATED_EVENT = 'coc-dashboard-config-updated';
 
@@ -103,6 +115,7 @@ function getConfig(): DashboardConfig {
 }
 
 export function applyRuntimeConfigPatch(patch: Record<string, unknown>): void {
+    _patches++;
     const current = getConfig();
     const nextFeatures = {
         ...(current.features ?? {}),
@@ -154,26 +167,81 @@ export async function retryRuntimeConfig(): Promise<void> {
     }
 }
 
+function isRuntimeConfig(data: unknown): data is RuntimeConfigAnswer {
+    return !!data && typeof data === 'object' && !!(data as RuntimeConfigAnswer).features;
+}
+
+/**
+ * The active config for a runtime config answer: bootstrap-only fields kept, and every flag in `features` spread flat
+ * so it lands on the config without per-flag plumbing.
+ */
+function configOf(data: RuntimeConfigAnswer, features: Record<string, unknown>): DashboardConfig {
+    const bootstrap = getBootstrapConfig();
+    return {
+        ...bootstrap,
+        ...(features as Partial<DashboardConfig>),
+        features,
+        hostname: data.hostname ?? bootstrap.hostname,
+        bindAddress: data.bindAddress ?? bootstrap.bindAddress,
+    };
+}
+
 async function _doLoadRuntimeConfig(): Promise<void> {
     try {
-        const bootstrap = getBootstrapConfig();
-        const data = await fetchRuntimeConfig({ apiBase: bootstrap.apiBasePath });
-        if (!data || typeof data !== 'object' || !data.features) { _runtimeConfigPromise = null; return; }
+        const data = await fetchRuntimeConfig({ apiBase: getBootstrapConfig().apiBasePath });
+        if (!isRuntimeConfig(data)) { _runtimeConfigPromise = null; return; }
         _runtimeConfigLoaded = true;
-
-        // Merge runtime features into the active config, preserving bootstrap-only fields. Flags are spread flat so
-        // every flag in RuntimeDashboardConfig.features lands on the config without per-flag plumbing.
-        _runtimeConfig = {
-            ...bootstrap,
-            ...data.features,
-            features: data.features,
-            hostname: data.hostname ?? bootstrap.hostname,
-            bindAddress: data.bindAddress ?? bootstrap.bindAddress,
-        };
+        _serverStartedAt = data.startedAt;
+        _runtimeConfig = configOf(data, { ...data.features });
     } catch {
         // Non-fatal — fall back to bootstrap config, and allow another try.
         _runtimeConfigPromise = null;
     }
+}
+
+function sameValues(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
+    return [...new Set([...Object.keys(a), ...Object.keys(b)])].every(key => key === 'features'
+        ? sameValues((a.features ?? {}) as Record<string, unknown>, (b.features ?? {}) as Record<string, unknown>)
+        : JSON.stringify(a[key]) === JSON.stringify(b[key]));
+}
+
+/**
+ * Read the runtime config again, after the page's own server signalled a settings change or its change stream
+ * reconnected, and tell the flag hooks (DASHBOARD_CONFIG_UPDATED_EVENT) when a value changed.
+ *
+ * A failed read keeps the old values. A read that ends after a newer one, or after a save on this page
+ * ({@link applyRuntimeConfigPatch}), is dropped; the save case reads once more, so the server's latest still lands.
+ * Flags of settings that need a restart keep their values until the server restarted.
+ */
+export async function refreshRuntimeConfig(): Promise<void> {
+    if (!_runtimeConfigLoaded) return retryRuntimeConfig();
+    const read = ++_readsStarted;
+    const patches = _patches;
+    let data: RuntimeConfigAnswer;
+    try {
+        data = await fetchRuntimeConfig({ apiBase: getBootstrapConfig().apiBasePath });
+    } catch {
+        return;
+    }
+    if (!isRuntimeConfig(data) || read < _readApplied) return;
+    if (patches !== _patches) return refreshRuntimeConfig();
+    _readApplied = read;
+    const current = getConfig();
+    const features: Record<string, unknown> = { ...data.features };
+    const restarted = !!data.startedAt && !!_serverStartedAt && data.startedAt !== _serverStartedAt;
+    if (restarted) {
+        _serverStartedAt = data.startedAt;
+    } else {
+        const active = current.features ?? {};
+        for (const flag of RESTART_FLAGS) {
+            if (flag in active) features[flag] = active[flag];
+            else delete features[flag];
+        }
+    }
+    const next = configOf(data, features);
+    if (sameValues(current as unknown as Record<string, unknown>, next as unknown as Record<string, unknown>)) return;
+    _runtimeConfig = next;
+    window.dispatchEvent(new CustomEvent(DASHBOARD_CONFIG_UPDATED_EVENT, { detail: { patch: {}, config: _runtimeConfig } }));
 }
 
 /**
@@ -184,6 +252,10 @@ export function _resetRuntimeConfig(): void {
     _runtimeConfig = null;
     _runtimeConfigPromise = null;
     _runtimeConfigLoaded = false;
+    _serverStartedAt = undefined;
+    _patches = 0;
+    _readsStarted = 0;
+    _readApplied = 0;
 }
 
 export function getApiBase(): string {

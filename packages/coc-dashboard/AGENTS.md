@@ -11,6 +11,7 @@ The React dashboard served by the CoC server. Follow the [root guidance](../../A
 - UI text lives in `src/i18n/locales/<language>/<area>.json`, never in the layout. Read it with `tr('area.key', vars)` or `<Tr>`, and format dates and numbers with `locale`. Add every key to each language. Lint rejects raw text in JSX. Never translate prompts or other text sent to the server.
 - Use the shared formatters for times, stages and statuses so that all surfaces agree.
 - Keep server data fresh with `startLiveRead` (`src/react/api/liveRead.ts`), not a polling `setInterval`. It skips reads while the page is hidden; hand-write a timer only for clock ticks or polls that must run while hidden.
+- Read the page's own server's settings with the getters in `src/react/utils/config.ts` and re-read them on `DASHBOARD_CONFIG_UPDATED_EVENT`. `followRuntimeConfig` already re-reads that config on its `config` signal and on reconnects; only another server's settings need their own `subscribeServerChanges`.
 - Close menus and popovers with `useDismiss` (`src/react/hooks/ui/useDismiss.ts`), not your own `mousedown` listeners. Use `RowMenuButton` for row menus and `ContextMenu` for right-click menus.
 - In tests, client hook mocks must return the same object on each render, or effects restart in a loop.
 

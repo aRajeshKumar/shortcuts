@@ -14,7 +14,10 @@ export interface RuntimeConfigTarget {
     fetch?: (url: string, init?: RequestInit) => Promise<Response>;
 }
 
-export async function fetchRuntimeConfig(target: RuntimeConfigTarget, options: { signal?: AbortSignal } = {}): Promise<RuntimeDashboardConfig> {
+/** A runtime config, and when the server that answered it started (unknown on servers without `Server.features`). */
+export type RuntimeConfigAnswer = RuntimeDashboardConfig & { startedAt?: string };
+
+export async function fetchRuntimeConfig(target: RuntimeConfigTarget, options: { signal?: AbortSignal } = {}): Promise<RuntimeConfigAnswer> {
     try {
         const { server } = await createRpcClient(ServerService, target).getServer({}, { signal: options.signal });
         if (server?.features) {
@@ -23,6 +26,7 @@ export async function fetchRuntimeConfig(target: RuntimeConfigTarget, options: {
                 features: server.features as unknown as RuntimeDashboardConfig['features'],
                 hostname: server.name,
                 bindAddress: server.bindAddress,
+                startedAt: server.startedAt ? `${server.startedAt.seconds}.${server.startedAt.nanos}` : undefined,
             };
         }
     } catch (error) {
@@ -30,7 +34,7 @@ export async function fetchRuntimeConfig(target: RuntimeConfigTarget, options: {
     }
     const response = await (target.fetch ?? fetch)(`${target.apiBase.replace(/\/+$/, '')}/config/runtime`, { signal: options.signal });
     if (!response.ok) {throw new Error(`HTTP ${response.status}`);}
-    return await response.json() as RuntimeDashboardConfig;
+    return await response.json() as RuntimeConfigAnswer;
 }
 
 /** The runtime config target of a clone-aware `CocClient`: same server, same fetch. */

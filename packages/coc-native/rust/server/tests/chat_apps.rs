@@ -182,6 +182,14 @@ impl Server {
         until(status, || (self.teams("status") == status).then_some(())).await;
     }
 
+    /// Once WhatsApp is connected: it hears messages only from then on, a
+    /// moment after it was asked to start.
+    async fn whatsapp_connected(&self) {
+        self.seen("start").await;
+        let whatsapp = self.stores.whatsapp.as_ref().unwrap();
+        until("WhatsApp connected", || whatsapp.is_ready().then_some(())).await;
+    }
+
     /// What WhatsApp was asked for that contains `what`.
     async fn seen(&self, what: &str) -> String {
         let calls = || self.phone.lock().unwrap().calls.clone();
@@ -306,7 +314,7 @@ async fn the_apps_that_are_off_stay_off() {
 async fn a_message_from_the_group_becomes_a_chat_that_asks_there() {
     let server = start(true, "{}").await;
     server.begin().await;
-    server.seen("start").await;
+    server.whatsapp_connected().await;
     let message = json!({
         "chatJid": GROUP, "senderJid": GROUP, "fromMe": true, "messageId": "M1", "text": "Run it",
     });
@@ -350,7 +358,7 @@ const SECRETS: &str = "features:\n  sensitiveInput: true\n";
 /// A message of the group that became a chat; its task and the chat's id.
 async fn from_the_group(server: &Server) -> (String, String) {
     server.begin().await;
-    server.seen("start").await;
+    server.whatsapp_connected().await;
     let message = json!({
         "chatJid": GROUP, "senderJid": GROUP, "fromMe": true, "messageId": "M1", "text": "Run it",
     });

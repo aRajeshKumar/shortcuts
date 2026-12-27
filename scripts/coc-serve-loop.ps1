@@ -428,9 +428,14 @@ $DevTunnelWatchdogScript = {
     # Ends the host's whole tree and answers whether all of it ended within 10
     # seconds. The tree is noted before the kill: a .cmd host's real process is
     # a child of cmd.exe, and the kill returns before any of them has ended.
+    # taskkill also names each process it ends: a host started just now may
+    # start its real process after the note, and that one is waited for too.
     function Stop-Host($Process) {
         $tree = @($Process.Id) + @(Get-HostDescendantIds $Process.Id)
-        if ($isWindowsHost) { & taskkill /T /F /PID $Process.Id 2>&1 | Out-Null } else { try { $Process.Kill($true) } catch {} }
+        if ($isWindowsHost) {
+            $killed = @(& taskkill /T /F /PID $Process.Id 2>&1 | ForEach-Object { if ("$_" -match 'PID (\d+)') { [int]$Matches[1] } })
+            $tree = @($tree + $killed | Select-Object -Unique)
+        } else { try { $Process.Kill($true) } catch {} }
         $deadline = (Get-Date).AddSeconds(10)
         foreach ($id in $tree) {
             $p = Get-Process -Id $id -ErrorAction SilentlyContinue

@@ -584,7 +584,7 @@ if ($errors.Count -gt 0) {
       const hosts = readDevTunnelLog(fake.logPath).filter((line) => line === 'host\texisting-coc');
       expect(hosts.length, output).toBeGreaterThanOrEqual(2);
       for (const pid of readLogLines(`${fake.logPath}.pids`).map(Number)) {
-        expect(isProcessAlive(pid), `host ${pid} still running`).toBe(false);
+        expect(isProcessAlive(pid), `host ${pid} still running\n${output}`).toBe(false);
       }
     } finally {
       fake.cleanup();

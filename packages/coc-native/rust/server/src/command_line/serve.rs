@@ -4,7 +4,8 @@
 //!
 //! The `coc` script, if there is one, waits for this process and passes signals on
 //! (`commands/serve-front.ts`). A server that ends before it was ready says why
-//! and answers [`CANNOT_START`], which a service manager does not restart on.
+//! and answers [`CANNOT_START`], which a service manager does not restart on,
+//! or that another server uses the data folder, which it does.
 
 use std::ffi::OsString;
 
@@ -20,7 +21,6 @@ use crate::cli;
 
 /// `FRONT_CANNOT_START_EXIT` of `serve-front.ts`.
 const CANNOT_START: u8 = 78;
-const HINT: &str = "Rebuild it on this machine (`npm run build:native -w packages/coc-native`).";
 
 /// Where the server listens, as the options, the config file and the defaults
 /// say, in this order.
@@ -42,8 +42,7 @@ pub fn run(words: &[String], parsed: &Parsed, script: &Script) -> u8 {
     match serve(address, words, script) {
         Ok(code) => code,
         Err(reason) => {
-            let hint = if script.alone { String::new() } else { format!(" {HINT}") };
-            err(&format!("coc serve: coc-server can't start: {reason}.{hint}"));
+            err(&format!("coc serve: coc-server can't start: {reason}."));
             CANNOT_START
         }
     }
@@ -90,8 +89,11 @@ fn serve(address: Address, words: &[String], script: &Script) -> Result<u8, Stri
         options.entry = Some(entry.into());
     }
     let ended = crate::run_to_end(options)?;
-    // The server has said why already with this code.
-    if ended.ready || ended.stopped || ended.code == i32::from(CANNOT_START) {
+    // The server has said why already with these codes.
+    if ended.ready
+        || ended.stopped
+        || [i32::from(CANNOT_START), crate::FOLDER_IN_USE_EXIT].contains(&ended.code)
+    {
         return Ok(u8::try_from(ended.code).unwrap_or(1));
     }
     let binary = std::env::current_exe().unwrap_or_default();

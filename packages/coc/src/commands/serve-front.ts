@@ -49,6 +49,12 @@ export const SERVE_LOOP_PID_VIA_FRONT_ENV = 'COC_SERVE_LOOP_PID_VIA_FRONT';
  */
 export const FRONT_CANNOT_START_EXIT = 78;
 
+/**
+ * Exit code when another server uses the data folder (sysexits' EX_UNAVAILABLE):
+ * starting again helps once that one has ended, so the serve loops do.
+ */
+export const DATA_FOLDER_IN_USE_EXIT = 69;
+
 const STOP_HINT = 'Rebuild it on this machine (`npm run build:native -w packages/coc-native`).';
 
 /** The last line `coc serve` logs before it exits with {@link FRONT_CANNOT_START_EXIT}. */
@@ -270,7 +276,7 @@ function waitWithReadyFile(options: WaitForFrontOptions, readyFile: string): Pro
                 return;
             }
             // It has logged the reason itself.
-            if (code === FRONT_CANNOT_START_EXIT) {
+            if (code === FRONT_CANNOT_START_EXIT || code === DATA_FOLDER_IN_USE_EXIT) {
                 done(code);
                 return;
             }

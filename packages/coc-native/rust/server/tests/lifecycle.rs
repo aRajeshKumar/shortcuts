@@ -701,6 +701,25 @@ fn opens_its_data_folder_without_node() {
 }
 
 #[test]
+fn a_data_folder_has_one_server_at_a_time() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().to_str().unwrap();
+    let start =
+        || Front::start_with_env("no-such-node", &["--data-dir", data], &["--without-node"], &[]);
+    let mut first = start();
+    first.line("[coc-server] ready");
+    let mut second = start();
+    let reason = second.line("[coc-server] CoC can't start: ");
+    assert!(reason.contains("another CoC server uses the data folder"), "{reason}");
+    assert_eq!(second.wait().code(), Some(69));
+
+    // A killed one leaves the folder free.
+    first.child.kill().unwrap();
+    first.child.wait().unwrap();
+    start().line("[coc-server] ready");
+}
+
+#[test]
 fn a_config_file_it_cannot_read_stops_a_start_without_node() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("config.yaml"), "serve: [").unwrap();

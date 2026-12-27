@@ -7,7 +7,9 @@
 #    still current in a clean checkout. Use --force-build to rebuild anyway.
 # 2. Starts `coc serve --no-open`.
 # 3. When the server exits with code 75 (restart requested), loops back to step 1.
-# 4. Any other exit code (0 = clean shutdown, Ctrl+C, etc.) stops the loop, and
+# 4. When it exits with code 69 (another server uses the data folder), starts it
+#    again every ${COC_SERVE_LOOP_RETRY:-10} seconds, without a build.
+# 5. Any other exit code (0 = clean shutdown, Ctrl+C, etc.) stops the loop, and
 #    the loop exits with that code. 78 means coc-server can't start (see
 #    packages/coc/src/commands/serve-front.ts): a service manager should not
 #    restart on it (systemd: RestartPreventExitStatus=78).
@@ -48,6 +50,7 @@ set -euo pipefail
 
 RESTART_EXIT_CODE=75
 FRONT_CANNOT_START_EXIT_CODE=78
+DATA_FOLDER_IN_USE_EXIT_CODE=69
 PORT=4000
 PORT_PROVIDED=false
 HOST=127.0.0.1
@@ -880,6 +883,17 @@ while true; do
 
     if $update_stop || [[ $exit_code -eq $RESTART_EXIT_CODE ]]; then
         echo -e "\n\033[33mRestart requested (exit code $RESTART_EXIT_CODE). Rebuilding...\033[0m"
+        continue
+    fi
+
+    if [[ $exit_code -eq $DATA_FOLDER_IN_USE_EXIT_CODE ]]; then
+        echo -e "\n\033[33mAnother CoC server uses the data folder. Trying again in ${COC_SERVE_LOOP_RETRY:-10}s...\033[0m"
+        # A signal cuts the wait short, and an update still builds.
+        sleep "${COC_SERVE_LOOP_RETRY:-10}" & wait $! || true
+        if ! $UPDATE_REQUESTED; then
+            first=true
+            SKIP_INITIAL_BUILD=true
+        fi
         continue
     fi
 

@@ -490,6 +490,9 @@ fn internal_registry(
 const CANNOT_START: &str = "[coc-server] CoC can't start: ";
 /// Its exit code, sysexits' EX_CONFIG: starting again won't help.
 const CANNOT_START_EXIT: i32 = 78;
+/// The exit code when another server uses the data folder, sysexits'
+/// EX_UNAVAILABLE: starting again helps once that one has ended.
+const FOLDER_IN_USE_EXIT: i32 = 69;
 
 /// How the server ended.
 pub struct Ended {
@@ -674,12 +677,26 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
             }
         }
     };
+    // Held until this function ends.
+    let _folder;
     let home = if options.without_node {
         let home = match own_start::Home::find(&command.extra, options.forward_stdin) {
             Ok(home) => home,
             Err(error) => {
                 eprintln!("{CANNOT_START}{error}");
                 return Ended::before_ready(CANNOT_START_EXIT);
+            }
+        };
+        _folder = match home.claim().await {
+            Ok(lock) => lock,
+            Err(error) => {
+                eprintln!("{CANNOT_START}{error}");
+                let in_use = matches!(error, own_start::Unclaimed::InUse(_));
+                return Ended::before_ready(if in_use {
+                    FOLDER_IN_USE_EXIT
+                } else {
+                    CANNOT_START_EXIT
+                });
             }
         };
         if let Err(error) = log_lines::open(home.log(), stores.logs.clone()) {

@@ -10,7 +10,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
-    childServeArgs, FRONT_CANNOT_START_EXIT, pageUrl, serveFrontArgs, serveFrontEnv, serveStart, serveThroughFront,
+    childServeArgs, DATA_FOLDER_IN_USE_EXIT, FRONT_CANNOT_START_EXIT, pageUrl, serveFrontArgs, serveFrontEnv, serveStart, serveThroughFront,
 } from '../../src/commands/serve-front';
 
 const find = () => '/bin/coc-server';
@@ -158,14 +158,14 @@ describe('serveThroughFront', () => {
         expect(process.listeners('SIGINT').length).toBe(0);
     });
 
-    it('adds nothing to the reason of a front that says itself why it cannot start', async () => {
+    it.each([FRONT_CANNOT_START_EXIT, DATA_FOLDER_IN_USE_EXIT])('adds nothing to the reason of a front that says itself why it cannot start (%i)', async (code) => {
         const front = fakeFront();
         const log = vi.fn();
         const done = serveThroughFront({ ...base, log, spawnFront: () => front });
         front.emit('spawn');
         await settle();
-        front.emit('exit', FRONT_CANNOT_START_EXIT, null);
-        await expect(done).resolves.toBe(FRONT_CANNOT_START_EXIT);
+        front.emit('exit', code, null);
+        await expect(done).resolves.toBe(code);
         expect(log.mock.calls.map(c => c[0]).join('\n')).not.toContain("can't start");
     });
 

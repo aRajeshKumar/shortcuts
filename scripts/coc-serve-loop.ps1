@@ -7,7 +7,9 @@
     1. Builds all coc packages (forge → coc) and npm-links them.
     2. Starts `coc serve --no-open`.
     3. When the server exits with code 75 (restart requested), loops back to step 1.
-    4. Any other exit code (0 = clean shutdown, Ctrl+C, etc.) stops the loop.
+    4. When it exits with code 69 (another server uses the data folder), starts it
+       again every 10 seconds, without a build.
+    5. Any other exit code (0 = clean shutdown, Ctrl+C, etc.) stops the loop.
 
 .PARAMETER Port
     Port to serve on in non-tunnel mode (default: 4000). Cannot be used with
@@ -56,6 +58,7 @@ param(
 )
 
 $RESTART_EXIT_CODE = 75
+$DATA_FOLDER_IN_USE_EXIT_CODE = 69
 $LOG_MAX_BYTES     = 10MB
 
 # Seconds to wait for `devtunnel host` to publish a public URL before treating the
@@ -723,6 +726,14 @@ while ($true) {
 
     if ($exitCode -eq $RESTART_EXIT_CODE) {
         Write-Log "Restart requested (exit code $RESTART_EXIT_CODE). Rebuilding..." -Color Yellow
+        continue
+    }
+
+    if ($exitCode -eq $DATA_FOLDER_IN_USE_EXIT_CODE) {
+        Write-Log 'Another CoC server uses the data folder. Trying again in 10s...' -Color Yellow
+        Start-Sleep -Seconds 10
+        $first = $true
+        $SkipInitialBuild = $true
         continue
     }
 

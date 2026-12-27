@@ -5,9 +5,10 @@
 //! the questions that only need the folder.
 
 use std::ffi::OsString;
+use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use coc_native_core::ralph::json::Js;
 use coc_native_core::store::queue_persistence::RestartPolicy;
@@ -27,6 +28,24 @@ use crate::stores::Stores;
 
 /// Where the built dashboard is in the coc package.
 const DASHBOARD: [&str; 4] = ["server", "spa", "client", "dist"];
+
+/// Why this server can't have the data folder.
+pub enum Unclaimed {
+    InUse(String),
+    Failed(String),
+}
+
+impl std::fmt::Display for Unclaimed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (Self::InUse(reason) | Self::Failed(reason)) = self;
+        f.write_str(reason)
+    }
+}
+
+/// Locked by the server that uses the data folder, for as long as it runs.
+const LOCK: &str = "coc-server.lock";
+/// How long a server that is just ending may keep the next one waiting.
+const LAST_ONE_ENDS: Duration = Duration::from_secs(5);
 
 /// Where this server's data is.
 pub struct Home {
@@ -68,6 +87,34 @@ impl Home {
 
     pub fn log(&self) -> &LogPlace {
         &self.log
+    }
+
+    /// Take the data folder for this server until the answer is dropped. A
+    /// second server there would end the first one's work as cut off, and run
+    /// its queue and schedules once more.
+    pub async fn claim(&self) -> Result<File, Unclaimed> {
+        let shown = self.data_dir.display();
+        let failed =
+            |error| Unclaimed::Failed(format!("cannot lock the data folder {shown}: {error}"));
+        std::fs::create_dir_all(&self.data_dir).map_err(failed)?;
+        let mut open = File::options();
+        let lock = open.create(true).truncate(false).write(true).open(self.data_dir.join(LOCK));
+        let lock = lock.map_err(failed)?;
+        let until = Instant::now() + LAST_ONE_ENDS;
+        loop {
+            match lock.try_lock() {
+                Ok(()) => return Ok(lock),
+                Err(TryLockError::WouldBlock) if Instant::now() < until => {
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                }
+                Err(TryLockError::WouldBlock) => {
+                    return Err(Unclaimed::InUse(format!(
+                        "another CoC server uses the data folder {shown}. Stop that one first, or choose another folder with --data-dir"
+                    )))
+                }
+                Err(TryLockError::Error(error)) => return Err(failed(error)),
+            }
+        }
     }
 
     /// How long the queues may finish when this server is told to stop.

@@ -903,3 +903,40 @@ describeBash('CoC service bash script behavior', () => {
     }
   });
 });
+
+describe('serve loops while another server uses the data folder', () => {
+  // `coc serve` ends with 69 the first time, then with 3.
+  const loopTwice = (run: (env: NodeJS.ProcessEnv) => ReturnType<typeof runBashFile>) => {
+    const dir = mkdtempSync(join(tmpdir(), 'coc-loop-in-use-'));
+    try {
+      const starts = join(dir, 'starts');
+      const js = join(dir, 'coc.js');
+      writeFileSync(js, `const fs = require('fs'); const file = ${JSON.stringify(starts)};
+const again = fs.existsSync(file); fs.appendFileSync(file, 'start\\n'); process.exit(again ? 3 : 69);`);
+      writeFileSync(join(dir, 'coc'), `#!/usr/bin/env bash\nexec node "${js}"\n`);
+      chmodSync(join(dir, 'coc'), 0o755);
+      writeFileSync(join(dir, 'coc.cmd'), `@node "${js}"\r\n`);
+      const result = run({ PATH: `${dir}${delimiter}${process.env.PATH}`, COC_SERVE_LOOP_RETRY: '1' });
+      expect(result.stdout + result.stderr).toContain('Another CoC server uses the data folder');
+      expect(readFileSync(starts, 'utf-8')).toBe('start\nstart\n');
+      return result;
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  describeBash('bash', () => {
+    it('starts again without a build, and ends on the next code', () => {
+      const result = loopTwice((env) => runBashFile('coc-serve-loop.sh', ['--skip-initial-build'], env));
+      expect(result.status).toBe(3);
+      expect(result.stdout).not.toContain('Installing');
+    });
+  });
+
+  describePowerShell('PowerShell', () => {
+    it('starts again without a build, and ends on the next code', () => {
+      const result = loopTwice((env) => runPowerShellFile('coc-serve-loop.ps1', ['-SkipInitialBuild'], env));
+      expect(result.stdout).toContain('Server exited with code 3');
+    });
+  });
+});

@@ -1766,12 +1766,13 @@ describe.skipIf(why !== undefined)(`messages a person sends${why ? ` [skipped: $
         await server.settled(id, 'completed', 2);
         const texts: string[] = [];
         const steps = new Set<string>();
-        for (const ms of [0, 5, 10, 20, 40, 80, 160, 400]) {
+        // The last one is answered before its kill, however slow the machine is.
+        for (const ms of [0, 5, 10, 20, 40, 80, 160, 400, 'answered'] as const) {
             const text = `message after ${ms}`;
             texts.push(text);
             const send = () => server.client(ChatService).sendMessage({ chatId: id, workspaceId: REPO, text, idempotencyKey: text });
             const first = send().then(() => 'answered', () => 'cut off');
-            await new Promise(resolve => setTimeout(resolve, ms));
+            await (ms === 'answered' ? first : new Promise(resolve => setTimeout(resolve, ms)));
             await server.front.kill();
             steps.add(`${await first}, ${server.turns(id).some(({ content }) => String(content).endsWith(text)) ? 'a turn' : 'no turn'}`);
             await server.serve();

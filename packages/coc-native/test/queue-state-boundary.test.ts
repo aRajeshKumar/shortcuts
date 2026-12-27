@@ -13,13 +13,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
-
-import {
-    NativeTaskQueueState,
-    nativeQueueStateStatus,
-    type NativeQueueSchedulerEntry,
-    type NativeQueueStateSnapshot,
-} from '../src/queue-state';
+import { NativeTaskQueueState, type NativeQueueSchedulerEntry, type NativeQueueStateSnapshot } from '../src/queue-state';
 
 interface Transition {
     op: string;
@@ -86,10 +80,6 @@ function apply(state: NativeTaskQueueState, t: Transition): unknown {
 }
 
 describe('task queue state', () => {
-    it('reports the capability as loaded', () => {
-        expect(nativeQueueStateStatus().loaded).toBe(true);
-    });
-
     it('performs every recorded operation as the TypeScript did', () => {
         expect(transitions.length).toBeGreaterThan(0);
         const state = new NativeTaskQueueState();

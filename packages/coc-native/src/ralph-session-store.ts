@@ -27,7 +27,7 @@ import type {
     RalphTerminalReason,
 } from './ralph';
 import { parseProgressSections } from './ralph';
-import { decode, encode, notifySessionChanged, rethrowStoreError, sessionChangeListeners } from './ralph-internals';
+import { decode, encode, notifySessionChanged, rethrowStoreError } from './ralph-internals';
 
 /** The slice of the addon this capability needs. */
 export interface NativeRalphSessionStoreAddon {
@@ -53,17 +53,6 @@ export function loadNativeRalphSessionStore(): NativeRalphSessionStoreAddon {
         `@plusplusoneplusplus/coc-native: ${nativeAddonStatus().binaryPath} loaded but does not export the Ralph session store capability.\n` +
             'Rebuild it with `npm run build:native -w packages/coc-native`.',
     );
-}
-
-export function registerRalphSessionChangeListener(
-    dataDir: string,
-    listener: (record: RalphSessionRecord) => void,
-): void {
-    sessionChangeListeners.set(dataDir, listener);
-}
-
-export function unregisterRalphSessionChangeListener(dataDir: string): void {
-    sessionChangeListeners.delete(dataDir);
 }
 
 export interface RalphSessionStoreOptions {

@@ -9,16 +9,12 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
 import type { InboundImage } from '../src/inbound-image-download';
 import { loadNativeAddon } from '../src/loader';
 import {
-    chunkEchoMatches, desktopResultLabel, isMessagingJobOrigin, jobNoticesToKeep, MAX_MESSAGING_IMAGES,
-    MAX_PENDING_IMAGE_CONTEXTS, PENDING_IMAGE_TTL_MS, PendingImages, PendingImagesError, type PendingImageScope,
-    readDesktopResultMarker, readJobNoticeLedger, readTeamsChannelBinding, readWhatsAppReceipts, saveMessagingRows,
-    saveTeamsChannelBinding, TeamsAttemptStore, TeamsChannelBindingError, TeamsUserStateStore, WhatsAppSelection,
+    MAX_MESSAGING_IMAGES, MAX_PENDING_IMAGE_CONTEXTS, PENDING_IMAGE_TTL_MS, PendingImages, PendingImagesError,
+    type PendingImageScope, TeamsAttemptStore,
 } from '../src/messaging-state';
 import type * as Bindings from '../src/native-bindings';
 import { NativeDatabase } from '../src/sqlite';
@@ -34,53 +30,7 @@ afterEach(() => {
 const golden = JSON.parse(fs.readFileSync(
     path.join(__dirname, '../rust/core/tests/fixtures/messaging_state/golden.json'), 'utf8'));
 
-describe('WhatsApp state', () => {
-    it('saves the selection and own message ids', () => {
-        const selection = new WhatsAppSelection(at('state.json'));
-        expect([selection.selectedRepo, selection.topic('ws')]).toEqual([null, null]);
-        selection.selectRepo('ws');
-        selection.selectTopic('ws', 'p');
-        selection.selectTopic('other', null);
-        selection.recordOutbound('m');
-        expect(() => selection.recordOutbound('')).toThrow('WhatsApp send did not return a message ID');
-        const restored = new WhatsAppSelection(at('state.json'));
-        expect([restored.selectedRepo, restored.topic('ws'), restored.topic('other'), restored.isOutbound('m'), restored.isOutbound('n')])
-            .toEqual(['ws', 'p', null, true, false]);
-        fs.writeFileSync(at('state.json'), '{');
-        expect(() => new WhatsAppSelection(at('state.json'))).toThrow('Invalid WhatsApp selection state');
-    });
-
-    it('reads back saved receipts and rejects malformed ones', () => {
-        const row = { groupJid: 'g', workspaceId: 'ws', processId: 'p', taskId: 't', inboundId: 'i', outboundIds: [], nextPart: 0, status: 'queued' as const };
-        expect(readWhatsAppReceipts(at('deep/rows.json'), 'ws')).toEqual([]);
-        saveMessagingRows(at('deep/rows.json'), [{ ...row, header: undefined }]);
-        expect(readWhatsAppReceipts(at('deep/rows.json'), 'ws')).toEqual([row]);
-        expect(() => readWhatsAppReceipts(at('deep/rows.json'), 'other')).toThrow('Invalid WhatsApp binding receipts');
-    });
-});
-
 describe('Teams state', () => {
-    it('keeps a returned user state current', () => {
-        const store = new TeamsUserStateStore(dir);
-        const state = store.get('u');
-        expect(state).toEqual({ selectedRepo: null, selectedTopic: null, lastActiveTopic: null });
-        expect(store.update('u', { selectedRepo: 'r', selectedTopic: undefined, lastActiveTopic: 't' })).toBe(state);
-        store.update('u', { lastActiveTopic: null });
-        expect(state).toEqual({ selectedRepo: 'r', selectedTopic: null, lastActiveTopic: null });
-        expect(new TeamsUserStateStore(dir).get('u')).toEqual(state);
-    });
-
-    it('binds channels and names bindings it cannot rely on', () => {
-        const file = at('channels.json');
-        const identity = { accountKey: 'a', teamId: 't', channelId: 'c' };
-        expect(readTeamsChannelBinding(file, identity)).toBeNull();
-        saveTeamsChannelBinding(file, identity, { workspaceId: 'ws', processId: 'p' });
-        expect(readTeamsChannelBinding(file, identity)).toEqual({ workspaceId: 'ws', processId: 'p' });
-        fs.writeFileSync(file, '{');
-        expect(() => readTeamsChannelBinding(file, identity)).toThrow(TeamsChannelBindingError);
-        expect(() => saveTeamsChannelBinding(file, identity, { workspaceId: 'ws', processId: 'p' })).toThrow(TeamsChannelBindingError);
-    });
-
     it('keeps attempts in the shared database', () => {
         const db = new NativeDatabase(':memory:');
         const store = new TeamsAttemptStore(db, () => new Date('2026-01-01T00:00:00Z'));
@@ -95,31 +45,6 @@ describe('Teams state', () => {
             totals: { 'inbound-skipped': 1, 'poll-failed': 1 },
         })]);
         db.close();
-    });
-});
-
-describe('job notices', () => {
-    it('reads the ledger, origins and kept rows', () => {
-        const row = { processId: 'p', workspaceId: 'ws', origin: { connector: 'teams', chatKey: 'c' }, createdAt: '2026-01-01T00:00:00Z', done: [], pending: [], noticeIds: [] };
-        fs.writeFileSync(at('archived.json'), JSON.stringify([row]));
-        expect(readJobNoticeLedger(at('native.json'), at('archived.json'), 'ws')).toEqual([row]);
-        expect(fs.existsSync(at('native.json'))).toBe(true);
-        expect(() => readJobNoticeLedger(at('native.json'), at('archived.json'), 'x')).toThrow('Invalid messaging job notices for workspace x');
-        const rows = [{ createdAt: 'soon' }, row];
-        expect(jobNoticesToKeep(rows, Date.parse(row.createdAt))).toEqual([row]);
-        expect([undefined, null, 'x', {}, row.origin].map(isMessagingJobOrigin)).toEqual([false, false, false, false, true]);
-    });
-
-    it('reads desktop result markers', () => {
-        expect(readDesktopResultMarker('whatsapp', 'CoC · Desktop result · Receipt r · Part 1/2 body')).toEqual({ receipt: 'r', part: 1, total: 2 });
-        expect(readDesktopResultMarker('teams', 'hello')).toBeNull();
-        expect(desktopResultLabel('r')).toMatch(/^[0-9a-f]{64}$/);
-    });
-
-    it('recognizes echoes, encoded entities included', () => {
-        for (const { teams, chunk, text, matches } of golden.echoes) {
-            expect(chunkEchoMatches(teams ? 'teams' : 'whatsapp', chunk, text), text).toBe(matches);
-        }
     });
 });
 

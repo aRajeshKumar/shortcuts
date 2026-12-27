@@ -2,6 +2,21 @@ use coc_native_core::shared_helpers as core;
 use napi::{Error, Result, Status};
 use napi_derive::napi;
 
+#[napi]
+pub fn shared_helper(operation: String, args_json: String) -> Result<String> {
+    let args = serde_json::from_str(&args_json)
+        .map_err(|error| Error::new(Status::InvalidArg, error.to_string()))?;
+    let result =
+        core::call(&operation, &args).map_err(|error| Error::new(Status::InvalidArg, error))?;
+    serde_json::to_string(&result)
+        .map_err(|error| Error::new(Status::GenericFailure, error.to_string()))
+}
+
+#[napi]
+pub fn shared_helper_data() -> String {
+    core::data().to_string()
+}
+
 #[napi(object)]
 #[allow(dead_code)]
 pub struct BrowserCommand {
@@ -505,19 +520,4 @@ pub struct CiFixOtherChecks {
     pub cancelled_checks: Option<serde_json::Value>,
     #[napi(js_name = "pendingChecks", ts_type = "readonly CiFixCheck[]")]
     pub pending_checks: Option<serde_json::Value>,
-}
-
-#[napi]
-pub fn shared_helper(operation: String, args_json: String) -> Result<String> {
-    let args = serde_json::from_str(&args_json)
-        .map_err(|error| Error::new(Status::InvalidArg, error.to_string()))?;
-    let result =
-        core::call(&operation, &args).map_err(|error| Error::new(Status::InvalidArg, error))?;
-    serde_json::to_string(&result)
-        .map_err(|error| Error::new(Status::GenericFailure, error.to_string()))
-}
-
-#[napi]
-pub fn shared_helper_data() -> String {
-    core::data().to_string()
 }

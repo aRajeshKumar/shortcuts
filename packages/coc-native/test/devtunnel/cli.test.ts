@@ -11,16 +11,8 @@
 import { describe, it, expect } from 'vitest';
 import * as path from 'path';
 import {
-    DevTunnelCliResult,
-    DevTunnelCliRunner,
-    configureDevTunnel,
-    defaultDevTunnelCliRunner,
-    defaultDevTunnelMessage,
-    ensureDevTunnelHttpBinding,
-    parseDevTunnelHttpPorts,
-    readDevTunnelHttpPort,
-    resolveCliTimeoutMs,
-    resolveDevTunnelCliPath,
+    DevTunnelCliResult, DevTunnelCliRunner, configureDevTunnel, defaultDevTunnelCliRunner, defaultDevTunnelMessage,
+    ensureDevTunnelHttpBinding, readDevTunnelHttpPort, resolveCliTimeoutMs, resolveDevTunnelCliPath,
 } from '../../src/devtunnel/cli';
 
 const TUNNEL = 'box-coc';
@@ -126,46 +118,6 @@ describe('resolveDevTunnelCliPath', () => {
                 fileExists: () => false,
             }),
         ).toBeUndefined();
-    });
-});
-
-describe('parseDevTunnelHttpPorts', () => {
-    it('parses a JSON array of ports, keeping only HTTP', () => {
-        const out = JSON.stringify([
-            { port: 4000, protocol: 'http' },
-            { port: 22, protocol: 'ssh' },
-            { port: 8443, protocol: 'https' },
-        ]);
-        expect(parseDevTunnelHttpPorts(out)).toEqual([4000]);
-    });
-
-    it('parses a JSON object with a "ports" array', () => {
-        const out = JSON.stringify({ ports: [{ portNumber: 5000, protocol: 'http' }] });
-        expect(parseDevTunnelHttpPorts(out)).toEqual([5000]);
-    });
-
-    it('parses table output and de-duplicates ports', () => {
-        const out = [
-            'Port  Protocol  Port URI',
-            '----  --------  --------',
-            '4000  http      https://x-4000.devtunnels.ms/',
-            '4000  http      https://x-4000.devtunnels.ms/',
-            '2222  ssh',
-        ].join('\n');
-        expect(parseDevTunnelHttpPorts(out)).toEqual([4000]);
-    });
-
-    it('reports every distinct HTTP port when several exist', () => {
-        const out = JSON.stringify([
-            { port: 4000, protocol: 'http' },
-            { port: 6000, protocol: 'http' },
-        ]);
-        expect(parseDevTunnelHttpPorts(out)).toEqual([4000, 6000]);
-    });
-
-    it('returns an empty list for empty or non-HTTP output', () => {
-        expect(parseDevTunnelHttpPorts('')).toEqual([]);
-        expect(parseDevTunnelHttpPorts(JSON.stringify([{ port: 22, protocol: 'ssh' }]))).toEqual([]);
     });
 });
 

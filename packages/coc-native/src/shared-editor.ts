@@ -1,6 +1,6 @@
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
-import type { NativeAddonStatus } from './types';
+
 export type {
     AnchorMatchConfig, BaseAnchorData, BaseMatchAnchor, CommentAnchor, AnchorRelocationResult,
     AnchorRelocationStrategy, CommentSelection, CommentStatus, CommentType, MermaidContext,
@@ -8,13 +8,11 @@ export type {
     CommentsSettings, CommentsConfig, CodeBlock, ParsedTable, MarkdownHighlightResult, MarkdownLineType,
 } from './generated-editor-types';
 export { DEFAULT_ANCHOR_MATCH_CONFIG } from './generated-editor-types';
-import type { AnchorMatchConfig, BaseAnchorData, AnchorRelocationResult } from './generated-editor-types';
 
 const FUNCTIONS = [
-    'extractTextFromSelection', 'createAnchorData', 'relocateAnchorPosition', 'needsRelocationCheck',
-    'batchRelocateAnchorPositions', 'defaultAnchorMatchConfig', 'hashText', 'levenshteinDistance',
-    'calculateSimilarity', 'normalizeText', 'splitIntoLines', 'getCharOffset', 'offsetToLineColumn',
-    'findAllOccurrences', 'scoreMatch', 'findFuzzyMatch', 'extractContext', 'isUserComment',
+    'extractTextFromSelection', 'createAnchorData', 'relocateAnchorPosition', 'needsRelocationCheck', 'hashText',
+    'levenshteinDistance', 'calculateSimilarity', 'normalizeText', 'splitIntoLines', 'getCharOffset',
+    'offsetToLineColumn', 'findAllOccurrences', 'scoreMatch', 'findFuzzyMatch', 'extractContext', 'isUserComment',
     'parseCodeBlocks', 'hasMermaidBlocks', 'parseMermaidBlocks', 'detectHeadingLevel', 'isBlockquote',
     'isUnorderedListItem', 'isOrderedListItem', 'isHorizontalRule', 'isTaskListItem', 'isCodeFenceStart',
     'isCodeFenceEnd', 'detectLineType', 'detectEmphasis', 'extractLinks', 'extractInlineCode', 'extractImages',
@@ -36,18 +34,6 @@ export function loadNativeEditor(): NativeEditorAddon {
         `@plusplusoneplusplus/coc-native: ${nativeAddonStatus().binaryPath} does not export editor parsing/anchors.\n` +
         'Rebuild it with `npm run build:native -w packages/coc-native`.',
     );
-}
-
-export function nativeEditorStatus(): NativeAddonStatus {
-    const status = nativeAddonStatus();
-    if (!status.loaded || isEditorAddon(loadNativeAddon())) return status;
-    return { loaded: false, binaryPath: status.binaryPath, reason: 'Missing editor parsing/anchors capability' };
-}
-
-export function batchRelocateAnchors(content: string, anchors: Map<string, BaseAnchorData>, config?: AnchorMatchConfig): Map<string, AnchorRelocationResult> {
-    const entries = [...anchors];
-    const results = loadNativeEditor().batchRelocateAnchorPositions(content, entries.map(([, anchor]) => anchor), config);
-    return new Map(entries.map(([key], index) => [key, results[index]]));
 }
 
 export function extractTextFromSelection(...args: Parameters<typeof Bindings.extractTextFromSelection>) { return loadNativeEditor().extractTextFromSelection(...args); }

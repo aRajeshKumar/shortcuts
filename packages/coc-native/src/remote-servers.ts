@@ -37,50 +37,7 @@ export function loadNativeRemoteServers(): NativeRemoteServersAddon {
     );
 }
 
-/** API messages carry 64-bit fields as `bigint`; sizes and times fit a number. */
-const encode = (value: unknown): string =>
-    JSON.stringify(value ?? null, (_, field: unknown) => (typeof field === 'bigint' ? Number(field) : field));
-
-/**
- * Runs one stateless operation (see `remote_servers::run`); `undefined` when it
- * answers nothing. Throws an Error with the message to show for a refused
- * request.
- */
-export function runRemoteServerOp<T>(op: { op: string } & Record<string, unknown>): T {
-    return (JSON.parse(loadNativeRemoteServers().remoteServersRun(encode(op))) ?? undefined) as T;
-}
-
 /** This installation's identity, made the first time: shared by all workspaces, whatever the transport. */
 export function getOrCreateServerIdentity(dataDir: string): string {
     return loadNativeRemoteServers().serverIdentity(dataDir);
-}
-
-/**
- * A host name for display, without the suffix the OS adds (`.local`, `.lan`...).
- * Colors derive from the full name, so they stay the same.
- */
-export function shortenHostname(hostname: string): string {
-    return loadNativeRemoteServers().shortHostName(hostname);
-}
-
-// ---------------------------------------------------------------- addressing
-
-/** The dashboard's id for a remote repo: `remote:<serverId>:<workspaceId>`. */
-export function buildRemoteCloneKey(serverId: string, workspaceId: string): string {
-    return runRemoteServerOp({ op: 'buildCloneKey', serverId, workspaceId });
-}
-
-export function parseRemoteCloneKey(value: string | undefined): { serverId: string; workspaceId: string } | null {
-    if (!value) return null;
-    return runRemoteServerOp<{ serverId: string; workspaceId: string } | undefined>({ op: 'parseCloneKey', value }) ?? null;
-}
-
-/** Dashboard link to a chat; a remote chat is opened through its clone key. */
-export function buildChatOpenLink(workspaceSelectionId: string, processId: string): string {
-    return runRemoteServerOp({ op: 'chatLink', workspaceId: workspaceSelectionId, id: processId });
-}
-
-/** The stable Ralph session view, valid across every iteration of the session. */
-export function buildRalphSessionOpenLink(workspaceSelectionId: string, sessionId: string): string {
-    return runRemoteServerOp({ op: 'chatLink', workspaceId: workspaceSelectionId, id: sessionId, ralph: true });
 }

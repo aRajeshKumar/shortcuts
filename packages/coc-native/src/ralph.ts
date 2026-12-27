@@ -1,14 +1,9 @@
 /**
  * The Ralph loop's pure logic, run natively (`rust/core/src/ralph/`): the
- * progress.md journal grammar, every Ralph prompt, the submit-result parser,
- * and the decisions after an iteration and after a final check (which parse
- * the loop signal, the RALPH_NEEDS_INPUT question batch and the final-check
- * result). Was coc `server/ralph/portable/` and `server/ralph/synthesis-prompt.ts`.
- *
- * This file keeps those names and shapes, and the session record contracts
- * persisted in `session.json`. AI calls, queue enqueue, timers and file IO
- * stay in coc. Agent JSON the native parser rejects is reported with this
- * engine's own `JSON.parse` message, as before.
+ * progress.md journal grammar, the iteration prompt, and the decisions after an
+ * iteration and after a final check; and the session record contracts persisted
+ * in `session.json`. Agent JSON the native parser rejects is reported with this
+ * engine's own `JSON.parse` message.
  */
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
@@ -286,26 +281,6 @@ export interface RalphSubmitRecord {
     error?: string;
 }
 
-export type RalphSubmitParseStatus = 'submitted' | 'failed' | 'unparseable';
-
-/**
- * Parsed outcome of a PR-submit agent response (the RALPH_SUBMIT_RESULT
- * JSON block the submit prompt instructs the agent to end with).
- */
-export interface RalphSubmitResult {
-    status: RalphSubmitParseStatus;
-    /** URL of the created pull request; present when status is 'submitted'. */
-    prUrl?: string;
-    prNumber?: number;
-    /** Commit SHAs included in the pull request, oldest first. */
-    commitShas?: string[];
-    /**
-     * Failure reason reported by the agent when status is 'failed', or the
-     * parse-error detail when status is 'unparseable'.
-     */
-    error?: string;
-}
-
 export interface FinalCheckGap {
     id: string;
     title: string;
@@ -363,34 +338,9 @@ export interface RalphInputRequest {
     questions: RalphInputQuestion[];
 }
 
-// ============================================================================
-// Journal, prompts and parsers
-// ============================================================================
-
-export interface FormatProgressSectionInput {
-    iteration: number;
-    signal: RalphExitSignal;
-    timestamp: string;
-    body?: string;
-}
-
-/** Format one Ralph progress.md iteration block using the canonical heading. */
-export function formatProgressSection(input: FormatProgressSectionInput): string {
-    return loadNativeRalph().ralphFormatProgressSection(input.iteration, input.signal, input.timestamp, input.body ?? undefined);
-}
-
 /** Parse the iteration sections of a progress.md journal (em dash or legacy hyphen headings). */
 export function parseProgressSections(progressMd: string): ParsedProgressSection[] {
     return JSON.parse(loadNativeRalph().ralphParseProgressSections(progressMd)) as ParsedProgressSection[];
-}
-
-/**
- * Format the `## Human input — <ts>` progress.md section appended when the
- * user answers a RALPH_NEEDS_INPUT batch. Its header does not match the
- * iteration grammar, so journal signal recovery ignores it.
- */
-export function formatHumanInputSection(input: RalphHumanInput, request?: RalphInputRequest): string {
-    return loadNativeRalph().ralphFormatHumanInputSection(JSON.stringify(input), request?.context);
 }
 
 export interface BuildRalphIterationPromptInput {
@@ -411,58 +361,6 @@ export interface BuildRalphIterationPromptInput {
 /** The user prompt of each Ralph iteration: skill pointer, session state, then the goal block. */
 export function buildRalphIterationPrompt(input: BuildRalphIterationPromptInput = {}): string {
     return loadNativeRalph().ralphBuildIterationPrompt(JSON.stringify(input));
-}
-
-export interface BuildFinalCheckPromptInput {
-    /** The original goal text or a path to goal.md. */
-    originalGoal: string;
-    /** Path to progress.md for this session. */
-    progressPath: string;
-    sessionId: string;
-    workspaceId: string;
-    /** 1-based loop index that just completed. */
-    loopIndex: number;
-    /** The last iteration number of the completed loop. */
-    sourceIteration: number;
-}
-
-/** The user-message prompt for one read-only final-check task. */
-export function buildFinalCheckPrompt(input: BuildFinalCheckPromptInput): string {
-    return loadNativeRalph().ralphBuildFinalCheckPrompt(JSON.stringify(input));
-}
-
-export interface BuildRalphSubmitPromptInput {
-    /** The original goal text or a path to goal.md. */
-    originalGoal: string;
-    /** Path to progress.md for this session. */
-    progressPath: string;
-    sessionId: string;
-    /** 1-based index of this submit within the session. */
-    submitIndex: number;
-    /** HEAD SHA recorded at session creation; absent on legacy sessions. */
-    baselineSha?: string;
-    /** HEAD SHA after the session's last completed iteration; closes the commit range. */
-    endSha?: string;
-    /** Commit SHAs already submitted by earlier submits of this session. */
-    excludeShas?: string[];
-    /** ISO timestamp of session creation (legacy commit-window fallback). */
-    sessionStartedAt: string;
-    /** ISO timestamp of session completion, if recorded. */
-    sessionCompletedAt?: string;
-}
-
-/** The user-message prompt for one Ralph PR-submit task. */
-export function buildRalphSubmitPrompt(input: BuildRalphSubmitPromptInput): string {
-    return loadNativeRalph().ralphBuildSubmitPrompt(JSON.stringify(input));
-}
-
-/**
- * Parse the RALPH_SUBMIT_RESULT block of a PR-submit response. A missing
- * marker or JSON, malformed JSON or an unknown status yields `unparseable`
- * with the detail in `error`.
- */
-export function parseRalphSubmitResult(response: string): RalphSubmitResult {
-    return decode(loadNativeRalph().ralphParseSubmitResult(response, jsonParseError));
 }
 
 // ============================================================================

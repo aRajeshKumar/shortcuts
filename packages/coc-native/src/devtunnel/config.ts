@@ -128,22 +128,6 @@ export function defaultDevTunnelConfig(
     };
 }
 
-/**
- * Validate and normalize an arbitrary parsed value into a {@link DevTunnelConfig}.
- * Throws {@link DevTunnelConfigError} when a required field is missing or has the
- * wrong type, so a truncated or hand-edited file is rejected rather than partly
- * honored.
- */
-export function parseDevTunnelConfig(raw: unknown): DevTunnelConfig {
-    let json: string | undefined;
-    try {
-        json = JSON.stringify(raw);
-    } catch {
-        json = undefined;
-    }
-    return fromNative(native().parseDevTunnelConfigValue(json));
-}
-
 function fromNative(parsed: NativeDevTunnelConfigParse): DevTunnelConfig {
     if (parsed.error !== undefined || parsed.tunnelId === undefined || parsed.enabled === undefined || parsed.version === undefined) {
         throw new DevTunnelConfigError(parsed.error ?? `${DESKTOP_DEVTUNNEL_FILENAME} is not a JSON object`);

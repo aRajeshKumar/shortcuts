@@ -18,10 +18,8 @@
 //! (`plan_save`), a finished turn's performance event (`turn_perf`) and the
 //! prompts the admin page lists (`prompt_catalog`).
 //!
-//! Inputs arrive as the JSON the TypeScript wrapper
-//! (`packages/coc-native/src/executor-prompts.ts`) writes: a key the
-//! TypeScript left `undefined` is absent, which is how `??`, `!== undefined`
-//! and optional chaining are told apart from `null`.
+//! Inputs are JSON in which an unset key is absent, which tells it apart from
+//! `null`.
 
 pub mod chat_image;
 pub mod chat_mode;

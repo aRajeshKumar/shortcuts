@@ -10,8 +10,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-    createNoteSearchScopes, NativeDatabase, NoteChatBindingStore, noteAttachmentFile, NoteRequestError, type NoteRootRequest,
-    noteSectionPath, normalizeRelativeNotePath, saveNoteAttachment,
+    NativeDatabase, NoteChatBindingStore, noteAttachmentFile, NoteRequestError, type NoteRootRequest,
+    saveNoteAttachment,
 } from '../src';
 
 let base: string;
@@ -49,15 +49,6 @@ describe('attachments', () => {
     });
 });
 
-describe('note paths', () => {
-    it('normalizes strings and rejects everything else', () => {
-        expect(normalizeRelativeNotePath('a\\b//c.md')).toBe('a/b/c.md');
-        for (const bad of ['', '/a', 'a/../b', undefined, null, 5]) expect(normalizeRelativeNotePath(bad)).toBeNull();
-        expect(noteSectionPath('a/b/c.md')).toBe('a/b');
-        expect(noteSectionPath('c.md')).toBeNull();
-    });
-});
-
 describe('chat bindings', () => {
     it('keeps rows on the shared database', () => {
         const db = new NativeDatabase(path.join(base, 'bindings.db'));
@@ -76,24 +67,5 @@ describe('chat bindings', () => {
         } finally {
             db.close();
         }
-    });
-});
-
-describe('search scopes', () => {
-    it('opens a scope once and says what to refresh', () => {
-        const scopes = createNoteSearchScopes();
-        const scope = { workspaceId: 'ws', rootId: 'default', absolutePath: notes, isDefault: true };
-        const opened = scopes.open(scope);
-        expect(opened).toMatchObject({ created: true, absolutePath: notes });
-        expect(opened.closed).toBeUndefined();
-        expect(scopes.open(scope)).toMatchObject({ scope: opened.scope, created: false });
-
-        expect(scopes.changed(opened.scope, ['a.md'], false)).toEqual({ files: ['a.md'] });
-        expect(scopes.changed(opened.scope, ['folder'], false)).toBeNull();
-        expect(scopes.refreshed(opened.scope, false)?.files).toBeUndefined();
-        expect(scopes.refreshed(opened.scope, false)).toBeNull();
-
-        expect(scopes.evictWorkspace('ws')).toEqual([opened.scope]);
-        expect(() => scopes.open(scope)).toThrow("Notes search workspace 'ws' is unavailable");
     });
 });

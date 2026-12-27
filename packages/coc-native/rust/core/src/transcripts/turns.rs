@@ -9,7 +9,7 @@ use std::collections::HashMap;
 
 pub use coc_base::js_text::{is_js_space, js_trim};
 
-use super::json::{as_record, field_str, non_empty, write_js_string, Json};
+use super::json::{write_js_string, Json};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
@@ -58,7 +58,6 @@ pub struct Conversation {
     pub turns: Vec<Turn>,
     pub tools: Vec<ToolCall>,
     pub tool_ids: HashMap<String, usize>,
-    pub tool_owners: HashMap<String, usize>,
 }
 
 impl Conversation {
@@ -103,10 +102,6 @@ impl Conversation {
         join_paragraph(thinking, text);
     }
 
-    pub fn add_images(&mut self, turn: usize, images: Vec<String>) {
-        self.turns[turn].images.get_or_insert_with(Vec::new).extend(images);
-    }
-
     /// `addToolStart`: register the call by id and record it on the turn.
     pub fn add_tool_start(
         &mut self,
@@ -139,64 +134,10 @@ impl Conversation {
         tool
     }
 
-    /// `addToolResult`: settle a known call and log it on the owning turn.
-    pub fn add_tool_result(
-        &mut self,
-        owner: Option<usize>,
-        tool: Option<usize>,
-        result: Option<ResultValue<'_>>,
-        is_error: bool,
-        timestamp: Option<&str>,
-    ) {
-        let Some(tool) = tool else { return };
-        let text = result.and_then(ResultValue::into_text);
-        let call = &mut self.tools[tool];
-        call.status = if is_error { "failed" } else { "completed" };
-        call.end_time = timestamp.map(str::to_owned);
-        if is_error {
-            call.error = Some(text.unwrap_or_else(|| "Tool call failed".to_owned()));
-        } else if let Some(text) = text {
-            call.result = Some(text);
-        }
-        if let Some(owner) = owner {
-            self.turns[owner].timeline.push(TimelineItem {
-                kind: if is_error { "tool-failed" } else { "tool-complete" },
-                timestamp: timestamp.unwrap_or("").to_owned(),
-                content: None,
-                tool: Some(tool),
-            });
-        }
-    }
-
-    /// `stampTurnIndexes`: keep visible turns, number them, `None` when none remain.
-    pub fn stamp_visible(mut self) -> Option<Conversation> {
-        self.turns.retain(|turn| {
-            !turn.content.is_empty()
-                || turn.thinking.as_deref().is_some_and(|t| !t.is_empty())
-                || turn.tool_calls.as_ref().is_some_and(|c| !c.is_empty())
-                || turn.images.as_ref().is_some_and(|i| !i.is_empty())
-        });
-        if self.turns.is_empty() {
-            return None;
-        }
-        self.stamp_all();
-        Some(self)
-    }
-
     pub fn stamp_all(&mut self) {
         for (index, turn) in self.turns.iter_mut().enumerate() {
             turn.turn_index = Some(index);
         }
-    }
-
-    /// The first turn with non-blank content, trimmed (`firstTextSummary`).
-    pub fn summary(&self) -> String {
-        self.turns
-            .iter()
-            .map(|turn| js_trim(&turn.content))
-            .find(|text| !text.is_empty())
-            .unwrap_or("")
-            .to_owned()
     }
 
     /// The turns as a JSON array matching `ReconstructedConversationTurn[]`.
@@ -320,124 +261,4 @@ fn join_paragraph(target: &mut String, text: &str) {
         target.push_str("\n\n");
     }
     target.push_str(text);
-}
-
-/// A tool result before `stringFromUnknown`: borrowed raw JSON or joined text.
-pub enum ResultValue<'a> {
-    Raw(&'a Json),
-    Text(String),
-}
-
-impl ResultValue<'_> {
-    /// `stringFromUnknown`: strings as is, `null` as absent, the rest stringified.
-    fn into_text(self) -> Option<String> {
-        match self {
-            ResultValue::Text(text) => Some(text),
-            ResultValue::Raw(Json::Str(text)) => Some(text.clone()),
-            ResultValue::Raw(Json::Null) => None,
-            ResultValue::Raw(value) => Some(value.stringify()),
-        }
-    }
-}
-
-/// Text, thinking and images pulled from a content-block list (`extractTextFromBlocks`).
-#[derive(Default)]
-pub struct Extracted {
-    pub text: Vec<String>,
-    pub thinking: Vec<String>,
-    pub images: Vec<String>,
-}
-
-pub fn extract_text_from_blocks(blocks: Option<&Json>) -> Extracted {
-    let mut extracted = Extracted::default();
-    let Some(items) = blocks.and_then(Json::as_array) else {
-        if let Some(text) = non_empty(blocks.and_then(Json::as_str)) {
-            extracted.text.push(text.to_owned());
-        }
-        return extracted;
-    };
-    for block in items {
-        extract_block(block, &mut extracted);
-    }
-    extracted
-}
-
-/// One block of [`extract_text_from_blocks`]; providers that walk blocks
-/// themselves use it for `extractTextFromBlocks([block])`.
-pub fn extract_block(block: &Json, extracted: &mut Extracted) {
-    if !block.is_object() {
-        return;
-    }
-    let block_ref = Some(block);
-    let kind = field_str(block_ref, "type");
-    let maybe_text = field_str(block_ref, "text")
-        .or_else(|| field_str(block_ref, "input_text"))
-        .or_else(|| field_str(block_ref, "output_text"));
-    let typeless = kind.is_none_or(str::is_empty);
-    if let Some(text) = non_empty(maybe_text) {
-        if typeless || matches!(kind, Some("text" | "input_text" | "output_text")) {
-            extracted.text.push(text.to_owned());
-            return;
-        }
-    }
-    let maybe_thinking =
-        field_str(block_ref, "thinking").or_else(|| field_str(block_ref, "summary"));
-    if let Some(text) = non_empty(maybe_text) {
-        if kind == Some("summary_text") {
-            extracted.thinking.push(text.to_owned());
-            return;
-        }
-    }
-    if let Some(thinking) = non_empty(maybe_thinking) {
-        if matches!(kind, Some("thinking" | "reasoning" | "summary_text")) {
-            extracted.thinking.push(thinking.to_owned());
-            return;
-        }
-    }
-    if matches!(kind, Some("image" | "input_image" | "local_image")) {
-        if let Some(image) = data_url_from_image_block(block) {
-            extracted.images.push(image);
-        }
-    }
-}
-
-/// `dataUrlFromImageBlock`.
-pub fn data_url_from_image_block(block: &Json) -> Option<String> {
-    let block = Some(block);
-    let source = as_record(block.and_then(|b| b.get("source")));
-    let data = field_str(source, "data").or_else(|| field_str(block, "data"));
-    let media_type = field_str(source, "media_type")
-        .or_else(|| field_str(source, "mime_type"))
-        .or_else(|| field_str(block, "mime_type"));
-    let data = non_empty(data)?;
-    let media_type = non_empty(media_type).filter(|m| m.starts_with("image/"))?;
-    Some(if data.starts_with("data:") {
-        data.to_owned()
-    } else {
-        format!("data:{media_type};base64,{data}")
-    })
-}
-
-/// `isDataImageUrl`: `/^data:image\/[^;]+;base64,/i` on the trimmed value.
-pub fn is_data_image_url(value: &str) -> bool {
-    let value = js_trim(value);
-    let lower_prefix = |text: &str, prefix: &str| {
-        text.len() >= prefix.len()
-            && text.is_char_boundary(prefix.len())
-            && text[..prefix.len()].eq_ignore_ascii_case(prefix)
-    };
-    if !lower_prefix(value, "data:image/") {
-        return false;
-    }
-    let rest = &value["data:image/".len()..];
-    let Some(semicolon) = rest.find(';') else { return false };
-    semicolon > 0 && lower_prefix(&rest[semicolon..], ";base64,")
-}
-
-/// `parseMaybeJson`: a string that parses as JSON becomes the value.
-pub fn parse_maybe_json(value: Option<&Json>) -> Option<Json> {
-    match value {
-        Some(Json::Str(text)) => Some(Json::parse(text).unwrap_or_else(|| Json::Str(text.clone()))),
-        other => other.cloned(),
-    }
 }

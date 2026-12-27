@@ -20,14 +20,9 @@ const BINARY_PROBE_SIZE: usize = 8192;
 
 /// File content as the blob route returns it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(
-    feature = "napi",
-    napi_derive::napi(object, object_from_js = false, js_name = "RepoBlob")
-)]
 pub struct Blob {
     /// UTF-8 text, or base64 when the file looks binary.
     pub content: String,
-    #[cfg_attr(feature = "napi", napi(ts_type = "'utf-8' | 'base64'"))]
     pub encoding: &'static str,
     /// The file was not valid UTF-8; `content` contains a lossy display value.
     pub invalid_utf8: bool,

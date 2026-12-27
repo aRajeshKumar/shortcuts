@@ -9,7 +9,6 @@
 
 import { createRequire } from 'node:module';
 import * as os from 'node:os';
-
 import type { LanguageServerConfigIssue, LanguageServerConfigShape } from './language-server-runtimes';
 import type { LanguageServerDefinition, LanguageServerDefinitionError } from './language-servers';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
@@ -24,7 +23,6 @@ export interface NativeLanguageServerHostAddon {
     writeLanguageServerConfig: typeof Bindings.writeLanguageServerConfig;
     languageServerConfigResponse: typeof Bindings.languageServerConfigResponse;
     installLanguageServer: typeof Bindings.installLanguageServer;
-    resolveLanguageServerFileIdentity: typeof Bindings.resolveLanguageServerFileIdentity;
 }
 
 function isHostAddon(addon: unknown): addon is NativeLanguageServerHostAddon {
@@ -58,12 +56,6 @@ function resolveBundled(specifier: string): string | null {
     } catch {
         return null;
     }
-}
-
-/** {@link languageServerHostFacts} with the packages CoC ships, by specifier: all that coc-server's host needs. */
-export function languageServerHostFactsWithBundled(specifiers: readonly string[]): Bindings.LanguageServerHostFacts & { bundled: Record<string, string> } {
-    const bundled = specifiers.map(specifier => [specifier, resolveBundled(specifier)]).filter(([, found]) => found !== null);
-    return { ...languageServerHostFacts(), bundled: Object.fromEntries(bundled) as Record<string, string> };
 }
 
 // --------------------------------------------------------------------- host
@@ -316,19 +308,4 @@ export function languageServerConfigResponse(
  */
 export async function installLanguageServer(dataDir: string, definitionId: string): Promise<string | undefined> {
     return (await loadNativeLanguageServerHost().installLanguageServer(dataDir, definitionId, languageServerHostFacts())) ?? undefined;
-}
-
-// ------------------------------------------------------------ file identity
-
-/**
- * The directory spelling of a workspace file on its owning filesystem,
- * without coalescing symlinks or hard links. Throws when the path is unsafe,
- * ambiguous, escapes the workspace or is not a regular file.
- */
-export function resolveFileIdentity(root: string, relative: string): string {
-    try {
-        return loadNativeLanguageServerHost().resolveLanguageServerFileIdentity(root, relative);
-    } catch (error) {
-        throw new Error(error instanceof Error ? error.message : String(error));
-    }
 }

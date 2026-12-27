@@ -6,9 +6,9 @@
 
 use std::sync::{Arc, Mutex};
 
+use coc_native_core::dreams::candidate;
 use coc_native_core::dreams::run::{self, DreamAsk, DreamHost, HostError, RunError};
 use coc_native_core::dreams::store::{DreamClock, DreamError, DreamStore, FixedClock, SystemClock};
-use coc_native_core::dreams::{candidate, idle};
 use coc_native_core::transcripts::json::Json;
 use napi::bindgen_prelude::{Env, Function, Promise, PromiseRaw};
 use napi::threadsafe_function::ThreadsafeFunction;
@@ -205,40 +205,4 @@ impl NativeDreamStoreHandle {
             });
         envelope(result)
     }
-}
-
-/// `prefilterDreamCandidate` as JSON: `{ accepted, candidate | reasons }`.
-#[napi]
-pub fn dreams_prefilter_candidate(input_json: String) -> Result<String> {
-    let input = parse(&input_json)?;
-    Ok(match candidate::prefilter_candidate(&input) {
-        Ok(candidate) => object(vec![("accepted", Json::Bool(true)), ("candidate", candidate)]),
-        Err(reasons) => object(vec![
-            ("accepted", Json::Bool(false)),
-            ("reasons", Json::Arr(reasons.into_iter().map(Json::Str).collect())),
-        ]),
-    }
-    .stringify())
-}
-
-/// `buildDreamDedupFingerprint`.
-#[napi]
-pub fn dreams_build_dedup_fingerprint(
-    category: String,
-    observed_pattern: String,
-    recommendation: String,
-) -> String {
-    candidate::build_dedup_fingerprint(&category, &observed_pattern, &recommendation)
-}
-
-/// The idle check's decision from what the caller read.
-#[napi]
-pub fn dreams_check_idle_readiness(input_json: String) -> Result<String> {
-    Ok(idle::check_idle_readiness(&parse(&input_json)?).stringify())
-}
-
-/// The run and scheduler limits.
-#[napi]
-pub fn dreams_resolve_limits(input_json: String) -> Result<String> {
-    Ok(idle::resolve_limits(&parse(&input_json)?).stringify())
 }

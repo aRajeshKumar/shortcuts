@@ -1,25 +1,21 @@
 /**
- * CoC's plugin store logic, now in Rust (`rust/core/src/plugins`): reading
- * plugin folders and marketplace catalogs (Claude Code, GitHub Copilot CLI,
- * Codex and Agent Plugins 1.0 layouts), extracting GitHub tarballs, parsing
- * marketplace and plugin specs, and `PluginService`, the store of marketplaces
- * and installed plugins with its GitHub downloads. The caller supplies the
- * token to read each repo with.
+ * CoC's plugin store (`rust/core/src/plugins`): reading plugin folders and
+ * marketplace catalogs, extracting GitHub tarballs, and `PluginService`, the
+ * store of marketplaces and installed plugins with its GitHub downloads. The
+ * caller supplies the token to read each repo with.
  *
- * Structured values cross as JSON text, so record
- * key order is what the Rust side builds. There is no TypeScript fallback.
+ * Structured values cross as JSON text, so record key order is what the Rust
+ * side builds.
  */
 
 import * as os from 'os';
 import * as path from 'path';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
-import type { NativeAddonStatus } from './types';
 
 const FUNCTIONS = [
-    'pluginsIsValidName', 'pluginsNormalizeRepoPath', 'pluginsParseGithubRepo', 'pluginsParseSource', 'pluginsReadMarketplace',
-    'pluginsReadManifest', 'pluginsSkillDirectories', 'pluginsExtractTarball', 'pluginsParseGithubSpec', 'pluginsSourceUrl',
-    'pluginsDataKey', 'pluginsDataDir', 'pluginsReadState', 'pluginsIsEnabled', 'NativePluginStore',
+    'pluginsReadMarketplace', 'pluginsReadManifest', 'pluginsExtractTarball', 'pluginsDataDir', 'pluginsReadState',
+    'pluginsIsEnabled', 'NativePluginStore',
 ] as const;
 
 export type NativePluginsAddon = Pick<typeof Bindings, typeof FUNCTIONS[number]>;
@@ -36,12 +32,6 @@ export function loadNativePlugins(): NativePluginsAddon {
         `@plusplusoneplusplus/coc-native: ${nativeAddonStatus().binaryPath} does not export the plugins capability.\n` +
         'Rebuild it with `npm run build:native -w packages/coc-native`.',
     );
-}
-
-export function nativePluginsStatus(): NativeAddonStatus {
-    const status = nativeAddonStatus();
-    if (!status.loaded || isPluginsAddon(loadNativeAddon())) return status;
-    return { loaded: false, binaryPath: status.binaryPath, reason: 'Missing plugins capability' };
 }
 
 // ============================================================================
@@ -198,27 +188,6 @@ export class PluginSourceAccessError extends Error {
     constructor(message: string, readonly repo: string, readonly status: number) { super(message); this.name = 'PluginSourceAccessError'; }
 }
 
-/** Marketplace file locations, in the order Copilot CLI checks them, then Codex's. */
-export const MARKETPLACE_FILES = [
-    'marketplace.json',
-    '.plugin/marketplace.json',
-    '.github/plugin/marketplace.json',
-    '.claude-plugin/marketplace.json',
-    '.agents/plugins/marketplace.json',
-] as const;
-
-/** JSON files `readPluginManifest` reads. Everything it looks at is at most three levels deep. */
-export const PLUGIN_JSON_FILES = [
-    'plugin.json', '.claude-plugin/plugin.json', '.plugin/plugin.json', '.github/plugin/plugin.json', '.codex-plugin/plugin.json',
-    '.mcp.json', 'mcp.json', '.github/mcp.json',
-] as const;
-export const PLUGIN_MAX_DEPTH = 3;
-
-/** Plugins installed straight from a repo or folder. */
-export const DIRECT_MARKETPLACE = 'direct';
-/** Built-in Global skill plugin; it has no install record or plugin directory. */
-export const GLOBAL_SKILLS_PLUGIN_ID = 'global@coc';
-
 // ============================================================================
 // Calls
 // ============================================================================
@@ -242,29 +211,6 @@ function unwrap<T>(text: string, thrown: unknown[] = []): T {
     throw new Error(message);
 }
 
-const json = (value: unknown): string => (value === undefined ? 'null' : JSON.stringify(value));
-
-/** Plugin and marketplace names: what all three providers accept. */
-export function isValidPluginName(name: unknown): name is string {
-    return typeof name === 'string' && loadNativePlugins().pluginsIsValidName(name);
-}
-
-/** Normalize a repo-relative path to forward slashes with no leading `./` or trailing `/`. */
-export function normalizeRepoPath(p: string | undefined): string {
-    return loadNativePlugins().pluginsNormalizeRepoPath(p ?? '');
-}
-
-/** `owner/repo`, `https://github.com/owner/repo(.git)` -> parts; anything else -> null. */
-export function parseGitHubRepo(value: string): { owner: string; repo: string } | null {
-    const text = loadNativePlugins().pluginsParseGithubRepo(value);
-    return text == null ? null : JSON.parse(text);
-}
-
-/** Normalize a marketplace entry's `source` (string path or object). */
-export function parsePluginSource(source: unknown, pluginRoot = ''): PluginSourceSpec {
-    return JSON.parse(loadNativePlugins().pluginsParseSource(json(source), pluginRoot));
-}
-
 /** Find and parse the marketplace file under an extracted marketplace root. */
 export async function readMarketplace(root: string): Promise<MarketplaceCatalog> {
     return unwrap(await loadNativePlugins().pluginsReadMarketplace(root));
@@ -280,39 +226,11 @@ export async function readPluginManifest(dir: string, fallbackName?: string): Pr
 }
 
 /**
- * Skill folders of plugins that have skills: `<dir>/skills` when it exists,
- * else the plugin folder itself when it holds a `SKILL.md`.
- */
-export async function pluginSkillDirectories(plugins: ReadonlyArray<{ dir: string; hasSkills: boolean }>): Promise<string[]> {
-    return loadNativePlugins().pluginsSkillDirectories(JSON.stringify(plugins.map(p => ({ dir: p.dir, hasSkills: p.hasSkills }))));
-}
-
-/**
  * Extract a GitHub tarball into `destDir` (created if needed). The first path
  * segment of every entry (GitHub's `<owner>-<repo>-<sha>/` folder) is dropped.
  */
 export async function extractGitHubTarball(gz: Buffer, destDir: string, options: TarExtractOptions = {}): Promise<TarExtractResult> {
     return unwrap(await loadNativePlugins().pluginsExtractTarball(gz, destDir, options.subdir, process.cwd()));
-}
-
-/**
- * Parse a GitHub marketplace or plugin spec: `owner/repo`, `owner/repo#ref`,
- * `owner/repo:path`, `https://<host>/owner/repo(.git)(#ref)`,
- * `https://<host>/owner/repo/tree/<ref>(/path)`.
- */
-export function parseGitHubSpec(spec: string): (GitHubRepoRef & { ref?: string; path?: string }) | null {
-    const text = loadNativePlugins().pluginsParseGithubSpec(spec);
-    return text == null ? null : JSON.parse(text);
-}
-
-/** The GitHub page of a plugin's source folder, or undefined for a local one. */
-export function pluginSourceUrl(source: InstalledSource | PluginSourceSpec, marketplace?: MarketplaceRecord): string | undefined {
-    return loadNativePlugins().pluginsSourceUrl(json(source), marketplace ? JSON.stringify(marketplace) : undefined) ?? undefined;
-}
-
-/** Folder-name-safe form of a plugin id, for data dirs. */
-export function pluginDataKey(id: string): string {
-    return loadNativePlugins().pluginsDataKey(id);
 }
 
 /** `<root>/data/<key>`: a plugin's persistent data folder, kept across updates. */

@@ -12,8 +12,6 @@ import * as path from 'path';
 import * as os from 'os';
 import * as ts from 'typescript';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-
-// @ts-expect-error — a .mjs build script with no type declarations.
 import {
     BINDINGS_FILE,
     assertTransactionReady,
@@ -26,6 +24,8 @@ import {
     runBuildNative,
 } from '../scripts/build-native.mjs';
 import { nativeBinaryName, nativeTriple } from '../src/loader';
+
+// @ts-expect-error — a .mjs build script with no type declarations.
 
 const PACKAGE_ROOT = path.resolve(__dirname, '..');
 
@@ -110,35 +110,9 @@ describe('the committed bindings', () => {
         expect(BINDINGS_FILE.endsWith('.ts')).toBe(true);
     });
 
-    it('declares the whole repo-files surface the capability re-exports', () => {
-        expect(source).toContain('export interface FileMatch');
-        expect(source).toContain('export interface RankedFileMatch');
-        expect(source).toContain('export declare class RepoFiles');
-        expect(source).toContain('export declare function openRepoFiles');
-        expect(source).not.toContain('export declare class FileIndex');
-    });
-
     it('does not expose the symbol store through the Node addon', () => {
         expect(source).not.toContain('export declare class SymbolIndex');
         expect(source).not.toContain('export declare function buildSymbolIndex');
-    });
-
-    it('declares the whole Notes-index surface the capability re-exports', () => {
-        expect(source).toContain('export interface NotesIndexBuildOptions');
-        expect(source).toContain('export interface NotesMatch');
-        expect(source).toContain('export interface NotesSearchResult');
-        expect(source).toContain('export interface NotesSearchResponse');
-        expect(source).toContain('export declare class NotesIndex');
-        expect(source).toContain('export declare function buildNotesIndex');
-        expect(source).toContain('refresh(): Promise<void>');
-        expect(source).toContain('refreshChanged(changedPaths: Array<string>): Promise<void>');
-    });
-
-    it('carries the UTF-16 offset contract through from the Rust', () => {
-        // Highlighting depends on these being JavaScript string indices; the
-        // Rust doc comment is the source of that claim.
-        expect(source).toContain('UTF-16 offsets');
-        expect(source).toContain('indices: Array<number>');
     });
 
     it('declares no runtime code, only types', () => {
@@ -521,7 +495,7 @@ describe('native build execution', () => {
         expect(() => assertTransactionReady(root)).toThrow('Incomplete napi-rs filesystem transaction');
     });
 
-    it.each(['ContentMatch', 'ContentSearchResult', 'GitCommitFiles', 'openRepoFiles'])(
+    it.each(['GitCommitFiles', 'openGitPatchStore'])(
         'rejects missing %s declarations without overwriting committed bindings',
         missing => {
             const { generated, options } = fixture();
@@ -562,7 +536,7 @@ describe('native build execution', () => {
     it('updates bindings when regenerated core DTOs change', () => {
         const { generated, options } = fixture();
         buildNative(options);
-        const changed = generated.replace('export interface ContentMatch {', 'export interface ContentMatch {\n  syntheticField?: string');
+        const changed = generated.replace('export interface GitCommitFiles {', 'export interface GitCommitFiles {\n  syntheticField?: string');
         options.run.mockImplementation((_command: string, args: string[]) => {
             fs.writeFileSync(path.join(root, args[args.indexOf('--dts') + 1]), changed);
         });

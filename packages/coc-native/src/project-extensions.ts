@@ -26,12 +26,6 @@ export function loadNativeProjectExtensions(): NativeProjectExtensionsAddon {
     );
 }
 
-/** The fields of an MCP server definition read here. */
-export interface ProjectMcpServer {
-    enabled?: boolean;
-    tools?: string[];
-}
-
 export interface ProjectExtensionSet<Server = unknown> {
     /** The project's own MCP server definitions (its root's `.vscode/mcp.json`). */
     mcpServers: Record<string, Server>;
@@ -56,14 +50,6 @@ async function run<T>(dataDir: string, op: object): Promise<T> {
 }
 
 /**
- * The project's own servers and skills, and its off lists; undefined when it
- * has none. Skill files over 1 MiB, or past 4 MiB in all, are left out.
- */
-export function packProjectExtensions(project: ProjectExtensionSet): Promise<PackedProjectExtensions | undefined> {
-    return run('', { op: 'pack', project });
-}
-
-/**
  * Keep what another server sent for a sandbox it made: off lists and servers
  * in one file, skills as folders. Replaces an earlier copy; unsafe names and
  * paths are skipped.
@@ -75,16 +61,4 @@ export function saveSandboxProjectExtensions(dataDir: string, workspaceId: strin
 /** What {@link saveSandboxProjectExtensions} kept for a sandbox, if anything. */
 export function readSavedProjectExtensions<Server>(dataDir: string, workspaceId: string): ProjectExtensionSet<Server> | undefined {
     return runRepoGroupOp(dataDir, { op: 'readExtensions', workspaceId });
-}
-
-/**
- * Add the project's own servers to a sandbox chat's MCP map (the project's
- * definition wins a name clash, as in the project itself) and drop the ones
- * the project turned off. `undefined` stays undefined when the project adds
- * nothing, so the caller keeps its default load.
- */
-export function withProjectMcpServers<Server extends ProjectMcpServer>(
-    servers: Record<string, Server> | undefined, project: ProjectExtensionSet<Server>,
-): Record<string, Server> | undefined {
-    return runRepoGroupOp('', { op: 'mergeProjectServers', servers, project });
 }

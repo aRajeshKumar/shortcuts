@@ -50,9 +50,6 @@ function run<T>(op: { op: string } & Record<string, unknown>): T {
 
 export type DelegationKind = 'launch' | 'follow-up' | 'ralph';
 
-/** The longest result summary the ledger keeps. */
-export const MAX_RESULT_SUMMARY = 8_000;
-
 export interface DelegatedJobResult {
     terminalEventId: string;
     outcome: 'completed' | 'failed' | 'cancelled' | 'capped';
@@ -186,9 +183,4 @@ export function moveDelegatedDelivery(
 /** What a job's result is delivered under: the same result is delivered once. */
 export function delegatedReviewReceipt(job: DelegatedJob): string {
     return run({ op: 'replies.receipt', job });
-}
-
-/** The reply to a cross-project message, in the thread-result shape the dashboard shows as "Result from ‹project›". */
-export function projectReplyPrompt(job: DelegatedJob, localServerIdentity: string): string {
-    return run({ op: 'replies.prompt', job, serverIdentity: localServerIdentity });
 }

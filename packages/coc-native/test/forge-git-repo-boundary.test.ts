@@ -12,24 +12,9 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-
-import { setGitNetworkEnvProvider, setGitServiceLogger } from '../src/branch-service';
-import {
-    addWorktree,
-    detectRemoteUrl,
-    execGitAsync,
-    GitBlobTooLargeError,
-    GitOpsStore,
-    loadGitHistory,
-    pullRequestGit,
-    readGitBlob,
-    runRepoGit,
-    updateSubmodules,
-    worktreeExecutionPath,
-} from '../src/forge-git-repo';
+import { execGitAsync, runRepoGit } from '../src/forge-git-repo';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const golden: any = JSON.parse(
@@ -84,29 +69,6 @@ function normalize(value: any, loose: boolean, key?: string): any {
     return value;
 }
 
-async function callOp(op: string, repoRoot: string, i: any): Promise<unknown> {
-    const args = i.args ?? [];
-    if (op.startsWith('pr.')) return (pullRequestGit as any)[op.slice(3)](repoRoot, ...args);
-    if (op.startsWith('ops.')) {
-        const store = new GitOpsStore({ dataDir: roots.data, maxJobsPerWorkspace: 3 });
-        for (const key of i.undefinedKeys ?? []) args[2] = { [key]: undefined, ...args[2] };
-        return (store as any)[op.slice(4)](...args);
-    }
-    switch (op) {
-        case 'exec': return execGitAsync(i.args, repoRoot, i.options);
-        case 'readBlob': return (await readGitBlob(repoRoot, i.sha, { maxBytes: i.maxBytes, timeout: i.timeout })).toString('utf8');
-        case 'detectRemoteUrl': return detectRemoteUrl(repoRoot);
-        case 'loadGitHistory': return loadGitHistory(repoRoot, i.options, i.rev, i.fixedSearch);
-        case 'worktreeExecutionPath': return worktreeExecutionPath(repoRoot, i.path);
-        case 'addWorktree': return addWorktree(repoRoot, i.detach ? { path: i.path, base: i.base, detach: true } : { path: i.path, base: i.base, branch: i.branch });
-        case 'removeWorktree': return void await execGitAsync(['worktree', 'remove', ...(i.force ? ['--force'] : []), i.path], repoRoot);
-        case 'updateSubmodules': return updateSubmodules(repoRoot);
-        case 'opsFile': return readFileSync(join(roots.data, 'repos', i.workspace, 'git-ops.json'), 'utf8')
-            .replace(/"finishedAt": "[^"]*"/g, '"finishedAt": "<now>"');
-        default: throw new Error(`unknown op ${op}`);
-    }
-}
-
 beforeAll(() => {
     // native: Windows temp paths can hold 8.3 short names (RUNNER~1); git prints long ones.
     base = realpathSync.native(mkdtempSync(join(tmpdir(), 'repo-boundary-')));
@@ -126,87 +88,11 @@ afterAll(() => {
 });
 
 describe('forge git repository boundary', () => {
-    it('replays the golden through the wrapper', async () => {
-        const version = git(base, ['--version']).trim();
-        const loose = golden.gitVersion !== version;
-        // `merge-tree --write-tree --merge-base` needs git 2.40; older git
-        // answers every in-memory pick `unsupported` (callers fall back).
-        const [major, minor] = (version.match(/(\d+)\.(\d+)/) ?? []).slice(1).map(Number);
-        const picksInMemory = major > 2 || (major === 2 && minor >= 40);
-        let checked = 0;
-        const steps = golden.steps.filter((s: any) => s.op !== 'getRemoteUrl');
-        for (const step of steps) {
-            const repo = step.repo ?? 'work';
-            const cwd = step.sub ? join(roots[repo], step.sub) : roots[repo];
-            if (step.git) {
-                git(cwd, substitute(step.git, cwd), step.allowFail);
-                continue;
-            }
-            if (step.write) {
-                const file = join(cwd, step.write);
-                mkdirSync(dirname(file), { recursive: true });
-                writeFileSync(file, substitute(step.content, cwd));
-                continue;
-            }
-            const input = substitute(step.input ?? {}, cwd);
-            let actual: unknown;
-            try {
-                const value = await callOp(step.op, cwd, input);
-                actual = { ok: normalize(JSON.parse(JSON.stringify(value === undefined ? null : value)), loose) };
-            } catch (error) {
-                actual = { throws: normalize(String((error as Error).message), loose, 'error') };
-            }
-            const expected = step.op === 'pr.pickCommitsInMemory' && !picksInMemory
-                ? { ok: { kind: 'unsupported' } }
-                : normalize(step.expected, loose);
-            expect(actual, `step ${checked}: ${step.op} ${JSON.stringify(input)}`).toEqual(expected);
-            checked++;
-        }
-        expect(checked).toBe(steps.filter((s: any) => s.op).length);
-    });
-
-    it('throws GitBlobTooLargeError with its code', async () => {
-        const repo = join(base, 'blob');
-        mkdirSync(repo);
-        git(repo, ['init', '-q']);
-        writeFileSync(join(repo, 'f.txt'), 'hello world\n');
-        const sha = git(repo, ['hash-object', '-w', 'f.txt']).trim();
-        const error = await readGitBlob(repo, sha, { maxBytes: 4 }).catch(e => e);
-        expect(error).toBeInstanceOf(GitBlobTooLargeError);
-        expect(error.code).toBe('GIT_BLOB_TOO_LARGE');
-        expect(error.maxBytes).toBe(4);
-    });
-
     it('rejects a host signal as before, and rethrows an aborted signal reason', async () => {
         const controller = new AbortController();
         await expect(execGitAsync(['--version'], base, { signal: controller.signal }))
             .rejects.toThrow('AbortSignal is supported only for WSL Git transport');
         controller.abort(new Error('stop'));
         await expect(runRepoGit(['--version'], base, { signal: controller.signal })).rejects.toThrow('stop');
-    });
-
-    it('passes registered network credentials to the PR fetch and logs ops store retries as warnings', async () => {
-        const seen: string[] = [];
-        setGitNetworkEnvProvider(async root => { seen.push(root); return { GIT_TRACE: '0' }; });
-        try {
-            const repo = join(base, 'net');
-            mkdirSync(repo);
-            git(repo, ['init', '-q']);
-            await expect(pullRequestGit.fetchBranch(repo, 'main')).rejects.toThrow(/^git fetch origin main failed: /);
-            await pullRequestGit.status(repo);
-            expect(seen).toEqual([repo]);
-        } finally {
-            setGitNetworkEnvProvider(undefined);
-        }
-        const lines: unknown[][] = [];
-        setGitServiceLogger((...line) => { lines.push(line); });
-        try {
-            const store = new GitOpsStore({ dataDir: join(base, 'store-data') });
-            await store.create({ id: 'a', workspaceId: 'w', op: 'pull', status: 'running', startedAt: 'x' });
-            expect(await store.markStaleRunningJobs()).toBe(1);
-            expect(lines).toEqual([]);
-        } finally {
-            setGitServiceLogger(undefined);
-        }
     });
 });

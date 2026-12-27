@@ -8,8 +8,7 @@
 //! promises runs on the blocking pool; project files stay synchronous.
 
 use coc_native_core::ralph::json::Js;
-use coc_native_core::workspaces::{ensure_root, my_work, project_files, server_fs, Outcome};
-use napi::bindgen_prelude::Buffer;
+use coc_native_core::workspaces::{ensure_root, my_work, server_fs, Outcome};
 use napi::{Error, Result};
 use napi_derive::napi;
 
@@ -29,25 +28,6 @@ pub(crate) async fn blocking(work: impl FnOnce() -> Outcome + Send + 'static) ->
     napi::tokio::task::spawn_blocking(move || answer(work()))
         .await
         .map_err(|error| Error::from_reason(error.to_string()))
-}
-
-/// Runs one operation on a project's files folder (`op` names it; see
-/// `project_files::run`).
-#[napi]
-pub fn project_files_run(root: String, op_json: String) -> Result<String> {
-    Ok(answer(project_files::run(&root, &parse(&op_json)?)))
-}
-
-/// Writes a project file, creating its folders; answers its entry.
-#[napi]
-pub fn project_files_write(root: String, relative: String, data: Buffer) -> String {
-    answer(project_files::write(&root, &relative, &data))
-}
-
-/// The Content-Type a project file is served with.
-#[napi]
-pub fn project_file_content_type(file: String) -> String {
-    project_files::content_type(&file).to_owned()
 }
 
 /// Runs one operation on My Work note text (see `my_work::run`).

@@ -139,15 +139,3 @@ pub fn resolve_repo_default_model(
     let prefs = preferences::read_repo_preferences(&file_path, &policy(&policy_in));
     preferences::resolve_default_model(&prefs, mode.as_deref())
 }
-
-/// Replace a settings file if it still holds `expected` (`null`: it does not
-/// exist); answers whether it did.
-#[napi]
-pub fn swap_settings_file(
-    file_path: String,
-    expected: Option<String>,
-    content: String,
-) -> Result<bool> {
-    coc_native_core::settings_files::swap(&file_path, expected.as_deref(), &content)
-        .map_err(Error::from_reason)
-}

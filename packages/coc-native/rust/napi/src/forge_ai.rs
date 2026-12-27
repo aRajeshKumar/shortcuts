@@ -2,7 +2,6 @@
 //! performance aggregation and steering cut placement. `src/forge-ai.ts`
 //! wraps it.
 
-use coc_native_core::forge_ai::steering_cuts::{self, CutItem, CutOut};
 use coc_native_core::forge_ai::turn_performance::{
     self, Distribution, GroupBy, KeyValue, PerfEvent,
 };
@@ -76,12 +75,6 @@ fn distribution(d: Distribution) -> TurnPerformanceDistributionOutput {
     }
 }
 
-/// Every turn performance group-by dimension, in API order.
-#[napi]
-pub fn turn_performance_group_by_values() -> Vec<String> {
-    GroupBy::ALL.iter().map(|d| d.name().to_string()).collect()
-}
-
 /// Completed events grouped by `groupBy` (`provider` when empty) with TTFT
 /// and TPS distributions per group. Throws for an unknown dimension.
 #[napi]
@@ -147,48 +140,4 @@ pub fn aggregate_turn_performance(
         no_first_token: stats.no_first_token,
         no_token_usage: stats.no_token_usage,
     })
-}
-
-/// A timeline item as cutting sees it: `kind` is `steering`, `content` or
-/// `other`; `content` is a content item's text.
-#[napi(object)]
-pub struct SteeringCutInput {
-    pub kind: String,
-    pub content: Option<String>,
-}
-
-/// One result item: input item `index`, or a copy of that content item
-/// holding `content.slice(start, end)` when `start` is set.
-#[napi(object)]
-pub struct SteeringCutOutput {
-    pub index: u32,
-    pub start: Option<u32>,
-    pub end: Option<u32>,
-}
-
-/// Where each item of a reply's timeline goes once mid-text steering markers
-/// move to the end of the text they interrupted.
-#[napi]
-pub fn plan_steering_cuts(items: Vec<SteeringCutInput>) -> Vec<SteeringCutOutput> {
-    let cut_items: Vec<CutItem<'_>> = items
-        .iter()
-        .map(|item| match item.kind.as_str() {
-            "steering" => CutItem::Steering,
-            "content" => CutItem::Content(item.content.as_deref().unwrap_or("")),
-            _ => CutItem::Other,
-        })
-        .collect();
-    steering_cuts::defer_steering_cuts(&cut_items)
-        .into_iter()
-        .map(|out| match out {
-            CutOut::Item(index) => {
-                SteeringCutOutput { index: index as u32, start: None, end: None }
-            }
-            CutOut::Slice { index, start, end } => SteeringCutOutput {
-                index: index as u32,
-                start: Some(start as u32),
-                end: Some(end as u32),
-            },
-        })
-        .collect()
 }

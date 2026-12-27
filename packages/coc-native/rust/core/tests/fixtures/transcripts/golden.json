@@ -1,0 +1,561 @@
+{
+  "bom": [
+    {
+      "role": "user",
+      "content": "bom first line",
+      "timestamp": "2026-06-11T15:18:14.371Z",
+      "timeline": [],
+      "turnIndex": 0
+    },
+    {
+      "role": "assistant",
+      "content": "nbsp-prefixed line",
+      "timestamp": "2026-06-11T15:18:14.371Z",
+      "timeline": [
+        {
+          "type": "content",
+          "timestamp": "2026-06-11T15:18:14.371Z",
+          "content": "nbsp-prefixed line"
+        }
+      ],
+      "turnIndex": 1
+    }
+  ],
+  "empty": null,
+  "invalid-utf8": [
+    {
+      "role": "user",
+      "content": "before",
+      "timestamp": "2026-06-11T15:18:14.371Z",
+      "timeline": [],
+      "turnIndex": 0
+    },
+    {
+      "role": "user",
+      "content": "bad �� bytes � end",
+      "timeline": [],
+      "turnIndex": 1
+    },
+    {
+      "role": "assistant",
+      "content": "after",
+      "timestamp": "2026-06-11T15:18:14.371Z",
+      "timeline": [
+        {
+          "type": "content",
+          "timestamp": "2026-06-11T15:18:14.371Z",
+          "content": "after"
+        }
+      ],
+      "turnIndex": 2
+    }
+  ],
+  "midstream": [
+    {
+      "role": "assistant",
+      "content": "",
+      "timestamp": "2026-06-11T15:18:14.371Z",
+      "timeline": [
+        {
+          "type": "tool-start",
+          "timestamp": "2026-06-11T15:18:14.371Z",
+          "toolCall": {
+            "id": "t1",
+            "toolName": "bash",
+            "args": {
+              "cmd": "ls"
+            },
+            "status": "failed",
+            "startTime": "2026-06-11T15:18:14.371Z",
+            "endTime": "2026-06-11T15:18:14.371Z",
+            "result": "a b",
+            "error": "late failure after user turn"
+          }
+        },
+        {
+          "type": "tool-complete",
+          "timestamp": "",
+          "toolCall": {
+            "id": "t1",
+            "toolName": "bash",
+            "args": {
+              "cmd": "ls"
+            },
+            "status": "failed",
+            "startTime": "2026-06-11T15:18:14.371Z",
+            "endTime": "2026-06-11T15:18:14.371Z",
+            "result": "a b",
+            "error": "late failure after user turn"
+          }
+        }
+      ],
+      "toolCalls": [
+        {
+          "id": "t1",
+          "toolName": "bash",
+          "args": {
+            "cmd": "ls"
+          },
+          "status": "failed",
+          "startTime": "2026-06-11T15:18:14.371Z",
+          "endTime": "2026-06-11T15:18:14.371Z",
+          "result": "a b",
+          "error": "late failure after user turn"
+        }
+      ],
+      "skillNames": [
+        "review"
+      ],
+      "turnIndex": 0
+    },
+    {
+      "role": "user",
+      "content": "with pictures 😀",
+      "timestamp": "2026-06-11T15:18:14.371Z",
+      "timeline": [],
+      "images": [
+        "data:image/png;base64,AAAA",
+        "data:image/jpeg;base64,BBBB"
+      ],
+      "turnIndex": 1
+    },
+    {
+      "role": "user",
+      "content": "",
+      "timestamp": "2026-06-11T15:18:14.371Z",
+      "timeline": [],
+      "turnIndex": 2
+    },
+    {
+      "role": "assistant",
+      "content": "no turn id\n\nstill no turn id",
+      "timestamp": "2026-06-11T15:18:14.371Z",
+      "timeline": [
+        {
+          "type": "content",
+          "timestamp": "2026-06-11T15:18:14.371Z",
+          "content": "no turn id"
+        },
+        {
+          "type": "content",
+          "timestamp": "2026-06-11T15:18:14.371Z",
+          "content": "still no turn id"
+        }
+      ],
+      "model": "m1",
+      "turnIndex": 3
+    },
+    {
+      "role": "assistant",
+      "content": "turn 5\n\nno id after turn 5",
+      "timestamp": "2026-06-11T15:18:14.371Z",
+      "timeline": [
+        {
+          "type": "content",
+          "timestamp": "2026-06-11T15:18:14.371Z",
+          "content": "turn 5"
+        },
+        {
+          "type": "content",
+          "timestamp": "2026-06-11T15:18:14.371Z",
+          "content": "no id after turn 5"
+        }
+      ],
+      "turnIndex": 4
+    }
+  ],
+  "nested-data": [
+    {
+      "role": "user",
+      "content": "",
+      "timestamp": "2026-06-11T15:18:14.371Z",
+      "timeline": [],
+      "turnIndex": 0
+    },
+    {
+      "role": "user",
+      "content": "",
+      "timeline": [],
+      "turnIndex": 1
+    },
+    {
+      "role": "assistant",
+      "content": "x\n\ndup key last",
+      "timestamp": "2026-06-11T15:18:14.371Z",
+      "timeline": [
+        {
+          "type": "content",
+          "timestamp": "2026-06-11T15:18:14.371Z",
+          "content": "x"
+        },
+        {
+          "type": "tool-start",
+          "timestamp": "2026-06-11T15:18:14.371Z",
+          "toolCall": {
+            "id": "dup",
+            "toolName": "a",
+            "status": "running",
+            "startTime": "2026-06-11T15:18:14.371Z"
+          }
+        },
+        {
+          "type": "tool-start",
+          "timestamp": "2026-06-11T15:18:14.371Z",
+          "toolCall": {
+            "id": "dup",
+            "toolName": "b",
+            "status": "completed",
+            "startTime": "2026-06-11T15:18:14.371Z",
+            "endTime": "2026-06-11T15:18:14.371Z",
+            "result": "second wins"
+          }
+        },
+        {
+          "type": "tool-complete",
+          "timestamp": "2026-06-11T15:18:14.371Z",
+          "toolCall": {
+            "id": "dup",
+            "toolName": "b",
+            "status": "completed",
+            "startTime": "2026-06-11T15:18:14.371Z",
+            "endTime": "2026-06-11T15:18:14.371Z",
+            "result": "second wins"
+          }
+        },
+        {
+          "type": "content",
+          "timestamp": "",
+          "content": "dup key last"
+        }
+      ],
+      "toolCalls": [
+        {
+          "id": "dup",
+          "toolName": "a",
+          "status": "running",
+          "startTime": "2026-06-11T15:18:14.371Z"
+        },
+        {
+          "id": "dup",
+          "toolName": "b",
+          "status": "completed",
+          "startTime": "2026-06-11T15:18:14.371Z",
+          "endTime": "2026-06-11T15:18:14.371Z",
+          "result": "second wins"
+        }
+      ],
+      "turnIndex": 2
+    }
+  ],
+  "only-system": null,
+  "rich": [
+    {
+      "role": "user",
+      "content": "check the db",
+      "timestamp": "2026-06-11T15:18:14.000Z",
+      "timeline": [],
+      "turnIndex": 0
+    },
+    {
+      "role": "assistant",
+      "content": "I'll inspect it.\n\nMore from the same turn.",
+      "timestamp": "2026-06-11T15:18:15.000Z",
+      "timeline": [
+        {
+          "type": "content",
+          "timestamp": "2026-06-11T15:18:15.000Z",
+          "content": "I'll inspect it."
+        },
+        {
+          "type": "tool-start",
+          "timestamp": "2026-06-11T15:18:16.000Z",
+          "toolCall": {
+            "id": "c1",
+            "toolName": "bash",
+            "args": {
+              "command": "sqlite3 db .schema",
+              "n": 1.5,
+              "big": 12345678901234567000,
+              "z": 1,
+              "e": 1e-07,
+              "f": 1e+21
+            },
+            "status": "completed",
+            "startTime": "2026-06-11T15:18:16.000Z",
+            "endTime": "2026-06-11T15:18:17.000Z",
+            "result": "sessions: 3\nturns: 9"
+          }
+        },
+        {
+          "type": "tool-complete",
+          "timestamp": "2026-06-11T15:18:17.000Z",
+          "toolCall": {
+            "id": "c1",
+            "toolName": "bash",
+            "args": {
+              "command": "sqlite3 db .schema",
+              "n": 1.5,
+              "big": 12345678901234567000,
+              "z": 1,
+              "e": 1e-07,
+              "f": 1e+21
+            },
+            "status": "completed",
+            "startTime": "2026-06-11T15:18:16.000Z",
+            "endTime": "2026-06-11T15:18:17.000Z",
+            "result": "sessions: 3\nturns: 9"
+          }
+        },
+        {
+          "type": "content",
+          "timestamp": "2026-06-11T15:18:14.371Z",
+          "content": "More from the same turn."
+        }
+      ],
+      "thinking": "Read schema first.\n\nSecond thought.",
+      "model": "gpt-5.5",
+      "toolCalls": [
+        {
+          "id": "c1",
+          "toolName": "bash",
+          "args": {
+            "command": "sqlite3 db .schema",
+            "n": 1.5,
+            "big": 12345678901234567000,
+            "z": 1,
+            "e": 1e-07,
+            "f": 1e+21
+          },
+          "status": "completed",
+          "startTime": "2026-06-11T15:18:16.000Z",
+          "endTime": "2026-06-11T15:18:17.000Z",
+          "result": "sessions: 3\nturns: 9"
+        }
+      ],
+      "turnIndex": 1
+    },
+    {
+      "role": "assistant",
+      "content": "Now editing.",
+      "timestamp": "2026-06-11T15:18:14.371Z",
+      "timeline": [
+        {
+          "type": "content",
+          "timestamp": "2026-06-11T15:18:14.371Z",
+          "content": "Now editing."
+        },
+        {
+          "type": "tool-start",
+          "timestamp": "2026-06-11T15:18:14.371Z",
+          "toolCall": {
+            "id": "c2",
+            "toolName": "edit",
+            "args": {
+              "path": "a.ts"
+            },
+            "status": "failed",
+            "startTime": "2026-06-11T15:18:14.371Z",
+            "endTime": "2026-06-11T15:18:14.371Z",
+            "error": "No match found"
+          }
+        },
+        {
+          "type": "tool-failed",
+          "timestamp": "2026-06-11T15:18:14.371Z",
+          "toolCall": {
+            "id": "c2",
+            "toolName": "edit",
+            "args": {
+              "path": "a.ts"
+            },
+            "status": "failed",
+            "startTime": "2026-06-11T15:18:14.371Z",
+            "endTime": "2026-06-11T15:18:14.371Z",
+            "error": "No match found"
+          }
+        },
+        {
+          "type": "tool-start",
+          "timestamp": "2026-06-11T15:18:14.371Z",
+          "toolCall": {
+            "id": "c3",
+            "toolName": "unknown",
+            "args": null,
+            "status": "failed",
+            "startTime": "2026-06-11T15:18:14.371Z",
+            "endTime": "2026-06-11T15:18:14.371Z",
+            "error": "plain error string"
+          }
+        },
+        {
+          "type": "tool-failed",
+          "timestamp": "2026-06-11T15:18:14.371Z",
+          "toolCall": {
+            "id": "c3",
+            "toolName": "unknown",
+            "args": null,
+            "status": "failed",
+            "startTime": "2026-06-11T15:18:14.371Z",
+            "endTime": "2026-06-11T15:18:14.371Z",
+            "error": "plain error string"
+          }
+        },
+        {
+          "type": "tool-start",
+          "timestamp": "2026-06-11T15:18:14.371Z",
+          "toolCall": {
+            "id": "c4",
+            "toolName": "view",
+            "status": "failed",
+            "startTime": "2026-06-11T15:18:14.371Z",
+            "endTime": "2026-06-11T15:18:14.371Z",
+            "error": "Tool call failed"
+          }
+        },
+        {
+          "type": "tool-failed",
+          "timestamp": "2026-06-11T15:18:14.371Z",
+          "toolCall": {
+            "id": "c4",
+            "toolName": "view",
+            "status": "failed",
+            "startTime": "2026-06-11T15:18:14.371Z",
+            "endTime": "2026-06-11T15:18:14.371Z",
+            "error": "Tool call failed"
+          }
+        },
+        {
+          "type": "tool-start",
+          "timestamp": "2026-06-11T15:18:14.371Z",
+          "toolCall": {
+            "id": "c5",
+            "toolName": "grep",
+            "status": "completed",
+            "startTime": "2026-06-11T15:18:14.371Z",
+            "endTime": "2026-06-11T15:18:14.371Z",
+            "result": "raw string result"
+          }
+        },
+        {
+          "type": "tool-complete",
+          "timestamp": "2026-06-11T15:18:14.371Z",
+          "toolCall": {
+            "id": "c5",
+            "toolName": "grep",
+            "status": "completed",
+            "startTime": "2026-06-11T15:18:14.371Z",
+            "endTime": "2026-06-11T15:18:14.371Z",
+            "result": "raw string result"
+          }
+        },
+        {
+          "type": "tool-start",
+          "timestamp": "2026-06-11T15:18:14.371Z",
+          "toolCall": {
+            "id": "c6",
+            "toolName": "glob",
+            "status": "completed",
+            "startTime": "2026-06-11T15:18:14.371Z",
+            "endTime": "2026-06-11T15:18:14.371Z",
+            "result": "short only"
+          }
+        },
+        {
+          "type": "tool-complete",
+          "timestamp": "2026-06-11T15:18:14.371Z",
+          "toolCall": {
+            "id": "c6",
+            "toolName": "glob",
+            "status": "completed",
+            "startTime": "2026-06-11T15:18:14.371Z",
+            "endTime": "2026-06-11T15:18:14.371Z",
+            "result": "short only"
+          }
+        },
+        {
+          "type": "tool-start",
+          "timestamp": "2026-06-11T15:18:14.371Z",
+          "toolCall": {
+            "id": "c7",
+            "toolName": "noresult",
+            "status": "completed",
+            "startTime": "2026-06-11T15:18:14.371Z",
+            "endTime": "2026-06-11T15:18:14.371Z"
+          }
+        },
+        {
+          "type": "tool-complete",
+          "timestamp": "2026-06-11T15:18:14.371Z",
+          "toolCall": {
+            "id": "c7",
+            "toolName": "noresult",
+            "status": "completed",
+            "startTime": "2026-06-11T15:18:14.371Z",
+            "endTime": "2026-06-11T15:18:14.371Z"
+          }
+        }
+      ],
+      "model": "gpt-6",
+      "toolCalls": [
+        {
+          "id": "c2",
+          "toolName": "edit",
+          "args": {
+            "path": "a.ts"
+          },
+          "status": "failed",
+          "startTime": "2026-06-11T15:18:14.371Z",
+          "endTime": "2026-06-11T15:18:14.371Z",
+          "error": "No match found"
+        },
+        {
+          "id": "c3",
+          "toolName": "unknown",
+          "args": null,
+          "status": "failed",
+          "startTime": "2026-06-11T15:18:14.371Z",
+          "endTime": "2026-06-11T15:18:14.371Z",
+          "error": "plain error string"
+        },
+        {
+          "id": "c4",
+          "toolName": "view",
+          "status": "failed",
+          "startTime": "2026-06-11T15:18:14.371Z",
+          "endTime": "2026-06-11T15:18:14.371Z",
+          "error": "Tool call failed"
+        },
+        {
+          "id": "c5",
+          "toolName": "grep",
+          "status": "completed",
+          "startTime": "2026-06-11T15:18:14.371Z",
+          "endTime": "2026-06-11T15:18:14.371Z",
+          "result": "raw string result"
+        },
+        {
+          "id": "c6",
+          "toolName": "glob",
+          "status": "completed",
+          "startTime": "2026-06-11T15:18:14.371Z",
+          "endTime": "2026-06-11T15:18:14.371Z",
+          "result": "short only"
+        },
+        {
+          "id": "c7",
+          "toolName": "noresult",
+          "status": "completed",
+          "startTime": "2026-06-11T15:18:14.371Z",
+          "endTime": "2026-06-11T15:18:14.371Z"
+        }
+      ],
+      "skillNames": [
+        "impl",
+        "impl"
+      ],
+      "turnIndex": 2
+    }
+  ],
+  "../escape": null,
+  "missing": null
+}

@@ -13,14 +13,6 @@ beforeEach(() => {
 });
 
 describe('forge queue capability loading', () => {
-    it('rejects an old addon with no TypeScript fallback', () => {
-        expect(() => native.forgeQueueToProcessId('')).toThrow(/forge queue capability/);
-        expect(() => native.forgeQueueIsProcessId('x')).toThrow(/forge queue capability/);
-        expect(native.nativeForgeQueueStatus()).toMatchObject({
-            loaded: false, reason: 'Missing forge queue capability',
-        });
-    });
-
     it('preserves missing binary errors', () => {
         vi.mocked(loadNativeAddon).mockImplementation(() => {
             throw new NativeAddonLoadError('missing fixture binary');

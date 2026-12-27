@@ -13,18 +13,10 @@ import { callWithHost, callWithHostSync, type NativeHost } from './native-host';
 /** Server operations by name, called with positional arguments. */
 export type LlmToolHost = NativeHost;
 
-export interface LlmToolDefinition {
-    /** Absent where the server words it itself (the remote server tools). */
-    description?: string;
-    /** The JSON schema of the tool's input. */
-    parameters: Record<string, unknown>;
-}
-
 /** The slice of the addon this capability needs. */
 export interface NativeLlmToolsAddon {
     runLlmTool: typeof Bindings.runLlmTool;
     runLlmToolSync: typeof Bindings.runLlmToolSync;
-    llmToolDefinitionJson: typeof Bindings.llmToolDefinitionJson;
 }
 
 let cached: NativeLlmToolsAddon | undefined;
@@ -33,21 +25,13 @@ let cached: NativeLlmToolsAddon | undefined;
 export function loadNativeLlmTools(): NativeLlmToolsAddon {
     if (cached) return cached;
     const addon = loadNativeAddon() as Partial<NativeLlmToolsAddon> | null;
-    if (addon && typeof addon.runLlmTool === 'function' && typeof addon.runLlmToolSync === 'function'
-        && typeof addon.llmToolDefinitionJson === 'function') {
+    if (addon && typeof addon.runLlmTool === 'function' && typeof addon.runLlmToolSync === 'function') {
         return (cached = addon as NativeLlmToolsAddon);
     }
     throw new NativeAddonLoadError(
         `@plusplusoneplusplus/coc-native: ${nativeAddonStatus().binaryPath} loaded but does not export the LLM tools capability.\n` +
             'Rebuild it with `npm run build:native -w packages/coc-native`.',
     );
-}
-
-/** What the model reads about a tool. `options` fills in the parts that depend on the turn. */
-export function llmToolDefinition(tool: string, options: object = {}): LlmToolDefinition {
-    const definition = loadNativeLlmTools().llmToolDefinitionJson(tool, JSON.stringify(options));
-    if (!definition) throw new Error(`no native definition for LLM tool ${tool}`);
-    return JSON.parse(definition) as LlmToolDefinition;
 }
 
 /**

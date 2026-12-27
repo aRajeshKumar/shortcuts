@@ -4,13 +4,9 @@
 //! `src/messaging-state.ts` wraps it. Every call is synchronous.
 
 use coc_native_core::messaging::attempts::TeamsAttempts;
+use coc_native_core::messaging::job_ledger;
 use coc_native_core::messaging::pending_images::{self, Added, Context, Refusal, Target};
-use coc_native_core::messaging::teams_state::{
-    self, ChannelBinding, ChannelBindingError, ChannelIdentity, TeamsUserStates, UserState,
-};
-use coc_native_core::messaging::whatsapp_state::{self, WhatsAppSelection};
-use coc_native_core::messaging::{echo, files, job_ledger};
-use coc_native_core::preferences::Val;
+use coc_native_core::messaging::whatsapp_state::{self};
 use napi::{Error, Result, Status};
 use napi_derive::napi;
 
@@ -20,57 +16,7 @@ fn failure(message: String) -> Error {
     Error::new(Status::GenericFailure, message)
 }
 
-/// Replaces a bridge's JSON file with `text`, whole or not at all.
-#[napi]
-pub fn save_messaging_file(file: String, text: String) -> Result<()> {
-    files::replace_file(&file, &text).map_err(failure)
-}
-
 // ── WhatsApp ────────────────────────────────────────────────────────────────
-
-/// The WhatsApp account's selected repo and chats, and its own message ids.
-#[napi]
-pub struct NativeWhatsAppSelection {
-    selection: WhatsAppSelection,
-}
-
-#[napi]
-impl NativeWhatsAppSelection {
-    #[napi(constructor)]
-    pub fn new(file: String) -> Result<Self> {
-        Ok(Self { selection: WhatsAppSelection::open(&file).map_err(failure)? })
-    }
-
-    #[napi]
-    pub fn selected_repo(&self) -> Option<String> {
-        self.selection.selected_repo().map(str::to_owned)
-    }
-
-    #[napi]
-    pub fn topic(&self, workspace_id: String) -> Option<String> {
-        self.selection.topic(&workspace_id).map(str::to_owned)
-    }
-
-    #[napi]
-    pub fn select_repo(&mut self, workspace_id: String) -> Result<()> {
-        self.selection.select_repo(&workspace_id).map_err(failure)
-    }
-
-    #[napi]
-    pub fn select_topic(&mut self, workspace_id: String, process_id: Option<String>) -> Result<()> {
-        self.selection.select_topic(&workspace_id, process_id.as_deref()).map_err(failure)
-    }
-
-    #[napi]
-    pub fn is_outbound(&self, message_id: String) -> bool {
-        self.selection.is_outbound(&message_id)
-    }
-
-    #[napi]
-    pub fn record_outbound(&mut self, message_id: String) -> Result<()> {
-        self.selection.record_outbound(&message_id).map_err(failure)
-    }
-}
 
 /// A workspace's WhatsApp request receipts as JSON text, checked.
 #[napi]
@@ -79,132 +25,6 @@ pub fn read_whats_app_receipts(file: String, workspace_id: String) -> Result<Str
 }
 
 // ── Teams ───────────────────────────────────────────────────────────────────
-
-/// What a Teams user has selected; `null` is nothing.
-#[napi(object, use_nullable = true)]
-pub struct NativeTeamsUserState {
-    pub selected_repo: Option<String>,
-    pub selected_topic: Option<String>,
-    pub last_active_topic: Option<String>,
-}
-
-impl From<UserState> for NativeTeamsUserState {
-    fn from(state: UserState) -> Self {
-        Self {
-            selected_repo: state.selected_repo,
-            selected_topic: state.selected_topic,
-            last_active_topic: state.last_active_topic,
-        }
-    }
-}
-
-/// One field of a user's state to set; without `value` it is cleared.
-#[napi(object)]
-pub struct NativeTeamsUserChange {
-    pub field: String,
-    pub value: Option<String>,
-}
-
-/// Every Teams user's selection.
-#[napi]
-pub struct NativeTeamsUserStates {
-    users: TeamsUserStates,
-}
-
-#[napi]
-impl NativeTeamsUserStates {
-    #[napi(constructor)]
-    pub fn new(file: String) -> Self {
-        Self { users: TeamsUserStates::open(&file) }
-    }
-
-    #[napi]
-    pub fn get(&mut self, user: String) -> NativeTeamsUserState {
-        self.users.get(&user).into()
-    }
-
-    #[napi]
-    pub fn update(
-        &mut self,
-        user: String,
-        changes: Vec<NativeTeamsUserChange>,
-    ) -> NativeTeamsUserState {
-        let patch: Vec<_> = changes.into_iter().map(|c| (c.field, c.value)).collect();
-        self.users.update(&user, &patch).into()
-    }
-}
-
-/// A Teams channel as one account sees it.
-#[napi(object)]
-pub struct NativeTeamsChannelIdentity {
-    pub account_key: String,
-    pub team_id: String,
-    pub channel_id: String,
-}
-
-impl From<NativeTeamsChannelIdentity> for ChannelIdentity {
-    fn from(identity: NativeTeamsChannelIdentity) -> Self {
-        Self {
-            account_key: identity.account_key,
-            team_id: identity.team_id,
-            channel_id: identity.channel_id,
-        }
-    }
-}
-
-/// The chat a channel is bound to.
-#[napi(object)]
-pub struct NativeTeamsChannelChat {
-    pub workspace_id: String,
-    pub process_id: String,
-}
-
-/// A channel's binding, or `unavailable` when the saved bindings can't be
-/// relied on.
-#[napi(object)]
-pub struct NativeTeamsChannelLookup {
-    pub unavailable: bool,
-    pub chat: Option<NativeTeamsChannelChat>,
-}
-
-#[napi]
-pub fn teams_channel_binding(
-    file: String,
-    identity: NativeTeamsChannelIdentity,
-) -> Result<NativeTeamsChannelLookup> {
-    match teams_state::channel_binding(&file, &identity.into()) {
-        Ok(binding) => Ok(NativeTeamsChannelLookup {
-            unavailable: false,
-            chat: binding.map(|binding| NativeTeamsChannelChat {
-                workspace_id: binding.workspace_id,
-                process_id: binding.process_id,
-            }),
-        }),
-        Err(ChannelBindingError::Unavailable) => {
-            Ok(NativeTeamsChannelLookup { unavailable: true, chat: None })
-        }
-        Err(ChannelBindingError::File(message)) => Err(failure(message)),
-    }
-}
-
-/// Binds a channel to a chat; `false` when the bindings are unavailable.
-#[napi]
-pub fn bind_teams_channel(
-    file: String,
-    identity: NativeTeamsChannelIdentity,
-    chat: NativeTeamsChannelChat,
-) -> Result<bool> {
-    let binding = ChannelBinding {
-        identity: identity.into(),
-        workspace_id: chat.workspace_id,
-        process_id: chat.process_id,
-    };
-    match teams_state::bind_channel(&file, &binding) {
-        Ok(()) => Ok(true),
-        Err(ChannelBindingError::Unavailable) => Ok(false),
-        Err(ChannelBindingError::File(message)) => Err(failure(message)),
-    }
-}
 
 /// The Teams connection history over a shared `NativeDatabaseHandle`. Times
 /// are epoch milliseconds.
@@ -284,51 +104,16 @@ pub fn read_job_notice_ledger(
     job_ledger::read_ledger(&file, &archived_file, &workspace_id).map_err(failure)
 }
 
-/// Whether JSON text names the chat a job came from.
-#[napi]
-pub fn is_chat_job_origin(origin_json: String) -> bool {
-    Val::parse(&origin_json).is_some_and(|origin| job_ledger::is_job_origin(&origin))
-}
-
 /// Indexes of the ledger rows that stay when one is added at `now`.
 #[napi]
 pub fn job_notices_to_keep(created: Vec<f64>, now: f64) -> Vec<u32> {
     job_ledger::jobs_to_keep(&created, now).into_iter().map(|index| index as u32).collect()
 }
 
-/// The receipt a desktop result part names.
-#[napi(object)]
-pub struct NativeDesktopResultMarker {
-    pub receipt: String,
-    pub part: u32,
-    pub total: u32,
-}
-
-#[napi]
-pub fn desktop_result_marker(teams: bool, text: String) -> Option<NativeDesktopResultMarker> {
-    job_ledger::result_marker(teams, &text).map(|marker| NativeDesktopResultMarker {
-        receipt: marker.receipt,
-        part: marker.part,
-        total: marker.total,
-    })
-}
-
 /// How a Teams desktop result part names its receipt.
 #[napi]
 pub fn desktop_result_label(receipt: String) -> String {
     job_ledger::result_label(&receipt)
-}
-
-/// `text` as echoes are compared: single spaces, trimmed.
-#[napi]
-pub fn chat_echo_text(text: String) -> String {
-    echo::echo_text(&text)
-}
-
-/// How a connector may echo a chunk CoC sent.
-#[napi]
-pub fn chat_echo_forms(teams: bool, chunk: String) -> Vec<String> {
-    echo::echo_forms(teams, &chunk)
 }
 
 // ── Waiting images ──────────────────────────────────────────────────────────

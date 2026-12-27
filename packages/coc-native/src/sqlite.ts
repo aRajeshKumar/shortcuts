@@ -7,7 +7,6 @@
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
-import type { NativeAddonStatus } from './types';
 
 export type NativeSqliteValue = number | string | Buffer | null;
 export type NativeSqliteRow = Record<string, NativeSqliteValue>;
@@ -70,17 +69,6 @@ export function loadNativeSqlite(): NativeSqliteAddon {
     );
 }
 
-export function nativeSqliteStatus(): NativeAddonStatus {
-    const status = nativeAddonStatus();
-    if (!status.loaded) return status;
-    if (isSqliteAddon(loadNativeAddon())) return status;
-    return {
-        loaded: false,
-        binaryPath: status.binaryPath,
-        reason: `${status.binaryPath} does not export SQLite`,
-    };
-}
-
 function isNamedParameters(value: NativeSqliteParameters): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value) && !Buffer.isBuffer(value);
 }
@@ -118,8 +106,6 @@ function restoreJsonSqliteValues(row: NativeSqliteRow): void {
         else if (tagged.$sqliteNumber !== undefined) row[name] = Number(tagged.$sqliteNumber);
     }
 }
-
-import { observed } from './observe';
 
 export class NativeStatement {
     public constructor(private readonly handle: Bindings.NativeStatementHandle) {}
@@ -175,7 +161,7 @@ export class NativeDatabase {
         const handle = withSqliteError(() => new (loadNativeSqlite().NativeDatabaseHandle)(path, options));
         // Typed stores get the raw handle (native constructors need it); calls here are timed.
         databaseHandles.set(this, handle);
-        this.handle = observed(handle, 'sql');
+        this.handle = handle;
     }
 
     public exec(sql: string): this {
@@ -193,7 +179,7 @@ export class NativeDatabase {
     }
 
     public prepare(sql: string): NativeStatement {
-        return withSqliteError(() => new NativeStatement(observed(this.handle.prepare(sql), 'sql', sql.replace(/\s+/g, ' ').trim().slice(0, 80))));
+        return withSqliteError(() => new NativeStatement(this.handle.prepare(sql)));
     }
 
     public async searchConversations(

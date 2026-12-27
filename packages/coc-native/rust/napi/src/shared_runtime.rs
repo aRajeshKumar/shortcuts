@@ -1,6 +1,10 @@
 use coc_native_core::shared_runtime as core;
-use napi::{Error, Result, Status};
 use napi_derive::napi;
+
+#[napi]
+pub fn runtime_helper_constants() -> String {
+    core::constants().to_string()
+}
 
 #[napi(object)]
 #[allow(dead_code)]
@@ -10,12 +14,14 @@ pub struct TaskTypeDef {
     pub exclusive: bool,
     pub visible: bool,
 }
+
 #[napi(object)]
 #[allow(dead_code)]
 pub struct CommitChatContext {
     pub commit_hash: String,
     pub commit_message: Option<String>,
 }
+
 #[napi(object)]
 #[allow(dead_code)]
 pub struct PullRequestChatContext {
@@ -25,6 +31,7 @@ pub struct PullRequestChatContext {
     pub pr_title: Option<String>,
     pub origin_id: Option<String>,
 }
+
 #[napi(object)]
 #[allow(dead_code)]
 pub struct StoppedChatResumeState {
@@ -35,6 +42,7 @@ pub struct StoppedChatResumeState {
     pub failed_at: Option<String>,
     pub sdk_session_id: Option<String>,
 }
+
 #[napi(object)]
 #[allow(dead_code)]
 pub struct RestartResumeState {
@@ -44,6 +52,7 @@ pub struct RestartResumeState {
     pub wakeup_id: String,
     pub fired: Option<bool>,
 }
+
 #[napi(object)]
 #[allow(dead_code)]
 pub struct ResidualTask {
@@ -51,6 +60,7 @@ pub struct ResidualTask {
     pub kind: Option<String>,
     pub description: Option<String>,
 }
+
 #[napi(object)]
 #[allow(dead_code)]
 pub struct ChecklistStep {
@@ -58,12 +68,14 @@ pub struct ChecklistStep {
     #[napi(ts_type = "'done' | 'in_progress' | 'pending'")]
     pub status: String,
 }
+
 #[napi(object)]
 #[allow(dead_code)]
 pub struct Checklist {
     pub title: Option<String>,
     pub steps: Vec<ChecklistStep>,
 }
+
 #[napi(object)]
 #[allow(dead_code)]
 pub struct ChecklistToolCall {
@@ -75,21 +87,4 @@ pub struct ChecklistToolCall {
     #[napi(ts_type = "unknown")]
     pub result: Option<serde_json::Value>,
     pub status: Option<String>,
-}
-
-/// Required lifecycle helpers. JSON is the host's record transport, not executable code.
-#[napi]
-pub fn runtime_helper(operation: String, args_json: String) -> Result<String> {
-    let args = serde_json::from_str(&args_json).map_err(|error| {
-        Error::new(Status::InvalidArg, format!("Invalid runtime helper arguments: {error}"))
-    })?;
-    let result =
-        core::call(&operation, &args).map_err(|message| Error::new(Status::InvalidArg, message))?;
-    serde_json::to_string(&result)
-        .map_err(|error| Error::new(Status::GenericFailure, error.to_string()))
-}
-
-#[napi]
-pub fn runtime_helper_constants() -> String {
-    core::constants().to_string()
 }

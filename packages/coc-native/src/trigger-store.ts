@@ -9,7 +9,6 @@
  * `delivery` are JSON text: the caller serializes and parses them.
  */
 
-import { observed } from './observe';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
 import { type NativeDatabase, nativeDatabaseHandle, withSqliteError } from './sqlite';
@@ -43,7 +42,7 @@ export class NativeTriggerStore {
 
     public constructor(database: NativeDatabase) {
         const databaseHandle = nativeDatabaseHandle(database);
-        this.handle = withSqliteError(() => observed(new (loadNativeTriggerStore().NativeTriggerStoreHandle)(databaseHandle), 'trigger'));
+        this.handle = withSqliteError(() => new (loadNativeTriggerStore().NativeTriggerStoreHandle)(databaseHandle));
     }
 
     /** Insert a trigger; an active one throws once the server-wide limit (50) is reached. */

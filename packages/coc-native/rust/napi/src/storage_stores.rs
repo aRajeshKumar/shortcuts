@@ -296,12 +296,6 @@ impl NativeToolInventoryHandle {
         Ok(Self { database: database.database.clone() })
     }
 
-    /// Make the chat's row pending for this turn.
-    #[napi]
-    pub fn begin(&self, turn: NativeToolInventoryTurn) -> Result<()> {
-        tool_inventory::begin_turn(&self.database, &turn.into()).map_err(to_napi_error)
-    }
-
     /// Store the turn's inventory; false when the turn no longer owns the row.
     #[napi]
     pub fn record(

@@ -11,14 +11,11 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-
 import { describe, expect, it } from 'vitest';
-
 import { initializeProcessDatabase } from '../src/process-store';
 import { NativeQueueStore } from '../src/queue-store';
 import { NativeDatabase } from '../src/sqlite';
 import { SqliteTaskGroupStore } from '../src/task-group-store';
-import { computeWorkspaceId } from '../src/workspace-id';
 
 const fixtures = join(__dirname, '..', 'rust', 'core', 'tests', 'fixtures');
 
@@ -118,18 +115,6 @@ describe('queue and task-group stores replay the pre-port golden', () => {
             expect(Date.parse(link.linkedAt)).toBeLessThanOrEqual(Date.now() + step);
         } finally {
             db.close();
-        }
-    });
-});
-
-describe('computeWorkspaceId replays the pre-port golden', () => {
-    const cases: any[] = process.platform === 'win32' ? workspaceIds.win32 : workspaceIds.posix;
-
-    it('matches on this platform', () => {
-        expect(cases.length).toBeGreaterThan(300);
-        for (const testCase of cases) {
-            const hostname = testCase.hostname === '<undefined>' ? undefined : testCase.hostname;
-            expect(computeWorkspaceId(hostname, testCase.rootPath), JSON.stringify(testCase)).toBe(testCase.id);
         }
     });
 });

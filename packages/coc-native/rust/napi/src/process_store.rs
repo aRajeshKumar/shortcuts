@@ -1125,10 +1125,3 @@ fn compaction_batch(batch: CompactionBatch) -> NativeCompactionBatch {
         last_id: batch.last_id as f64,
     }
 }
-
-/// A chat result object's JSON (`JSON.stringify`) without `toolCalls`,
-/// `timeline` and `pendingSuggestions`, which its final turn already stores.
-#[napi]
-pub fn process_result_text(json: String) -> String {
-    tool_output::process_result_text(&json)
-}

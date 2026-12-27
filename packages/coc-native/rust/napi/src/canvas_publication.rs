@@ -111,16 +111,6 @@ impl NativeCanvasPublication {
             cleanup_error: message(done.cleanup_error),
         })
     }
-
-    /// Remove the candidate; the records returned now ask for a reload.
-    #[napi]
-    pub fn rollback(&self, retired: bool, active: bool, refresh: bool) -> CanvasPublicationWrites {
-        let done = self.inner.rollback(retired, active, refresh);
-        CanvasPublicationWrites {
-            canvases: texts(done.canvases),
-            cleanup_error: message(done.cleanup_error),
-        }
-    }
 }
 
 /// Every saved instance of a conversation, newest first: a JSON array of

@@ -11,17 +11,8 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-
 import { describe, expect, it } from 'vitest';
-
-import {
-    buildDreamDedupFingerprint,
-    checkDreamIdleReadiness,
-    DreamCandidatePrefilterError,
-    DreamStore,
-    prefilterDreamCandidate,
-    resolveDreamLimits,
-} from '../src/dreams';
+import { DreamCandidatePrefilterError, DreamStore } from '../src/dreams';
 import { NativeDatabase } from '../src/sqlite';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -34,20 +25,6 @@ const json = (value: unknown): unknown => (value === undefined ? null : JSON.par
 
 /** Compared as JSON text, so key order counts. */
 const text = (value: unknown): string => JSON.stringify(json(value));
-
-describe('dream candidates', () => {
-    it('prefilters like the TypeScript did', () => {
-        for (const testCase of golden.prefilter) {
-            expect(text(prefilterDreamCandidate(testCase.input)), JSON.stringify(testCase.input)).toBe(text(testCase.result));
-        }
-    });
-
-    it('fingerprints like the TypeScript did', () => {
-        for (const testCase of golden.fingerprints) {
-            expect(buildDreamDedupFingerprint(testCase.input)).toBe(testCase.fingerprint);
-        }
-    });
-});
 
 describe('DreamStore', () => {
     for (const scenario of golden.store) {
@@ -113,31 +90,5 @@ describe('DreamStore', () => {
         } finally {
             db.close();
         }
-    });
-});
-
-describe('dream idle check and limits', () => {
-    it('decides idleness like the TypeScript did', () => {
-        for (const testCase of golden.idle) {
-            if (!testCase.latest) continue;
-            const latest = testCase.latest;
-            const result = checkDreamIdleReadiness({
-                workspaceId: 'ws-1',
-                ...(testCase.options.minIdleMs !== undefined ? { minIdleMs: testCase.options.minIdleMs } : {}),
-                ...(testCase.defaultMinIdleMs !== null ? { defaultMinIdleMs: testCase.defaultMinIdleMs } : {}),
-                nowMs: testCase.nowMs,
-                tasks: testCase.tasks.map((task: any) => ({ status: task.status, repoId: task.repoId, payloadWorkspaceId: task.payload?.workspaceId })),
-                runningChats: testCase.running.map((chat: any) => ({ processId: chat.id, turns: chat.turns })),
-                latestActivityAt: latest.activityAt ?? latest.lastEventAt ?? latest.endTime ?? latest.startTime,
-            });
-            expect(text(result), testCase.name).toBe(text(testCase.result));
-        }
-    });
-
-    it('resolves the run and scheduler limits', () => {
-        expect(resolveDreamLimits({})).toEqual({ conversationLimit: 20, idleCheckIntervalMs: 300_000 });
-        expect(resolveDreamLimits({ conversationLimit: 0.2, idleCheckIntervalMs: 5 })).toEqual({ conversationLimit: 1, idleCheckIntervalMs: 1000 });
-        expect(resolveDreamLimits({ conversationLimit: Number.NaN, defaultConversationLimit: 9, idleCheckIntervalMs: Infinity }))
-            .toEqual({ conversationLimit: 9, idleCheckIntervalMs: 300_000 });
     });
 });

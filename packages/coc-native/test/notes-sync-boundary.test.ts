@@ -11,8 +11,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
-
-import { nativeNotesSyncStatus, planSyncMirror, planSyncUnionMerge } from '../src/notes-sync';
+import { planSyncMirror, planSyncUnionMerge } from '../src/notes-sync';
 
 const golden = JSON.parse(fs.readFileSync(
     path.join(__dirname, '..', 'rust', 'core', 'tests', 'fixtures', 'sync_mirror', 'golden.json'),
@@ -27,10 +26,6 @@ function file(name: string, size: number, mtimeMs: number) {
 }
 
 describe('notes sync planners', () => {
-    it('reports the capability as loaded', () => {
-        expect(nativeNotesSyncStatus().loaded).toBe(true);
-    });
-
     it('returns mirror steps with only the fields each kind uses', () => {
         const ops = planSyncMirror({
             src: [

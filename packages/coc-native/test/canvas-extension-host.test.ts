@@ -3,8 +3,7 @@ import { promises as fs } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {
-    CanvasExtensionHost, isExtensionScriptTool, validateExtensionScriptTools,
-    type CanvasExtensionHostStartOptions, type ConversationOutputEvent, type ConversationSnapshot,
+    CanvasExtensionHost, type CanvasExtensionHostStartOptions, type ConversationOutputEvent, type ConversationSnapshot,
 } from '../src/canvas-extension-host';
 
 /** An extension without the SDK: `on(method, handler)` answers the host, `ask` and `cancel` call it. */
@@ -168,17 +167,5 @@ describe('canvas extension host', () => {
         setTimeout(() => controller.abort(), 50);
         await expect(starting).rejects.toThrow('Canvas extension stopped');
         await expect(start({ signal: controller.signal })).rejects.toThrow('abort');
-    });
-});
-
-describe('extension script tools', () => {
-    it('accepts registered read-only tools only', () => {
-        expect(isExtensionScriptTool('get_conversation')).toBe(true);
-        expect(isExtensionScriptTool('run_tool_script')).toBe(false);
-        expect(isExtensionScriptTool('nope')).toBe(false);
-        expect(validateExtensionScriptTools(undefined)).toEqual({ ok: true, tools: [] });
-        expect(validateExtensionScriptTools(['get_conversation'])).toEqual({ ok: true, tools: ['get_conversation'] });
-        expect(validateExtensionScriptTools('get_conversation')).toEqual({ ok: false, error: 'tools must be an array of tool names' });
-        expect(validateExtensionScriptTools(['get_conversation', 'get_conversation'])).toEqual({ ok: false, error: 'tools lists "get_conversation" more than once' });
     });
 });

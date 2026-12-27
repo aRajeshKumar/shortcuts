@@ -10,8 +10,8 @@
 //!
 //! Every function is pure except the file IO the TypeScript did through
 //! Node's `fs`, and the process list. Store reads and writes, admission locks and queue calls stay
-//! with the caller (`packages/coc-native/src/processes.ts` and coc), which
-//! hands in plain values and applies the plans returned here.
+//! with the caller, which hands in plain values and applies the plans returned
+//! here.
 
 pub mod auto_compact;
 pub mod background_commands;

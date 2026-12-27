@@ -11,33 +11,22 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-
 import { nativeBinaryCandidates, nativeTriple } from '../src/loader';
-import {
-    asarUnpackedPath,
-    loadSymbolsLspBinary,
-    resetSymbolsLspCache,
-    symbolsLspBinaryCandidates,
-    symbolsLspBinaryName,
-    symbolsLspStatus,
-    SymbolsLspBinaryError,
-} from '../src/symbols-lsp';
+import { asarUnpackedPath, symbolsLspBinaryCandidates, symbolsLspBinaryName, symbolsLspStatus } from '../src/symbols-lsp';
+import { symbolsLspBinaryName as scriptBinaryName } from '../scripts/build-symbols-lsp.mjs';
 
 // @ts-expect-error — a .mjs build script with no type declarations.
-import { symbolsLspBinaryName as scriptBinaryName } from '../scripts/build-symbols-lsp.mjs';
 
 let saved: string | undefined;
 
 beforeEach(() => {
     saved = process.env.COC_SYMBOLS_LSP_PATH;
     delete process.env.COC_SYMBOLS_LSP_PATH;
-    resetSymbolsLspCache();
 });
 
 afterEach(() => {
     if (saved === undefined) delete process.env.COC_SYMBOLS_LSP_PATH;
     else process.env.COC_SYMBOLS_LSP_PATH = saved;
-    resetSymbolsLspCache();
 });
 
 describe('binary naming', () => {
@@ -125,16 +114,6 @@ describe('resolution', () => {
         return fs.mkdtempSync(path.join(os.tmpdir(), 'coc-symbols-lsp-'));
     }
 
-    it('honours COC_SYMBOLS_LSP_PATH', () => {
-        const dir = scratch();
-        const binary = path.join(dir, 'anywhere');
-        fs.writeFileSync(binary, '');
-        process.env.COC_SYMBOLS_LSP_PATH = binary;
-
-        expect(symbolsLspStatus()).toEqual({ loaded: true, binaryPath: binary });
-        expect(loadSymbolsLspBinary()).toBe(binary);
-    });
-
     it('reports a reason rather than throwing when there is no binary', () => {
         process.env.COC_SYMBOLS_LSP_PATH = path.join(scratch(), 'absent');
 
@@ -145,14 +124,6 @@ describe('resolution', () => {
         expect(status.reason).toContain('absent');
     });
 
-    it('throws from the spawning accessor, naming what was tried', () => {
-        const absent = path.join(scratch(), 'absent');
-        process.env.COC_SYMBOLS_LSP_PATH = absent;
-
-        expect(() => loadSymbolsLspBinary()).toThrow(SymbolsLspBinaryError);
-        expect(() => loadSymbolsLspBinary()).toThrow(/absent/);
-    });
-
     it('skips a directory that shares the binary name', () => {
         const dir = scratch();
         const asDirectory = path.join(dir, 'coc-symbols-lsp');
@@ -160,18 +131,5 @@ describe('resolution', () => {
         process.env.COC_SYMBOLS_LSP_PATH = asDirectory;
 
         expect(symbolsLspStatus().loaded).toBe(false);
-    });
-
-    it('caches the resolution until it is reset', () => {
-        const dir = scratch();
-        const binary = path.join(dir, 'server');
-        process.env.COC_SYMBOLS_LSP_PATH = binary;
-        expect(symbolsLspStatus().loaded).toBe(false);
-
-        fs.writeFileSync(binary, '');
-        expect(symbolsLspStatus().loaded).toBe(false);
-
-        resetSymbolsLspCache();
-        expect(symbolsLspStatus()).toEqual({ loaded: true, binaryPath: binary });
     });
 });

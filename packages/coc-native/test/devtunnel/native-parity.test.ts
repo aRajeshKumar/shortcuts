@@ -9,28 +9,9 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
 import {
-    configureDevTunnel,
-    defaultDevTunnelMessage,
-    readDevTunnelHttpPort,
-    resolveCliTimeoutMs,
-    resolveDevTunnelCliPath,
-    parseDevTunnelHttpPorts,
-    type DevTunnelCliResult,
-    type DevTunnelErrorCategory,
+    configureDevTunnel, readDevTunnelHttpPort, resolveDevTunnelCliPath, type DevTunnelCliResult,
 } from '../../src/devtunnel/cli';
-import {
-    canonicalDevTunnelPublicUrl,
-    computeBackoffMs,
-    deriveDevTunnelPublicUrl,
-    devTunnelUrlMatchesPort,
-    parseDevTunnelHostConnections,
-    parseDevTunnelPublicUrl,
-    readDevTunnelPublicUrl,
-    resolveLivenessIntervalMs,
-    resolveRestartIntervalMs,
-    resolveUrlTimeoutMs,
-    selectDevTunnelUrl,
-} from '../../src/devtunnel/host';
+import { readDevTunnelPublicUrl } from '../../src/devtunnel/host';
 import { defaultTunnelId, readDevTunnelConfig, writeDevTunnelConfig } from '../../src/devtunnel/config';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -46,21 +27,6 @@ const result = (r: any): DevTunnelCliResult => ({
 });
 
 describe('golden parity through the wrapper', () => {
-    it('parses CLI output identically', () => {
-        for (const c of golden.httpPorts) {
-            expect(parseDevTunnelHttpPorts(golden.outputs[c.name]), c.name).toEqual(c.ports);
-        }
-        for (const c of golden.hostConnections) {
-            expect(nul(parseDevTunnelHostConnections(golden.outputs[c.name])), c.name).toBe(c.count);
-        }
-        for (const c of golden.selectUrl) {
-            expect(nul(selectDevTunnelUrl(golden.outputs[c.name], c.port)), `${c.name} ${c.port}`).toBe(c.url);
-        }
-        for (const c of golden.messages) {
-            expect(defaultDevTunnelMessage(c.category as DevTunnelErrorCategory)).toBe(c.message);
-        }
-    });
-
     it('reconciles with the same commands and results', async () => {
         for (const c of golden.reconcile) {
             const calls: string[][] = [];
@@ -92,34 +58,6 @@ describe('golden parity through the wrapper', () => {
                 platform: c.platform, env: { PATH: c.PATH }, homeDir: c.home, fileExists: (p) => c.exists.includes(p),
             });
             expect(nul(got), JSON.stringify(c)).toBe(c.resolved);
-        }
-    });
-
-    it('handles public URLs identically', () => {
-        for (const c of golden.publicUrls) {
-            expect(nul(parseDevTunnelPublicUrl(c.url)), c.url).toEqual(c.parts);
-            expect(nul(canonicalDevTunnelPublicUrl(c.url)), c.url).toBe(c.canonical);
-            expect(devTunnelUrlMatchesPort(c.url, 4000), c.url).toBe(c.matches4000);
-            expect(devTunnelUrlMatchesPort(c.url, 443), c.url).toBe(c.matches443);
-            [undefined, 4000, 5173, 0, 70000, 4.5].forEach((port, i) => {
-                expect(nul(deriveDevTunnelPublicUrl({ knownUrl: c.url, port })), `${c.url} ${port}`).toBe(c.derived[i]);
-            });
-        }
-    });
-
-    it('computes timing identically', () => {
-        for (const c of golden.durations) {
-            const raw = c.raw ?? undefined;
-            expect(resolveCliTimeoutMs({ COC_DEVTUNNEL_CLI_TIMEOUT_SEC: raw })).toBe(c.cli);
-            expect(resolveUrlTimeoutMs({ COC_DEVTUNNEL_URL_TIMEOUT: raw })).toBe(c.url);
-            expect(resolveRestartIntervalMs({ COC_DEVTUNNEL_RESTART_INTERVAL_HOURS: raw })).toBe(c.restart);
-            expect(resolveLivenessIntervalMs({ COC_DEVTUNNEL_LIVENESS_INTERVAL_SEC: raw })).toBe(c.liveness);
-        }
-        for (const c of golden.backoff) {
-            expect(computeBackoffMs(c.index, c.random), `${c.index} ${c.random}`).toBe(c.ms);
-        }
-        for (const c of golden.backoffSpecial) {
-            expect(computeBackoffMs(Number(c.index), Number(c.random))).toBe(c.ms);
         }
     });
 

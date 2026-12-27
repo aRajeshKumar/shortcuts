@@ -5,13 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import {
-    buildDreamDedupFingerprint,
-    DreamCandidatePrefilterError,
-    DreamStore,
-    prefilterDreamCandidate,
-    type CreateDreamCandidateInput,
-} from '../src/dreams';
+import { DreamStore, type CreateDreamCandidateInput } from '../src/dreams';
 import { NativeDatabase } from '../src/sqlite';
 
 const WORKSPACE_ID = 'ws-dream-store-test';
@@ -66,32 +60,6 @@ describe('DreamStore', () => {
             expect(loaded?.sourceRanges).toEqual([
                 { processId: 'process-1', startTurnIndex: 2, endTurnIndex: 6 },
             ]);
-        });
-    });
-
-    it('rejects candidates missing deterministic prefilter requirements', async () => {
-        await withDb(async (db) => {
-            const store = new DreamStore({ db: db });
-            const invalid = {
-                ...candidate(),
-                category: 'random-thought',
-                sourceRanges: [],
-                recommendation: '  ',
-                confidence: 1.2,
-            } as unknown as CreateDreamCandidateInput;
-
-            const result = prefilterDreamCandidate(invalid);
-            expect(result.accepted).toBe(false);
-            if (!result.accepted) {
-                expect(result.reasons).toEqual(expect.arrayContaining([
-                    expect.stringMatching(/category must be one of/i),
-                    expect.stringMatching(/sourceRanges must include/i),
-                    expect.stringMatching(/recommendation must contain actionable detail/i),
-                    expect.stringMatching(/confidence must be a number between 0 and 1/i),
-                ]));
-            }
-
-            await expect(store.createCandidate(invalid)).rejects.toBeInstanceOf(DreamCandidatePrefilterError);
         });
     });
 
@@ -243,15 +211,5 @@ describe('DreamStore', () => {
                 analyzerProcessId: 'queue_dream-analyzer-failed',
             });
         });
-    });
-
-    it('builds stable fingerprints from normalized recommendation signals', () => {
-        const first = buildDreamDedupFingerprint(candidate());
-        const second = buildDreamDedupFingerprint(candidate({
-            observedPattern: '  THE user repeatedly restates the same code review constraints across sessions!!! ',
-            recommendation: 'Harden the code review skill so it carries the recurring constraints by default.',
-        }));
-
-        expect(first).toBe(second);
     });
 });

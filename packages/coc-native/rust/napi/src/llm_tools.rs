@@ -40,26 +40,6 @@ pub(crate) type HostCallback = ThreadsafeFunction<String, Promise<String>, Strin
 
 pub(crate) struct AsyncHost(pub(crate) Arc<HostCallback>);
 
-/// A host kept for longer than one call; it never keeps the process alive.
-pub(crate) struct KeptHost(
-    ThreadsafeFunction<String, Promise<String>, String, Status, false, true>,
-);
-
-pub(crate) fn kept_host(host: Function<'_, String, Promise<String>>) -> Result<KeptHost> {
-    let host = host.build_threadsafe_function().callee_handled::<false>().weak::<true>();
-    Ok(KeptHost(host.build()?))
-}
-
-impl Host for KeptHost {
-    fn call<'a>(&'a self, op: &'a str, args: Vec<Js>) -> HostFuture<'a> {
-        let text = request(op, args);
-        Box::pin(async move {
-            let promise = self.0.call_async(text).await.map_err(napi_error)?;
-            answer(&promise.await.map_err(napi_error)?)
-        })
-    }
-}
-
 /// A host whose operations may answer later.
 pub(crate) fn async_host(host: Function<'_, String, Promise<String>>) -> Result<AsyncHost> {
     Ok(AsyncHost(Arc::new(host.build_threadsafe_function().callee_handled::<false>().build()?)))
@@ -117,12 +97,4 @@ pub fn run_llm_tool_sync(
     llm_tools::run_ready(&tool, &args, &ctx, &SyncHost(host))
         .map(envelope)
         .ok_or_else(|| napi::Error::from_reason(format!("LLM tool {tool} had to wait")))
-}
-
-/// `{ description?, parameters }` of a tool as JSON; undefined when the addon
-/// has none. `optionsJson` fills in the parts that depend on the turn.
-#[napi]
-pub fn llm_tool_definition_json(tool: String, options_json: String) -> Result<Option<String>> {
-    let options = json(&options_json)?;
-    Ok(llm_tools::definitions::definition(&tool, &options).and_then(|d| d.stringify()))
 }

@@ -1,13 +1,8 @@
 /**
  * The Ralph grilling state, run natively (`rust/core/src/ralph/grilling.rs`):
- * the interview's `grilling.json` beside the session record, the synthesized
- * `## Goal` artifact under the workspace's managed `notes/Plans`, and the
- * admission, reconcile and projection decisions around them.
- *
- * Was coc `server/ralph/grilling-state.ts`; the store class and the text
- * helpers keep its names and shapes. coc keeps the queue admission glue
- * (locks, the process store, the payload) and calls the three operations
- * below. `resolveRalphExecutionOwner` was coc `server/ralph/ralph-execution-owner.ts`.
+ * the interview's `grilling.json` beside the session record, and reconciling it
+ * with the synthesized `## Goal` artifact under the workspace's managed
+ * `notes/Plans`.
  */
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
@@ -79,20 +74,6 @@ export interface RalphGrillingProcessView {
     }>;
 }
 
-/** The metadata keys a projection sets over the process metadata. */
-export interface RalphGrillingMetadataPatch {
-    ralphGoal: RalphGoalReadiness | null;
-    ralphApprovedGoalSpec?: string;
-    ralphApprovedTargetKey?: string;
-    goalFilePath?: string;
-    ralphLaunchedSession?: {
-        workspaceId: string;
-        sessionId: string;
-        executionProcessId: string;
-        resultDelivery?: { status: 'unavailable' };
-    };
-}
-
 /** Rethrows a tagged native failure as the error the TypeScript threw. */
 function rethrow(err: unknown): never {
     const message = err instanceof Error ? err.message : String(err);
@@ -158,28 +139,6 @@ export class RalphGrillingStore {
     }
 }
 
-export function goalRevision(text: string): string {
-    return loadNativeRalphGrilling().ralphGrillingGoalRevision(text);
-}
-
-/** The final `## Goal` spec in a grilling reply (fenced or bare), or undefined while it is still asking. */
-export function extractGoalSpecFromGrillingResponse(responseText: string | undefined): string | undefined {
-    return loadNativeRalphGrilling().ralphGrillingExtractGoalSpec(responseText) ?? undefined;
-}
-
-/**
- * The session half of queue admission: identity, ownership and Start
- * checks. `fresh` asks the caller to create the session record and the
- * state; `directive` is the line the interview prompt must carry.
- */
-export async function admitRalphGrilling(dataDir: string, input: {
-    workspaceId: string;
-    sessionId: string;
-    processId: string;
-}): Promise<{ fresh: boolean; directive: string }> {
-    return run(dataDir, { op: 'admit', ws: input.workspaceId, sid: input.sessionId, processId: input.processId });
-}
-
 /**
  * Persists only a finished synthesis, never an interview turn or pending
  * question. `patch` (null: no update) is the metadata the caller spreads
@@ -191,43 +150,4 @@ export async function reconcileRalphGrillingGoal(dataDir: string, input: {
     process: RalphGrillingProcessView;
 }): Promise<{ state: RalphGrillingState | undefined; patch: { ralphGoal: RalphGoalReadiness | null; goalFilePath?: string } | null }> {
     return run(dataDir, { op: 'reconcile', ws: input.workspaceId, sid: input.sessionId, process: view(input.process) });
-}
-
-/** Read-only projection: the metadata keys to set, or undefined to leave the process as it is. */
-export async function projectRalphGrillingState(dataDir: string, input: {
-    workspaceId: string;
-    sessionId: string;
-    process: RalphGrillingProcessView;
-}): Promise<RalphGrillingMetadataPatch | undefined> {
-    const patch = await run<RalphGrillingMetadataPatch | null>(dataDir, {
-        op: 'project', ws: input.workspaceId, sid: input.sessionId, process: view(input.process),
-    });
-    return patch ?? undefined;
-}
-
-/** The actual local (workspace, session) owning a tracked Ralph delegation's execution. */
-export interface RalphExecutionOwner {
-    workspaceId: string;
-    sessionId: string;
-}
-
-/**
- * Resolves the durable execution owner for a delegated child that carries a
- * Ralph `sessionId`. An accepted grill can admit the goal under a different
- * local owner (same-server cross-workspace) — the grilling store's `start.execution`
- * pointer, when present, is authoritative over the child's recorded identity.
- * Returns `undefined` when the resolved owner is remote: remote execution keeps
- * the explicit "unavailable" boundary rather than being treated as a local owner.
- *
- * Callers are responsible for skipping child identities with a `serverId`
- * (cross-server origin) before calling this — it only disambiguates same-server
- * cross-workspace execution pointers, not cross-server routing.
- */
-export async function resolveRalphExecutionOwner(
-    dataDir: string | undefined,
-    child: { workspaceId: string; sessionId?: string },
-): Promise<RalphExecutionOwner | undefined> {
-    if (!child.sessionId) return undefined;
-    if (!dataDir) return { workspaceId: child.workspaceId, sessionId: child.sessionId };
-    return run(dataDir, { op: 'executionOwner', ws: child.workspaceId, sid: child.sessionId });
 }

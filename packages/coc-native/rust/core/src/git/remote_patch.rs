@@ -1,7 +1,6 @@
 //! Construct provider patches from explicit file existence and supplied content.
 use super::{diff::render_no_index, GitCommandOptions, GitError};
 
-#[cfg_attr(feature = "napi", napi_derive::napi(object))]
 #[derive(Debug, Clone)]
 pub struct RemotePatchInput {
     pub path: String,

@@ -112,9 +112,6 @@ function defaultFileExists(filePath: string): boolean {
     }
 }
 
-/** Default timeout for one `devtunnel` management call: 30 seconds. */
-export const DEVTUNNEL_CLI_TIMEOUT_DEFAULT_SEC = 30;
-
 /**
  * Resolve the per-call timeout for `devtunnel` management commands
  * (`create`, `port list`, `show`, …). `COC_DEVTUNNEL_CLI_TIMEOUT_SEC` overrides
@@ -146,16 +143,6 @@ export function createDevTunnelCliRunner(env?: NodeJS.ProcessEnv): DevTunnelCliR
                 : undefined,
         };
     };
-}
-
-/**
- * Parse the unique HTTP port numbers from `devtunnel port list` output (JSON or
- * table). Only the exact `http` protocol counts as an HTTP binding — `https`,
- * `tcp`, and `ssh` are unrelated ports we never manage — matching the host-side
- * PowerShell and forge parsers.
- */
-export function parseDevTunnelHttpPorts(output: string): number[] {
-    return native().parseDevTunnelHttpPorts(output);
 }
 
 /** Concise, secret-free default guidance per category (AC-04 may refine). */

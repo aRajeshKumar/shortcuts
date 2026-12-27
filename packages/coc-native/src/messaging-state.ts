@@ -1,28 +1,20 @@
 /**
- * What the Teams and WhatsApp bridges save and remember: selections, channel
- * bindings, request receipts, the notice ledger, the Teams connection history,
- * and images waiting for their instructions. Also tells CoC's own messages,
- * echoed by a connector, from requests.
+ * What the chat bridges save and remember: request receipts, the notice ledger,
+ * the Teams connection history, and images waiting for their instructions.
  *
- * Synchronous, as the server TypeScript it replaced was; behavior and file
- * formats are pinned to that code by `rust/core/tests/messaging_state.rs`.
- * There is no JavaScript fallback. Callers own the paths, and the receipts and
- * ledger rows they read: they change a row, then save the whole list.
+ * Synchronous; behavior and file formats are pinned by
+ * `rust/core/tests/messaging_state.rs`. Callers own the paths, and the receipts
+ * and ledger rows they read: they change a row, then save the whole list.
  */
-
-import path from 'node:path';
 
 import type { MessagingPlatform } from './connector';
 import type { InboundImage } from './inbound-image-download';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
 import { type NativeDatabase, nativeDatabaseHandle, withSqliteError } from './sqlite';
-import { decodeGraphHtmlEntities } from './teams/graph/inbound-image';
 
 const EXPORTS = [
-    'saveMessagingFile', 'NativeWhatsAppSelection', 'readWhatsAppReceipts', 'NativeTeamsUserStates',
-    'teamsChannelBinding', 'bindTeamsChannel', 'NativeTeamsAttempts', 'readJobNoticeLedger', 'isChatJobOrigin',
-    'jobNoticesToKeep', 'desktopResultMarker', 'desktopResultLabel', 'chatEchoText', 'chatEchoForms',
+    'readWhatsAppReceipts', 'NativeTeamsAttempts', 'readJobNoticeLedger', 'jobNoticesToKeep', 'desktopResultLabel',
     'pendingImageRules', 'NativePendingImages',
 ] as const;
 
@@ -43,31 +35,6 @@ function native(): NativeStateAddon {
         checked = addon;
     }
     return addon as NativeStateAddon;
-}
-
-// ============================================================================
-// WhatsApp
-// ============================================================================
-
-/** The WhatsApp account's selected repo and chats, and the ids of its own messages. Saved on every change. */
-export class WhatsAppSelection {
-    private readonly selection: Bindings.NativeWhatsAppSelection;
-
-    constructor(file: string) {
-        this.selection = new (native().NativeWhatsAppSelection)(file);
-    }
-
-    get selectedRepo(): string | null { return this.selection.selectedRepo(); }
-
-    topic(workspaceId: string): string | null { return this.selection.topic(workspaceId); }
-
-    selectRepo(workspaceId: string): void { this.selection.selectRepo(workspaceId); }
-
-    selectTopic(workspaceId: string, processId: string | null): void { this.selection.selectTopic(workspaceId, processId); }
-
-    isOutbound(messageId: string): boolean { return this.selection.isOutbound(messageId); }
-
-    recordOutbound(messageId: string): void { this.selection.recordOutbound(messageId); }
 }
 
 /** One WhatsApp request and the chat it is bound to. */
@@ -99,80 +66,6 @@ export interface WhatsAppReceipt {
 /** A workspace's saved receipts; none without a file. Throws when any is malformed. */
 export function readWhatsAppReceipts(file: string, workspaceId: string): WhatsAppReceipt[] {
     return JSON.parse(native().readWhatsAppReceipts(file, workspaceId)) as WhatsAppReceipt[];
-}
-
-/** Replaces a bridge's file of saved rows, whole or not at all. */
-export function saveMessagingRows(file: string, rows: readonly object[]): void {
-    native().saveMessagingFile(file, JSON.stringify(rows));
-}
-
-// ============================================================================
-// Teams
-// ============================================================================
-
-export interface TeamsUserState {
-    /** Selected workspace/repo ID. */
-    selectedRepo: string | null;
-    /** Explicitly selected topic (process ID). */
-    selectedTopic: string | null;
-    /** Last topic that received a message from this user. */
-    lastActiveTopic: string | null;
-}
-
-/** Each Teams user's selection. A state it returned follows later updates. */
-export class TeamsUserStateStore {
-    private readonly users: Bindings.NativeTeamsUserStates;
-    private readonly live = new Map<string, TeamsUserState>();
-
-    constructor(dataDir: string) {
-        this.users = new (native().NativeTeamsUserStates)(path.join(dataDir, 'teams-user-state.json'));
-    }
-
-    /** The user's state, with nothing selected at first. */
-    get(user: string): TeamsUserState {
-        return this.live.get(user) ?? this.follow(user, this.users.get(user));
-    }
-
-    /** Changes the given fields and saves; saving is best effort. */
-    update(user: string, patch: Partial<TeamsUserState>): TeamsUserState {
-        const changes = Object.entries(patch).filter(([, value]) => value !== undefined)
-            .map(([field, value]) => ({ field, value: value ?? undefined }));
-        return this.follow(user, this.users.update(user, changes));
-    }
-
-    private follow(user: string, state: TeamsUserState): TeamsUserState {
-        const live = Object.assign(this.live.get(user) ?? {}, state);
-        this.live.set(user, live);
-        return live;
-    }
-}
-
-export interface TeamsChannelIdentity {
-    accountKey: string;
-    teamId: string;
-    channelId: string;
-}
-
-export interface TeamsChannelChat { workspaceId: string; processId: string }
-
-/** The saved channel bindings can't be relied on. */
-export class TeamsChannelBindingError extends Error {
-    constructor() {
-        super('Teams channel binding is unavailable. Configure an available workspace and chat.');
-        this.name = 'TeamsChannelBindingError';
-    }
-}
-
-/** The chat a channel is bound to. Throws on malformed or contradicting bindings. */
-export function readTeamsChannelBinding(file: string, { accountKey, teamId, channelId }: TeamsChannelIdentity): TeamsChannelChat | null {
-    const { unavailable, chat } = native().teamsChannelBinding(file, { accountKey, teamId, channelId });
-    if (unavailable) throw new TeamsChannelBindingError();
-    return chat ?? null;
-}
-
-/** Binds a channel to a chat, in place of any it had. */
-export function saveTeamsChannelBinding(file: string, { accountKey, teamId, channelId }: TeamsChannelIdentity, chat: TeamsChannelChat): void {
-    if (!native().bindTeamsChannel(file, { accountKey, teamId, channelId }, chat)) throw new TeamsChannelBindingError();
 }
 
 export type TeamsAttemptStage = 'started' | 'authenticating' | 'resolving' | 'starting-polling' | 'connected';
@@ -253,24 +146,6 @@ export class TeamsAttemptStore {
     }
 }
 
-// ============================================================================
-// Job notices
-// ============================================================================
-
-/** Where a handed-off job came from: the connector and its group/channel key. No secrets, no paths. */
-export interface MessagingJobOrigin {
-    connector: MessagingPlatform;
-    chatKey: string;
-    /** Original Teams thread root for questions and parent results; child notices remain top-level. */
-    threadId?: string;
-    /** Private authority for desktop handoffs; never renderer/process provenance. */
-    desktopMirror?: { workspaceId: string; processId: string; requestId: string; bindingId: string };
-}
-
-export function isMessagingJobOrigin(value: unknown): value is MessagingJobOrigin {
-    return !!value && typeof value === 'object' && native().isChatJobOrigin(JSON.stringify(value));
-}
-
 /**
  * A workspace's notice ledger rows. Without `file`, imports the Teams rows of
  * `archivedFile` into it once. Throws when any row is malformed.
@@ -284,23 +159,9 @@ export function jobNoticesToKeep<Row extends { createdAt: string }>(rows: readon
     return native().jobNoticesToKeep(rows.map(row => Date.parse(row.createdAt)), now).map(index => rows[index]);
 }
 
-/** The receipt and part a message names if CoC may have sent it as a desktop result. */
-export function readDesktopResultMarker(connector: MessagingPlatform, text: string): { receipt: string; part: number; total: number } | null {
-    return native().desktopResultMarker(connector === 'teams', text);
-}
-
 /** How a Teams desktop result part names its receipt. */
 export function desktopResultLabel(receipt: string): string {
     return native().desktopResultLabel(receipt);
-}
-
-/** True when `text` is how the connector echoes back the chunk CoC sent. */
-export function chunkEchoMatches(connector: MessagingPlatform, chunk: string, text: string): boolean {
-    const { chatEchoForms, chatEchoText } = native();
-    const incoming = chatEchoText(text);
-    const forms = chatEchoForms(connector === 'teams', chunk);
-    return forms.some(form => chatEchoText(form) === incoming)
-        || forms.slice(1).some(form => chatEchoText(decodeGraphHtmlEntities(form)) === incoming);
 }
 
 // ============================================================================

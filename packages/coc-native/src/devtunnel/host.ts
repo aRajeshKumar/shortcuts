@@ -13,14 +13,6 @@ import type {
     DevTunnelHostInput, DevTunnelHostEffect, DevTunnelHostState as NativeHostState,
 } from '../native-bindings';
 
-export const DEVTUNNEL_URL_TIMEOUT_DEFAULT_SEC = 30;
-export const DEVTUNNEL_BACKOFF_BASE_MS = 2_000;
-export const DEVTUNNEL_BACKOFF_CAP_MS = 120_000;
-export const DEVTUNNEL_BACKOFF_JITTER = 0.2;
-export const DEVTUNNEL_LIVENESS_INTERVAL_DEFAULT_MS = 60_000;
-export const DEVTUNNEL_LIVENESS_MISS_THRESHOLD = 2;
-export const DEVTUNNEL_RESTART_INTERVAL_DEFAULT_MS = 6 * 60 * 60 * 1_000;
-
 export type DevTunnelHostStatus = 'off' | 'starting' | 'online' | 'failed';
 export interface DevTunnelHostErrorInfo {
     category: DevTunnelErrorCategory;
@@ -42,9 +34,6 @@ export function resolveRestartIntervalMs(env: NodeJS.ProcessEnv = process.env): 
 export function resolveLivenessIntervalMs(env: NodeJS.ProcessEnv = process.env): number {
     return native().resolveDevTunnelDurationMs('liveness-interval', env.COC_DEVTUNNEL_LIVENESS_INTERVAL_SEC);
 }
-export function computeBackoffMs(index: number, random = 0.5): number {
-    return native().computeDevTunnelBackoffMs(index, random);
-}
 export function parseDevTunnelHostConnections(output: string): number | undefined {
     return native().parseDevTunnelHostConnections(output ?? '') ?? undefined;
 }
@@ -59,23 +48,6 @@ export async function probeDevTunnelHostConnections(
         process.stderr.write('[devtunnel] host connection lookup failed; connection count is unknown\n');
         return undefined;
     }
-}
-export function devTunnelUrlMatchesPort(url: string, port: number): boolean {
-    return native().devTunnelUrlMatchesPort(url, port);
-}
-export function selectDevTunnelUrl(text: string, port: number): string | undefined {
-    return text ? native().selectDevTunnelUrl(text, port) ?? undefined : undefined;
-}
-export interface DevTunnelPublicUrlParts {
-    code: string;
-    port: number;
-    cluster: string;
-}
-export function parseDevTunnelPublicUrl(url: string): DevTunnelPublicUrlParts | undefined {
-    return native().parseDevTunnelPublicUrl(url ?? '') ?? undefined;
-}
-export function formatDevTunnelPublicUrl(parts: DevTunnelPublicUrlParts): string {
-    return `https://${parts.code}-${parts.port}.${parts.cluster}.devtunnels.ms`;
 }
 export function canonicalDevTunnelPublicUrl(url: string): string | undefined {
     return native().canonicalDevTunnelPublicUrl(url ?? '') ?? undefined;

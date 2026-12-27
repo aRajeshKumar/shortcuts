@@ -3,7 +3,7 @@
 //! `src/peer-channel.ts` wrap them. Values cross as JSON text.
 
 use coc_native_core::ralph::json::Js;
-use coc_native_core::{peer_channel::routing, server_browser};
+use coc_native_core::server_browser;
 use napi::{Error, Result, Status};
 use napi_derive::napi;
 
@@ -18,10 +18,4 @@ fn answer(op_json: &str, run: fn(&Js) -> std::result::Result<Js, String>) -> Res
 #[napi]
 pub fn server_browser_run(op_json: String) -> Result<String> {
     answer(&op_json, server_browser::run)
-}
-
-/// Runs one operation (`op` names it; see `peer_channel::routing::run`).
-#[napi]
-pub fn peer_channel_run(op_json: String) -> Result<String> {
-    answer(&op_json, routing::run)
 }

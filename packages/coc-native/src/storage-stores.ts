@@ -1,26 +1,16 @@
 /**
- * coc's small SQLite stores over the shared {@link NativeDatabase}, in Rust:
- * generic JSON records per workspace (`documents`), one timing row per
- * finished agent turn (`turn_performance`) and the tools each chat's latest
- * turn really had (`conversation_tool_inventory`).
+ * Small SQLite stores over the shared {@link NativeDatabase}, in Rust: generic
+ * JSON records per workspace (`documents`) and one timing row per finished agent
+ * turn (`turn_performance`).
  *
  * Everything is synchronous on the writer connection, so a `db.transaction`
- * around the calls stays atomic. Records cross as JSON text. There is no
- * JavaScript fallback.
- *
- * Pinned by `rust/core/tests/fixtures/storage_stores/golden.json`, recorded
- * from the pre-port TypeScript.
+ * around the calls stays atomic. Records cross as JSON text. Pinned by
+ * `rust/core/tests/fixtures/storage_stores/golden.json`.
  */
 
-import { randomUUID } from 'node:crypto';
-import {
-    isPlainJson,
-    type RuntimeToolInventory,
-} from './agent-rules';
 import type { TurnPerformanceEvent, TurnPerformanceStatus } from './forge-ai';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
-import { observed } from './observe';
 import { type NativeDatabase, nativeDatabaseHandle, withSqliteError } from './sqlite';
 
 /** The exact addon slice the storage stores require. */
@@ -65,11 +55,6 @@ export function noteDocumentsWritten(): void {
     loadNativeStorageStores().noteDocumentsWritten();
 }
 
-/** Create the `documents` table if it is missing. Idempotent. */
-export function ensureDocumentsTable(db: NativeDatabase): void {
-    new DocumentCollection(db, '');
-}
-
 /**
  * One collection of JSON records in the `documents` table, keyed by
  * workspace and id. Small app-state stores that are "a list of JSON records
@@ -86,10 +71,7 @@ export class DocumentCollection<T> {
         private readonly now: () => number = Date.now,
     ) {
         const databaseHandle = nativeDatabaseHandle(db);
-        this.handle = observed(
-            withSqliteError(() => new (loadNativeStorageStores().NativeDocumentsHandle)(databaseHandle, collection)),
-            'documents',
-        );
+        this.handle = withSqliteError(() => new (loadNativeStorageStores().NativeDocumentsHandle)(databaseHandle, collection));
     }
 
     public get(workspaceId: string, id: string): T | undefined {
@@ -248,10 +230,7 @@ export class TurnPerformanceStore {
     ) {
         if (!db) return;
         const databaseHandle = nativeDatabaseHandle(db);
-        this.handle = observed(
-            withSqliteError(() => new (loadNativeStorageStores().NativeTurnPerformanceHandle)(databaseHandle)),
-            'turnPerformance',
-        );
+        this.handle = withSqliteError(() => new (loadNativeStorageStores().NativeTurnPerformanceHandle)(databaseHandle));
     }
 
     /** Whether a database handle is wired (false → every method no-ops). */
@@ -299,88 +278,5 @@ export class TurnPerformanceStore {
     public deleteAll(): void {
         const handle = this.handle;
         if (handle) withSqliteError(() => handle.deleteAll());
-    }
-}
-
-// ============================================================================
-// Conversation tool inventory
-// ============================================================================
-
-export interface ConversationToolInventoryTurn {
-    readonly workspaceId: string;
-    readonly processId: string;
-    readonly turnId: string;
-    readonly turnIndex: number;
-    readonly provider: string;
-    readonly startedAt: string;
-}
-
-export type ConversationToolInventory =
-    | { state: 'unavailable' }
-    | { state: 'pending'; turn: ConversationToolInventoryTurn }
-    | { state: 'captured'; turn: ConversationToolInventoryTurn; snapshot: RuntimeToolInventory };
-
-/**
- * An inventory as JSON text with its tools' known fields only, and the
- * positions of tools whose schema object is not plain JSON (a cycle, a
- * getter). Those schemas are never read; the store drops the tools.
- */
-function crossInventory(inventory: RuntimeToolInventory): { json: string; unsafeSchemas: number[] } {
-    const unsafeSchemas: number[] = [];
-    const { version, provider, capturedAt, truncated, categories, tools } = inventory ?? {};
-    const known = !Array.isArray(tools) ? tools : tools.map((tool, index) => {
-        if (tool === null || typeof tool !== 'object') return null;
-        const { name, source, serverName, description } = tool;
-        let inputSchema: unknown = tool.inputSchema;
-        if (inputSchema !== null && typeof inputSchema === 'object' && !Array.isArray(inputSchema) && !isPlainJson(inputSchema)) {
-            unsafeSchemas.push(index);
-            inputSchema = {};
-        }
-        return { name, source, serverName, description, inputSchema };
-    });
-    return { json: JSON.stringify({ version, provider, capturedAt, truncated, categories, tools: known }), unsafeSchemas };
-}
-
-/** Lazy, latest-turn-only storage outside process metadata, transcripts and SSE. */
-export class ConversationToolInventoryStore {
-    private readonly handle: Bindings.NativeToolInventoryHandle;
-
-    public constructor(db: NativeDatabase) {
-        const databaseHandle = nativeDatabaseHandle(db);
-        this.handle = observed(
-            withSqliteError(() => new (loadNativeStorageStores().NativeToolInventoryHandle)(databaseHandle)),
-            'toolInventory',
-        );
-    }
-
-    /** Call before provider initialization; committing pending revokes the preceding turn. */
-    public beginTurn(
-        workspaceId: string, processId: string, provider: string, turnIndex: number,
-    ): ConversationToolInventoryTurn {
-        const turn = Object.freeze({
-            workspaceId, processId, provider, turnIndex,
-            turnId: randomUUID(), startedAt: new Date().toISOString(),
-        });
-        withSqliteError(() => this.handle.begin({ ...turn }));
-        return turn;
-    }
-
-    /** False means a superseded, deleted, wrong-owner or already captured turn. */
-    public record(turn: ConversationToolInventoryTurn, inventory: RuntimeToolInventory): boolean {
-        const { json, unsafeSchemas } = crossInventory(inventory);
-        return withSqliteError(() => this.handle.record({ ...turn }, json, unsafeSchemas));
-    }
-
-    public get(workspaceId: string, processId: string): ConversationToolInventory {
-        return this.getForProcess(workspaceId, processId) ?? { state: 'unavailable' };
-    }
-
-    /** Distinguish an absent/foreign process from an owned conversation without a capture. */
-    public getForProcess(workspaceId: string, processId: string): ConversationToolInventory | undefined {
-        const found = withSqliteError(() => this.handle.get(workspaceId, processId));
-        if (!found) return undefined;
-        if (!found.turn) return { state: 'unavailable' };
-        if (found.snapshot == null) return { state: 'pending', turn: found.turn };
-        return { state: 'captured', turn: found.turn, snapshot: JSON.parse(found.snapshot) as RuntimeToolInventory };
     }
 }

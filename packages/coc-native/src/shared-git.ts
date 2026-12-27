@@ -1,10 +1,8 @@
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
-import type { NativeAddonStatus } from './types';
 
 export type CanonicalOriginInput = Bindings.CanonicalOriginInput;
 export type CanonicalOriginIdentity = Bindings.CanonicalOriginIdentity;
-export type CanonicalOriginProvider = CanonicalOriginIdentity['provider'];
 export type RepoIdentityInput = Bindings.RepoIdentityInput;
 export type RepoIdentity = Bindings.RepoIdentity;
 
@@ -28,12 +26,6 @@ export function loadNativeSharedGit(): NativeSharedGitAddon {
         `@plusplusoneplusplus/coc-native: ${nativeAddonStatus().binaryPath} does not export the shared Git capability.\n` +
         'Rebuild it with `npm run build:native -w packages/coc-native`.',
     );
-}
-
-export function nativeSharedGitStatus(): NativeAddonStatus {
-    const status = nativeAddonStatus();
-    if (!status.loaded || isSharedGitAddon(loadNativeAddon())) return status;
-    return { loaded: false, binaryPath: status.binaryPath, reason: 'Missing shared Git capability' };
 }
 
 export function normalizeRemoteUrl(raw: string): string {

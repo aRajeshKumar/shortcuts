@@ -12,16 +12,11 @@
  * JavaScript fallback.
  */
 
-import * as os from 'os';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
-import { observed } from './observe';
 import { type NativeDatabase, nativeDatabaseHandle, withSqliteError } from './sqlite';
 
-const FUNCTIONS = [
-    'saveNoteAttachment', 'noteAttachmentFile',
-    'normalizeNotePath', 'notePathSection', 'NativeNoteChatBindingsHandle', 'NativeNoteSearchScopes',
-] as const;
+const FUNCTIONS = ['saveNoteAttachment', 'noteAttachmentFile', 'normalizeNotePath', 'NativeNoteChatBindingsHandle'] as const;
 
 export type NativeNotesFilesAddon = Pick<typeof Bindings, (typeof FUNCTIONS)[number]>;
 
@@ -84,15 +79,6 @@ export function normalizeRelativeNotePath(input: unknown): string | null {
     return typeof input === 'string' ? loadNativeNotesFiles().normalizeNotePath(input) : null;
 }
 
-/**
- * The folder a normalized note path sits in: what a `per-section` chat binds
- * to. The nearest parent, so `A/b/note.md` belongs to `A/b`, not to `A`. Null
- * for a note at the notes root.
- */
-export function noteSectionPath(notePath: string): string | null {
-    return loadNativeNotesFiles().notePathSection(notePath);
-}
-
 /** The chat bound to a note or section. `taskId` is the chat's task id. */
 export interface NoteChatBinding {
     taskId: string;
@@ -110,7 +96,7 @@ export class NoteChatBindingStore {
 
     constructor(database: NativeDatabase) {
         const { NativeNoteChatBindingsHandle } = loadNativeNotesFiles();
-        this.handle = observed(new NativeNoteChatBindingsHandle(nativeDatabaseHandle(database)), 'noteChat');
+        this.handle = new NativeNoteChatBindingsHandle(nativeDatabaseHandle(database));
     }
 
     list(workspaceId: string): Record<string, NoteChatBinding> {
@@ -152,16 +138,4 @@ export class NoteChatBindingStore {
     deletePrefix(workspaceId: string, folder: string): number {
         return withSqliteError(() => this.handle.deleteFolder(workspaceId, folder));
     }
-}
-
-// ── Search scopes ───────────────────────────────────────────────────────────
-
-/** Which notes roots have a search index, and when each refreshes. No I/O. */
-export type NoteSearchScopes = Bindings.NativeNoteSearchScopes;
-export type NoteSearchScope = Bindings.NoteSearchScope;
-/** An index refresh to run: `files`, or the whole index without them. */
-export type NoteSearchRefresh = Bindings.NoteSearchRefresh;
-
-export function createNoteSearchScopes(): NoteSearchScopes {
-    return new (loadNativeNotesFiles().NativeNoteSearchScopes)();
 }

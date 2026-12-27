@@ -66,29 +66,8 @@ export function loadNativeRepoGroups(): NativeRepoGroupsAddon {
     );
 }
 
-/** Prefix identifying repo-group workspace IDs without a registry lookup. */
-export const REPO_GROUP_ID_PREFIX = 'group-';
-
-/** Membership file name inside the group workspace root. */
-export const REPO_GROUP_FILE_NAME = 'group.json';
-
-/** Longest per-member description accepted on write. */
-export const REPO_GROUP_DESCRIPTION_MAX_LENGTH = 280;
-
-/** Longest project instructions accepted on write. */
-export const PROJECT_INSTRUCTIONS_MAX_LENGTH = 16_000;
-
-/** Longest project name accepted; longer names are refused, not cut. */
-export const MAX_PROJECT_NAME_LENGTH = 100;
-
 /** Folder name, inside the group root, of the project's shared files. */
 export const PROJECT_FILES_DIR_NAME = 'files';
-
-/** Most files a project can pin. */
-export const PROJECT_PINNED_FILES_MAX = 50;
-
-/** Most pinned threads a project keeps; the oldest pins drop first past it. */
-export const MAX_PINNED_THREADS = 500;
 
 /** Shape of the persisted `group.json` membership file. */
 export interface RepoGroupFile {
@@ -243,44 +222,6 @@ export interface RepoGroupRunOn {
     serverId: string;
 }
 
-/** A group member resolved against the live workspace registry. */
-export interface RepoGroupMember {
-    workspaceId: string;
-    /** True when the member cannot currently be used for context injection. */
-    stale: boolean;
-    /** Why the member is stale; absent for live members. */
-    staleReason?: 'workspace-removed' | 'path-missing';
-    /** RepoGroupRegistry workspace name; absent when the workspace was removed. */
-    name?: string;
-    /** RepoGroupRegistry absolute root path; absent when the workspace was removed. */
-    rootPath?: string;
-    /** This group's note about the member; absent when unset. */
-    description?: string;
-    /** Whether provider tools must enforce this member root as read-only. */
-    readOnly: boolean;
-}
-
-/** `null` clears icon or color; `archived` and `pinned` set or clear `archivedAt` and `pinnedAt`. */
-export interface RepoGroupAppearanceUpdate {
-    icon?: string | null;
-    color?: string | null;
-    archived?: boolean;
-    pinned?: boolean;
-}
-
-/** Project settings: `null` (or an empty string / empty choice) clears each. */
-export interface RepoGroupSettingsUpdate {
-    instructions?: string | null;
-    /** Partial: only the roles named change; `null` clears that role. */
-    models?: { orchestrator?: RepoGroupModelChoice | null; threads?: RepoGroupModelChoice | null };
-    usageLimitAutoRetry?: boolean | null;
-    memberChatsInRepos?: boolean;
-    /** `null` (or empty) detaches the environment. */
-    environmentId?: string | null;
-    /** All three switches at once; `null` restores the defaults. */
-    notifications?: ProjectNotificationSwitches | null;
-}
-
 /** A workspace as the registry lists it; the part groups read. */
 export interface RepoGroupWorkspace {
     id: string;
@@ -293,28 +234,6 @@ export interface RepoGroupWorkspace {
 
 export type RepoGroupRegistry = { getWorkspaces(): Promise<readonly RepoGroupWorkspace[]> };
 
-/** Why a new writer was refused, one per member and blocking group. */
-export interface RepoGroupWriterConflict {
-    workspaceId: string;
-    writerWorkspaceId?: string;
-    writerGroupId: string;
-    writerGroupName: string;
-    writerGroupLink: string;
-    reason: 'writer-exists' | 'unresolved-membership';
-}
-
-/** Every repo's sharing and writers; see {@link getRepoGroupAccess}. */
-export interface RepoGroupAccess {
-    enabled: boolean;
-    members: Array<{ workspaceId: string; shared: boolean; unresolved: boolean; writers: RepoGroupWriterConflict[] }>;
-}
-
-export interface RepoGroupAccessPolicy {
-    liveMembers: Array<RepoGroupMember & { rootPath: string }>;
-    writableDirectories: string[];
-    readOnlyDirectories: string[];
-}
-
 export interface RepoGroupCreateInput {
     name: string;
     members: string[];
@@ -323,19 +242,6 @@ export interface RepoGroupCreateInput {
     /** Where new chats run; see {@link RepoGroupFile.runOn}. */
     runOn?: RepoGroupRunOn | null;
 }
-
-/** Descriptions, read-only flags and sandbox setups are partial patches. */
-export type RepoGroupUpdate = {
-    name?: string;
-    members?: string[];
-    /** An empty string clears that member's description. */
-    descriptions?: Record<string, string>;
-    readOnly?: Record<string, boolean>;
-    /** `null` runs new chats on this server again. */
-    runOn?: RepoGroupRunOn | null;
-    /** `null` or an empty entry clears it. */
-    sandboxSetup?: Record<string, RepoGroupSandboxSetup | null>;
-} & RepoGroupAppearanceUpdate & RepoGroupSettingsUpdate;
 
 /** Raised when create/update input fails shape or registry validation. */
 export class RepoGroupValidationError extends Error {
@@ -391,89 +297,9 @@ export async function repoGroupRegistrySnapshot(store: RepoGroupRegistry): Promi
     return (await store.getWorkspaces()).map(({ id, name, rootPath, virtual, remoteUrl }) => ({ id, name, rootPath, virtual, remoteUrl }));
 }
 
-// ---------------------------------------------------------------- values
-
-export function isRepoGroupWorkspaceId(id: string): boolean {
-    return typeof id === 'string' && loadNativeRepoGroups().repoGroupIsId(id);
-}
-
-export function isProjectAppearanceKey(value: unknown): value is string {
-    return typeof value === 'string' && loadNativeRepoGroups().repoGroupIsAppearanceKey(value);
-}
-
-/** Environment ids are `env_` + hex (see `saved-environments.ts`). */
-export function isEnvironmentId(value: unknown): value is string {
-    return typeof value === 'string' && loadNativeRepoGroups().repoGroupIsEnvironmentId(value);
-}
-
-/** A branch name git would accept as a ref and that cannot be read as an option. */
-export function isSafeBranchName(value: string): boolean {
-    return loadNativeRepoGroups().repoGroupIsSafeBranchName(value);
-}
-
-/**
- * True when a repo URL carries credentials: a password anywhere, or a user
- * name on http(s). Allowed: `ssh://git@host`, `git@host:path`, and Azure
- * DevOps clone URLs whose user name is the organization (`https://org@dev.azure.com/org/...`).
- */
-export function repoUrlHasCredentials(url: string): boolean {
-    return loadNativeRepoGroups().repoGroupUrlHasCredentials(url);
-}
-
-/** Replace the user name and password in any URL inside `text` with `***`. */
-export function redactUrlCredentials(text: string): string {
-    return loadNativeRepoGroups().repoGroupRedactUrlCredentials(text);
-}
-
-/**
- * A project file path as stored in {@link RepoGroupFile.pinnedFiles}: forward
- * slashes, no leading `./` or `/`, no empty, `.` or `..` segments. Undefined
- * when the path is not a plain relative path.
- */
-export function normalizeProjectFilePath(value: string): string | undefined {
-    return loadNativeRepoGroups().repoGroupNormalizeFilePath(value) ?? undefined;
-}
-
-/** A model choice, or undefined when it picks nothing. Tolerates junk. */
-export function parseModelChoice(value: unknown): RepoGroupModelChoice | undefined {
-    const parsed = loadNativeRepoGroups().repoGroupParseModelChoice(JSON.stringify(value ?? null));
-    return parsed ? JSON.parse(parsed) as RepoGroupModelChoice : undefined;
-}
-
-/** One member's setup, or undefined when it sets nothing. Tolerates junk. */
-export function parseSandboxSetupEntry(value: unknown): RepoGroupSandboxSetup | undefined {
-    const parsed = loadNativeRepoGroups().repoGroupParseSandboxSetup(JSON.stringify(value ?? null));
-    return parsed ? JSON.parse(parsed) as RepoGroupSandboxSetup : undefined;
-}
-
 /** The project's shared files folder: kept across threads, readable and writable by every chat. */
 export function projectFilesRoot(dataDir: string, groupId: string): string {
     return path.join(dataDir, 'repos', groupId, PROJECT_FILES_DIR_NAME);
-}
-
-/**
- * The fields a project's icon, color and archive state add to API responses
- * (repo-group detail and the workspace list). Named `project*` so they never
- * clash with a workspace's own hex `color`.
- */
-export function projectAppearance(file: Pick<RepoGroupFile, 'icon' | 'color' | 'archivedAt'>): { projectIcon?: string; projectColor?: string; archivedAt?: string } {
-    return {
-        ...(file.icon ? { projectIcon: file.icon } : {}),
-        ...(file.color ? { projectColor: file.color } : {}),
-        ...(file.archivedAt ? { archivedAt: file.archivedAt } : {}),
-    };
-}
-
-/** Project settings fields for the single-project API responses. */
-export function projectSettings(file: Pick<RepoGroupFile, 'instructions' | 'pinnedFiles' | 'models' | 'usageLimitAutoRetry' | 'memberChatsInRepos' | 'environmentId'>): Pick<RepoGroupFile, 'instructions' | 'pinnedFiles' | 'models' | 'usageLimitAutoRetry' | 'memberChatsInRepos' | 'environmentId'> {
-    return {
-        ...(file.instructions ? { instructions: file.instructions } : {}),
-        ...(file.pinnedFiles?.length ? { pinnedFiles: file.pinnedFiles } : {}),
-        ...(file.models ? { models: file.models } : {}),
-        ...(typeof file.usageLimitAutoRetry === 'boolean' ? { usageLimitAutoRetry: file.usageLimitAutoRetry } : {}),
-        ...(file.memberChatsInRepos ? { memberChatsInRepos: true } : {}),
-        ...(file.environmentId ? { environmentId: file.environmentId } : {}),
-    };
 }
 
 // ---------------------------------------------------------------- the file
@@ -557,29 +383,6 @@ export async function createRepoGroup(
 }
 
 /**
- * Update a group's name, membership and settings. Member changes are
- * validated exactly like creation. A rename also updates the registered
- * workspace name so the picker stays in sync. Returns the updated file, or
- * `undefined` when the group does not exist.
- */
-export async function updateRepoGroup(
-    dataDir: string,
-    store: RepoGroupRegistry & { updateWorkspace(id: string, updates: { name: string }): Promise<unknown> },
-    groupId: string,
-    updates: RepoGroupUpdate,
-    options: { exclusiveWriter?: boolean } = {},
-): Promise<RepoGroupFile | undefined> {
-    return withRepoGroupMutation(dataDir, async () => {
-        const current = readRepoGroup(dataDir, groupId);
-        if (!current) return undefined;
-        const workspaces = await repoGroupRegistrySnapshot(store);
-        const next = runRepoGroupOp<RepoGroupFile | undefined>(dataDir, { op: 'update', groupId, updates, workspaces, exclusiveWriter: options.exclusiveWriter });
-        if (next && next.name !== current.name) await store.updateWorkspace(groupId, { name: next.name });
-        return next;
-    });
-}
-
-/**
  * Record `processId` as the group's orchestrator unless it already has one
  * whose process still exists or is still waiting in the queue (`isQueued`;
  * a queued chat has no process yet). Returns the orchestrator id the group ends up
@@ -599,130 +402,11 @@ export async function claimRepoGroupOrchestrator(
     });
 }
 
-/**
- * Change the project's pinned files: pin or unpin one path, or follow a
- * rename/move (`from` -> `to`; a folder carries the pins under it) or a delete
- * (`removed`; a folder drops the pins under it). Returns the resulting pins,
- * or `undefined` when the group does not exist.
- */
-export async function updateRepoGroupPinnedFiles(
-    dataDir: string,
-    groupId: string,
-    change: { pin: string; pinned: boolean } | { from: string; to: string } | { removed: string },
-): Promise<string[] | undefined> {
-    return withRepoGroupMutation(dataDir, () => runRepoGroupOp<string[] | undefined>(dataDir, { op: 'pinnedFiles', groupId, change }));
-}
-
-/**
- * Projects look thread bookkeeping: `adopt` stamps {@link RepoGroupFile.adoptedAt}
- * once; `mark` resolves or reopens one thread as of now. Returns the group's
- * resulting state, or `undefined` when the group does not exist.
- */
-export async function updateRepoGroupThreads(
-    dataDir: string,
-    groupId: string,
-    input: { adopt?: boolean; mark?: { threadId: string; resolved: boolean; remindAt?: string } },
-    now: () => Date = () => new Date(),
-): Promise<Pick<RepoGroupFile, 'adoptedAt' | 'threadMarks'> | undefined> {
-    return withRepoGroupMutation(dataDir, () =>
-        runRepoGroupOp<Pick<RepoGroupFile, 'adoptedAt' | 'threadMarks'> | undefined>(dataDir, { op: 'threads', groupId, input }, now()));
-}
-
-/**
- * Pin (`true`, stamped now) or unpin (`false`) a project's threads by thread
- * id. Pinning a pinned thread keeps its first pin time. Returns the group's
- * resulting pins, or `undefined` when the group does not exist.
- */
-export async function updateRepoGroupThreadPins(
-    dataDir: string,
-    groupId: string,
-    pins: Readonly<Record<string, boolean>>,
-    now: () => Date = () => new Date(),
-): Promise<Record<string, string> | undefined> {
-    return withRepoGroupMutation(dataDir, () =>
-        runRepoGroupOp<Record<string, string> | undefined>(dataDir, { op: 'threadPins', groupId, pins }, now()));
-}
-
-/**
- * Clear every reminder in the group that is due at `now`: the thread comes
- * back to its normal group. Returns the thread ids that came back.
- */
-export async function clearDueThreadReminders(dataDir: string, groupId: string, now: Date = new Date()): Promise<string[]> {
-    return withRepoGroupMutation(dataDir, () => runRepoGroupOp<string[] | undefined>(dataDir, { op: 'clearDueReminders', groupId }, now) ?? []);
-}
-
-/**
- * Pause or resume a project: `pausedAt` set pauses it (keeping the first
- * pause time) and records `pausedChats`; null resumes it and clears both.
- * Returns the group's state before the change, or `undefined` when the group
- * does not exist.
- */
-export async function setRepoGroupPaused(
-    dataDir: string,
-    groupId: string,
-    input: { pausedAt: string; pausedChats: string[] } | null,
-): Promise<Pick<RepoGroupFile, 'pausedAt' | 'pausedChats'> | undefined> {
-    return withRepoGroupMutation(dataDir, () =>
-        runRepoGroupOp<Pick<RepoGroupFile, 'pausedAt' | 'pausedChats'> | undefined>(dataDir, { op: 'setPaused', groupId, input }));
-}
-
-/**
- * Resolve a group's members against the live workspace registry. Members
- * whose workspace was removed, or whose root path no longer exists on disk,
- * are returned marked stale so callers can skip them for context injection
- * and surface them in the edit dialog. Strict reads reject missing or malformed
- * membership files.
- */
-export async function resolveRepoGroupMembers(
-    dataDir: string,
-    store: RepoGroupRegistry,
-    groupId: string,
-    options: { strict?: boolean } = {},
-): Promise<RepoGroupMember[]> {
-    return runRepoGroupOp(dataDir, { op: 'resolveMembers', groupId, strict: options.strict, workspaces: await repoGroupRegistrySnapshot(store) });
-}
-
-/**
- * Delete a group: deregisters the workspace so it disappears from the
- * picker, but leaves `<dataDir>/repos/<groupId>/` (notes, membership file,
- * process history) on disk. Returns true when the workspace was registered.
- */
-export async function deleteRepoGroup(
-    store: { removeWorkspace(id: string): Promise<boolean> },
-    groupId: string,
-): Promise<boolean> {
-    if (!isRepoGroupWorkspaceId(groupId)) return false;
-    return store.removeWorkspace(groupId);
-}
-
 // ---------------------------------------------------------------- access
 
 /** True when two roots are the same folder or one holds the other. */
 export function repoGroupRootsOverlap(left: string, right: string, platform: NodeJS.Platform = process.platform): boolean {
     return loadNativeRepoGroups().repoGroupRootsOverlap(left, right, platform);
-}
-
-/** Splits the live members into writable and read-only directories, by real path. */
-export function buildRepoGroupAccessPolicy(members: readonly RepoGroupMember[]): RepoGroupAccessPolicy {
-    return runRepoGroupOp('', { op: 'policy', members });
-}
-
-/** Advisory snapshot only; admission remains authoritative at save time. */
-export async function getRepoGroupAccess(
-    dataDir: string, store: RepoGroupRegistry, enabled: boolean, groupId?: string,
-): Promise<RepoGroupAccess> {
-    if (!enabled) return { enabled: false, members: [] };
-    return runRepoGroupOp(dataDir, { op: 'access', groupId, workspaces: await repoGroupRegistrySnapshot(store) });
-}
-
-// ---------------------------------------------------------------- order
-
-/** File, in the data dir, of the user's saved project order. */
-export const PROJECT_ORDER_FILE_NAME = 'project-order.json';
-
-/** The saved order; empty when nothing was saved or the file is unreadable. */
-export function readSavedProjectOrder(dataDir: string): string[] {
-    return runRepoGroupOp(dataDir, { op: 'readOrder' });
 }
 
 export function writeSavedProjectOrder(dataDir: string, ids: readonly string[]): void {

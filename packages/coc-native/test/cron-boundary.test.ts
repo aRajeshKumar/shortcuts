@@ -8,16 +8,7 @@
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
-
-import {
-    describeCron,
-    inspectCron,
-    loadNativeCron,
-    localTimeZone,
-    nativeCronStatus,
-    nextCronTime,
-    validateCronExpression,
-} from '../src/cron';
+import { inspectCron, loadNativeCron, localTimeZone, nextCronTime, validateCronExpression } from '../src/cron';
 
 const savedTz = process.env.TZ;
 afterEach(() => {
@@ -26,10 +17,6 @@ afterEach(() => {
 });
 
 describe('cron capability', () => {
-    it('reports the capability as loaded', () => {
-        expect(nativeCronStatus().loaded).toBe(true);
-    });
-
     it('refuses every wrong expression with its reason', () => {
         const cases: Array<[string, string]> = [
             ['0 25 * * *', 'Hour must be 0 to 23'],
@@ -135,10 +122,5 @@ describe('cron capability', () => {
 
     it('treats an unknown zone as UTC', () => {
         expect(loadNativeCron().nextCronTimeMs('0 9 * * *', 0, 'Not/AZone')).toBe(9 * 3_600_000);
-    });
-
-    it('describes common shapes and echoes the rest', () => {
-        expect(describeCron('30 8,17 * * 1,5')).toBe('Mon, Fri at 08:30, 17:30');
-        expect(describeCron('0 9-17 * * 1-5')).toBe('0 9-17 * * 1-5');
     });
 });

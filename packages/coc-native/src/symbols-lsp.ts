@@ -19,18 +19,12 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-
 import { nativeTriple } from './loader';
 import type { NativeAddonStatus } from './types';
 import { packageRootFrom } from './package-root';
 
 /** Package root — one level above the compiled `dist/`. */
 const PACKAGE_ROOT = packageRootFrom(__dirname);
-
-/** Raised when the symbols language server is needed but not on disk. */
-export class SymbolsLspBinaryError extends Error {
-    override readonly name = 'SymbolsLspBinaryError';
-}
 
 /** Executable name for a platform/arch, triple-qualified like the addon. */
 export function symbolsLspBinaryName(
@@ -104,21 +98,4 @@ function resolve(): NativeAddonStatus {
 export function symbolsLspStatus(): NativeAddonStatus {
     cached ??= resolve();
     return cached;
-}
-
-/**
- * The executable's absolute path, or a {@link SymbolsLspBinaryError} naming
- * everything that was tried. For the caller that is about to spawn it.
- */
-export function loadSymbolsLspBinary(): string {
-    const status = symbolsLspStatus();
-    if (!status.binaryPath) {
-        throw new SymbolsLspBinaryError(`@plusplusoneplusplus/coc-native: ${status.reason}`);
-    }
-    return status.binaryPath;
-}
-
-/** Drop the cached resolution — for tests that flip the environment. */
-export function resetSymbolsLspCache(): void {
-    cached = undefined;
 }

@@ -222,13 +222,6 @@ pub fn compute_dev_tunnel_backoff_ms(index: f64, random: f64) -> f64 {
     compute_backoff_ms(index, random)
 }
 
-/// One reconnect delay and its one-based attempt number.
-#[napi(object)]
-pub struct DevTunnelReconnectDelay {
-    pub delay_ms: f64,
-    pub attempt: u32,
-}
-
 /// Reconnect episode and liveness state for one managed host.
 #[napi]
 pub struct NativeDevTunnelHostRecovery {
@@ -243,11 +236,6 @@ impl NativeDevTunnelHostRecovery {
     }
 
     #[napi]
-    pub fn end_episode(&mut self) {
-        self.recovery.end_episode();
-    }
-
-    #[napi]
     pub fn reset(&mut self) {
         self.recovery.reset();
     }
@@ -258,19 +246,8 @@ impl NativeDevTunnelHostRecovery {
     }
 
     #[napi]
-    pub fn attempt_failed(&mut self, notify_on_new_episode: bool) -> bool {
-        self.recovery.attempt_failed(notify_on_new_episode)
-    }
-
-    #[napi]
     pub fn disconnected(&mut self) -> bool {
         self.recovery.disconnected()
-    }
-
-    #[napi]
-    pub fn next_delay(&mut self, random: f64) -> DevTunnelReconnectDelay {
-        let (delay_ms, attempt) = self.recovery.next_delay(random);
-        DevTunnelReconnectDelay { delay_ms, attempt }
     }
 
     #[napi]

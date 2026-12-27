@@ -1,13 +1,11 @@
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
-import type { NativeAddonStatus } from './types';
 import type {
-    BrowserCommand, BrowserAnnotationComment, AutoProviderResolutionResult, ResolveAutoProviderOptions,
-    ProviderQuotaType, ProviderQuotaResult, AgentProvidersQuotaResponse, UsageLimitRetryState,
-    RepoEvent, RepoEventTrigger, RepoEventFilter,
-    CiFixCheck, CiFixOtherChecks,
+    BrowserCommand, BrowserAnnotationComment, AutoProviderResolutionResult, ResolveAutoProviderOptions, CiFixCheck,
+    CiFixOtherChecks,
 } from './generated-helper-types';
-import type { ConcreteAgentProvider, ResolvedCLIConfig } from './generated-config-types';
+import type { ResolvedCLIConfig } from './generated-config-types';
+
 export type {
     BrowserCommand, BrowserControlElement, BrowserControlFrame, BrowserControlTab, BrowserCommandResult,
     BrowserCommandRequest, BrowserNavigationPrompt, BrowserTakeoverState, BrowserAnnotationPayloadSelection,
@@ -36,11 +34,6 @@ export function loadNativeSharedHelpers(): HelperAddon {
         `@plusplusoneplusplus/coc-native: ${nativeAddonStatus().binaryPath} does not export shared config/browser/provider helpers.\n` +
         'Rebuild it with `npm run build:native -w packages/coc-native`.',
     );
-}
-export function nativeSharedHelpersStatus(): NativeAddonStatus {
-    const status = nativeAddonStatus();
-    if (!status.loaded || isHelperAddon(loadNativeAddon())) return status;
-    return { loaded: false, binaryPath: status.binaryPath, reason: 'Missing shared helpers capability' };
 }
 function encode(value: unknown, marker: string): unknown {
     const tag = (kind: string, value: unknown) => ({ [marker]: { kind, value } });
@@ -90,88 +83,12 @@ export function assertBrowserCommand(raw: unknown): asserts raw is BrowserComman
 }
 export function parseBrowserCommand(raw: unknown): BrowserCommand { assertBrowserCommand(raw); return raw; }
 export function browserApprovalSite(url: string): string | null { return sharedHelperCall('browserApprovalSite', [url]); }
-export function validateBrowserApprovalUrl(value: unknown): { site: string; error?: never } | { site?: never; error: string } {
-    return sharedHelperCall('validateBrowserApprovalUrl', [value]);
-}
 export function serializeBrowserAnnotations(comments: readonly BrowserAnnotationComment[]): string {
     return fromUnits(sharedHelperCall<number[]>('serializeBrowserAnnotations', [comments]));
 }
-export function isImageDataUrl(value: string): boolean { return sharedHelperCall('isImageDataUrl', [value]); }
-export function isDisplayImageDataUrl(value: string): boolean { return sharedHelperCall('isDisplayImageDataUrl', [value]); }
-export function isUnsupportedWorkspacePreviewFile(path: string): boolean { return sharedHelperCall('isUnsupportedWorkspacePreviewFile', [path]); }
 export function resolveAutoAgentProvider(routing: ResolvedCLIConfig['agentProviderRouting']['auto'], options: ResolveAutoProviderOptions): AutoProviderResolutionResult {
     return sharedHelperCall('resolveAutoAgentProvider', [routing, options]);
 }
-export function resolveDefaultAgentProvider(config: Pick<ResolvedCLIConfig, 'defaultProvider' | 'features' | 'agentProviderRouting'>, options: ResolveAutoProviderOptions): AutoProviderResolutionResult {
-    return sharedHelperCall('resolveDefaultAgentProvider', [config, options]);
-}
-export function isConcreteAgentProvider(value: unknown): value is ConcreteAgentProvider { return sharedHelperCall('isConcreteAgentProvider', [value]); }
-export function getQuotaPercent(value: number | undefined): number { return sharedHelperCall('quotaPercent', [value]); }
-export function getQuotaUsedPercent(value: number | undefined): number { return sharedHelperCall('quotaUsedPercent', [value]); }
-export function getFiniteQuotaTypes(types: readonly ProviderQuotaType[] | undefined): ProviderQuotaType[] {
-    return sharedHelperCall<number[]>('quotaIndexes', [types, false]).map(index => types![index]);
-}
-export function getUnlimitedQuotaTypes(types: readonly ProviderQuotaType[] | undefined): ProviderQuotaType[] {
-    return sharedHelperCall<number[]>('quotaIndexes', [types, true]).map(index => types![index]);
-}
-export function getTightestFiniteQuotaType(types: readonly ProviderQuotaType[] | undefined): ProviderQuotaType | null {
-    const index = sharedHelperCall<number | null>('tightestQuotaIndex', [types]);
-    return index === null ? null : types![index];
-}
-export interface MostConstrainedQuota {
-    provider: ProviderQuotaResult; quotaType: ProviderQuotaType; remainingPercent: number; usedPercent: number;
-}
-export function getMostConstrainedProviderQuota(data: AgentProvidersQuotaResponse | null | undefined, enabled?: readonly ConcreteAgentProvider[]): MostConstrainedQuota | null {
-    const result = sharedHelperCall<{ provider: number; pool: number; remainingPercent: number; usedPercent: number } | null>('mostConstrainedQuota', [data, enabled]);
-    if (!result) return null;
-    const provider = data!.providers[result.provider];
-    return { provider, quotaType: provider.quotaTypes[result.pool], remainingPercent: result.remainingPercent, usedPercent: result.usedPercent };
-}
-export function readUsageLimitRetryState(metadata: Record<string, unknown> | null | undefined): UsageLimitRetryState | undefined {
-    const state = metadata?.usageLimitRetry;
-    return sharedHelperCall<boolean>('usageRetryValid', [state]) ? state as UsageLimitRetryState : undefined;
-}
-export function usageLimitWaitAt(status: string | undefined, retry: { firesAt?: unknown; resetsAt?: unknown } | null | undefined): string | undefined {
-    return sharedHelperCall<boolean>('usageWaitValid', [status, retry, typeof retry?.firesAt === 'string' && Number.isFinite(Date.parse(retry.firesAt))]) ? retry!.firesAt as string : undefined;
-}
-export function isUsageLimitError(error: string | null | undefined): boolean { return sharedHelperCall('isUsageLimitError', [error]); }
-export function parseUsageLimitResetAt(error: string | null | undefined, now = Date.now()): number | undefined {
-    const result = sharedHelperCall<{ iso?: string; local?: string; at?: number } | null>('usageResetAt', [error, now]);
-    if (!result) return undefined;
-    for (const candidate of [result.iso, result.local]) {
-        if (candidate) {
-            const parsed = Date.parse(candidate);
-            if (Number.isFinite(parsed)) return parsed;
-        }
-    }
-    return result.at ?? undefined;
-}
-export function getExhaustedQuotaResetAt(provider: ProviderQuotaResult | undefined, now = Date.now()): number | undefined {
-    const pools = provider?.quotaTypes.map(pool => ({ ...pool, parsedResetAt: pool.resetDate ? Date.parse(pool.resetDate) : NaN }));
-    return sharedHelperCall<number | null>('exhaustedQuotaResetAt', [pools, now]) ?? undefined;
-}
-export function validateScrubCron(cron: string, now = new Date()): string | undefined {
-    return sharedHelperCall<string | null>('validateScrubCron', [cron, now.getTime(), Intl.DateTimeFormat().resolvedOptions().timeZone]) ?? undefined;
-}
-export function slugifyName(name: string): string { return sharedHelperCall('slugifyName', [name]); }
-export function parseRepoEventTriggers(raw: unknown): { ok: true; value: RepoEventTrigger[] } | { ok: false; error: string } {
-    return sharedHelperCall('parseRepoEventTriggers', [raw]);
-}
-export function matchesRepoEventFilter(event: RepoEvent, filter: RepoEventFilter): boolean { return sharedHelperCall('matchesRepoEventFilter', [event, filter]); }
-export function matchesRepoEventTrigger(trigger: RepoEventTrigger, event: RepoEvent): boolean { return sharedHelperCall('matchesRepoEventTrigger', [trigger, event]); }
-export function describeRepoEventTrigger(trigger: RepoEventTrigger): string { return fromUnits(sharedHelperCall<number[]>('describeRepoEventTrigger', [trigger])); }
-export function repoEventItemKey(event: Pick<RepoEvent, 'event' | 'repo' | 'number'>): string | undefined {
-    const result = sharedHelperCall<number[] | null>('repoEventItemKey', [event]);
-    return result === null ? undefined : fromUnits(result);
-}
-export function summarizeRepoEvent(event: RepoEvent): string { return fromUnits(sharedHelperCall<number[]>('summarizeRepoEvent', [event])); }
-function textLines(operation: string, args: readonly unknown[]): string[] {
-    return sharedHelperCall<number[][]>(operation, args).map(fromUnits);
-}
-export function buildPushThenStopRules(): string[] { return textLines('buildPushThenStopRules', []); }
-export function buildBranchDeliveryContract(branch?: string): string[] { return textLines('buildBranchDeliveryContract', [branch]); }
-export function buildFailureScopeRules(): string[] { return textLines('buildFailureScopeRules', []); }
-export function buildLogExcerptBlock(excerpt?: string): string[] { return textLines('buildLogExcerptBlock', [excerpt]); }
 export function buildCiFixPrompt(prNumber: string | number, checks: readonly CiFixCheck[], branch?: string, logExcerpt?: string, others: CiFixOtherChecks = {}): string {
     return fromUnits(sharedHelperCall<number[]>('buildCiFixPrompt', [String(prNumber), checks, branch, logExcerpt, others]));
 }

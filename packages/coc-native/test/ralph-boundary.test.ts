@@ -10,21 +10,8 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-
 import { afterEach, describe, expect, it, vi } from 'vitest';
-
-import {
-    buildFinalCheckPrompt,
-    buildRalphIterationPrompt,
-    buildRalphSubmitPrompt,
-    decideRalphFinalCheckActions,
-    decideRalphIterationActions,
-    formatHumanInputSection,
-    formatProgressSection,
-    loadNativeRalph,
-    parseProgressSections,
-    parseRalphSubmitResult,
-} from '../src/ralph';
+import { decideRalphFinalCheckActions, decideRalphIterationActions } from '../src/ralph';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const golden: { cases: Array<{ fn: string; input: any; output: string; divergence?: string }> } = JSON.parse(
@@ -34,32 +21,11 @@ const golden: { cases: Array<{ fn: string; input: any; output: string; divergenc
 const UNDEF = { $undefined: true };
 const render = (value: unknown) => JSON.stringify(value, (_k, v) => (v === undefined ? UNDEF : v));
 
-/** The exported functions, called the way the pre-port TypeScript was. */
-const exported: Record<string, (input: any) => unknown> = {
-    formatProgressSection: input => formatProgressSection(input),
-    parseProgressSections: input => parseProgressSections(input.md),
-    formatHumanInputSection: input => formatHumanInputSection(input.input, input.request),
-    buildRalphIterationPrompt: input => buildRalphIterationPrompt(input),
-    buildFinalCheckPrompt: input => buildFinalCheckPrompt(input),
-    buildRalphSubmitPrompt: input => buildRalphSubmitPrompt(input),
-    parseRalphSubmitResult: input => parseRalphSubmitResult(input.text),
-    decideRalphIterationActions: input => decideRalphIterationActions(input),
-    decideRalphFinalCheckActions: input => decideRalphFinalCheckActions(input),
-};
-
 afterEach(() => {
     vi.useRealTimers();
 });
 
 describe('Ralph capability', () => {
-    it('replays the golden through the wrapper, keys in order', () => {
-        const cases = golden.cases.filter(c => c.fn in exported && !c.divergence);
-        expect(cases.length).toBeGreaterThan(180);
-        for (const c of cases) {
-            expect(render(exported[c.fn](structuredClone(c.input))), `${c.fn} ${JSON.stringify(c.input).slice(0, 200)}`).toBe(c.output);
-        }
-    });
-
     it('passes adapterContext through by identity on every action', () => {
         const adapterContext = { scheduleId: 's1', marker: Symbol('kept') };
         const iteration = decideRalphIterationActions({
@@ -113,16 +79,5 @@ describe('Ralph capability', () => {
             maxGapFixLoops: 1,
         });
         expect(decision.progressSection).toContain('## Final Check 1 - RESULT FORMAT REPAIR REQUESTED - 2026-12-22T09:00:00.000Z');
-    });
-
-    it('reports malformed agent JSON with this engine\'s JSON.parse message', () => {
-        const raw = '{"status": "submitted",}';
-        let expected = '';
-        try {
-            JSON.parse(raw);
-        } catch (err) {
-            expected = (err as Error).message;
-        }
-        expect(parseRalphSubmitResult(`RALPH_SUBMIT_RESULT ${raw}`)).toEqual({ status: 'unparseable', error: `Malformed JSON: ${expected}` });
     });
 });

@@ -1,17 +1,13 @@
-//! Read-only reconstruction of native agent CLI transcripts: GitHub Copilot
-//! `events.jsonl`, Claude Code projects and Codex rollouts.
+//! Read-only reconstruction of GitHub Copilot's `events.jsonl` transcripts,
+//! and the JSON and text helpers shared with other modules.
 //!
 //! Every read streams the file line by line, so a large transcript is never
 //! held as one string, and malformed lines are skipped as a partially-written
-//! log allows. Output matches the TypeScript parsers it replaced, checked by
-//! `test/transcripts-parity.test.ts` against goldens those parsers produced.
-//! Nothing here writes to the CLI stores.
+//! log allows. `tests/transcripts.rs` pins the output with goldens. Nothing
+//! here writes to the CLI's files.
 
-mod claude;
-mod codex;
 mod copilot;
 pub mod json;
-mod store;
 pub(crate) mod turns;
 
 pub use copilot::is_safe_session_id;
@@ -19,11 +15,7 @@ pub use copilot::is_safe_session_id;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader};
 use std::path::Path;
-
-pub use store::{
-    iso_time, snippet_for_query, TranscriptEntry, TranscriptFormat, TranscriptMetadata,
-    TranscriptStore,
-};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use json::Json;
 pub use turns::js_trim;
@@ -64,4 +56,28 @@ pub fn read_copilot_session_state(session_state_dir: &Path, session_id: &str) ->
     let mut parser = copilot::CopilotParser::default();
     for_each_json_line(&path, |event| parser.push(event)).ok()?;
     parser.finish().map(|conversation| conversation.to_json())
+}
+
+/// `new Date(mtimeMs).toISOString()`.
+pub fn iso_time(time: SystemTime) -> String {
+    let millis = time.duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
+    let days = millis.div_euclid(86_400_000);
+    let ms_of_day = millis.rem_euclid(86_400_000);
+    // Howard Hinnant's civil_from_days.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}Z",
+        ms_of_day / 3_600_000,
+        ms_of_day / 60_000 % 60,
+        ms_of_day / 1000 % 60,
+        ms_of_day % 1000
+    )
 }

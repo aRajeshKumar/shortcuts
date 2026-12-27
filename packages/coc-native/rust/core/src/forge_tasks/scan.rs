@@ -48,7 +48,6 @@ pub fn is_context_file(file_name: &str) -> bool {
 }
 
 /// One markdown file of the tree.
-#[cfg_attr(feature = "napi", napi_derive::napi(object))]
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScannedTaskDocument {
     pub base_name: String,
@@ -65,7 +64,6 @@ pub struct ScannedTaskDocument {
 }
 
 /// Documents sharing a base name, folder and archived state.
-#[cfg_attr(feature = "napi", napi_derive::napi(object))]
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScannedTaskGroup {
     pub base_name: String,
@@ -76,7 +74,6 @@ pub struct ScannedTaskGroup {
 }
 
 /// One folder of the tree; `tasks` is always empty, so it is not carried.
-#[cfg_attr(feature = "napi", napi_derive::napi(object))]
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScannedTaskFolder {
     pub name: String,

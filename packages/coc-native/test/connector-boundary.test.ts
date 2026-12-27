@@ -10,26 +10,10 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-
 import { describe, expect, it } from 'vitest';
-
 import {
-    chunkWhatsAppText,
-    formatMessagingHelp,
-    formatMessagingHelpCommands,
-    hasRasterImageSignature,
-    validateWhatsAppMedia,
-    formatWhatsAppOutbound,
-    formatWhatsAppQuestion,
-    isMessagingControlCommand,
-    loadNativeConnector,
-    messagingCommandSpecs,
-    messagingModeSpecs,
-    nativeConnectorStatus,
-    parseMessagingCommand,
-    stripWhatsAppGlobalPrefix,
-    type MessagingHelpFormat,
-    type MessagingPlatform,
+    chunkWhatsAppText, hasRasterImageSignature, validateWhatsAppMedia, formatWhatsAppOutbound, formatWhatsAppQuestion,
+    loadNativeConnector, messagingCommandSpecs, messagingModeSpecs, stripWhatsAppGlobalPrefix,
 } from '../src/connector';
 
 const golden = JSON.parse(fs.readFileSync(
@@ -40,51 +24,11 @@ const FORMATTERS = {
     code: (t: string) => `<c>${t}</c>`,
     escape: (t: string) => t.replace(/[<>*_`\\|]/g, '\\$&'),
 };
-const formatOf = (names: Array<keyof typeof FORMATTERS>): MessagingHelpFormat =>
-    Object.fromEntries(names.map(name => [name, FORMATTERS[name]]));
 
 describe('connector capability', () => {
-    it('reports the capability as loaded', () => {
-        expect(nativeConnectorStatus().loaded).toBe(true);
-    });
-
-    it('parses every golden message with the same keys and values', () => {
-        expect(golden.parse.length).toBeGreaterThan(2000);
-        for (const c of golden.parse) {
-            const options = c.fixedTeamsChannel === null ? undefined : { fixedTeamsChannel: c.fixedTeamsChannel };
-            const actual = parseMessagingCommand(c.input, c.platform ?? undefined, options);
-            const expected = Object.fromEntries(c.keys.map((key: string) => [key, c.expected[key]]));
-            expect(actual, JSON.stringify(c.input)).toStrictEqual(expected);
-            expect(isMessagingControlCommand(actual)).toBe(c.control);
-        }
-    });
-
     it('lists the spec tables', () => {
         expect(messagingCommandSpecs()).toStrictEqual(golden.commandSpecs);
         expect(messagingModeSpecs()).toStrictEqual(golden.modeSpecs);
-    });
-
-    it('applies the caller formatters to the help', () => {
-        expect(formatMessagingHelp()).toBe(golden.helpText);
-        for (const c of golden.help) {
-            const format = {
-                ...formatOf(c.formatters), platform: (c.platform ?? undefined) as MessagingPlatform | undefined,
-                fixedTeamsChannel: c.fixedTeamsChannel ?? undefined,
-            };
-            expect(formatMessagingHelp(format)).toBe(c.expected);
-        }
-        for (const c of golden.helpCommands) {
-            expect(formatMessagingHelpCommands(c.specs, formatOf(c.formatters))).toBe(c.expected);
-        }
-    });
-
-    it('calls each formatter once per styled run, in output order', () => {
-        const calls: string[] = [];
-        formatMessagingHelpCommands(
-            [{ group: 'G', usage: 'u', summary: 's', example: 'e' }],
-            { strong: t => (calls.push(`strong:${t}`), t), escape: t => (calls.push(`escape:${t}`), t) },
-        );
-        expect(calls).toEqual(['strong:G', 'escape:u', 'escape:s', 'escape:e']);
     });
 
     it('formats WhatsApp turns and questions', () => {

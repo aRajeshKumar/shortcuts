@@ -3,12 +3,10 @@
 //! wraps it: Node answers what only CoC's services know, everything else
 //! about the extension's session runs here.
 
-use coc_native_core::canvas_extensions::host::script_tools;
 use coc_native_core::canvas_extensions::host::{
     ExtensionHost, HostEvent, HostOptions, HostRequest,
 };
 use coc_native_core::jsonrpc_stdio::SpawnOptions;
-use coc_native_core::transcripts::json::Json;
 use napi::bindgen_prelude::Function;
 use napi::threadsafe_function::ThreadsafeFunctionCallMode;
 use napi::{Error, Result, Status};
@@ -194,18 +192,4 @@ impl NativeCanvasExtensionHost {
     pub fn cancel_scripts(&self) {
         self.inner.cancel_scripts();
     }
-}
-
-/// Whether a canvas script may call this tool: registered, scriptable,
-/// read-only, not `run_tool_script`.
-#[napi]
-pub fn canvas_ext_is_script_tool(name: String) -> bool {
-    script_tools::is_extension_script_tool(&name)
-}
-
-/// The problem with an extension's declared script tools (JSON text), or
-/// null when they are valid.
-#[napi]
-pub fn canvas_ext_script_tools_error(tools: String) -> Option<String> {
-    script_tools::validate(Json::parse(&tools).as_ref()).err()
 }

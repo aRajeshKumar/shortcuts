@@ -1,6 +1,5 @@
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
-import type { NativeAddonStatus } from './types';
 
 /**
  * forge's queue rules: follow-prompt text, pause and delay limits (with the
@@ -39,12 +38,6 @@ export function loadNativeForgeQueue(): NativeForgeQueueAddon {
         `@plusplusoneplusplus/coc-native: ${nativeAddonStatus().binaryPath} does not export the forge queue capability.\n` +
         'Rebuild it with `npm run build:native -w packages/coc-native`.',
     );
-}
-
-export function nativeForgeQueueStatus(): NativeAddonStatus {
-    const status = nativeAddonStatus();
-    if (!status.loaded || isForgeQueueAddon(loadNativeAddon())) return status;
-    return { loaded: false, binaryPath: status.binaryPath, reason: 'Missing forge queue capability' };
 }
 
 export function forgeQueueIsValidPauseHours(value: unknown): boolean {

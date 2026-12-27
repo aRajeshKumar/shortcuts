@@ -8,7 +8,6 @@
 import { randomUUID } from 'node:crypto';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
-import { observed } from './observe';
 import { type NativeDatabase, nativeDatabaseHandle, withSqliteError } from './sqlite';
 
 /** The exact addon slice this capability requires. */
@@ -52,7 +51,7 @@ export class ChatLayout {
 
     constructor(database: NativeDatabase) {
         const handle = nativeDatabaseHandle(database);
-        this.native = observed(call(() => new (loadNativeChatLayout().NativeChatLayout)(handle)), 'chatLayout');
+        this.native = call(() => new (loadNativeChatLayout().NativeChatLayout)(handle));
     }
 
     /** The folders in the user's order; the newest first among equals. */

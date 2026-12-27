@@ -10,7 +10,6 @@
  */
 
 import * as path from 'node:path';
-
 import type { CanvasInstanceRequest, CanvasMcpServerList, CanvasToolMetadataResult, DiscoveredCanvasExtension } from './canvas-extensions';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
@@ -18,8 +17,6 @@ import type * as Bindings from './native-bindings';
 /** The slice of the addon this capability needs. */
 export interface NativeCanvasExtensionHostAddon {
     NativeCanvasExtensionHost: typeof Bindings.NativeCanvasExtensionHost;
-    canvasExtIsScriptTool: typeof Bindings.canvasExtIsScriptTool;
-    canvasExtScriptToolsError: typeof Bindings.canvasExtScriptToolsError;
 }
 
 let cached: NativeCanvasExtensionHostAddon | undefined;
@@ -35,19 +32,6 @@ export function loadNativeCanvasExtensionHost(): NativeCanvasExtensionHostAddon 
         `@plusplusoneplusplus/coc-native: ${nativeAddonStatus().binaryPath} loaded but does not export the canvas extension host capability.\n` +
             'Rebuild it with `npm run build:native -w packages/coc-native`.',
     );
-}
-
-// ------------------------------------------------------------- script tools
-
-/** Whether a canvas script may call this tool: registered, scriptable, read-only, not `run_tool_script`. */
-export function isExtensionScriptTool(name: string): boolean {
-    return loadNativeCanvasExtensionHost().canvasExtIsScriptTool(name);
-}
-
-/** Validate an extension's declared script tools. Absent is valid and means no tool access. */
-export function validateExtensionScriptTools(tools: unknown): { ok: true; tools: string[] } | { ok: false; error: string } {
-    const error = loadNativeCanvasExtensionHost().canvasExtScriptToolsError(JSON.stringify(tools ?? null));
-    return error == null ? { ok: true, tools: [...(tools as string[] | null | undefined) ?? []] } : { ok: false, error };
 }
 
 // --------------------------------------------------------------------- host

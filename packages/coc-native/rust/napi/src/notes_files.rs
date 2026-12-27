@@ -5,7 +5,6 @@
 //! comes back as `error` and `statusCode`; a file system failure rejects with
 //! the message Node's `fs` would have thrown.
 
-use coc_native_core::notes_files::search_scopes::{self, Refresh, SearchScopes};
 use coc_native_core::notes_files::{attachments, paths, Failure, Refusal, RootRequest};
 use coc_native_core::store::note_chat;
 use napi::bindgen_prelude::Buffer;
@@ -115,12 +114,6 @@ pub fn normalize_note_path(path: String) -> Option<String> {
     paths::normalize_relative_note_path(&path)
 }
 
-/// The folder of a normalized note path; `null` at the notes root.
-#[napi]
-pub fn note_path_section(path: String) -> Option<String> {
-    paths::note_section_path(&path).map(str::to_owned)
-}
-
 /// One `note_chat_bindings` row.
 #[napi(object)]
 pub struct NativeNoteChatBinding {
@@ -208,143 +201,3 @@ fn count(changes: coc_native_core::sqlite::Result<u64>) -> Result<u32> {
 }
 
 // ── Search scopes ───────────────────────────────────────────────────────────
-
-/// One notes root to search, already authorized.
-#[napi(object)]
-pub struct NoteSearchScope {
-    pub workspace_id: String,
-    pub root_id: String,
-    pub absolute_path: String,
-    pub is_default: bool,
-    pub is_task_derived: Option<bool>,
-}
-
-/// The scope a search uses. When `created`, subscribe to `absolutePath` and
-/// `close` the scope if that fails; `closed` is the scope it replaces.
-#[napi(object)]
-pub struct NoteSearchOpened {
-    pub scope: u32,
-    pub created: bool,
-    pub absolute_path: String,
-    pub closed: Option<u32>,
-}
-
-/// An index refresh to run: these files, or the whole index without `files`.
-#[napi(object)]
-pub struct NoteSearchRefresh {
-    pub files: Option<Vec<String>>,
-}
-
-fn refresh(refresh: Refresh) -> NoteSearchRefresh {
-    NoteSearchRefresh {
-        files: match refresh {
-            Refresh::Full => None,
-            Refresh::Files(files) => Some(files),
-        },
-    }
-}
-
-/// Which notes roots have a search index, and when each refreshes. Methods
-/// that close scopes return their ids.
-#[napi]
-#[derive(Default)]
-pub struct NativeNoteSearchScopes {
-    scopes: SearchScopes,
-}
-
-#[napi]
-impl NativeNoteSearchScopes {
-    #[napi(constructor)]
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// The scope to search, created when the root has none. Throws when the
-    /// root cannot be searched.
-    #[napi]
-    pub fn open(&mut self, scope: NoteSearchScope) -> Result<NoteSearchOpened> {
-        let opened = self
-            .scopes
-            .open(search_scopes::Scope {
-                workspace_id: scope.workspace_id,
-                root_id: scope.root_id,
-                absolute_path: scope.absolute_path,
-                is_default: scope.is_default,
-                is_task_derived: scope.is_task_derived.unwrap_or(false),
-            })
-            .map_err(Error::from_reason)?;
-        Ok(NoteSearchOpened {
-            scope: opened.scope,
-            created: opened.created,
-            absolute_path: opened.absolute_path,
-            closed: opened.closed,
-        })
-    }
-
-    #[napi]
-    pub fn has(&self, workspace_id: String, root_id: String) -> bool {
-        self.scopes.has(&workspace_id, &root_id)
-    }
-
-    #[napi]
-    pub fn is_open(&self, scope: u32) -> bool {
-        self.scopes.is_open(scope)
-    }
-
-    #[napi]
-    pub fn close(&mut self, scope: u32) {
-        self.scopes.close(scope);
-    }
-
-    /// Drop one root and refuse it until it is reconciled or its workspace
-    /// is activated again.
-    #[napi]
-    pub fn evict_root(&mut self, workspace_id: String, root_id: String) -> Vec<u32> {
-        self.scopes.evict_root(&workspace_id, &root_id)
-    }
-
-    /// Drop a workspace and refuse it until it is activated again.
-    #[napi]
-    pub fn evict_workspace(&mut self, workspace_id: String) -> Vec<u32> {
-        self.scopes.evict_workspace(&workspace_id)
-    }
-
-    #[napi]
-    pub fn activate_workspace(&mut self, workspace_id: String) {
-        self.scopes.activate_workspace(&workspace_id);
-    }
-
-    /// Allow these roots and evict the workspace's others. `configuredOnly`
-    /// leaves the default root and task-derived roots alone.
-    #[napi]
-    pub fn reconcile_roots(
-        &mut self,
-        workspace_id: String,
-        root_ids: Vec<String>,
-        configured_only: bool,
-    ) -> Vec<u32> {
-        self.scopes.reconcile_roots(&workspace_id, &root_ids, configured_only)
-    }
-
-    #[napi]
-    pub fn dispose(&mut self) -> Vec<u32> {
-        self.scopes.dispose()
-    }
-
-    /// Files changed under the scope's root; the refresh to start, if any.
-    #[napi]
-    pub fn changed(
-        &mut self,
-        scope: u32,
-        paths: Vec<String>,
-        rescan: bool,
-    ) -> Option<NoteSearchRefresh> {
-        self.scopes.changed(scope, &paths, rescan).map(refresh)
-    }
-
-    /// The scope's refresh ended; the next one to start, if any.
-    #[napi]
-    pub fn refreshed(&mut self, scope: u32, failed: bool) -> Option<NoteSearchRefresh> {
-        self.scopes.refreshed(scope, failed).map(refresh)
-    }
-}

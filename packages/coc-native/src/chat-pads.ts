@@ -5,7 +5,6 @@
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
-import { observed } from './observe';
 import { type NativeDatabase, nativeDatabaseHandle, withSqliteError } from './sqlite';
 
 /** The exact addon slice this capability requires. */
@@ -27,9 +26,6 @@ export function loadNativeChatPads(): NativeChatPadsAddon {
             'Rebuild it with `npm run build:native -w packages/coc-native`.',
     );
 }
-
-/** The pads' collection in the `documents` table. */
-export const CHAT_PADS_DIR_NAME = 'chat-pads';
 
 export type PadEditor = 'ai' | 'user';
 
@@ -77,7 +73,7 @@ export class ChatPadStore {
 
     constructor(db: NativeDatabase, dataDir: string) {
         const handle = nativeDatabaseHandle(db);
-        this.native = observed(withSqliteError(() => new (loadNativeChatPads().NativeChatPads)(handle, dataDir)), 'chatPads');
+        this.native = withSqliteError(() => new (loadNativeChatPads().NativeChatPads)(handle, dataDir));
     }
 
     getPad(workspaceId: string, processId: string): ChatPad {

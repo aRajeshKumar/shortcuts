@@ -7,11 +7,9 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-
 import {
-    createTeamsReactionAdmission, formatTeamsReactionNotice, isTeamsCommandChat, isTeamsSourceMessageId,
-    normalizeTeamsRobotReaction, readTeamsReactionOutcome, TeamsCommandHistory, teamsOwnCommandPrompt,
-    teamsOwnCommandRefusal, teamsOwnCommandReplyParts, TeamsReactionHistory, teamsReactionOutcomeInstructions,
+    createTeamsReactionAdmission, isTeamsCommandChat, isTeamsSourceMessageId, normalizeTeamsRobotReaction,
+    teamsOwnCommandPrompt, teamsOwnCommandRefusal, teamsOwnCommandReplyParts,
 } from '../src/teams-requests';
 import type { TeamsIc3Message } from '../src/sdks';
 
@@ -63,40 +61,6 @@ describe('Teams requests boundary', () => {
             .toEqual({ kind: 'ignored', reason: 'unsupported-source' });
         expect(() => createTeamsReactionAdmission({ ...account, userId: 'x' }, now))
             .toThrow('Invalid Teams reaction admission session.');
-    });
-
-    it('asks for, reads and writes an outcome', () => {
-        const result = { kind: 'approval', outcome: 'done' } as const;
-        const answer = `Found\n\`\`\`teams-delegation-result\n${JSON.stringify({ requestId: 'r', ...result })}\n\`\`\``;
-        expect(teamsReactionOutcomeInstructions('r')).toContain('"requestId": "r"');
-        expect(readTeamsReactionOutcome(answer, 'r')).toEqual(result);
-        expect(readTeamsReactionOutcome(answer, 'other')).toBeUndefined();
-        expect(formatTeamsReactionNotice({ sourceText: 'a & b', result })).toContain('<p>a &amp; b</p>');
-        expect(() => formatTeamsReactionNotice({ sourceText: 'x', result: undefined as never }))
-            .toThrow('Invalid Teams reaction result.');
-        expect(() => formatTeamsReactionNotice({ sourceText: undefined as never, result }))
-            .toThrow('Invalid Teams reaction source text.');
-    });
-
-    it('collects history page by page', () => {
-        const history = new TeamsReactionHistory(chatId, '1');
-        expect(history.add({ items: [message('2')], rawCount: 1, next: {} })).toBe(true);
-        expect(() => history.finish()).toThrow('not found within bounded chat history');
-        expect(history.add({ items: [message('1', { text: 'Target' })], rawCount: 1 })).toBe(false);
-        const { messageContext, sourceText, sourceHtml } = history.finish();
-        expect([sourceText, sourceHtml]).toEqual(['Target', undefined]);
-        expect(JSON.parse(messageContext).target).toEqual(message('1', { text: 'Target' }));
-        expect(() => history.add({ items: [], rawCount: Number.NaN })).toThrow('Invalid Teams reaction history page.');
-    });
-
-    it('collects history only for a command in a thread', () => {
-        expect(TeamsCommandHistory.open(message('2'))).toBeUndefined();
-        const inThread = { chatKind: 'group', rootMessageId: '1' } as const;
-        const history = TeamsCommandHistory.open(message('2', inThread))!;
-        expect(history.addThread({ items: [message('1', { ...inThread, text: 'Root' })], rawCount: 1 })).toBe(false);
-        expect(history.endThread()).toBe(true);
-        expect(history.addChat({ items: [], rawCount: 0 })).toBe(false);
-        expect(history.prompt('Do it')).toMatch(/"text":"Root"[\s\S]*\nUser request:\nDo it$/);
     });
 
     it('recognizes a command and lays out its reply', () => {

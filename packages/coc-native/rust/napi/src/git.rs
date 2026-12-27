@@ -16,37 +16,25 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use coc_native_core::git::branch::{
-    branch_status, current_branch_name, list_branches, local_branch_names,
-    parse_porcelain_v2_branch_status, repository_status, upstream_config, BranchEntry, BranchPage,
-    BranchQuery, BranchStatus, RepositoryStatus, UpstreamConfig,
+    branch_status, current_branch_name, list_branches, repository_status, upstream_config,
+    BranchEntry, BranchPage, BranchQuery, BranchStatus, RepositoryStatus, UpstreamConfig,
 };
-use coc_native_core::git::commit::{
-    commit_diff, commit_files, file_bytes_at_commit, file_content_at_commit, file_exists_at_commit,
-    validate_ref, CommitFiles,
-};
-use coc_native_core::git::config::{global_config_add, global_config_get_all};
+use coc_native_core::git::commit::{commit_files, CommitFiles};
 use coc_native_core::git::diff::diff_no_index_with_context;
-use coc_native_core::git::log::{
-    get_commit, get_commits, history_args, parse_history, read_history, Commit, CommitPage,
-};
+use coc_native_core::git::log::{get_commits, Commit, CommitPage};
 use coc_native_core::git::patch_store::{
     PatchCancellation, PatchExecution, PatchScope, PatchSource, PatchStore, PatchStoreError,
-    PatchTransport, RemotePatchSource,
+    PatchTransport,
 };
 use coc_native_core::git::range::{
-    count_commits_ahead, default_remote_branch, merge_base, resolve_base_ref, upstream_branch,
-    BaseMode, BaseRefResolution, DefaultBranch,
+    count_commits_ahead, merge_base, resolve_base_ref, BaseMode, BaseRefResolution,
 };
-use coc_native_core::git::remote::{detect_remote_url, remote_url};
+use coc_native_core::git::remote::detect_remote_url;
 use coc_native_core::git::repo::{discover_workdir, resolved_git_dir};
-use coc_native_core::git::status::{
-    parse_porcelain, status_entries, StatusEntry, STATUS_TIMEOUT_MS,
-};
+use coc_native_core::git::status::{status_entries, StatusEntry, STATUS_TIMEOUT_MS};
 use coc_native_core::git::{run_git, GitCommandOptions, GitError, DEFAULT_TIMEOUT_MS};
-use napi::bindgen_prelude::JsObjectValue;
-use napi::bindgen_prelude::{AsyncTask, Buffer, Error, Result, Status, Task};
+use napi::bindgen_prelude::{AsyncTask, Error, Result, Status, Task};
 use napi::Env;
-use napi::JsValue;
 use napi_derive::napi;
 
 static STATUS_READS: napi::tokio::sync::Semaphore = napi::tokio::sync::Semaphore::const_new(4);
@@ -199,34 +187,6 @@ pub async fn git_status_entries(
     .await
 }
 
-pub struct ParseGitStatusTask {
-    output: String,
-}
-
-impl Task for ParseGitStatusTask {
-    type Output = Vec<StatusEntry>;
-    type JsValue = Vec<GitStatusEntry>;
-
-    fn compute(&mut self) -> Result<Self::Output> {
-        Ok(parse_porcelain(&self.output))
-    }
-
-    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        Ok(output.into_iter().map(GitStatusEntry::from).collect())
-    }
-}
-
-/// Parse porcelain text that was produced somewhere else.
-///
-/// This exists for repositories inside a WSL distro: those run git through
-/// `wsl.exe` in TypeScript and never reach {@link git_status_entries}, but the
-/// parser must still be the single one in the codebase. The work stays on a
-/// worker thread because a large repository's status output runs to megabytes.
-#[napi(ts_return_type = "Promise<GitStatusEntry[]>")]
-pub fn parse_git_status_porcelain(output: String) -> AsyncTask<ParseGitStatusTask> {
-    AsyncTask::new(ParseGitStatusTask { output })
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Commit history
 // ─────────────────────────────────────────────────────────────────────────────
@@ -344,70 +304,6 @@ pub fn git_log_commits(repo_root: String, options: GitLogOptions) -> AsyncTask<G
     AsyncTask::new(GitLogCommitsTask { repo_root: PathBuf::from(repo_root), options })
 }
 
-pub struct GitLogCommitTask {
-    repo_root: PathBuf,
-    rev: String,
-}
-
-impl Task for GitLogCommitTask {
-    type Output = Option<Commit>;
-    type JsValue = Option<GitLogCommit>;
-
-    fn compute(&mut self) -> Result<Self::Output> {
-        get_commit(&self.repo_root, &self.rev, now_seconds()).map_err(to_napi_error)
-    }
-
-    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        Ok(output.map(GitLogCommit::from))
-    }
-}
-
-/// Read one commit by any revision spec git would accept.
-///
-/// Resolves with `null` for a spec that names nothing, because the caller has
-/// always treated "no such commit" as an absent value rather than a failure.
-#[napi(ts_return_type = "Promise<GitLogCommit | null>")]
-pub fn git_log_commit(repo_root: String, rev: String) -> AsyncTask<GitLogCommitTask> {
-    AsyncTask::new(GitLogCommitTask { repo_root: PathBuf::from(repo_root), rev })
-}
-
-#[napi]
-pub fn prepare_git_history(
-    options: GitLogOptions,
-    rev: Option<String>,
-    fixed_search: Option<bool>,
-) -> Vec<String> {
-    history_args(
-        options.max_count,
-        options.skip,
-        options.search.as_deref(),
-        rev.as_deref(),
-        fixed_search.unwrap_or(false),
-        options.include_details.unwrap_or(false),
-    )
-}
-
-fn history_task(
-    read: impl FnOnce() -> Result<Vec<Commit>> + Send + 'static,
-) -> AsyncTask<crate::task::Blocking<Vec<GitLogCommit>>> {
-    AsyncTask::new(crate::task::Blocking::new(move || {
-        Ok(read()?.into_iter().map(GitLogCommit::from).collect())
-    }))
-}
-
-#[napi(ts_return_type = "Promise<GitLogCommit[]>")]
-pub fn git_history(
-    repo_root: String,
-    args: Vec<String>,
-) -> AsyncTask<crate::task::Blocking<Vec<GitLogCommit>>> {
-    history_task(move || read_history(&PathBuf::from(repo_root), &args).map_err(to_napi_error))
-}
-
-#[napi(ts_return_type = "Promise<GitLogCommit[]>")]
-pub fn process_git_history(output: String) -> AsyncTask<crate::task::Blocking<Vec<GitLogCommit>>> {
-    history_task(move || Ok(parse_history(&output)))
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Commit detail
 // ─────────────────────────────────────────────────────────────────────────────
@@ -429,254 +325,9 @@ pub fn git_commit_files(
     }))
 }
 
-/// Metadata batch for WSL, sharing the host plan.
-#[napi(ts_return_type = "Promise<string[][]>")]
-pub fn prepare_git_commit_files(
-    commit: String,
-) -> AsyncTask<crate::task::Blocking<Vec<Vec<String>>>> {
-    AsyncTask::new(crate::task::Blocking::new(move || {
-        Ok(coc_native_core::git::commit::commit_files_args(&commit))
-    }))
-}
-
-/// Join transported NUL metadata and resolve its comparison parent on a worker.
-#[napi(ts_return_type = "Promise<GitCommitFiles>")]
-pub fn process_git_commit_metadata(
-    name_status: String,
-    numstat: String,
-    parents: String,
-) -> AsyncTask<crate::task::Blocking<CommitFiles>> {
-    AsyncTask::new(crate::task::Blocking::new(move || {
-        Ok(coc_native_core::git::commit::process_commit_metadata(&name_status, &numstat, &parents))
-    }))
-}
-
-/// Read a commit's diff against its parent.
-///
-/// Git renders the shared first-parent/root patch plan on a worker.
-#[napi(ts_return_type = "Promise<string>")]
-pub fn git_commit_diff(
-    repo_root: String,
-    commit: String,
-    options: Option<GitExecOptions>,
-) -> AsyncTask<crate::task::Blocking<String>> {
-    let options = resolve_options(options);
-    AsyncTask::new(crate::task::Blocking::new(move || {
-        commit_diff(&PathBuf::from(repo_root), &commit, &options).map_err(to_napi_error)
-    }))
-}
-
-pub struct GitFileContentAtCommitTask {
-    repo_root: PathBuf,
-    rev: String,
-    path: String,
-}
-
-impl Task for GitFileContentAtCommitTask {
-    type Output = Option<String>;
-    type JsValue = Option<String>;
-
-    fn compute(&mut self) -> Result<Self::Output> {
-        file_content_at_commit(&self.repo_root, &self.rev, &self.path).map_err(to_napi_error)
-    }
-
-    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        Ok(output)
-    }
-}
-
-/// Read a file's content as it stood at a commit.
-///
-/// The blob comes out of the object database rather than off `git show`'s
-/// stdout, which is what keeps the trailing newline: every command that crosses
-/// this boundary loses one, and a file's bytes cannot afford to.
-///
-/// Resolves with `null` for a missing path, a revision that names nothing, and
-/// a path that names a directory. Only a path that is not a repository rejects.
-#[napi(ts_return_type = "Promise<string | null>")]
-pub fn git_file_content_at_commit(
-    repo_root: String,
-    rev: String,
-    path: String,
-) -> AsyncTask<GitFileContentAtCommitTask> {
-    AsyncTask::new(GitFileContentAtCommitTask { repo_root: PathBuf::from(repo_root), rev, path })
-}
-
-/// Options for a byte-exact, bounded blob read. Zero timeout disables the deadline.
-#[napi(object)]
-pub struct GitReadBlobOptions {
-    pub max_bytes: u32,
-    pub timeout: Option<u32>,
-}
-
-pub struct GitReadBlobTask {
-    repo_root: PathBuf,
-    sha: String,
-    max_bytes: usize,
-    timeout_ms: u64,
-    too_large: bool,
-}
-
-impl Task for GitReadBlobTask {
-    type Output = Vec<u8>;
-    type JsValue = Buffer;
-
-    fn compute(&mut self) -> Result<Self::Output> {
-        coc_native_core::git::blob::read_blob(
-            &self.repo_root,
-            &self.sha,
-            self.max_bytes,
-            self.timeout_ms,
-        )
-        .map_err(|error| {
-            self.too_large = error.kind == coc_native_core::git::GitErrorKind::BlobTooLarge;
-            to_napi_error(error)
-        })
-    }
-
-    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Buffer> {
-        Ok(Buffer::from(output))
-    }
-
-    fn reject(&mut self, env: Env, error: Error) -> Result<Buffer> {
-        if !self.too_large {
-            return Err(error);
-        }
-        let value = napi::JsError::from(error).into_unknown(env);
-        value.coerce_to_object()?.set_named_property("code", "GIT_BLOB_TOO_LARGE")?;
-        Err(Error::from(value))
-    }
-}
-
-/// Read raw blob bytes by object ID, including blobs reachable only from the index.
-#[napi(ts_return_type = "Promise<Buffer>")]
-pub fn git_read_blob(
-    repo_root: String,
-    sha: String,
-    options: GitReadBlobOptions,
-) -> AsyncTask<GitReadBlobTask> {
-    AsyncTask::new(GitReadBlobTask {
-        repo_root: PathBuf::from(repo_root),
-        sha,
-        max_bytes: options.max_bytes as usize,
-        timeout_ms: options.timeout.map_or(DEFAULT_TIMEOUT_MS, u64::from),
-        too_large: false,
-    })
-}
-
-pub struct GitFileBytesAtCommitTask {
-    repo_root: PathBuf,
-    rev: String,
-    path: String,
-}
-
-impl Task for GitFileBytesAtCommitTask {
-    type Output = Option<Vec<u8>>;
-    type JsValue = Option<Buffer>;
-
-    fn compute(&mut self) -> Result<Self::Output> {
-        file_bytes_at_commit(&self.repo_root, &self.rev, &self.path).map_err(to_napi_error)
-    }
-
-    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        Ok(output.map(Buffer::from))
-    }
-}
-
-/// Read a file's stored bytes as they stood at a commit.
-///
-/// The byte-exact twin of {@link git_file_content_at_commit}, for a caller that
-/// writes the result back to disk instead of showing it. Decoding to a string
-/// first would rewrite every byte sequence that is not valid UTF-8 into U+FFFD,
-/// so an image in the notes sync mirror would come back corrupted.
-///
-/// Resolves with `null` for a missing path, a revision that names nothing, and
-/// a path that names a directory. Only a path that is not a repository rejects.
-#[napi(ts_return_type = "Promise<Buffer | null>")]
-pub fn git_file_bytes_at_commit(
-    repo_root: String,
-    rev: String,
-    path: String,
-) -> AsyncTask<GitFileBytesAtCommitTask> {
-    AsyncTask::new(GitFileBytesAtCommitTask { repo_root: PathBuf::from(repo_root), rev, path })
-}
-
-pub struct GitFileExistsAtCommitTask {
-    repo_root: PathBuf,
-    rev: String,
-    path: String,
-}
-
-impl Task for GitFileExistsAtCommitTask {
-    type Output = bool;
-    type JsValue = bool;
-
-    fn compute(&mut self) -> Result<Self::Output> {
-        file_exists_at_commit(&self.repo_root, &self.rev, &self.path).map_err(to_napi_error)
-    }
-
-    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        Ok(output)
-    }
-}
-
-/// Whether `<rev>:<path>` names anything at a commit.
-///
-/// True for a directory as well as a file, because the `git cat-file -e` this
-/// replaces asks whether the object exists and a tree is an object.
-#[napi(ts_return_type = "Promise<boolean>")]
-pub fn git_file_exists_at_commit(
-    repo_root: String,
-    rev: String,
-    path: String,
-) -> AsyncTask<GitFileExistsAtCommitTask> {
-    AsyncTask::new(GitFileExistsAtCommitTask { repo_root: PathBuf::from(repo_root), rev, path })
-}
-
-pub struct GitValidateRefTask {
-    repo_root: PathBuf,
-    rev: String,
-}
-
-impl Task for GitValidateRefTask {
-    type Output = Option<String>;
-    type JsValue = Option<String>;
-
-    fn compute(&mut self) -> Result<Self::Output> {
-        validate_ref(&self.repo_root, &self.rev).map_err(to_napi_error)
-    }
-
-    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        Ok(output)
-    }
-}
-
-/// Resolve a ref and report its hash when it names a commit.
-///
-/// `rev-parse --verify` followed by `cat-file -t` in one crossing and no
-/// children. Resolves with `null` for a ref that names nothing *and* for one
-/// that names a non-commit — an annotated tag among them, because neither
-/// command peeled and neither does this.
-#[napi(ts_return_type = "Promise<string | null>")]
-pub fn git_validate_ref(repo_root: String, rev: String) -> AsyncTask<GitValidateRefTask> {
-    AsyncTask::new(GitValidateRefTask { repo_root: PathBuf::from(repo_root), rev })
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Commit ranges
 // ─────────────────────────────────────────────────────────────────────────────
-
-/// The repository's default branch, and whether it came from a remote ref.
-///
-/// `fromRemote` is what lets the caller keep memoising exactly the answers it
-/// always memoised: the TypeScript cached `origin/main`, `origin/master` and
-/// `origin/HEAD` for a minute and deliberately left the local `main`/`master`
-/// fallbacks uncached.
-#[napi(object)]
-pub struct GitRangeDefaultBranch {
-    pub name: String,
-    pub from_remote: bool,
-}
 
 /// Which ref a range is measured against, and whether that was the ref asked for.
 #[napi(object)]
@@ -687,62 +338,6 @@ pub struct GitRangeBaseRef {
     pub base_mode: String,
     /// True when `upstream` was asked for but the branch has no upstream.
     pub base_mode_fallback: bool,
-}
-
-pub struct GitRangeDefaultBranchTask {
-    repo_root: PathBuf,
-}
-
-impl Task for GitRangeDefaultBranchTask {
-    type Output = Option<DefaultBranch>;
-    type JsValue = Option<GitRangeDefaultBranch>;
-
-    fn compute(&mut self) -> Result<Self::Output> {
-        default_remote_branch(&self.repo_root).map_err(to_napi_error)
-    }
-
-    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        Ok(output.map(|branch| GitRangeDefaultBranch {
-            name: branch.name,
-            from_remote: branch.from_remote,
-        }))
-    }
-}
-
-/// Find the repository's default branch: `origin/main`, `origin/master`,
-/// whatever `origin/HEAD` points at, then local `main` or `master`.
-///
-/// Five ref lookups through `gix` where the TypeScript spawned up to five
-/// `rev-parse --verify` children. Resolves with `null` when none of them exist.
-#[napi(ts_return_type = "Promise<GitRangeDefaultBranch | null>")]
-pub fn git_range_default_branch(repo_root: String) -> AsyncTask<GitRangeDefaultBranchTask> {
-    AsyncTask::new(GitRangeDefaultBranchTask { repo_root: PathBuf::from(repo_root) })
-}
-
-pub struct GitRangeUpstreamTask {
-    repo_root: PathBuf,
-}
-
-impl Task for GitRangeUpstreamTask {
-    type Output = Option<String>;
-    type JsValue = Option<String>;
-
-    fn compute(&mut self) -> Result<Self::Output> {
-        upstream_branch(&self.repo_root).map_err(to_napi_error)
-    }
-
-    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        Ok(output)
-    }
-}
-
-/// The current branch's upstream, e.g. `origin/my-feature`.
-///
-/// Resolves with `null` for a branch with no upstream and for a detached HEAD,
-/// both of which the caller already read as "no tracking branch".
-#[napi(ts_return_type = "Promise<string | null>")]
-pub fn git_range_upstream_branch(repo_root: String) -> AsyncTask<GitRangeUpstreamTask> {
-    AsyncTask::new(GitRangeUpstreamTask { repo_root: PathBuf::from(repo_root) })
 }
 
 pub struct GitRangeBaseRefTask {
@@ -1003,33 +598,6 @@ pub async fn git_repository_status(repo_root: String) -> Result<GitRepositorySta
     .await
 }
 
-pub struct ParseGitBranchStatusTask {
-    output: String,
-}
-
-impl Task for ParseGitBranchStatusTask {
-    type Output = RepositoryStatus;
-    type JsValue = GitRepositoryStatus;
-
-    fn compute(&mut self) -> Result<Self::Output> {
-        Ok(parse_porcelain_v2_branch_status(&self.output))
-    }
-
-    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        Ok(output.into())
-    }
-}
-
-/// Parse `--porcelain=v2 --branch` text produced somewhere else.
-///
-/// The WSL twin of {@link git_repository_status}: those repositories run git
-/// through `wsl.exe` in TypeScript, and this keeps the parser a single
-/// implementation rather than two that drift.
-#[napi(ts_return_type = "Promise<GitRepositoryStatus>")]
-pub fn parse_git_branch_status(output: String) -> AsyncTask<ParseGitBranchStatusTask> {
-    AsyncTask::new(ParseGitBranchStatusTask { output })
-}
-
 pub struct GitBranchStatusTask {
     repo_root: PathBuf,
 }
@@ -1169,67 +737,6 @@ pub fn git_list_branches(
     })
 }
 
-pub struct GitLocalBranchNamesTask {
-    repo_root: PathBuf,
-}
-
-impl Task for GitLocalBranchNamesTask {
-    type Output = Vec<String>;
-    type JsValue = Vec<String>;
-
-    fn compute(&mut self) -> Result<Self::Output> {
-        local_branch_names(&self.repo_root).map_err(to_napi_error)
-    }
-
-    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        Ok(output)
-    }
-}
-
-/// Read every local branch's short name, in git's `refname` order.
-///
-/// `git branch --format="%(refname:short)"` without the per-branch commit
-/// lookup {@link git_list_branches} pays for its subject and date columns. The
-/// caller's own filtering and its ten-name cap stay in TypeScript: they are
-/// what one list chose to show, not what the repository holds.
-#[napi(ts_return_type = "Promise<string[]>")]
-pub fn git_local_branch_names(repo_root: String) -> AsyncTask<GitLocalBranchNamesTask> {
-    AsyncTask::new(GitLocalBranchNamesTask { repo_root: PathBuf::from(repo_root) })
-}
-
-pub struct GitRemoteUrlTask {
-    repo_root: PathBuf,
-    remote: String,
-}
-
-impl Task for GitRemoteUrlTask {
-    type Output = Option<String>;
-    type JsValue = Option<String>;
-
-    fn compute(&mut self) -> Result<Self::Output> {
-        remote_url(&self.repo_root, &self.remote).map_err(to_napi_error)
-    }
-
-    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        Ok(output)
-    }
-}
-
-/// Read `git remote get-url <remote>` from configuration, with no child
-/// process at all.
-///
-/// Resolves with `null` when the remote is not configured or carries no URL —
-/// the two cases `get-url` reported as one non-zero exit, and the caller as one
-/// absent value. Only a path that is not a repository rejects.
-///
-/// The bytes come back as configured: `gix` lowercases a host when it renders a
-/// parsed URL, and this string is what the sidebar's grouping key is built
-/// from, so the raw value wins wherever it and the resolved URL agree.
-#[napi(ts_return_type = "Promise<string | null>")]
-pub fn git_remote_url(repo_root: String, remote: String) -> AsyncTask<GitRemoteUrlTask> {
-    AsyncTask::new(GitRemoteUrlTask { repo_root: PathBuf::from(repo_root), remote })
-}
-
 pub struct GitDetectRemoteUrlTask {
     repo_root: PathBuf,
 }
@@ -1262,76 +769,6 @@ pub fn git_detect_remote_url(repo_root: String) -> AsyncTask<GitDetectRemoteUrlT
 // ─────────────────────────────────────────────────────────────────────────────
 // Global configuration
 // ─────────────────────────────────────────────────────────────────────────────
-
-pub struct GitGlobalConfigGetAllTask {
-    key: String,
-    options: GitCommandOptions,
-}
-
-impl Task for GitGlobalConfigGetAllTask {
-    type Output = Vec<String>;
-    type JsValue = Vec<String>;
-
-    fn compute(&mut self) -> Result<Self::Output> {
-        global_config_get_all(&self.key, &self.options).map_err(to_napi_error)
-    }
-
-    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        Ok(output)
-    }
-}
-
-/// Every value `git config --global --get-all <key>` prints, one per element.
-///
-/// No repository is involved, so there is no `repoRoot` parameter: this reads
-/// the user's own config file, which is exactly what the `safe.directory` check
-/// needs — a repository-local entry is not what Git for Windows consults before
-/// agreeing to open a repo on the WSL share.
-///
-/// Rejects with `git config --global --get-all <key> failed:` when the key is
-/// unset or the global config file does not exist; the caller reads both as
-/// "not configured".
-#[napi(ts_return_type = "Promise<string[]>")]
-pub fn git_global_config_get_all(
-    key: String,
-    options: Option<GitExecOptions>,
-) -> AsyncTask<GitGlobalConfigGetAllTask> {
-    let options = resolve_options(options);
-    AsyncTask::new(GitGlobalConfigGetAllTask { key, options })
-}
-
-pub struct GitGlobalConfigAddTask {
-    key: String,
-    value: String,
-    options: GitCommandOptions,
-}
-
-impl Task for GitGlobalConfigAddTask {
-    type Output = ();
-    type JsValue = ();
-
-    fn compute(&mut self) -> Result<Self::Output> {
-        global_config_add(&self.key, &self.value, &self.options).map_err(to_napi_error)
-    }
-
-    fn resolve(&mut self, _env: Env, _output: Self::Output) -> Result<Self::JsValue> {
-        Ok(())
-    }
-}
-
-/// Append a value to a multi-valued key in the global config file.
-///
-/// `--add`, not a set: `safe.directory` is a list of every repository the user
-/// has approved, and replacing it would revoke the rest.
-#[napi(ts_return_type = "Promise<void>")]
-pub fn git_global_config_add(
-    key: String,
-    value: String,
-    options: Option<GitExecOptions>,
-) -> AsyncTask<GitGlobalConfigAddTask> {
-    let options = resolve_options(options);
-    AsyncTask::new(GitGlobalConfigAddTask { key, value, options })
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Repository discovery
@@ -1458,86 +895,6 @@ pub fn git_resolved_git_dir(path: String) -> AsyncTask<GitResolvedGitDirTask> {
     AsyncTask::new(GitResolvedGitDirTask { path: PathBuf::from(path) })
 }
 
-/// Parse supplied host, WSL or remote unified-patch text on a libuv worker.
-/// No Git execution, repository lookup, authentication or cached state is involved.
-#[napi(ts_return_type = "Promise<PatchFile[]>")]
-pub fn parse_git_patch(
-    raw: String,
-) -> AsyncTask<crate::task::Blocking<Vec<coc_native_core::git::patch::PatchFile>>> {
-    AsyncTask::new(crate::task::Blocking::new(move || {
-        Ok(coc_native_core::git::patch::parse_patch(&raw))
-    }))
-}
-
-/// Shared host/WSL revision command plan, preserving each comparison mode.
-#[napi(ts_return_type = "Promise<string[]>")]
-pub fn prepare_git_revision_patch(
-    mode: String,
-    base: String,
-    head: Option<String>,
-    path: Option<String>,
-    context_lines: Option<u32>,
-) -> AsyncTask<crate::task::Blocking<Vec<String>>> {
-    AsyncTask::new(crate::task::Blocking::new(move || {
-        coc_native_core::git::patch::revision_patch_args(
-            &mode,
-            &base,
-            head.as_deref(),
-            path.as_deref(),
-            context_lines,
-        )
-        .map_err(to_napi_error)
-    }))
-}
-
-/// Construct a batch of remote patches on a worker; authentication stays in transport.
-#[napi(ts_return_type = "Promise<string>")]
-pub fn build_remote_git_patch(
-    files: Vec<coc_native_core::git::remote_patch::RemotePatchInput>,
-) -> AsyncTask<crate::task::Blocking<String>> {
-    AsyncTask::new(crate::task::Blocking::new(move || {
-        coc_native_core::git::remote_patch::build_remote_patch(files).map_err(to_napi_error)
-    }))
-}
-
-/// Shared supplied-patch processing, including summaries and truncation.
-#[napi(ts_return_type = "Promise<PatchResult>")]
-pub fn process_git_patch(
-    raw: String,
-    max_lines: Option<i64>,
-) -> AsyncTask<crate::task::Blocking<coc_native_core::git::patch::PatchResult>> {
-    AsyncTask::new(crate::task::Blocking::new(move || {
-        Ok(coc_native_core::git::patch::process_patch(raw, max_lines))
-    }))
-}
-
-#[napi(ts_return_type = "Promise<string[][]>")]
-pub fn prepare_git_working_tree_patch(
-    scope: String,
-    path: Option<String>,
-    context: Option<u32>,
-) -> AsyncTask<crate::task::Blocking<Vec<Vec<String>>>> {
-    AsyncTask::new(crate::task::Blocking::new(move || {
-        coc_native_core::git::patch::working_tree_patch_args(&scope, path.as_deref(), context)
-            .map_err(to_napi_error)
-    }))
-}
-
-#[napi(ts_return_type = "Promise<PatchResult>")]
-pub fn compose_git_working_tree_patch(
-    outputs: Vec<String>,
-    max_lines: Option<i64>,
-    headings: Option<bool>,
-) -> AsyncTask<crate::task::Blocking<coc_native_core::git::patch::PatchResult>> {
-    AsyncTask::new(crate::task::Blocking::new(move || {
-        Ok(coc_native_core::git::patch::process_working_tree_patch(
-            outputs,
-            max_lines,
-            headings.unwrap_or(false),
-        ))
-    }))
-}
-
 /// Scoped Rust-owned patch snapshots keyed by object IDs or supplied bytes.
 /// Work runs on workers; `dispose` rejects later calls.
 #[napi]
@@ -1554,18 +911,6 @@ pub fn open_git_patch_store(
     distro: Option<String>,
 ) -> Result<GitPatchStore> {
     open_patch_store(workspace_id, root, distro, PatchSource::Local { kind: "revision".into() })
-}
-
-/// Open an authenticated-transport patch scope. Source metadata contains no
-/// credentials; beginTransport fingerprints supplied bytes, never mutable refs.
-#[napi]
-pub fn open_remote_git_patch_store(
-    workspace_id: String,
-    root: String,
-    source: RemotePatchSource,
-    distro: Option<String>,
-) -> Result<GitPatchStore> {
-    open_patch_store(workspace_id, root, distro, PatchSource::Remote(source))
 }
 
 fn open_patch_store(
@@ -1589,29 +934,16 @@ fn store_error(error: PatchStoreError) -> Error {
     Error::new(Status::InvalidArg, format!("patch store: {error:?}"))
 }
 
-#[napi]
 impl GitPatchStore {
-    /// Fresh Git bytes fingerprint mutable index/disk state before retaining snapshots.
-    #[napi(ts_return_type = "Promise<PatchResult>")]
-    pub fn working_tree_patch(
-        &self,
-        scope: String,
-        path: Option<String>,
-        context: Option<u32>,
-        max_lines: Option<i64>,
-        headings: Option<bool>,
-    ) -> Result<AsyncTask<GitPatchRequestTask>> {
-        self.begin_transport()?.working_tree_patch(scope, path, context, max_lines, headings)
-    }
-
-    /// Capture the generation before external I/O without blocking a worker.
-    #[napi]
-    pub fn begin_transport(&self) -> Result<GitPatchRequest> {
+    fn begin_transport(&self) -> Result<GitPatchRequest> {
         let ticket = self.store.begin_transport(self.store.scope()).map_err(store_error)?;
         let cancellation = ticket.request_cancellation.clone();
         Ok(GitPatchRequest { store: self.store.clone(), ticket: Some(ticket), cancellation })
     }
+}
 
+#[napi]
+impl GitPatchStore {
     /// `mode` is `commit` or `show` (no head), or `range` or `comparison`.
     #[napi(ts_return_type = "Promise<PatchResult>")]
     #[allow(clippy::too_many_arguments)]
@@ -1648,9 +980,8 @@ impl GitPatchStore {
     }
 }
 
-/// A single-use, handle-bound patch request for host execution or external transport.
-#[napi]
-pub struct GitPatchRequest {
+/// One patch request, bound to the generation of the store it was opened in.
+struct GitPatchRequest {
     store: Arc<PatchStore>,
     ticket: Option<PatchTransport>,
     cancellation: PatchCancellation,
@@ -1676,12 +1007,10 @@ impl Task for GitPatchRequestTask {
     }
 }
 
-#[napi]
 impl GitPatchRequest {
     /// Execute a host patch with cancellation retained after worker submission.
-    #[napi(ts_return_type = "Promise<PatchResult>")]
     #[allow(clippy::too_many_arguments)]
-    pub fn revision_patch(
+    fn revision_patch(
         &mut self,
         mode: String,
         base: String,
@@ -1705,74 +1034,6 @@ impl GitPatchRequest {
                 )
                 .map_err(|error| Error::new(Status::GenericFailure, error.to_string()))
         })
-    }
-
-    #[napi(ts_return_type = "Promise<PatchResult>")]
-    pub fn working_tree_patch(
-        &mut self,
-        scope: String,
-        path: Option<String>,
-        context: Option<u32>,
-        max_lines: Option<i64>,
-        headings: Option<bool>,
-    ) -> Result<AsyncTask<GitPatchRequestTask>> {
-        self.submit(move |store, ticket| {
-            store
-                .working_tree_patch(
-                    ticket,
-                    &scope,
-                    path.as_deref(),
-                    context,
-                    max_lines,
-                    headings.unwrap_or(false),
-                )
-                .map_err(|error| Error::new(Status::GenericFailure, error.to_string()))
-        })
-    }
-
-    /// Validate an unsent continuation so external transport can stop revoked I/O.
-    #[napi]
-    pub fn check_active(&self) -> Result<()> {
-        self.cancellation.check().map_err(store_error)?;
-        let ticket = self.ticket.as_ref().ok_or_else(|| store_error(PatchStoreError::Closed))?;
-        self.store.check_ticket(ticket).map_err(store_error)
-    }
-
-    #[napi(ts_return_type = "Promise<PatchResult>")]
-    pub fn process_working_tree(
-        &mut self,
-        outputs: Vec<String>,
-        max_lines: Option<i64>,
-        headings: Option<bool>,
-    ) -> Result<AsyncTask<GitPatchRequestTask>> {
-        self.submit(move |store, ticket| {
-            store
-                .complete_working_tree_transport(
-                    store.scope(),
-                    ticket,
-                    outputs,
-                    max_lines,
-                    headings.unwrap_or(false),
-                )
-                .map_err(store_error)
-        })
-    }
-
-    #[napi(ts_return_type = "Promise<PatchResult>")]
-    pub fn process(
-        &mut self,
-        raw: String,
-        max_lines: Option<i64>,
-    ) -> Result<AsyncTask<GitPatchRequestTask>> {
-        self.submit(move |store, ticket| {
-            store.complete_transport(store.scope(), ticket, raw, max_lines).map_err(store_error)
-        })
-    }
-
-    #[napi]
-    pub fn cancel(&mut self) {
-        self.cancellation.cancel();
-        self.ticket = None;
     }
 }
 

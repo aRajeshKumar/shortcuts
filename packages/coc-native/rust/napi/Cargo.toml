@@ -10,7 +10,6 @@ description = "N-API addon exposing CoC's native capabilities to Node, one modul
 crate-type = ["cdylib"]
 
 [dependencies]
-coc-api = { path = "../api" }
 coc-api-core = { path = "../api-core" }
 coc-base = { path = "../base", features = ["napi"] }
 coc-native-core = { path = "../core", features = ["napi"] }

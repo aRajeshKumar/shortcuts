@@ -18,14 +18,9 @@ use crate::repo_index::walk::{ignore_builder, to_posix, walk_builder};
 
 /// One row of a directory listing.
 #[derive(Clone, Debug, PartialEq, Eq)]
-#[cfg_attr(
-    feature = "napi",
-    napi_derive::napi(object, object_from_js = false, js_name = "RepoTreeEntry")
-)]
 pub struct TreeEntry {
     pub name: String,
     /// `"dir"` or `"file"`.
-    #[cfg_attr(feature = "napi", napi(js_name = "type", ts_type = "'dir' | 'file'"))]
     pub kind: &'static str,
     /// Byte size for files (symlinks report their target); `None` for dirs.
     pub size: Option<i64>,
@@ -42,20 +37,12 @@ impl TreeEntry {
 }
 
 #[derive(Debug)]
-#[cfg_attr(
-    feature = "napi",
-    napi_derive::napi(object, object_from_js = false, js_name = "RepoTreeListing")
-)]
 pub struct TreeListing {
     pub entries: Vec<TreeEntry>,
     pub truncated: bool,
 }
 
 #[derive(Debug)]
-#[cfg_attr(
-    feature = "napi",
-    napi_derive::napi(object, object_from_js = false, js_name = "RepoFileListing")
-)]
 pub struct FileListing {
     pub files: Vec<String>,
     pub truncated: bool,

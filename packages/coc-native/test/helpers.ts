@@ -10,32 +10,14 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-
 import { loadNativeGit } from '../src/git';
 import type { NativeGitAddon } from '../src/git';
 import { resetNativeAddonCache } from '../src/loader';
-import { loadNativeNotesFs } from '../src/notes-fs';
-import type { NativeNotesFsAddon } from '../src/notes-fs';
-import { loadNativeNotesIndex } from '../src/notes-index';
-import type { NativeNotesIndexAddon } from '../src/notes-index';
-import { loadNativeRepoFiles } from '../src/repo-files';
-import type { NativeRepoFilesAddon } from '../src/repo-files';
 
 resetNativeAddonCache();
 
-// Deliberately unguarded: loadNativeRepoFiles() throws when a binary could not
-// be loaded, and that error — naming the triple, the paths tried and the fix —
-// is exactly what the runner should print.
-export const addon: NativeRepoFilesAddon = loadNativeRepoFiles();
-
 /** The required git slice of the same compiled addon. */
 export const gitAddon: NativeGitAddon = loadNativeGit();
-
-/** The required Notes-index slice of the same compiled addon. */
-export const notesAddon: NativeNotesIndexAddon = loadNativeNotesIndex();
-
-/** The required Notes-filesystem slice of the same compiled addon. */
-export const notesFsAddon: NativeNotesFsAddon = loadNativeNotesFs();
 
 /**
  * Remove a temp directory, best effort.

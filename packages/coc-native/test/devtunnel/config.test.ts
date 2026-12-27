@@ -11,18 +11,9 @@
 import { describe, it, expect } from 'vitest';
 import * as path from 'path';
 import {
-    DESKTOP_DEVTUNNEL_FILENAME,
-    DESKTOP_DEVTUNNEL_VERSION,
-    DevTunnelConfigError,
-    DevTunnelConfigStore,
-    defaultDevTunnelConfig,
-    defaultTunnelId,
-    parseDevTunnelConfig,
-    readDevTunnelConfig,
-    setDevTunnelPublicUrl,
-    setDevTunnelEnabled,
-    setDevTunnelId,
-    writeDevTunnelConfig,
+    DESKTOP_DEVTUNNEL_FILENAME, DESKTOP_DEVTUNNEL_VERSION, DevTunnelConfigError, DevTunnelConfigStore,
+    defaultDevTunnelConfig, defaultTunnelId, readDevTunnelConfig, setDevTunnelPublicUrl, setDevTunnelEnabled,
+    setDevTunnelId, writeDevTunnelConfig,
 } from '../../src/devtunnel/config';
 import { createDevTunnelRuntime } from '../../src/devtunnel/runtime';
 import { COC_DEVTUNNEL_PROFILE } from '../../src/devtunnel/profiles/coc';
@@ -177,31 +168,6 @@ describe('defaultDevTunnelConfig', () => {
     });
 });
 
-describe('parseDevTunnelConfig', () => {
-    it('accepts and trims a valid config', () => {
-        expect(parseDevTunnelConfig({ tunnelId: '  box-coc ', enabled: true, version: 1 })).toEqual({
-            tunnelId: 'box-coc',
-            enabled: true,
-            version: 1,
-        });
-    });
-
-    it.each([
-        ['a non-object', 42],
-        ['null', null],
-        ['a missing tunnelId', { enabled: false, version: 1 }],
-        ['a blank tunnelId', { tunnelId: '   ', enabled: false, version: 1 }],
-        ['a non-string tunnelId', { tunnelId: 5, enabled: false, version: 1 }],
-        ['a non-boolean enabled', { tunnelId: 'box-coc', enabled: 'yes', version: 1 }],
-        ['a missing enabled', { tunnelId: 'box-coc', version: 1 }],
-        ['a non-integer version', { tunnelId: 'box-coc', enabled: false, version: 1.5 }],
-        ['a zero version', { tunnelId: 'box-coc', enabled: false, version: 0 }],
-        ['a missing version', { tunnelId: 'box-coc', enabled: false }],
-    ])('rejects %s with a DevTunnelConfigError', (_label, raw) => {
-        expect(() => parseDevTunnelConfig(raw)).toThrow(DevTunnelConfigError);
-    });
-});
-
 describe('readDevTunnelConfig', () => {
     it('returns the feature-off default when the file is missing', () => {
         const { store } = memStore();
@@ -316,12 +282,6 @@ describe('setDevTunnelPublicUrl — cached stable URL of the persistent tunnel',
             }),
         });
         expect(readDevTunnelConfig(DATA_DIR, store)).toEqual({ tunnelId: 'box-coc', enabled: true, version: 1 });
-    });
-
-    it('treats a non-string publicUrl as absent (parse stays lenient)', () => {
-        expect(
-            parseDevTunnelConfig({ tunnelId: 'box-coc', enabled: false, version: 1, publicUrl: 7 }).publicUrl,
-        ).toBeUndefined();
     });
 });
 

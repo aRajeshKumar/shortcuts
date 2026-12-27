@@ -18,7 +18,6 @@
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
-import { MAX_KUSTO_ROWS } from './generated-reference-types';
 
 /** The exact addon slice the canvas store requires. */
 export interface NativeCanvasStoreAddon {
@@ -351,9 +350,6 @@ const hasCode = (error: unknown, code: string): error is Error => error instance
 /** Every read and save of a project's artifacts fails with this while their folder is gone. */
 export const isArtifactsFolderMissing = (error: unknown): error is Error => hasCode(error, 'ARTIFACTS_FOLDER_MISSING');
 
-/** The folder asked for can't hold the project's artifacts. */
-export const isArtifactsMoveRefused = (error: unknown): error is Error => hasCode(error, 'ARTIFACTS_MOVE_REFUSED');
-
 export interface ArtifactsFolderSettings {
     /** Empty = the default, inside the data folder. */
     folder: string;
@@ -428,15 +424,6 @@ export function isSafeCanvasFilePath(relativePath: unknown): relativePath is str
     return typeof relativePath === 'string' && loadNativeCanvasStore().isSafeCanvasFilePath(relativePath);
 }
 
-/** A snapshot's metadata read from the head of the file. Throws like `JSON.parse`. */
-export function readVersionMeta(file: string): CanvasStoreVersionMeta {
-    try {
-        return JSON.parse(loadNativeCanvasStore().readCanvasVersionMeta(file));
-    } catch (error) {
-        rethrow(error);
-    }
-}
-
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export interface ExcalidrawScene { elements: any[]; appState: Record<string, any>; files?: Record<string, any>; [key: string]: any }
 
@@ -469,16 +456,6 @@ export interface KustoStateShape {
     lastRun?: unknown;
 }
 
-/**
- * Complete skeleton elements (non-object entries are dropped); the element
- * half of {@link normaliseExcalidrawScene}.
- */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function normaliseSceneElements(elements: any[]): any[] {
-    const result = normaliseExcalidrawScene({ elements: Array.isArray(elements) ? elements : [] });
-    return result.ok ? result.scene.elements : [];
-}
-
 /** A blank Kusto state; cluster/database optionally pre-filled. */
 export function createEmptyKustoState<S extends KustoStateShape = KustoStateShape>(
     seed?: Partial<Pick<S, 'query' | 'clusterUrl' | 'database' | 'chartConfig'>>,
@@ -489,14 +466,4 @@ export function createEmptyKustoState<S extends KustoStateShape = KustoStateShap
 /** Parse stored Kusto content, falling back to an empty state and re-applying the row cap. Never throws. */
 export function parseKustoState<S extends KustoStateShape = KustoStateShape>(content: string | undefined | null): S {
     return JSON.parse(loadNativeCanvasStore().parseKustoState(content ?? undefined));
-}
-
-/** The JSON a Kusto canvas stores. */
-export function serializeKustoState(state: KustoStateShape): string {
-    return JSON.stringify(state, null, 2);
-}
-
-/** Cap a result set at `MAX_KUSTO_ROWS`; the caller records the original count. */
-export function truncateRows<T>(rows: T[], cap: number = MAX_KUSTO_ROWS): { rows: T[]; truncated: boolean } {
-    return rows.length > cap ? { rows: rows.slice(0, cap), truncated: true } : { rows, truncated: false };
 }

@@ -2,13 +2,11 @@
 //! Operations cross like LLM tool calls (see `llm_tools`), with the same host
 //! function and answer envelope. `src/sandboxes.ts` wraps it.
 
-use coc_native_core::ralph::json::Js;
 use coc_native_core::sandboxes;
-use coc_native_core::sandboxes::engine::Engine;
 use napi::bindgen_prelude::{Env, FnArgs, Function, Promise, PromiseRaw, Result};
 use napi_derive::napi;
 
-use crate::llm_tools::{async_host, envelope, json, kept_host, KeptHost, SyncHost};
+use crate::llm_tools::{async_host, envelope, json, SyncHost};
 
 /// Run one sandbox operation; the host function may answer later.
 #[napi(
@@ -42,38 +40,4 @@ pub fn run_sandbox_op_sync(
     sandboxes::run_ready(&op, &args, &ctx, &SyncHost(host))
         .map(envelope)
         .ok_or_else(|| napi::Error::from_reason(format!("sandbox operation {op} had to wait")))
-}
-
-/// The sandbox manager (`core::sandboxes::engine`) over a host function it
-/// keeps; one per data folder.
-#[napi]
-pub struct NativeSandboxEngine(Engine<KeptHost>);
-
-#[napi]
-impl NativeSandboxEngine {
-    #[napi(
-        constructor,
-        ts_args_type = "dataDir: string, host: (request: string) => Promise<string>"
-    )]
-    pub fn new(data_dir: String, host: Function<'_, String, Promise<String>>) -> Result<Self> {
-        Ok(NativeSandboxEngine(Engine::new(data_dir, kept_host(host)?)))
-    }
-
-    /// Run one operation; answers `{ ok? }` or `{ error: { message, status? } }`.
-    #[napi(ts_return_type = "Promise<string>")]
-    pub fn call<'env>(
-        &self,
-        env: &'env Env,
-        op: String,
-        args_json: String,
-    ) -> Result<PromiseRaw<'env, String>> {
-        let (engine, args) = (self.0.clone(), json(&args_json)?);
-        env.spawn_future(async move {
-            let answer = match engine.call(&op, args).await {
-                Ok(value) => Js::obj(vec![("ok", value)]),
-                Err(refusal) => Js::obj(vec![("error", refusal.to_js())]),
-            };
-            Ok(answer.stringify().unwrap_or_default())
-        })
-    }
 }

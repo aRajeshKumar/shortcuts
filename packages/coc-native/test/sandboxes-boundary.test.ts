@@ -3,7 +3,7 @@
 import fs from 'fs';
 import path from 'path';
 import { describe, expect, it } from 'vitest';
-import { getFileCategory, runSandboxOp, runSandboxOpSync } from '../src';
+import { runSandboxOp, runSandboxOpSync } from '../src';
 
 interface GoldenCase {
     op: string;
@@ -47,14 +47,5 @@ describe('native sandbox operations', () => {
             expect(error, at).toBe(entry.error);
             expect(calls, at).toEqual(entry.calls);
         }
-    });
-
-    it('classifies files by MIME type, then by name', () => {
-        const category = (mime: string, ...names: string[]) => names.map(name => getFileCategory(mime, name));
-        expect(category('image/png', 'a.txt', 'x')).toEqual(['image', 'image']);
-        expect(category('text/x-log', 'a.bin')).toEqual(['text']);
-        expect(category('application/json', 'a')).toEqual(['text']);
-        expect(category('application/octet-stream', 'a.TS', 'Dockerfile', 'dir/Makefile', 'a.b.zip', 'noext', '')).toEqual(['text', 'text', 'text', 'binary', 'binary', 'binary']);
-        expect(category('application/pdf', 'dir/Makefile', 'a.md')).toEqual(['binary', 'text']);
     });
 });

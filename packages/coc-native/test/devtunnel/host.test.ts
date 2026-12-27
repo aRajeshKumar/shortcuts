@@ -11,23 +11,9 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import {
-    DevTunnelHostManager,
-    DevTunnelHostProcess,
-    DevTunnelHostSpawner,
-    DevTunnelHostState,
-    computeBackoffMs,
-    createDevTunnelHostManager,
-    parseDevTunnelHostConnections,
-    probeDevTunnelHostConnections,
-    resolveLivenessIntervalMs,
-    deriveDevTunnelPublicUrl,
-    devTunnelUrlMatchesPort,
-    parseDevTunnelPublicUrl,
-    canonicalDevTunnelPublicUrl,
-    readDevTunnelPublicUrl,
-    resolveRestartIntervalMs,
-    resolveUrlTimeoutMs,
-    selectDevTunnelUrl,
+    DevTunnelHostManager, DevTunnelHostProcess, DevTunnelHostSpawner, DevTunnelHostState, createDevTunnelHostManager,
+    parseDevTunnelHostConnections, probeDevTunnelHostConnections, resolveLivenessIntervalMs, deriveDevTunnelPublicUrl,
+    canonicalDevTunnelPublicUrl, readDevTunnelPublicUrl, resolveRestartIntervalMs, resolveUrlTimeoutMs,
 } from '../../src/devtunnel/host';
 import type { DevTunnelConfigureResult } from '../../src/devtunnel/cli';
 
@@ -185,84 +171,6 @@ async function bringOnline(h: Harness, port = PORT): Promise<FakeHostProcess> {
     return h.last();
 }
 
-// ── Pure helpers ────────────────────────────────────────────────────────────
-
-describe('selectDevTunnelUrl', () => {
-    it('prefers the URL whose host label matches the active port', () => {
-        const text = [
-            'Hosting port 22 at https://box-coc-22.usw2.devtunnels.ms/',
-            'Hosting port 4000 at https://box-coc-4000.usw2.devtunnels.ms/',
-        ].join('\n');
-        expect(selectDevTunnelUrl(text, 4000)).toBe('https://box-coc-4000.usw2.devtunnels.ms');
-    });
-
-    it('returns the canonical <code>-<port> form when host prints both shapes', () => {
-        const text = [
-            'Hosting port: 4000',
-            'Connect via browser: https://k0n84s8w.usw2.devtunnels.ms:4000, https://k0n84s8w-4000.usw2.devtunnels.ms',
-            'Inspect network activity: https://k0n84s8w-4000-inspect.usw2.devtunnels.ms',
-        ].join('\n');
-        expect(selectDevTunnelUrl(text, 4000)).toBe('https://k0n84s8w-4000.usw2.devtunnels.ms');
-        expect(selectDevTunnelUrl('Connect via browser: https://k0n84s8w.usw2.devtunnels.ms:4000', 4000)).toBe(
-            'https://k0n84s8w-4000.usw2.devtunnels.ms',
-        );
-    });
-
-    it('falls back to the first devtunnels URL when none matches the port', () => {
-        const text = 'Dashboard: https://box-coc.usw2.devtunnels.ms/ (no port label)';
-        expect(selectDevTunnelUrl(text, 4000)).toBe('https://box-coc.usw2.devtunnels.ms/');
-    });
-
-    it('strips trailing punctuation from a captured URL', () => {
-        const text = 'Open (https://box-coc-4000.usw2.devtunnels.ms/).';
-        expect(selectDevTunnelUrl(text, 4000)).toBe('https://box-coc-4000.usw2.devtunnels.ms');
-    });
-
-    it('returns undefined when no devtunnels URL is present', () => {
-        expect(selectDevTunnelUrl('starting host...', 4000)).toBeUndefined();
-        expect(selectDevTunnelUrl('', 4000)).toBeUndefined();
-    });
-});
-
-describe('devTunnelUrlMatchesPort', () => {
-    it('matches when an explicit URL port equals the active port', () => {
-        expect(devTunnelUrlMatchesPort('https://host.devtunnels.ms:4000/', 4000)).toBe(true);
-    });
-
-    it('matches when the host label encodes the port', () => {
-        expect(devTunnelUrlMatchesPort('https://box-coc-4000.usw2.devtunnels.ms/', 4000)).toBe(true);
-    });
-
-    it('does not match an unrelated port or a non-URL', () => {
-        expect(devTunnelUrlMatchesPort('https://box-coc-8080.usw2.devtunnels.ms/', 4000)).toBe(false);
-        expect(devTunnelUrlMatchesPort('not-a-url', 4000)).toBe(false);
-    });
-});
-
-describe('parseDevTunnelPublicUrl', () => {
-    it('parses the <code>-<port> shape', () => {
-        expect(parseDevTunnelPublicUrl('https://k0n84s8w-4000.usw2.devtunnels.ms/')).toEqual({
-            code: 'k0n84s8w', port: 4000, cluster: 'usw2',
-        });
-    });
-
-    it('parses the <code>:<port> shape and lowercases', () => {
-        expect(parseDevTunnelPublicUrl('https://K0N84S8W.USW2.devtunnels.ms:8080/repos')).toEqual({
-            code: 'k0n84s8w', port: 8080, cluster: 'usw2',
-        });
-    });
-
-    it('rejects inspect URLs, clusterless hosts, non-devtunnels and junk', () => {
-        expect(parseDevTunnelPublicUrl('https://k0n84s8w-4000-inspect.usw2.devtunnels.ms')).toBeUndefined();
-        expect(parseDevTunnelPublicUrl('https://k0n84s8w-4000.devtunnels.ms/')).toBeUndefined();
-        expect(parseDevTunnelPublicUrl('https://k0n84s8w-4000.usw2.example.com/')).toBeUndefined();
-        expect(parseDevTunnelPublicUrl('http://k0n84s8w-4000.usw2.devtunnels.ms/')).toBeUndefined();
-        expect(parseDevTunnelPublicUrl('https://k0n84s8w.usw2.devtunnels.ms/')).toBeUndefined();
-        expect(parseDevTunnelPublicUrl('not-a-url')).toBeUndefined();
-        expect(parseDevTunnelPublicUrl('')).toBeUndefined();
-    });
-});
-
 describe('canonicalDevTunnelPublicUrl', () => {
     it('normalizes either shape to https://<code>-<port>.<cluster>.devtunnels.ms', () => {
         expect(canonicalDevTunnelPublicUrl('https://k0n84s8w.usw2.devtunnels.ms:4000')).toBe(
@@ -370,20 +278,6 @@ describe('resolveRestartIntervalMs', () => {
                 6 * 60 * 60 * 1_000,
             );
         }
-    });
-});
-
-describe('computeBackoffMs', () => {
-    it('doubles from 2s and caps at 30s', () => {
-        expect(computeBackoffMs(0)).toBe(2_000);
-        expect(computeBackoffMs(1)).toBe(4_000);
-        expect(computeBackoffMs(2)).toBe(8_000);
-        expect(computeBackoffMs(3)).toBe(16_000);
-        expect(computeBackoffMs(4)).toBe(32_000);
-        expect(computeBackoffMs(5)).toBe(64_000);
-        expect(computeBackoffMs(6)).toBe(120_000);
-        expect(computeBackoffMs(10)).toBe(120_000);
-        expect(computeBackoffMs(1e9)).toBe(120_000);
     });
 });
 
@@ -864,20 +758,6 @@ describe('DevTunnelHostManager periodic restart', () => {
 });
 
 describe('computeBackoffMs jitter', () => {
-    it('spreads each delay by ±20% and never exceeds the cap', () => {
-        expect(computeBackoffMs(0, 0)).toBe(1_600);
-        expect(computeBackoffMs(0, 1)).toBe(2_400);
-        expect(computeBackoffMs(3, 0)).toBe(12_800);
-        expect(computeBackoffMs(10, 0)).toBe(96_000);
-        expect(computeBackoffMs(10, 1)).toBe(120_000);
-    });
-
-    it('treats an out-of-range sample as the midpoint/edges', () => {
-        expect(computeBackoffMs(0, Number.NaN)).toBe(2_000);
-        expect(computeBackoffMs(0, -3)).toBe(1_600);
-        expect(computeBackoffMs(0, 7)).toBe(2_400);
-    });
-
     it('the manager applies its jitter sample to scheduled reconnects', async () => {
         const h = makeManager({ random: () => 0 });
         const proc0 = await bringOnline(h);

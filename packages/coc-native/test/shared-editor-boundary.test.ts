@@ -15,33 +15,6 @@ const documents = [
 ];
 
 describe('editor Rust boundary', () => {
-    it('preserves UTF-16 selection, hashes and all relocation strategies across edits', () => {
-        for (const content of documents) {
-            for (const config of [undefined, { contextCharsBefore: 5, contextCharsAfter: 8, minSimilarityThreshold: 0.6, maxLineSearchDistance: 2 }]) {
-                const lines = browserText.splitIntoLines(content);
-                for (let line = 1; line <= lines.length; line++) {
-                    for (const [start, end] of [[1, lines[line - 1].length + 1], [2, 3], [6, 2], [-2, 2]]) {
-                        const anchor = browserAnchor.createAnchorData(content, line, line, start, end, config);
-                        expect(native.createAnchorData(content, line, line, start, end, config)).toStrictEqual(anchor);
-                        for (const edited of [content, 'inserted\n' + content, content + '\n' + content, content.replace(/selected|target/g, 'changed'), 'unrelated']) {
-                            expect(native.relocateAnchorPosition(edited, anchor, config), JSON.stringify({ content, edited, line, start, end }))
-                                .toStrictEqual(browserAnchor.relocateAnchorPosition(edited, anchor, config));
-                            expect(native.needsRelocationCheck(edited, anchor, line, line, start, end))
-                                .toBe(browserAnchor.needsRelocationCheck(edited, anchor, line, line, start, end));
-                        }
-                    }
-                }
-                const last = lines.length;
-                expect(native.extractTextFromSelection(content, 1, last, 2, 4))
-                    .toBe(browserAnchor.extractTextFromSelection(content, 1, last, 2, 4));
-            }
-        }
-        const anchor = browserAnchor.createAnchorData('one\ntwo', 2, 2, 1, 4);
-        const anchors = new Map([['a', anchor], ['b', anchor]]);
-        expect(native.batchRelocateAnchors('new\none\ntwo', anchors))
-            .toStrictEqual(browserAnchor.batchRelocateAnchors('new\none\ntwo', anchors));
-    });
-
     it('matches shared matching primitives, context and fuzzy scores', () => {
         for (const a of documents) {
             expect(native.hashText(a)).toBe(browserText.hashText(a));

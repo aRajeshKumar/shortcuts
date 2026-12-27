@@ -6,13 +6,11 @@
 use std::collections::HashMap;
 
 use coc_native_core::language_servers::config_store::{self, ConfigParts};
-use coc_native_core::language_servers::file_identity::{self, HostFs};
 use coc_native_core::language_servers::host::{
     HostCall, HostEvent, HostFacts, HostOptions, LanguageServerHost, SessionLimits,
 };
 use coc_native_core::language_servers::install::{install, INSTALL_TIMEOUT};
 use coc_native_core::language_servers::runtimes::BUNDLED_SPECIFIERS;
-use coc_native_core::language_servers::uri_mapping::PathFlavor;
 use coc_native_core::transcripts::json::Json;
 use napi::bindgen_prelude::{Env, Function, PromiseRaw};
 use napi::threadsafe_function::ThreadsafeFunctionCallMode;
@@ -279,18 +277,4 @@ pub fn install_language_server<'env>(
             Err(_) => Some("Install was stopped".to_owned()),
         })
     })
-}
-
-/// The directory spelling of a workspace file; throws with the reason.
-#[napi]
-pub fn resolve_language_server_file_identity(root: String, relative: String) -> Result<String> {
-    let cwd =
-        std::env::current_dir().map(|dir| dir.to_string_lossy().into_owned()).unwrap_or_default();
-    file_identity::resolve_file_identity(
-        &HostFs,
-        PathFlavor { win32: cfg!(windows), cwd: &cwd },
-        &root,
-        &relative,
-    )
-    .map_err(|message| Error::new(Status::GenericFailure, message))
 }

@@ -12,19 +12,8 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-
 import { afterEach, describe, expect, it } from 'vitest';
-
-import {
-    admitRalphGrilling,
-    extractGoalSpecFromGrillingResponse,
-    goalRevision,
-    projectRalphGrillingState,
-    RalphGrillingStore,
-    reconcileRalphGrillingGoal,
-    resolveRalphExecutionOwner,
-} from '../src/ralph-grilling';
-import { RalphSessionStore } from '../src/ralph-session-store';
+import { RalphGrillingStore, reconcileRalphGrillingGoal } from '../src/ralph-grilling';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const golden: any = JSON.parse(
@@ -121,13 +110,6 @@ function expectError(actual: any, expected: any, name: string): void {
 }
 
 describe('Ralph grilling boundary', () => {
-    it('replays the text rules', () => {
-        for (const c of golden.pure.revision) expect(goalRevision(c.text), JSON.stringify(c.text)).toBe(c.result);
-        for (const c of golden.pure.extract) {
-            expect(extractGoalSpecFromGrillingResponse(c.text ?? undefined) ?? null, JSON.stringify(c.text)).toBe(c.result);
-        }
-    });
-
     it('replays goal paths', () => {
         const root = tempRoot();
         const store = new RalphGrillingStore(root);
@@ -173,47 +155,6 @@ describe('Ralph grilling boundary', () => {
                 expect(patch === null ? null : scrub(render(patch), root), c.name).toBe(c.patch);
             }
             expect(snapshot(root, false), c.name).toEqual(expectedAfter(c));
-        }
-    });
-
-    it('replays the projection', async () => {
-        for (const c of golden.project) {
-            const root = tempRoot();
-            seed(root, c.files);
-            const process = fill(c.process, root);
-            const got = await outcome(root, () => projectRalphGrillingState(root, { workspaceId: 'ws-1', sessionId: 'ralph-abc', process }));
-            if (c.error) expectError(got.error, c.error, c.name);
-            else expect(got.result === undefined ? null : scrub(render(got.result), root), c.name).toBe(c.patch);
-            expect(snapshot(root, false), c.name).toEqual(expectedAfter(c));
-        }
-    });
-
-    it('replays admission', async () => {
-        for (const c of golden.admit) {
-            const root = tempRoot();
-            seed(root, c.files);
-            const processId = `queue_${c.taskId}`;
-            const got = await outcome(root, async () => {
-                const { fresh, directive } = await admitRalphGrilling(root, { workspaceId: 'ws-1', sessionId: c.sid, processId });
-                if (fresh) {
-                    await new RalphSessionStore({ dataDir: root }).initSession('ws-1', c.sid, { originalGoal: '', phase: 'grilling', maxIterations: 10 });
-                    await new RalphGrillingStore(root).write({ workspaceId: 'ws-1', sessionId: c.sid, processId });
-                }
-                return `Build\n\n${directive}`;
-            });
-            if (c.error) expectError(got.error, c.error, c.name);
-            else expect(scrub(got.result as string, root), c.name).toBe(c.prompt);
-            expect(snapshot(root, true), c.name).toEqual(expectedAfter(c));
-        }
-    });
-
-    it('replays execution owners', async () => {
-        for (const c of golden.owner) {
-            const root = tempRoot();
-            seed(root, c.files);
-            const got = await outcome(root, () => resolveRalphExecutionOwner(c.withDataDir ? root : undefined, c.child));
-            if (c.error) expectError(got.error, c.error, c.name);
-            else expect(got.result === undefined ? null : render(got.result), c.name).toBe(c.result);
         }
     });
 

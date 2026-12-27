@@ -11,7 +11,6 @@
  * the pre-port TypeScript.
  */
 
-import { observed } from './observe';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
 import { type NativeDatabase, nativeDatabaseHandle, withSqliteError } from './sqlite';
@@ -128,7 +127,7 @@ export class NativeCronStore<T extends NativeCronRecord = NativeCronRecord> {
 
     public constructor(database: NativeDatabase) {
         const databaseHandle = nativeDatabaseHandle(database);
-        this.handle = observed(withSqliteError(() => new (loadNativeSchedules().NativeCronStoreHandle)(databaseHandle)), 'cron');
+        this.handle = withSqliteError(() => new (loadNativeSchedules().NativeCronStoreHandle)(databaseHandle));
     }
 
     /** Insert a cron; an active one past the server-wide limit of 50 throws. */
@@ -209,22 +208,6 @@ export function completeCronTick(cron: NativeCronRecord, success: boolean, nowMs
     return change.outcome as 'ignored' | 'paused' | 'reschedule';
 }
 
-/**
- * Pause `cron` in place with `reason`. With `requireActive`, a cron that is
- * not active is left as is and the error is returned.
- */
-export function pauseCron(cron: NativeCronRecord, reason: string, requireActive = false): string | undefined {
-    const change = loadNativeSchedules().pauseCronEntry(fromCron(cron), reason, requireActive);
-    if (change.error != null) return change.error;
-    applyCron(cron, change.cron);
-    return undefined;
-}
-
-/** Mark `cron` expired in place. */
-export function expireCron(cron: NativeCronRecord): void {
-    applyCron(cron, loadNativeSchedules().expireCronEntry(fromCron(cron)).cron);
-}
-
 // ============================================================================
 // Wakeups
 // ============================================================================
@@ -264,7 +247,7 @@ export class NativeWakeupStore<T extends NativeWakeupRecord = NativeWakeupRecord
 
     public constructor(database: NativeDatabase) {
         const databaseHandle = nativeDatabaseHandle(database);
-        this.handle = observed(withSqliteError(() => new (loadNativeSchedules().NativeWakeupStoreHandle)(databaseHandle)), 'wakeup');
+        this.handle = withSqliteError(() => new (loadNativeSchedules().NativeWakeupStoreHandle)(databaseHandle));
     }
 
     public insert(wakeup: T): void {

@@ -1,12 +1,15 @@
-//! Unit coverage for the JavaScript-compatible pieces of `transcripts`.
-//! End-to-end parity with the old TypeScript parsers lives in
-//! `test/transcripts-parity.test.ts`.
+//! The JavaScript-compatible pieces of `transcripts`, and the reconstruction of
+//! Copilot's `events.jsonl` (`fixtures/transcripts/`: a log per folder, and
+//! `golden.json` with the turns each one gives).
 
+use std::collections::BTreeMap;
 use std::fs;
+use std::path::Path;
 use std::time::{Duration, UNIX_EPOCH};
 
 use coc_native_core::transcripts::json::Json;
-use coc_native_core::transcripts::{iso_time, read_copilot_session_state, snippet_for_query};
+use coc_native_core::transcripts::{iso_time, read_copilot_session_state};
+use serde_json::Value;
 
 fn stringify(text: &str) -> String {
     Json::parse(text).expect("valid JSON").stringify()
@@ -63,19 +66,6 @@ fn iso_time_matches_date_to_iso_string() {
 }
 
 #[test]
-fn snippets_use_utf16_windows_and_javascript_case_folding() {
-    let raw = format!("{}İstanbul{}", "a".repeat(70), "b ".repeat(40));
-    // `'İ'.toLowerCase()` is two code units ("i̇"), so plain "istanbul" misses, as in JS.
-    assert_eq!(snippet_for_query(&raw, "istanbul"), None);
-    let snippet = snippet_for_query(&raw, "İSTANBUL").expect("matches");
-    assert_eq!(snippet, format!("{}İstanbul{}", "a".repeat(60), "b ".repeat(30).trim_end()));
-    assert_eq!(snippet_for_query("Hello\n\n  World", "world"), Some("Hello World".into()));
-    assert_eq!(snippet_for_query("abc", "   "), None);
-    assert_eq!(snippet_for_query("abc", "zzz"), None);
-    assert_eq!(snippet_for_query("😀😀 tail", "TAIL"), Some("😀😀 tail".into()));
-}
-
-#[test]
 fn copilot_null_line_poisons_the_log() {
     let dir = tempfile::tempdir().unwrap();
     fs::create_dir(dir.path().join("s")).unwrap();
@@ -86,21 +76,23 @@ fn copilot_null_line_poisons_the_log() {
     assert_eq!(read_copilot_session_state(dir.path(), "s"), None);
 }
 
-#[cfg(unix)]
 #[test]
-fn store_walk_skips_symlinks() {
-    use coc_native_core::transcripts::{TranscriptFormat, TranscriptStore};
+fn copilot_logs_give_their_recorded_turns() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/transcripts");
+    let golden: BTreeMap<String, Value> =
+        serde_json::from_str(&fs::read_to_string(fixtures.join("golden.json")).unwrap()).unwrap();
+    assert!(golden.len() >= 7);
+    for (id, turns) in golden {
+        let read = read_copilot_session_state(&fixtures.join("copilot"), &id)
+            .map_or(Value::Null, |text| serde_json::from_str(&text).unwrap());
+        assert_eq!(read, turns, "{id}");
+    }
+}
 
-    let dir = tempfile::tempdir().unwrap();
-    let meta = r#"{"type":"session_meta","payload":{"id":"a","cwd":"/r"}}"#;
-    fs::write(dir.path().join("rollout-a.jsonl"), meta).unwrap();
-    std::os::unix::fs::symlink(
-        dir.path().join("rollout-a.jsonl"),
-        dir.path().join("rollout-link.jsonl"),
-    )
-    .unwrap();
-    let store = TranscriptStore::new(TranscriptFormat::Codex, 10);
-    let listed = store.list(&[dir.path().to_path_buf()], Some("rollout-"));
-    assert_eq!(listed.len(), 1);
-    assert_eq!(listed[0].metadata.id, "a");
+#[test]
+fn copilot_ids_stay_in_the_session_folder() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/transcripts/copilot");
+    for id in ["", ".", "..", "a/b", "a\\b", "a\0b", "../copilot/rich"] {
+        assert_eq!(read_copilot_session_state(&fixtures, id), None, "{id:?}");
+    }
 }

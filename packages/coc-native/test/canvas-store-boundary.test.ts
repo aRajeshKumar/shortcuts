@@ -11,22 +11,10 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-
 import { describe, expect, it } from 'vitest';
-
 import {
-    CanvasRecordStore,
-    createEmptyKustoState,
-    generateCanvasId,
-    hasEncodedPathEscape,
-    isSafeCanvasFilePath,
-    isValidCanvasId,
-    loadNativeCanvasStore,
-    normaliseExcalidrawScene,
-    normalizeCanvasLanguage,
-    parseKustoState,
-    readVersionMeta,
-    type CanvasCorruptionReport,
+    CanvasRecordStore, createEmptyKustoState, generateCanvasId, hasEncodedPathEscape, isSafeCanvasFilePath,
+    isValidCanvasId, loadNativeCanvasStore, normaliseExcalidrawScene, normalizeCanvasLanguage, parseKustoState,
 } from '../src/canvas-store';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -71,51 +59,6 @@ function errorOf(fn: () => unknown): { value?: unknown; error?: string } {
     try { return { value: fn() }; } catch (error) { return { error: (error as Error).message }; }
 }
 
-async function runStep(store: CanvasRecordStore, dataDir: string, step: any): Promise<Record<string, unknown>> {
-    // The golden stores staging suffixes as `<rand>`, which Windows refuses
-    // in file names; write a fixed hex suffix the normaliser maps back.
-    const abs = (rel: string) => path.join(dataDir, ...rel.replace(/<rand>/g, '0badc0de').split('/'));
-    const filter = step.processId ? { processId: step.processId } : undefined;
-    switch (step.op) {
-        case 'create': return errorOf(() => store.createCanvas(step.input));
-        case 'update': return errorOf(() => store.updateCanvas(step.ws, step.id, step.input));
-        case 'get': return { value: store.getCanvas(step.ws, step.id) };
-        case 'list': return { value: store.listCanvases(step.ws, filter) };
-        case 'listArtifacts': return { value: store.listArtifacts(step.ws, filter) };
-        case 'listArtifactsAsync': return { value: await store.listArtifactsAsync(step.ws, filter) };
-        case 'versions': return { value: store.listVersions(step.ws, step.id) };
-        case 'version': return { value: store.getVersion(step.ws, step.id, step.revision) };
-        case 'comments': return { value: store.readComments(step.ws, step.id) };
-        case 'setComments': {
-            let seen: unknown = null;
-            const value = store.updateComments(step.ws, step.id, comments => {
-                seen = comments;
-                return step.comments === 'seen' ? comments : step.comments;
-            });
-            return { value, seen };
-        }
-        case 'delete': return errorOf(() => { store.deleteCanvas(step.ws, step.id); return null; });
-        case 'move': return errorOf(() => store.moveProcessRecords(step.from, step.to, new Set(step.processIds)));
-        case 'find': return { value: store.findWorkspaceIds(step.id) };
-        case 'write': fs.mkdirSync(path.dirname(abs(step.path)), { recursive: true }); fs.writeFileSync(abs(step.path), step.content); return {};
-        case 'mkdir': fs.mkdirSync(abs(step.path), { recursive: true }); return {};
-        case 'rm': fs.rmSync(abs(step.path), { recursive: true, force: true }); return {};
-        case 'rename': fs.renameSync(abs(step.from), abs(step.path)); return {};
-        case 'symlink':
-            fs.mkdirSync(abs(step.target), { recursive: true });
-            fs.mkdirSync(path.dirname(abs(step.path)), { recursive: true });
-            fs.symlinkSync(abs(step.target), abs(step.path));
-            return {};
-        case 'tree': return { value: tree(dataDir) };
-        case 'versionMeta': {
-            const file = path.join(dataDir, `${step.index}.json`);
-            fs.writeFileSync(file, step.content);
-            try { return { value: readVersionMeta(file) }; } catch (error) { return { error: (error as Error).constructor.name }; }
-        }
-        default: throw new Error(`unknown op ${step.op}`);
-    }
-}
-
 describe('canvas store capability', () => {
     it('loads', () => {
         expect(typeof loadNativeCanvasStore().NativeCanvasStore).toBe('function');
@@ -153,67 +96,6 @@ describe('canvas store capability', () => {
         }
         for (const c of golden.createEmptyKustoState) {
             expect(JSON.stringify(createEmptyKustoState(c.seed ?? undefined))).toBe(JSON.stringify(c.state));
-        }
-    });
-
-    for (const scenario of golden.scenarios) {
-        it.skipIf(scenario.unixOnly && process.platform === 'win32')(`replays the ${scenario.name} scenario`, async () => {
-            const dataDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'canvas-boundary-')));
-            const reports: CanvasCorruptionReport[] = [];
-            const store = new CanvasRecordStore(dataDir, { onCorruption: report => reports.push(report) });
-            const normalize = normalizer(dataDir);
-            try {
-                for (const [index, step] of scenario.steps.entries()) {
-                    const result = await runStep(store, dataDir, step);
-                    const label = `${scenario.name} step ${index} ${JSON.stringify(step).slice(0, 160)}`;
-                    const taken = reports.splice(0).map(({ workspaceId, role, errorClass, canvasId, file, errorCode }) => ({
-                        workspaceId, role, errorClass,
-                        ...(canvasId ? { canvasId } : {}), ...(file ? { file } : {}), ...(errorCode ? { errorCode } : {}),
-                    }));
-                    if (step.quiet) {
-                        expect(result.error, label).toBeUndefined();
-                        expect(taken, label).toEqual([]);
-                        continue;
-                    }
-                    for (const [key, value] of Object.entries(result)) {
-                        // Text comparison: key order is part of the contract.
-                        expect(JSON.stringify(normalize(value)), `${label}: ${key}`).toBe(JSON.stringify(step[key]));
-                    }
-                    expect(JSON.stringify(taken), `${label}: reports`).toBe(JSON.stringify(step.reports));
-                }
-            } finally {
-                fs.rmSync(dataDir, { recursive: true, force: true });
-            }
-        });
-    }
-
-    it('throws the TypeScript error classes and Node codes', () => {
-        const dataDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'canvas-boundary-')));
-        try {
-            const store = new CanvasRecordStore(dataDir);
-            expect(() => store.createCanvas({ workspaceId: 'ws', title: 't', content: 'x', id: 'Bad' })).toThrow(Error);
-            try {
-                store.createCanvas({ workspaceId: 'ws', title: 't', content: 'x', id: 'bad' });
-                store.createCanvas({ workspaceId: 'ws', title: 't', content: 'x', id: 'bad' });
-            } catch (error) {
-                expect(error).toBeInstanceOf(Error);
-                expect((error as Error).message).toBe('Canvas already exists');
-            }
-            const file = path.join(dataDir, 'not-json.json');
-            fs.writeFileSync(file, 'garbage');
-            expect(() => readVersionMeta(file)).toThrow(SyntaxError);
-            try { readVersionMeta(path.join(dataDir, 'missing.json')); } catch (error) {
-                expect((error as NodeJS.ErrnoException).code).toBe('ENOENT');
-            }
-            // A throwing comments callback propagates as is and leaves no lock behind.
-            const boom = new Error('callback failed');
-            expect(() => store.updateComments('ws', 'bad', () => { throw boom; })).toThrow(boom);
-            expect(store.isHeld('ws', 'bad')).toBe(false);
-            expect(fs.readdirSync(path.join(dataDir, 'repos', 'ws', 'canvases', '.locks'))).toEqual([]);
-            // The callback runs inside the record's lock.
-            store.updateComments('ws', 'bad', comments => { expect(store.isHeld('ws', 'bad')).toBe(true); return comments; });
-        } finally {
-            fs.rmSync(dataDir, { recursive: true, force: true });
         }
     });
 

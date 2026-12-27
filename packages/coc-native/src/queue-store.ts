@@ -13,7 +13,6 @@
  * in `rust/napi/src/queue_store.rs`.
  */
 
-import { observed } from './observe';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
 import { type NativeDatabase, nativeDatabaseHandle, withSqliteError } from './sqlite';
@@ -64,7 +63,7 @@ export class NativeQueueStore {
 
     public constructor(database: NativeDatabase) {
         const databaseHandle = nativeDatabaseHandle(database);
-        this.handle = observed(new (loadNativeQueueStore().NativeQueueStoreHandle)(databaseHandle), 'queue');
+        this.handle = new (loadNativeQueueStore().NativeQueueStoreHandle)(databaseHandle);
     }
 
     /** Insert or replace a task. */

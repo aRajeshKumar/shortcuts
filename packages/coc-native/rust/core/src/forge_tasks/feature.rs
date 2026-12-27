@@ -11,7 +11,6 @@ use coc_base::workspace::node_path_join;
 use crate::js_yaml_load::{load, Mapping, Value};
 
 /// What a feature folder holds for a from-feature prompt.
-#[cfg_attr(feature = "napi", napi_derive::napi(object))]
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct FeatureFolderFiles {
     /// `description` of `related.yaml`.

@@ -9,11 +9,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
-import {
-    extractGitHubTarball, isPluginEnabled, isValidPluginName, normalizeRepoPath, parseGitHubRepo, parseGitHubSpec, parsePluginSource,
-    pluginDataKey, PluginInputError, PluginService, pluginSkillDirectories, pluginSourceUrl, readMarketplace, readPluginManifest,
-    readPluginsState,
-} from '../src/plugins';
+import { extractGitHubTarball, isPluginEnabled, PluginService, readPluginsState } from '../src/plugins';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Case = Record<string, any>;
@@ -69,23 +65,6 @@ async function withRoot<T>(fn: (root: string) => Promise<T>): Promise<T> {
 
 const unsub = (value: unknown, root: string) => JSON.parse(text(value).split(root).join('<ROOT>'));
 
-describe('plugins boundary: parsing', () => {
-    it('names, repos, repo paths and catalog sources', () => {
-        for (const c of cases('isValidPluginName')) expect(isValidPluginName(c.args[0]), c.args[0]).toBe(c.result);
-        expect(isValidPluginName(42)).toBe(false);
-        for (const c of cases('parseGitHubRepo')) expect(parseGitHubRepo(c.args[0]), c.args[0]).toEqual(c.result);
-        for (const c of cases('normalizeRepoPath')) expect(normalizeRepoPath(c.args[0])).toBe(c.result);
-        for (const c of cases('parsePluginSource')) expect(text(parsePluginSource(c.args[0], c.args[1])), text(c.args)).toBe(text(c.result));
-        expect(parsePluginSource(undefined)).toEqual({ kind: 'unsupported', type: 'missing' });
-    });
-
-    it('specs, source links and data keys', () => {
-        for (const c of cases('parseGitHubSpec')) expect(text(parseGitHubSpec(c.args[0])), c.args[0]).toBe(text(c.result));
-        for (const c of cases('pluginSourceUrl')) expect(pluginSourceUrl(c.args[0], c.args[1] ?? undefined) ?? null, text(c.args)).toBe(c.result);
-        for (const c of cases('pluginDataKey')) expect(pluginDataKey(c.args[0])).toBe(c.result);
-    });
-});
-
 describe('plugins boundary: state', () => {
     it('reads and normalizes state.json, and looks up enablement', async () => {
         for (const c of cases('state')) {
@@ -103,33 +82,6 @@ describe('plugins boundary: state', () => {
 });
 
 describe.skipIf(!posix)('plugins boundary: folders', () => {
-    it('reads plugin manifests, marketplaces and skill folders', async () => {
-        for (const c of cases('readPluginManifest')) {
-            await withRoot(async root => {
-                const dir = path.join(root, 'my-plugin');
-                fs.mkdirSync(dir);
-                build(dir, golden.trees[c.tree]);
-                const actual = await outcome(() => readPluginManifest(dir, c.args[0] ?? undefined));
-                expect(text(unsub(actual, root)), c.tree).toBe(text(c.result));
-            });
-        }
-        for (const c of cases('readMarketplace')) {
-            await withRoot(async root => {
-                build(root, golden.trees[c.tree]);
-                const actual = await outcome(() => readMarketplace(root));
-                expect(text(unsub(actual, root)), c.tree).toBe(text(c.result));
-                if ('error' in (actual as object)) await expect(readMarketplace(root)).rejects.toBeInstanceOf(PluginInputError);
-            });
-        }
-        for (const c of cases('skillDirectories')) {
-            await withRoot(async root => {
-                build(root, c.tree);
-                const input = c.args.map((p: { dir: string; hasSkills: boolean }) => ({ ...p, dir: p.dir.replace('<ROOT>', root) }));
-                expect(unsub(await pluginSkillDirectories(input), root)).toEqual(c.result);
-            });
-        }
-    });
-
     it('extracts GitHub tarballs', async () => {
         for (const c of cases('extractGitHubTarball')) {
             await withRoot(async root => {

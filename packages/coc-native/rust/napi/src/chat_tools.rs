@@ -3,7 +3,7 @@
 //! the writer connection, so calls join an enclosing transaction; the side
 //! note files are read and written on a worker.
 
-use coc_native_core::chat_tools::{self, side_notes, thread_resolve};
+use coc_native_core::chat_tools::{self, side_notes};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::store::chat_layout::{self, ChatLayout, LayoutError, PinItem};
 use napi::bindgen_prelude::AsyncTask;
@@ -131,47 +131,6 @@ impl NativeSideNotes {
     #[napi(ts_return_type = "Promise<boolean>")]
     pub fn delete(&self, id: String) -> AsyncTask<Blocking<bool>> {
         self.work(move |notes| notes.delete(&id))
-    }
-}
-
-/// A thread that asked to be resolved.
-#[napi(object)]
-pub struct ThreadResolveRequest {
-    pub process_id: String,
-    pub requested_at: String,
-}
-
-/// The pending `set_thread_resolved` requests.
-#[napi]
-pub struct NativeThreadResolveRequests {
-    requests: thread_resolve::ThreadResolveRequests,
-}
-
-#[napi]
-impl NativeThreadResolveRequests {
-    #[napi(constructor)]
-    pub fn new(database: &NativeDatabaseHandle) -> Result<Self> {
-        let requests = thread_resolve::ThreadResolveRequests::new(database.database.clone());
-        Ok(Self { requests: requests.map_err(to_napi_error)? })
-    }
-
-    #[napi]
-    pub fn request(&self, process_id: String, at: String) -> Result<()> {
-        self.requests.request(&process_id, &at).map_err(to_napi_error)
-    }
-
-    #[napi]
-    pub fn cancel(&self, process_id: String) -> Result<bool> {
-        self.requests.cancel(&process_id).map_err(to_napi_error)
-    }
-
-    #[napi]
-    pub fn list(&self) -> Result<Vec<ThreadResolveRequest>> {
-        let requests = self.requests.list().map_err(to_napi_error)?;
-        Ok(requests
-            .into_iter()
-            .map(|(process_id, requested_at)| ThreadResolveRequest { process_id, requested_at })
-            .collect())
     }
 }
 

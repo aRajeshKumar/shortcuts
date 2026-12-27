@@ -35,7 +35,6 @@ use sink::MatchSink;
 
 /// One matching line, with its position inside the line and its neighbours.
 #[derive(Clone, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "napi", napi_derive::napi(object, object_from_js = false))]
 pub struct ContentMatch {
     /// Repo-relative path with `/` separators on every platform.
     pub path: String,
@@ -65,7 +64,6 @@ type FileMatches = Vec<(String, Vec<ContentMatch>)>;
 
 /// The bounded response from one content search.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-#[cfg_attr(feature = "napi", napi_derive::napi(object, object_from_js = false))]
 pub struct ContentSearchResult {
     /// Matches sorted by path, then by line — deterministic across platforms
     /// and across runs, which the parallel walk's own order is not.

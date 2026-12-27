@@ -16,7 +16,6 @@
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
-import type { NativeAddonStatus } from './types';
 
 export type MessagingChatMode = 'ask' | 'autopilot' | 'ralph';
 export type MessagingPlatform = 'teams' | 'whatsapp';
@@ -55,16 +54,6 @@ export interface MessagingCommandSpec extends MessagingHelpCommandSpec {
 export interface MessagingModeSpec {
     mode: MessagingChatMode;
     summary: string;
-}
-
-export interface MessagingHelpFormat {
-    strong?: (text: string) => string;
-    code?: (text: string) => string;
-    escape?: (text: string) => string;
-    /** Includes this connector's platform-limited commands. */
-    platform?: MessagingPlatform;
-    /** A Teams channel with a fixed repo and chat does not support selection. */
-    fixedTeamsChannel?: boolean;
 }
 
 export interface WhatsAppOutbound {
@@ -130,18 +119,6 @@ export function loadNativeConnector(): NativeConnectorAddon {
     );
 }
 
-/** Whether the capability is usable, and why not. Never throws. */
-export function nativeConnectorStatus(): NativeAddonStatus {
-    const status = nativeAddonStatus();
-    if (!status.loaded) return status;
-    if (isConnectorAddon(loadNativeAddon())) return status;
-    return {
-        loaded: false,
-        binaryPath: status.binaryPath,
-        reason: `${status.binaryPath} does not export the connector capability`,
-    };
-}
-
 /** Parse one inbound message with the shared command grammar. */
 export function parseMessagingCommand(
     text: string, platform?: MessagingPlatform, options?: { fixedTeamsChannel?: boolean },
@@ -154,10 +131,6 @@ export function parseMessagingCommand(
         case 'list-topics': return { type: 'list-topics', args: parsed.args, verbose: parsed.verbose ?? false };
         default: return { type: parsed.type, args: parsed.args } as MessagingCommand;
     }
-}
-
-export function isMessagingControlCommand(command: MessagingCommand): command is MessagingControlCommand {
-    return command.type !== 'chat' && command.type !== 'chat-explicit' && command.type !== 'invalid';
 }
 
 /** Every built-in control command, in parse and help order. */
@@ -175,35 +148,6 @@ export function messagingCommandSpecs(): MessagingCommandSpec[] {
 /** The chat mode prefixes, in help order. */
 export function messagingModeSpecs(): MessagingModeSpec[] {
     return loadNativeConnector().messagingModeSpecs().map(spec => ({ mode: spec.mode as MessagingChatMode, summary: spec.summary }));
-}
-
-/** Apply a caller's styling to segments; also used by `messaging-commands.ts`. */
-export function renderHelp(segments: Bindings.NativeHelpSegment[], format: MessagingHelpFormat): string {
-    const plain = (text: string) => text;
-    const escape = format.escape ?? plain;
-    return segments.map(segment => {
-        switch (segment.style) {
-            case 'escape': return escape(segment.text);
-            case 'strong': return (format.strong ?? (segment.escapeFallback ? escape : plain))(segment.text);
-            case 'code': return (format.code ?? (segment.escapeFallback ? escape : plain))(segment.text);
-            default: return segment.text;
-        }
-    }).join('');
-}
-
-/** Reusable grouped layout for consumers with their own command grammar. */
-export function formatMessagingHelpCommands(
-    specs: readonly MessagingHelpCommandSpec[], format: MessagingHelpFormat = {},
-): string {
-    const native = specs.map(spec => ({
-        group: spec.group, usage: spec.usage, summary: spec.summary, example: spec.example || undefined,
-    }));
-    return renderHelp(loadNativeConnector().messagingHelpCommandSegments(native), format);
-}
-
-/** Grouped help; Teams supplies Markdown styling, WhatsApp native bold headings. */
-export function formatMessagingHelp(format: MessagingHelpFormat = {}): string {
-    return renderHelp(loadNativeConnector().messagingHelpSegments(format.platform, format.fixedTeamsChannel), format);
 }
 
 /** Bold sender, agent/repo/title lines, then the message. */

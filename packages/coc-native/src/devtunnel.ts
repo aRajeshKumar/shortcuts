@@ -17,13 +17,9 @@
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
-import type { NativeAddonStatus } from './types';
 
 export type NativeDevTunnelCliResult = Bindings.DevTunnelCliResult;
-export type NativeDevTunnelConfigureResult = Bindings.DevTunnelConfigureResult;
 export type NativeDevTunnelConfigParse = Bindings.DevTunnelConfigParse;
-export type NativeDevTunnelHostEvent = Bindings.DevTunnelHostEvent;
-export type NativeDevTunnelPublicUrlParts = Bindings.DevTunnelPublicUrlParts;
 
 /** The slice of the addon this capability needs. */
 export interface NativeDevTunnelAddon {
@@ -94,10 +90,4 @@ export function loadNativeDevTunnel(): NativeDevTunnelAddon {
         `@plusplusoneplusplus/coc-native: ${nativeAddonStatus().binaryPath} loaded but does not export the Dev Tunnels capability.\n` +
             'Rebuild it with `npm run build:native -w packages/coc-native`.',
     );
-}
-
-export function nativeDevTunnelStatus(): NativeAddonStatus {
-    const status = nativeAddonStatus();
-    if (!status.loaded || isDevTunnelAddon(loadNativeAddon())) return status;
-    return { loaded: false, binaryPath: status.binaryPath, reason: `${status.binaryPath} does not export the Dev Tunnels capability` };
 }

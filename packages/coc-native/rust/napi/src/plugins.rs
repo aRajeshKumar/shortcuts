@@ -27,33 +27,6 @@ fn other(message: String) -> String {
     err(PluginError::other(message))
 }
 
-#[napi]
-pub fn plugins_is_valid_name(name: String) -> bool {
-    manifest::is_valid_plugin_name(&name)
-}
-
-#[napi]
-pub fn plugins_normalize_repo_path(path: String) -> String {
-    manifest::normalize_repo_path(&path)
-}
-
-/// `{ owner, repo }` as JSON text, or null.
-#[napi]
-pub fn plugins_parse_github_repo(value: String) -> Option<String> {
-    manifest::parse_github_repo(&value).map(|(owner, repo)| {
-        Json::Obj(vec![("owner".into(), Json::Str(owner)), ("repo".into(), Json::Str(repo))])
-            .stringify()
-    })
-}
-
-/// A catalog entry's normalized source as JSON text. `source_json` is the
-/// raw `source` value (`null` when absent).
-#[napi]
-pub fn plugins_parse_source(source_json: String, plugin_root: String) -> Result<String> {
-    let source = parse(&source_json)?;
-    Ok(manifest::parse_plugin_source(Some(&source), &plugin_root).stringify())
-}
-
 #[napi(ts_return_type = "Promise<string>")]
 pub fn plugins_read_marketplace(root: String) -> AsyncTask<Blocking<String>> {
     AsyncTask::new(Blocking::new(move || Ok(result_json(manifest::read_marketplace(&root)))))
@@ -67,21 +40,6 @@ pub fn plugins_read_manifest(
     AsyncTask::new(Blocking::new(move || {
         Ok(result_json(manifest::read_plugin_manifest(&dir, fallback_name.as_deref())))
     }))
-}
-
-/// Skill folders of `[{ dir, hasSkills }]` (JSON text).
-#[napi(ts_return_type = "Promise<string[]>")]
-pub fn plugins_skill_directories(plugins_json: String) -> Result<AsyncTask<Blocking<Vec<String>>>> {
-    let plugins: Vec<(String, bool)> = parse(&plugins_json)?
-        .as_array()
-        .unwrap_or_default()
-        .iter()
-        .map(|p| {
-            let dir = p.get("dir").and_then(Json::as_str).unwrap_or_default().to_owned();
-            (dir, matches!(p.get("hasSkills"), Some(Json::Bool(true))))
-        })
-        .collect();
-    Ok(AsyncTask::new(Blocking::new(move || Ok(manifest::skill_directories(&plugins)))))
 }
 
 /// `{ ok: { files, skipped } } | { error }` as JSON text.
@@ -102,27 +60,6 @@ pub fn plugins_extract_tarball(
             Err(message) => other(message),
         })
     }))
-}
-
-/// `{ host, owner, repo, ref?, path? }` as JSON text, or null.
-#[napi]
-pub fn plugins_parse_github_spec(spec: String) -> Option<String> {
-    spec::parse_github_spec(&spec).map(|v| v.stringify())
-}
-
-#[napi]
-pub fn plugins_source_url(
-    source_json: String,
-    marketplace_json: Option<String>,
-) -> Result<Option<String>> {
-    let source = parse(&source_json)?;
-    let marketplace = marketplace_json.as_deref().map(parse).transpose()?;
-    Ok(spec::plugin_source_url(&source, marketplace.as_ref()))
-}
-
-#[napi]
-pub fn plugins_data_key(id: String) -> String {
-    spec::plugin_data_key(&id)
 }
 
 #[napi]

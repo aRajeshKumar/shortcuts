@@ -9,7 +9,6 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-
 import {
     loadNativeAddon,
     NativeAddonLoadError,
@@ -19,7 +18,6 @@ import {
     nativeTriple,
     resetNativeAddonCache,
 } from '../src/loader';
-import { loadNativeReference, nativeReferenceStatus } from '../src/shared-reference';
 
 const ENV_KEYS = ['COC_NATIVE', 'COC_NATIVE_PATH'] as const;
 let saved: Record<string, string | undefined>;
@@ -73,15 +71,6 @@ describe('binary naming', () => {
 });
 
 describe('loading', () => {
-    it('requires the complete reference capability and reports stale addons without throwing', () => {
-        const {dir,file}=writeModule('module.exports = { referenceHelperConstants() { return \"{}\"; } };');
-        try {
-            process.env.COC_NATIVE_PATH=file;
-            expect(()=>loadNativeReference()).toThrow(NativeAddonLoadError);
-            expect(()=>nativeReferenceStatus()).not.toThrow();
-            expect(nativeReferenceStatus()).toMatchObject({loaded:false,reason:'Missing reference capability'});
-        } finally { fs.rmSync(dir,{recursive:true,force:true}); }
-    });
     // Regression: COC_NATIVE=0 used to short-circuit resolution and hand back
     // `null`, which is how a load failure could pass for a deliberate opt-out.
     it('ignores COC_NATIVE=0 — the addon has no opt-out', () => {

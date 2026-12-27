@@ -1,7 +1,6 @@
 /**
  * The server's own file system for the dashboard, read natively
- * (`rust/core/src/workspaces/server_fs.rs`): the repo folder picker, read-only
- * file reads, and the search for git repos to register.
+ * (`rust/core/src/workspaces/server_fs.rs`): the repo folder picker.
  */
 
 import * as os from 'node:os';
@@ -71,27 +70,4 @@ export function resolveServerPath(rawPath: string): string {
 /** One folder's sub-folders, for the repo folder picker. */
 export async function browseServerFolder(rawPath: string, showHidden = false): Promise<BrowseFolderResult> {
     return answer(await loadNativeServerFolders().serverFolderBrowse(resolveServerPath(rawPath), showHidden));
-}
-
-export interface ServerFile {
-    path: string;
-    size: number;
-    content: string;
-    encoding: 'utf-8' | 'base64';
-    mimeType: string;
-}
-
-/** Read a file of at most 1 MiB. The caller checks that `path` may be read. */
-export async function readServerFile(path: string): Promise<ServerFile> {
-    return answer(await loadNativeServerFolders().serverFileRead(path));
-}
-
-/** True when a workspace root holds `.git` (a WSL root is read through its share). */
-export function hasGitDirectory(rootPath: string): boolean {
-    return loadNativeServerFolders().workspaceHasGitDirectory(rootPath);
-}
-
-/** Git repos in `dirPath` (itself and direct children) that are not among the `registered` roots. */
-export async function findUnregisteredRepos(dirPath: string, registered: string[]): Promise<{ path: string; name: string }[]> {
-    return answer(await loadNativeServerFolders().workspaceDiscoverRepos(dirPath, registered));
 }

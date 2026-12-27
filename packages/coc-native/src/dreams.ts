@@ -1,24 +1,19 @@
 /**
- * Dreams: the non-AI half of coc's dream runs (`rust/core/src/dreams`).
+ * Dreams (`rust/core/src/dreams`).
  *
- * - {@link DreamStore}: each workspace's dream `cards` and `runs` lists in the
- *   shared `documents` table (collection `dreams`), with every transition,
- *   its validation and its error texts. Operations run synchronously on the
- *   database's writer connection, each read-change-write in one transaction,
- *   and keep stored records' key order and unknown fields.
- * - {@link DreamStore.run}: a whole dream run, from picking the chats to the
- *   visible cards.
- * - The candidate prefilter and dedup fingerprint, the idle check and the
- *   idle scheduler's interval.
+ * {@link DreamStore} holds each workspace's dream `cards` and `runs` lists in
+ * the shared `documents` table (collection `dreams`), with every transition,
+ * its validation and its error texts. Operations run synchronously on the
+ * database's writer connection, each read-change-write in one transaction, and
+ * keep stored records' key order and unknown fields. {@link DreamStore.run} is a
+ * whole dream run, from picking the chats to the visible cards.
  *
- * coc reads the chats, runs the AI steps and queues the runs. Values cross as
- * JSON. `rust/core/tests/fixtures/{dreams,dream_run}/golden.json` pin the
- * TypeScript this replaced. There is no JavaScript fallback.
+ * Values cross as JSON. Pinned by
+ * `rust/core/tests/fixtures/{dreams,dream_run}/golden.json`.
  */
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
-import { observed } from './observe';
 import { type NativeDatabase, nativeDatabaseHandle, withSqliteError } from './sqlite';
 
 // ============================================================================
@@ -43,8 +38,6 @@ export const DREAM_CARD_STATUSES = [
 ] as const;
 
 export type DreamCardStatus = typeof DREAM_CARD_STATUSES[number];
-
-export const DREAM_REVIEW_VISIBLE_STATUSES = ['visible'] as const satisfies readonly DreamCardStatus[];
 
 export const DREAM_RUN_STATUSES = ['running', 'completed', 'failed'] as const;
 
@@ -189,10 +182,7 @@ export interface FailDreamRunInput {
 // Addon
 // ============================================================================
 
-const REQUIRED = [
-    'NativeDreamStoreHandle', 'dreamsPrefilterCandidate', 'dreamsBuildDedupFingerprint',
-    'dreamsCheckIdleReadiness', 'dreamsResolveLimits',
-] as const;
+const REQUIRED = ['NativeDreamStoreHandle'] as const;
 
 /** The exact addon slice the dreams wrappers require. */
 export type NativeDreamsAddon = Pick<typeof Bindings, typeof REQUIRED[number]>;
@@ -226,19 +216,6 @@ function unwrap<T>(json: string, thrown: readonly unknown[] = []): T {
     throw new Error(envelope.error);
 }
 
-// ============================================================================
-// Candidates
-// ============================================================================
-
-/** {@link CreateDreamCandidateInput} after the prefilter: trimmed, fingerprinted. */
-export interface NormalizedDreamCandidate extends Omit<CreateDreamCandidateInput, 'dedupFingerprint'> {
-    dedupFingerprint: string;
-}
-
-export type DreamCandidatePrefilterResult =
-    | { accepted: true; candidate: NormalizedDreamCandidate }
-    | { accepted: false; reasons: string[] };
-
 export class DreamCandidatePrefilterError extends Error {
     readonly reasons: string[];
 
@@ -248,25 +225,6 @@ export class DreamCandidatePrefilterError extends Error {
         this.reasons = reasons;
     }
 }
-
-/** The deterministic checks a candidate must pass before it becomes a card. */
-export function prefilterDreamCandidate(input: CreateDreamCandidateInput): DreamCandidatePrefilterResult {
-    return JSON.parse(loadNativeDreams().dreamsPrefilterCandidate(JSON.stringify(input))) as DreamCandidatePrefilterResult;
-}
-
-/** `dream:<category>:<hash>` over the category and the normalized pattern and recommendation. */
-export function buildDreamDedupFingerprint(
-    input: Pick<CreateDreamCandidateInput, 'category' | 'observedPattern' | 'recommendation'>,
-): string {
-    return loadNativeDreams().dreamsBuildDedupFingerprint(input.category, input.observedPattern, input.recommendation);
-}
-
-// ============================================================================
-// Store
-// ============================================================================
-
-/** SQLite `documents` collection holding each workspace's `cards` and `runs` lists. */
-export const DREAMS_COLLECTION = 'dreams';
 
 export interface DreamStoreOptions {
     /** The process store's database, which holds the cards and runs. */
@@ -289,7 +247,7 @@ export class DreamStore {
 
     constructor(options: DreamStoreOptions) {
         const { NativeDreamStoreHandle } = loadNativeDreams();
-        this.handle = observed(withSqliteError(() => new NativeDreamStoreHandle(nativeDatabaseHandle(options.db))), 'dreams');
+        this.handle = withSqliteError(() => new NativeDreamStoreHandle(nativeDatabaseHandle(options.db)));
         this.onRunChanged = options.onRunChanged;
     }
 
@@ -419,13 +377,6 @@ export class DreamStore {
     }
 }
 
-// ============================================================================
-// Runs
-// ============================================================================
-
-/** How long an analyzer or critic step may take by default: an hour. */
-export const DEFAULT_DREAM_ANALYSIS_TIMEOUT_MS = 3_600_000;
-
 /** What a dream run runs with. */
 export interface DreamRunJob {
     workspaceId: string;
@@ -502,53 +453,5 @@ export interface DreamRunResult {
         deterministicCandidateCount: number;
         acceptedCandidateCount: number;
         rejectedCandidateCount: number;
-    };
-}
-
-// ============================================================================
-// Idle check and limits
-// ============================================================================
-
-export interface DreamIdleCheckResult {
-    isIdle: boolean;
-    reasons: string[];
-    queuedTaskCount: number;
-    runningTaskCount: number;
-    activeStreamingChatProcessIds: string[];
-    minIdleMs: number;
-    latestActivityAt?: string;
-    idleForMs?: number;
-}
-
-/** What the idle check reads about a workspace. */
-export interface DreamIdleFacts {
-    /** The trimmed workspace id. */
-    workspaceId: string;
-    minIdleMs?: number;
-    /** The executor's default; 15 minutes when absent. */
-    defaultMinIdleMs?: number;
-    nowMs: number;
-    tasks: readonly { status: string; repoId?: string; payloadWorkspaceId?: unknown }[];
-    runningChats: readonly { processId: string; turns: readonly { role: string; streaming?: boolean }[] }[];
-    latestActivityAt?: string;
-}
-
-/** Whether a workspace is idle enough for an idle dream run, and why not. */
-export function checkDreamIdleReadiness(facts: DreamIdleFacts): DreamIdleCheckResult {
-    return JSON.parse(loadNativeDreams().dreamsCheckIdleReadiness(JSON.stringify(facts))) as DreamIdleCheckResult;
-}
-
-/**
- * The conversation limit of a run (at least 1, 20 by default) and the idle
- * scheduler's interval (at least a second, five minutes by default).
- */
-export function resolveDreamLimits(input: {
-    conversationLimit?: number;
-    defaultConversationLimit?: number;
-    idleCheckIntervalMs?: number;
-}): { conversationLimit: number; idleCheckIntervalMs: number } {
-    return JSON.parse(loadNativeDreams().dreamsResolveLimits(JSON.stringify(input))) as {
-        conversationLimit: number;
-        idleCheckIntervalMs: number;
     };
 }

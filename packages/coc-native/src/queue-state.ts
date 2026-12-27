@@ -33,14 +33,12 @@
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
-import type { NativeAddonStatus } from './types';
 
 /** One queue item's scheduling fields. A pause marker sets only `marker` and `id`. */
 export type NativeQueueSchedulerEntry = Bindings.QueueSchedulerEntry;
 export type NativeQueueDelayScope = 'all' | 'autopilot';
 
 export type NativeQueueStateSnapshot = Bindings.QueueStateSnapshot;
-export type NativeQueueStateReservation = Bindings.QueueStateReservation;
 /** A queued item's key and its index in the queue, markers included. */
 export type NativeQueueOrderSlot = Bindings.QueueOrderSlot;
 /** A queued task an edit by id found: its key and whether it moved. */
@@ -121,18 +119,6 @@ export function loadNativeQueueState(): NativeQueueStateAddon {
         `@plusplusoneplusplus/coc-native: ${binaryPath} loaded but does not export the task queue state.\n` +
             'The binary predates it — rebuild it with `npm run build:native -w packages/coc-native`.',
     );
-}
-
-/** Whether the capability is usable, and why not. Never throws. */
-export function nativeQueueStateStatus(): NativeAddonStatus {
-    const status = nativeAddonStatus();
-    if (!status.loaded) return status;
-    if (isQueueStateAddon(loadNativeAddon())) return status;
-    return {
-        loaded: false,
-        binaryPath: status.binaryPath,
-        reason: `${status.binaryPath} does not export the task queue state`,
-    };
 }
 
 const opt = <T>(value: T | null | undefined): T | undefined => (value === null ? undefined : value);

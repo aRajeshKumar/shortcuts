@@ -19,7 +19,6 @@ pub enum PatchExecution {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "napi", napi_derive::napi(object))]
 pub struct RemotePatchSource {
     pub provider: String,
     pub host: String,

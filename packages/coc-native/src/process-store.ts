@@ -18,7 +18,6 @@
  * in `rust/napi/src/process_store.rs`.
  */
 
-import { observed } from './observe';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
 import {
@@ -145,22 +144,6 @@ function turnsFromJson(json: string): NativeDomainObject[] {
     return turns;
 }
 
-/** A turn as `insertDomainTurn` sends it: `JSON.stringify` of its stored fields. */
-export function domainTurnJson(turn: object): string {
-    return JSON.stringify(pick(turn, TURN_FIELDS));
-}
-
-/** A process update as `updateDomainProcess` sends it: the JSON text and its keys. */
-export function domainProcessUpdate(updates: object): { json: string; keys: string[] } {
-    const fields = pick(updates, PROCESS_FIELDS);
-    return { json: JSON.stringify(fields), keys: Object.keys(fields) };
-}
-
-/** Turns read as JSON, their dates as `Date` objects. */
-export function reviveDomainTurns(json: string): NativeDomainObject[] {
-    return turnsFromJson(json);
-}
-
 async function nativeAsync<T>(operation: () => Promise<T>): Promise<T> {
     try {
         return await operation();
@@ -204,26 +187,6 @@ export function loadNativeProcessStore(): NativeProcessStoreAddon {
         `@plusplusoneplusplus/coc-native: ${binaryPath} loaded but does not export the process store.\n` +
             'The binary predates it — rebuild it with `npm run build:native -w packages/coc-native`.',
     );
-}
-
-/**
- * The text stored as a process's `result`: a string as is, an object as JSON
- * without the fields its final turn already holds (`toolCalls`, `timeline`,
- * `pendingSuggestions`).
- */
-export function processResultText(result: unknown): string {
-    if (typeof result === 'string') return result;
-    if (result && typeof result === 'object' && !Array.isArray(result)) {
-        const addon = loadNativeAddon() as Partial<Pick<typeof Bindings, 'processResultText'>> | null;
-        if (typeof addon?.processResultText !== 'function') {
-            throw new NativeAddonLoadError(
-                `@plusplusoneplusplus/coc-native: ${nativeAddonStatus().binaryPath} loaded but does not export processResultText.\n` +
-                    'Rebuild it with `npm run build:native -w packages/coc-native`.',
-            );
-        }
-        return addon.processResultText(JSON.stringify({ ...(result as Record<string, unknown>) }));
-    }
-    return JSON.stringify(result);
 }
 
 /** Thrown by {@link initializeProcessDatabase} for a database below the supported floor. */
@@ -278,7 +241,7 @@ export class NativeProcessStore {
 
     public constructor(database: NativeDatabase) {
         const databaseHandle = nativeDatabaseHandle(database);
-        this.handle = observed(new (loadNativeProcessStore().NativeProcessStoreHandle)(databaseHandle), 'process');
+        this.handle = new (loadNativeProcessStore().NativeProcessStoreHandle)(databaseHandle);
     }
 
     /** Insert a process row and its turn rows in one transaction. */

@@ -11,10 +11,8 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-
 import { afterEach, describe, expect, it } from 'vitest';
-
-import { initializeProcessDatabase, NativeProcessStore, processResultText } from '../src/process-store';
+import { initializeProcessDatabase, NativeProcessStore } from '../src/process-store';
 import { NativeDatabase } from '../src/sqlite';
 
 interface Golden {
@@ -123,19 +121,5 @@ describe('compaction batches', () => {
             const row = db.prepare('SELECT result FROM process_results WHERE process_id = ?').get<{ result: string | null }>(ids[index]);
             expect(row?.result ?? null).toBe(c.compacted ?? c.input);
         });
-    });
-});
-
-describe('processResultText', () => {
-    it('matches the golden for result objects', () => {
-        for (const c of golden.resultText) expect(processResultText(JSON.parse(c.input))).toBe(c.text);
-    });
-
-    it('keeps strings and writes other values as JSON', () => {
-        expect(processResultText('plain')).toBe('plain');
-        expect(processResultText([1])).toBe('[1]');
-        expect(processResultText(null)).toBe('null');
-        expect(processResultText({ response: 'r', sessionId: 's', toolCalls: [1], timeline: [2], pendingSuggestions: ['x'] }))
-            .toBe('{"response":"r","sessionId":"s"}');
     });
 });

@@ -3,7 +3,7 @@
 import fs from 'fs';
 import path from 'path';
 import { describe, expect, it } from 'vitest';
-import { llmToolDefinition, runLlmTool, runLlmToolSync, type LlmToolHost } from '../src';
+import { runLlmTool, runLlmToolSync, type LlmToolHost } from '../src';
 
 interface GoldenCase {
     tool: string;
@@ -70,11 +70,5 @@ describe('native LLM tools', () => {
     it('waits for asynchronous host operations', async () => {
         const host = { 'servers.list': async () => { await new Promise(resolve => setTimeout(resolve, 5)); return [{ id: 'local' }]; }, 'servers.projectDefault': () => undefined };
         expect(await runLlmTool('list_remote_servers', {}, {}, host)).toEqual({ servers: [{ id: 'local' }] });
-    });
-
-    it('names an unknown tool or host operation', async () => {
-        expect(() => llmToolDefinition('nope')).toThrow('no native definition for LLM tool nope');
-        await expect(runLlmTool('nope', {})).rejects.toThrow('unknown LLM tool: nope');
-        await expect(runLlmTool('pad_set', {})).rejects.toThrow('native call host has no operation pad.set');
     });
 });

@@ -1,12 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import {
-    messagingCommandSpecs, messagingModeSpecs, formatMessagingHelp, isMessagingControlCommand, parseMessagingCommand,
-    type MessagingCommand,
-} from '../src/index';
+import { messagingCommandSpecs, messagingModeSpecs, parseMessagingCommand, type MessagingCommand } from '../src/index';
 
 const MESSAGING_COMMAND_SPECS = messagingCommandSpecs();
 const MESSAGING_MODE_SPECS = messagingModeSpecs();
-const MESSAGING_HELP_TEXT = formatMessagingHelp();
 
 const cases: Array<[string, MessagingCommand]> = [
     ['list repos', { type: 'list-repos', args: '' }],
@@ -98,90 +94,12 @@ describe('parseMessagingCommand', () => {
         expect(parseMessagingCommand('list repos', 'teams').type).toBe('list-repos');
     });
 
-    it('describes the fixed Teams channel without advertising topic selection', () => {
-        const help = formatMessagingHelp({ platform: 'teams', fixedTeamsChannel: true });
-        for (const usage of ['list repos', 'select repo', 'list remotes', 'list topics',
-            'select topic', 'create topic', '[chatid]']) expect(help).not.toContain(usage);
-        expect(help).toContain('chat bound to this Teams channel');
-        expect(help).toContain('/ask <message>');
-        expect(formatMessagingHelp({ platform: 'whatsapp', fixedTeamsChannel: true })).toContain('list repos');
-    });
-
     it.each(cases)('parses %j', (input, expected) => {
         expect(parseMessagingCommand(input)).toEqual(expected);
-    });
-
-    it.each(['ask', 'autopilot', 'ralph'] as const)('parses the %s prefix without changing its body', mode => {
-        expect(parseMessagingCommand(` /${mode.toUpperCase()}  first line\nsecond line `)).toEqual({
-            type: 'chat', args: 'first line\nsecond line', mode,
-        });
-        expect(parseMessagingCommand(`/${mode} [job-in-another-repo] continue`)).toEqual({
-            type: 'chat-explicit', chatId: 'job-in-another-repo', args: 'continue', mode,
-        });
-        expect(parseMessagingCommand(`${mode} is mentioned in ordinary text`)).toEqual({
-            type: 'chat', args: `${mode} is mentioned in ordinary text`, mode: undefined,
-        });
-        expect(parseMessagingCommand(`/${mode}Extra body`)).toEqual({
-            type: 'invalid', args: `/${mode}Extra body`,
-        });
-        // An empty body is a chat with no message, so routers can ask for one.
-        expect(parseMessagingCommand(`/${mode}  `)).toEqual({ type: 'chat', args: '', mode });
-        expect(MESSAGING_HELP_TEXT).toContain(`/${mode} <message>`);
     });
 
     it('leaves plain chat mode undefined so follow-ups keep the chat mode', () => {
         expect(parseMessagingCommand('keep going')).toHaveProperty('mode', undefined);
         expect(parseMessagingCommand('[abc] keep going')).toHaveProperty('mode', undefined);
-    });
-
-    it('classifies control commands', () => {
-        expect(isMessagingControlCommand(parseMessagingCommand('quota'))).toBe(true);
-        expect(isMessagingControlCommand(parseMessagingCommand('select topic 1'))).toBe(true);
-        expect(isMessagingControlCommand(parseMessagingCommand('/compact'))).toBe(true);
-        expect(isMessagingControlCommand(parseMessagingCommand('/nope'))).toBe(false);
-        expect(isMessagingControlCommand(parseMessagingCommand('hi'))).toBe(false);
-        expect(isMessagingControlCommand(parseMessagingCommand('[id] hi'))).toBe(false);
-    });
-
-    it('documents every command and mode from the parser specs', () => {
-        for (const spec of MESSAGING_COMMAND_SPECS) {
-            const platform = spec.platforms?.[0];
-            const help = formatMessagingHelp({ platform });
-            expect(help).toContain(`${spec.usage}\n${spec.summary}`);
-            const sample = spec.usage.replace(/\[[^\]]+\]/g, '').replace(/<[^>]+>/g, 'x');
-            expect(parseMessagingCommand(sample, platform).type).toBe(spec.type);
-            if (spec.example) {
-                expect(help).toContain(`Example: ${spec.example}`);
-                expect(parseMessagingCommand(spec.example, platform).type).toBe(spec.type);
-            }
-        }
-        for (const spec of MESSAGING_MODE_SPECS) {
-            expect(MESSAGING_HELP_TEXT).toContain(`/${spec.mode} <message> — ${spec.summary}`);
-        }
-        expect(parseMessagingCommand('/ask [chatid] What changed?')).toEqual({
-            type: 'chat-explicit', chatId: 'chatid', args: 'What changed?', mode: 'ask',
-        });
-    });
-
-    it('keeps plain help grouped, compact and free of tables or formatting markers', () => {
-        expect(MESSAGING_HELP_TEXT).toBe(formatMessagingHelp());
-        for (const group of ['Repos', 'Topics', 'Tools', 'Chat', 'Modes (/ required)']) {
-            expect(MESSAGING_HELP_TEXT).toContain(`\n\n${group}\n`);
-        }
-        expect(MESSAGING_HELP_TEXT.length).toBeLessThan(3000);
-        expect(MESSAGING_HELP_TEXT).not.toMatch(/[`*]|<br>|\| *---/);
-        expect(MESSAGING_HELP_TEXT).toContain('n.m or repo@server (read-only)');
-        expect(MESSAGING_HELP_TEXT).toContain('replied-to chat, else selected topic');
-        expect(MESSAGING_HELP_TEXT).toContain('current mode');
-        expect(MESSAGING_HELP_TEXT).toContain('Unknown /commands');
-    });
-
-    it('treats todo text as ordinary chat on every connector', () => {
-        for (const platform of [undefined, 'whatsapp', 'teams'] as const) {
-            expect(parseMessagingCommand('list todos', platform)).toEqual({ type: 'chat', args: 'list todos' });
-            expect(parseMessagingCommand('todo', platform)).toEqual({ type: 'chat', args: 'todo' });
-            expect(parseMessagingCommand('/todo', platform).type).toBe('invalid');
-            expect(formatMessagingHelp({ platform })).not.toMatch(/todo/i);
-        }
     });
 });

@@ -1,11 +1,9 @@
 /**
  * Requests the user makes from their own Teams chats: a Robot reaction on a
- * message, or a message that starts with `@coc`. Which ones count, the chat
- * history sent along with them, and what is written back.
+ * message, or a message that starts with `@coc`. Which ones count, and what is
+ * written back.
  *
- * Synchronous; the caller reads Teams and sends. Behavior is pinned to the
- * server TypeScript this replaced by `rust/core/tests/teams_requests.rs`.
- * There is no JavaScript fallback.
+ * Synchronous; behavior is pinned by `rust/core/tests/teams_requests.rs`.
  */
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
@@ -15,9 +13,7 @@ import type { TrouterMessageUpdate } from './teams/trouter';
 
 const EXPORTS = [
     'isTeamsCommandChat', 'isTeamsSourceMessageId', 'readTeamsRobotReaction', 'NativeTeamsReactionAdmission',
-    'teamsReactionReportInstructions', 'readTeamsReactionReport', 'formatTeamsReactionReport',
-    'NativeTeamsReactionHistory', 'openTeamsCommandHistory', 'teamsOwnCommandRefusal', 'teamsOwnCommandPrompt',
-    'teamsOwnCommandReplyParts',
+    'teamsOwnCommandRefusal', 'teamsOwnCommandPrompt', 'teamsOwnCommandReplyParts',
 ] as const;
 
 type NativeRequestsAddon = Pick<typeof Bindings, typeof EXPORTS[number]>;
@@ -89,93 +85,6 @@ export function createTeamsReactionAdmission(
             ? { admitted: true, requestId, conversationId: evidence.conversationId, messageId: evidence.messageId }
             : { admitted: false, reason: refused as Extract<TeamsReactionAdmission, { admitted: false }>['reason'] };
     };
-}
-
-/** How a request ended, as its own chat reports it; nothing checks it with the provider. */
-export interface TeamsReactionResult {
-    kind: 'task' | 'approval';
-    outcome: 'done' | 'rejected';
-}
-
-export interface TeamsReactionNotice {
-    sourceText: string;
-    result: TeamsReactionResult;
-}
-
-/** Tells the agent how to report its outcome. */
-export function teamsReactionOutcomeInstructions(requestId: string): string {
-    return native().teamsReactionReportInstructions(requestId);
-}
-
-/** The outcome an answer ends with; `undefined` unless there is exactly one, whole and for this request. */
-export function readTeamsReactionOutcome(answer: string, requestId: string): TeamsReactionResult | undefined {
-    return (native().readTeamsReactionReport(answer, requestId) ?? undefined) as TeamsReactionResult | undefined;
-}
-
-/** The outcome as Teams HTML under a quote of the message it is about. */
-export function formatTeamsReactionNotice({ sourceText, result }: TeamsReactionNotice): string {
-    if (typeof result?.kind !== 'string' || typeof result.outcome !== 'string') {
-        throw new Error('Invalid Teams reaction result.');
-    }
-    if (typeof sourceText !== 'string') throw new Error('Invalid Teams reaction source text.');
-    return native().formatTeamsReactionReport(sourceText, result.kind, result.outcome);
-}
-
-/** The fields of a page of messages that history needs. */
-interface MessagePage {
-    items: readonly TeamsIc3Message[];
-    rawCount: number;
-    next?: unknown;
-}
-
-/** Collects the messages before the one a reaction was added to. */
-export class TeamsReactionHistory {
-    private readonly native: Bindings.NativeTeamsReactionHistory;
-
-    constructor(chatId: string, messageId: string) {
-        this.native = new (native().NativeTeamsReactionHistory)(chatId, messageId);
-    }
-
-    /** Takes a page, newest first; returns whether to read an older one. */
-    add(page: MessagePage): boolean {
-        return this.native.addPage(JSON.stringify(page.items), page.rawCount, Boolean(page.next));
-    }
-
-    /** Throws when the message was never seen. */
-    finish(): { messageContext: string; sourceText: string; sourceHtml?: string } {
-        return this.native.finish();
-    }
-}
-
-/** Collects the thread a command was written in, then the chat before that thread. */
-export class TeamsCommandHistory {
-    private constructor(private readonly native: Bindings.NativeTeamsCommandHistory) {}
-
-    /** `undefined` for a command outside a thread, which needs no history. */
-    static open(command: TeamsIc3Message): TeamsCommandHistory | undefined {
-        const history = native().openTeamsCommandHistory(JSON.stringify(command));
-        return history ? new TeamsCommandHistory(history) : undefined;
-    }
-
-    /** Takes a page of the thread, newest first; returns whether to read an older one. */
-    addThread(page: MessagePage): boolean {
-        return this.native.addThreadPage(JSON.stringify(page.items), page.rawCount, Boolean(page.next));
-    }
-
-    /** Ends the thread's pages; returns whether to read the chat's too. */
-    endThread(): boolean {
-        return this.native.endThread();
-    }
-
-    /** Takes a page of the chat, newest first; returns whether to read an older one. */
-    addChat(page: MessagePage): boolean {
-        return this.native.addChatPage(JSON.stringify(page.items), page.rawCount, Boolean(page.next));
-    }
-
-    /** The request, after the history as untrusted reference data. */
-    prompt(request: string): string {
-        return this.native.prompt(request);
-    }
 }
 
 export type TeamsOwnCommandRefusal =

@@ -1,10 +1,8 @@
 //! Fuzzy path scorer, ported line-for-line from
 //! `packages/coc/test/support/fuzzy-file-score.ts`.
 //!
-//! Ranking parity with the TypeScript scorer is a hard requirement. Nothing
-//! ranks with the TS scorer any more — `tree-service.ts` makes this addon
-//! mandatory — but it is the readable statement of what this is supposed to do,
-//! and `packages/coc-native/test/parity.test.ts` holds the two to it.
+//! Only tests rank with the TypeScript scorer, which is the readable statement of
+//! what this is supposed to do; `tests/repo_index_score.rs` pins its scores.
 //!
 //! Two deliberate deviations from JavaScript semantics, both pinned by tests:
 //!

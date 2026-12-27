@@ -9,19 +9,10 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-
 import { describe, expect, it } from 'vitest';
-
 import { NativeDatabase } from '../src/sqlite';
 import {
-    completeCronTick,
-    cronTickAction,
-    NativeCronStore,
-    NativeWakeupStore,
-    pauseCron,
-    wakeupDelayMs,
-    wakeupTimes,
-    type NativeCronRecord,
+    cronTickAction, NativeCronStore, NativeWakeupStore, wakeupDelayMs, wakeupTimes, type NativeCronRecord,
 } from '../src/schedules';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -77,17 +68,6 @@ describe('cron rules', () => {
         expect(cronTickAction(cron(), { ...state, processStatus: 'failed' }, now)).toEqual({ action: 'pause', reason: 'auto-paused: process failed' });
         expect(cronTickAction(cron(), { ...state, processStatus: 'running' }, now)).toEqual({ action: 'skip-running' });
         expect(cronTickAction(cron(), { ...state, inflight: true }, now)).toEqual({ action: 'skip-inflight' });
-    });
-
-    it('changes crons in place', () => {
-        const entry = cron({ workspaceId: 'ws' });
-        expect(completeCronTick(entry, true, now)).toBe('reschedule');
-        expect(entry).toMatchObject({ tickCount: 1, lastTickAt: '2026-01-02T00:00:00.000Z', workspaceId: 'ws' });
-        entry.consecutiveFailures = 2;
-        expect(completeCronTick(entry, false, now)).toBe('paused');
-        expect(entry).toMatchObject({ status: 'paused', pausedReason: 'auto-paused: 3 consecutive failures', nextTickAt: null });
-        expect(pauseCron(entry, 'user-paused', true)).toBe('Cannot pause cron in status: paused');
-        expect(Object.keys(entry)).toEqual(Object.keys(cron({ workspaceId: 'ws' })));
     });
 
     it('times wakeups', () => {

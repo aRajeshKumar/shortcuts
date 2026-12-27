@@ -9,31 +9,9 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import {
-    buildCiFixPrompt as buildCiFailurePrompt,
-    buildBranchDeliveryContract,
-    buildLogExcerptBlock,
-    buildConflictRepairPrompt,
-} from '../src/shared-helpers';
+import { buildCiFixPrompt as buildCiFailurePrompt, buildConflictRepairPrompt } from '../src/shared-helpers';
 
 describe('buildBranchDeliveryContract (AC-03)', () => {
-    it('binds every prohibition when no branch name is known', () => {
-        const text = buildBranchDeliveryContract().join('\n');
-        expect(text).toContain("the PR's existing branch");
-        expect(text).toMatch(/push normally to that same branch/i);
-        expect(text).toMatch(/Do NOT create a new pull request/i);
-        expect(text).toContain('git checkout');
-        expect(text).toContain('git switch');
-        expect(text).toContain('git reset --hard');
-        expect(text).toMatch(/Do NOT commit to `main`/i);
-    });
-
-    it('scopes "do not switch branches" to this fix, so it never blocks a fresh branch after the PR merged', () => {
-        const text = buildBranchDeliveryContract('feature').join('\n');
-        expect(text).toContain('Do NOT switch branches while fixing this PR');
-        expect(text).toContain('once the PR merges, new work goes on a fresh branch from the latest base');
-    });
-
     describe('conflict repair contract', () => {
         it('binds isolated existing-PR repair, preserved intent, validation and ambiguity escalation', () => {
             const prompt = buildConflictRepairPrompt({ prNumber: 42, prKey: 'github:host:example/repo:42',
@@ -50,20 +28,6 @@ describe('buildBranchDeliveryContract (AC-03)', () => {
             expect(prompt).toContain('head: head');
             expect(prompt).toContain('tip when the conflict was detected: base');
         });
-    });
-
-    it('names the branch explicitly when known', () => {
-        const text = buildBranchDeliveryContract('feature/fix-ci').join('\n');
-        expect(text).toContain('`feature/fix-ci`');
-        // still carries the full prohibition set
-        expect(text).toContain('git reset --hard');
-        expect(text).toMatch(/Do NOT commit to `main`/i);
-    });
-
-    it('treats a blank/whitespace branch as unknown', () => {
-        const text = buildBranchDeliveryContract('   ').join('\n');
-        expect(text).toContain("the PR's existing branch");
-        expect(text).not.toContain('``');
     });
 });
 
@@ -137,29 +101,6 @@ describe('buildCiFailurePrompt', () => {
         const prompt = buildCiFailurePrompt(7, [{ name: 'build' }]);
         expect(prompt).not.toContain('Recent failure log excerpt');
         expect(prompt).not.toContain('```');
-    });
-});
-
-describe('buildLogExcerptBlock (AC-02)', () => {
-    it('returns an empty array for missing/blank excerpts', () => {
-        expect(buildLogExcerptBlock()).toEqual([]);
-        expect(buildLogExcerptBlock('')).toEqual([]);
-        expect(buildLogExcerptBlock('   \n  \t ')).toEqual([]);
-    });
-
-    it('wraps the excerpt in a fenced block with a heading', () => {
-        const block = buildLogExcerptBlock('line 1\nline 2').join('\n');
-        expect(block).toContain('Recent failure log excerpt');
-        expect(block).toMatch(/```text\nline 1\nline 2\n```/);
-    });
-
-    it('uses a longer fence when the excerpt itself contains triple backticks', () => {
-        // A log line containing ``` must not break out of the fenced block.
-        const block = buildLogExcerptBlock('before\n```\ncode\n```\nafter').join('\n');
-        // opening/closing fence must be longer than any backtick run inside
-        expect(block).toContain('````text');
-        expect(block.endsWith('````')).toBe(true);
-        expect(block).toContain('```\ncode');
     });
 });
 

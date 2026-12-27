@@ -13,10 +13,9 @@ import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './load
 import type * as Bindings from './native-bindings';
 
 const FUNCTIONS = [
-    'escapeTeamsMarkdown', 'teamsCodeSpan', 'escapeTeamsHtml',
-    'formatTeamsOutbound', 'formatTeamsQuestion', 'formatTeamsQuestionChunks', 'formatTeamsAnswerChunks',
-    'formatWhatsAppAnswer', 'formatWhatsAppResultChunks', 'withoutMarkdownBlockquotes', 'parseRelayQuestionReply',
-    'relayQuestionHint', 'relayQuestionOptionLines', 'relayFailureMessage',
+    'escapeTeamsMarkdown', 'teamsCodeSpan', 'escapeTeamsHtml', 'formatTeamsOutbound', 'formatTeamsQuestion',
+    'formatTeamsQuestionChunks', 'formatTeamsAnswerChunks', 'formatWhatsAppAnswer', 'formatWhatsAppResultChunks',
+    'withoutMarkdownBlockquotes', 'relayFailureMessage',
 ] as const;
 
 type NativeMessagingAddon = Pick<typeof Bindings, typeof FUNCTIONS[number]>;
@@ -37,9 +36,6 @@ function native(): NativeMessagingAddon {
     }
     return addon as NativeMessagingAddon;
 }
-
-/** Assistant attribution for delegated sends; it does not change the Teams sender. */
-export const TEAMS_CHANNEL_PREFIX = 'CoC \u00b7 ';
 
 /** The largest Teams answer part, in UTF-8 bytes. */
 export const TEAMS_ANSWER_MAX_BYTES = 20_000;
@@ -112,49 +108,6 @@ export function formatWhatsAppResultChunks(text: string, receipt: string): strin
 /** Markdown with each top-level quotation replaced by a line break. */
 export function withoutMarkdownBlockquotes(text: string): string {
     return native().withoutMarkdownBlockquotes(text);
-}
-
-/** The parts of an `ask_user` question a chat reply is read against. */
-export interface RelayQuestionShape {
-    type: string;
-    options?: readonly { value: string; label: string; description?: string }[];
-    /** Only a textarea question's text draft is used. */
-    defaultValue?: unknown;
-    /** Index of the recommended option. */
-    recommended?: number;
-}
-
-export type RelayQuestionReply =
-    | { kind: 'answer'; value: string | string[] | boolean; edited?: boolean }
-    | { kind: 'skip' }
-    | { kind: 'invalid'; error: string };
-
-function nativeQuestion(question: RelayQuestionShape): Bindings.NativeRelayQuestion {
-    return {
-        type: question.type,
-        options: question.options?.map(({ value, label, description }) => ({ value, label, description })),
-        defaultText: typeof question.defaultValue === 'string' ? question.defaultValue : undefined,
-        recommended: question.recommended,
-    };
-}
-
-/** Parse a chat reply into an answer for `question`. */
-export function parseQuestionReply(question: RelayQuestionShape, text: string): RelayQuestionReply {
-    const reply = native().parseRelayQuestionReply(nativeQuestion(question), text);
-    if (reply.kind === 'skip') return { kind: 'skip' };
-    if (reply.kind === 'invalid') return { kind: 'invalid', error: reply.error! };
-    const value = (reply.flag ?? reply.text ?? reply.list)!;
-    return { kind: 'answer', value, ...(typeof reply.edited === 'boolean' ? { edited: reply.edited } : {}) };
-}
-
-/** One-line reply hint, e.g. `Reply: 1-3, your own answer, or "skip"`. */
-export function questionHint(question: RelayQuestionShape): string {
-    return native().relayQuestionHint(nativeQuestion(question));
-}
-
-/** Numbered option lines of a choice question (`1. Postgres (recommended)`); empty for any other. */
-export function questionOptionLines(question: RelayQuestionShape): string[] {
-    return native().relayQuestionOptionLines(nativeQuestion(question));
 }
 
 export interface RelayFailure {

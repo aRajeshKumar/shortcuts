@@ -135,12 +135,6 @@ export function resolveExistingTaskRoots(
 /** Maximum number of additional notes roots per workspace. */
 export const MAX_ADDITIONAL_NOTES_ROOTS = 10;
 
-/** Sentinel value representing the default managed notes root. */
-export const DEFAULT_ROOT_ID = 'default';
-
-/** Prefix for opaque roots derived from the workspace's task settings. */
-export const TASK_DERIVED_ROOT_ID_PREFIX = 'task:';
-
 export interface TaskDerivedNotesRoot {
     /** Opaque root identity accepted by Notes file operations. */
     rootId: string;
@@ -213,12 +207,6 @@ export function resolveNotesRoot(
     };
 }
 
-export function isRootResolveError(
-    result: ResolvedNotesRoot | NotesRootResolveError,
-): result is NotesRootResolveError {
-    return 'error' in result;
-}
-
 /** Why a candidate notes root path cannot be added to preferences, or undefined. */
 export function validateNotesRootPath(rootPath: string): string | undefined {
     if (!rootPath || typeof rootPath !== 'string') return 'Root path must be a non-empty string.';
@@ -228,100 +216,4 @@ export function validateNotesRootPath(rootPath: string): string | undefined {
 /** A filesystem-safe directory name: the sanitized path plus a short sha256 prefix. */
 export function encodeRootPath(rootPath: string): string {
     return loadNativeNotesRoots().encodeRootPath(rootPath);
-}
-
-// ── Root list operations ────────────────────────────────────────────────────
-
-export interface NotesRootEntry {
-    /** 'default' for the managed root, a task-derived id, or the relative path for repo-folder roots. */
-    rootId: string;
-    label: string;
-    /** The default managed root (always present, cannot be removed). */
-    isDefault: boolean;
-    /** Task-derived collections are managed through task settings. */
-    isProtected?: boolean;
-}
-
-export type NotesRootErrorKind = 'not-found' | 'invalid' | 'exists';
-
-export class NotesRootError extends Error {
-    constructor(readonly kind: NotesRootErrorKind, message: string) {
-        super(message);
-        this.name = 'NotesRootError';
-    }
-}
-
-export interface NotesRootOps {
-    list(workspaceId: string): Promise<{ roots: NotesRootEntry[]; maxAdditionalRoots: number }>;
-    add(workspaceId: string, rootPath: string): Promise<NotesRootEntry>;
-    remove(workspaceId: string, rootPath: string): Promise<void>;
-}
-
-/** Where the workspaces come from. */
-export interface NotesRootWorkspaceSource {
-    getWorkspaces(): Promise<ReadonlyArray<{ id: string; rootPath: string }>>;
-}
-
-/** The per-workspace preferences holding `additionalNotesRoots`. */
-export interface NotesRootPreferences<P extends { additionalNotesRoots?: string[] }> {
-    readRepoPreferences(dataDir: string, workspaceId: string): P;
-    updateRepoPreferences(dataDir: string, workspaceId: string, change: (current: P) => P): Promise<unknown>;
-}
-
-function changed(change: Bindings.NativeNotesRootChange): string {
-    if (change.rootPath === undefined || change.rootPath === null) {
-        throw new NotesRootError(change.errorKind as NotesRootErrorKind, change.errorMessage ?? '');
-    }
-    return change.rootPath;
-}
-
-/**
- * Notes roots of a workspace over its `additionalNotesRoots` preference:
- * list (default, task-derived, configured), add and remove.
- */
-export function createNotesRootOps<P extends { additionalNotesRoots?: string[] }>(
-    store: NotesRootWorkspaceSource,
-    dataDir: string,
-    preferences: NotesRootPreferences<P>,
-): NotesRootOps {
-    const workspace = async (id: string) => {
-        const ws = (await store.getWorkspaces()).find(w => w.id === id);
-        if (!ws) throw new NotesRootError('not-found', 'Workspace not found');
-        return ws;
-    };
-
-    return {
-        async list(workspaceId) {
-            const ws = await workspace(workspaceId);
-            const additional = preferences.readRepoPreferences(dataDir, ws.id).additionalNotesRoots ?? [];
-            const roots: NotesRootEntry[] = loadNativeNotesRoots()
-                .listNotesRoots(dataDir, ws.id, ws.rootPath, additional)
-                .map(({ rootId, label, isDefault, isProtected }) => (isProtected
-                    ? { rootId, label, isDefault, isProtected }
-                    : { rootId, label, isDefault }));
-            return { roots, maxAdditionalRoots: MAX_ADDITIONAL_NOTES_ROOTS };
-        },
-
-        async add(workspaceId, rootPath) {
-            const ws = await workspace(workspaceId);
-            let normalized = '';
-            await preferences.updateRepoPreferences(dataDir, ws.id, prefs => {
-                const existing = prefs.additionalNotesRoots ?? [];
-                normalized = changed(loadNativeNotesRoots().addNotesRoot(rootPath, existing));
-                return { ...prefs, additionalNotesRoots: [...existing, normalized] };
-            });
-            return { rootId: normalized, label: normalized, isDefault: false };
-        },
-
-        async remove(workspaceId, rootPath) {
-            const ws = await workspace(workspaceId);
-            await preferences.updateRepoPreferences(dataDir, ws.id, prefs => {
-                const existing = prefs.additionalNotesRoots ?? [];
-                const normalized = changed(
-                    loadNativeNotesRoots().removeNotesRoot(dataDir, ws.id, ws.rootPath, rootPath, existing),
-                );
-                return { ...prefs, additionalNotesRoots: existing.filter(r => r !== normalized) };
-            });
-        },
-    };
 }

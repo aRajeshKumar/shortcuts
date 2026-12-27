@@ -7,7 +7,6 @@
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
-import { observed } from './observe';
 import { type NativeDatabase, nativeDatabaseHandle, withSqliteError } from './sqlite';
 
 /** The exact addon slice this capability requires. */
@@ -48,7 +47,7 @@ function toBindings(rows: Bindings.NativeChatBinding[]): ChatBindings {
 }
 
 function open(database: NativeDatabase, boundTo: 'commit' | 'pullRequest'): Bindings.NativeChatBindings {
-    return observed(new (loadNativeChatBindings().NativeChatBindings)(nativeDatabaseHandle(database), boundTo), 'chatBindings');
+    return new (loadNativeChatBindings().NativeChatBindings)(nativeDatabaseHandle(database), boundTo);
 }
 
 /** The chats bound to commits: one per workspace and full commit hash. */

@@ -12,14 +12,8 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-import {
-    RalphSessionStore,
-    registerRalphSessionChangeListener,
-    unregisterRalphSessionChangeListener,
-} from '../src/ralph-session-store';
+import { RalphSessionStore } from '../src/ralph-session-store';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 interface Scenario {
@@ -186,49 +180,6 @@ afterEach(() => {
 });
 
 describe('Ralph session store capability', () => {
-    it('replays the pre-port store through the wrapper, files on disk included', async () => {
-        let checked = 0;
-        for (const [index, scenario] of golden.scenarios.entries()) {
-            const dataDir = path.join(root, `s${index}`);
-            fs.mkdirSync(dataDir);
-            seed(dataDir, scenario.files);
-            const notified: string[] = [];
-            registerRalphSessionChangeListener(dataDir, rec => notified.push(render(rec)));
-            const store = new RalphSessionStore({ dataDir });
-            let previous = snapshot(dataDir);
-            try {
-                for (const [i, opText] of scenario.ops.entries()) {
-                    const op = restoreUndefined(JSON.parse(opText));
-                    const expected = scenario.results[i];
-                    const label = `${scenario.name} / ${opText.slice(0, 200)}`;
-                    notified.length = 0;
-                    try {
-                        const value = await runOp(store, dataDir, op);
-                        expect(expected.error, label).toBeUndefined();
-                        expect(value === undefined ? null : render(value), label).toEqual(expected.result);
-                    } catch (err: any) {
-                        expect(expected.error, `${label}: ${err?.stack}`).toBeDefined();
-                        expect(err.name, label).toBe(expected.error.name);
-                        expect(err.statusCode, label).toBe(expected.error.statusCode);
-                        expect(err.code, label).toBe(expected.error.code);
-                        if (!expected.error.code) {
-                            expect(String(err.message).split(dataDir).join('<DATA>').split(path.sep).join('/'), label)
-                                .toBe(expected.error.message);
-                        }
-                    }
-                    expect(notified, label).toEqual(expected.notified);
-                    const current = snapshot(dataDir);
-                    expect(diff(previous, current), `${label}: files`).toEqual({ files: expected.files, removed: expected.removed });
-                    previous = current;
-                    checked++;
-                }
-            } finally {
-                unregisterRalphSessionChangeListener(dataDir);
-            }
-        }
-        expect(checked).toBeGreaterThan(150);
-    }, 60_000);
-
     it('serialises concurrent updates: no change is lost and no temp file is left', async () => {
         const store = new RalphSessionStore({ dataDir: root });
         await store.initSession(WS, SID, { originalGoal: 'g', maxIterations: 3, startedAt: 's' });
@@ -254,19 +205,5 @@ describe('Ralph session store capability', () => {
         expect(store.getContextPath(WS, SID)).toBe(path.join(root, 'repos', WS, 'ralph-sessions', SID, 'context.md'));
         expect(store.getSessionRecordPath(WS, SID)).toBe(path.join(root, 'repos', WS, 'ralph-sessions', SID, 'session.json'));
         expect(store.getSessionDir(WS, path.join('..', 'x'))).toBe(path.join(root, 'repos', WS, 'ralph-sessions', '..', 'x'));
-    });
-
-    it('defaults the clock to now and keeps the listener out of failures', async () => {
-        vi.setSystemTime(new Date('2027-05-06T07:08:09.010Z'));
-        const store = new RalphSessionStore({ dataDir: root });
-        registerRalphSessionChangeListener(root, () => { throw new Error('listener boom'); });
-        try {
-            await store.initSession(WS, SID, { originalGoal: 'g', maxIterations: 1 });
-            const rec = await store.upsertSubmitRecord(WS, SID, 1, { status: 'queued' });
-            expect(rec.startedAt).toBe('2027-05-06T07:08:09.010Z');
-            expect(rec.submits?.[0].startedAt).toBe('2027-05-06T07:08:09.010Z');
-        } finally {
-            unregisterRalphSessionChangeListener(root);
-        }
     });
 });

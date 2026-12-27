@@ -125,93 +125,6 @@ pub struct MarkdownComment {
     pub anchor: Option<BaseAnchorData>,
 }
 
-#[napi(object)]
-#[allow(dead_code)]
-pub struct DiffCommentSelection {
-    pub diff_line_start: f64,
-    pub diff_line_end: f64,
-    #[napi(ts_type = "'added' | 'removed' | 'context'")]
-    pub side: String,
-    pub old_line_start: Option<f64>,
-    pub old_line_end: Option<f64>,
-    pub new_line_start: Option<f64>,
-    pub new_line_end: Option<f64>,
-    pub start_column: f64,
-    pub end_column: f64,
-}
-
-#[napi(object)]
-#[allow(dead_code)]
-pub struct DiffCommentContext {
-    pub repository_id: String,
-    pub file_path: String,
-    pub old_ref: String,
-    pub new_ref: String,
-    pub commit_hash: Option<String>,
-}
-
-#[napi(object)]
-#[allow(dead_code)]
-pub struct DiffCommentReply {
-    pub id: String,
-    pub author: String,
-    pub text: String,
-    pub created_at: String,
-    #[napi(js_name = "isAI")]
-    pub is_ai: Option<bool>,
-}
-
-#[napi(object)]
-#[allow(dead_code)]
-pub struct DiffComment {
-    pub id: String,
-    pub context: DiffCommentContext,
-    #[napi(ts_type = "'file'")]
-    pub scope: Option<String>,
-    pub selection: Option<DiffCommentSelection>,
-    pub selected_text: Utf16String,
-    pub comment: String,
-    #[napi(ts_type = "'open' | 'resolved' | 'pending'")]
-    pub status: String,
-    pub created_at: String,
-    pub updated_at: String,
-    pub author: Option<String>,
-    pub tags: Option<Vec<String>>,
-    pub replies: Option<Vec<DiffCommentReply>>,
-    pub ai_response: Option<String>,
-    pub ephemeral: Option<bool>,
-}
-
-#[napi(object)]
-#[allow(dead_code)]
-pub struct CommentsSettings {
-    pub show_resolved: bool,
-    pub highlight_color: String,
-    pub resolved_highlight_color: String,
-    pub ai_suggestion_highlight_color: String,
-    pub ai_clarification_highlight_color: String,
-    pub ai_critique_highlight_color: String,
-    pub ai_question_highlight_color: String,
-}
-
-#[napi(object)]
-#[allow(dead_code)]
-pub struct CommentsConfig {
-    pub version: f64,
-    pub comments: Vec<MarkdownComment>,
-    pub settings: Option<CommentsSettings>,
-}
-
-#[napi(object)]
-#[allow(dead_code)]
-pub struct MarkdownHighlightResult {
-    pub html: String,
-    pub in_code_block: bool,
-    pub code_block_lang: napi::bindgen_prelude::Either<String, napi::bindgen_prelude::Null>,
-    pub is_code_fence_start: Option<bool>,
-    pub is_code_fence_end: Option<bool>,
-}
-
 fn invalid(message: &'static str) -> Error {
     Error::new(Status::InvalidArg, message)
 }
@@ -251,21 +164,6 @@ pub fn relocate_anchor_position(
     options: Option<AnchorMatchConfig>,
 ) -> Result<AnchorRelocationResult> {
     core::relocate(&content, &anchor.into(), &config(options)).map(Into::into).map_err(invalid)
-}
-
-#[napi]
-pub fn batch_relocate_anchor_positions(
-    content: Utf16String,
-    anchors: Vec<BaseAnchorData>,
-    options: Option<AnchorMatchConfig>,
-) -> Result<Vec<AnchorRelocationResult>> {
-    let config = config(options);
-    anchors
-        .into_iter()
-        .map(|anchor| {
-            core::relocate(&content, &anchor.into(), &config).map(Into::into).map_err(invalid)
-        })
-        .collect()
 }
 
 #[napi]
@@ -469,4 +367,91 @@ pub fn parse_tables(content: String) -> Vec<parsing::ParsedTable> {
 #[napi]
 pub fn get_language_display_name(language: String) -> String {
     parsing::language_display(&language)
+}
+
+#[napi(object)]
+#[allow(dead_code)]
+pub struct DiffCommentSelection {
+    pub diff_line_start: f64,
+    pub diff_line_end: f64,
+    #[napi(ts_type = "'added' | 'removed' | 'context'")]
+    pub side: String,
+    pub old_line_start: Option<f64>,
+    pub old_line_end: Option<f64>,
+    pub new_line_start: Option<f64>,
+    pub new_line_end: Option<f64>,
+    pub start_column: f64,
+    pub end_column: f64,
+}
+
+#[napi(object)]
+#[allow(dead_code)]
+pub struct DiffCommentContext {
+    pub repository_id: String,
+    pub file_path: String,
+    pub old_ref: String,
+    pub new_ref: String,
+    pub commit_hash: Option<String>,
+}
+
+#[napi(object)]
+#[allow(dead_code)]
+pub struct DiffCommentReply {
+    pub id: String,
+    pub author: String,
+    pub text: String,
+    pub created_at: String,
+    #[napi(js_name = "isAI")]
+    pub is_ai: Option<bool>,
+}
+
+#[napi(object)]
+#[allow(dead_code)]
+pub struct DiffComment {
+    pub id: String,
+    pub context: DiffCommentContext,
+    #[napi(ts_type = "'file'")]
+    pub scope: Option<String>,
+    pub selection: Option<DiffCommentSelection>,
+    pub selected_text: Utf16String,
+    pub comment: String,
+    #[napi(ts_type = "'open' | 'resolved' | 'pending'")]
+    pub status: String,
+    pub created_at: String,
+    pub updated_at: String,
+    pub author: Option<String>,
+    pub tags: Option<Vec<String>>,
+    pub replies: Option<Vec<DiffCommentReply>>,
+    pub ai_response: Option<String>,
+    pub ephemeral: Option<bool>,
+}
+
+#[napi(object)]
+#[allow(dead_code)]
+pub struct CommentsSettings {
+    pub show_resolved: bool,
+    pub highlight_color: String,
+    pub resolved_highlight_color: String,
+    pub ai_suggestion_highlight_color: String,
+    pub ai_clarification_highlight_color: String,
+    pub ai_critique_highlight_color: String,
+    pub ai_question_highlight_color: String,
+}
+
+#[napi(object)]
+#[allow(dead_code)]
+pub struct CommentsConfig {
+    pub version: f64,
+    pub comments: Vec<MarkdownComment>,
+    pub settings: Option<CommentsSettings>,
+}
+
+#[napi(object)]
+#[allow(dead_code)]
+pub struct MarkdownHighlightResult {
+    pub html: String,
+    pub in_code_block: bool,
+    pub code_block_lang: napi::bindgen_prelude::Either<String, napi::bindgen_prelude::Null>,
+    pub is_code_fence_start: Option<bool>,
+    pub is_code_fence_end: Option<bool>,
 }

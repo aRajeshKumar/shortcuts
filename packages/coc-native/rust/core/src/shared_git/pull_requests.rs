@@ -561,7 +561,6 @@ pub fn detect(tool_calls: &[Value], remote: Option<&str>) -> Vec<DetectedPullReq
 }
 
 /// Merge decisions reference original JS records, preserving unknown host fields.
-#[cfg_attr(feature = "napi", napi_derive::napi(object))]
 pub struct ToolCallMergePlan {
     pub sources: Vec<u32>,
     pub name: u32,
@@ -645,7 +644,6 @@ pub fn calls_of_turns(turns: &Value) -> Vec<Value> {
     merged.collect()
 }
 
-#[cfg_attr(feature = "napi", napi_derive::napi(object))]
 pub struct PullRequestSortFacts {
     pub created_at_ms: f64,
     pub number: f64,

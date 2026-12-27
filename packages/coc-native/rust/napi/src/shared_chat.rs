@@ -23,7 +23,24 @@ pub fn shared_chat_constants() -> SharedChatConstants {
 }
 
 #[napi(object)]
+/// Parsed SSE metadata and payload; metadata alone never dispatches a frame.
+#[allow(dead_code)]
+pub struct SseFrame {
+    pub event: Option<Utf16String>,
+    pub data: Utf16String,
+    pub id: Option<Utf16String>,
+}
+
+#[napi(object)]
+#[allow(dead_code)]
+pub struct SseBuffer {
+    pub frames: Vec<SseFrame>,
+    pub rest: Utf16String,
+}
+
+#[napi(object)]
 /// One file appended to a stored user prompt.
+#[allow(dead_code)]
 pub struct AttachedFileBlock {
     pub name: Utf16String,
     /// Empty for an inlined text file.
@@ -38,92 +55,9 @@ pub struct AttachedFileBlock {
 
 #[napi(object)]
 /// Fields a chat title can come from, most explicit first.
+#[allow(dead_code)]
 pub struct ChatTitleSource {
     pub custom_title: Option<Either<Utf16String, Null>>,
     pub title: Option<Either<Utf16String, Null>>,
     pub prompt_preview: Option<Either<Utf16String, Null>>,
-}
-
-fn title_field(field: &Option<Either<Utf16String, Null>>) -> &[u16] {
-    match field {
-        Some(Either::A(text)) => text,
-        _ => &[],
-    }
-}
-
-#[napi(object)]
-/// Parsed SSE metadata and payload; metadata alone never dispatches a frame.
-pub struct SseFrame {
-    pub event: Option<Utf16String>,
-    pub data: Utf16String,
-    pub id: Option<Utf16String>,
-}
-
-impl From<core::SseFrame> for SseFrame {
-    fn from(frame: core::SseFrame) -> Self {
-        Self {
-            event: frame.event.map(Into::into),
-            data: frame.data.into(),
-            id: frame.id.map(Into::into),
-        }
-    }
-}
-
-#[napi(object)]
-pub struct SseBuffer {
-    pub frames: Vec<SseFrame>,
-    pub rest: Utf16String,
-}
-
-#[napi]
-pub fn visible_prompt_text(text: Option<Utf16String>) -> Utf16String {
-    core::visible_prompt_text(text.as_deref().unwrap_or_default()).into()
-}
-
-#[napi]
-pub fn build_prompt_preview(text: Option<Utf16String>) -> Utf16String {
-    core::build_prompt_preview(text.as_deref().unwrap_or_default()).into()
-}
-
-#[napi]
-pub fn strip_attached_file_blocks(text: Utf16String) -> Utf16String {
-    core::strip_attached_file_blocks(&text).into()
-}
-
-#[napi]
-pub fn attached_file_blocks(text: Option<Utf16String>) -> Vec<AttachedFileBlock> {
-    core::attached_file_blocks(text.as_deref().unwrap_or_default())
-        .into_iter()
-        .map(|block| AttachedFileBlock {
-            name: block.name.into(),
-            path: block.path.into(),
-            r#type: block.file_type.into(),
-            size: block.size,
-            content: block.content.into(),
-        })
-        .collect()
-}
-
-#[napi]
-pub fn chat_display_title(source: Option<ChatTitleSource>) -> Utf16String {
-    let Some(source) = source else {
-        return Vec::new().into();
-    };
-    core::chat_display_title(
-        title_field(&source.custom_title),
-        title_field(&source.title),
-        title_field(&source.prompt_preview),
-    )
-    .into()
-}
-
-#[napi]
-pub fn parse_sse_block(block: Utf16String) -> Option<SseFrame> {
-    core::parse_sse_block(&block).map(Into::into)
-}
-
-#[napi]
-pub fn parse_sse_buffer(buffer: Utf16String) -> SseBuffer {
-    let (frames, rest) = core::parse_sse_buffer(&buffer);
-    SseBuffer { frames: frames.into_iter().map(Into::into).collect(), rest: rest.into() }
 }

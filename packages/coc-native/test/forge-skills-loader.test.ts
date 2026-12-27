@@ -13,14 +13,6 @@ beforeEach(() => {
 });
 
 describe('forge skills capability loading', () => {
-    it('rejects an old addon with no TypeScript fallback', () => {
-        expect(() => native.getBundledSkillsRegistry()).toThrow(/forge skills capability/);
-        expect(() => native.parseSkillVersionFromFile('SKILL.md')).toThrow(/forge skills capability/);
-        expect(native.nativeForgeSkillsStatus()).toMatchObject({
-            loaded: false, reason: 'Missing forge skills capability',
-        });
-    });
-
     it('preserves missing binary errors', () => {
         vi.mocked(loadNativeAddon).mockImplementation(() => {
             throw new NativeAddonLoadError('missing fixture binary');

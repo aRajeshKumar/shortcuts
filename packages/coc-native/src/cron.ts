@@ -15,7 +15,6 @@
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
-import type { NativeAddonStatus } from './types';
 
 /** The exact addon slice the cron capability requires. */
 export interface NativeCronAddon {
@@ -48,18 +47,6 @@ export function loadNativeCron(): NativeCronAddon {
     );
 }
 
-/** Whether the capability is usable, and why not. Never throws. */
-export function nativeCronStatus(): NativeAddonStatus {
-    const status = nativeAddonStatus();
-    if (!status.loaded) return status;
-    if (isCronAddon(loadNativeAddon())) return status;
-    return {
-        loaded: false,
-        binaryPath: status.binaryPath,
-        reason: `${status.binaryPath} does not export the cron capability`,
-    };
-}
-
 /** The IANA name of the zone `Date` uses for local time in this process. */
 export function localTimeZone(): string {
     return Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -83,11 +70,6 @@ export function validateCronExpression(expr: string, timeZone: string = localTim
 export function nextCronTime(expr: string, after: Date = new Date(), timeZone: string = localTimeZone()): Date | null {
     const next = loadNativeCron().nextCronTimeMs(expr, after.getTime(), timeZone);
     return next === null || next === undefined ? null : new Date(next);
-}
-
-/** A short English summary of `expr` ("Every day at 09:00"), or `expr` itself. */
-export function describeCron(expr: string): string {
-    return loadNativeCron().describeCronExpression(expr);
 }
 
 /** What to show about a cron expression; see {@link inspectCron}. */

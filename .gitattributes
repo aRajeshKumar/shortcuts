@@ -5,7 +5,7 @@
 
 # Transcript parity fixtures are byte-exact (BOM, invalid UTF-8, LF-delimited
 # JSONL); a CRLF checkout would shift snippet windows against golden.json.
-packages/coc-native/test/fixtures/transcripts/** -text
+packages/coc-native/rust/core/tests/fixtures/transcripts/** -text
 
 # Contract tests compare these generated files byte for byte with what the
 # Rust build renders (LF). A CRLF Windows checkout fails them whenever the

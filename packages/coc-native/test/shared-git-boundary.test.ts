@@ -1,10 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import * as browserOrigin from '@plusplusoneplusplus/coc-shared/git/origin-id';
 import * as browserRepo from '@plusplusoneplusplus/coc-shared/git/repo-identity';
-import { normalizeRemoteUrl as browserNormalize } from '@plusplusoneplusplus/coc-shared/git/normalize-url';
 import * as native from '../src/shared-git';
 import { renderSharedGitTypes } from '../scripts/shared-git-types.mjs';
 
@@ -25,17 +23,6 @@ const remotes = [
 ];
 
 describe('shared Git Rust boundary', () => {
-    it('matches browser URL normalization and protocol-sensitive hashes', () => {
-        expect(native.nativeSharedGitStatus().loaded).toBe(true);
-        for (const remote of remotes) {
-            expect(native.normalizeRemoteUrl(remote), remote).toBe(browserNormalize(remote));
-            const normalized = browserOrigin.normalizeRemoteUrlForHash(remote);
-            expect(native.normalizeRemoteUrlForHash(remote), remote).toBe(normalized);
-            expect(native.computeRemoteHash(remote), remote)
-                .toBe(createHash('sha256').update(normalized).digest('hex').slice(0, 16));
-        }
-    });
-
     it('matches origin IDs and the exact null/omitted metadata shape across workspaces', () => {
         for (const remoteUrl of [...remotes, null, undefined]) {
             for (const workspaceId of ['ws-1', 'ws_2', null, undefined]) {

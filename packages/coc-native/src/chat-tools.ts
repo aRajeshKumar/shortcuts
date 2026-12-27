@@ -1,20 +1,14 @@
 /**
  * Small features around a chat (`rust/core/src/chat_tools`): Quick Ask side
- * notes, prompt autocomplete, the ids of a user's images, and project threads
- * that resolve themselves. The caller keeps the AI calls, the chat reads and
- * the pull request reads.
+ * notes and the images of a chat.
  */
 
 import { randomUUID } from 'node:crypto';
 import type { AttachmentPayload } from './attachments';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
-import { observed } from './observe';
-import { type NativeDatabase, nativeDatabaseHandle, withSqliteError } from './sqlite';
 
-const EXPORTS = [
-    'chatToolRun', 'chatImageIdsBlock', 'chatImageAttachments', 'sideNoteFileName', 'NativeSideNotes', 'NativeThreadResolveRequests',
-] as const;
+const EXPORTS = ['chatToolRun', 'chatImageIdsBlock', 'chatImageAttachments', 'sideNoteFileName', 'NativeSideNotes'] as const;
 
 /** The exact addon slice this capability requires. */
 export type NativeChatToolsAddon = Pick<typeof Bindings, typeof EXPORTS[number]>;
@@ -37,16 +31,6 @@ export function loadNativeChatTools(): NativeChatToolsAddon {
 function run<T>(op: { op: string } & Record<string, unknown>): T {
     return JSON.parse(loadNativeChatTools().chatToolRun(JSON.stringify(op))) as T;
 }
-
-// ============================================================================
-// Quick Ask side notes
-// ============================================================================
-
-/** Folder of a workspace's side notes. */
-export const CHAT_SIDENOTES_DIR_NAME = 'chat-sidenotes';
-
-/** Turns in one side note's thread: the first question and nine follow-ups. */
-export const MAX_TURNS_PER_SIDENOTE = 10;
 
 /** The selection a side note is about, with the text around it to find it again. */
 export interface ChatSideNoteAnchor {
@@ -79,12 +63,6 @@ export interface ChatSideNote {
     createdAt: string;
 }
 
-export interface SideNoteContext {
-    question?: string;
-    contextBefore?: string;
-    contextAfter?: string;
-}
-
 /** The chip label of a selection. */
 export function buildSideNoteLabel(selectedText: string): string {
     return run({ op: 'sideNoteLabel', text: selectedText });
@@ -98,16 +76,6 @@ export function fingerprintSelection(selectedText: string): string {
 /** A note's turns; one without a thread is its own question and answer. */
 export function threadTurns(note: ChatSideNote): ChatSideNoteTurn[] {
     return note.turns?.length ? note.turns : [{ question: note.question, answer: note.answer }];
-}
-
-/** The prompt for a question about a text selection, with the thread so far. */
-export function buildSideNotePrompt(input: SideNoteContext & { selectedText: string; history?: ChatSideNoteTurn[] }): string {
-    return run({ op: 'sideNotePrompt', input });
-}
-
-/** The prompt for a question about a cropped figure, sent with its image. */
-export function buildRegionAskPrompt(input: SideNoteContext): string {
-    return run({ op: 'regionPrompt', input });
 }
 
 /** Name of a chat's side note file in {@link CHAT_SIDENOTES_DIR_NAME}. */
@@ -144,61 +112,6 @@ export class ChatSideNotesManager {
 }
 
 // ============================================================================
-// Prompt autocomplete
-// ============================================================================
-
-export interface PromptAutocompleteSettings {
-    enabled: boolean;
-    /** Empty means choose from the provider's live catalog. */
-    model: string;
-    timeoutMs: number;
-    maxHistoryItems: number;
-    maxCompletionChars: number;
-    includeGlobalHistory: boolean;
-}
-
-export interface PromptAutocompleteStatus {
-    model?: string;
-    error?: string;
-}
-
-export interface PromptAutocompleteSelection extends PromptAutocompleteStatus {
-    reasoningEffort?: 'low';
-}
-
-/** An explicit available model, or a fast, low-cost model from this account's catalog. */
-export function promptAutocompleteModel(models: readonly { id: string }[], requested?: string, failures?: Readonly<Record<string, number>>): PromptAutocompleteSelection {
-    return run({ op: 'autocompleteModel', models, requested, failures });
-}
-
-/** The saved `promptAutocomplete.ai` settings with their defaults; `force` turns AI on whatever they say. */
-export function promptAutocompleteSettings(ai: Partial<PromptAutocompleteSettings> | undefined, force = false): PromptAutocompleteSettings {
-    return run({ op: 'autocompleteSettings', ai, force });
-}
-
-type PromptHints = Array<{ source: string; text: string }>;
-
-/** What the model is asked, with the user's closest earlier prompts as hints. */
-export function promptCompletionPrompt(prefix: string, context: { recentProcessTurns: PromptHints; exactPrefixMatches: PromptHints; recentWorkspacePrompts: PromptHints }): string {
-    return run({ op: 'completionPrompt', prefix, context });
-}
-
-/** The text to show after `prefix`, or null when the model's answer is no usable completion. */
-export function readPromptCompletion(response: string, prefix: string, maxChars: number): string | null {
-    return run({ op: 'completion', response, prefix, maxChars });
-}
-
-export type PromptCompletionResult =
-    | { kind: 'suggestion'; completion: string }
-    | { kind: 'empty' }
-    | { kind: 'invalid' };
-
-/** Separate malformed replies from valid empty or locally filtered suggestions. */
-export function readPromptCompletionResult(response: string, prefix: string, maxChars: number): PromptCompletionResult {
-    return run({ op: 'completionResult', response, prefix, maxChars });
-}
-
-// ============================================================================
 // Chat images
 // ============================================================================
 
@@ -218,53 +131,4 @@ export function chatImageAttachments(ids: readonly unknown[], images: readonly u
     const { attachments, error } = loadNativeChatTools().chatImageAttachments(JSON.stringify(ids), known);
     if (!attachments) return { error: error! };
     return { attachments: attachments.map(({ image, ...attachment }) => ({ ...attachment, dataUrl: known[image] })) };
-}
-
-// ============================================================================
-// Threads that resolve themselves
-// ============================================================================
-
-export interface ThreadResolveState {
-    /** The chat's status; undefined when it is gone. */
-    status?: string;
-    /** A question or decision waits on the user. */
-    needsUser: boolean;
-    endedAt?: Date;
-    requestedAt: string;
-    now: number;
-}
-
-/** What happens to a thread's request; `pullRequests` leaves it to {@link pullRequestResolveVerdict}. */
-export function threadResolveVerdict({ endedAt, requestedAt, ...state }: ThreadResolveState): 'resolve' | 'wait' | 'drop' | 'pullRequests' {
-    // JSON carries an unreadable date as null, which counts as none.
-    return run({ op: 'threadVerdict', ...state, endedAt: endedAt?.getTime(), requestedAt: Date.parse(requestedAt) });
-}
-
-/** What a thread's pull requests decide about its request. */
-export function pullRequestResolveVerdict(states: Array<'open' | 'merged' | 'closed'>): 'resolve' | 'wait' | 'drop' {
-    return run({ op: 'pullRequestVerdict', states });
-}
-
-/** The pending `set_thread_resolved` requests, in the process database. */
-export class ThreadResolveRequests {
-    private readonly native: Bindings.NativeThreadResolveRequests;
-
-    constructor(database: NativeDatabase) {
-        const handle = nativeDatabaseHandle(database);
-        this.native = observed(withSqliteError(() => new (loadNativeChatTools().NativeThreadResolveRequests)(handle)), 'threadResolveRequests');
-    }
-
-    request(processId: string, at: string): void {
-        withSqliteError(() => this.native.request(processId, at));
-    }
-
-    /** Whether there was a request to drop. */
-    cancel(processId: string): boolean {
-        return withSqliteError(() => this.native.cancel(processId));
-    }
-
-    /** Every request, oldest first. */
-    list(): Bindings.ThreadResolveRequest[] {
-        return withSqliteError(() => this.native.list());
-    }
 }

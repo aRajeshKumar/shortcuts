@@ -2,9 +2,6 @@
 //! (`core::messaging`). `src/messaging.ts` wraps it and rebuilds the reply
 //! union.
 
-use coc_native_core::messaging::questions::{
-    self, AnswerValue, QuestionOption, QuestionReply, QuestionShape,
-};
 use coc_native_core::messaging::relay::{self, Failure};
 use coc_native_core::messaging::teams::{self, AnswerError, AnswerLabels, Question};
 use coc_native_core::messaging::{self, whatsapp};
@@ -120,92 +117,6 @@ pub fn format_whats_app_result_chunks(text: String, receipt: String) -> Vec<Stri
 #[napi]
 pub fn without_markdown_blockquotes(text: String) -> String {
     messaging::without_blockquotes(&text)
-}
-
-#[napi(object)]
-pub struct NativeRelayQuestionOption {
-    pub value: String,
-    pub label: String,
-    pub description: Option<String>,
-}
-
-/// The parts of an `ask_user` question a chat reply is read against.
-#[napi(object)]
-pub struct NativeRelayQuestion {
-    #[napi(js_name = "type")]
-    pub kind: String,
-    pub options: Option<Vec<NativeRelayQuestionOption>>,
-    /// A textarea question's draft.
-    pub default_text: Option<String>,
-    pub recommended: Option<f64>,
-}
-
-impl From<NativeRelayQuestion> for QuestionShape {
-    fn from(question: NativeRelayQuestion) -> Self {
-        let options = question.options.unwrap_or_default().into_iter();
-        Self {
-            kind: question.kind,
-            options: options
-                .map(|option| QuestionOption {
-                    value: option.value,
-                    label: option.label,
-                    description: option.description,
-                })
-                .collect(),
-            default_text: question.default_text,
-            recommended: question.recommended,
-        }
-    }
-}
-
-/// A read reply. An `answer` sets exactly one of `flag`, `text` and `list`.
-#[napi(object)]
-#[derive(Default)]
-pub struct NativeRelayQuestionReply {
-    /// `answer`, `skip` or `invalid`.
-    pub kind: String,
-    pub flag: Option<bool>,
-    pub text: Option<String>,
-    pub list: Option<Vec<String>>,
-    /// Textarea answers only: whether the draft was changed.
-    pub edited: Option<bool>,
-    /// `invalid` only.
-    pub error: Option<String>,
-}
-
-/// Read a chat reply as the answer to `question`.
-#[napi]
-pub fn parse_relay_question_reply(
-    question: NativeRelayQuestion,
-    text: String,
-) -> NativeRelayQuestionReply {
-    let reply = NativeRelayQuestionReply::default();
-    match questions::parse_reply(&question.into(), &text) {
-        QuestionReply::Skip => NativeRelayQuestionReply { kind: "skip".into(), ..reply },
-        QuestionReply::Invalid(error) => {
-            NativeRelayQuestionReply { kind: "invalid".into(), error: Some(error.into()), ..reply }
-        }
-        QuestionReply::Answer { value, edited } => {
-            let reply = NativeRelayQuestionReply { kind: "answer".into(), edited, ..reply };
-            match value {
-                AnswerValue::Flag(flag) => NativeRelayQuestionReply { flag: Some(flag), ..reply },
-                AnswerValue::Text(text) => NativeRelayQuestionReply { text: Some(text), ..reply },
-                AnswerValue::List(list) => NativeRelayQuestionReply { list: Some(list), ..reply },
-            }
-        }
-    }
-}
-
-/// The one-line reply hint of `question`, e.g. `Reply: 1-3, …`.
-#[napi]
-pub fn relay_question_hint(question: NativeRelayQuestion) -> String {
-    questions::question_hint(&question.into())
-}
-
-/// The numbered option lines of a choice question; empty for any other.
-#[napi]
-pub fn relay_question_option_lines(question: NativeRelayQuestion) -> Vec<String> {
-    questions::option_lines(&question.into())
 }
 
 /// Failure evidence of one relayed request.

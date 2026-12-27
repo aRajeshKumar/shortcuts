@@ -17,7 +17,6 @@
  * JavaScript fallback.
  */
 
-import { observed } from './observe';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
 import { type NativeDatabase, nativeDatabaseHandle, withSqliteError } from './sqlite';
@@ -124,7 +123,7 @@ export class SqliteTaskGroupStore {
     private readonly handle: Bindings.NativeTaskGroupStoreHandle;
 
     constructor(db: NativeDatabase) {
-        this.handle = observed(new (loadNativeTaskGroupStore().NativeTaskGroupStoreHandle)(nativeDatabaseHandle(db)), 'taskGroup');
+        this.handle = new (loadNativeTaskGroupStore().NativeTaskGroupStoreHandle)(nativeDatabaseHandle(db));
     }
 
     /**

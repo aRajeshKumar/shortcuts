@@ -13,7 +13,6 @@ pub const MAX_BATCH_PATHS: usize = 4096;
 pub const MAX_BATCH_PATH_BYTES: usize = 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "napi", napi_derive::napi(object))]
 pub struct WatchBatch {
     pub subscription_id: u32,
     pub paths: Vec<String>,

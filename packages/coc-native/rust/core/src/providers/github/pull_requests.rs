@@ -139,6 +139,48 @@ fn map_review_vote(state: Option<&str>) -> &'static str {
     }
 }
 
+/// Who a person is across reviews: the login, or the id when there is none.
+fn person_key(identity: &Identity) -> &str {
+    identity.login.as_deref().filter(|l| !l.is_empty()).unwrap_or(&identity.id)
+}
+
+/// The reviewers as GitHub's reviewers box shows them: one entry per person,
+/// in order of their first review, then the people asked who have not
+/// reviewed. Approvals and change requests set the vote, a dismissed review
+/// clears it, comments leave it, and pending reviews are not shown.
+/// Someone asked to review (again) is waiting, whatever they said before. The
+/// author's own comment reviews do not make them a reviewer. Requested teams
+/// are left out.
+pub(super) fn fold_reviewers(reviews: &[Value], pr: &Value) -> Vec<Reviewer> {
+    let author = map_user(pr.get("user"));
+    let author = person_key(&author);
+    fn entry(reviewers: &mut Vec<Reviewer>, identity: Identity) -> usize {
+        let key = person_key(&identity);
+        if let Some(index) = reviewers.iter().position(|r| person_key(&r.identity) == key) {
+            return index;
+        }
+        reviewers.push(Reviewer { identity, vote: "no-vote".to_string(), is_required: false });
+        reviewers.len() - 1
+    }
+    let mut reviewers: Vec<Reviewer> = Vec::new();
+    for review in reviews {
+        let state = fstr(review, "state");
+        let identity = map_user(review.get("user"));
+        if state == Some("PENDING") || (!author.is_empty() && person_key(&identity) == author) {
+            continue;
+        }
+        let index = entry(&mut reviewers, identity);
+        if matches!(state, Some("APPROVED" | "CHANGES_REQUESTED" | "DISMISSED")) {
+            reviewers[index].vote = map_review_vote(state).to_string();
+        }
+    }
+    for user in array_of(pr, "requested_reviewers") {
+        let index = entry(&mut reviewers, map_user(Some(user)));
+        reviewers[index].vote = "no-vote".to_string();
+    }
+    reviewers
+}
+
 fn map_merge_method(method: Option<&str>) -> Option<String> {
     match method {
         Some(m @ ("merge" | "squash" | "rebase")) => Some(m.to_string()),
@@ -1086,24 +1128,8 @@ impl PullRequestsService for GitHubPullRequests {
             }
         }
         check_cancel(cancel)?;
-        let mut reviewers: Vec<Reviewer> = reviews
-            .iter()
-            .map(|r| Reviewer {
-                identity: map_user(r.get("user")),
-                vote: map_review_vote(fstr(r, "state")).to_string(),
-                is_required: false,
-            })
-            .collect();
-        // People asked to review who haven't yet.
         let pr = self.pull(pull_request_id).await?;
-        for user in array_of(&pr, "requested_reviewers") {
-            reviewers.push(Reviewer {
-                identity: map_user(Some(user)),
-                vote: "no-vote".to_string(),
-                is_required: false,
-            });
-        }
-        Ok(reviewers)
+        Ok(fold_reviewers(&reviews, &pr))
     }
 
     async fn remove_reviewer(

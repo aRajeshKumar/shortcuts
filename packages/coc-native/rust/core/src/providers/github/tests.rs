@@ -394,7 +394,7 @@ async fn reviewers_read_every_page_and_honour_cancellation() {
     let (base, log) = serve(|req| {
         let page = if req.path.contains("&page=1") {
             (0..100)
-                .map(|i| json!({ "id": i, "user": user(i, "u"), "state": "APPROVED" }))
+                .map(|i| json!({ "id": i, "user": user(i, &format!("u{i}")), "state": "APPROVED" }))
                 .collect()
         } else {
             vec![json!({ "id": 100, "user": user(100, "z"), "state": "CHANGES_REQUESTED" })]
@@ -454,6 +454,124 @@ async fn reviewers_include_requests_and_a_request_can_be_taken_back() {
     let last = log.last().unwrap();
     assert_eq!(last.route(), "DELETE /repos/o/r/pulls/7/requested_reviewers");
     assert_eq!(last.body, r#"{"reviewers":["cy"]}"#);
+}
+
+// ── one reviewer per person ──────────────────────────────────
+
+fn review(id: i64, login: &str, state: &str) -> Value {
+    json!({ "user": user(id, login), "state": state })
+}
+
+/// `(login, vote)` of each reviewer that `reviews` and `requested` make on
+/// alice's pull request.
+fn folded(reviews: &[Value], requested: &[Value]) -> Vec<(String, String)> {
+    let mut pr = pr_json();
+    pr["requested_reviewers"] = json!(requested);
+    pull_requests::fold_reviewers(reviews, &pr)
+        .into_iter()
+        .map(|r| (r.identity.login.unwrap_or_default(), r.vote))
+        .collect()
+}
+
+fn votes(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+    pairs.iter().map(|(login, vote)| (login.to_string(), vote.to_string())).collect()
+}
+
+#[test]
+fn a_later_approval_replaces_a_change_request() {
+    let reviews = [review(2, "bob", "CHANGES_REQUESTED"), review(2, "bob", "APPROVED")];
+    assert_eq!(folded(&reviews, &[]), votes(&[("bob", "approved")]));
+    let reviews = [review(2, "bob", "APPROVED"), review(2, "bob", "CHANGES_REQUESTED")];
+    assert_eq!(folded(&reviews, &[]), votes(&[("bob", "rejected")]));
+}
+
+#[test]
+fn a_later_comment_keeps_the_vote() {
+    let reviews = [review(2, "bob", "APPROVED"), review(2, "bob", "COMMENTED")];
+    assert_eq!(folded(&reviews, &[]), votes(&[("bob", "approved")]));
+    let reviews = [review(2, "bob", "CHANGES_REQUESTED"), review(2, "bob", "COMMENTED")];
+    assert_eq!(folded(&reviews, &[]), votes(&[("bob", "rejected")]));
+}
+
+#[test]
+fn comment_reviews_make_one_reviewer_without_a_vote() {
+    let reviews = [0, 1, 2].map(|_| review(2, "bob", "COMMENTED"));
+    assert_eq!(folded(&reviews, &[]), votes(&[("bob", "no-vote")]));
+}
+
+#[test]
+fn a_dismissed_review_clears_the_vote() {
+    assert_eq!(folded(&[review(2, "bob", "DISMISSED")], &[]), votes(&[("bob", "no-vote")]));
+    let reviews = [review(2, "bob", "CHANGES_REQUESTED"), review(2, "bob", "DISMISSED")];
+    assert_eq!(folded(&reviews, &[]), votes(&[("bob", "no-vote")]));
+    let reviews = [review(2, "bob", "DISMISSED"), review(2, "bob", "APPROVED")];
+    assert_eq!(folded(&reviews, &[]), votes(&[("bob", "approved")]));
+    let reviews = [review(2, "bob", "DISMISSED"), review(2, "bob", "COMMENTED")];
+    assert_eq!(folded(&reviews, &[]), votes(&[("bob", "no-vote")]));
+}
+
+#[test]
+fn a_pending_review_is_not_shown() {
+    assert_eq!(folded(&[review(2, "bob", "PENDING")], &[]), votes(&[]));
+    let reviews = [review(2, "bob", "APPROVED"), review(2, "bob", "PENDING")];
+    assert_eq!(folded(&reviews, &[]), votes(&[("bob", "approved")]));
+}
+
+#[test]
+fn someone_asked_again_is_waiting_in_their_first_place() {
+    let reviews = [review(2, "bob", "APPROVED"), review(3, "cy", "APPROVED")];
+    assert_eq!(
+        folded(&reviews, &[user(2, "bob")]),
+        votes(&[("bob", "no-vote"), ("cy", "approved")])
+    );
+    let reviews = [review(2, "bob", "CHANGES_REQUESTED")];
+    assert_eq!(folded(&reviews, &[user(2, "bob")]), votes(&[("bob", "no-vote")]));
+}
+
+#[test]
+fn order_is_first_review_then_people_asked_who_have_not_reviewed() {
+    let reviews =
+        [review(3, "cy", "COMMENTED"), review(2, "bob", "APPROVED"), review(3, "cy", "APPROVED")];
+    assert_eq!(
+        folded(&reviews, &[user(4, "dan"), user(2, "bob")]),
+        votes(&[("cy", "approved"), ("bob", "no-vote"), ("dan", "no-vote")])
+    );
+}
+
+#[test]
+fn the_authors_comment_reviews_do_not_make_them_a_reviewer() {
+    let reviews = [review(1, "alice", "COMMENTED"), review(2, "bob", "APPROVED")];
+    assert_eq!(folded(&reviews, &[]), votes(&[("bob", "approved")]));
+}
+
+#[test]
+fn requested_teams_are_left_out() {
+    let mut pr = pr_json();
+    pr["requested_teams"] = json!([{ "id": 9, "slug": "core", "name": "Core" }]);
+    assert!(pull_requests::fold_reviewers(&[], &pr).is_empty());
+}
+
+#[test]
+fn people_are_told_apart_by_login() {
+    // GitHub ids are unique, but the fakes reuse them; a login names one person.
+    let reviews = [review(3, "bob", "APPROVED"), review(3, "rev", "CHANGES_REQUESTED")];
+    assert_eq!(folded(&reviews, &[]), votes(&[("bob", "approved"), ("rev", "rejected")]));
+}
+
+#[tokio::test]
+async fn reviewers_are_one_per_person_through_the_api() {
+    let (base, _log) = serve(|req| match req.route().as_str() {
+        "GET /repos/o/r/pulls/7/reviews" => ok(json!([
+            review(2, "bob", "CHANGES_REQUESTED"),
+            review(1, "alice", "COMMENTED"),
+            review(2, "bob", "APPROVED"),
+        ])),
+        "GET /repos/o/r/pulls/7" => ok(pr_json()),
+        _ => status(404, "Not Found"),
+    });
+    let reviewers = prs(&base).get_reviewers("o/r", &Id::Num(7), None).await.unwrap();
+    let got: Vec<_> = reviewers.into_iter().map(|r| (r.identity.login.unwrap(), r.vote)).collect();
+    assert_eq!(got, votes(&[("bob", "approved")]));
 }
 
 #[tokio::test]

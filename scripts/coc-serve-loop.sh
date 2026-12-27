@@ -180,8 +180,7 @@ build_outputs_exist() {
 import { pathToFileURL } from 'node:url';
 const root = process.argv[2];
 const native = await import(pathToFileURL(`${root}/packages/coc-native/scripts/ensure-native.mjs`));
-if (native.checkStaleness(native.builtBinaryPaths(), native.CORE_SOURCE_DIRS).stale ||
-    native.checkStaleness([native.sdksBinaryPath()], native.SDKS_DIR).stale) process.exit(1);
+if (native.checkStaleness(native.builtBinaryPaths(), native.CORE_SOURCE_DIRS).stale) process.exit(1);
 NODE
     coc_path="$(command -v coc)" || return 1
     node -e 'const fs = require("fs"); process.exit(fs.realpathSync(process.argv[1]) === fs.realpathSync(process.argv[2]) ? 0 : 1)' \
@@ -284,8 +283,8 @@ prebuilt_names() {
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 const root = path.join(process.argv[2], 'packages/coc-native');
-const { builtBinaryPaths, sdksBinaryPath } = await import(pathToFileURL(path.join(root, 'scripts/ensure-native.mjs')));
-console.log([...builtBinaryPaths(root), sdksBinaryPath(root)].map(file => path.basename(file)).join('\n'));
+const { builtBinaryPaths } = await import(pathToFileURL(path.join(root, 'scripts/ensure-native.mjs')));
+console.log(builtBinaryPaths(root).map(file => path.basename(file)).join('\n'));
 NODE
 }
 

@@ -3,8 +3,6 @@
 //! fails closed.
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-#[cfg(feature = "napi")]
-use napi_derive::napi;
 use serde_json::Value;
 
 const IC3_RESOURCE: &str = "https://ic3.teams.office.com";
@@ -45,7 +43,6 @@ fn expiry(claims: &Value, now_ms: f64) -> Option<f64> {
     (exp > now_ms + MARGIN_MS).then_some(exp)
 }
 
-#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeIc3Claims {
     pub expires_at_ms: f64,
     pub object_id: Option<String>,
@@ -55,7 +52,6 @@ pub struct NativeIc3Claims {
 
 /// Claims of an IC3-audience token, or `None` when it is malformed, for another
 /// audience, or about to expire.
-#[cfg_attr(feature = "napi", napi)]
 pub fn teams_ic3_claims(token: String, now_ms: f64) -> Option<NativeIc3Claims> {
     let claims = claims(&token)?;
     if claims.get("aud")?.as_str()? != IC3_RESOURCE {
@@ -73,7 +69,6 @@ pub fn teams_ic3_claims(token: String, now_ms: f64) -> Option<NativeIc3Claims> {
     })
 }
 
-#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeGraphCheck {
     /// Set when the token is unusable; the text is safe to show.
     pub failure: Option<String>,
@@ -89,7 +84,6 @@ fn rejected(message: &str) -> NativeGraphCheck {
 
 /// Checks a Graph token for the selected account and the scope the `purpose`
 /// (`read` or `write`) needs.
-#[cfg_attr(feature = "napi", napi)]
 pub fn teams_graph_check(
     token: String,
     now_ms: f64,

@@ -59,15 +59,11 @@ export * from './llm-tool-registry';
 export * from './llm-tools';
 export {
     loadNativeAddon,
-    loadNativeSdksAddon,
     nativeAddonStatus,
-    nativeSdksAddonStatus,
     NativeAddonLoadError,
     nativeBinaryCandidates,
     nativeBinaryName,
     nativeTriple,
-    sdksBinaryCandidates,
-    sdksBinaryName,
 } from './loader';
 export * from './messaging';
 export * from './messaging-commands';
@@ -91,7 +87,6 @@ export * from './repo-groups';
 export * from './rules';
 export * from './sandboxes';
 export * from './schedules';
-export * from './sdks';
 export * from './server-browser';
 export * from './server-folders';
 export * from './server-git';
@@ -105,8 +100,6 @@ export * from './stored-comments';
 export * from './symbols-lsp';
 export * from './task-files';
 export * from './task-group-store';
-export * from './teams-requests';
-export * from './teams/trouter';
 export * from './trigger-store';
 export * from './types';
 export * from './usage-cost';

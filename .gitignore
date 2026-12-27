@@ -150,7 +150,7 @@ esbuild-check.css
 
 # Native file index (Rust) — build output and CI-injected binaries
 packages/coc-native/rust/target/
-packages/coc-native/sdks/addon/target/
+packages/coc-native/sdks/*/target/
 packages/coc-native/prebuilt/
 packages/coc-native/*.node
 packages/coc-native/.native-stage/
@@ -160,6 +160,8 @@ packages/coc-native/.native-stage.lockfile
 packages/coc-native/coc-symbols-lsp.*
 # coc-server, the Rust front, the same way.
 packages/coc-native/coc-server.*
+# The chat apps that coc's tests talk to (`npm run build:mock-chat-apps`).
+packages/coc-native/mock-chat-apps.*
 # @napi-rs/cli byproducts: its per-platform npm resolution shim (unused — the
 # loader resolves from disk) and the scratch file it writes type defs to. The
 # build script deletes both; this is the net for a run that died mid-flight.

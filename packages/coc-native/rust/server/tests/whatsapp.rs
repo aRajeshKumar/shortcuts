@@ -294,21 +294,3 @@ fn settings_that_cannot_be_read_are_not_replaced() {
     let message = "Cannot read WhatsApp configuration: Invalid WhatsApp configuration";
     assert_eq!(refused.to_string(), message);
 }
-
-/// Node opens the keys through the SDK addon, with its own lock file. One of
-/// them may not write what the other can't read.
-#[test]
-fn node_opens_the_keys_with_the_same_library() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let locked = |file: &str| {
-        let lock = std::fs::read_to_string(root.join(file)).unwrap().replace('\r', "");
-        let packages = lock.split("[[package]]\n").map(str::to_owned);
-        let found = packages.filter(|package| package.starts_with("name = \"whatsapp-rust"));
-        found
-            .map(|package| package.lines().take(2).collect::<Vec<_>>().join(" "))
-            .collect::<Vec<_>>()
-    };
-    let here = locked("rust/Cargo.lock");
-    assert!(here.iter().any(|package| package.contains("sqlite-storage")), "{here:?}");
-    assert_eq!(here, locked("sdks/addon/Cargo.lock"));
-}

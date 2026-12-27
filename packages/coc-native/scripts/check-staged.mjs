@@ -11,12 +11,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { cocServerBinaryName } from './build-coc-server.mjs';
-import { builtBinaryPaths, sdksBinaryPath } from './ensure-native.mjs';
+import { builtBinaryPaths } from './ensure-native.mjs';
 import { checkStaged } from './output-dir.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const stage = process.argv[2] ? path.resolve(process.argv[2]) : path.join(root, '.native-stage');
-const expected = [...builtBinaryPaths(root), sdksBinaryPath(root)].map(file => path.basename(file));
+const expected = builtBinaryPaths(root).map(file => path.basename(file));
 const { staged, current, missing } = checkStaged(stage, root, expected);
 
 if (missing.length > 0) {

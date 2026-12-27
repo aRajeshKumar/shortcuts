@@ -91,7 +91,6 @@ jobs:
           name: native-update-addon-${{ matrix.triple }}
           path: |
             packages/coc-native/coc-native.${{ matrix.triple }}.node
-            packages/coc-native/coc-native-sdks.${{ matrix.triple }}.node
             packages/coc-native/skiff.${{ matrix.triple }}
           if-no-files-found: error
           retention-days: 1
@@ -163,7 +162,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$COMMIT"
           mkdir native-update
-          for file in "coc-native.$TRIPLE.node" "coc-native-sdks.$TRIPLE.node" "coc-symbols-lsp.$TRIPLE" "coc-server.$TRIPLE"; do
+          for file in "coc-native.$TRIPLE.node" "coc-symbols-lsp.$TRIPLE" "coc-server.$TRIPLE"; do
             test -f "packages/coc-native/$file" || { echo "::error::Missing $file"; exit 1; }
             cp "packages/coc-native/$file" native-update/
           done

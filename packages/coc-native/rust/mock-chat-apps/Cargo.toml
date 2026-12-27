@@ -1,0 +1,13 @@
+[package]
+name = "mock-chat-apps"
+description = "The messaging SDK's in-memory Slack and Telegram as a program, for tests of the whole server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json = "1"
+slack = { path = "../../sdks/messaging-sdk/crates/slack", features = ["mock"] }
+telegram-user = { path = "../../sdks/messaging-sdk/crates/telegram-user", features = ["mock"] }
+tokio = { version = "1", features = ["io-std", "io-util", "macros", "rt-multi-thread", "time"] }

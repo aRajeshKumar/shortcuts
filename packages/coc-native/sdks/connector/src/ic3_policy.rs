@@ -1,9 +1,6 @@
 //! IC3 target and identity rules. Pure checks: the TypeScript callers decide
 //! nothing about which chat or account a write may reach.
 
-#[cfg(feature = "napi")]
-use napi_derive::napi;
-
 pub const SELF_CHAT: &str = "48:notes";
 
 pub(crate) fn is_js_space(c: char) -> bool {
@@ -32,13 +29,11 @@ pub(crate) fn is_guid(value: &str) -> bool {
 }
 
 /// A chat the signed-in account may reply to: self chat, a group or a 1:1 thread.
-#[cfg_attr(feature = "napi", napi)]
 pub fn ic3_source_chat_valid(chat_id: String) -> bool {
     chat_id == SELF_CHAT || thread_id(&chat_id, &["@thread.v2", "@unq.gbl.spaces"])
 }
 
 /// A thread root is a 1 to 20 digit message id, and never applies to the self chat.
-#[cfg_attr(feature = "napi", napi)]
 pub fn ic3_thread_root_valid(chat_id: String, thread_root_id: String) -> bool {
     chat_id != SELF_CHAT
         && (1..=20).contains(&thread_root_id.len())
@@ -46,7 +41,6 @@ pub fn ic3_thread_root_valid(chat_id: String, thread_root_id: String) -> bool {
 }
 
 /// An existing 1:1 destination: a `@thread.v2` chat, our connection and a GUID recipient.
-#[cfg_attr(feature = "napi", napi)]
 pub fn ic3_direct_target_valid(
     chat_id: String,
     connection_id: Option<String>,
@@ -59,7 +53,6 @@ pub fn ic3_direct_target_valid(
         && recipient_id.is_some_and(|id| is_guid(&id))
 }
 
-#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeVerifiedChat {
     pub chat_id: String,
     pub chat_type: String,
@@ -69,7 +62,6 @@ pub struct NativeVerifiedChat {
 
 /// True only when provider evidence shows exactly two distinct members, the
 /// account and the recipient, in the same chat and connection.
-#[cfg_attr(feature = "napi", napi)]
 pub fn ic3_one_on_one_verified(
     verified: NativeVerifiedChat,
     chat_id: String,
@@ -95,7 +87,6 @@ pub fn ic3_one_on_one_verified(
 }
 
 /// The IC3 emoji key for a source-message reaction.
-#[cfg_attr(feature = "napi", napi)]
 pub fn ic3_source_reaction(name: String) -> Option<String> {
     match name.as_str() {
         "eyes" => Some("1f440_eyes"),
@@ -106,7 +97,6 @@ pub fn ic3_source_reaction(name: String) -> Option<String> {
     .map(str::to_owned)
 }
 
-#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeFailureMapping {
     pub code: String,
     pub outcome: String,
@@ -115,7 +105,6 @@ pub struct NativeFailureMapping {
 
 /// Maps a native Teams error to the operation failure the bot reports.
 /// An HTTP status decides the code before the native error code does.
-#[cfg_attr(feature = "napi", napi)]
 pub fn ic3_failure_mapping(
     code: String,
     status: Option<u32>,
@@ -150,7 +139,6 @@ pub fn ic3_failure_mapping(
 }
 
 /// Requests that change Teams state; an interrupted one may have been delivered.
-#[cfg_attr(feature = "napi", napi)]
 pub fn ic3_request_writes(kind: String) -> bool {
     matches!(
         kind.as_str(),

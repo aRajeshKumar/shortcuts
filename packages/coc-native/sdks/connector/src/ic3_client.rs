@@ -6,12 +6,7 @@ use crate::ic3_policy::{
     ic3_direct_target_valid, ic3_failure_mapping, ic3_source_chat_valid, ic3_source_reaction,
     ic3_thread_root_valid, is_guid, is_js_space, SELF_CHAT,
 };
-#[cfg(feature = "napi")]
-use napi_derive::napi;
-#[cfg(feature = "napi")]
-use serde_json::Value;
 
-#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeIc3Refusal {
     pub message: String,
     pub code: String,
@@ -30,7 +25,6 @@ fn blank(value: Option<&str>) -> bool {
     value.is_none_or(|v| v.trim_matches(is_js_space).is_empty())
 }
 
-#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeIc3SendCheck {
     /// `None` when the target is a bare chat id.
     pub destination_kind: Option<String>,
@@ -47,7 +41,6 @@ pub struct NativeIc3SendCheck {
 }
 
 /// The first rule a send breaks before any credential is read.
-#[cfg_attr(feature = "napi", napi)]
 pub fn ic3_send_check(check: NativeIc3SendCheck) -> Option<NativeIc3Refusal> {
     let destination = check.destination_kind.is_some();
     if check.has_reply
@@ -87,7 +80,6 @@ pub fn ic3_send_check(check: NativeIc3SendCheck) -> Option<NativeIc3Refusal> {
 }
 
 /// A reply into a source chat needs a pinned account, a live access check and a valid target.
-#[cfg_attr(feature = "napi", napi)]
 pub fn ic3_source_reply_check(
     chat_id: String,
     thread_root_id: Option<String>,
@@ -110,7 +102,6 @@ pub fn ic3_source_reply_check(
 }
 
 /// A source-message reaction needs a known emoji, a pinned account and a real target.
-#[cfg_attr(feature = "napi", napi)]
 pub fn ic3_source_reaction_check(
     reaction: String,
     pinned: bool,
@@ -137,7 +128,6 @@ pub fn ic3_source_reaction_check(
     None
 }
 
-#[cfg_attr(feature = "napi", napi)]
 pub fn ic3_channel_reaction_check(
     channel_id: Option<String>,
     message_id: Option<String>,
@@ -149,7 +139,6 @@ pub fn ic3_channel_reaction_check(
 }
 
 /// Milliseconds to wait before another acknowledgment attempt; `None` means give up.
-#[cfg_attr(feature = "napi", napi)]
 pub fn ic3_reaction_retry_wait(
     attempt: u32,
     retryable: bool,
@@ -163,7 +152,6 @@ pub fn ic3_reaction_retry_wait(
     (wait.is_finite() && wait <= 60_000.0).then_some(wait)
 }
 
-#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeIc3RunFailureInput {
     pub aborted: bool,
     pub timed_out: bool,
@@ -176,7 +164,6 @@ pub struct NativeIc3RunFailureInput {
     pub retry_after_ms: Option<f64>,
 }
 
-#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeIc3RunFailure {
     /// The caller rethrows its own operation error unchanged.
     pub passthrough: bool,
@@ -199,7 +186,6 @@ fn failure(message: &str, code: &str, outcome: &str) -> NativeIc3RunFailure {
 }
 
 /// How a failed attempt is reported. Anything after a write started may have been delivered.
-#[cfg_attr(feature = "napi", napi)]
 pub fn ic3_run_failure(input: NativeIc3RunFailureInput) -> NativeIc3RunFailure {
     let outcome = if input.write_started {
         "unknown"
@@ -245,7 +231,6 @@ pub fn ic3_run_failure(input: NativeIc3RunFailureInput) -> NativeIc3RunFailure {
 }
 
 /// A token's claims against the pinned account and the sender the write needs.
-#[cfg_attr(feature = "napi", napi)]
 pub fn ic3_credential_check(
     object_id: Option<String>,
     tenant_id: Option<String>,
@@ -276,7 +261,6 @@ fn same(left: Option<&str>, right: &str) -> bool {
 }
 
 /// Both tenant and object claims equal the pinned account.
-#[cfg_attr(feature = "napi", napi)]
 pub fn ic3_accounts_match(
     tenant_id: Option<String>,
     object_id: Option<String>,
@@ -288,63 +272,12 @@ pub fn ic3_accounts_match(
 }
 
 /// A pinned account is two GUIDs.
-#[cfg_attr(feature = "napi", napi)]
 pub fn ic3_account_pin_valid(tenant_id: String, object_id: String) -> bool {
     is_guid(&tenant_id) && is_guid(&object_id)
 }
 
-#[cfg_attr(feature = "napi", napi)]
 pub fn ic3_region_valid(region: String) -> bool {
     matches!(region.as_str(), "amer" | "emea" | "apac")
-}
-
-/// `action_json` is a `TeamsAction`; returns `supported`, `unsupported` or `unavailable`.
-#[cfg(feature = "napi")]
-#[napi]
-pub fn ic3_support(action_json: String, connection_id: String, disposed: bool) -> String {
-    if disposed {
-        return "unavailable".into();
-    }
-    if crate::action_policy::teams_validate_action(action_json.clone(), connection_id.clone())
-        .is_some()
-    {
-        return "unsupported".into();
-    }
-    let action: Value = serde_json::from_str(&action_json).unwrap_or(Value::Null);
-    let text = |value: Option<&Value>, key: &str| -> Option<String> {
-        value?.get(key)?.as_str().map(str::to_owned)
-    };
-    let supported = match text(Some(&action), "kind").as_deref() {
-        Some("send") => {
-            let destination = action.get("destination");
-            let no_mentions = action
-                .get("body")
-                .is_some_and(|body| body.get("mentions").is_none());
-            match text(destination, "kind").as_deref() {
-                Some("self") => no_mentions,
-                Some("chat") => {
-                    no_mentions
-                        && text(destination, "connectionId").as_deref() == Some(&connection_id)
-                        && !blank(text(destination, "recipientId").as_deref())
-                }
-                _ => false,
-            }
-        }
-        Some("react") => {
-            let message = action.get("message");
-            text(Some(&action), "reaction").as_deref() == Some("like")
-                && text(message.and_then(|m| m.get("destination")), "kind").as_deref()
-                    == Some("channel")
-                && matches!(text(message, "backend").as_deref(), Some("ic3" | "mcp"))
-        }
-        _ => false,
-    };
-    if supported {
-        "supported"
-    } else {
-        "unsupported"
-    }
-    .into()
 }
 
 #[cfg(test)]
@@ -470,27 +403,5 @@ mod tests {
         assert!(ic3_account_pin_valid(ID.into(), ID.into()));
         assert!(!ic3_account_pin_valid("x".into(), ID.into()));
         assert!(ic3_region_valid("emea".into()) && !ic3_region_valid("eu".into()));
-    }
-
-    #[test]
-    fn support_matrix_matches_the_operations() {
-        let send_self = r#"{"kind":"send","destination":{"kind":"self"},"body":{"content":"x","contentType":"text"}}"#;
-        assert_eq!(
-            ic3_support(send_self.into(), "c".into(), false),
-            "supported"
-        );
-        assert_eq!(
-            ic3_support(send_self.into(), "c".into(), true),
-            "unavailable"
-        );
-        let mentions = r#"{"kind":"send","destination":{"kind":"self"},"body":{"content":"x","contentType":"text","mentions":[{"id":"a","displayName":"b"}]}}"#;
-        assert_eq!(
-            ic3_support(mentions.into(), "c".into(), false),
-            "unsupported"
-        );
-        let like = r#"{"kind":"react","reaction":"like","message":{"destination":{"kind":"channel","teamId":"t","channelId":"c"},"messageId":"m","backend":"graph","connectionId":"c"}}"#;
-        assert_eq!(ic3_support(like.into(), "c".into(), false), "unsupported");
-        let mcp = like.replace("graph", "mcp");
-        assert_eq!(ic3_support(mcp, "c".into(), false), "supported");
     }
 }

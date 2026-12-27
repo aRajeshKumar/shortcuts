@@ -14,8 +14,8 @@ import {
     channelConversationId, ConversationKind, createCocClient, createCocTransport, EventService, GroupAlerts, MessagingProvider,
     MessagingService, MessagingState, WatchRequestSchema, type WatchMessagesResponse,
 } from '@plusplusoneplusplus/coc-api';
-import { startMockSlackServer, startMockTelegramServer, type MockSlackServer, type MockTelegramServer } from '@plusplusoneplusplus/coc-native';
 import { safeRmSync } from '../helpers/safe-rm';
+import { startMockSlackServer, startMockTelegramServer, type MockSlackServer, type MockTelegramServer } from '../helpers/mock-chat-apps';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const why = rustFrontUnavailable();
@@ -70,9 +70,9 @@ describe.skipIf(why !== undefined)(`Slack and Telegram accounts${why ? ` [skippe
 
         beforeEach(async () => {
             slackServer = await startMockSlackServer();
-            slackServer.addUser('U0ANA', 'Ana');
-            slackServer.addDirectMessage('D0ANA', 'U0ANA');
-            slackServer.addChannel('C0LAUNCH', 'launch', ['U0ANA']);
+            await slackServer.addUser('U0ANA', 'Ana');
+            await slackServer.addDirectMessage('D0ANA', 'U0ANA');
+            await slackServer.addChannel('C0LAUNCH', 'launch', ['U0ANA']);
         });
         afterEach(() => slackServer.close());
 
@@ -91,7 +91,7 @@ describe.skipIf(why !== undefined)(`Slack and Telegram accounts${why ? ` [skippe
 
         it('connects with both tokens, keeps them off every answer, and disconnects without a trace', async () => {
             await start();
-            slackServer.postAs('U0ANA', 'D0ANA', 'hello');
+            await slackServer.postAs('U0ANA', 'D0ANA', 'hello');
             const answer = await connect();
             expect(answer.status).toEqual({ status: 'ready', workspaceName: 'Mock workspace', displayName: 'coc', error: null, question: null });
             const status = await client().getMessagingStatus({ provider });
@@ -134,7 +134,7 @@ describe.skipIf(why !== undefined)(`Slack and Telegram accounts${why ? ` [skippe
             await start();
             await connect();
             const seen = await watch();
-            slackServer.revoke();
+            await slackServer.revoke();
             await client().listChannelPosts({ teamId: TEAM, channelId: 'C0LAUNCH' }).catch(() => undefined);
             await until(() => expect(seen.at(-1)?.event).toMatchObject({ case: 'networkStatusChanged', value: { provider, state: MessagingState.SIGNED_OUT } }));
             expect((await client().getMessagingStatus({ provider })).error).toContain('Connect again');
@@ -143,7 +143,7 @@ describe.skipIf(why !== undefined)(`Slack and Telegram accounts${why ? ` [skippe
 
         it('lists, reads, sends, replies, edits, likes and deletes in a chat', async () => {
             await start();
-            const hello = slackServer.postAs('U0ANA', 'D0ANA', 'hello');
+            const hello = await slackServer.postAs('U0ANA', 'D0ANA', 'hello');
             await connect();
             await until(async () => expect((await client().listConversations({ provider })).conversations).toMatchObject([
                 { id: DM, kind: ConversationKind.DIRECT, title: 'Ana', unread: true, lastMessage: { conversationId: DM, text: 'hello', senderName: 'Ana', fromMe: false } },
@@ -161,12 +161,12 @@ describe.skipIf(why !== undefined)(`Slack and Telegram accounts${why ? ` [skippe
             await client().editChatMessage({ conversationId: DM, messageId, text: 'Hello Ana' });
             await client().setReaction({ conversationId: DM, messageId: hello, reaction: 'like' });
             await client().updateConversation({ conversationId: DM, readMessageId: messageId, updateMask: { paths: ['read_message_id'] } });
-            const at = (ts: string) => slackServer.messages('D0ANA').find(m => m.ts === ts);
-            expect(at(messageId)).toMatchObject({ text: 'Hello Ana', threadTs: hello });
-            expect(at(hello)?.reactions).toEqual(['+1']);
-            expect(slackServer.readUpTo('D0ANA')).toBe(messageId);
+            const at = async (ts: string) => (await slackServer.messages('D0ANA')).find(m => m.ts === ts);
+            expect(await at(messageId)).toMatchObject({ text: 'Hello Ana', threadTs: hello });
+            expect((await at(hello))?.reactions).toEqual(['+1']);
+            expect(await slackServer.readUpTo('D0ANA')).toBe(messageId);
             await client().deleteChatMessage({ conversationId: DM, messageId });
-            expect(at(messageId)).toBeUndefined();
+            expect(await at(messageId)).toBeUndefined();
 
             await until(async () => expect((await client().searchMessages({ provider, query: 'HELLO' })).hits).toMatchObject([{ conversationId: DM, messageId: hello }]));
             await expect(client().listChatMessages({ conversationId: 'slack/T0OTHER/D0ANA' })).rejects.toMatchObject({ code: Code.NotFound });
@@ -176,8 +176,8 @@ describe.skipIf(why !== undefined)(`Slack and Telegram accounts${why ? ` [skippe
         it('reads and writes channel posts and their replies', async () => {
             await start();
             await connect();
-            const post = slackServer.postAs('U0ANA', 'C0LAUNCH', 'Ship it?');
-            const reply = slackServer.postAs('U0ANA', 'C0LAUNCH', 'Today', post);
+            const post = await slackServer.postAs('U0ANA', 'C0LAUNCH', 'Ship it?');
+            const reply = await slackServer.postAs('U0ANA', 'C0LAUNCH', 'Today', post);
             const target = { teamId: TEAM, channelId: 'C0LAUNCH' };
             expect((await client().listChannelPosts(target)).posts).toMatchObject([{ message: { id: post, conversationId: LAUNCH, text: 'Ship it?' }, replyCount: 1 }]);
             const { messageId } = await client().sendChannelMessage({ ...target, text: 'Yes', replyToId: post });
@@ -185,7 +185,7 @@ describe.skipIf(why !== undefined)(`Slack and Telegram accounts${why ? ` [skippe
             // The chat methods take a channel's id too, for mentions, images and edits.
             const sent = await client().sendChatMessage({ conversationId: LAUNCH, text: 'New post' });
             await client().editChatMessage({ conversationId: LAUNCH, messageId: sent.messageId, text: 'Newer post' });
-            expect(slackServer.messages('C0LAUNCH').at(-1)?.text).toBe('Newer post');
+            expect((await slackServer.messages('C0LAUNCH')).at(-1)?.text).toBe('Newer post');
             await expect(client().listChannelPosts({ teamId: 'slack/T0OTHER', channelId: 'C0LAUNCH' })).rejects.toMatchObject({ code: Code.NotFound });
         });
 
@@ -195,9 +195,9 @@ describe.skipIf(why !== undefined)(`Slack and Telegram accounts${why ? ` [skippe
             await slackServer.connected(1);
             const seen = await watch();
             const notified = () => seen.flatMap(e => e.event.case === 'notify' ? [[e.event.value.conversationId, e.event.value.preview]] : []);
-            slackServer.postAs('U0ANA', 'C0LAUNCH', 'just a post');
-            slackServer.postAs('U0ANA', 'D0ANA', 'ping');
-            slackServer.postAs('U0ANA', 'C0LAUNCH', 'look <@U0ME>');
+            await slackServer.postAs('U0ANA', 'C0LAUNCH', 'just a post');
+            await slackServer.postAs('U0ANA', 'D0ANA', 'ping');
+            await slackServer.postAs('U0ANA', 'C0LAUNCH', 'look <@U0ME>');
             await until(() => expect(notified()).toHaveLength(2));
             expect(notified()).toEqual([[DM, 'ping'], [LAUNCH, 'look @CoC']]);
             expect(seen.at(-1)?.totalUnread).toBe(2);
@@ -208,7 +208,7 @@ describe.skipIf(why !== undefined)(`Slack and Telegram accounts${why ? ` [skippe
             await until(() => expect(seen.at(-1)).toMatchObject({ event: { case: 'cleared', value: { conversationId: DM } }, totalUnread: 1 }));
 
             await client().updateConversation({ conversationId: DM, muted: true, updateMask: { paths: ['muted'] } });
-            slackServer.postAs('U0ANA', 'D0ANA', 'quiet');
+            await slackServer.postAs('U0ANA', 'D0ANA', 'quiet');
             await until(() => expect(seen.at(-1)?.event).toMatchObject({ case: 'messageAdded', value: { text: 'quiet' } }));
             expect(notified()).toHaveLength(2);
         });
@@ -231,9 +231,9 @@ describe.skipIf(why !== undefined)(`Slack and Telegram accounts${why ? ` [skippe
 
         beforeEach(async () => {
             telegram = await startMockTelegramServer();
-            telegram.revoke();
-            telegram.addUser(7, 'Sam Lee');
-            telegram.addGroup('g8', 'Plans', [7]);
+            await telegram.revoke();
+            await telegram.addUser(7, 'Sam Lee');
+            await telegram.addGroup('g8', 'Plans', [7]);
             await serve({ slackApiUrl: 'http://127.0.0.1:9', telegramMockAddress: telegram.address });
         });
         afterEach(() => telegram.close());
@@ -246,14 +246,14 @@ describe.skipIf(why !== undefined)(`Slack and Telegram accounts${why ? ` [skippe
         };
 
         it('signs in step by step, keeps the session off every answer, and signs out', async () => {
-            telegram.setPassword('correct horse');
-            telegram.postAs(7, 'u7', 'hello');
+            await telegram.setPassword('correct horse');
+            await telegram.postAs(7, 'u7', 'hello');
             await expect(update({ ...phone(), apiId: 'x' })).rejects.toMatchObject({ code: Code.InvalidArgument, rawMessage: 'The API ID is a number' });
             await expect(update({ ...phone(), phone: '0155' })).rejects.toMatchObject({ rawMessage: expect.stringContaining('country code') });
             await expect(update({ ...phone(), phone: '+1' })).rejects.toMatchObject({ rawMessage: 'Telegram does not know this phone number' });
             await expect(update({ ...phone(), apiHash: 'x' })).rejects.toMatchObject({ rawMessage: expect.stringContaining('API hash') });
             await expect(update({ code: '1' })).rejects.toMatchObject({ code: Code.InvalidArgument });
-            telegram.refuseNext('auth.sendCode', 420, 'FLOOD_WAIT_90');
+            await telegram.refuseNext('auth.sendCode', 420, 'FLOOD_WAIT_90');
             await expect(update(phone())).rejects.toMatchObject({ code: Code.ResourceExhausted, rawMessage: expect.stringContaining('2 minutes') });
 
             expect(await update({ ...phone(), phone: '+1 555-0100' })).toMatchObject({ status: 'not-configured', question: { ask: 'code', sentTo: 'app' } });
@@ -272,7 +272,7 @@ describe.skipIf(why !== undefined)(`Slack and Telegram accounts${why ? ` [skippe
             expect((await client().getMessagingStatus({ provider: MessagingProvider.SLACK })).state).toBe(MessagingState.NOT_CONFIGURED);
 
             expect(await update({ enabled: false })).toMatchObject({ status: 'not-configured', displayName: null });
-            expect(telegram.signedIn).toBe(false);
+            expect(await telegram.signedIn()).toBe(false);
             expect(fs.readdirSync(path.join(dataDir, 'messaging')).filter(name => name.includes('store'))).toEqual([]);
         });
 
@@ -282,7 +282,7 @@ describe.skipIf(why !== undefined)(`Slack and Telegram accounts${why ? ` [skippe
             await serve({ telegramMockAddress: telegram.address });
             await until(async () => expect((await client().getMessagingStatus({ provider })).state).toBe(MessagingState.READY));
             const seen = await watch();
-            telegram.revoke();
+            await telegram.revoke();
             await expect(client().sendChatMessage({ conversationId: SAM, text: 'x' })).rejects.toMatchObject({ code: Code.Unauthenticated });
             await until(() => expect(seen.at(-1)?.event).toMatchObject({ case: 'networkStatusChanged', value: { provider, state: MessagingState.SIGNED_OUT } }));
             expect((await client().getMessagingStatus({ provider })).error).toBe('Telegram no longer accepts this sign-in. Connect again in Admin > Telegram.');
@@ -291,14 +291,14 @@ describe.skipIf(why !== undefined)(`Slack and Telegram accounts${why ? ` [skippe
 
         it('disconnects although Telegram refuses, and says that the sign-in is still listed there', async () => {
             await connect();
-            telegram.refuseNext('auth.logOut', 400, 'MOCK_REFUSED');
+            await telegram.refuseNext('auth.logOut', 400, 'MOCK_REFUSED');
             await expect(update({ enabled: false })).rejects.toMatchObject({ code: Code.Unavailable, rawMessage: expect.stringContaining('list of devices') });
             expect((await client().getMessagingStatus({ provider })).state).toBe(MessagingState.NOT_CONFIGURED);
             expect(secrets()).not.toContain('telegram');
         });
 
         it('lists, reads, quotes, edits, likes, types and deletes', async () => {
-            const hello = telegram.postAs(7, 'u7', 'hello');
+            const hello = await telegram.postAs(7, 'u7', 'hello');
             await connect();
             await until(async () => expect((await client().listConversations({ provider })).conversations).toMatchObject([
                 { id: SAM, kind: ConversationKind.DIRECT, title: 'Sam Lee', unread: true, lastMessage: { conversationId: SAM, text: 'hello', senderName: 'Sam Lee', fromMe: false } },
@@ -316,17 +316,17 @@ describe.skipIf(why !== undefined)(`Slack and Telegram accounts${why ? ` [skippe
             await client().setReaction({ conversationId: SAM, messageId: String(hello), reaction: 'like' });
             await client().updateConversation({ conversationId: SAM, readMessageId: String(hello), updateMask: { paths: ['read_message_id'] } });
             await client().sendTyping({ conversationId: SAM });
-            expect(telegram.messages('u7')).toMatchObject([{ id: hello, reactions: ['👍'] }, { text: 'hi Sam', replyTo: hello, hasFile: true }]);
-            expect([telegram.readUpTo('u7'), telegram.typingCount('u7')]).toEqual([hello, 1]);
+            expect(await telegram.messages('u7')).toMatchObject([{ id: hello, reactions: ['👍'] }, { text: 'hi Sam', replyTo: hello, hasFile: true }]);
+            expect([await telegram.readUpTo('u7'), await telegram.typingCount('u7')]).toEqual([hello, 1]);
             await client().deleteChatMessage({ conversationId: SAM, messageId });
-            expect(telegram.messages('u7')).toHaveLength(1);
+            expect(await telegram.messages('u7')).toHaveLength(1);
             await until(async () => expect((await client().searchMessages({ provider, query: 'HELLO' })).hits).toMatchObject([{ conversationId: SAM }]));
             await expect(client().listChatMessages({ conversationId: 'telegram/2/u7' })).rejects.toMatchObject({ code: Code.NotFound });
         });
 
         it('streams typing and messages, and keeps the mutes of Telegram unless CoC says otherwise', async () => {
-            telegram.postAs(7, 'u7', 'old');
-            telegram.arrange('u7', false, false, true);
+            await telegram.postAs(7, 'u7', 'old');
+            await telegram.arrange('u7', false, false, true);
             await connect();
             await telegram.connected(1);
             const seen = await watch();
@@ -334,15 +334,15 @@ describe.skipIf(why !== undefined)(`Slack and Telegram accounts${why ? ` [skippe
             const notified = () => events().flatMap(e => e.case === 'notify' ? [e.value.preview] : []);
             const mutedInList = async () => (await client().listConversations({ provider })).conversations.find(c => c.id === SAM)?.muted;
             await until(async () => expect(await mutedInList()).toBe(true));
-            telegram.typeAs(7, 'g8');
+            await telegram.typeAs(7, 'g8');
             await until(() => expect(events()).toContainEqual(expect.objectContaining({ case: 'typing', value: expect.objectContaining({ conversationId: PLANS, userId: '7' }) })));
-            telegram.postAs(7, 'u7', 'quiet');
+            await telegram.postAs(7, 'u7', 'quiet');
             await until(() => expect(events().at(-1)).toMatchObject({ case: 'messageAdded', value: { conversationId: SAM, text: 'quiet' } }));
 
             const unmute = (muted: boolean) => client().updateConversation({ conversationId: SAM, muted, updateMask: { paths: ['muted'] } });
             await unmute(false);
             expect(await mutedInList()).toBe(false);
-            telegram.postAs(7, 'u7', 'loud');
+            await telegram.postAs(7, 'u7', 'loud');
             await until(() => expect(notified()).toEqual(['loud']));
             await stop();
             await serve({ telegramMockAddress: telegram.address });

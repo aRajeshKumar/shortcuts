@@ -1,18 +1,17 @@
 /** Telegram in the Messages view, from the sign-in in Admin to a live message, against the SDK's mock Telegram server. */
 import { test as base, expect } from './fixtures/server-fixture';
+import { startMockTelegramServer, type MockTelegramServer } from '../helpers/mock-chat-apps';
 import { updateServerSettings } from './fixtures/seed';
 
-const { startMockTelegramServer } = require('@plusplusoneplusplus/coc-native');
-
-const test = base.extend<{ telegram: any }>({
+const test = base.extend<{ telegram: MockTelegramServer }>({
     telegram: async ({}, use) => {
         const telegram = await startMockTelegramServer();
-        telegram.revoke();
-        telegram.setPassword('correct horse');
-        telegram.addUser(7, 'Sam Lee');
-        telegram.postAs(7, 'u7', 'Train is late.');
+        await telegram.revoke();
+        await telegram.setPassword('correct horse');
+        await telegram.addUser(7, 'Sam Lee');
+        await telegram.postAs(7, 'u7', 'Train is late.');
         await use(telegram);
-        telegram.close();
+        await telegram.close();
     },
     telegramMockAddress: async ({ telegram }, use) => { await use(telegram.address); },
 });
@@ -41,14 +40,14 @@ test('signs in to Telegram in Admin, then reads and answers it in Messages', asy
     await expect(page.getByTestId('messages-message').filter({ hasText: 'Train is late.' })).toBeVisible();
     await page.getByTestId('messages-composer').fill('No rush');
     await page.getByTestId('messages-composer').press('Enter');
-    await expect.poll(() => telegram.messages('u7').map((m: any) => m.text)).toEqual(['Train is late.', 'No rush']);
-    telegram.typeAs(7, 'u7');
+    await expect.poll(async () => (await telegram.messages('u7')).map(m => m.text)).toEqual(['Train is late.', 'No rush']);
+    await telegram.typeAs(7, 'u7');
     await expect(page.getByTestId('messages-typing')).toContainText('Sam Lee');
-    telegram.postAs(7, 'u7', 'On my way');
+    await telegram.postAs(7, 'u7', 'On my way');
     await expect(page.getByTestId('messages-message').filter({ hasText: 'On my way' })).toBeVisible();
 
     await page.goto(`${serverUrl}/#admin/telegram`);
     await card.getByRole('button', { name: 'Disconnect' }).click();
     await expect(card.getByLabel('API ID')).toBeVisible();
-    expect(telegram.signedIn).toBe(false);
+    expect(await telegram.signedIn()).toBe(false);
 });

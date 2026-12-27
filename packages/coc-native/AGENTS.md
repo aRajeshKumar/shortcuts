@@ -11,9 +11,10 @@ The CoC server and its command line (`coc-server`), its rules and stores, and a 
 | `rust/api/`, `rust/api-core/` | Rust types for the `coc.v1` protos; pure decision logic proved with Verus |
 | `rust/base/` | Logging, errors, cancellation, retry |
 | `rust/lsp/` | `coc-symbols-lsp`, the bundled symbol server |
+| `rust/mock-chat-apps/` | messaging-sdk's Slack and Telegram stand-ins as a program for coc's tests (`npm run build:mock-chat-apps`); never shipped |
 | `rust/mock-onedrive/` | A mock of Microsoft sign-in and OneDrive, for tests and to run by hand; never shipped |
-| `rust/server/` | `coc-server`, the CoC server and all `coc` commands; the only crate here that links `auth-sdk` |
-| `sdks/` | Submodules `auth-sdk`, `messaging-sdk`, `skiff`, and the separate addon that links them |
+| `rust/server/` | `coc-server`, the CoC server and all `coc` commands; the only shipped crate here that links the SDKs |
+| `sdks/` | Submodules `auth-sdk`, `messaging-sdk`, `skiff`, and CoC's own rules for its Teams connection (`connector`) |
 | `src/` | TypeScript wrappers of what the desktop app, `packages/forge` and tests still call, and the loader |
 
 ## What Rust owns
@@ -34,7 +35,7 @@ The CoC server and its command line (`coc-server`), its rules and stores, and a 
 - **Messaging commands:** chat command replies, topic ranking, job notices and bot control identities (same module). Lists return styled segments; each bridge applies its own styling.
 - **Messaging state:** the bridges' selections, bindings, request receipts, notice ledger, Teams connection history and waiting images (same module). Rust owns the file formats and checks; receipt and ledger rows stay JavaScript objects their callers change and save whole.
 - **Teams answer relay:** its receipts, thread selections and found threads, what a finished request should post, and sending an answer part by part (`teams_receipts.rs`, `teams_delivery.rs`), plus the Messages view's settings. Every change is on disk before it is in memory; an answer whose send can't be confirmed is `ambiguous` and never resent.
-- **Teams requests:** which Robot reactions and own `@coc` messages start work, the bounded chat history sent along, and the outcome or reply written back (`teams_reactions.rs`, `teams_own_commands.rs`, `teams_history.rs`; wrapper `src/teams-requests.ts`). Events and messages are untrusted: anything unexpected refuses the request.
+- **Teams requests:** which Robot reactions and own `@coc` messages start work, the bounded chat history sent along, and the outcome or reply written back (`teams_reactions.rs`, `teams_own_commands.rs`, `teams_history.rs`). Events and messages are untrusted: anything unexpected refuses the request.
 - **Platform:** terminals, process trees, Dev Tunnels, remote-server tunnel supervisors, sandbox rules, MCP sign-in stores, webview helpers.
 - **Voice:** dictation text fixes and the learned-fix store, whisper.cpp model downloads and one-click install, the warm `whisper-server` pool, whisper-cli and Foundry Local transcription, all run by `coc-server` (`voice`, `rust/server/src/voice.rs`).
 - **Shared rules:** config registry, model selection, cron, parsing. TypeScript types for these are generated.

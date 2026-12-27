@@ -140,7 +140,6 @@ jobs:
         run: |
           cargo install cargo-audit --locked
           cargo audit --file packages/coc-native/rust/Cargo.lock
-          cargo audit --file packages/coc-native/sdks/addon/Cargo.lock
 
   lint:
     runs-on: ubuntu-latest
@@ -358,18 +357,6 @@ jobs:
             packages/coc-native/rust/target/debug/skiff.exe
           key: coc-native-bin-v5-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-key.outputs.rustc }}-${{ hashFiles('packages/coc-native/rust/**', '!packages/coc-native/rust/target/**', 'packages/coc-native/sdks/skiff/**', '!packages/coc-native/sdks/skiff/target/**', 'packages/coc-native/sdks/auth-sdk/**', '!packages/coc-native/sdks/auth-sdk/target/**', '!packages/coc-native/sdks/auth-sdk/node/**', 'packages/coc-native/sdks/messaging-sdk/**', '!packages/coc-native/sdks/messaging-sdk/target/**', '!packages/coc-native/sdks/messaging-sdk/node/**', 'packages/coc-native/sdks/connector/**', '!packages/coc-native/sdks/connector/target/**', 'packages/coc-native/scripts/**', 'packages/coc-native/src/native-bindings.ts', 'packages/coc-native/package.json', 'scripts/stage-native-binaries.mjs') }}
 
-      # The SDK addon (auth, Teams, WhatsApp bindings) is a function of its own
-      # crate, the SDK submodules (not skiff, which the main key covers) and its
-      # build script alone, so a change to CoC's Rust (or a bump of one SDK)
-      # rebuilds only what it touches. coc-server links auth-sdk and messaging-sdk
-      # too, so the main key covers those, without their node/ bindings.
-      - name: Reuse the SDK addon built from the same sources
-        id: sdks-cache
-        uses: actions/cache@v5
-        with:
-          path: packages/coc-native/coc-native-sdks.*.node
-          key: coc-native-sdks-bin-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-key.outputs.rustc }}-${{ hashFiles('packages/coc-native/sdks/**', '!packages/coc-native/sdks/addon/target/**', '!packages/coc-native/sdks/*/target/**', '!packages/coc-native/sdks/*/node/node_modules/**', '!packages/coc-native/sdks/skiff/**', 'packages/coc-native/scripts/build-native.mjs', 'packages/coc-native/scripts/build-native-sdks.mjs') }}
-
       # The N-API suite also depends on the TypeScript wrappers and the tests.
       # This marker records that the whole package, as it is now, already passed
       # on this OS; then the job only uploads the binaries.
@@ -379,23 +366,21 @@ jobs:
         with:
           path: .native-tested
           lookup-only: true
-          key: coc-native-tested-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-key.outputs.rustc }}-${{ hashFiles('packages/coc-native/rust/**', '!packages/coc-native/rust/target/**', 'packages/coc-native/sdks/**', '!packages/coc-native/sdks/addon/target/**', '!packages/coc-native/sdks/*/target/**', '!packages/coc-native/sdks/*/node/node_modules/**', 'packages/coc-native/scripts/**', 'packages/coc-native/src/**', 'packages/coc-native/test/**', 'packages/coc-native/package.json', 'packages/coc-native/tsconfig.json', 'packages/coc-native/vitest.config.ts', 'packages/coc-shared/src/git/**', 'scripts/stage-native-binaries.mjs') }}
+          key: coc-native-tested-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-key.outputs.rustc }}-${{ hashFiles('packages/coc-native/rust/**', '!packages/coc-native/rust/target/**', 'packages/coc-native/sdks/**', '!packages/coc-native/sdks/*/target/**', '!packages/coc-native/sdks/*/node/node_modules/**', 'packages/coc-native/scripts/**', 'packages/coc-native/src/**', 'packages/coc-native/test/**', 'packages/coc-native/package.json', 'packages/coc-native/tsconfig.json', 'packages/coc-native/vitest.config.ts', 'packages/coc-shared/src/git/**', 'scripts/stage-native-binaries.mjs') }}
 
       # Compiled dependency crates for a binary-cache miss, so a change to
       # CoC's Rust recompiles only CoC's own crates (measured on 4 cores: 53 s
-      # instead of 178 s), and an SDK bump only the SDK crates (a cold SDK
-      # addon build is ~10 minutes on Windows). rust-cache drops the
-      # workspaces' own crates before saving. Saved from main only, one entry
+      # instead of 178 s). rust-cache drops the workspace's own crates before
+      # saving. Saved from main only, one entry
       # per OS until a Cargo.lock or the toolchain changes: pull-request copies
       # no other branch can read, and they would crowd main's entries out of
       # the 10 GB cache.
       - name: Reuse compiled Rust dependencies
-        if: steps.native-cache.outputs.cache-hit != 'true' || steps.sdks-cache.outputs.cache-hit != 'true'
+        if: steps.native-cache.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
             packages/coc-native/rust
-            packages/coc-native/sdks/addon
           shared-key: coc-native-release
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
@@ -413,10 +398,10 @@ jobs:
       # writes, 1.9 % hits, ~0.7 GB an hour), which pushed main's rust-cache
       # entries out of the cache, so the next build missed them again.
       - name: Cache compiled CoC crates
-        if: steps.native-cache.outputs.cache-hit != 'true' || steps.sdks-cache.outputs.cache-hit != 'true'
+        if: steps.native-cache.outputs.cache-hit != 'true'
         uses: mozilla-actions/sccache-action@v0.0.9
       - name: Compile through sccache
-        if: steps.native-cache.outputs.cache-hit != 'true' || steps.sdks-cache.outputs.cache-hit != 'true'
+        if: steps.native-cache.outputs.cache-hit != 'true'
         shell: bash
         env:
           RW_MODE: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
@@ -444,11 +429,11 @@ jobs:
       # glibc is older than the runner's that main's copy was installed on, so
       # it installs its own.
       - name: Install dependencies
-        if: (steps.native-cache.outputs.cache-hit != 'true' || steps.sdks-cache.outputs.cache-hit != 'true' || steps.native-tested.outputs.cache-hit != 'true') && runner.os == 'Linux'
+        if: (steps.native-cache.outputs.cache-hit != 'true' || steps.native-tested.outputs.cache-hit != 'true') && runner.os == 'Linux'
         run: npm ci
 
       - name: Restore dependencies
-        if: (steps.native-cache.outputs.cache-hit != 'true' || steps.sdks-cache.outputs.cache-hit != 'true' || steps.native-tested.outputs.cache-hit != 'true') && runner.os != 'Linux'
+        if: (steps.native-cache.outputs.cache-hit != 'true' || steps.native-tested.outputs.cache-hit != 'true') && runner.os != 'Linux'
         uses: ./.github/actions/node-deps
 
       # coc-server and the symbols language server compile in the coc-server
@@ -461,6 +446,14 @@ jobs:
         if: steps.native-cache.outputs.cache-hit != 'true'
         run: npm run build:native:${{ inputs.warm == true && 'core' || 'addon' }} -w packages/coc-native
 
+      - name: Build the tests' chat apps
+        if: steps.native-cache.outputs.cache-hit != 'true' && inputs.warm == true
+        shell: bash
+        run: |
+          CARGO_BUILD_TARGET=$(rustc -vV | sed -n 's/^host: //p')
+          export CARGO_BUILD_TARGET
+          npm run build:mock-chat-apps -w packages/coc-native
+
       - name: Save coc-server for pull requests
         if: steps.native-cache.outputs.cache-hit != 'true' && inputs.warm == true
         uses: actions/cache/save@v5
@@ -468,11 +461,8 @@ jobs:
           path: |
             packages/coc-native/coc-symbols-lsp.*
             packages/coc-native/coc-server.*
-          key: coc-server-bin-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-key.outputs.rustc }}-${{ hashFiles('packages/coc-native/rust/**', '!packages/coc-native/rust/target/**', 'packages/coc-native/sdks/skiff/**', '!packages/coc-native/sdks/skiff/target/**', 'packages/coc-native/sdks/auth-sdk/**', '!packages/coc-native/sdks/auth-sdk/target/**', '!packages/coc-native/sdks/auth-sdk/node/**', 'packages/coc-native/sdks/messaging-sdk/**', '!packages/coc-native/sdks/messaging-sdk/target/**', '!packages/coc-native/sdks/messaging-sdk/node/**', 'packages/coc-native/sdks/connector/**', '!packages/coc-native/sdks/connector/target/**', 'packages/coc-native/scripts/**', 'packages/coc-native/src/native-bindings.ts', 'packages/coc-native/package.json', 'scripts/stage-native-binaries.mjs') }}
-
-      - name: Build the SDK addon
-        if: steps.sdks-cache.outputs.cache-hit != 'true'
-        run: npm run build:native:sdks -w packages/coc-native
+            packages/coc-native/mock-chat-apps.*
+          key: coc-server-bin-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-key.outputs.rustc }}-${{ hashFiles('packages/coc-native/rust/**', '!packages/coc-native/rust/target/**', 'packages/coc-native/sdks/skiff/**', '!packages/coc-native/sdks/skiff/target/**', 'packages/coc-native/sdks/auth-sdk/**', '!packages/coc-native/sdks/auth-sdk/target/**', '!packages/coc-native/sdks/auth-sdk/node/**', 'packages/coc-native/sdks/messaging-sdk/**', '!packages/coc-native/sdks/messaging-sdk/target/**', '!packages/coc-native/sdks/messaging-sdk/node/**', 'packages/coc-native/sdks/connector/**', '!packages/coc-native/sdks/connector/target/**', 'packages/coc-native/scripts/**', 'packages/coc-native/src/native-bindings.ts', 'packages/coc-native/package.json', 'scripts/stage-native-binaries.mjs') }}
 
       # build:native makes the helper for the runner's arch (arm64). Desktop
       # ships both darwin helpers, so cross-build Intel too and check its arch.
@@ -501,11 +491,10 @@ jobs:
 
       # After the suite, which runs the real `buildSymbolsLsp` here and could
       # delete a binary; `if-no-files-found` only fires when every pattern misses.
-      - name: Verify both native binaries survived the suite
+      - name: Verify the native binaries survived the suite
         shell: bash
         run: |
           ls packages/coc-native/coc-native.*.node >/dev/null
-          ls packages/coc-native/coc-native-sdks.*.node >/dev/null
           if [ "$RUNNER_OS" = Windows ] && [ "$RUNNER_ARCH" = X64 ]; then
             test -f packages/coc-native/skiff.win32-x64-msvc.exe
           fi
@@ -589,7 +578,8 @@ jobs:
         os: [macos-15]
     steps: *coc-native-steps
 
-  # coc-server and the symbols language server (one cargo command), beside
+  # coc-server and the symbols language server (one cargo command), and the
+  # chat apps that coc's tests talk to (never shipped), beside
   # coc-native instead of after the addon: the test jobs wait for the longer
   # of the two, not their sum. Pull requests, manual and nightly runs only: a
   # push to main builds both in coc-native, which saves the binaries and the
@@ -636,7 +626,8 @@ jobs:
           path: |
             packages/coc-native/coc-symbols-lsp.*
             packages/coc-native/coc-server.*
-          key: coc-server-bin-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-key.outputs.rustc }}-${{ hashFiles('packages/coc-native/rust/**', '!packages/coc-native/rust/target/**', 'packages/coc-native/sdks/skiff/**', '!packages/coc-native/sdks/skiff/target/**', 'packages/coc-native/sdks/auth-sdk/**', '!packages/coc-native/sdks/auth-sdk/target/**', '!packages/coc-native/sdks/auth-sdk/node/**', 'packages/coc-native/sdks/messaging-sdk/**', '!packages/coc-native/sdks/messaging-sdk/target/**', '!packages/coc-native/sdks/messaging-sdk/node/**', 'packages/coc-native/sdks/connector/**', '!packages/coc-native/sdks/connector/target/**', 'packages/coc-native/scripts/**', 'packages/coc-native/src/native-bindings.ts', 'packages/coc-native/package.json', 'scripts/stage-native-binaries.mjs') }}
+            packages/coc-native/mock-chat-apps.*
+          key: coc-server-bin-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-key.outputs.rustc }}-${{ hashFiles('packages/coc-native/rust/**', '!packages/coc-native/rust/target/**', 'packages/coc-native/sdks/skiff/**', '!packages/coc-native/sdks/skiff/target/**', 'packages/coc-native/sdks/auth-sdk/**', '!packages/coc-native/sdks/auth-sdk/target/**', '!packages/coc-native/sdks/auth-sdk/node/**', 'packages/coc-native/sdks/messaging-sdk/**', '!packages/coc-native/sdks/messaging-sdk/target/**', '!packages/coc-native/sdks/messaging-sdk/node/**', 'packages/coc-native/sdks/connector/**', '!packages/coc-native/sdks/connector/target/**', 'packages/coc-native/scripts/**', 'packages/coc-native/src/native-bindings.ts', 'packages/coc-native/package.json', 'scripts/stage-native-binaries.mjs') }}
 
       # coc-native's entry from main (saved by its push build), which holds the
       # dependencies of both cargo commands. This job never saves it.
@@ -646,7 +637,6 @@ jobs:
         with:
           workspaces: |
             packages/coc-native/rust
-            packages/coc-native/sdks/addon
           shared-key: coc-native-release
           save-if: false
 
@@ -686,13 +676,15 @@ jobs:
           CARGO_BUILD_TARGET=$(rustc -vV | sed -n 's/^host: //p')
           export CARGO_BUILD_TARGET
           npm run build:coc-server -w packages/coc-native
+          npm run build:mock-chat-apps -w packages/coc-native
 
-      # An upload of two patterns stays green with one of them missing.
-      - name: Verify both binaries
+      # An upload of several patterns stays green with one of them missing.
+      - name: Verify the binaries
         shell: bash
         run: |
           ls packages/coc-native/coc-symbols-lsp.* >/dev/null
           ls packages/coc-native/coc-server.* >/dev/null
+          ls packages/coc-native/mock-chat-apps.* >/dev/null
 
       - name: Upload coc-server
         uses: actions/upload-artifact@v4
@@ -701,6 +693,7 @@ jobs:
           path: |
             packages/coc-native/coc-symbols-lsp.*
             packages/coc-native/coc-server.*
+            packages/coc-native/mock-chat-apps.*
           if-no-files-found: error
           retention-days: 1
 
@@ -787,7 +780,7 @@ jobs:
     steps: &rust-checks-steps
       - uses: actions/checkout@v5
         with:
-          # sdks/addon/ (formatting-checked here) sits beside the SDK submodules.
+          # coc-server links the SDKs in the submodules.
           submodules: recursive
       - uses: dtolnay/rust-toolchain@master
         with:

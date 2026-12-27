@@ -1,19 +1,18 @@
 /** Slack in the Messages view, from the Admin card to a live message, against the SDK's mock Slack server. */
 import { test as base, expect } from './fixtures/server-fixture';
+import { startMockSlackServer, type MockSlackServer } from '../helpers/mock-chat-apps';
 import { updateServerSettings } from './fixtures/seed';
 
-const { startMockSlackServer } = require('@plusplusoneplusplus/coc-native');
-
-const test = base.extend<{ slack: any }>({
+const test = base.extend<{ slack: MockSlackServer }>({
     slack: async ({}, use) => {
         const slack = await startMockSlackServer();
-        slack.addUser('U0ANA', 'Ana');
-        slack.addDirectMessage('D0ANA', 'U0ANA');
-        slack.addChannel('C0LAUNCH', 'launch', ['U0ANA']);
-        slack.postAs('U0ANA', 'D0ANA', 'Lunch at noon?');
-        slack.postAs('U0ANA', 'C0LAUNCH', 'Launch is on Thursday.');
+        await slack.addUser('U0ANA', 'Ana');
+        await slack.addDirectMessage('D0ANA', 'U0ANA');
+        await slack.addChannel('C0LAUNCH', 'launch', ['U0ANA']);
+        await slack.postAs('U0ANA', 'D0ANA', 'Lunch at noon?');
+        await slack.postAs('U0ANA', 'C0LAUNCH', 'Launch is on Thursday.');
         await use(slack);
-        slack.close();
+        await slack.close();
     },
     slackApiUrl: async ({ slack }, use) => { await use(slack.baseUrl); },
 });
@@ -36,13 +35,13 @@ test('connects Slack in Admin, then reads and answers it in Messages', async ({ 
     await expect(page.getByText('Lunch at noon?').last()).toBeVisible();
     await page.getByTestId('messages-composer').fill('See you there');
     await page.getByTestId('messages-composer').press('Enter');
-    await expect.poll(() => slack.messages('D0ANA').map((m: any) => m.text)).toEqual(['Lunch at noon?', 'See you there']);
-    slack.postAs('U0ANA', 'D0ANA', 'Great');
+    await expect.poll(async () => (await slack.messages('D0ANA')).map(m => m.text)).toEqual(['Lunch at noon?', 'See you there']);
+    await slack.postAs('U0ANA', 'D0ANA', 'Great');
     await expect(page.getByTestId('messages-message').filter({ hasText: 'Great' })).toBeVisible();
 
     await page.getByTestId('messages-channel').filter({ hasText: 'launch' }).click();
     await expect(page.getByText('Launch is on Thursday.')).toBeVisible();
-    slack.postAs('U0ANA', 'C0LAUNCH', 'Moved to Friday.');
+    await slack.postAs('U0ANA', 'C0LAUNCH', 'Moved to Friday.');
     await expect(page.getByText('Moved to Friday.')).toBeVisible();
 
     await page.goto(`${serverUrl}/#admin/slack`);

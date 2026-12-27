@@ -226,6 +226,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "31b698c5f9a010f6573133b09e0de5408834d0c82f8d7475a89fc1867a71cd90"
 dependencies = [
  "axum-core",
+ "base64 0.22.1",
  "bytes",
  "form_urlencoded",
  "futures-util",
@@ -244,8 +245,10 @@ dependencies = [
  "serde_json",
  "serde_path_to_error",
  "serde_urlencoded",
+ "sha1 0.10.7",
  "sync_wrapper",
  "tokio",
+ "tokio-tungstenite 0.29.0",
  "tower",
  "tower-layer",
  "tower-service",
@@ -837,7 +840,7 @@ dependencies = [
  "telegram-user",
  "tempfile",
  "tokio",
- "tokio-tungstenite",
+ "tokio-tungstenite 0.28.0",
  "tokio-util",
  "tower-service",
  "tracing",
@@ -3632,7 +3635,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
- "tokio-tungstenite",
+ "tokio-tungstenite 0.28.0",
  "url",
  "webpki-roots",
 ]
@@ -3669,6 +3672,20 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+]
+
+[[package]]
+name = "messaging-testkit"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "bytes",
+ "futures-util",
+ "http-body-util",
+ "messaging-core",
+ "tokio",
+ "tower",
 ]
 
 [[package]]
@@ -3751,6 +3768,16 @@ dependencies = [
  "log",
  "wasi 0.11.1+wasi-snapshot-preview1",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "mock-chat-apps"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "slack",
+ "telegram-user",
+ "tokio",
 ]
 
 [[package]]
@@ -5491,11 +5518,13 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 name = "slack"
 version = "0.1.0"
 dependencies = [
+ "axum",
  "chrono",
  "emojis",
  "messaging-connector",
  "messaging-core",
  "messaging-http",
+ "messaging-testkit",
  "serde",
  "serde_json",
  "serde_urlencoded",
@@ -5719,7 +5748,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
- "tokio-tungstenite",
+ "tokio-tungstenite 0.28.0",
  "tokio-util",
  "url",
  "uuid",
@@ -5732,16 +5761,22 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
+ "crc32fast",
+ "flate2",
  "getrandom 0.4.3",
  "grammers-crypto",
  "grammers-mtsender",
  "grammers-session",
  "grammers-tl-types",
+ "hmac 0.13.0",
  "messaging-connector",
  "messaging-core",
  "messaging-http",
+ "num-bigint 0.5.1",
+ "pbkdf2",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "tokio",
 ]
 
@@ -5981,7 +6016,19 @@ dependencies = [
  "rustls-pki-types",
  "tokio",
  "tokio-rustls",
- "tungstenite",
+ "tungstenite 0.28.0",
+]
+
+[[package]]
+name = "tokio-tungstenite"
+version = "0.29.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8f72a05e828585856dacd553fba484c242c46e391fb0e58917c942ee9202915c"
+dependencies = [
+ "futures-util",
+ "log",
+ "tokio",
+ "tungstenite 0.29.0",
 ]
 
 [[package]]
@@ -6210,6 +6257,22 @@ dependencies = [
  "sha1 0.10.7",
  "thiserror 2.0.20",
  "utf-8",
+]
+
+[[package]]
+name = "tungstenite"
+version = "0.29.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6c01152af293afb9c7c2a57e4b559c5620b421f6d133261c60dd2d0cdb38e6b8"
+dependencies = [
+ "bytes",
+ "data-encoding",
+ "http",
+ "httparse",
+ "log",
+ "rand 0.9.5",
+ "sha1 0.10.7",
+ "thiserror 2.0.20",
 ]
 
 [[package]]

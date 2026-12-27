@@ -9,8 +9,8 @@ import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { create } from '@bufbuild/protobuf';
 import { createCocClient, createCocTransport, ChatService, ChatState, EventService, MessagingProvider, MessagingService, MessagingState, WatchRequestSchema } from '@plusplusoneplusplus/coc-api';
-import { startMockSlackServer, startMockTelegramServer, type MockSlackServer, type MockTelegramServer } from '@plusplusoneplusplus/coc-native';
 import { safeRmSync } from '../helpers/safe-rm';
+import { startMockSlackServer, startMockTelegramServer, type MockSlackServer, type MockTelegramServer } from '../helpers/mock-chat-apps';
 import { rustFrontUnavailable, type RustFront } from './targets';
 import { startWithoutNode } from './without-node';
 
@@ -37,10 +37,10 @@ describe.skipIf(why !== undefined)(`Chat apps without Node${why ? ` [skipped: ${
     beforeEach(async () => {
         dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-apps-')));
         slack = await startMockSlackServer();
-        slack.addUser('U0ANA', 'Ana');
-        slack.addDirectMessage('D0ANA', 'U0ANA');
+        await slack.addUser('U0ANA', 'Ana');
+        await slack.addDirectMessage('D0ANA', 'U0ANA');
         telegram = await startMockTelegramServer();
-        telegram.revoke();
+        await telegram.revoke();
         await start();
     }, 90_000);
     afterEach(async () => {
@@ -72,10 +72,10 @@ describe.skipIf(why !== undefined)(`Chat apps without Node${why ? ` [skipped: ${
             }
         })().catch(() => undefined);
         await until(() => expect(watching).toBe(true));
-        slack.postAs('U0ANA', 'D0ANA', 'ping');
+        await slack.postAs('U0ANA', 'D0ANA', 'ping');
         await until(() => expect(texts).toEqual(['ping']));
         await client().sendChatMessage({ conversationId: DM, text: 'pong' });
-        expect(slack.messages('D0ANA').at(-1)?.text).toBe('pong');
+        expect((await slack.messages('D0ANA')).at(-1)?.text).toBe('pong');
         expect(front!.log()).not.toMatch(/nobody answers the (event|query) (messaging|teams|whatsapp|account)/);
     }, 120_000);
 

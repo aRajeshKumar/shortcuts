@@ -98,11 +98,10 @@ iana-time-zone = "0.1"
 # The log file without a Node server (`log_lines`).
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "registry"] }
-# Teams chats for the Messages view (`teams_chats`): the crates the SDK addon
-# links for Node, without their N-API bindings.
+# Teams chats for the Messages view (`teams_chats`).
 async-trait = "0.1"
-# The rules for Teams requests that the SDK addon has for Node, without its bots.
-coc-connector = { path = "../../sdks/connector", default-features = false }
+# The rules for Teams requests.
+coc-connector = { path = "../../sdks/connector" }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 messaging-connector = { path = "../../sdks/messaging-sdk/crates/messaging-connector" }
 messaging-core = { path = "../../sdks/messaging-sdk/crates/messaging-core" }

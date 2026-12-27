@@ -13,7 +13,6 @@ import { describe, expect, it } from 'vitest';
 import {
     builtBinaryPaths,
     checkStaleness,
-    ensureAllNative,
     ensureNative,
     installRust,
     listRustSources,
@@ -21,7 +20,6 @@ import {
     RUST_DIR,
     rustupTarget,
     CORE_SOURCE_DIRS,
-    SDKS_DIR,
     sdksBinaryPath,
 } from '../scripts/ensure-native.mjs';
 
@@ -423,21 +421,15 @@ describe('ensureNative', () => {
         expect(ensureNative(h.options)).toBe(0);
         expect(roots).toBe(CORE_SOURCE_DIRS);
         expect(roots[0]).toBe(RUST_DIR);
+        const sdks = path.join(path.dirname(RUST_DIR), 'sdks');
         const sources = roots.flatMap(root => listRustSources(root));
-        expect(sources).toContain(path.join(SDKS_DIR, 'auth-sdk', 'src', 'lib.rs'));
-        expect(sources.some(file => file.includes('messaging-sdk') || file.includes(path.join('auth-sdk', 'node')))).toBe(false);
+        expect(sources).toContain(path.join(sdks, 'auth-sdk', 'src', 'lib.rs'));
+        expect(sources).toContain(path.join(sdks, 'messaging-sdk', 'crates', 'teams', 'src', 'session.rs'));
+        expect(sources).toContain(path.join(sdks, 'connector', 'src', 'graph_policy.rs'));
+        expect(sources.some(file => file.startsWith(sdks) && file.includes(`${path.sep}node${path.sep}`))).toBe(false);
         // Each root counts.
         const mtimeOf = (file: string) => (file.includes('auth-sdk') ? 2 : 1);
         expect(checkStaleness(BINARY, roots, { exists: () => true, mtimeOf }).stale).toBe(true);
-    });
-
-    it('checks the SDK addon against sdks/, which holds its crate and both SDK submodules', () => {
-        expect(path.basename(SDKS_DIR)).toBe('sdks');
-        expect(path.dirname(SDKS_DIR)).toBe(path.dirname(RUST_DIR));
-        const sources = listRustSources(SDKS_DIR);
-        expect(sources).toContain(path.join(SDKS_DIR, 'addon', 'src', 'lib.rs'));
-        expect(sources).toContain(path.join(SDKS_DIR, 'messaging-sdk', 'crates', 'teams', 'src', 'session.rs'));
-        expect(sources).toContain(path.join(SDKS_DIR, 'auth-sdk', 'node', 'src', 'lib.rs'));
     });
 
     it('does not even look for cargo when the addon is fresh', () => {
@@ -587,34 +579,8 @@ describe('ensureNative', () => {
     });
 });
 
-describe('ensureAllNative', () => {
-    it('ensures the main addon, then the SDK addon against its own sources', () => {
-        const calls: Array<Record<string, unknown>> = [];
-        const status = ensureAllNative({
-            ensureNative: (options: Record<string, unknown>) => {
-                calls.push(options);
-                return 0;
-            },
-        });
-
-        expect(status).toBe(0);
-        expect(calls).toHaveLength(2);
-        expect(calls[0].rustDir).toBeUndefined();
-        expect(calls[1].rustDir).toBe(SDKS_DIR);
-        expect(calls[1].binaryPath).toEqual([sdksBinaryPath()]);
-        expect(path.basename(sdksBinaryPath())).toMatch(/^coc-native-sdks\..+\.node$/);
-    });
-
-    it('fails when either addon fails, and still tries the other', () => {
-        let calls = 0;
-        const status = ensureAllNative({
-            ensureNative: () => {
-                calls += 1;
-                return calls === 1 ? 1 : 0;
-            },
-        });
-
-        expect(status).toBe(1);
-        expect(calls).toBe(2);
+describe('sdksBinaryPath', () => {
+    it('names a binary that is there, for a serve loop from before an update', () => {
+        expect(builtBinaryPaths()).toContain(sdksBinaryPath());
     });
 });

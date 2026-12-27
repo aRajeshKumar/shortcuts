@@ -988,12 +988,6 @@ export declare class NativeTeamsAttempts {
   event(id: string, event: string, reason: string | undefined | null, now: number): void
 }
 
-/** Admits the account's own Robot reactions, each addition once. */
-export declare class NativeTeamsReactionAdmission {
-  constructor(tenantId: string, userId: string, startedAt: number)
-  admit(evidence: string, now: number): NativeTeamsReactionDecision
-}
-
 /** Each chat's latest tool inventory; creating it creates the table. */
 export declare class NativeToolInventoryHandle {
   constructor(database: NativeDatabaseHandle)
@@ -2751,12 +2745,6 @@ export declare function isTableSeparator(line: string): boolean
 
 export declare function isTaskListItem(line: string): TaskListItem
 
-/** Whether CoC reads commands and reactions in this conversation. */
-export declare function isTeamsCommandChat(conversationId: string): boolean
-
-/** Whether the id can name a message in a request path. */
-export declare function isTeamsSourceMessageId(id: string): boolean
-
 export declare function isUnorderedListItem(line: string): boolean
 
 export declare function isUserComment(comment: MarkdownComment): boolean
@@ -3620,14 +3608,6 @@ export interface NativeTeamsAnswerLabels {
   maxBytes: number
 }
 
-/** The signed-in account, and the chat a message was read from. */
-export interface NativeTeamsChatReader {
-  tenantId: string
-  userId: string
-  chatId: string
-  chatKind: string
-}
-
 /** A relayed question's parts. */
 export interface NativeTeamsQuestion {
   progress?: string
@@ -3635,32 +3615,6 @@ export interface NativeTeamsQuestion {
   options: Array<string>
   draft?: string
   hint: string
-}
-
-/** Exactly one field is set. */
-export interface NativeTeamsReactionDecision {
-  requestId?: string
-  refused?: string
-}
-
-/** The message a reply answers. */
-export interface NativeTeamsReplyTarget {
-  quote: boolean
-  messageId: string
-  rootMessageId?: string
-  text: string
-}
-
-/** Either `ignored` is set, or `event_at` and `users` are. */
-export interface NativeTeamsRobotReaction {
-  ignored?: string
-  eventAt: number
-  users: Array<NativeTeamsRobotUser>
-}
-
-export interface NativeTeamsRobotUser {
-  mri: string
-  addedAt: number
 }
 
 export interface NativeToolInventory {
@@ -4445,9 +4399,6 @@ export declare function readPreferencesFile(filePath: string): string
 /** A repo's validated preferences, `{}` when missing or bad. */
 export declare function readRepoPreferencesFile(filePath: string, policyIn: PreferencesToolPolicy): string
 
-/** Reads who has the Robot reaction from `{eventTime, emotions}`. */
-export declare function readTeamsRobotReaction(conversationId: string, messageId: string, event: string): NativeTeamsRobotReaction
-
 /** A workspace's WhatsApp request receipts as JSON text, checked. */
 export declare function readWhatsAppReceipts(file: string, workspaceId: string): string
 
@@ -5010,18 +4961,6 @@ export interface TaskTypeDef {
 
 /** A Markdown code span whose fence is longer than any backtick run in `text`. */
 export declare function teamsCodeSpan(text: string): string
-
-/** What a message asks CoC, read from its HTML when it has any, or `null`. */
-export declare function teamsOwnCommandPrompt(text: string, html?: string | undefined | null): string | null
-
-/** Why a message can't be the user's own command, or `null`. */
-export declare function teamsOwnCommandRefusal(reader: NativeTeamsChatReader, message: string): string | null
-
-/**
- * An answer as bounded Teams HTML replies. Throws `TypeError` for a message
- * that can't be replied to.
- */
-export declare function teamsOwnCommandReplyParts(target: NativeTeamsReplyTarget, requestId: string, answer: string): Array<string>
 
 export interface ThreadResultBatch {
   title: string

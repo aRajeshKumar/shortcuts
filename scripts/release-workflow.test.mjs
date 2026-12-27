@@ -309,7 +309,6 @@ test("Linux desktop packaging builds an x64 AppImage with its matching native an
     assert.match(job, /j\.version=process\.env\.VERSION/);
     assert.match(job, /run: npm run build/);
     assert.match(job, /prebuilt\/linux-x64-gnu\/coc-native\.linux-x64-gnu\.node/);
-    assert.match(job, /prebuilt\/linux-x64-gnu\/coc-native-sdks\.linux-x64-gnu\.node/);
     assert.match(job, /run: npm run dist:linux\n\s+working-directory: packages\/coc-desktop/);
     assert.match(job, /name: coc-linux\n\s+path: packages\/coc-desktop\/release\/\*-x64\.AppImage\n\s+if-no-files-found: error/);
     assert.ok(job.indexOf("Stage native addon binaries") < job.indexOf("run: npm run dist:linux"));

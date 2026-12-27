@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # The coc-native Rust gate CI runs before building the addon: formatting,
 # clippy and the crate suites. The auth and messaging (Teams, WhatsApp) SDKs
-# and their N-API bindings (submodules under sdks/) are tested in their own
-# repos and linked into the separate SDK addon (sdks/addon/), which the
-# coc-native job builds; here that crate only gets a formatting check. The
+# (submodules under sdks/) are tested in their own repos. The
 # skiff browser helper (submodule sdks/skiff) is likewise tested in its own
 # repo; the coc-native job builds it. Run it from the repository
 # root to reproduce CI locally.
@@ -34,7 +32,6 @@ step() { echo "::endgroup::"; echo "::group::$*"; }
 if [ "$part" != tests ]; then
 echo "::group::Check formatting"
 cargo fmt --manifest-path "$manifest" --all -- --check
-cargo fmt --manifest-path packages/coc-native/sdks/addon/Cargo.toml -- --check
 cargo fmt --manifest-path packages/coc-native/sdks/connector/Cargo.toml -- --check
 
 # The addon links against Node's symbols, so it gets no --all-targets.
@@ -43,6 +40,7 @@ cargo clippy --locked --manifest-path "$manifest" -p coc-base -p coc-api --all-t
 cargo clippy --manifest-path "$manifest" -p coc-native-core --all-targets -- -D warnings
 cargo clippy --manifest-path "$manifest" -p coc-native -- -D warnings
 cargo clippy --manifest-path "$manifest" -p coc-server --all-targets -- -D warnings
+cargo clippy --manifest-path "$manifest" -p mock-chat-apps -- -D warnings
 cargo clippy --manifest-path packages/coc-native/sdks/connector/Cargo.toml --all-targets -- -D warnings
 
 echo "::endgroup::"
@@ -59,7 +57,7 @@ if [ -n "${COC_TEST_POSTGRES:-}" ]; then
 fi
 # The Rust front's lifecycle tests run a node fixture; they skip without node.
 cargo test --no-fail-fast --manifest-path "$manifest" -p coc-server
-# The WhatsApp bot crate (sdks/connector) links into the SDK addon.
+# coc-server's rules for its Teams connection.
 cargo test --no-fail-fast --manifest-path packages/coc-native/sdks/connector/Cargo.toml
 
 echo "::endgroup::"

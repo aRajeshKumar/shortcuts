@@ -1,67 +1,11 @@
-//! Graph backend rules: which actions it supports, how HTTP statuses map to
-//! failures, and how channel message HTML becomes plain text.
+//! Graph backend rules: how HTTP statuses map to failures, and how channel message HTML becomes plain text.
 
-#[cfg(feature = "napi")]
-use crate::action_policy::teams_validate_action;
-#[cfg(feature = "napi")]
-use napi_derive::napi;
-#[cfg(feature = "napi")]
-use serde_json::Value;
-
-/// Whether the Graph backend can run the action. The TypeScript owner already
-/// holds the connection id; a failed validation means unsupported here.
-#[cfg(feature = "napi")]
-#[napi]
-pub fn graph_action_supported(action_json: String, connection_id: String) -> bool {
-    if teams_validate_action(action_json.clone(), connection_id.clone()).is_some() {
-        return false;
-    }
-    let Ok(action) = serde_json::from_str::<Value>(&action_json) else {
-        return false;
-    };
-    let kind = action.get("kind").and_then(Value::as_str).unwrap_or("");
-    let reference = match kind {
-        "reply" => action.get("parent"),
-        "react" => action.get("message"),
-        _ => None,
-    };
-    let destination = match kind {
-        "send" => action.get("destination"),
-        _ => reference.and_then(|r| r.get("destination")),
-    };
-    let dest_kind = destination
-        .and_then(|d| d.get("kind"))
-        .and_then(Value::as_str)
-        .unwrap_or("");
-    let has_mentions = action
-        .get("body")
-        .and_then(|b| b.get("mentions"))
-        .and_then(Value::as_array)
-        .is_some_and(|m| !m.is_empty());
-    if dest_kind == "self"
-        || (kind != "send" && dest_kind != "channel")
-        || (kind == "react" && action.get("reaction").and_then(Value::as_str) != Some("like"))
-        || (kind != "react" && dest_kind == "chat" && has_mentions)
-    {
-        return false;
-    }
-    match reference {
-        Some(r) => {
-            r.get("backend").and_then(Value::as_str) == Some("graph")
-                && r.get("connectionId").and_then(Value::as_str) == Some(connection_id.as_str())
-        }
-        None => true,
-    }
-}
-
-#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeGraphFailure {
     pub code: String,
     pub outcome: String,
 }
 
 /// The failure code and delivery outcome for a Graph HTTP status.
-#[cfg_attr(feature = "napi", napi)]
 pub fn graph_http_failure(status: u32) -> NativeGraphFailure {
     let code = match status {
         401 => "authentication",
@@ -116,7 +60,6 @@ fn line_break_end(chars: &[char], i: usize) -> Option<usize> {
 }
 
 /// Line breaks for `<br>` and closing block tags, then every remaining tag removed.
-#[cfg_attr(feature = "napi", napi)]
 pub fn graph_html_to_text(html: String) -> String {
     let chars: Vec<char> = html.chars().collect();
     let mut broken = String::with_capacity(html.len());
@@ -152,40 +95,9 @@ pub fn graph_html_to_text(html: String) -> String {
     text
 }
 
-#[cfg(all(test, feature = "napi"))]
+#[cfg(test)]
 mod tests {
     use super::*;
-
-    fn supported(action: Value) -> bool {
-        graph_action_supported(action.to_string(), "c".into())
-    }
-
-    #[test]
-    fn support_rules() {
-        let body = serde_json::json!({ "content": "x", "contentType": "text" });
-        let channel = serde_json::json!({ "kind": "channel", "teamId": "t", "channelId": "ch" });
-        assert!(supported(
-            serde_json::json!({ "kind": "send", "destination": channel, "body": body })
-        ));
-        assert!(!supported(
-            serde_json::json!({ "kind": "send", "destination": { "kind": "self" }, "body": body })
-        ));
-        let mention = serde_json::json!({ "content": "x", "contentType": "text", "mentions": [{ "id": "1", "displayName": "d" }] });
-        assert!(!supported(
-            serde_json::json!({ "kind": "send", "destination": { "kind": "chat", "chatId": "19:x" }, "body": mention })
-        ));
-        let parent = |backend: &str| serde_json::json!({ "destination": channel, "messageId": "1", "connectionId": "c", "backend": backend });
-        assert!(supported(
-            serde_json::json!({ "kind": "reply", "parent": parent("graph"), "body": body })
-        ));
-        assert!(!supported(
-            serde_json::json!({ "kind": "reply", "parent": parent("ic3"), "body": body })
-        ));
-        let chat_ref = serde_json::json!({ "destination": { "kind": "chat", "chatId": "19:x" }, "messageId": "1", "connectionId": "c", "backend": "graph" });
-        assert!(!supported(
-            serde_json::json!({ "kind": "reply", "parent": chat_ref, "body": body })
-        ));
-    }
 
     #[test]
     fn http_statuses() {

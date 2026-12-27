@@ -81,7 +81,6 @@ mod storage_stores;
 mod task;
 mod task_files;
 mod task_group_store;
-mod teams_requests;
 mod trigger_store;
 mod workspace_execution;
 mod workspaces;

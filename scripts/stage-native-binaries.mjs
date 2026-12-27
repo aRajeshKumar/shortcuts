@@ -4,7 +4,6 @@
  *
  * The artifacts per triple, each triple-qualified by its build:
  * `coc-native.<triple>.node` (the N-API addon),
- * `coc-native-sdks.<triple>.node` (the auth and messaging SDKs' addon),
  * `coc-symbols-lsp.<triple>[.exe]` (the stdio language server) and
  * `coc-server.<triple>[.exe]` (the Rust front of the CoC server). They share this
  * step because they share a resolution rule — package root first, then
@@ -40,7 +39,7 @@ export function tripleFromBinaryName(fileName) {
     if (fileName === 'skiff.win32-x64-msvc.exe') return 'win32-x64-msvc';
     const wkwebview = /^skiff\.(darwin-(?:arm64|x64))$/.exec(fileName);
     if (wkwebview) return wkwebview[1];
-    const addon = /^coc-native(?:-sdks)?\.(.+)\.node$/.exec(fileName);
+    const addon = /^coc-native\.(.+)\.node$/.exec(fileName);
     if (addon) return addon[1];
     const executable = /^coc-(?:symbols-lsp|server)\.(.+?)(\.exe)?$/.exec(fileName);
     return executable ? executable[1] : null;
@@ -48,7 +47,7 @@ export function tripleFromBinaryName(fileName) {
 
 /** Whether this file is one of the artifacts a release stages. */
 export function isStageableBinary(fileName) {
-    return fileName.startsWith('coc-native.') || fileName.startsWith('coc-native-sdks.')
+    return fileName.startsWith('coc-native.')
         || fileName.startsWith('coc-symbols-lsp.') || fileName.startsWith('coc-server.')
         || fileName.startsWith('skiff.');
 }

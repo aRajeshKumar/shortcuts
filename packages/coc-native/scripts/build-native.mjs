@@ -107,8 +107,10 @@ export function buildNative(options = {}) {
     const dts = `.napi-dts-${process.pid}.d.ts`;
 
     assertTransactionReady(root, logger);
-    // coc-server links auth-sdk, and cargo reads every crate of rust/ first.
-    (options.ensureSubmodule ?? ensureSubmodule)(root, path.join('sdks', 'auth-sdk'), { logger });
+    // coc-server links both SDKs, and cargo reads every crate of rust/ first.
+    for (const sdk of ['auth-sdk', 'messaging-sdk']) {
+        (options.ensureSubmodule ?? ensureSubmodule)(root, path.join('sdks', sdk), { logger });
+    }
     const out = outputDir(root);
     // napi resolves --dts against --output-dir, so with a stage it lands there.
     const dtsFile = path.join(out, dts);

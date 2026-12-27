@@ -4,8 +4,6 @@
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use chrono::DateTime;
-#[cfg(feature = "napi")]
-use napi_derive::napi;
 use percent_encoding::percent_decode_str;
 use serde_json::{Map, Value};
 use url::Url;
@@ -74,14 +72,12 @@ fn is_guid(value: &str) -> bool {
             .all(|(len, g)| g.len() == *len && g.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
-#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeTrouterAccount {
     pub tenant_id: String,
     pub object_id: String,
 }
 
 /// Tenant and object identity of a reader token; `None` unless both are GUIDs.
-#[cfg_attr(feature = "napi", napi)]
 pub fn trouter_account(token: String) -> Option<NativeTrouterAccount> {
     let payload = URL_SAFE_NO_PAD.decode(token.split('.').nth(1)?).ok()?;
     let claims = object(Some(&Value::String(String::from_utf8(payload).ok()?))).ok()?;
@@ -93,7 +89,6 @@ pub fn trouter_account(token: String) -> Option<NativeTrouterAccount> {
     })
 }
 
-#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeTrouterMessage {
     /// `message` for a new message, `update` for a reaction update.
     pub kind: String,
@@ -104,7 +99,6 @@ pub struct NativeTrouterMessage {
     pub event_time_json: Option<String>,
 }
 
-#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeTrouterFrame {
     pub send: Vec<String>,
     pub registration_path: Option<String>,
@@ -190,13 +184,6 @@ pub fn parse_frame(raw: &str) -> Result<NativeTrouterFrame, String> {
     Ok(frame)
 }
 
-/// [`parse_frame`] for the TypeScript client.
-#[cfg(feature = "napi")]
-#[napi]
-pub fn trouter_parse_frame(raw: String) -> Result<NativeTrouterFrame, napi::Error> {
-    parse_frame(&raw).map_err(napi::Error::from_reason)
-}
-
 fn read_request(payload: Option<&str>, frame: &mut NativeTrouterFrame) -> Result<(), String> {
     let request = object(Some(&Value::String(payload.unwrap_or("").into())))?;
     let id = match request.get("id") {
@@ -278,7 +265,6 @@ fn read_request(payload: Option<&str>, frame: &mut NativeTrouterFrame) -> Result
 }
 
 /// The safe text of a failure code.
-#[cfg_attr(feature = "napi", napi)]
 pub fn trouter_failure_message(code: String) -> String {
     match code.as_str() {
         "credentials" => "IC3 credential unavailable or invalid; verify Azure CLI sign-in and reader account identity",
@@ -296,7 +282,6 @@ pub fn trouter_failure_message(code: String) -> String {
     .into()
 }
 
-#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeRegistrarFailure {
     pub code: String,
     pub retry_after_ms: f64,
@@ -304,7 +289,6 @@ pub struct NativeRegistrarFailure {
 
 /// Failure of a registrar reply. Only a throttle (429) with a readable
 /// Retry-After asks the next attempt to wait.
-#[cfg_attr(feature = "napi", napi)]
 pub fn trouter_registrar_failure(
     status: u32,
     retry_after: Option<String>,
@@ -345,7 +329,6 @@ pub fn trouter_registrar_failure(
 
 /// Reconnect delay: exponential with a 30s cap and jitter in `[0.5, 1)`,
 /// never below the registrar's Retry-After. `jitter` is in `[0, 1)`.
-#[cfg_attr(feature = "napi", napi)]
 pub fn trouter_retry_delay_ms(failures: u32, retry_after_ms: f64, jitter: f64) -> f64 {
     let cap = (500.0 * 2f64.powi(failures.min(8) as i32)).min(30_000.0);
     retry_after_ms.max((cap * (0.5 + jitter * 0.5)).round())
@@ -366,15 +349,15 @@ mod tests {
     #[test]
     fn control_frames() {
         assert_eq!(parse("2::").send, vec!["2::"]);
-        assert!(trouter_parse_frame("0::".into()).is_err());
-        assert!(trouter_parse_frame("7::".into()).is_err());
-        assert!(trouter_parse_frame("9::".into()).is_err());
-        assert!(trouter_parse_frame("nope".into()).is_err());
-        assert!(trouter_parse_frame(message_frame(
+        assert!(parse_frame("0::").is_err());
+        assert!(parse_frame("7::").is_err());
+        assert!(parse_frame("9::").is_err());
+        assert!(parse_frame("nope").is_err());
+        assert!(parse_frame(&message_frame(
             r#"{"type":"eventmessage","resourceType":"newmessage","resource":{"to":"%ZZ"}}"#
         ))
         .is_err());
-        assert!(trouter_parse_frame(format!("1::{}", "x".repeat(MAX_FRAME))).is_err());
+        assert!(parse_frame(&format!("1::{}", "x".repeat(MAX_FRAME))).is_err());
         assert!(parse("1::").send.is_empty());
     }
 
@@ -394,7 +377,7 @@ mod tests {
             r#"5:::{"name":"trouter.connected","args":[{"url":"https://u:p@x.example"}]}"#,
             "5:::",
         ] {
-            assert!(trouter_parse_frame(bad.into()).is_err(), "{bad}");
+            assert!(parse_frame(bad).is_err(), "{bad}");
         }
     }
 
@@ -416,7 +399,7 @@ mod tests {
         assert!(parse(&message_frame(r#"{"type":"other"}"#))
             .message
             .is_none());
-        assert!(trouter_parse_frame("3:::{}".into()).is_err());
+        assert!(parse_frame("3:::{}").is_err());
         let other_chat = parse(&message_frame(
             r#"{"type":"eventmessage","resourceType":"newmessage","resource":{"properties":{"activity":{"sourceThreadId":"48:calls"}}}}"#,
         ));

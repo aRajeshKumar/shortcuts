@@ -84,7 +84,7 @@ jiff = { version = "0.2", features = ["tzdb-bundle-always"] }
 # instead of mirroring each one in the binding crate. Off for the LSP binary.
 napi = { version = "3", default-features = false, features = ["napi5", "serde-json"], optional = true }
 napi-derive = { version = "3", optional = true }
-# The GitHub REST client. Same HTTP/TLS stack as the SDK addon (auth-sdk and
+# The GitHub REST client. Same HTTP/TLS stack as the SDKs (auth-sdk and
 # the teams crate): reqwest 0.12 on rustls with webpki roots, no OpenSSL.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 uuid = { version = "1", features = ["v4"] }

@@ -18,6 +18,7 @@ import {
     nativeTriple,
     resetNativeAddonCache,
 } from '../src/loader';
+import { packageRootFrom } from '../src/package-root';
 
 const ENV_KEYS = ['COC_NATIVE', 'COC_NATIVE_PATH'] as const;
 let saved: Record<string, string | undefined>;
@@ -214,5 +215,15 @@ describe('status', () => {
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }
+    });
+});
+
+describe('package root', () => {
+    it('is found from src/ (tests) and from dist/src/ (compiled) alike', () => {
+        const root = path.join(path.sep, 'app', 'node_modules', 'coc-native');
+        expect(packageRootFrom(path.join(root, 'src'))).toBe(root);
+        expect(packageRootFrom(path.join(root, 'dist', 'src'))).toBe(root);
+        const asar = path.join(path.sep, 'App', 'app.asar', 'node_modules', 'coc-native');
+        expect(packageRootFrom(path.join(asar, 'dist', 'src'))).toBe(asar);
     });
 });

@@ -68,7 +68,6 @@ jobs:
       - name: Audit Rust dependency graph
         run: |
           cargo audit --file packages/coc-native/rust/Cargo.lock
-          cargo audit --file packages/coc-native/sdks/addon/Cargo.lock
 
   # AC-03 — macOS binary (.dmg).
   # One N-API binary per shipped platform. Each runs its own Rust and boundary
@@ -78,11 +77,10 @@ jobs:
   # Blocking by design: production Notes search cannot start without a current
   # native addon for the target platform.
   #
-  # The Rust tests, the addons and coc-server build in three jobs per target
+  # The Rust tests, the addon and coc-server build in three jobs per target
   # (native-rust-tests, native-addon, native-server) that run side by side,
   # since none needs another's output: one after another they took 85 to 127
-  # minutes (Dec 25 nightly, Windows: tests 41, addon 20, coc-server 38, SDK
-  # addon 16). The addon builds core with its `napi` feature and coc-server
+  # minutes. The addon builds core with its `napi` feature and coc-server
   # without it, so one compile can't serve both. This job waits for all three,
   # then runs the N-API boundary tests on the release binaries and uploads them
   # as one artifact, as before.
@@ -155,8 +153,6 @@ jobs:
         shell: bash
         run: |
           test -f "packages/coc-native/coc-native.${{ matrix.triple }}.node"
-          # The auth and messaging SDKs' addon.
-          test -f "packages/coc-native/coc-native-sdks.${{ matrix.triple }}.node"
           # The stdio symbol language server. A release missing it leaves
           # C-family navigation with only clangd.
           ls "packages/coc-native/coc-symbols-lsp.${{ matrix.triple }}"* >/dev/null
@@ -181,7 +177,6 @@ jobs:
           name: coc-native-${{ matrix.triple }}
           path: |
             packages/coc-native/coc-native.${{ matrix.triple }}.node
-            packages/coc-native/coc-native-sdks.${{ matrix.triple }}.node
             packages/coc-native/coc-symbols-lsp.${{ matrix.triple }}
             packages/coc-native/coc-symbols-lsp.${{ matrix.triple }}.exe
             packages/coc-native/coc-server.${{ matrix.triple }}
@@ -211,7 +206,7 @@ jobs:
         with:
           part: tests
 
-  # The CoC addon, the SDKs' addon and the browser helpers.
+  # The addon and the browser helpers.
   native-addon:
     needs: dependency-security
     runs-on: ${{ matrix.runner }}
@@ -236,7 +231,6 @@ jobs:
           name: native-addon-${{ matrix.triple }}
           path: |
             packages/coc-native/coc-native.${{ matrix.triple }}.node
-            packages/coc-native/coc-native-sdks.${{ matrix.triple }}.node
             packages/coc-native/skiff.${{ matrix.triple }}.exe
             packages/coc-native/skiff.${{ matrix.triple }}
           if-no-files-found: error
@@ -327,7 +321,6 @@ jobs:
         run: |
           node scripts/stage-native-binaries.mjs packages/coc-native/artifacts
           test -f packages/coc-native/prebuilt/darwin-arm64/coc-native.darwin-arm64.node
-          test -f packages/coc-native/prebuilt/darwin-arm64/coc-native-sdks.darwin-arm64.node
           test -f packages/coc-native/prebuilt/darwin-arm64/coc-symbols-lsp.darwin-arm64
           test -f packages/coc-native/prebuilt/darwin-arm64/coc-server.darwin-arm64
           test -f packages/coc-native/prebuilt/darwin-arm64/skiff.darwin-arm64
@@ -403,7 +396,6 @@ jobs:
         run: |
           node scripts/stage-native-binaries.mjs packages/coc-native/artifacts
           test -f packages/coc-native/prebuilt/win32-x64-msvc/coc-native.win32-x64-msvc.node
-          test -f packages/coc-native/prebuilt/win32-x64-msvc/coc-native-sdks.win32-x64-msvc.node
           test -f packages/coc-native/prebuilt/win32-x64-msvc/coc-symbols-lsp.win32-x64-msvc.exe
           test -f packages/coc-native/prebuilt/win32-x64-msvc/coc-server.win32-x64-msvc.exe
           test -f packages/coc-native/prebuilt/win32-x64-msvc/skiff.win32-x64-msvc.exe
@@ -473,7 +465,6 @@ jobs:
         run: |
           node scripts/stage-native-binaries.mjs packages/coc-native/artifacts
           test -f packages/coc-native/prebuilt/linux-x64-gnu/coc-native.linux-x64-gnu.node
-          test -f packages/coc-native/prebuilt/linux-x64-gnu/coc-native-sdks.linux-x64-gnu.node
           test -f packages/coc-native/prebuilt/linux-x64-gnu/coc-symbols-lsp.linux-x64-gnu
           test -f packages/coc-native/prebuilt/linux-x64-gnu/coc-server.linux-x64-gnu
 

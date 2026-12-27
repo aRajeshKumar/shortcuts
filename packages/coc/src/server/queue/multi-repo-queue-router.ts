@@ -688,10 +688,13 @@ export class MultiRepoQueueRouter extends EventEmitter {
         }
         const queueManager = this.registry.getQueueForRepo(rootPath);
         // Pending turns predate this queue admission. Promote them first, keeping their durable IDs.
+        // A stopped chat goes on with this task alone: what waits in it, such as what a project's
+        // pause kept, follows that turn (coc-server's `queue_waiting` does the same).
         const processId = input.processId ?? input.payload.processId;
         if (typeof processId === 'string') {
             const proc = await this.store.getProcess(processId);
-            for (const message of proc?.pendingMessages ?? []) {
+            const stopped = proc?.status === 'cancelled' || proc?.status === 'cancelling';
+            for (const message of stopped ? [] : proc?.pendingMessages ?? []) {
                 const pending = pendingMessageTask(proc!, message);
                 if (pending.id === input.id) break;
                 if (!queueManager.getTask(pending.id!)) {

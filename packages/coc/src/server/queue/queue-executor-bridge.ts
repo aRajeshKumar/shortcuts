@@ -1702,7 +1702,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
                     kind: 'chat' as const,
                     processId,
                     ...(proc.metadata?.workspaceId ? { workspaceId: proc.metadata.workspaceId } : {}),
-                    prompt: nextMsg.content,
+                    prompt: nextMsg.prompt ?? nextMsg.content,
                     relayRequestId: requestId,
                     ...(normalizeChatMode(nextMsg.mode) ? { mode: normalizeChatMode(nextMsg.mode) } : {}),
                     ...(resolvedModel.model ? { model: resolvedModel.model } : {}),

@@ -254,6 +254,25 @@ async fn a_completed_first_turn_gives_the_next_waiting_message_its_turn() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_waiting_message_s_turn_gives_the_agent_the_text_and_paths_of_its_files() {
+    let turns = json!([user(0, "Hi", json!({})), assistant(1, json!([]))]);
+    let setup = start(json!({}), turns).await;
+    let prompt = "What fruit?\n\n<attached_file name=\"fruit.txt\">\napple\n</attached_file>";
+    let files = json!([{ "type": "file", "path": "/tmp/f/fruit.txt", "displayName": "fruit.txt" }]);
+    let extra = json!({ "prompt": prompt, "attachments": files, "imageTempDir": "/tmp/f" });
+    setup.wait(&message("m1", "What fruit?", extra));
+    setup.done(&first()).await;
+
+    let asked = setup.asked();
+    let payload = &asked[0].1[0]["payload"];
+    assert_eq!(payload["prompt"], prompt);
+    assert_eq!(payload["attachments"], files);
+    // The transcript shows what the person wrote.
+    let turns = setup.chat()["conversationTurns"].as_array().unwrap().clone();
+    assert_eq!(turns[2]["content"], "What fruit?");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn what_a_pause_kept_with_cancelled_tasks_runs_after_the_resume_in_order_once() {
     // Two typed messages and a thread's result; the first two had tasks, which
     // the pause cancelled while it kept the messages.

@@ -103,6 +103,24 @@ describe('MultiRepoQueueRouter', () => {
         } finally { bridge.dispose(); }
     });
 
+    it('queues the admitted task alone for a stopped chat: what waits in it follows that turn', async () => {
+        const { bridge, registry, store } = createBridge();
+        const root = process.cwd();
+        await store.addProcess({ id: 'paused', type: 'chat', status: 'cancelled', startTime: new Date(),
+            promptPreview: '', workingDirectory: root, metadata: { workspaceId: 'ws-paused', mode: 'ask' } });
+        await store.appendPendingMessage('paused', { id: 'typed', content: 'typed', createdAt: new Date().toISOString() });
+        bridge.getOrCreateBridge(root);
+        const queue = registry.getQueueForRepo(root);
+        try {
+            await bridge.enqueueAdmitted({
+                id: 'resume', processId: 'paused', type: 'chat', priority: 'normal',
+                payload: { kind: 'chat', workingDirectory: root, workspaceId: 'ws-paused', processId: 'paused', prompt: 'resumed' }, config: {},
+            });
+            expect(queue.getAll().map(task => task.payload.prompt)).toEqual(['resumed']);
+            expect((await store.getProcess('paused'))?.pendingMessages?.map(({ id }) => id)).toEqual(['typed']);
+        } finally { bridge.dispose(); }
+    });
+
     it('keeps the messages of the waiting tasks a keepWaiting stop cancels; a plain stop takes them', async () => {
         const { bridge, registry, store } = createBridge();
         const root = process.cwd();

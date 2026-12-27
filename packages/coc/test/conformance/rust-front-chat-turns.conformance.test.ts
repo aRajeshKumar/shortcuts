@@ -1477,6 +1477,73 @@ describe.skipIf(why).each([
     }, 90_000);
 });
 
+describe.skipIf(why).each([
+    ['a Node server behind it', {}],
+    ['no Node server', { ...everythingInRust(true), COC_SERVER_WITHOUT_NODE: '1' }],
+] as [string, Record<string, string>][])(`a project paused on coc-server with %s${why ? ` [skipped: ${why}]` : ''}`, (_, env) => {
+    const ID = 'group-paused';
+    const RESULT = '<coc-thread-result>the thread is done</coc-thread-result>';
+    const host = new Host('server', { COC_SERVICE_OWNER_CHAT_SERVICE: 'server', ...env });
+    beforeAll(async () => {
+        await host.start();
+        const rootPath = path.join(host.dir, 'data/repos', ID, 'workspace');
+        fs.mkdirSync(rootPath, { recursive: true });
+        fs.writeFileSync(path.join(host.dir, 'data/repos', ID, 'group.json'), JSON.stringify({ name: 'Paused', members: [], remoteRepos: [] }));
+        await host.client(ProjectService).createRepo({ id: ID, rootPath, name: 'Paused' });
+    }, 180_000);
+    afterAll(() => host.close());
+
+    const pause = (paused: boolean) => host.client(ProjectService).updateProject({
+        project: { id: ID, pausedAt: paused ? timestampNow() : undefined }, updateMask: { paths: ['paused_at'] },
+    });
+    /** The user's text of each message Copilot was sent, as the fake reads it. */
+    const prompts = () => host.sent().filter(({ method }) => method === 'session.send')
+        .map(({ params }) => String((params as { prompt?: unknown } | undefined)?.prompt).split('\n\n<repo_group_context>')[0].trimEnd().split('\n').pop());
+
+    it('goes on with the stopped work first, then with each waiting message once, in order', async () => {
+        const before = prompts().length;
+        const chats = host.client(ChatService);
+        const { chat } = await chats.createChat({ repoId: ID, text: 'please wait', model: { provider: 'copilot' } });
+        const id = chat!.id;
+        await until(() => expect(prompts().slice(before)).toEqual(['please wait']));
+        const waiting = () => ((JSON.parse(String(host.chat(id).metadata)) as { __pendingMessages?: { content: string }[] }).__pendingMessages ?? [])
+            .map(({ content }) => content);
+        const send = (text: string) => chats.sendMessage({ chatId: id, workspaceId: ID, text, delivery: DeliveryMode.QUEUE });
+        await send('first typed');
+        // A project thread's result, as it waits in the chat.
+        const store = new SqliteProcessStore({ dbPath: path.join(host.dir, 'data/processes.db') });
+        try {
+            await store.appendPendingMessage(id, { id: 'thread-result', relayRequestId: 'thread-result', content: RESULT, createdAt: new Date().toISOString() });
+        } finally {
+            store.close();
+        }
+        await send('second typed');
+        expect(waiting()).toEqual(['first typed', RESULT, 'second typed']);
+
+        await pause(true);
+        await until(() => expect(host.chat(id).status).toBe('cancelled'));
+        expect(waiting()).toEqual(['first typed', RESULT, 'second typed']);
+        await pause(false);
+        await host.reaches(id, () => {
+            expect(prompts().slice(before)).toHaveLength(5);
+            expect(waiting()).toEqual([]);
+            expect(host.chat(id).status).toBe('completed');
+            expect(host.query("SELECT id FROM queue_tasks WHERE status IN ('queued', 'running')")).toEqual([]);
+        });
+        const resumed = expect.stringContaining('has now resumed. Continue where you left off.');
+        expect(prompts().slice(before)).toEqual(['please wait', resumed, 'first typed', RESULT, 'second typed']);
+        // Each answer stands under its own message.
+        const said = host.turns(id).filter(turn => !turn.streaming).map(({ role, content }) => `${String(role)}: ${String(content).split('\n').at(-1)}`);
+        const from = said.findIndex(turn => turn.startsWith('user: ') && turn.includes('has now resumed'));
+        expect(said.slice(from)).toEqual([
+            expect.stringContaining('has now resumed'), expect.stringMatching(/^assistant: echo: .*has now resumed/),
+            'user: first typed', 'assistant: echo: first typed',
+            `user: ${RESULT}`, `assistant: echo: ${RESULT}`,
+            'user: second typed', 'assistant: echo: second typed',
+        ]);
+    }, 120_000);
+});
+
 describe.skipIf(why !== undefined).each([
     ['Node', 'node'],
     ['coc-server', 'server'],
@@ -1834,6 +1901,37 @@ describe.skipIf(why !== undefined)(`what follows a turn${why ? ` [skipped: ${why
         expect(seen.compaction).toBe('completed');
         const compacted = expect.stringContaining('Context compacted');
         expect(seen.said.slice(-4)).toEqual([compacted, 'and then?', 'echo: and then?', compacted]);
+    }, 90_000);
+
+    it.each(['claude', 'codex'])('gives %s the files of a message that waited for the turn to end', async provider => {
+        // A 1x1 PNG.
+        const dot = Uint8Array.from([
+            137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 31, 21, 196, 137, 0, 0, 0,
+            13, 73, 68, 65, 84, 120, 218, 99, 100, 96, 248, 95, 15, 0, 2, 135, 1, 128, 235, 71, 186, 146, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+        ]);
+        const text = (name: string, content: string) => ({ name, mimeType: 'text/plain', data: new TextEncoder().encode(content) });
+        await Promise.all(hosts.map(async host => {
+            const told = host.listen(provider);
+            const id = await host.create('please wait', ChatMode.UNSPECIFIED, provider);
+            await until(() => expect(told()).toContain('please wait'));
+            const chats = host.client(ChatService);
+            // The long one is read at its path.
+            const attachments = [text('fruit.txt', 'kumquat'), text('long.txt', 'abc'.repeat(100)), { name: 'dot.png', mimeType: 'image/png', data: dot }];
+            await chats.sendMessage({ chatId: id, workspaceId: REPO, text: 'What fruit?', delivery: DeliveryMode.QUEUE, attachments });
+            const waits = () => (JSON.parse(String(host.chat(id).metadata)) as { __pendingMessages?: unknown[] }).__pendingMessages ?? [];
+            expect(waits()).toHaveLength(1);
+            expect(told()).not.toContain('kumquat');
+            // The turn ends, and the message that waited has the next one.
+            await chats.sendMessage({ chatId: id, workspaceId: REPO, text: 'hurry up', delivery: DeliveryMode.STEER });
+            await host.settled(id, 'completed', 5);
+            expect(waits()).toEqual([]);
+            const got = told();
+            expect(got).toContain('kumquat');
+            expect(got).toContain('<attached_file name=\\"long.txt\\" path=\\"');
+            expect(got).toContain('Read it at the path above');
+            expect(got).not.toContain('abcabc');
+            expect(got).toContain(provider === 'claude' ? '"type":"image"' : '"type":"localImage"');
+        }));
     }, 90_000);
 
     it.each([['4', 'its watch was deleted'], ['5', 'its pull request has a new commit']])('drops a waiting fix of pull request %s when %s', async prId => {

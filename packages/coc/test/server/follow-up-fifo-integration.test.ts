@@ -290,6 +290,21 @@ describe('Follow-up FIFO — server orchestration', () => {
         expect(queueManager.enqueue).toHaveBeenCalledTimes(1);
     });
 
+    it('gives the drained turn the text and paths of the files of the message that waited', async () => {
+        const proc = createCompletedProcessWithSession('proc-files', 'sess-files');
+        const prompt = 'What fruit?\n\n<attached_file name="fruit.txt">\napple\n</attached_file>';
+        const attachments = [{ type: 'file' as const, path: '/tmp/f/fruit.txt', displayName: 'fruit.txt' }];
+        proc.pendingMessages = [{ ...makePendingMessage('What fruit?'), prompt, attachments }];
+        await store.addProcess(proc);
+
+        const task = followUpTask({ processId: 'proc-files', content: 'initial follow-up' });
+        queueManager.tasks.set(task.id, task);
+        await executor.execute(task);
+
+        expect(drainedPrompts(queueManager)).toEqual([prompt]);
+        expect(queueManager.enqueue.mock.calls[0][0].payload).toMatchObject({ attachments });
+    });
+
     it('does not drain when there are no pending messages', async () => {
         const proc = createCompletedProcessWithSession('proc-3', 'sess-3');
         await store.addProcess(proc);

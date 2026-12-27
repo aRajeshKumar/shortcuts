@@ -619,7 +619,7 @@ impl After<'_> {
         if workspace.truthy() {
             payload.push(("workspaceId", workspace.clone()));
         }
-        payload.push(("prompt", message.prop("content")));
+        payload.push(("prompt", waiting_message::prompt(message)));
         payload.push(("relayRequestId", request));
         if let Some(mode) = mode {
             payload.push(("mode", Js::str(mode)));

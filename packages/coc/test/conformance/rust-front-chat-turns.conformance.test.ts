@@ -121,6 +121,15 @@ class Host {
         }
     }
 
+    exec(sql: string): void {
+        const db = new NativeDatabase(path.join(this.dir, 'data/processes.db'));
+        try {
+            db.exec(sql);
+        } finally {
+            db.close();
+        }
+    }
+
     chat(id: string): Record<string, unknown> {
         return this.query('SELECT * FROM processes WHERE id = ?', id)[0];
     }
@@ -1706,9 +1715,10 @@ describe.skipIf(why !== undefined)(`the Git of agents${why ? ` [skipped: ${why}]
 describe.skipIf(why !== undefined)(`pull request fixes${why ? ` [skipped: ${why}]` : ''}`, () => {
     /**
      * A chat whose pull request fails, watched by coc-server.
-     * `kills`: after how many ms each run is cut off, or by which query once it finds a row.
+     * `kills`: after how many ms each run is cut off, or `'held'`: once the
+     * watch has a fix to send that the chat can't take yet.
      */
-    async function fixed(kills: readonly (number | string)[]) {
+    async function fixed(kills: readonly (number | 'held')[]) {
         const github = await startFakeGitHub([{ number: 4, title: 'Change', head: '4'.repeat(40), base: 'f'.repeat(40), diff: '', createdAt: '2026-03-01T00:00:00Z', ci: 'broken' }]);
         const host = new Host({ COC_TEST_GITHUB_API: github.url });
         try {
@@ -1735,10 +1745,17 @@ describe.skipIf(why !== undefined)(`pull request fixes${why ? ` [skipped: ${why}
                 db.close();
             }
             for (const when of kills) {
+                if (when === 'held') {
+                    // The fix is "pending" only until the chat takes it, a few ms; the chat refuses
+                    // it here, so the servers are killed at that point however slow the polls are.
+                    host.exec(`CREATE TRIGGER hold_fixes BEFORE INSERT ON documents WHEN NEW.collection = 'chat-message-receipts'
+                        BEGIN SELECT RAISE(ABORT, 'the test holds the fix'); END`);
+                }
                 await host.serve();
-                if (typeof when === 'number') {await new Promise(resolve => setTimeout(resolve, when));}
-                else {await vi.waitFor(() => expect(host.query(when)).not.toEqual([]), { timeout: 60_000, interval: 1 });}
+                if (when === 'held') {await until(() => expect(host.query(`SELECT 1 FROM triggers WHERE event LIKE '%"state":"pending"%'`)).not.toEqual([]));}
+                else {await new Promise(resolve => setTimeout(resolve, when));}
                 await host.front.kill();
+                if (when === 'held') {host.exec('DROP TRIGGER hold_fixes');}
             }
             await host.serve();
             const watch = () => host.query('SELECT in_flight, event FROM triggers')[0];
@@ -1774,7 +1791,7 @@ describe.skipIf(why !== undefined)(`pull request fixes${why ? ` [skipped: ${why}
     it.each([
         { cutOff: 'however often the servers are killed', kills: [50, 200, 400, 600, 900] },
         // The watch looks again only in an hour.
-        { cutOff: 'when the servers are killed before the chat has it', kills: [`SELECT 1 FROM triggers WHERE event LIKE '%"state":"pending"%'`] },
+        { cutOff: 'when the servers are killed before the chat has it', kills: ['held' as const] },
     ])('come once $cutOff', async ({ kills }) => {
         const { said } = await fixed(kills);
         expect(said.filter(({ source }) => source !== null)).toHaveLength(1);

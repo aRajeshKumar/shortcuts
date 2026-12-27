@@ -1,5 +1,5 @@
 //! Replays what the TypeScript decision and worktree request rules answered
-//! (`fixtures/decisions/generate-golden.cjs`).
+//! (`fixtures/decisions/golden.json`).
 
 use coc_native_core::ralph::json::Js;
 use coc_native_core::{decisions, repos};

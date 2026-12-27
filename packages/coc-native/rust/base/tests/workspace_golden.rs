@@ -1,6 +1,5 @@
 //! Parity with the TypeScript helpers this crate replaced: `golden.json` was
-//! generated from `coc-core`'s `platform/` before the port (see
-//! `fixtures/workspace/generate-golden.cjs`).
+//! generated from `coc-core`'s `platform/` before the port.
 
 use coc_base::paths::*;
 use coc_base::workspace::*;

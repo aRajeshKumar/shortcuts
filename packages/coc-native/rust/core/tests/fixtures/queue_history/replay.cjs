@@ -1,11 +1,10 @@
 // Plays one scenarios.json entry through the queue scheduler's replay.cjs and
 // adds, after every step, the history as `TaskQueueState` holds it (each
 // entry's id and status, newest first), the reachable history statuses a
-// predecessor lookup reads, `getStats()` and every repository's pause
-// reason. Read from the manager's public API, so it is the same for the
-// pre-port manager (which kept history and pause reasons in JavaScript) and
-// the manager that keeps them in Rust. Used by generate-golden.cjs and by
-// forge's task-queue-history-parity test.
+// predecessor lookup reads, `getStats()` and every repository's pause reason.
+// Read from the manager's public API, so it is the same for the pre-port
+// manager (which kept history and pause reasons in JavaScript) and the manager
+// that keeps them in Rust. Used by forge's task-queue-history-parity test.
 'use strict';
 
 const { runScenario: runSchedulerScenario } = require('../queue_scheduler/replay.cjs');

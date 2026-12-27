@@ -1,5 +1,5 @@
 //! Replays the scripts recorded from the TypeScript relays
-//! (`fixtures/live_relays/generate-golden.cjs`), playing the caller's part:
+//! (`fixtures/live_relays/golden.json`), playing the caller's part:
 //! sockets, abort signals and saved site approvals.
 
 use std::collections::{BTreeMap, HashMap, HashSet};

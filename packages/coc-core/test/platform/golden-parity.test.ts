@@ -1,9 +1,8 @@
 /**
  * The platform helpers behave as they did before they moved to Rust.
  *
- * `golden.json` was generated from the TypeScript implementation (see
- * `coc-native/rust/base/tests/fixtures/workspace/generate-golden.cjs`); the
- * Rust crate replays the same file in `workspace_golden.rs`.
+ * `golden.json` was generated from the TypeScript implementation; the Rust
+ * crate replays the same file in `workspace_golden.rs`.
  */
 import * as fs from 'fs';
 import * as path from 'path';

@@ -1,7 +1,6 @@
 // Plays one scenarios.json entry through the queue scheduler's replay.cjs and
 // adds, after every step, the scheduling state the manager reports
-// (`getStats()`, read with the clock at 0 so nothing expires). Used by
-// generate-golden.cjs (with the pre-port manager) and by forge's
+// (`getStats()`, read with the clock at 0 so nothing expires). Used by forge's
 // task-queue-state-parity test (with the manager whose state lives in Rust).
 'use strict';
 

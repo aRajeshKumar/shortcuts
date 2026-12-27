@@ -1,6 +1,6 @@
 //! Replays `fixtures/git_file_content/golden.json` — what coc's TypeScript
 //! working-tree, commit, branch-range and pull-request file content answered —
-//! against `git_file_content`. The scripted repositories of `scenarios.cjs`
+//! against `git_file_content`. Its scripted repositories
 //! are rebuilt the same way (fixed author, committer and dates, so every hash
 //! matches) and read through `execGitAsync`'s host route. Git's own error
 //! words are compared only up to ` failed: `, since they differ between git
@@ -38,7 +38,7 @@ fn bytes_of(spec: &Value) -> Vec<u8> {
     vec![byte; spec["count"].as_u64().unwrap() as usize]
 }
 
-/// `scenarios.cjs`'s `scrub`: the temp root as `<ROOT>` (forward slashes
+/// As the golden writes values: the temp root as `<ROOT>` (forward slashes
 /// after it), long strings as `sha256:<hex>:<UTF-16 length>`.
 fn scrub(value: Value, root: &str) -> Value {
     match value {

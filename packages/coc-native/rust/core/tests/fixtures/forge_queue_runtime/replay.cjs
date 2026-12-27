@@ -1,9 +1,9 @@
 // Plays scenarios.json through forge's queue runtime: the RepoQueueRegistry
 // (`registry` scenarios) and the QueueExecutor driving a TaskQueueManager
-// (`executor` scenarios). Used by generate-golden.cjs against the pre-port
-// forge build and by forge's test/queue/queue-runtime-parity.test.ts against
-// the current one, so it reads only the public API (plus an optional
-// `inspect(executor)` hook for the concurrency slots).
+// (`executor` scenarios). Used by forge's
+// test/queue/queue-runtime-parity.test.ts against the current one, so it reads
+// only the public API (plus an optional `inspect(executor)` hook for the
+// concurrency slots).
 //
 // Executor scenarios run on a virtual clock: setTimeout, setInterval and
 // Date.now are replaced while a scenario plays, and `advance` runs the timers

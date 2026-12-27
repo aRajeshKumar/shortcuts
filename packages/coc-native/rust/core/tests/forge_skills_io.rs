@@ -1,8 +1,7 @@
 //! forge's skills and discovery IO (resolver, source detection, scanner,
 //! installer, bundled and My Work skills, updater, repo instructions, prompt
 //! files), replayed against what the TypeScript they replaced did.
-//! `fixtures/forge_skills_io/golden.json` was recorded by
-//! `fixtures/forge_skills_io/generate-golden.cjs` over the pre-port forge
+//! `fixtures/forge_skills_io/golden.json` was recorded over the pre-port forge
 //! build: each case builds its tree in a fresh temp folder (`<ROOT>`), runs one
 //! call, and records the answer, the folder it wrote to and, for GitHub and
 //! ClawHub cases, every `gh`/HTTP call a fake remote answered.

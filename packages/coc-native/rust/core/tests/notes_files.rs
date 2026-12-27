@@ -1,7 +1,16 @@
 //! Replays `fixtures/notes_files/golden.json`: what coc's TypeScript notes
 //! folder answered before `notes_files`, `notes_fs::sorted` and
-//! `store::note_chat` replaced it. `generate-golden.cjs` describes the
-//! sections.
+//! `store::note_chat` replaced it.
+//!
+//! - `tree`: scans and the order the sidebar got.
+//! - `paths`: note path normalization and section folders.
+//! - `sidecars`: comments files of both versions, read as version 2.
+//! - `newComments`: comments made from request bodies.
+//! - `files`: comments files and attachments on a real folder tree (POSIX
+//!   paths); the base folder is written `<base>`, new ids `<uuid>`.
+//! - `bindings`: note chat rows after each store call.
+//! - `search`: the subscriptions and index refreshes of the search service,
+//!   step by step; each build is instant, each refresh ends at a `finish`.
 
 // The search and on-disk replays run on POSIX only.
 #![cfg_attr(not(unix), allow(dead_code))]

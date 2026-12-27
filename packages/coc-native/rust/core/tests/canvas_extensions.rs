@@ -1,8 +1,8 @@
 //! Replays `fixtures/canvas_extensions/golden.json`, recorded from coc's
-//! pre-port canvas-extension storage (see `generate-golden.cjs`): the path
-//! helpers in both the POSIX and the Windows flavour, the session-owner
-//! scan, extension discovery, instance record checks, generated package
-//! scenarios (files on disk included) and the `session.mcp.list` mapping.
+//! pre-port canvas-extension storage: the path helpers in both the POSIX and
+//! the Windows flavour, the session-owner scan, extension discovery, instance
+//! record checks, generated package scenarios (files on disk included) and the
+//! `session.mcp.list` mapping.
 
 use std::fs;
 use std::path::{Path, PathBuf};

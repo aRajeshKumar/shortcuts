@@ -1,9 +1,8 @@
 // Plays one scenarios.json entry against a TaskQueueManager class and returns
-// its trace: after every step the call's result, the events it emitted, and
-// the queue, running set and history. Used by generate-golden.cjs (with the
-// pre-port manager) and by forge's task-queue-scheduler-parity test (with the
-// manager that delegates to the Rust scheduler); both must produce the same
-// trace.
+// its trace: after every step the call's result, the events it emitted, and the
+// queue, running set and history. Used by forge's task-queue-scheduler-parity
+// test (with the manager that delegates to the Rust scheduler); both must
+// produce the same trace.
 //
 // The clock and Math.random are replaced while a scenario runs, so pause
 // marker ids (`${Date.now()}-${random}`) and timestamps are reproducible.

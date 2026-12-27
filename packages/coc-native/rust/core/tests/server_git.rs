@@ -1,5 +1,5 @@
 //! Replays `fixtures/server_git/golden.json`, recorded from coc's pre-port
-//! `server/git` TypeScript (see `generate-golden.cjs`).
+//! `server/git` TypeScript.
 
 use std::fs;
 use std::path::PathBuf;

@@ -1,9 +1,8 @@
 // Plays one scenarios.json entry through the queue scheduler's replay.cjs and
 // adds, after every step, the repository gates the manager reports
 // (`getRepoGates()`): each gate's key order, as `Object.keys` sees it, and the
-// JSON the queue persistence stores. Used by generate-golden.cjs (with the
-// pre-port manager) and by forge's task-queue-gates-parity test (with the
-// manager whose gates live in Rust).
+// JSON the queue persistence stores. Used by forge's task-queue-gates-parity
+// test (with the manager whose gates live in Rust).
 //
 // Scenario steps may also call these helpers, added to the manager:
 // - `failOnChange(type)`: the next `change` event of that type throws, as a

@@ -1,7 +1,6 @@
 //! Replays `fixtures/queue_ops/golden.json`, recorded from coc's pre-port
-//! `queue-ops.ts` and `MultiRepoQueueRouter` (see `generate-golden.cjs`):
-//! the request checks, the history merge and the repo id <-> path registry
-//! in both path flavours.
+//! `queue-ops.ts` and `MultiRepoQueueRouter`: the request checks, the history
+//! merge and the repo id <-> path registry in both path flavours.
 
 use coc_native_core::queue_ops::history::{merge_history, HistoryQuery, HistoryRowKey};
 use coc_native_core::queue_ops::input::{self, JsInput, OpError};

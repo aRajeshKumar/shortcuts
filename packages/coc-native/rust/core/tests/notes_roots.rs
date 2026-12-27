@@ -1,6 +1,5 @@
 //! Replays `fixtures/notes_roots/golden.json`, recorded from the TypeScript
-//! notes root and task root resolvers before the port (see
-//! `fixtures/notes_roots/generate-golden.cjs`): path-only functions and
+//! notes root and task root resolvers before the port: path-only functions and
 //! in-memory file system scenarios in both `path` flavours, then real temp
 //! directory scenarios with this host's rules.
 
@@ -337,7 +336,7 @@ fn resolve_args(v: &Value, root: &str) -> Value {
     }
 }
 
-/// `scenarios.cjs`'s `normalize`: `<root>`, `/` separators, `task:<n>` ids.
+/// As the golden writes values: `<root>`, `/` separators, `task:<n>` ids.
 fn normalize(v: &Value, root: &str, ids: &mut Vec<String>) -> Value {
     match v {
         Value::String(x) => {

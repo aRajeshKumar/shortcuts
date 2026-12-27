@@ -1,6 +1,5 @@
-// Runs one golden op against the repo-group API: the pre-port TypeScript
-// when recording (generate-golden.cjs) and the coc-native wrapper when
-// replaying (test/repo-groups-boundary.test.ts). The Rust test hands the same
+// Runs one golden op against the repo-group API's coc-native
+// wrapper (test/repo-groups-boundary.test.ts). The Rust test hands the same
 // ops to `repo_groups::ops::run`.
 'use strict';
 

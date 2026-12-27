@@ -1,6 +1,5 @@
 //! coc's plugin store logic, replayed against what the TypeScript it replaced
-//! did. `fixtures/plugins/golden.json` was recorded by
-//! `fixtures/plugins/generate-golden.cjs` over the pre-port
+//! did. `fixtures/plugins/golden.json` was recorded over the pre-port
 //! `packages/coc/src/server/plugins` build: pure parsing cases, state files,
 //! enablement sequences, catalog browsing, records, and folder cases (plugin
 //! manifests, marketplaces, tarballs, preview outlines) that each build their

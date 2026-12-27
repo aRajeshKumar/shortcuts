@@ -197,7 +197,7 @@ fn unified_layers_match_the_typescript() {
 // ----------------------------------------------------------------------------
 // `fixtures/executor_decisions/turn-golden.json`: the pre-port TypeScript of
 // coc's chat-turn-context-builder, process-lifecycle-runner and
-// title-generator (`generate-turn-golden.cjs`).
+// title-generator.
 // ----------------------------------------------------------------------------
 
 mod turn {

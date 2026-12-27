@@ -1,11 +1,10 @@
 // Plays one scenarios.json entry against a TaskQueueManager class and returns
 // its trace: after every step the call's result, the events it emitted, the
-// queue, running set and history (from the queue scheduler's replay.cjs),
-// and the order the native state holds, the stats and the task counts.
-// Read from the manager's public API, so it is the same for the manager
-// before its task bookkeeping (transitions, cancel relinking, stats, admission
-// rollback) moved to Rust and after. Used by generate-golden.cjs and by
-// forge's task-queue-taskstore-parity test.
+// queue, running set and history (from the queue scheduler's replay.cjs), and
+// the order the native state holds, the stats and the task counts. Read from
+// the manager's public API, so it is the same for the manager before its task
+// bookkeeping (transitions, cancel relinking, stats, admission rollback) moved
+// to Rust and after. Used by forge's task-queue-taskstore-parity test.
 //
 // Scenario steps may also call these helpers, added to the manager:
 // - `mutateTask(id, path, value)`: writes a field (a dotted path) on the task

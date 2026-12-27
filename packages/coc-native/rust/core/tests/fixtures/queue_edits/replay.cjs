@@ -1,11 +1,9 @@
-// Plays one scenarios.json entry through the queue scheduler's replay.cjs,
-// with numbers JSON cannot spell (`{ "$num": "NaN" }`, `Infinity`,
-// `-Infinity`, `-0`) decoded first, and adds after every step the queued
-// items' order fields (`observe`): a task's priority, creation time and
-// freeze deadline, a marker's creation time, length and scope. Used by
-// generate-golden.cjs (with the pre-port manager) and by forge's
-// task-queue-edits-parity test (with the manager whose queue edits run in
-// Rust).
+// Plays one scenarios.json entry through the queue scheduler's replay.cjs, with
+// numbers JSON cannot spell (`{ "$num": "NaN" }`, `Infinity`, `-Infinity`,
+// `-0`) decoded first, and adds after every step the queued items' order fields
+// (`observe`): a task's priority, creation time and freeze deadline, a marker's
+// creation time, length and scope. Used by forge's task-queue-edits-parity test
+// (with the manager whose queue edits run in Rust).
 'use strict';
 
 const { runScenario: runSchedulerScenario } = require('../queue_scheduler/replay.cjs');

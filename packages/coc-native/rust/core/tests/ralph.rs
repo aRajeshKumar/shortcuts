@@ -1,5 +1,5 @@
-//! Replays golden.json (recorded from the pre-port TypeScript Ralph logic by
-//! fixtures/ralph/generate-golden.cjs) against `core::ralph`.
+//! Replays golden.json (recorded from the pre-port TypeScript Ralph logic)
+//! against `core::ralph`.
 
 use std::collections::HashMap;
 

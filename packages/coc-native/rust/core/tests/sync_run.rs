@@ -1,7 +1,8 @@
 //! Whole notes syncs over real git repositories, replayed against what the
-//! TypeScript `SyncEngine` did. `fixtures/sync_run/golden.json` was recorded
-//! by `fixtures/sync_run/generate-golden.cjs`; the step kinds are described
-//! there. Commit ids, times, folders and git's own error texts are replaced
+//! TypeScript `SyncEngine` did. `fixtures/sync_run/golden.json` holds a list of
+//! steps per scenario. Each `sync` step records the log, the AI prompts, the
+//! status, the notes folder, the remote's tree, history and tags, and both
+//! markers. Commit ids, times, folders and git's own error texts are replaced
 //! by the same rules on both sides.
 #![cfg(unix)]
 

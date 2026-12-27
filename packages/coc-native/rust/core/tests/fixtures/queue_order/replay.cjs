@@ -2,9 +2,9 @@
 // adds, after every step, the queue order as `TaskQueueState` holds it: each
 // queued item's scheduling fields and status, the running tasks' fields, and
 // the history statuses a predecessor lookup can still reach. Read from the
-// manager's public API, so it is the same for the pre-port manager (which
-// kept the order in JavaScript) and the manager whose order lives in Rust.
-// Used by generate-golden.cjs and by forge's task-queue-order-parity test.
+// manager's public API, so it is the same for the pre-port manager (which kept
+// the order in JavaScript) and the manager whose order lives in Rust. Used by
+// forge's task-queue-order-parity test.
 //
 // Scenario steps may also call these helpers, added to the manager:
 // - `mutateTask(id, path, value)`: writes a field (`payload.processId`, a

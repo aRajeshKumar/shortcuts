@@ -1,6 +1,6 @@
 //! Replays `fixtures/process_mapping/golden.json`, recorded from forge's
-//! pre-port `SqliteProcessStore` (see `generate-golden.cjs`), against
-//! `store::domain` and `store::process_ops`.
+//! pre-port `SqliteProcessStore`, against `store::domain` and
+//! `store::process_ops`.
 //!
 //! Outputs are compared key by key, in order. The golden holds dates as
 //! `{ "$date": ... }` after JavaScript parsed them; Rust leaves date fields as

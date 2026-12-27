@@ -1,8 +1,8 @@
-//! Replays `fixtures/canvas_store/golden.json`, recorded from coc's
-//! pre-port canvas persistence (see `generate-golden.cjs`): the id and path
-//! rules, Excalidraw normalization, Kusto state parsing, and store scenarios
-//! run step by step against a fresh data directory, comparing every result,
-//! every corruption report and the files on disk, key order included.
+//! Replays `fixtures/canvas_store/golden.json`, recorded from coc's pre-port
+//! canvas persistence: the id and path rules, Excalidraw normalization, Kusto
+//! state parsing, and store scenarios run step by step against a fresh data
+//! directory, comparing every result, every corruption report and the files on
+//! disk, key order included.
 
 use std::collections::HashSet;
 use std::fs;

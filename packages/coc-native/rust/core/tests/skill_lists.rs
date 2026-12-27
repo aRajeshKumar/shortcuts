@@ -1,6 +1,14 @@
 //! Replays `fixtures/skill_lists/golden.json`: what coc's TypeScript skills
 //! folder answered before `skills::lists` and `skills::mirror` replaced it.
-//! `generate-golden.cjs` describes the sections.
+//!
+//! - `mirror`: one startup sync into a provider's folder: which skills were
+//!   copied, updated or failed, and the target folder afterwards.
+//! - `lists`: a workspace's skills from every folder it reads. `request` holds
+//!   what coc looks up itself (member repos, extra folders, OneDrive folders).
+//! - `global`: the global folder's skills in usage order.
+//!
+//! Each case starts from its own `files` (path to text; `links` need Unix). The
+//! base folder is written `<base>`.
 
 use std::fs;
 use std::path::{Path, PathBuf};

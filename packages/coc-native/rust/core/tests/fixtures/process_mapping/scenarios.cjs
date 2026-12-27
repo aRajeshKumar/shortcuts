@@ -1,6 +1,5 @@
-// Scenarios for the process store's row <-> domain mapping, shared by
-// generate-golden.cjs (run against the pre-port forge build) and forge's
-// `test/sqlite-process-store-golden.test.ts` (run against the current one).
+// Scenarios for the process store's row <-> domain mapping, run by forge's
+// `test/sqlite-process-store-golden.test.ts`.
 //
 // `run(SqliteProcessStore, dir)` returns one result per case. Outputs are
 // tagged: a Date becomes `{ "$date": <ISO or "Invalid Date"> }`, and every ISO

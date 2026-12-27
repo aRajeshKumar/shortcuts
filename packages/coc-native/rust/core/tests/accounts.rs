@@ -1,5 +1,5 @@
 //! Replays what the TypeScript account and Kusto sign-in rules answered
-//! (`fixtures/accounts/generate-golden.cjs`).
+//! (`fixtures/accounts/golden.json`).
 
 use coc_native_core::accounts;
 use coc_native_core::ralph::json::Js;

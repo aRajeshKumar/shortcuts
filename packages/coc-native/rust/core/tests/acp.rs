@@ -1,9 +1,8 @@
 //! The ACP wire layer against the TypeScript connection it replaced.
 //!
-//! `fixtures/acp/golden.json` was recorded by `fixtures/acp/generate-golden.cjs`
-//! from the pre-port `AcpConnection` driving `fixtures/acp/fake-agent.cjs`
-//! through every `scenarios.json` entry; [`Driver`] replays each one against
-//! the native connection the way `replay.cjs` drove the TypeScript, and the
+//! `fixtures/acp/golden.json` was recorded from the pre-port `AcpConnection`
+//! driving `fixtures/acp/fake-agent.cjs` through every `scenarios.json` entry;
+//! [`Driver`] replays each one against the native connection, and the
 //! transcripts must match. The fake agent runs on `node`; without one on
 //! `PATH` the replay is skipped.
 
@@ -31,8 +30,7 @@ fn node_available() -> bool {
     std::process::Command::new("node").arg("--version").output().is_ok_and(|o| o.status.success())
 }
 
-/// `replay.cjs`'s `expand`: `{"$repeat": [text, n]}` becomes the repeated
-/// text. Over [`Json`], so keys keep the order the scenario wrote them in.
+/// `{"$repeat": [text, n]}` becomes the repeated text. Over [`Json`], so keys keep the order the scenario wrote them in.
 fn expand(value: &Json) -> Json {
     match value {
         Json::Arr(items) => Json::Arr(items.iter().map(expand).collect()),
@@ -44,8 +42,8 @@ fn expand(value: &Json) -> Json {
     }
 }
 
-/// `replay.cjs`'s `summarize`, plus every number as `f64` so `1` and `1.0`
-/// compare equal however each side spelled them.
+/// A value as the transcripts hold it, with every number as `f64` so `1` and
+/// `1.0` compare equal however each side spelled them.
 fn summarize(value: &Value) -> Value {
     match value {
         Value::String(text) => {
@@ -75,7 +73,7 @@ fn closed_error(tag: &str, reason: &str) -> Value {
     json!(["rejected", tag, "AcpConnectionClosedError", null, reason, "<undefined>"])
 }
 
-/// One scenario's client: the actions of `replay.cjs`, recording the same
+/// One scenario's client: the actions of `scenarios.json`, recording the same
 /// transcript.
 struct Driver {
     connection: Option<Arc<AcpConnection>>,

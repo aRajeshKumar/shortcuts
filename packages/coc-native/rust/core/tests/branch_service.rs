@@ -113,7 +113,7 @@ fn substitute(value: &Json, roots: &Roots, repo: &str) -> Json {
     }
 }
 
-/// The same normalisation `generate-golden.cjs` applied.
+/// The normalisation that the golden's answers went through.
 fn normalize(value: &Json, roots: &Roots, key: &str, loose: bool) -> Json {
     match value {
         Json::Str(text) => {

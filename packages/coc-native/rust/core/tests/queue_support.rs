@@ -1,7 +1,7 @@
-//! Replays `fixtures/queue_support/golden.json`, recorded from coc's
-//! pre-port queue helpers (see `generate-golden.cjs`): the implement-plan
-//! PR-submit prompt, result parser and plan reference, `resolveTaskPrompt`
-//! over files on disk, and `ImageBlobStore.loadImages`.
+//! Replays `fixtures/queue_support/golden.json`, recorded from coc's pre-port
+//! queue helpers: the implement-plan PR-submit prompt, result parser and plan
+//! reference, `resolveTaskPrompt` over files on disk, and
+//! `ImageBlobStore.loadImages`.
 
 use std::fs;
 

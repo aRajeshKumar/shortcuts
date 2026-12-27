@@ -1,10 +1,10 @@
 //! Replays `fixtures/queue_persistence/golden.json`, recorded from coc's
-//! pre-port `SqliteQueuePersistence` (see `generate-golden.cjs`), for the
-//! restore scenarios: each one is seeded into a fresh database and run
-//! through the restore plans the way coc's glue runs them. The rows the
-//! restore leaves (processes always; queue rows when nothing was re-enqueued
-//! through a queue manager) and refusals must match. coc's
-//! `queue-persistence-golden.test.ts` replays every scenario end to end.
+//! pre-port `SqliteQueuePersistence`, for the restore scenarios: each one is
+//! seeded into a fresh database and run through the restore plans the way coc's
+//! glue runs them. The rows the restore leaves (processes always; queue rows
+//! when nothing was re-enqueued through a queue manager) and refusals must
+//! match. coc's `queue-persistence-golden.test.ts` replays every scenario end
+//! to end.
 
 use std::collections::{HashMap, HashSet};
 

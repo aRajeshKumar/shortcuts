@@ -1,6 +1,14 @@
 //! Replays `fixtures/task_files/golden.json`: what coc's TypeScript tasks
-//! folder answered before `task_files` replaced it. `generate-golden.cjs`
-//! describes the sections.
+//! folder answered before `task_files` replaced it.
+//!
+//! - `files`, `links`: the folder every case starts from; `links` are made for
+//!   `unix` cases only.
+//! - `ops`: task file operations, each on a fresh copy: the answer or error,
+//!   and what changed on disk.
+//! - `previews`: file preview calls on an unchanged copy.
+//! - `requested`, `candidates`: path resolution for both `path` flavours.
+//!
+//! The base folder is written `<base>`, a collision's timestamp `<now>`.
 
 use std::collections::BTreeMap;
 use std::fs;

@@ -1,8 +1,7 @@
 // Scenarios for the process store's chat lists, pending messages and
-// truncation, shared by generate-golden.cjs (run against the pre-port forge
-// build) and forge's `test/sqlite-process-store-index-golden.test.ts` (run
-// against the current one). `run(SqliteProcessStore, dir)` returns one result
-// per section; times at or after the run's start read `<now>`.
+// truncation, run by forge's `test/sqlite-process-store-index-golden.test.ts`.
+// `run(SqliteProcessStore, dir)` returns one result per section; times at or
+// after the run's start read `<now>`.
 'use strict';
 const path = require('path');
 

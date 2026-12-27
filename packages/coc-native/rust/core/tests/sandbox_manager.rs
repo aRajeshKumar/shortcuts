@@ -1,6 +1,6 @@
-//! Replays `fixtures/sandbox_manager/golden.json`, recorded from the
-//! pre-port TypeScript `SandboxManager` by `generate-golden.cjs`. The golden
-//! uses POSIX paths, so it runs on Unix.
+//! Replays `fixtures/sandbox_manager/golden.json`, recorded from the pre-port
+//! TypeScript `SandboxManager`. The golden uses POSIX paths, so it runs on
+//! Unix.
 #![cfg(unix)]
 
 use std::fs;

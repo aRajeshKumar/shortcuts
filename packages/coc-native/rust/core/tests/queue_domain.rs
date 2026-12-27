@@ -1,6 +1,6 @@
 //! Replays `fixtures/queue_domain/golden.json`: what forge's pre-port
 //! TypeScript queue and task-group stores answered, and the rows they left,
-//! for each scenario in `fixtures/queue_domain/scenarios.cjs`.
+//! for each scenario.
 
 use crate::chat_database;
 use coc_native_core::sqlite::{Database, Parameters, Result, Value};

@@ -1,14 +1,12 @@
 //! The Codex app-server wire layer against the TypeScript connection it
 //! replaced, plus the shared JSON-RPC stdio framing it uses.
 //!
-//! `fixtures/codex/golden.json` was recorded by
-//! `fixtures/codex/generate-golden.cjs` from the pre-port
+//! `fixtures/codex/golden.json` was recorded from the pre-port
 //! `CodexAppServerConnection` driving the scripted server
 //! (`fixtures/acp/fake-agent.cjs`) through every `scenarios.json` entry;
-//! [`Driver`] replays each one against the native connection the way
-//! `replay.cjs` drove the TypeScript (the wrapper's `start()` handshake and
-//! request timeouts included), and the transcripts must match. Without `node`
-//! on `PATH` the replay is skipped.
+//! [`Driver`] replays each one against the native connection (the `start()`
+//! handshake and request timeouts included), and the transcripts must match.
+//! Without `node` on `PATH` the replay is skipped.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -40,7 +38,8 @@ fn node_available() -> bool {
     std::process::Command::new("node").arg("--version").output().is_ok_and(|o| o.status.success())
 }
 
-/// `replay.cjs`'s `expand`, over [`Json`] so keys keep their order.
+/// `{"$repeat": [text, n]}` becomes the repeated text, over [`Json`]
+/// so keys keep their order.
 fn expand(value: &Json) -> Json {
     match value {
         Json::Arr(items) => Json::Arr(items.iter().map(expand).collect()),
@@ -52,7 +51,7 @@ fn expand(value: &Json) -> Json {
     }
 }
 
-/// `replay.cjs`'s `summarize`, plus every number as `f64`.
+/// A value as the transcripts hold it, with every number as `f64`.
 fn summarize(value: &Value) -> Value {
     match value {
         Value::String(text) => {
@@ -95,7 +94,7 @@ struct Pending {
     deadline: Option<(Instant, String)>,
 }
 
-/// One scenario's client: the actions of `replay.cjs`, recording the same
+/// One scenario's client: the actions of `scenarios.json`, recording the same
 /// transcript.
 struct Driver {
     connection: Option<CodexAppServerConnection>,

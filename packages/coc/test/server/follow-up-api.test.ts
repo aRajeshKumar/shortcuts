@@ -661,6 +661,32 @@ describe('POST /api/processes/:id/message', () => {
             expect(updated?.conversationTurns).toHaveLength(0);
         });
 
+        it('should let a stopped copy without a session go on from its transcript', async () => {
+            // A chat that a project's pause stopped, and that was then moved: the copy never had a session.
+            const proc: AIProcess = {
+                id: 'proc-moved-copy',
+                type: 'chat',
+                promptPreview: 'test',
+                fullPrompt: 'test prompt',
+                status: 'cancelled',
+                startTime: new Date(),
+                endTime: new Date(),
+                metadata: { type: 'chat', provider: 'copilot', forkSourceId: 'proc-moved-from' },
+                conversationTurns: [
+                    { role: 'user', content: 'initial', timestamp: new Date(), turnIndex: 0, timeline: [], provider: 'copilot' },
+                ],
+            };
+            await store.addProcess(proc);
+
+            const res = await postJSON(`${baseUrl}/api/processes/proc-moved-copy/message`, {
+                content: 'go on',
+            });
+
+            expect(res.status).toBe(202);
+            const call = (mockBridge.enqueue as ReturnType<typeof vi.fn>).mock.calls.at(-1)![0];
+            expect(call.payload.resumeSessionId).toBeUndefined();
+        });
+
         it('should allow a cancelled chat with no saved session to switch providers', async () => {
             const proc: AIProcess = {
                 id: 'proc-cancelled-switch',

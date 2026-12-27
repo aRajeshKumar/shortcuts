@@ -1,7 +1,7 @@
 //! `ForkChat`, `DeleteMessage`, `UpdateMessage` of a message's text and every
 //! field of `UpdateChat` that `chat_updates` and `chat_queue` do not write
 //! alone, for `chat_queue`. Node does what changes a chat (`chat-act`, see
-//! `chat_acts`).
+//! `chat_acts`); a move's copy then gets here what the old chat leaves to it.
 
 use std::sync::Arc;
 
@@ -10,10 +10,12 @@ use coc_api::v1::{
     ForkChatResponse, SendMessageRequest, UpdateChatRequest, UpdateChatResponse,
     UpdateMessageRequest, UpdateMessageResponse,
 };
+use coc_native_core::chat_tools::side_notes::SideNotes;
 use coc_native_core::forge_utils::js_trim;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::repo_groups::values::is_group_id;
 use coc_native_core::shared_chat::{attached_file_blocks, strip_attached_file_blocks};
+use coc_native_core::store::process_ops::hand_over;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -23,11 +25,13 @@ use super::chat_reads::blocking;
 use super::chat_send::{no_chat, refused};
 use super::chat_service::{History, PAGE_SIZE};
 use super::chat_updates::{message_turn, CHAT_FIELDS};
+use super::project_pause::forget_paused_chat;
 use super::{failed, Answer, Code};
 use crate::chat_messages::values::{is_true, items, text, Read};
 use crate::chat_messages::{turn_index, units, visible};
 use crate::chats::{Entry, GLOBAL_WORKSPACE};
 use crate::json::{json_struct, struct_json};
+use crate::rpc::send_event;
 
 /// The other fields of a chat, which Node writes.
 const NODE_FIELDS: [&str; 9] = [
@@ -284,10 +288,13 @@ impl ChatQueue {
         let stored = self.stored(&chat.id).await?.ok_or_else(|| no_chat(&chat.id))?;
         // A move copies the chat into the target and archives the original.
         if let Some(target) = self.target(&chat, has("project_id"), has("repo_id")).await? {
-            if target != Entry::whole(&stored)?.workspace {
+            let from = Entry::whole(&stored)?.workspace.to_owned();
+            if target != from {
                 let copy = self.act(&chat.id, "move", json!({ "workspace": target })).await?;
                 let copy = copy.as_str().ok_or_else(|| failed("moving the chat", "it has no id"));
-                chat.id = copy?.to_owned();
+                let copy = copy?.to_owned();
+                self.finish_move(&chat.id, &from, &copy, &target).await?;
+                chat.id = copy;
             }
         }
         self.apply_settings(&chat, req.pad_revision, has).await?;
@@ -297,6 +304,31 @@ impl ChatQueue {
         }
         let light = self.reads.light(chat.id.clone()).await?.ok_or_else(|| no_chat(&chat.id))?;
         Ok(UpdateChatResponse { chat: Some(light.chat) })
+    }
+
+    /// What the chat `from` in `workspace` leaves to its copy `to` in `target`:
+    /// the messages that wait in it, the pins and archived marks of its
+    /// messages, a stop and its side notes. A paused project no longer
+    /// continues it. The copy starts nothing by itself.
+    async fn finish_move(&self, from: &str, workspace: &str, to: &str, target: &str) -> Read<()> {
+        let store = self.reads.store()?;
+        let names = [from, workspace, to, target].map(str::to_owned);
+        blocking(move || {
+            let [from, workspace, to, target] = names;
+            let handed = hand_over(&store.database, &from, &to);
+            handed.map_err(|error| failed("handing the chat over to its copy", error))?;
+            let data_dir = store.data_dir.to_string_lossy();
+            let notes = SideNotes::new(&data_dir, &workspace, &from);
+            let copied = notes.copy_to(&SideNotes::new(&data_dir, &target, &to));
+            copied.map_err(|error| failed("copying the side notes", error))
+        })
+        .await?;
+        forget_paused_chat(&self.reads.chats, from).await?;
+        for chat in [from, to] {
+            let changed = json!({ "chatId": chat, "change": "updated" });
+            send_event(&self.reads.node, "chat-changed", &changed).await;
+        }
+        Ok(())
     }
 
     /// The workspace a chat is moved to, if it is.

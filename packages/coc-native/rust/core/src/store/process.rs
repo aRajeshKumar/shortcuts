@@ -819,6 +819,22 @@ pub fn copy_turns(
     Ok(database.prepare(sql).run(&positional(values))?.changes)
 }
 
+/// Give each turn of `target` the pin and archived mark of the same turn of
+/// `source`, which [`copy_turns`] leaves out. Returns the number of turns that
+/// got a mark.
+pub fn copy_turn_marks(database: &Database, target_id: &str, source_id: &str) -> Result<u64> {
+    let sql = "UPDATE conversation_turns SET \
+           pinned_at = (SELECT s.pinned_at FROM conversation_turns s \
+             WHERE s.process_id = ?2 AND s.turn_index = conversation_turns.turn_index), \
+           archived = (SELECT s.archived FROM conversation_turns s \
+             WHERE s.process_id = ?2 AND s.turn_index = conversation_turns.turn_index) \
+         WHERE process_id = ?1 AND turn_index IN (SELECT turn_index FROM conversation_turns \
+           WHERE process_id = ?2 AND deleted_at IS NULL \
+           AND (pinned_at IS NOT NULL OR archived = 1))";
+    let params = positional(vec![text(target_id), text(source_id)]);
+    Ok(database.prepare(sql).run(&params)?.changes)
+}
+
 /// `(id, seen_at)` for every process of a workspace that has been seen.
 pub fn get_seen_map(database: &Database, workspace_id: &str) -> Result<Vec<(String, String)>> {
     let rows = database

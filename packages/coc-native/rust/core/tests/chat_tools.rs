@@ -288,6 +288,29 @@ fn a_full_side_note_thread_takes_no_more_turns() {
     assert_eq!(notes.append_turn("n", &turn).unwrap(), None);
 }
 
+#[test]
+fn a_moved_chat_takes_its_side_notes_along() {
+    let dir = tempfile::tempdir().unwrap();
+    let data_dir = dir.path().to_str().unwrap();
+    let old = SideNotes::new(data_dir, "group-a", "chat");
+    old.add(&Js::obj(vec![("answer", Js::str("a")), ("turnIndex", Js::Num(1.0))]), "n1", "t1")
+        .unwrap();
+    old.add(&Js::obj(vec![("answer", Js::str("b"))]), "n2", "t2").unwrap();
+    let new = SideNotes::new(data_dir, "repo-b", "copy");
+    old.copy_to(&new).unwrap();
+    let notes = new.list();
+    let field = |key: &str| notes.iter().map(|note| note.prop(key).js_string()).collect::<Vec<_>>();
+    assert_eq!(field("id"), ["n1", "n2"]);
+    assert_eq!(field("processId"), ["copy", "copy"]);
+    assert_eq!(field("answer"), ["a", "b"]);
+    assert_eq!(notes[0].prop("turnIndex"), Js::Num(1.0));
+    assert_eq!(old.list().len(), 2, "the archived chat keeps its own");
+    // A chat without notes gives none, and writes no file.
+    let empty = SideNotes::new(data_dir, "repo-b", "other");
+    SideNotes::new(data_dir, "group-a", "none").copy_to(&empty).unwrap();
+    assert!(!dir.path().join("repos/repo-b/chat-sidenotes").join(file_name("other")).exists());
+}
+
 fn folder(f: ChatFolder) -> Js {
     Js::obj(vec![
         ("id", Js::Str(f.id)),

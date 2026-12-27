@@ -15,6 +15,7 @@ use coc_api::v1::{
 };
 use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::ralph::json::Js;
+use coc_native_core::repo_groups::lock::lock;
 use coc_native_core::repo_groups::values::is_group_id;
 use coc_native_core::sqlite::process_reads::{get_process_summaries, ProcessFilter};
 use coc_native_core::sqlite::Value as SqlValue;
@@ -22,10 +23,11 @@ use coc_native_core::store::process_ops::{get_process_head_json, reset_conversat
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use super::project_changes::{invalid, run_op, strings, Changes};
+use super::project_changes::{invalid, refused, run_op, strings, Changes};
 use super::project_service::{items, not_found, string_list, text, with_database, Known};
 use super::sandbox_writes::detached;
 use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry};
+use crate::chat_database::ChatDatabase;
 use crate::chat_messages::Read;
 use crate::rpc::{query_and_wait, query_as, send_event, stream_and_wait, RpcError};
 
@@ -57,6 +59,23 @@ pub(super) fn register(registry: &mut Registry, changes: &Changes) {
             })
         },
     );
+}
+
+/// Takes `chat`, which was moved, out of the chats that the resume of a paused
+/// project continues: the archived chat never works again by itself.
+pub(super) async fn forget_paused_chat(chats: &ChatDatabase, chat: &str) -> Read<()> {
+    let chat = chat.to_owned();
+    with_database(chats, move |database, data_dir| {
+        let _held = lock(&data_dir.to_string_lossy()).map_err(refused)?;
+        let known = Known::read(database, data_dir)?;
+        for (project, file) in known.groups() {
+            if string_list(&file, "pausedChats").contains(&chat) {
+                known.run("forgetPausedChat", &project, vec![("chatId", Js::str(&*chat))])?;
+            }
+        }
+        Ok(())
+    })
+    .await
 }
 
 /// How Node did what it was asked: `failed` says why it could not.

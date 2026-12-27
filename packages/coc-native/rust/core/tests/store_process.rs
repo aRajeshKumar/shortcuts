@@ -6,7 +6,9 @@ use crate::chat_database;
 use coc_native_core::sqlite::process_reads::ProcessFilter;
 use coc_native_core::sqlite::{Database, Error, Row, Value};
 use coc_native_core::store::process;
+use coc_native_core::store::process_ops::{self, fork_process, hand_over, ForkOptions};
 use coc_native_core::store::schema;
+use serde_json::{json, Value as Json};
 
 fn text(value: &str) -> Value {
     Value::Text(value.to_owned())
@@ -402,4 +404,110 @@ fn takes_the_still_running_line_off_idle_chats_only() {
     let kept: Vec<_> = rows.iter().map(|row| row["metadata"].clone()).collect();
     let idle = r#"{"type":"chat"}"#;
     assert_eq!(kept, ["{", idle, own, left].map(text));
+}
+
+const AT: &str = "2026-01-01T00:00:00.000Z";
+const AT_PIN: &str = "2026-01-02T00:00:00.000Z";
+
+fn chat_json(database: &Database, id: &str) -> Json {
+    serde_json::from_str(&process_ops::get_process_json(database, id).unwrap().unwrap()).unwrap()
+}
+
+fn waiting_in(chat: &Json) -> Vec<Json> {
+    chat["pendingMessages"].as_array().cloned().unwrap_or_default()
+}
+
+/// A chat a project's pause stopped mid-turn: its turn 1 is pinned, turn 2
+/// archived, and two typed messages wait, the second with a file.
+fn stopped_chat(database: &Database) -> Json {
+    let waiting = json!([
+        { "id": "m1", "content": "first", "createdAt": AT, "mode": "autopilot",
+          "resumeSessionId": "old-session" },
+        { "id": "m2", "content": "second", "createdAt": AT, "mode": "autopilot",
+          "prompt": "second\n\nnotes.txt: /tmp/coc-attach-1/notes.txt",
+          "attachments": [{ "path": "/tmp/coc-attach-1/notes.txt", "displayName": "notes.txt" }],
+          "imageTempDir": "/tmp/coc-attach-1" },
+    ]);
+    let turn = |index: i64, role: &str, more: Json| {
+        let mut turn = json!({
+            "role": role, "content": format!("{role} {index}"), "timestamp": AT,
+            "turnIndex": index, "timeline": [],
+        });
+        turn.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        turn
+    };
+    let turns = json!([
+        turn(0, "user", json!({})),
+        turn(1, "assistant", json!({})),
+        turn(2, "user", json!({})),
+        turn(3, "assistant", json!({ "interrupted": true })),
+    ]);
+    let chat = json!({
+        "id": "src", "type": "chat", "promptPreview": "go", "fullPrompt": "go",
+        "status": "cancelled", "startTime": AT,
+        "metadata": { "type": "chat", "workspaceId": "group-a", "mode": "autopilot" },
+        "pendingMessages": waiting,
+    });
+    process_ops::insert_process_json(database, &chat.to_string(), &turns.to_string()).unwrap();
+    // An insert takes no marks of a message: they are set as a person sets them.
+    process::set_turn_pinned(database, "src", 1, Some(AT_PIN)).unwrap();
+    process::set_turn_archived(database, "src", 2, true).unwrap();
+    let turns = chat_json(database, "src")["conversationTurns"].clone();
+    assert_eq!((&turns[1]["pinnedAt"], &turns[2]["archived"]), (&json!(AT_PIN), &json!(true)));
+    waiting
+}
+
+#[test]
+fn a_fork_leaves_what_waits_in_the_chat_and_its_messages_unmarked() {
+    let database = open();
+    let waiting = stopped_chat(&database);
+    fork_process(&database, "src", "fork", None, &ForkOptions::default(), AT).unwrap();
+    let fork = chat_json(&database, "fork");
+    assert_eq!(waiting_in(&fork), Vec::<Json>::new(), "only the chat runs them");
+    assert_eq!(fork["status"], "completed");
+    let turns = fork["conversationTurns"].as_array().unwrap();
+    assert_eq!(turns.len(), 4);
+    assert!(turns.iter().all(|turn| turn["pinnedAt"].is_null() && turn["archived"] != true));
+    assert_eq!(waiting_in(&chat_json(&database, "src")), waiting.as_array().unwrap().clone());
+}
+
+#[test]
+fn a_move_hands_what_waits_the_marks_and_the_stop_to_the_copy() {
+    let database = open();
+    let waiting = stopped_chat(&database);
+    let options = ForkOptions {
+        workspace_id: Some("repo-b".into()),
+        working_directory: Some("/b".into()),
+        keep_title: true,
+    };
+    fork_process(&database, "src", "moved", None, &options, AT).unwrap();
+    assert!(hand_over(&database, "src", "moved").unwrap());
+
+    // In order, the file with its message; the old chat's session is not resumed.
+    let mut handed = waiting.as_array().unwrap().clone();
+    handed[0].as_object_mut().unwrap().remove("resumeSessionId");
+    let moved = chat_json(&database, "moved");
+    assert_eq!(waiting_in(&moved), handed);
+    assert_eq!(waiting_in(&chat_json(&database, "src")), Vec::<Json>::new(), "they run once");
+    // Stopped, the copy goes on with the next message sent; what waits follows it.
+    assert_eq!(moved["status"], "cancelled");
+    let turns = moved["conversationTurns"].as_array().unwrap();
+    assert_eq!(turns[1]["pinnedAt"], AT_PIN);
+    assert_eq!(turns[2]["archived"], true);
+    assert!(turns[0]["pinnedAt"].is_null() && turns[0]["archived"] != true);
+    assert_eq!(turns[3]["interrupted"], true);
+
+    // Again, nothing changes; a chat that is not there hands nothing over.
+    assert!(hand_over(&database, "src", "moved").unwrap());
+    assert_eq!(waiting_in(&chat_json(&database, "moved")), handed);
+    assert!(!hand_over(&database, "src", "gone").unwrap());
+}
+
+#[test]
+fn a_finished_chat_moves_finished() {
+    let database = open();
+    seed(&database, "done", 2);
+    fork_process(&database, "done", "moved", None, &ForkOptions::default(), AT).unwrap();
+    assert!(hand_over(&database, "done", "moved").unwrap());
+    assert_eq!(chat_json(&database, "moved")["status"], "completed");
 }

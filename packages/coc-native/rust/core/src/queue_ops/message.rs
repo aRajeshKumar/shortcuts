@@ -128,7 +128,9 @@ fn fields(body: &Js, own_provider: &str, settings: &Settings) -> Result<Fields, 
     })
 }
 
-/// The session a stopped chat goes on with; `None` for any other chat.
+/// The session a stopped chat goes on with; `None` for any other chat, and for
+/// a stopped copy (a fork or a move) that has none: a copy goes on from its
+/// transcript.
 fn resumed_session(chat: &Js, session: &Js) -> Result<Option<Js>, Refusal> {
     let state = chat.prop("metadata").prop("stoppedChatResume");
     if state.prop("resumable") == Js::Bool(false)
@@ -143,6 +145,9 @@ fn resumed_session(chat: &Js, session: &Js) -> Result<Option<Js>, Refusal> {
     }
     let id = session.prop("sessionId");
     if !id.truthy() {
+        if chat.prop("metadata").prop("forkSourceId").truthy() {
+            return Ok(None);
+        }
         return Err(refuse(409, NOT_RESUMABLE, NO_SESSION));
     }
     Ok(Some(id))
@@ -498,6 +503,10 @@ mod tests {
         assert!(prepared(stopped, r#"{"content":"Hi","provider":"codex"}"#).is_ok());
         let resumed = prepared(&CHAT.replace("completed", "cancelled"), hi).unwrap();
         assert_eq!(resumed.prop("resumeSessionId"), Js::str("s"));
+        // A moved chat that a pause stopped goes on from its transcript.
+        let moved =
+            r#"{"status":"cancelled","metadata":{"provider":"claude","forkSourceId":"old"}}"#;
+        assert_eq!(prepared(moved, hi).unwrap().prop("resumeSessionId"), Js::Undef);
         let lost = r#"{"status":"failed","metadata":{"stoppedChatResume":{"resumable":false,"reason":"strict-resume-failed"}}}"#;
         assert_eq!(prepared(lost, hi), Err((409, STOPPED_MESSAGE.into())));
     }

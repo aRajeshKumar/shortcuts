@@ -106,6 +106,7 @@ pub fn run(data_dir: &str, op: &Js, now_iso: &str) -> Outcome {
                 "threadPins" => group.thread_pins(&op.prop("pins")),
                 "clearDueReminders" => group.clear_due_reminders(),
                 "setPaused" => group.set_paused(&op.prop("input")),
+                "forgetPausedChat" => group.forget_paused_chat(&text("chatId")),
                 other => Err(GroupError::Plain(format!("unknown repo group operation {other}"))),
             }
         }
@@ -615,5 +616,17 @@ impl Group<'_> {
             self.save(vec![("pausedAt", Js::Undef), ("pausedChats", Js::Undef)])?;
         }
         Ok(compact(vec![("pausedAt", paused_at), ("pausedChats", paused_chats)]))
+    }
+
+    /// Takes `chat` out of the chats a resume continues, as a moved chat
+    /// leaves them. Whether it was there.
+    fn forget_paused_chat(&self, chat: &str) -> Outcome {
+        let chats = string_list(&self.current.prop("pausedChats"));
+        if !chats.iter().any(|paused| paused == chat) {
+            return Ok(Js::Bool(false));
+        }
+        let left: Vec<String> = chats.into_iter().filter(|paused| paused != chat).collect();
+        self.save(vec![("pausedChats", strings(left))])?;
+        Ok(Js::Bool(true))
     }
 }

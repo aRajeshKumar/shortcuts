@@ -24,6 +24,7 @@ mod batch;
 mod canvas_extensions;
 mod chat_apps;
 mod chat_delivery;
+mod chat_moves;
 mod chat_skills;
 mod chat_timers;
 mod chats;

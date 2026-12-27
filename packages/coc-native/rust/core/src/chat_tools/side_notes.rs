@@ -207,6 +207,17 @@ impl SideNotes {
         Ok(Some(updated))
     }
 
+    /// Gives `to`, the copy a move made of this chat, this chat's notes.
+    pub fn copy_to(&self, to: &SideNotes) -> io::Result<()> {
+        let _writing = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
+        let notes = self.list();
+        if notes.is_empty() {
+            return Ok(());
+        }
+        let owner = Js::str(&*to.process_id);
+        to.write(notes.iter().map(|note| note.spread(vec![("processId", owner.clone())])).collect())
+    }
+
     /// Whether there was a note to delete.
     pub fn delete(&self, id: &str) -> io::Result<bool> {
         let _writing = WRITING.lock().unwrap_or_else(PoisonError::into_inner);

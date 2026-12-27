@@ -265,7 +265,9 @@ export function createChatMessageOps(ctx: ChatMessageOpsContext) {
         const resumeSessionId = isCancelledResume && !fields.isProviderSwitch
             ? activeBinding.sessionId
             : undefined;
-        if (isCancelledResume && !fields.isProviderSwitch && !resumeSessionId) {
+        // A stopped copy (a fork or a move) without a session goes on from its transcript.
+        const isSessionlessCopy = !resumeSessionId && typeof proc.metadata?.forkSourceId === 'string';
+        if (isCancelledResume && !fields.isProviderSwitch && !resumeSessionId && !isSessionlessCopy) {
             throw new APIError(
                 409,
                 'Cannot continue this stopped chat because no SDK session was saved. Start a new chat manually.',

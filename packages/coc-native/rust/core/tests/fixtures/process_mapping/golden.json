@@ -9371,11 +9371,6 @@
     "title": "[Fork] Source title",
     "customTitle": "Custom",
     "lastMessagePreview": "lmp",
-    "pendingMessages": [
-     {
-      "id": "pm"
-     }
-    ],
     "pendingAskUser": [
      {
       "id": "q"
@@ -9485,7 +9480,7 @@
      "result": null,
      "result_file_path": null,
      "raw_stdout_file_path": null,
-     "metadata": "{\"workspaceId\":\"ws-src\",\"forkSourceId\":\"src\",\"model\":\"m\",\"autoCompact\":{\"enabled\":true,\"thresholdTokens\":5000,\"extra\":1},\"compaction\":{\"c\":1},\"rewind\":{\"r\":1},\"reasoningEffort\":\"high\",\"provider\":\"copilot\",\"__pendingMessages\":[{\"id\":\"pm\"}],\"__pendingAskUser\":[{\"id\":\"q\"}],\"__decisions\":[{\"id\":\"d\"}]}",
+     "metadata": "{\"workspaceId\":\"ws-src\",\"forkSourceId\":\"src\",\"model\":\"m\",\"autoCompact\":{\"enabled\":true,\"thresholdTokens\":5000,\"extra\":1},\"compaction\":{\"c\":1},\"rewind\":{\"r\":1},\"reasoningEffort\":\"high\",\"provider\":\"copilot\",\"__pendingAskUser\":[{\"id\":\"q\"}],\"__decisions\":[{\"id\":\"d\"}]}",
      "group_metadata": null,
      "structured_result": null,
      "parent_process_id": null,
@@ -9681,11 +9676,6 @@
     "title": "[Fork] Source title",
     "customTitle": "Custom",
     "lastMessagePreview": "lmp",
-    "pendingMessages": [
-     {
-      "id": "pm"
-     }
-    ],
     "pendingAskUser": [
      {
       "id": "q"
@@ -9775,7 +9765,7 @@
      "result": null,
      "result_file_path": null,
      "raw_stdout_file_path": null,
-     "metadata": "{\"workspaceId\":\"ws-src\",\"forkSourceId\":\"src\",\"model\":\"m\",\"autoCompact\":{\"enabled\":true,\"thresholdTokens\":5000,\"extra\":1},\"compaction\":{\"c\":1},\"rewind\":{\"r\":1},\"reasoningEffort\":\"high\",\"provider\":\"copilot\",\"__pendingMessages\":[{\"id\":\"pm\"}],\"__pendingAskUser\":[{\"id\":\"q\"}],\"__decisions\":[{\"id\":\"d\"}]}",
+     "metadata": "{\"workspaceId\":\"ws-src\",\"forkSourceId\":\"src\",\"model\":\"m\",\"autoCompact\":{\"enabled\":true,\"thresholdTokens\":5000,\"extra\":1},\"compaction\":{\"c\":1},\"rewind\":{\"r\":1},\"reasoningEffort\":\"high\",\"provider\":\"copilot\",\"__pendingAskUser\":[{\"id\":\"q\"}],\"__decisions\":[{\"id\":\"d\"}]}",
      "group_metadata": null,
      "structured_result": null,
      "parent_process_id": null,
@@ -9913,11 +9903,6 @@
     "title": "Source title",
     "customTitle": "Custom",
     "lastMessagePreview": "lmp",
-    "pendingMessages": [
-     {
-      "id": "pm"
-     }
-    ],
     "pendingAskUser": [
      {
       "id": "q"
@@ -10017,7 +10002,7 @@
      "result": null,
      "result_file_path": null,
      "raw_stdout_file_path": null,
-     "metadata": "{\"workspaceId\":\"ws-new\",\"forkSourceId\":\"src\",\"model\":\"m\",\"autoCompact\":{\"enabled\":true,\"thresholdTokens\":5000,\"extra\":1},\"compaction\":{\"c\":1},\"rewind\":{\"r\":1},\"reasoningEffort\":\"high\",\"provider\":\"copilot\",\"__pendingMessages\":[{\"id\":\"pm\"}],\"__pendingAskUser\":[{\"id\":\"q\"}],\"__decisions\":[{\"id\":\"d\"}]}",
+     "metadata": "{\"workspaceId\":\"ws-new\",\"forkSourceId\":\"src\",\"model\":\"m\",\"autoCompact\":{\"enabled\":true,\"thresholdTokens\":5000,\"extra\":1},\"compaction\":{\"c\":1},\"rewind\":{\"r\":1},\"reasoningEffort\":\"high\",\"provider\":\"copilot\",\"__pendingAskUser\":[{\"id\":\"q\"}],\"__decisions\":[{\"id\":\"d\"}]}",
      "group_metadata": null,
      "structured_result": null,
      "parent_process_id": null,
@@ -10182,11 +10167,6 @@
     "title": "[Fork] Source title",
     "customTitle": "Custom",
     "lastMessagePreview": "lmp",
-    "pendingMessages": [
-     {
-      "id": "pm"
-     }
-    ],
     "pendingAskUser": [
      {
       "id": "q"
@@ -10296,7 +10276,7 @@
      "result": null,
      "result_file_path": null,
      "raw_stdout_file_path": null,
-     "metadata": "{\"workspaceId\":\"ws-src\",\"forkSourceId\":\"src\",\"model\":\"m\",\"autoCompact\":{\"enabled\":true,\"thresholdTokens\":5000,\"extra\":1},\"compaction\":{\"c\":1},\"rewind\":{\"r\":1},\"reasoningEffort\":\"high\",\"provider\":\"copilot\",\"__pendingMessages\":[{\"id\":\"pm\"}],\"__pendingAskUser\":[{\"id\":\"q\"}],\"__decisions\":[{\"id\":\"d\"}]}",
+     "metadata": "{\"workspaceId\":\"ws-src\",\"forkSourceId\":\"src\",\"model\":\"m\",\"autoCompact\":{\"enabled\":true,\"thresholdTokens\":5000,\"extra\":1},\"compaction\":{\"c\":1},\"rewind\":{\"r\":1},\"reasoningEffort\":\"high\",\"provider\":\"copilot\",\"__pendingAskUser\":[{\"id\":\"q\"}],\"__decisions\":[{\"id\":\"d\"}]}",
      "group_metadata": null,
      "structured_result": null,
      "parent_process_id": null,
@@ -10713,7 +10693,7 @@
      "result": null,
      "result_file_path": null,
      "raw_stdout_file_path": null,
-     "metadata": "{\"workspaceId\":\"ws-src\",\"forkSourceId\":\"src\",\"model\":\"m\",\"autoCompact\":{\"enabled\":true,\"thresholdTokens\":5000,\"extra\":1},\"compaction\":{\"c\":1},\"rewind\":{\"r\":1},\"reasoningEffort\":\"high\",\"provider\":\"copilot\",\"__pendingMessages\":[{\"id\":\"pm\"}],\"__pendingAskUser\":[{\"id\":\"q\"}],\"__decisions\":[{\"id\":\"d\"}]}",
+     "metadata": "{\"workspaceId\":\"ws-src\",\"forkSourceId\":\"src\",\"model\":\"m\",\"autoCompact\":{\"enabled\":true,\"thresholdTokens\":5000,\"extra\":1},\"compaction\":{\"c\":1},\"rewind\":{\"r\":1},\"reasoningEffort\":\"high\",\"provider\":\"copilot\",\"__pendingAskUser\":[{\"id\":\"q\"}],\"__decisions\":[{\"id\":\"d\"}]}",
      "group_metadata": null,
      "structured_result": null,
      "parent_process_id": null,
@@ -11213,7 +11193,7 @@
      "result": null,
      "result_file_path": null,
      "raw_stdout_file_path": null,
-     "metadata": "{\"workspaceId\":\"ws-src\",\"forkSourceId\":\"src\",\"model\":\"m\",\"autoCompact\":{\"enabled\":true,\"thresholdTokens\":5000,\"extra\":1},\"compaction\":{\"c\":1},\"rewind\":{\"r\":1},\"reasoningEffort\":\"high\",\"provider\":\"copilot\",\"__pendingMessages\":[{\"id\":\"pm\"}],\"__pendingAskUser\":[{\"id\":\"q\"}],\"__decisions\":[{\"id\":\"d\"}]}",
+     "metadata": "{\"workspaceId\":\"ws-src\",\"forkSourceId\":\"src\",\"model\":\"m\",\"autoCompact\":{\"enabled\":true,\"thresholdTokens\":5000,\"extra\":1},\"compaction\":{\"c\":1},\"rewind\":{\"r\":1},\"reasoningEffort\":\"high\",\"provider\":\"copilot\",\"__pendingAskUser\":[{\"id\":\"q\"}],\"__decisions\":[{\"id\":\"d\"}]}",
      "group_metadata": null,
      "structured_result": null,
      "parent_process_id": null,
@@ -11440,7 +11420,7 @@
    "result": null,
    "result_file_path": null,
    "raw_stdout_file_path": null,
-   "metadata": "{\"workspaceId\":\"ws-new\",\"forkSourceId\":\"src\",\"model\":\"m\",\"autoCompact\":{\"enabled\":true,\"thresholdTokens\":5000,\"extra\":1},\"compaction\":{\"c\":1},\"rewind\":{\"r\":1},\"reasoningEffort\":\"high\",\"provider\":\"copilot\",\"__pendingMessages\":[{\"id\":\"pm\"}],\"__pendingAskUser\":[{\"id\":\"q\"}],\"__decisions\":[{\"id\":\"d\"}]}",
+   "metadata": "{\"workspaceId\":\"ws-new\",\"forkSourceId\":\"src\",\"model\":\"m\",\"autoCompact\":{\"enabled\":true,\"thresholdTokens\":5000,\"extra\":1},\"compaction\":{\"c\":1},\"rewind\":{\"r\":1},\"reasoningEffort\":\"high\",\"provider\":\"copilot\",\"__pendingAskUser\":[{\"id\":\"q\"}],\"__decisions\":[{\"id\":\"d\"}]}",
    "group_metadata": null,
    "structured_result": null,
    "parent_process_id": null,

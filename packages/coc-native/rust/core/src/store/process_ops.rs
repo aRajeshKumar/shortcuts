@@ -373,7 +373,9 @@ fn copied(row: &Row, column: &str) -> Value {
 /// Copy a process (turns up to `up_to_turn_index`, all when `None`) under
 /// `new_id` as a finished chat stamped `now`, and return the copy with its
 /// turns. Its metadata names the source (`forkSourceId`) and drops the
-/// per-chat state that must not carry over.
+/// per-chat state that must not carry over. The messages that wait in the
+/// source stay there alone, so they run once; a move hands them over
+/// ([`hand_over`]).
 pub fn fork_process(
     database: &Database,
     source_id: &str,
@@ -399,7 +401,13 @@ pub fn fork_process(
         if let Some(workspace) = options.workspace_id.as_deref().filter(|w| !w.is_empty()) {
             metadata.set("workspaceId", json_string(workspace));
         }
-        for key in ["stoppedChatResume", "rewindHistory", "botControl", "additionalInstructions"] {
+        for key in [
+            "stoppedChatResume",
+            "rewindHistory",
+            "botControl",
+            "additionalInstructions",
+            "__pendingMessages",
+        ] {
             metadata.remove(key);
         }
 
@@ -445,6 +453,59 @@ pub fn fork_process(
         process::copy_turns(database, new_id, source_id, up_to_turn_index)?;
         get_process_json(database, new_id)?
             .ok_or_else(|| Error::InvalidArgument(format!("Forked process not found: {new_id}")))
+    })
+}
+
+/// Finish the move of `from` to its copy `to`, which [`fork_process`] made, in
+/// one transaction: the messages that wait in `from` go to `to`, in order and
+/// with their files, and leave `from`, so they run once; the pins and archived
+/// marks of its messages come along; and a stopped chat stays stopped, so `to`
+/// starts nothing by itself and goes on with the next message sent, what waits
+/// following that turn. A copy has no session: it goes on from its transcript
+/// (`queue_ops::message` lets a stopped copy go on without one). False when
+/// either chat is missing.
+pub fn hand_over(database: &Database, from: &str, to: &str) -> Result<bool> {
+    database.transaction(|| {
+        let Some(source) = process::get_process_row(database, from)? else { return Ok(false) };
+        let Some(copy) = process::get_process_row(database, to)? else { return Ok(false) };
+        let pending = |row: &Row| -> Vec<String> {
+            let metadata = metadata_object(row);
+            let messages = metadata.get("__pendingMessages").and_then(parse_array);
+            messages.unwrap_or_default().into_iter().map(str::to_owned).collect()
+        };
+        // The copy has no provider session: none of the old chat's is resumed.
+        let waiting = pending(&source);
+        let waiting = waiting.iter().map(|message| match Object::parse(message) {
+            Some(mut object) => {
+                object.remove("resumeSessionId");
+                object.write()
+            }
+            None => message.clone(),
+        });
+        let waiting: Vec<String> = waiting.collect();
+        if !waiting.is_empty() {
+            let mut messages = pending(&copy);
+            messages.extend(waiting);
+            let messages = array(messages);
+            let keys = ["pendingMessages".to_owned()];
+            update_process_json(
+                database,
+                to,
+                &format!("{{\"pendingMessages\":{messages}}}"),
+                &keys,
+            )?;
+            update_process_json(database, from, "{\"pendingMessages\":[]}", &keys)?;
+        }
+        if text_column(&source, "status") == Some("cancelled") {
+            update_process_json(
+                database,
+                to,
+                "{\"status\":\"cancelled\"}",
+                &["status".to_owned()],
+            )?;
+        }
+        process::copy_turn_marks(database, to, from)?;
+        Ok(true)
     })
 }
 

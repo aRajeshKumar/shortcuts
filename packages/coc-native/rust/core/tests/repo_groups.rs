@@ -225,3 +225,31 @@ fn values_parse_as_the_typescript_parsed_them() {
         );
     }
 }
+
+#[test]
+fn a_moved_chat_leaves_the_chats_a_resume_continues() {
+    let dir = tempfile::tempdir().unwrap();
+    let data_dir = dir.path().to_str().unwrap();
+    let run = |op: &str, more: Vec<(&str, Js)>| {
+        let mut input = vec![("op", Js::str(op)), ("groupId", Js::str("group-a"))];
+        input.extend(more);
+        ops::run(data_dir, &Js::obj(input), "2026-01-01T00:00:00.000Z").unwrap()
+    };
+    let paused = Js::Arr(vec![Js::str("main"), Js::str("old")]);
+    let file = Js::obj(vec![
+        ("name", Js::str("A")),
+        ("members", Js::Arr(vec![])),
+        ("pausedAt", Js::str("2026-01-01T00:00:00.000Z")),
+        ("pausedChats", paused),
+    ]);
+    run("write", vec![("file", file)]);
+    let forget = |chat: &str| run("forgetPausedChat", vec![("chatId", Js::str(chat))]);
+    let paused_chats = || items(&run("read", vec![]).prop("pausedChats"));
+
+    assert_eq!(forget("old"), Js::Bool(true));
+    assert_eq!(paused_chats(), [Js::str("main")]);
+    assert_eq!(forget("old"), Js::Bool(false), "once");
+    assert_eq!(forget("main"), Js::Bool(true));
+    assert_eq!(paused_chats(), Vec::<Js>::new());
+    assert!(run("read", vec![]).prop("pausedAt").truthy(), "the project stays paused");
+}

@@ -26,7 +26,8 @@ import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import { GITHUB_TOKEN, startFakeGitHub, type FakeGitHub } from '../helpers/fake-github';
 import { writeFakeProgram } from '../helpers/fake-program';
 import { expectLogged, lines } from './answer-log';
-import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
+import { defaultsInNode, turnsInNode } from '../helpers/rust-switches';
+import { COC_ENTRY, rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 import { installFakeCodex } from './without-node';
 
 const FAKE = path.resolve(__dirname, '../../../coc-native/rust/core/tests/fixtures/copilot/fake-cli.cjs');
@@ -52,8 +53,8 @@ class Host {
     dir!: string;
     front!: RustFront;
 
-    /** `extra` is added to the environment, and `config` to the settings. */
-    constructor(private readonly extra: Record<string, string> = {}, private readonly config = '') {}
+    /** `extra` is added to the environment, and `config` to the settings; with `node` a Node server runs beside it. */
+    constructor(private readonly extra: Record<string, string> = {}, private readonly config = '', private readonly node = false) {}
 
     async restart(down = () => {}): Promise<void> {
         await this.front.kill();
@@ -70,7 +71,7 @@ class Host {
         const logs = `process.env.FAKE_CODEX_LOG = ${JSON.stringify(path.join(this.dir, 'codex') + path.sep)} + Math.round(performance.timeOrigin * 1000) + '-' + process.pid + '.log';`;
         installFakeCodex(this.dir, [{ slug: 'gpt-5', display_name: 'GPT 5', visibility: 'list', default_reasoning_level: 'medium', supported_reasoning_levels: [{ effort: 'low' }, { effort: 'medium' }, { effort: 'high' }] }], logs);
         // coc-server finds the CLIs, and what CoC ships, from the entry up.
-        fs.writeFileSync(path.join(this.dir, 'entry.cjs'), '');
+        fs.writeFileSync(path.join(this.dir, 'entry.cjs'), this.node ? `require(${JSON.stringify(COC_ENTRY)});\n` : '');
         writeFakeProgram(path.join(this.dir, 'node_modules/@anthropic-ai', `claude-agent-sdk-${platform}`, 'claude'), FAKE_CLAUDE);
         const ours = path.join(this.dir, 'node_modules/@plusplusoneplusplus');
         fs.mkdirSync(ours);
@@ -1504,6 +1505,101 @@ describe.skipIf(why !== undefined)(`a paused project${why ? ` [skipped: ${why}]`
             `user: ${RESULT}`, `assistant: echo: ${RESULT}`,
             'user: second typed', 'assistant: echo: second typed',
         ]);
+    }, 120_000);
+});
+
+describe.skipIf(why !== undefined).each([
+    ['no Node server', false],
+    ['a Node server beside it', true],
+] as const)(`a chat moved out of a paused project, with %s${why ? ` [skipped: ${why}]` : ''}`, (_, node) => {
+    const ID = 'group-moved';
+    let host: Host;
+    beforeAll(async () => {
+        // The chats' turns stay with coc-server, which finds the scripted agents;
+        // there they get CoC's tools, so those stay there too.
+        const turnsHere = Object.fromEntries(Object.keys(turnsInNode()).map(name => [name, 'server']));
+        const here = { ...turnsHere, COC_STORE_OWNER_AGENT_TOOLS: 'server' };
+        host = new Host(node ? { COC_SERVER_WITHOUT_NODE: '0', ...defaultsInNode(), ...here } : {}, '', node);
+        await host.start();
+        const rootPath = path.join(host.dir, 'data/repos', ID, 'workspace');
+        fs.mkdirSync(rootPath, { recursive: true });
+        fs.writeFileSync(path.join(host.dir, 'data/repos', ID, 'group.json'), JSON.stringify({ name: 'Moved', members: [], remoteRepos: [] }));
+        await host.client(ProjectService).createRepo({ id: ID, rootPath, name: 'Moved' });
+    }, 180_000);
+    afterAll(() => host?.close());
+
+    const pause = (paused: boolean) => host.client(ProjectService).updateProject({
+        project: { id: ID, pausedAt: paused ? timestampNow() : undefined }, updateMask: { paths: ['paused_at'] },
+    });
+    /** What Copilot was sent as each message, whole. */
+    const sentPrompts = () => host.sent().filter(({ method }) => method === 'session.send')
+        .map(({ params }) => String((params as { prompt?: unknown } | undefined)?.prompt));
+    /** The user's text of each message Copilot was sent, as the fake reads it. */
+    const prompts = () => sentPrompts().map(prompt => prompt.split('\n\n<repo_group_context>')[0].trimEnd().split('\n').pop());
+    const waiting = (id: string) => ((JSON.parse(String(host.chat(id).metadata)) as { __pendingMessages?: { content: string }[] }).__pendingMessages ?? [])
+        .map(({ content }) => content);
+    const live = (id: string) => host.query("SELECT id FROM queue_tasks WHERE process_id = ? AND status IN ('queued', 'running')", id);
+
+    /** What new sessions were told of the conversation before them. */
+    const handoffs = () => host.sent().filter(({ method }) => method === 'session.create' || method === 'session.resume')
+        .map(({ params }) => JSON.stringify(params ?? {})).filter(params => params.includes('<conversation_handoff>'));
+
+    it.each([false, true])('goes on from its transcript, then runs the waiting message once (restarted in between: %s)', async restarted => {
+        let chats = host.client(ChatService);
+        // A case that failed before its resume leaves no pause behind for the next.
+        await pause(false);
+        const word = restarted ? 'quince' : 'kumquat';
+        const { chat } = await chats.createChat({ repoId: ID, text: `remember the word ${word}`, model: { provider: 'copilot' } });
+        const id = chat!.id;
+        await host.settled(id, 'completed', 2);
+        const before = prompts().length;
+        await chats.sendMessage({ chatId: id, workspaceId: ID, text: 'please wait' });
+        await until(() => expect(prompts().slice(before)).toEqual(['please wait']));
+        await chats.sendMessage({ chatId: id, workspaceId: ID, text: 'typed while it worked', delivery: DeliveryMode.QUEUE });
+        expect(waiting(id)).toEqual(['typed while it worked']);
+        await pause(true);
+        await until(() => expect(host.chat(id).status).toBe('cancelled'));
+
+        const { chat: moved } = await chats.updateChat({ chat: { id, repoId: REPO }, updateMask: { paths: ['repo_id'] } });
+        const copy = moved!.id;
+        expect(copy).not.toBe(id);
+        expect(waiting(copy)).toEqual(['typed while it worked']);
+        expect(waiting(id)).toEqual([]);
+        if (restarted) {
+            await host.restart();
+            // The server listens on a new port now.
+            chats = host.client(ChatService);
+        }
+        // The move alone starts nothing, also not after a restart.
+        await new Promise(resolve => setTimeout(resolve, 2_000));
+        expect(prompts()).toHaveLength(before + 1);
+        expect(live(copy)).toEqual([]);
+        expect(waiting(copy)).toEqual(['typed while it worked']);
+
+        await chats.sendMessage({ chatId: copy, workspaceId: REPO, text: 'what was the word?' });
+        await host.reaches(copy, () => {
+            expect(prompts().slice(before)).toHaveLength(3);
+            expect(waiting(copy)).toEqual([]);
+            expect(host.chat(copy).status).toBe('completed');
+            expect(live(copy)).toEqual([]);
+        });
+        // The new message first, with what the old turns said, then the one that waited.
+        expect(prompts().slice(before)).toEqual(['please wait', 'what was the word?', 'typed while it worked']);
+        // The copy has no session: the new one gets the old turns in its system message.
+        expect(handoffs().filter(params => params.includes(word))).not.toEqual([]);
+        const said = host.turns(copy).filter(turn => !turn.streaming).map(({ role, content }) => `${String(role)}: ${String(content).split('\n').at(-1)}`);
+        expect(said.slice(-4)).toEqual([
+            'user: what was the word?', 'assistant: echo: what was the word?',
+            'user: typed while it worked', 'assistant: echo: typed while it worked',
+        ]);
+
+        // A resume of the project leaves the archived chat as it was.
+        const turns = host.turns(id).length;
+        await pause(false);
+        await new Promise(resolve => setTimeout(resolve, 2_000));
+        expect(prompts()).toHaveLength(before + 3);
+        expect(host.turns(id)).toHaveLength(turns);
+        expect(live(id)).toEqual([]);
     }, 120_000);
 });
 

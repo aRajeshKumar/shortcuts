@@ -10,7 +10,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { NativeDatabase, RalphGrillingStore, RalphSessionStore, reconcileRalphGrillingGoal } from '@plusplusoneplusplus/coc-native';
-import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, type AIProcess } from '../helpers/chat-store';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 type Loose = Record<string, any>;

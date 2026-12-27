@@ -6,11 +6,11 @@ import * as http from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import { type Route, createRouter } from './helpers/test-routes';
-import { createMockProcessStore } from './helpers/mock-process-store';
 import { forgetGitReads } from '@plusplusoneplusplus/coc-native';
 import { compileReviewContentQuery } from '../../../coc-dashboard/src/react/features/git/diff/reviewContentSearch';
 import { computeDiffLines } from '../../../coc-dashboard/src/react/features/git/diff/UnifiedDiffViewer';
 import { createDiffLineIndexResolver } from '../../../coc-dashboard/src/react/features/git/diff/diffCoords';
+import { repoStore } from './helpers/git-server';
 
 const roots: string[] = [];
 const servers: http.Server[] = [];
@@ -38,7 +38,7 @@ function fixture(marker: string) {
     return { root, head: git(root, 'rev-parse', 'HEAD') };
 }
 async function serve(workspaces: Array<{ id: string; rootPath: string }>) {
-    const store = createMockProcessStore({ initialWorkspaces: workspaces.map(ws => ({ ...ws, name: ws.id })) });
+    const store = repoStore(workspaces.map(ws => ({ ...ws, name: ws.id })));
     const routes: Route[] = [];
     registerGitRestRoutes(routes, { store });
     const server = http.createServer(createRouter({ routes }));

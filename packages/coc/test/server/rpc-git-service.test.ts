@@ -5,8 +5,7 @@ import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Code } from '@connectrpc/connect';
 import { ChangeStage, CompareBase, FileStatus, GitService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
-import { createMockProcessStore } from './helpers/mock-process-store';
-import { gitServer } from './helpers/git-server';
+import { gitServer, repoStore, type RepoStore } from './helpers/git-server';
 import type { RustServer } from '../helpers/rust-server';
 import { safeRmSync } from '../helpers/safe-rm';
 import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
@@ -19,7 +18,7 @@ describe('Connect RPC: GitService', () => {
     let tmp: string;
     let repo: string;
     let served: RustServer;
-    let store: ReturnType<typeof createMockProcessStore>;
+    let store: RepoStore;
 
     beforeEach(async () => {
         tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rpc-git-')));
@@ -36,8 +35,7 @@ describe('Connect RPC: GitService', () => {
         git(repo, 'push', '-u', 'origin', 'main');
         git(remote, 'symbolic-ref', 'HEAD', 'refs/heads/main');
         git(repo, 'remote', 'set-head', 'origin', 'main');
-        store = createMockProcessStore();
-        (store.getWorkspaces as any).mockResolvedValue([{ id: 'ws1', name: 'Repo', rootPath: repo }]);
+        store = repoStore([{ id: 'ws1', name: 'Repo', rootPath: repo }]);
         // Another repo under the id: the calls of all tests share one server.
         served = await gitServer({ store });
     });
@@ -174,7 +172,7 @@ describe('Connect RPC: GitService', () => {
         const other = path.join(tmp, 'other');
         git(tmp, 'clone', path.join(tmp, 'remote.git'), other);
         git(other, 'reset', '--hard', 'HEAD~1');
-        (store.getWorkspaces as any).mockResolvedValue([{ id: 'ws1', name: 'Repo', rootPath: repo }, { id: 'ws2', name: 'Other', rootPath: other }]);
+        store = repoStore([{ id: 'ws1', name: 'Repo', rootPath: repo }, { id: 'ws2', name: 'Other', rootPath: other }]);
         await gitServer({ store });
         const applied = await c.run({ repoId: 'ws2', op: { case: 'applyPatch', value: { patch: exported.diff, source: exported.patchSource } } });
         expect(applied).toMatchObject({ success: true, targetBranch: 'main', appliedCount: 1, stashed: false });

@@ -10,7 +10,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatSideNotesManager } from '@plusplusoneplusplus/coc-native';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '../helpers/chat-store';
 import { addChat, ended } from './front-chats';
 import { oneAnswer, type ChatMethod } from './front-parity';
 import { rustFrontUnavailable, type RustFront } from './targets';

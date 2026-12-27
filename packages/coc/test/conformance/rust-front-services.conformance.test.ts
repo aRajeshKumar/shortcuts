@@ -16,7 +16,7 @@ import {
     CheckClaudeProxyRequestSchema, GetFileRequestSchema, GetWorkItemRequestSchema, GitService, ListFilesRequestSchema, ListWorkItemsRequestSchema, ProjectService, RootKind, createCocClient, createCocTransport, SettingScopeKind, SettingService,
 } from '@plusplusoneplusplus/coc-api';
 import { GitWorktrees, NativeDatabase, runSandboxOp } from '@plusplusoneplusplus/coc-native';
-import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, type AIProcess } from '../helpers/chat-store';
 import { waitForChange } from '../helpers/watch-changes';
 import { expectLogged, loggedAnswer } from './answer-log';
 import { addChat } from './front-chats';

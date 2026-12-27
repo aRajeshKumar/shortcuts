@@ -7,7 +7,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { GLOBAL_WORKSPACE_ID } from '@plusplusoneplusplus/coc-native';
-import { getBundledSkillsPath, SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '../helpers/chat-store';
 import { ChatService, ExtensionService } from '@plusplusoneplusplus/coc-api';
 import { expectLogged } from './answer-log';
 import { addChat } from './front-chats';
@@ -22,7 +22,7 @@ interface Answer { extensions?: Listed[]; results?: { name: string; action: stri
 interface Side { base: string; front: RustFront; store: SqliteProcessStore }
 
 const SKILLS = '.github/skills';
-const COMES_WITH_COC = fs.readdirSync(getBundledSkillsPath());
+const COMES_WITH_COC = fs.readdirSync(path.resolve(__dirname, '../../resources/bundled-skills'));
 /** This checkout, where the bundled skills are: another folder on every machine. */
 const CHECKOUT = path.resolve(__dirname, '../../../..');
 const skillText = (name: string, more = '') => `---\nname: ${name}\ndescription: "Does ${name} é"\nversion: 1.2.0\nvariables: [a, b]\n${more}---\n\n# ${name}\n\nThe body.\n`;

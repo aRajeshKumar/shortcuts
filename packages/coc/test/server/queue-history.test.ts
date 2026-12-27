@@ -7,9 +7,6 @@
  * - DELETE /api/queue/history/:taskId for nonexistent → 404
  * - History persists across server restart (loaded from disk)
  *
- * Note: GET /api/queue/history returns entries newest-first because
- * TaskQueueManager.addToHistory() uses unshift() (prepend).
- *
  * Note on history persistence: tested in queue-persistence-restart.test.ts.
  */
 
@@ -20,7 +17,6 @@ import * as os from 'os';
 import * as path from 'path';
 import { createExecutionServer, type RustServer } from '../helpers/rust-server';
 import { safeRmSync } from '../helpers/safe-rm';
-import { TaskQueueManager } from '@plusplusoneplusplus/forge';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 
 // ============================================================================
@@ -148,32 +144,5 @@ describe('Queue History Retention', () => {
         expect(history.some((t: any) => t.id === id2)).toBe(false);
         expect(history.some((t: any) => t.id === id1)).toBe(true);
         expect(history.some((t: any) => t.id === id3)).toBe(true);
-    });
-});
-
-// ============================================================================
-// Unit-level retention limit tests (via TaskQueueManager API)
-// ============================================================================
-
-describe('TaskQueueManager history retention limit', () => {
-    it('adding entries beyond maxHistorySize prunes oldest entries', () => {
-        const maxHistorySize = 5;
-        const mgr = new TaskQueueManager({ keepHistory: true, maxHistorySize });
-
-        // Enqueue, start, and complete more tasks than maxHistorySize
-        for (let i = 0; i < maxHistorySize + 3; i++) {
-            const id = mgr.enqueue({
-                type: 'chat',
-                priority: 'normal',
-                payload: { displayName: `task-${i}` },
-                config: {},
-            });
-            mgr.markStarted(id);
-            mgr.markCompleted(id, { success: true, output: '' });
-        }
-
-        // History should be capped at maxHistorySize
-        const history = mgr.getHistory();
-        expect(history.length).toBe(maxHistorySize);
     });
 });

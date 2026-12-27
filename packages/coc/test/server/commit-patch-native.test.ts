@@ -8,8 +8,8 @@ import { loadCommitShowPatch } from '@plusplusoneplusplus/coc-native';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import { withGitRpc } from './helpers/git-rpc';
 import { type Route, createRouter } from './helpers/test-routes';
-import { createMockProcessStore } from './helpers/mock-process-store';
 import { forgetGitReads } from '@plusplusoneplusplus/coc-native';
+import { repoStore } from './helpers/git-server';
 
 const roots: string[] = [];
 const servers: http.Server[] = [];
@@ -38,7 +38,7 @@ function fixture(marker: string) {
     return { root, head: git(root, 'rev-parse', 'HEAD') };
 }
 async function serve(workspaces: Array<{ id: string; rootPath: string }>) {
-    const store = createMockProcessStore({ initialWorkspaces: workspaces.map(ws => ({ ...ws, name: ws.id })) });
+    const store = repoStore(workspaces.map(ws => ({ ...ws, name: ws.id })));
     const routes: Route[] = [];
     registerGitRestRoutes(routes, { store });
     const server = http.createServer(createRouter({ routes }));
@@ -76,7 +76,7 @@ const timer = setInterval(() => {
         const quote = (value: string) => `'${value.replaceAll('\\', '/').replaceAll("'", "'\\''")}'`;
         git(repo.root, 'config', 'diff.block.textconv', `${quote(process.execPath)} ${quote(helper)} ${quote(repo.root)}`);
         fs.writeFileSync(path.join(repo.root, '.gitattributes'), '*.txt diff=block\n');
-        const workspaces = createMockProcessStore({ initialWorkspaces: [{ id: 'one', name: 'One', rootPath: repo.root }] });
+        const workspaces = repoStore([{ id: 'one', name: 'One', rootPath: repo.root }]);
         const server = http.createServer(withGitRpc(createRouter({ routes: [] }), { store: workspaces }));
         servers.push(server);
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));

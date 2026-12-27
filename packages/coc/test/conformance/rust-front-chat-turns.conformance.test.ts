@@ -16,7 +16,7 @@ import { timestampNow } from '@bufbuild/protobuf/wkt';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
 import { AutomationService, AutomationState, ChatMode, ChatService, CommentService, decodeCommentId, CompactChatResponseSchema, DeliveryMode, EventService, ProjectService, ServerService, WatchRequestSchema, WatchResponseSchema } from '@plusplusoneplusplus/coc-api';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '../helpers/chat-store';
 import { DocumentCollection, NativeCronStore, NativeDatabase, NativeWakeupStore, PullRequestChatBindingStore } from '@plusplusoneplusplus/coc-native';
 import type { CronEntry } from '../helpers/stores/cron-types';
 import type { WakeupEntry } from '../helpers/stores/wakeup-types';
@@ -74,7 +74,7 @@ class Host {
         writeFakeProgram(path.join(this.dir, 'node_modules/@anthropic-ai', `claude-agent-sdk-${platform}`, 'claude'), FAKE_CLAUDE);
         const ours = path.join(this.dir, 'node_modules/@plusplusoneplusplus');
         fs.mkdirSync(ours);
-        for (const name of ['coc', 'forge']) {fs.symlinkSync(path.resolve(__dirname, '../../..', name), path.join(ours, name), 'junction');}
+        fs.symlinkSync(path.resolve(__dirname, '../..'), path.join(ours, 'coc'), 'junction');
         fs.writeFileSync(path.join(this.dir, 'data/config.yaml'), 'ralph:\n  enabled: true\n' +
             'defaultProvider: copilot\nclaude:\n  enabled: true\ncodex:\n  enabled: true\ndangerousCommandGuard:\n  enabled: true\nterminal:\n  enabled: false\nskills:\n  autoUpdate: false\n  defaultSkills: []\ncron:\n  enabled: true\n' + this.config);
         await this.serve();
@@ -2261,7 +2261,7 @@ describe.skipIf(why !== undefined)(`dreams${why ? ` [skipped: ${why}]` : ''}`, (
     beforeAll(async () => {
         await host.start();
         const data = path.join(host.dir, 'data');
-        fs.cpSync(path.resolve(__dirname, '../../../forge/resources/bundled-skills/dream'), path.join(data, 'skills/dream'), { recursive: true });
+        fs.cpSync(path.resolve(__dirname, '../../resources/bundled-skills/dream'), path.join(data, 'skills/dream'), { recursive: true });
         fs.mkdirSync(path.join(data, 'repos', REPO), { recursive: true });
         fs.writeFileSync(path.join(data, 'repos', REPO, 'preferences.json'), JSON.stringify({ dreams: { enabled: true } }));
     }, 180_000);

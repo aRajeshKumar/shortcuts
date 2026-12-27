@@ -9,7 +9,7 @@ import { createRouter, type Route } from './helpers/test-routes';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import { forgetGitReads } from '@plusplusoneplusplus/coc-native';
 import type { WorkingTreeFileContent } from '@plusplusoneplusplus/coc-native';
-import { createMockProcessStore } from './helpers/mock-process-store';
+import { repoStore } from './helpers/git-server';
 
 /** A side past this many bytes is flagged `tooLarge`. */
 const MAX_CONTENT_BYTES = 10 * 1024 * 1024;
@@ -114,8 +114,7 @@ describe('commit and branch-range full-text diff content', () => {
         c.git('config', `branch.${branch}.remote`, 'origin');
         c.git('config', `branch.${branch}.merge`, 'refs/heads/topic');
         c.write('range.txt', 'dirty disk\n');
-        const store = createMockProcessStore();
-        store.getWorkspaces.mockResolvedValue([
+        const store = repoStore([
             { id: 'ws-a', name: 'A', rootPath: a.root },
             { id: 'ws-b', name: 'B', rootPath: b.root },
             { id: 'ws-c', name: 'C', rootPath: c.root },

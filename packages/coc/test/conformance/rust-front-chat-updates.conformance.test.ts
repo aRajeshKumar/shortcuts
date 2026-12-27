@@ -6,7 +6,7 @@ import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { ChatLayout, createRepoGroup } from '@plusplusoneplusplus/coc-native';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '../helpers/chat-store';
 import { onAnyMachine } from './answer-log';
 import { CHATS, addChat, ended, iso, reply, type Loose } from './front-chats';
 import { oneAnswer, type ChatMethod } from './front-parity';

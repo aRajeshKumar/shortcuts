@@ -313,7 +313,7 @@ fn opens_its_data_folder() {
     std::fs::write(dashboard.join("bundle.js"), "let page;").unwrap();
     std::fs::write(dashboard.join("bundle.css"), "body {}").unwrap();
     let modules = lib.join("node_modules").join("@plusplusoneplusplus");
-    let shipped = modules.join("forge").join("resources").join("bundled-skills").join("grill-me");
+    let shipped = modules.join("coc").join("resources").join("bundled-skills").join("grill-me");
     std::fs::create_dir_all(&shipped).unwrap();
     std::fs::write(shipped.join("SKILL.md"), "---\nname: grill-me\n---\n").unwrap();
     let data = dir.path().join("data");

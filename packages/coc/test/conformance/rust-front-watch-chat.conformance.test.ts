@@ -12,7 +12,7 @@ import { ValueSchema } from '@bufbuild/protobuf/wkt';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { GLOBAL_WORKSPACE_ID } from '@plusplusoneplusplus/coc-native';
 import { ChatService, ProjectService, SettingScopeKind, SettingService, WatchResponseSchema, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '../helpers/chat-store';
 import { createBotControlMetadata } from '../helpers/stores/bot-control-metadata';
 import { CHATS, addChat, at, ended, iso, reply, type Loose } from './front-chats';
 import { expectLogged, loggedUpdates } from './answer-log';

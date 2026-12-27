@@ -66,7 +66,6 @@ describe.each(BROWSER_SAFE_ENTRY_POINTS)('%s browser boundary', entryPoint => {
             expect(input).not.toMatch(/coc-core[/\\]dist[/\\]platform[/\\]exec-utils/);
             expect(input).not.toMatch(/coc-core[/\\]dist[/\\]platform[/\\]path-security/);
             expect(input).not.toMatch(/coc-core[/\\]dist[/\\]platform[/\\]index/);
-            expect(input).not.toMatch(/forge[/\\]dist[/\\]index\.js$/);
         }
 
         expect(inputs.length).toBeGreaterThan(0);
@@ -93,7 +92,7 @@ describe('server shared-runtime boundary', () => {
                         ? [path.join(dir, entry.name)] : []);
         }
         const runtimeLoads: string[] = [];
-        for (const pkg of ['coc', 'forge', 'coc-core', 'coc-api', 'coc-native']) {
+        for (const pkg of ['coc', 'coc-core', 'coc-api', 'coc-native']) {
             for (const file of files(path.join(packagesRoot, pkg, 'src'))) {
                 const text = fs.readFileSync(file, 'utf8');
                 // Transpiling only drops code, so a file that never names the

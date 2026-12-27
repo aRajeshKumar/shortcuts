@@ -13,7 +13,7 @@ import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
 import { ChatService, ProjectService, RemoteServerKind, SandboxService, ServerService } from '@plusplusoneplusplus/coc-api';
 import { mutateRepoGroup, PluginService, readSavedProjectExtensions } from '@plusplusoneplusplus/coc-native';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '../helpers/chat-store';
 import { addChat } from './front-chats';
 import { overHttp, type Stream } from './front-streams';
 import { rustFrontUnavailable, type RustFront } from './targets';

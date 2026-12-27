@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Code } from '@connectrpc/connect';
 import { ProjectService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { followProjectArtifacts, isArtifactsFolderMissing } from '@plusplusoneplusplus/coc-native';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '../../helpers/chat-store';
 import { CanvasStore } from '../../helpers/stores/canvas-store';
 import { createRepoGroup } from '@plusplusoneplusplus/coc-native';
 import { rustFrontUnavailable } from '../targets';

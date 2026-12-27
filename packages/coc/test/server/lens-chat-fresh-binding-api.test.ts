@@ -1,10 +1,9 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import * as http from 'http';
-import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import type { ProcessStore } from '../helpers/chat-store';
 import { createRouter, type Route } from './helpers/test-routes';
-import { createMockProcessStore } from './helpers/mock-process-store';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
-import { gitServer } from './helpers/git-server';
+import { gitServer, repoStore } from './helpers/git-server';
 
 async function request(
     url: string,
@@ -50,8 +49,7 @@ describe('Lens chat fresh binding API endpoints', () => {
     const WORKSPACE_B = 'ws-lens-b';
 
     beforeAll(async () => {
-        const store = createMockProcessStore();
-        vi.mocked(store.getWorkspaces).mockResolvedValue([
+        const store = repoStore([
             { id: WORKSPACE_A, name: 'Lens Repo A', rootPath: '/test/repo-a' },
             { id: WORKSPACE_B, name: 'Lens Repo B', rootPath: '/test/repo-b' },
         ]);

@@ -11,7 +11,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { create, toBinary } from '@bufbuild/protobuf';
 import { CreateFileRequestSchema, ProjectService, RootKind, SearchFilesRequestSchema, createCocClient, createCocTransport, recordDocumentId } from '@plusplusoneplusplus/coc-api';
 import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '../helpers/chat-store';
 import { CanvasStore, type CreateCanvasInput } from '../helpers/stores/canvas-store';
 import { loggedAnswer } from './answer-log';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';

@@ -36,7 +36,7 @@ pub use parser::Parsed;
 /// What the `coc` script knows about itself, or coc-server found without it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Script {
-    /// forge's `resources/bundled-skills`.
+    /// The coc package's `resources/bundled-skills`.
     bundled_skills: String,
     version: String,
     /// Columns of the terminal; `None` when the stream is not one.

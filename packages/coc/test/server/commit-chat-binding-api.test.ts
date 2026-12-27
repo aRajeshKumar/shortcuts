@@ -13,9 +13,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import * as http from 'http';
 import { createRouter, type Route } from './helpers/test-routes';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
-import { gitServer } from './helpers/git-server';
-import { createMockProcessStore } from './helpers/mock-process-store';
-import type { MockProcessStore } from './helpers/mock-process-store';
+import { gitServer, repoStore, type RepoStore } from './helpers/git-server';
 import { CommitChatBindingStore } from '@plusplusoneplusplus/coc-native';
 
 function request(
@@ -58,14 +56,13 @@ function request(
 describe('Commit-Chat Binding API endpoints', () => {
     let server: http.Server;
     let port: number;
-    let store: MockProcessStore;
+    let store: RepoStore;
     let bindingStore: CommitChatBindingStore;
 
     const WORKSPACE_ID = 'ws-binding-test';
 
     beforeAll(async () => {
-        store = createMockProcessStore();
-        (store.getWorkspaces as any).mockResolvedValue([
+        store = repoStore([
             { id: WORKSPACE_ID, name: 'Test Repo', rootPath: '/test/repo' },
         ]);
 

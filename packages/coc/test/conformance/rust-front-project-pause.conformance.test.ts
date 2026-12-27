@@ -10,7 +10,7 @@ import { timestampNow } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-web';
 import { ChatService, ProjectService } from '@plusplusoneplusplus/coc-api';
-import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, type AIProcess } from '../helpers/chat-store';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const why = rustFrontUnavailable();

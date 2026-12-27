@@ -1,5 +1,6 @@
 use coc_native_core::forge_utils::{final_reply::*, paste::*, preview::*, template::*, version::*};
-use serde_json::json;
+use coc_native_core::shared_git::{compute_remote_hash, normalize_remote_url_for_hash};
+use serde_json::{json, Value};
 use std::collections::HashMap;
 
 fn units(s: &str) -> Vec<u16> {
@@ -154,4 +155,31 @@ fn cleanup_deletes_only_stale_regular_files() {
     assert_eq!(cleanup_all_stale_paste_files(&data, 3_600_000.0), 0);
     assert_eq!(cleanup_all_stale_paste_files(&data, 1_000.0), 1);
     std::fs::remove_dir_all(&data).unwrap();
+}
+
+/// Previews, final replies, notes, versions and remote URLs, with the answer each one has to get.
+#[test]
+fn recorded_cases() {
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("fixtures/forge_utils/cases.json")).unwrap();
+    for case in &cases {
+        let args = case["args"].as_array().unwrap();
+        let text = |at: usize| args.get(at).and_then(Value::as_str).unwrap_or_default();
+        let turns = || args[0].as_array().unwrap().as_slice();
+        let shown = |units: Option<Vec<u16>>| json!(units.map(|it| String::from_utf16_lossy(&it)));
+        let got = match case["fn"].as_str().unwrap() {
+            "forgeCompareVersions" => json!(compare_versions(text(0), text(1))),
+            "forgeMessagePreview" => {
+                let length = args[1].as_u64().unwrap() as usize;
+                shown(compute_message_preview(&units(text(0)), length))
+            }
+            "forgeReplyPreview" => shown(compute_reply_preview(&units(text(0)))),
+            "forgeFinalReplyText" => json!(final_reply_text(turns())),
+            "forgeLatestNoteText" => json!(latest_note_text(turns())),
+            "computeRemoteHash" => json!(compute_remote_hash(text(0))),
+            "normalizeRemoteUrlForHash" => json!(normalize_remote_url_for_hash(text(0))),
+            other => panic!("{other}"),
+        };
+        assert_eq!(got, case["result"], "{}", case["test"]);
+    }
 }

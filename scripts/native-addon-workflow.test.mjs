@@ -85,7 +85,7 @@ test("coc-native-linux and coc-native-macos are coc-native's other legs: same st
 
 // The Linux job of each consumer keeps the plain name; its Windows twin waits
 // for coc-native (Windows) alone. Same steps, and the gate requires both.
-const WINDOWS_TWINS = ["forge-test", "coc-test", "coc-serve-smoke", "coc-desktop-test"];
+const WINDOWS_TWINS = ["shared-test", "coc-test", "coc-serve-smoke", "coc-desktop-test"];
 
 test("Windows consumers are separate jobs gated on the Windows addon alone, and the gate needs them", () => {
     for (const name of WINDOWS_TWINS) {
@@ -108,7 +108,7 @@ test("Windows consumers are separate jobs gated on the Windows addon alone, and 
 // Each consumer that runs on macOS has a macOS twin that waits only for
 // coc-native-macos. Same steps, and the gate requires it, so a macOS failure
 // still blocks.
-const MACOS_TWINS = ["forge-test", "coc-test", "coc-desktop-test"];
+const MACOS_TWINS = ["shared-test", "coc-test", "coc-desktop-test"];
 
 test("macOS consumers are separate jobs gated on the macOS addon alone, and the gate needs them", () => {
     for (const name of MACOS_TWINS) {
@@ -157,8 +157,7 @@ test("the coc-server artifact carries the symbols language server, and every con
     assert.deepEqual(names, ["coc-native-${{ inputs.os }}", "coc-server-${{ inputs.os }}"]);
 });
 
-// Dec 26: forge-test's coc-tool-bridge test began to start coc-server and
-// failed with EACCES, since a download drops the executable bit and only
+// A test that starts coc-server fails with EACCES, since a download drops the executable bit and only
 // some jobs named it. Every job that downloads coc-server can run it.
 test("every job that downloads coc-server can run it", () => {
     const steps = loadAction("native-artifact").runs.steps;
@@ -247,7 +246,7 @@ test("the cross-platform coc suite uses its matching addon", () => {
 });
 
 test("macOS CI builds and consumes native artifacts on the same pinned ARM64 runner", () => {
-    for (const name of ["coc-native-macos", "forge-test-macos", "coc-test-macos", "coc-desktop-test-macos"]) {
+    for (const name of ["coc-native-macos", "shared-test-macos", "coc-test-macos", "coc-desktop-test-macos"]) {
         const runners = new Set(jobBlock(ci, name).match(/\bmacos-(?!go\b)[\w-]+/g));
         assert.deepEqual(runners, new Set(["macos-15"]),
             `${name} must use the ARM64 pool and match the native artifact's architecture`);
@@ -380,38 +379,13 @@ test("Windows desktop CI launches the real app against a late-ready forked serve
     assert.ok(delay > 30 && delay < 120, "the readiness delay must sit between 30s and the 120s allowance");
 });
 
-// forge compiles against @plusplusoneplusplus/coc-native (git and the agent
-// contract types), and its dist/ is generated, not committed — so a job that
-// runs `tsc` over forge before building the addon package fails with TS2307
-// rather than a test failure. Ordering, not just presence, is what the build
-// depends on.
-//
-// Only the jobs that still name both steps are in this list. coc-test unpacks
-// the tarball build-shared produced; build-shared and e2e both delegate the
-// ordering to a prebuild.mjs (forge's and packages/coc's), whose
-// REQUIRED_BUILD_WORKSPACES order prebuild.test.ts checks against the real
-// package.json dependency edges. scripts/shared-build-workflow.test.mjs pins
-// that those jobs really do go through prebuild.
-const BUILDS_FORGE = ["forge-test"];
-
-test("every job that builds forge builds the addon package first", () => {
-    for (const name of BUILDS_FORGE) {
-        const job = jobBlock(ci, name);
-        const native = job.indexOf("npm run build -w packages/coc-native");
-        const forge = job.indexOf("npm run build -w packages/forge");
-        assert.notEqual(native, -1, `${name} must build the coc-native package`);
-        assert.notEqual(forge, -1, `${name} must build the forge package`);
-        assert.ok(native < forge, `${name} must build coc-native before forge`);
-    }
-});
-
-// The forge suite reads git through the addon, and it has no
-// JavaScript lane — without the binary every git test throws
-// NativeAddonLoadError instead of running.
-const READS_GIT_NATIVELY = ["forge-test", "forge-test-windows", "forge-test-macos"];
-
-test("the suites that read git natively download the addon", () => {
-    for (const name of READS_GIT_NATIVELY) {
+// coc-core compiles against @plusplusoneplusplus/coc-native, whose dist/ is
+// generated, not committed.
+test("shared-test builds the addon package before what imports it, and downloads the addon", () => {
+    const job = jobBlock(ci, "shared-test");
+    const [native, core] = ["coc-native", "coc-core"].map((name) => job.indexOf(`npm run build -w packages/${name}`));
+    assert.ok(native !== -1 && native < core, "shared-test must build coc-native before coc-core");
+    for (const name of ["shared-test", "shared-test-windows", "shared-test-macos"]) {
         assert.ok(needsOf(name).includes(addonOf(name)), `${name} must wait for the coc-native build`);
         assert.ok(downloadsOwnAddon(name), `${name} must download its platform addon`);
     }
@@ -660,16 +634,14 @@ test('serve-loop builds skip repeated prebuild dependencies but still write buil
         mkdirSync(bin);
         writeFileSync(join(bin, 'npm'), '#!/bin/sh\necho unexpected >> "$CALLS"\nexit 99\n', { mode: 0o755 });
         writeFileSync(join(dir, 'package.json'), '{"version":"1.0.0"}\n');
-        for (const name of ['forge', 'coc']) {
-            const scripts = join(dir, 'packages', name, 'scripts');
-            mkdirSync(scripts, { recursive: true });
-            cpSync(fileURLToPath(new URL(`../packages/${name}/scripts/prebuild.mjs`, import.meta.url)), join(scripts, 'prebuild.mjs'));
-            const result = spawnSync(process.execPath, ['-e', 'import(process.argv[1]).then(m => m.runPrebuild())', join(scripts, 'prebuild.mjs')], {
-                encoding: 'utf8',
-                env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, CALLS: join(dir, 'calls'), COC_BUILD_DEPS_ALREADY_BUILT: '1' },
-            });
-            assert.equal(result.status, 0, result.stdout + result.stderr);
-        }
+        const scripts = join(dir, 'packages', 'coc', 'scripts');
+        mkdirSync(scripts, { recursive: true });
+        cpSync(fileURLToPath(new URL('../packages/coc/scripts/prebuild.mjs', import.meta.url)), join(scripts, 'prebuild.mjs'));
+        const result = spawnSync(process.execPath, ['-e', 'import(process.argv[1]).then(m => m.runPrebuild())', join(scripts, 'prebuild.mjs')], {
+            encoding: 'utf8',
+            env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, CALLS: join(dir, 'calls'), COC_BUILD_DEPS_ALREADY_BUILT: '1' },
+        });
+        assert.equal(result.status, 0, result.stdout + result.stderr);
         assert.ok(!existsSync(join(dir, 'calls')), 'dependency builds must not run again');
         assert.match(readFileSync(join(dir, 'packages/coc/src/server/core/build-info.ts'), 'utf8'), /BUILD_VERSION = "1\.0\.0-dev"/);
     } finally {
@@ -688,7 +660,7 @@ test('build cache checks real output paths and rejects missing native binaries',
         cpSync(fileURLToPath(new URL('../packages/coc-native/scripts', import.meta.url)), join(native, 'scripts'), { recursive: true });
         for (const [name, output] of [
             ['coc-native', 'src/index.js'], ['coc-core', 'index.js'], ['coc-shared', 'index.js'],
-            ['forge', 'index.js'], ['coc-api', 'index.js'], ['coc', 'index.js'], ['coc-dashboard', 'bundle.js'],
+            ['coc-api', 'index.js'], ['coc', 'index.js'], ['coc-dashboard', 'bundle.js'],
         ]) {
             const file = join(dir, 'packages', name, 'dist', output);
             mkdirSync(join(file, '..'), { recursive: true });
@@ -1162,32 +1134,32 @@ test('native lockfile excludes serde_json releases with JSON validation vulnerab
 // addon. Root test:packages omits these workspaces, so smoke startup alone does
 // not exercise migration, ownership or uncertain-delivery regressions.
 test('messaging consumer regressions run on all three native platforms', () => {
-    const job = jobOf('forge-test');
+    const job = jobOf('shared-test');
     assert.equal(job['runs-on'], '${{ matrix.os }}');
     assert.deepEqual(job.strategy.matrix.os, ['ubuntu-latest']);
-    assert.deepEqual(jobOf('forge-test-windows').strategy.matrix.os, ['windows-latest']);
-    assert.deepEqual(jobOf('forge-test-macos').strategy.matrix.os, ['macos-15']);
-    assert.ok(needsOf('forge-test').includes('coc-native-linux'));
-    for (const name of ['forge-test', 'forge-test-windows', 'forge-test-macos']) {
+    assert.deepEqual(jobOf('shared-test-windows').strategy.matrix.os, ['windows-latest']);
+    assert.deepEqual(jobOf('shared-test-macos').strategy.matrix.os, ['macos-15']);
+    assert.ok(needsOf('shared-test').includes('coc-native-linux'));
+    for (const name of ['shared-test', 'shared-test-windows', 'shared-test-macos']) {
         assert.ok(gateResults().needs.includes(name), name);
     }
 });
 
 test('messaging consumer builds and tests follow the matching addon and dependencies', () => {
-    const steps = stepsOf('forge-test');
+    const steps = stepsOf('shared-test');
     const find = (predicate, label) => {
         const index = steps.findIndex(predicate);
         assert.notEqual(index, -1, `missing step: ${label}`);
         return index;
     };
-    const forge = find((step) => /npm run build -w packages\/forge/.test(step.run ?? ''), 'forge build');
+    const shared = find((step) => /npm run build -w packages\/coc-shared/.test(step.run ?? ''), 'coc-shared build');
     const download = find((step) => step.uses === 'actions/download-artifact@v4', 'addon download');
     const build = find((step) => step.name === 'Build messaging consumers', 'Build messaging consumers');
     assert.equal(steps[download].with.name, 'coc-native-${{ matrix.os }}');
     assert.equal(steps[download].with.path, 'packages/coc-native');
-    assert.ok(forge < build && download < build);
+    assert.ok(shared < build && download < build);
     assert.equal(steps[build].run, 'npm run build -w packages/coc-api');
-    for (const index of [forge, download, build]) {
+    for (const index of [shared, download, build]) {
         assert.equal(steps[index].if, undefined, 'consumer validation and its prerequisites must run and fail normally on every platform');
         assert.equal(steps[index]['continue-on-error'], undefined);
     }
@@ -1228,7 +1200,7 @@ test("pull requests run macOS only when native or desktop code changes", () => {
     for (const output of ["macos", "windows", "coc_test_macos", "coc_test_windows"]) {
         assert.equal(changes.outputs[output], `\${{ steps.platforms.outputs.${output} }}`);
     }
-    for (const name of ["coc-native-macos", "forge-test-macos", "coc-desktop-test-macos"]) {
+    for (const name of ["coc-native-macos", "shared-test-macos", "coc-desktop-test-macos"]) {
         assert.match(jobOf(name).if ?? "", /needs\.(changes\.outputs\.macos == 'true'|coc-native-macos\.result == 'success')/, name);
     }
     assert.equal(gateResults().needs[0], "changes");
@@ -1472,7 +1444,7 @@ test("a pull request's macOS jobs start only after every Linux job passed", { sk
     const linux = gateResults().needs.filter((name) => name !== "macos-go"
         && [].concat(jobOf(name).strategy?.matrix?.os ?? jobOf(name)["runs-on"]).includes("ubuntu-latest"));
     assert.deepEqual([...needsOf("macos-go")].sort(), linux.sort(), "macos-go waits for every Linux job the gate requires");
-    assert.deepEqual(MACOS_JOBS().sort(), ["coc-desktop-test-macos", "coc-native-macos", "coc-server-macos", "coc-test-macos", "forge-test-macos", "native-rust-checks-macos"]);
+    assert.deepEqual(MACOS_JOBS().sort(), ["coc-desktop-test-macos", "coc-native-macos", "coc-server-macos", "coc-test-macos", "native-rust-checks-macos", "shared-test-macos"]);
     for (const name of MACOS_JOBS()) {
         const direct = needsOf(name).includes("macos-go");
         assert.ok(direct || needsOf(name).includes("coc-native-macos"), `${name} must wait for macos-go`);

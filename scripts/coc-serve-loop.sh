@@ -166,7 +166,7 @@ build_outputs_exist() {
     local package name names coc_path
     [[ -d "$REPO_ROOT/node_modules" && -f "$REPO_ROOT/packages/coc-dashboard/dist/bundle.js" ]] || return 1
     [[ -f "$REPO_ROOT/packages/coc-native/dist/src/index.js" ]] || return 1
-    for package in coc-core coc-shared forge coc-api coc; do
+    for package in coc-core coc-shared coc-api coc; do
         [[ -f "$REPO_ROOT/packages/$package/dist/index.js" ]] || return 1
     done
     names="$(prebuilt_names)" || return 1
@@ -519,8 +519,8 @@ build_coc() {
     fi
     echo -e "\033[36m=== Building coc packages ===\033[0m"
     if COC_BUILD_DEPS_ALREADY_BUILT=1 npm run coc:link; then
-        # Re-run npm install after coc:link because npm link inside workspace packages
-        # (packages/forge, packages/coc) triggers a workspace tree re-evaluation that
+        # Re-run npm install after coc:link because npm link inside packages/coc
+        # triggers a workspace tree re-evaluation that
         # prunes optional peer dependencies (@openai/codex-sdk)
         # from root node_modules. A second install restores them from the local cache.
         npm install || {

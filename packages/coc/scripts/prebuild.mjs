@@ -26,7 +26,6 @@ export const REQUIRED_BUILD_WORKSPACES = [
     '@plusplusoneplusplus/coc-native',
     '@plusplusoneplusplus/coc-core',
     '@plusplusoneplusplus/coc-shared',
-    '@plusplusoneplusplus/forge',
     '@plusplusoneplusplus/coc-api',
 ];
 

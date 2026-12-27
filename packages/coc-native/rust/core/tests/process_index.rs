@@ -1,6 +1,5 @@
-//! Chat lists of `store::process_index`. forge's
-//! `sqlite-process-store-index-golden.test.ts` replays
-//! `fixtures/process_index/golden.json` against them end to end.
+//! Chat lists of `store::process_index`. `store_replay.rs` replays the recorded
+//! answers of the former TypeScript store.
 
 use std::collections::HashMap;
 

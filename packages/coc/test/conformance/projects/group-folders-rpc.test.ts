@@ -8,7 +8,7 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '../../helpers/chat-store';
 import { rustFrontUnavailable } from '../targets';
 import { startFilesServer } from '../without-node';
 import type { ChatFolder } from '@plusplusoneplusplus/coc-native';

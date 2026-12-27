@@ -99,37 +99,15 @@ function packedPaths() {
         .filter(Boolean);
 }
 
-/** The `@plusplusoneplusplus/*` names in a prebuild.mjs REQUIRED_BUILD_WORKSPACES. */
-function requiredBuildWorkspaces(pkg) {
-    const source = readFileSync(
-        path.join(repoRoot, "packages", pkg, "scripts", "prebuild.mjs"),
-        "utf8",
-    );
-    const list = /REQUIRED_BUILD_WORKSPACES = \[(?<body>[^\]]+)\]/.exec(source);
-    assert.ok(list, `could not read REQUIRED_BUILD_WORKSPACES from packages/${pkg}/scripts/prebuild.mjs`);
-    return [...list.groups.body.matchAll(/@plusplusoneplusplus\/([\w-]+)/g)].map((m) => m[1]);
-}
-
-// build-shared has three build steps, but packs five directories: `npm run build`
-// in packages/forge runs forge's prebuild first, which builds coc-core,
-// coc-native and coc-shared. That is load-bearing and easy to
-// lose -- if forge ever drops its prebuild, the tarball would ship three empty
-// slots and every coc-test shard would fail on a runner. Tie the packed list to
-// what the job can actually produce.
 test("every packed path is something a step in the job produces", () => {
-    const explicit = buildCommands().map(({ pkg }) => pkg);
-    const produced = new Set(explicit);
-    if (explicit.includes("forge")) {
-        for (const pkg of requiredBuildWorkspaces("forge")) produced.add(pkg);
-    }
+    const produced = new Set(buildCommands().map(({ pkg }) => pkg));
 
     for (const packed of packedPaths()) {
         const pkg = /^packages\/(?<pkg>[\w-]+)\//.exec(packed);
         assert.ok(pkg, `packed path ${packed} is not under packages/`);
         assert.ok(
             produced.has(pkg.groups.pkg),
-            `build-shared packs ${packed}, but no step in the job builds packages/${pkg.groups.pkg} ` +
-                `-- not directly, and not through forge's prebuild either`,
+            `build-shared packs ${packed}, but no step in the job builds packages/${pkg.groups.pkg}`,
         );
     }
 });
@@ -396,7 +374,7 @@ test("prebuild still covers every workspace build-server relies on it for", () =
     );
     const list = /REQUIRED_BUILD_WORKSPACES = \[(?<body>[^\]]+)\]/.exec(prebuild);
     assert.ok(list, "could not read REQUIRED_BUILD_WORKSPACES from prebuild.mjs");
-    for (const pkg of ["coc-core", "coc-native", "coc-shared", "forge"]) {
+    for (const pkg of ["coc-core", "coc-native", "coc-shared"]) {
         assert.match(
             list.groups.body,
             new RegExp(`@plusplusoneplusplus/${pkg}'`),
@@ -447,7 +425,6 @@ function spaWorkspaceImports() {
 // they need separate tests. This is the build-time one.
 test("build-shared builds every workspace package the SPA bundle imports", () => {
     const built = new Set(builtPackages());
-    for (const pkg of requiredBuildWorkspaces("forge")) built.add(pkg);
 
     for (const specifier of spaWorkspaceImports()) {
         const pkg = specifier.split("/")[1];

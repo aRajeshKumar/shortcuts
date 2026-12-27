@@ -24,10 +24,8 @@ import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { createRouter, type Route } from '../helpers/test-routes';
 import { registerGitRestRoutes } from '../helpers/git-rest-routes';
-import { closeGitServers, gitServer } from '../helpers/git-server';
+import { closeGitServers, gitServer, repoStore, type RepoStore } from '../helpers/git-server';
 import { GitWorktrees, RalphSessionStore, type NativeDatabase } from '@plusplusoneplusplus/coc-native';
-import { createMockProcessStore } from '../helpers/mock-process-store';
-import type { MockProcessStore } from '../helpers/mock-process-store';
 
 // ============================================================================
 // HTTP helper
@@ -99,7 +97,7 @@ function branchExists(repoRoot: string, branch: string): boolean {
 describe('Git worktree management routes (AC-06)', () => {
     let server: http.Server;
     let baseUrl: string;
-    let store: MockProcessStore;
+    let store: RepoStore;
     let dataDir: string;
     let sourceRepo: string;
     let db: NativeDatabase;
@@ -136,7 +134,7 @@ describe('Git worktree management routes (AC-06)', () => {
         sourceRepo = fs.mkdtempSync(path.join(os.tmpdir(), 'wt-routes-src-'));
         initRepo(sourceRepo);
 
-        store = createMockProcessStore({ initialWorkspaces: [{ id: WS, name: WS, rootPath: sourceRepo }] });
+        store = repoStore([{ id: WS, name: WS, rootPath: sourceRepo }]);
         db = (await gitServer({ store, dataDir, fileConfig: flag(true) })).store.getDatabase();
 
         const routes: Route[] = [];

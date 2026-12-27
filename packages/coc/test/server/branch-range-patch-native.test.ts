@@ -6,7 +6,7 @@ import * as path from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import { createRouter, type Route } from './helpers/test-routes';
-import { createMockProcessStore } from './helpers/mock-process-store';
+import { repoStore } from './helpers/git-server';
 
 /** Lines of a file's diff sent unless the full diff is asked for. */
 const DIFF_LINE_LIMIT = 100_000;
@@ -46,9 +46,9 @@ function fixture(lines: number, marker: string) {
 it('uses Rust truncation and literal range paths across workspaces, retaining full reads', async () => {
     const one = fixture(DIFF_LINE_LIMIT + 10, 'one'), two = fixture(1, 'two');
     const routes: Route[] = [];
-    const store = createMockProcessStore({ initialWorkspaces: [
+    const store = repoStore([
         { id: 'one', name: 'One', rootPath: one.root }, { id: 'two', name: 'Two', rootPath: two.root },
-    ] });
+    ]);
     registerGitRestRoutes(routes, { store });
     server = http.createServer(createRouter({ routes }));
     await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));

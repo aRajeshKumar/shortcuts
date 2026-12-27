@@ -14,7 +14,7 @@ import * as path from 'path';
 import { createRouter, type Route } from './helpers/test-routes';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import { forgetGitReads } from '@plusplusoneplusplus/coc-native';
-import { createMockProcessStore } from './helpers/mock-process-store';
+import { repoStore } from './helpers/git-server';
 
 function get(url: string): Promise<{ status: number; json: () => any }> {
     return new Promise((resolve, reject) => {
@@ -94,8 +94,7 @@ describe('GET /api/workspaces/:id/git/changes/files/*/content', () => {
         repoB.git('commit', '-q', '-m', 'init');
         repoB.write('src/foo.ts', 'repo b disk\n');
 
-        const store = createMockProcessStore();
-        (store.getWorkspaces as any).mockResolvedValue([
+        const store = repoStore([
             { id: WS_A, name: 'A', rootPath: repoA.root },
             { id: WS_B, name: 'B', rootPath: repoB.root },
         ]);

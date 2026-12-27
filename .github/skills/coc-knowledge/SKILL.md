@@ -1,7 +1,7 @@
 ---
 name: coc-knowledge
 description: >-
-  Architecture and development reference for CoC (Copilot of Copilot), forge,
+  Architecture and development reference for CoC (Copilot of Copilot),
   shared contracts, agent providers, and the dashboard. Use when answering
   questions, planning, building, modifying, or debugging CoC features. Read the
   relevant references before reasoning about a subsystem and verify details

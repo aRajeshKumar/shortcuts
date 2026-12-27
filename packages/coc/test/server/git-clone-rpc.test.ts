@@ -14,11 +14,11 @@ import * as os from 'os';
 import * as path from 'path';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { execGitAsync, gitCloneArgs } from '@plusplusoneplusplus/coc-native';
-import { createMockProcessStore } from '../helpers/mock-process-store';
 import { gitRpcContext } from './helpers/git-rest-routes';
+import { repoStore } from './helpers/git-server';
 
 describe('GitService Run{clone}', () => {
-    const { rpc } = gitRpcContext({ store: createMockProcessStore() } as never);
+    const { rpc } = gitRpcContext({ store: repoStore() } as never);
     const clone = async (v: { url: string; parentDir: string; dirName?: string }) =>
         ({ clonedPath: (await rpc.run({ repoId: '', op: { case: 'clone', value: { url: v.url, parentDir: v.parentDir, dirName: v.dirName ?? '' } } })).clonedPath });
     let tmpDir: string;

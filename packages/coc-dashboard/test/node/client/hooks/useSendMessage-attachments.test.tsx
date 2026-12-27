@@ -42,8 +42,6 @@ vi.mock('../../../../src/react/features/chat/hooks/useAttachedContext', () => ({
     formatAttachedContext: () => '',
 }));
 
-vi.mock('@plusplusoneplusplus/forge', () => ({}));
-
 import { useSendMessage } from '../../../../src/react/features/chat/hooks/useSendMessage';
 
 // ---------------------------------------------------------------------------

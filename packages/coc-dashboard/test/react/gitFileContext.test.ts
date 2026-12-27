@@ -65,7 +65,7 @@ describe('whole reviewed file context admission', () => {
 
 describe('open source-tab file context (working tree)', () => {
     const tab = (overrides: Partial<{ ownerWorkspaceId: string; ownerRoutingRef: string | null; resourceId: string }> = {}) => ({
-        ownerWorkspaceId: 'member', resourceId: 'packages/forge/resources/bundled-skills/delegate/SKILL.md', ...overrides,
+        ownerWorkspaceId: 'member', resourceId: 'packages/coc/resources/bundled-skills/delegate/SKILL.md', ...overrides,
     });
     const wtItem = (source = createWorkingTreeFileContextPayload(tab())!) => ({ ...source, id: 'tab', kind: 'git-file' as const, preview: source.label });
 

@@ -25,8 +25,7 @@ Default when no mode is specified: run **all three** sequentially.
 This monorepo uses **Vitest** (`*.test.ts`) for all packages and **Playwright** (`*.spec.ts`) for browser E2E in `packages/coc/`.
 | Package | Source | Tests | Helpers |
 | --- | --- | --- | --- |
-| `packages/forge/` | `src/` | `test/` | `test/helpers/mock-sdk.ts` |
-| `packages/coc/` | `src/` | `test/` | `test/helpers/mock-sdk-service.ts`, `test/helpers/mock-process-store.ts` |
+| `packages/coc/` | `src/` | `test/` | `test/helpers/rust-server.ts`, `test/helpers/chat-store.ts` |
 
 Tests live in a **separate `test/` tree** that mirrors `src/`. Naming: `<module>.test.ts`.
 
@@ -34,7 +33,7 @@ Tests live in a **separate `test/` tree** that mirrors `src/`. Naming: `<module>
 
 ### 1. Determine scope
 
-Identify the target: a package (`packages/forge/`), a subdirectory (`packages/coc-native/rust/server/src/services/`), or a specific module. If the user didn't specify, ask.
+Identify the target: a package (`packages/coc/`), a subdirectory (`packages/coc-native/rust/server/src/services/`), or a specific module. If the user didn't specify, ask.
 
 ### 2. Discover source modules
 

@@ -52,7 +52,7 @@ const copilotIn = (dir: string) => {
  * `ScriptedAgent`'s env its turns go to that agent.
  */
 export function installFakeCopilot(dir: string): Record<string, string> {
-    fs.mkdirSync(path.join(dir, 'node_modules/@plusplusoneplusplus/forge/resources'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'node_modules/@plusplusoneplusplus/coc/resources'), { recursive: true });
     // Windows can't write one that an agent of a server just killed still runs.
     if (!fs.existsSync(copilotIn(dir)) && !fs.existsSync(`${copilotIn(dir)}.exe`)) {writeFakeProgram(copilotIn(dir), FAKE_COPILOT);}
     return { COPILOT_GITHUB_TOKEN: 'fake', FAKE_COPILOT_LOG: path.join(dir, 'cli.log'), FAKE_COPILOT_LAST_LINE: '1' };
@@ -64,7 +64,7 @@ export function installFakeCopilot(dir: string): Record<string, string> {
  * `config` is added to its settings, `env` to its environment.
  */
 export function startWithoutNode(dir: string, repo: string, preferences: object = {}, config = '', env: Record<string, string> = {}): Promise<RustFront> {
-    for (const folder of [`data/repos/${repo}`, 'repo', 'home', 'node_modules/@plusplusoneplusplus/forge/resources']) {fs.mkdirSync(path.join(dir, folder), { recursive: true });}
+    for (const folder of [`data/repos/${repo}`, 'repo', 'home', 'node_modules/@plusplusoneplusplus/coc/resources']) {fs.mkdirSync(path.join(dir, folder), { recursive: true });}
     const platform = `${process.platform}-${process.arch}`;
     const copilot = installFakeCopilot(dir);
     const claude = path.join(dir, 'node_modules/@anthropic-ai', `claude-agent-sdk-${platform}`, 'claude');

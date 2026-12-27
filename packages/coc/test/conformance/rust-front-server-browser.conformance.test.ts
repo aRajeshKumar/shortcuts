@@ -16,7 +16,7 @@ import * as path from 'path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import { findChromium } from '@plusplusoneplusplus/coc-native';
-import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, type AIProcess } from '../helpers/chat-store';
 import type { BrowserCommand } from '@plusplusoneplusplus/coc-shared/coc';
 import { ChatMode, ChatService, ProjectService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { ScriptedAgent, type ScriptedTurn } from './scripted-agent';

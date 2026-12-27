@@ -99,8 +99,8 @@ async fn start_with(on: bool, config: &str, teams: Option<MockTeamsServer>) -> S
     let config_file = dir.path().join("config.yaml");
     std::fs::write(&config_file, config).unwrap();
     // Where the skills that CoC ships are.
-    let forge = dir.path().join("node_modules/@plusplusoneplusplus/forge/resources");
-    std::fs::create_dir_all(forge).unwrap();
+    let shipped = dir.path().join("node_modules/@plusplusoneplusplus/coc/resources");
+    std::fs::create_dir_all(shipped).unwrap();
     sign_in(dir.path(), ME);
 
     let mut stores = Stores::new();

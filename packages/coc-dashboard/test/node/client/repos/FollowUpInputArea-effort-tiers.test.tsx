@@ -106,8 +106,6 @@ vi.mock('../../../../src/react/repos/modeConfig', () => ({
     cycleMode: (m: string) => m,
 }));
 
-vi.mock('@plusplusoneplusplus/forge', () => ({}));
-
 vi.mock('../../../../src/react/features/chat/ComposerMetaStrip', () => ({
     ComposerMetaStrip: () => null,
 }));

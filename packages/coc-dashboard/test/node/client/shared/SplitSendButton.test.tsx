@@ -4,8 +4,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 
-vi.mock('@plusplusoneplusplus/forge', () => ({}));
-
 import { SendButton, SplitSendButton } from '../../../../src/react/ui/SplitSendButton';
 
 // ---------------------------------------------------------------------------

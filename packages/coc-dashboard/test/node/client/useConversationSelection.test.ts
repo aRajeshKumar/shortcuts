@@ -1,9 +1,7 @@
 /* @vitest-environment jsdom */
 
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-
-vi.mock('@plusplusoneplusplus/forge', () => ({}));
 
 import { useConversationSelection } from '../../../src/react/features/chat/hooks/useConversationSelection';
 

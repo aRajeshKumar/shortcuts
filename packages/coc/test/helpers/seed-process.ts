@@ -4,7 +4,7 @@
  * here instead.
  */
 
-import type { AIProcess, ProcessStore, SerializedAIProcess } from '@plusplusoneplusplus/forge';
+import type { AIProcess, ProcessStore } from './chat-store';
 
 /** A process record in its JSON shape (dates as ISO strings), plus an optional `workspaceId`. */
 export type SeedProcessBody = Record<string, any> & { id: string };
@@ -37,7 +37,7 @@ export async function patchProcess(store: ProcessStore, id: string, fields: Reco
 }
 
 /** A process from its JSON shape (dates as ISO strings). */
-function deserializeProcess(serialized: SerializedAIProcess): AIProcess {
+function deserializeProcess(serialized: SeedProcessBody): AIProcess {
     return {
         id: serialized.id,
         type: serialized.type || 'clarification',

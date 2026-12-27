@@ -15,7 +15,7 @@ import * as path from 'path';
 import { fromJson } from '@bufbuild/protobuf';
 import { ValueSchema } from '@bufbuild/protobuf/wkt';
 import { SettingScopeKind, SettingService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
-import { SqliteProcessStore, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, type WorkspaceInfo } from '../../helpers/chat-store';
 import { rustFrontUnavailable } from '../targets';
 import { startFilesServer } from '../without-node';
 import { isRepoGroupWireRequest, repoGroupRequest } from '../../helpers/repo-group-rpc-request';

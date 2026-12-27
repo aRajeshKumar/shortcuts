@@ -7,7 +7,7 @@ import type { JsonValue } from '@bufbuild/protobuf';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { GLOBAL_WORKSPACE_ID, createRepoGroup } from '@plusplusoneplusplus/coc-native';
 import { ChatService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '../helpers/chat-store';
 import { CHATS, addChat, ended, type Loose } from './front-chats';
 import { expectLogged, loggedUpdates } from './answer-log';
 import { openBoth, until, type Stream, type Transport } from './front-streams';

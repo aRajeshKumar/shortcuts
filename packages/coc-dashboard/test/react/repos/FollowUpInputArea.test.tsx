@@ -775,7 +775,7 @@ describe('FollowUpInputArea — Explorer file-path drops (AC-02/AC-03)', () => {
 
 
 describe('FollowUpInputArea — source tab file drops', () => {
-    const skillPath = 'packages/forge/resources/bundled-skills/delegate/SKILL.md';
+    const skillPath = 'packages/coc/resources/bundled-skills/delegate/SKILL.md';
     function FileComposer(overrides: Partial<FollowUpInputAreaProps>) {
         const context = useAttachedContext();
         return <FollowUpInputArea {...makeProps({

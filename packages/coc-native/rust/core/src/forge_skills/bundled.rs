@@ -1,7 +1,7 @@
-//! forge's bundled skills (`resources/bundled-skills`) and My Work skills
+//! The bundled skills (`resources/bundled-skills`) and My Work skills
 //! (`resources/my-work-skills`): the registries, listing, installs with a
 //! conflict strategy, the startup auto-install and auto-update, and the
-//! version read from a `SKILL.md`. The resource folders stay in forge; callers
+//! version read from a `SKILL.md`. The folders are the coc package's; callers
 //! pass their paths.
 
 use serde::Serialize;
@@ -22,7 +22,7 @@ pub struct BundledSkill {
 }
 
 /// The bundled skills, in install and update order. Each needs a folder in
-/// forge's `resources/bundled-skills/`; versions come from its `SKILL.md`.
+/// The coc package's `resources/bundled-skills/`; versions come from its `SKILL.md`.
 pub const BUNDLED_SKILLS_REGISTRY: &[BundledSkill] = &[
     BundledSkill {
         name: "skill-for-skills",
@@ -126,7 +126,7 @@ pub const BUNDLED_SKILLS_REGISTRY: &[BundledSkill] = &[
     },
 ];
 
-/// The My Work skills (forge's `resources/my-work-skills/`).
+/// The My Work skills (the coc package's `resources/my-work-skills/`).
 pub const MY_WORK_SKILLS_REGISTRY: &[BundledSkill] = &[BundledSkill {
     name: "swe-1on1-notes",
     description: "Synthesizes SWE manager 1:1 notes into themes, follow-ups, commitments, risks, coaching signals, and next-meeting prep.",

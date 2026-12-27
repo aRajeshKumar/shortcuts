@@ -33,6 +33,6 @@ For CoC, architecture, build, test or release work, load [coc-knowledge](.github
 ## Workflow
 
 - Node.js >= 24, npm workspaces. `npm run build` builds all packages; `npm run test` runs all tests.
-- Focus on the CoC packages (`packages/coc`, `coc-dashboard`, `coc-api`, `coc-shared`, `coc-native`, `forge`) unless told otherwise.
+- Focus on the CoC packages (`packages/coc`, `coc-dashboard`, `coc-api`, `coc-shared`, `coc-native`) unless told otherwise.
 - Exploration subagents: `claude-haiku-4.5` for simple tasks, `claude-sonnet-4.6` for complex ones.
 - Open pull requests as drafts while iterating; drafts run only the fast Linux checks. Mark them ready when the change is done to run the full matrix. A macOS job that never got a runner does not fail a pull request.

@@ -14,7 +14,7 @@ import { isRepoGroupWireRequest, repoGroupRequest } from '../../helpers/repo-gro
 import { chatReadsRequest, isChatReadUrl } from '../../helpers/chat-reads-rpc-request';
 import { chatMessageRequest, isChatMessageWireRequest } from '../../helpers/chat-message-rpc-request';
 import { patchProcess as patchProcessRecord, seedProcess as seedProcessRecord } from '../../helpers/seed-process';
-import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import type { ProcessStore } from '../../helpers/chat-store';
 
 /** The store of each running fixture server, by its URL. */
 const storesByUrl = new Map<string, ProcessStore>();

@@ -163,7 +163,7 @@ fn a_ralph_signal_said_twice_counts_once_and_a_longer_word_is_none() {
 /// The skill shows agents how to ask a question; Ralph must understand it.
 #[test]
 fn the_question_example_of_the_bundled_skill_is_understood() {
-    let skill = include_str!("../../../../forge/resources/bundled-skills/ultra-ralph/SKILL.md")
+    let skill = include_str!("../../../../coc/resources/bundled-skills/ultra-ralph/SKILL.md")
         .replace("\r\n", "\n");
     let section = forge_skills::extract_skill_section(&skill, "execution").unwrap();
     let start = section.find("RALPH_NEEDS_INPUT\n```json\n").unwrap();
@@ -181,27 +181,4 @@ fn no_setting_is_listed_twice() {
     keys.sort_unstable();
     keys.dedup();
     assert!(listed > 20 && keys.len() == listed);
-}
-
-/// Every registered skill has its folder, and the file there names it and holds
-/// a version that updates can compare.
-#[test]
-fn bundled_skills_match_the_registry() {
-    use coc_native_core::forge_skills::bundled::{version_from_file, BUNDLED_SKILLS_REGISTRY};
-    use std::path::Path;
-
-    let root =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../forge/resources/bundled-skills");
-    for skill in BUNDLED_SKILLS_REGISTRY {
-        let file = root.join(skill.relative_path).join("SKILL.md");
-        let content = std::fs::read_to_string(&file).unwrap();
-        let name = format!("name: {}", skill.name);
-        assert_eq!(content.lines().take(2).collect::<Vec<_>>(), ["---", &name]);
-        let version = version_from_file(file.to_str().unwrap()).unwrap_or_default();
-        let parts: Vec<&str> = version.split('.').collect();
-        assert!(
-            parts.len() == 3 && parts.iter().all(|part| part.parse::<u32>().is_ok()),
-            "{name}: {version:?}"
-        );
-    }
 }

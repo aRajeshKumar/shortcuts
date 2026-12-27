@@ -8,7 +8,7 @@ import type { AddressInfo } from 'net';
 import { createRouter, type Route } from './helpers/test-routes';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import type { FileBlame } from '@plusplusoneplusplus/coc-native';
-import { createMockProcessStore } from './helpers/mock-process-store';
+import { repoStore } from './helpers/git-server';
 
 describe('GET /api/workspaces/:id/git/file-blame', () => {
     const roots: string[] = [];
@@ -58,8 +58,7 @@ describe('GET /api/workspaces/:id/git/file-blame', () => {
         other.git('add', '-A');
         other.git('commit', '-qm', 'Other root');
 
-        const store = createMockProcessStore();
-        store.getWorkspaces.mockResolvedValue([
+        const store = repoStore([
             { id: 'ws-main', name: 'Main', rootPath: main.root },
             { id: 'ws-other', name: 'Other', rootPath: other.root },
             { id: 'ws-empty', name: 'Empty', rootPath: empty.root },

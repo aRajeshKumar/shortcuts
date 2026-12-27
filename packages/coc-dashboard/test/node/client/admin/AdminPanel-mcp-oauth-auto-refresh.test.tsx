@@ -4,8 +4,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 
-vi.mock('@plusplusoneplusplus/forge', () => ({}));
-
 vi.mock('../../../../src/react/utils/config', () => ({
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
     getApiBase: () => '',
@@ -34,7 +32,6 @@ vi.mock('../../../../src/react/admin/ProviderTokensSection', () => ({
 vi.mock('../../../../src/react/admin/PromptsPanel', () => ({
     PromptsPanel: () => null,
 }));
-
 
 vi.mock('../../../../src/react/admin/StorageSection', () => ({
     default: () => null,

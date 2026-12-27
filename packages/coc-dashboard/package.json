@@ -18,7 +18,6 @@
     "@monaco-editor/react": "^4.7.0",
     "@plusplusoneplusplus/coc-api": "^0.1.0",
     "@plusplusoneplusplus/coc-shared": "^0.1.0",
-    "@plusplusoneplusplus/forge": "^1.2.0",
     "@plusplusoneplusplus/monaco-kit": "^0.1.0",
     "@plusplusoneplusplus/tiptap-embeds": "^0.1.0",
     "@plusplusoneplusplus/tiptap-kit": "^0.1.0",

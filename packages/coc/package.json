@@ -26,7 +26,8 @@
     "coc": "./dist/index.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "resources"
   ],
   "scripts": {
     "build:client": "cd ../coc-dashboard && npm run build",
@@ -47,7 +48,6 @@
     "@openai/codex-sdk": "0.179.0",
     "@plusplusoneplusplus/coc-native": "^0.1.0",
     "@plusplusoneplusplus/coc-shared": "^0.1.0",
-    "@plusplusoneplusplus/forge": "^1.2.0",
     "pyright": "^1.1.414",
     "typescript-language-server": "^6.1.0"
   },

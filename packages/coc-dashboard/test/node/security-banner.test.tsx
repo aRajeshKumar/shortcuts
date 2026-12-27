@@ -15,8 +15,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 
-vi.mock('@plusplusoneplusplus/forge', () => ({}));
-
 const ACK_KEY = 'coc:security-ack';
 
 function setConfig(config: Record<string, unknown> | undefined): void {

@@ -8,7 +8,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { SqliteProcessStore, type AIProcess, type ConversationTurn } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, type AIProcess, type ConversationTurn } from '../helpers/chat-store';
 import { delegatedReviewReceipt } from '@plusplusoneplusplus/coc-native';
 import { DelegatedJobStore, type DelegatedJob } from '../helpers/stores/delegated-job-store';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';

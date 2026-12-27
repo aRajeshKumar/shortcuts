@@ -7,10 +7,9 @@ import * as os from 'os';
 import * as path from 'path';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createRouter, type Route } from './helpers/test-routes';
-import { createMockProcessStore } from './helpers/mock-process-store';
-import type { MockProcessStore } from './helpers/mock-process-store';
 import { gitRun, withGitRpc } from './helpers/git-rpc';
 import { safeRm } from '../helpers/safe-rm';
+import { repoStore, type RepoStore } from './helpers/git-server';
 
 // ============================================================================
 // Tests
@@ -19,7 +18,7 @@ import { safeRm } from '../helpers/safe-rm';
 describe('GitService.Run stage/unstage with several paths', () => {
     let server: http.Server;
     let baseUrl: string;
-    let store: MockProcessStore;
+    let store: RepoStore;
     let repo: string;
     const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf-8' });
 
@@ -28,7 +27,7 @@ describe('GitService.Run stage/unstage with several paths', () => {
         git('init', '-q');
         fs.mkdirSync(path.join(repo, 'src'));
         for (const file of ['a.ts', 'b.ts']) { fs.writeFileSync(path.join(repo, 'src', file), 'one\n'); }
-        store = createMockProcessStore({ initialWorkspaces: [{ id: 'ws-1', name: 'project-a', rootPath: repo }] });
+        store = repoStore([{ id: 'ws-1', name: 'project-a', rootPath: repo }]);
 
         const routes: Route[] = [];
 

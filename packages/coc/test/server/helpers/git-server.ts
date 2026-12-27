@@ -3,13 +3,20 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterAll } from 'vitest';
-import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import type { WorkspaceInfo } from '../../helpers/chat-store';
 import { createExecutionServer, type RustServer } from '../../helpers/rust-server';
 import { safeRmSync } from '../../helpers/safe-rm';
 
+/** The repos of a suite. */
+export interface RepoStore { getWorkspaces(): Promise<WorkspaceInfo[]> }
+
+export function repoStore(repos: WorkspaceInfo[] = []): RepoStore {
+    return { getWorkspaces: async () => repos };
+}
+
 export interface GitServerDeps {
     /** Its repos are registered with the server before each call. */
-    store: Pick<ProcessStore, 'getWorkspaces'>;
+    store: RepoStore;
     /** Without it, the calls of a suite share one server on a folder of its own. */
     dataDir?: string;
     fileConfig?: object;

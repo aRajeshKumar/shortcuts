@@ -10,7 +10,7 @@ import { createConnectTransport } from '@connectrpc/connect-node';
 import { toJson } from '@bufbuild/protobuf';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { GitService, ProjectService, RepoGitSchema } from '@plusplusoneplusplus/coc-api';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '../helpers/chat-store';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const selected = (process.env.COC_CONFORMANCE_TARGET ?? '').split(',').map(n => n.trim().toLowerCase()).includes('rust-front');

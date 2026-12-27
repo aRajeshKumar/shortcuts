@@ -13,8 +13,6 @@ import userEvent from '@testing-library/user-event';
 
 // ── Mocks ──────────────────────────────────────────────────────────────────
 
-vi.mock('@plusplusoneplusplus/forge', () => ({}));
-
 const routing = vi.hoisted(() => ({ apiBase: '', selectedRepoId: null as string | null }));
 const { addToast } = vi.hoisted(() => ({ addToast: vi.fn() }));
 
@@ -47,7 +45,6 @@ vi.mock('../../../../src/react/admin/ProviderTokensSection', () => ({
 vi.mock('../../../../src/react/admin/PromptsPanel', () => ({
     PromptsPanel: () => null,
 }));
-
 
 vi.mock('../../../../src/react/admin/StorageSection', () => ({
     default: () => null,

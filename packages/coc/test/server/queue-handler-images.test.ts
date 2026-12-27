@@ -7,7 +7,8 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as http from 'http';
-import { SqliteProcessStore, SqliteQueueStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '../helpers/chat-store';
+import { NativeQueueStore } from '@plusplusoneplusplus/coc-native';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -92,7 +93,7 @@ async function seedPersistence(dataDir: string, task: Record<string, unknown>, r
     const store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
     await store.registerWorkspace({ id: 'ws-cwd', name: 'cwd', rootPath });
     const db = store.getDatabase();
-    const queueStore = new SqliteQueueStore(db);
+    const queueStore = new NativeQueueStore(db);
     db.exec('CREATE TABLE IF NOT EXISTS queue_repo_paths (repo_id TEXT PRIMARY KEY, root_path TEXT NOT NULL)');
     db.prepare('INSERT INTO queue_repo_paths (repo_id, root_path) VALUES (?, ?)').run('ws-cwd', rootPath);
 

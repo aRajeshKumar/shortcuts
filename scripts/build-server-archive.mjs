@@ -72,7 +72,7 @@ export function archiveFiles(root, triple) {
         [path.join(coc, 'spa/client/dist'), `${to}/spa/client/dist`],
         ...['coc-sdk-resolver.mjs', 'tool-script-adapter.mjs'].map(name => [path.join(coc, 'canvas-extensions', name), `${to}/canvas-extensions/${name}`]),
         ...[...withDependencies(root, '@github/copilot-sdk')].map(([name, from]) => [from, `node_modules/${name}`]),
-        [path.join(root, 'packages/forge/resources'), `node_modules/${SCOPE}/forge/resources`],
+        [path.join(root, 'packages/coc/resources'), `node_modules/${SCOPE}/coc/resources`],
         ...agents.map(name => [installed(root, name), `node_modules/${name}`]),
         // Names Codex's version.
         [path.join(installed(root, '@openai/codex'), 'package.json'), 'node_modules/@openai/codex/package.json'],

@@ -13,7 +13,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { safeRmSync } from '../helpers/safe-rm';
 import { patchProcess, seedProcess } from '../helpers/seed-process';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '../helpers/chat-store';
 import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest, type RustServer } from '../helpers/rust-server';
 import { chatReadsRequest } from '../helpers/chat-reads-rpc-request';
 

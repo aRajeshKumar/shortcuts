@@ -248,10 +248,10 @@ fn shown(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
-/// The forge package's `resources`, installed where the coc package finds it.
+/// The installed coc package's `resources`: the skills CoC ships.
 pub fn shipped(coc_dist: &Path) -> Option<PathBuf> {
-    let forge = Path::new("node_modules").join("@plusplusoneplusplus").join("forge");
-    let mut places = coc_dist.ancestors().map(|dir| dir.join(&forge).join("resources"));
+    let coc = Path::new("node_modules").join("@plusplusoneplusplus").join("coc");
+    let mut places = coc_dist.ancestors().map(|dir| dir.join(&coc).join("resources"));
     places.find(|dir| dir.is_dir())
 }
 

@@ -87,8 +87,6 @@ vi.mock('../../../../src/react/repos/modeConfig', () => ({
     cycleMode: (m: string) => (m === 'ask' ? 'plan' : 'ask'),
 }));
 
-vi.mock('@plusplusoneplusplus/forge', () => ({}));
-
 // ---------------------------------------------------------------------------
 // Imports after mocks
 // ---------------------------------------------------------------------------

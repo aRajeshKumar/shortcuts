@@ -1,7 +1,7 @@
 /**
  * Made-up chats for the tests of coc-server's answers: one for each thing a chat can carry.
  */
-import type { AIProcess, ConversationTurn, SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import type { AIProcess, ConversationTurn, SqliteProcessStore } from '../helpers/chat-store';
 
 export type Loose = Record<string, unknown>;
 

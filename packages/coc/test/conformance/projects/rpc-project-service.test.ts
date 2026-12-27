@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Code, ConnectError } from '@connectrpc/connect';
 import type { DescService } from '@bufbuild/protobuf';
 import { ProjectService, RemoteServerKind, ServerService, createCocClient, createCocTransport, type Project } from '@plusplusoneplusplus/coc-api';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '../../helpers/chat-store';
 import { readRepoGroup } from '@plusplusoneplusplus/coc-native';
 import { rustFrontUnavailable } from '../targets';
 import { startFilesServer } from '../without-node';

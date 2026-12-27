@@ -16,8 +16,6 @@ import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/re
 
 // ── Mocks ──────────────────────────────────────────────────────────────────
 
-vi.mock('@plusplusoneplusplus/forge', () => ({}));
-
 vi.mock('../../../../src/react/utils/config', () => ({
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
     getApiBase: () => '',
@@ -47,7 +45,6 @@ vi.mock('../../../../src/react/admin/ProviderTokensSection', () => ({
 vi.mock('../../../../src/react/admin/PromptsPanel', () => ({
     PromptsPanel: () => null,
 }));
-
 
 vi.mock('../../../../src/react/admin/StorageSection', () => ({
     default: () => null,

@@ -8,7 +8,8 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as http from 'http';
-import { SqliteProcessStore, SqliteQueueStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '../helpers/chat-store';
+import { NativeQueueStore } from '@plusplusoneplusplus/coc-native';
 import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -212,7 +213,7 @@ describe('Queue Handler', () => {
             expect(body.task.config.prGate.chainId).not.toHaveLength(0);
             expect(body.task.config.prGate.chainId).not.toBe('client-controlled');
 
-            const persisted = new SqliteQueueStore(processStore.getDatabase())
+            const persisted = new NativeQueueStore(processStore.getDatabase())
                 .getQueueTasks()
                 .find(task => task.id === body.task.id);
             expect(persisted?.config.prGate).toEqual(body.task.config.prGate);

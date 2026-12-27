@@ -7,7 +7,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ChatService, ExtensionService } from '@plusplusoneplusplus/coc-api';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '../helpers/chat-store';
 import { oneServiceAnswer, sameServiceAnswer } from './front-parity';
 import { overHttp } from './front-streams';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';

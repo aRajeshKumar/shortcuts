@@ -15,8 +15,7 @@ import { createCocClient, createCocTransport, SettingScopeKind, SettingService }
 import { writeAutoPullState } from '@plusplusoneplusplus/coc-native';
 import { createRouter, type Route } from './helpers/test-routes';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
-import { closeGitServers, gitServer } from './helpers/git-server';
-import { createMockProcessStore } from './helpers/mock-process-store';
+import { closeGitServers, gitServer, repoStore } from './helpers/git-server';
 import { safeRm } from '../helpers/safe-rm';
 
 function get(url: string): Promise<{ status: number; json: () => any }> {
@@ -46,7 +45,7 @@ describe('GET /api/workspaces/:id/git/auto-pull', () => {
 
     beforeAll(async () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'auto-pull-route-'));
-        const store = createMockProcessStore({ initialWorkspaces: ['ws-1', 'ws-2', 'ws-3'].map(id => ({ id, name: id, rootPath: path.join(dataDir, id) })) });
+        const store = repoStore(['ws-1', 'ws-2', 'ws-3'].map(id => ({ id, name: id, rootPath: path.join(dataDir, id) })));
         const routes: Route[] = [];
         registerGitRestRoutes(routes, { store, dataDir });
         rpcUrl = (await gitServer({ store, dataDir })).url;

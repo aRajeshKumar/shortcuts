@@ -10,7 +10,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { Code } from '@connectrpc/connect';
 import { ChatService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '../../helpers/chat-store';
 import { SqliteTaskGroupStore, CHAT_FOLDER_GROUP_TYPE } from '@plusplusoneplusplus/coc-native';
 import { rustFrontUnavailable } from '../targets';
 import { startFilesServer } from '../without-node';
@@ -259,7 +259,7 @@ describe.skipIf(rustFrontUnavailable())('Chat Folder REST API', { timeout: 30_00
             expect(await listFolders()).toEqual([]);
             // No orphaned member rows — an orphan would render a phantom count.
             expect(groups.getChildren(wsId, folder.id)).toEqual([]);
-            const { entries } = await store.getProcessSummaries!({ workspaceId: wsId });
+            const { entries } = await store.getProcessSummaries({ workspaceId: wsId });
             expect(entries.every(entry => entry.folderId === undefined)).toBe(true);
         });
 
@@ -316,7 +316,7 @@ describe.skipIf(rustFrontUnavailable())('Chat Folder REST API', { timeout: 30_00
             await addProcess('p2');
             await setFolder('p1', folder.id);
 
-            const { entries } = await store.getProcessSummaries!({ workspaceId: wsId });
+            const { entries } = await store.getProcessSummaries({ workspaceId: wsId });
             const byId = new Map(entries.map(entry => [entry.id, entry]));
             expect(byId.get('p1')!.folderId).toBe(folder.id);
             expect(byId.get('p2')!.folderId).toBeUndefined();
@@ -369,7 +369,7 @@ describe.skipIf(rustFrontUnavailable())('Chat Folder REST API', { timeout: 30_00
             expect((await listFolders()).map(f => f.id)).toContain(folder.id);
             expect(groups.getChildren(wsId, folder.id).map(c => c.processId).sort()).toEqual(['p1', 'p2']);
 
-            const { entries } = await store.getProcessSummaries!({ workspaceId: wsId });
+            const { entries } = await store.getProcessSummaries({ workspaceId: wsId });
             const byId = new Map(entries.map(entry => [entry.id, entry]));
             expect(byId.get('p1')!.folderId).toBe(folder.id);
             expect(byId.get('p2')!.folderId).toBe(folder.id);

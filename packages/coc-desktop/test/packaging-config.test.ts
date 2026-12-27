@@ -87,8 +87,8 @@ describe('electron-builder packaging config', () => {
     it('unpacks what programs outside the archive read', () => {
         const unpack = buildConfig().asarUnpack ?? [];
         for (const file of [
-            'node_modules/@plusplusoneplusplus/forge/resources/bundled-skills/grill-me/SKILL.md',
-            'node_modules/@plusplusoneplusplus/forge/resources/my-work-skills/x/SKILL.md',
+            'node_modules/@plusplusoneplusplus/coc/resources/bundled-skills/grill-me/SKILL.md',
+            'node_modules/@plusplusoneplusplus/coc/resources/my-work-skills/x/SKILL.md',
             'node_modules/@plusplusoneplusplus/coc/dist/server/core/build-info.js',
             // coc-server's `BUNDLED_SPECIFIERS` (the app brings no TypeScript of its own).
             'node_modules/typescript-language-server/lib/cli.mjs',

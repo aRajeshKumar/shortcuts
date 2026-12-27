@@ -143,7 +143,7 @@ test("the server archive has what coc-server reads, and no Node server", t => {
     const dist = "packages/coc/dist";
     write(`${dist}/server/core/build-info.js`, 'exports.BUILD_VERSION = exports.BUILD_COMMIT = void 0;\nexports.BUILD_VERSION = "1.2.3";\n');
     for (const file of ["index.js", "server/spa/client/dist/bundle.js", "server/spa/client/dist/bundle.js.map", "server/canvas-extensions/coc-sdk-resolver.mjs", "server/canvas-extensions/tool-script-adapter.mjs"]) {write(`${dist}/${file}`);}
-    write("packages/forge/resources/bundled-skills/a/SKILL.md");
+    write("packages/coc/resources/bundled-skills/a/SKILL.md");
     for (const file of ["LICENSE", "scripts/coc-server.service"]) {write(file);}
     for (const name of ["coc-server", "coc-symbols-lsp"]) {write(`packages/coc-native/prebuilt/linux-x64-gnu/${name}.linux-x64-gnu`);}
     for (const name of ["@github/copilot-sdk-linux-x64", "@openai/codex", "@openai/codex/node_modules/@openai/codex-linux-x64"]) {write(`node_modules/${name}/package.json`);}
@@ -188,7 +188,7 @@ test("the server archive has what coc-server reads, and no Node server", t => {
         `${coc}/canvas-extensions/tool-script-adapter.mjs`,
         `${coc}/core/build-info.js`,
         `${coc}/spa/client/dist/bundle.js`,
-        "node_modules/@plusplusoneplusplus/forge/resources/bundled-skills/a/SKILL.md",
+        "node_modules/@plusplusoneplusplus/coc/resources/bundled-skills/a/SKILL.md",
         "node_modules/deep/package.json",
         "node_modules/koffi/lib/a.js",
         "node_modules/koffi/package.json",

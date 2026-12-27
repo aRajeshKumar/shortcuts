@@ -1,7 +1,7 @@
 # The files of removed skills whose old copies CoC deletes, one per line: the
 # skill's name and the SHA-256 of a file it had in any version, with CRs left
 # out. List every version of a file, from
-#   git log --format=%H -- packages/forge/resources/bundled-skills/<name>
+#   git log --format=%H -- packages/{forge,coc}/resources/bundled-skills/<name>
 # Not every skill CoC dropped is here: the copies of the others stay.
 coc-chat 063f26472bc21026e159e607d9d9e10ca52bf1d3c02a106ffe40ecf1a9dd91da
 coc-chat 0fa7ef0a490c3c5fe03b56f50660d5404c4aa4007bac7cb06e2a0795563ff50c

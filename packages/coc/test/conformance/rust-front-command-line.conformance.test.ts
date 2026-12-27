@@ -11,7 +11,7 @@ import * as path from 'path';
 import * as http from 'http';
 import type { AddressInfo } from 'net';
 import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '../helpers/chat-store';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { builtCocServer, rustFrontUnavailable } from './targets';
 

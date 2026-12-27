@@ -13,7 +13,7 @@ import { createConnectTransport } from '@connectrpc/connect-web';
 import { toJson } from '@bufbuild/protobuf';
 import { ChatPadStore, DocumentCollection, GLOBAL_WORKSPACE_ID, PullRequestChatBindingStore } from '@plusplusoneplusplus/coc-native';
 import { ChatService, ChatView, GetChatResponseSchema, ListChatsResponseSchema, ProjectService, PullRequestState } from '@plusplusoneplusplus/coc-api';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '../helpers/chat-store';
 import { GITHUB_TOKEN, startFakeGitHub, type FakeGitHub } from '../helpers/fake-github';
 import { addChat, ended } from './front-chats';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';

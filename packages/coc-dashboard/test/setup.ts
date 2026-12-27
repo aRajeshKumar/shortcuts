@@ -1,11 +1,6 @@
 /**
  * Vitest setup for the dashboard tests (mirrors packages/coc/test/setup.ts):
- * jest-dom matchers, jsdom gaps, the static-config cache reset, and the
- * safety net that prevents real Copilot SDK calls in tests.
- *
- * Auto-mocks `sdkServiceRegistry.getOrThrow` from `@plusplusoneplusplus/forge`
- * to return a stub that **throws** if any method is called. Tests that need AI
- * should inject a mock `aiService` via `createExecutionServer({ aiService })`.
+ * jest-dom matchers, jsdom gaps and the static-config cache reset.
  */
 
 import { vi, expect, beforeEach } from 'vitest';
@@ -108,26 +103,6 @@ if (typeof window !== 'undefined') {
     }
 }
 
-vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
-    const original = await importOriginal<typeof import('@plusplusoneplusplus/forge')>();
-    const throwingStub = {
-        sendMessage: () => { throw new Error('Real SDK call leaked in test — inject a mock aiService'); },
-        isAvailable: () => { throw new Error('Real SDK call leaked in test — inject a mock aiService'); },
-        sendFollowUp: () => { throw new Error('Real SDK call leaked in test — inject a mock aiService'); },
-        hasKeptAliveSession: () => { throw new Error('Real SDK call leaked in test — inject a mock aiService'); },
-        canResumeSession: () => { throw new Error('Real SDK call leaked in test — inject a mock aiService'); },
-    };
-    return {
-        ...original,
-        sdkServiceRegistry: {
-            getOrThrow: (_name: string) => throwingStub,
-        },
-        loadConfigFile: (filePath?: string) => {
-            // Return undefined to allow tests to handle missing config gracefully
-            return undefined;
-        },
-    };
-});
 // Module shims that route a moved API back onto the fakes tests already use
 // live one file per area in test/shims/, loaded after this file by
 // vitest.config.ts, so changes to different areas never edit the same file.

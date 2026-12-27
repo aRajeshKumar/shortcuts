@@ -33,7 +33,7 @@ function install(dir: string): string {
         fs.mkdirSync(path.dirname(to), { recursive: true });
         fs.symlinkSync(from, to, 'junction');
     };
-    link(path.join(PACKAGES, 'forge'), path.join(modules, '@plusplusoneplusplus/forge'));
+    link(path.join(PACKAGES, 'coc'), path.join(modules, '@plusplusoneplusplus/coc'));
     link(path.join(PACKAGES, 'coc/dist/server'), path.join(dir, 'coc/dist/server'));
     const entry = path.join(dir, 'coc/dist/index.js');
     fs.writeFileSync(entry, '');

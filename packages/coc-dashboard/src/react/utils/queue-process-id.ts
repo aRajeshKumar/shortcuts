@@ -1,9 +1,4 @@
-/**
- * Queue process ID helpers (client-side mirror of forge queue helpers).
- *
- * These are intentionally duplicated from `@plusplusoneplusplus/forge` to
- * avoid pulling in the full forge bundle in the SPA webpack build.
- */
+/** The ids of queued tasks and of their chats, as the server makes them. */
 
 export const QUEUE_PROCESS_PREFIX = 'queue_';
 

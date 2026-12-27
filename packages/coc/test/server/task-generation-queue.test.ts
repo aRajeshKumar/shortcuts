@@ -6,13 +6,12 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '../helpers/chat-store';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest, type RustServer } from '../helpers/rust-server';
 import { safeRmSync } from '../helpers/safe-rm';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { ChatService, createCocClient, createCocTransport, taskGenerationTask } from '@plusplusoneplusplus/coc-api';
-import { toTaskId } from '@plusplusoneplusplus/forge';
 
 // ============================================================================
 // Helpers
@@ -86,7 +85,7 @@ async function generate(srv: RustServer, wsId: string, body: Record<string, any>
     const images = Array.isArray(body.images) ? body.images.filter((i: unknown) => typeof i === 'string') as string[] : [];
     try {
         const res = await client.createChat({ task: taskGenerationTask(wsId, { ...body, images } as never) as never });
-        return { status: 201, body: JSON.stringify({ taskId: toTaskId(res.chat!.id), queuedAt: Date.now() }) };
+        return { status: 201, body: JSON.stringify({ taskId: res.chat!.id.replace(/^queue_/, ''), queuedAt: Date.now() }) };
     } catch (error) {
         if (!(error instanceof ConnectError)) {return { status: 400, body: JSON.stringify({ error: (error as Error).message }) };}
         const e = error;

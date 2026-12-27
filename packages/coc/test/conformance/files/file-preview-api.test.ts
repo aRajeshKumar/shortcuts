@@ -12,7 +12,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { startFilesServer } from '../without-node';
 import { rustFrontUnavailable } from '../targets';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '../../helpers/chat-store';
 import { isWorkspaceWireRequest, workspaceRequest } from '../../helpers/workspace-rpc-request';
 import { filePreviewRequest, isFilePreviewUrl, rawDownloadUrl } from '../../helpers/file-preview-rpc-request';
 

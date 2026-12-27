@@ -8,7 +8,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { ChatService, ProjectService, RemoteServerKind, ServerService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
-import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, type AIProcess } from '../helpers/chat-store';
 import { DelegatedJobStore } from '../helpers/stores/delegated-job-store';
 import { mutateRepoGroup } from '@plusplusoneplusplus/coc-native';
 import { ScriptedAgent } from './scripted-agent';

@@ -13,7 +13,7 @@ import type { Client } from '@connectrpc/connect';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DocumentCollection, PluginService, createRepoGroup, runSandboxOp, saveSandboxProjectExtensions } from '@plusplusoneplusplus/coc-native';
 import { ChatService, SettingScopeKind, SettingService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '../helpers/chat-store';
 import { rustFrontUnavailable, type RustFront } from './targets';
 import { startWithoutNode } from './without-node';
 

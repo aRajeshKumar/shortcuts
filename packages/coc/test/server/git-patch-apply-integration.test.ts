@@ -6,8 +6,7 @@ import * as os from 'os';
 import { execFileSync } from 'child_process';
 import { createRouter, type Route } from './helpers/test-routes';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
-import { closeGitServers } from './helpers/git-server';
-import { createMockProcessStore } from './helpers/mock-process-store';
+import { closeGitServers, repoStore } from './helpers/git-server';
 
 function request(
     url: string,
@@ -131,22 +130,20 @@ describe('git patch apply API integration', () => {
         sourceRoot = repos.source;
         targetRoot = repos.target;
 
-        const store = createMockProcessStore({
-            initialWorkspaces: [
-                {
-                    id: SOURCE_WS,
-                    name: 'Source Clone',
-                    rootPath: sourceRoot,
-                    remoteUrl: 'https://example.test/org/repo.git',
-                },
-                {
-                    id: TARGET_WS,
-                    name: 'Target Clone',
-                    rootPath: targetRoot,
-                    remoteUrl: 'https://example.test/org/repo.git',
-                },
-            ],
-        });
+        const store = repoStore([
+            {
+                id: SOURCE_WS,
+                name: 'Source Clone',
+                rootPath: sourceRoot,
+                remoteUrl: 'https://example.test/org/repo.git',
+            },
+            {
+                id: TARGET_WS,
+                name: 'Target Clone',
+                rootPath: targetRoot,
+                remoteUrl: 'https://example.test/org/repo.git',
+            },
+        ]);
         const routes: Route[] = [];
         registerGitRestRoutes(routes, { store, dataDir: repos.dataDir });
         server = http.createServer(createRouter({ routes }));

@@ -228,7 +228,7 @@ describe('source tab drag to chat context', () => {
 
     it('carries a Markdown file tab as context and still docks it to the split', async () => {
         applyRuntimeConfigPatch({ sessionContextAttachmentsEnabled: true });
-        const skill = openFile('packages/forge/resources/bundled-skills/delegate/SKILL.md');
+        const skill = openFile('packages/coc/resources/bundled-skills/delegate/SKILL.md');
         const other = openFile('src/b.ts');
         renderPanel();
         await screen.findByTestId('mock-monaco-textarea');
@@ -236,8 +236,8 @@ describe('source tab drag to chat context', () => {
         const dragged = startTabDrag(skill);
         expect(dragged.context).toEqual({
             kind: 'coc.git-file-context', version: 1, sourceWorkspaceId: WS, sourceRoutingRef: null,
-            filePath: 'packages/forge/resources/bundled-skills/delegate/SKILL.md', side: 'working-tree',
-            label: 'packages/forge/resources/bundled-skills/delegate/SKILL.md',
+            filePath: 'packages/coc/resources/bundled-skills/delegate/SKILL.md', side: 'working-tree',
+            label: 'packages/coc/resources/bundled-skills/delegate/SKILL.md',
         });
         expect(dragged.dataTransfer.effectAllowed).toBe('copyMove');
         const target = screen.getByTestId('unified-panel-split-drop-target');

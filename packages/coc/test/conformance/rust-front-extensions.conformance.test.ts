@@ -12,7 +12,7 @@ import WebSocket from 'ws';
 import type { JsonObject } from '@bufbuild/protobuf';
 import { ExtensionService, ProjectService, SettingService } from '@plusplusoneplusplus/coc-api';
 import { createRepoGroup, languageServerConfigPath } from '@plusplusoneplusplus/coc-native';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '../helpers/chat-store';
 import { expectLogged, loggedAnswer } from './answer-log';
 import { oneServiceAnswer, sameServiceAnswer } from './front-parity';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';

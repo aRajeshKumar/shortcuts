@@ -50,7 +50,7 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
         execFileSync('git', ['config', '--file', config, '--add', `url.${remote.replace(/\\/g, '/')}.insteadOf`, URL_LIB]);
         noNode = path.join(tmp, 'entry.cjs');
         fs.writeFileSync(noNode, 'throw new Error("this server runs without Node");\n');
-        fs.mkdirSync(path.join(tmp, 'node_modules/@plusplusoneplusplus/forge/resources'), { recursive: true });
+        fs.mkdirSync(path.join(tmp, 'node_modules/@plusplusoneplusplus/coc/resources'), { recursive: true });
         env = { GIT_CONFIG_GLOBAL: config, GIT_CONFIG_NOSYSTEM: '1' };
     });
 

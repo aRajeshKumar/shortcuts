@@ -10,7 +10,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { startFilesServer } from '../without-node';
 import { rustFrontUnavailable } from '../targets';
-import { SqliteProcessStore, getRepoDataPath } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, getRepoDataPath } from '../../helpers/chat-store';
 import { isNotesFileUrl, notesRequest } from '../../helpers/notes-rpc-request';
 import { isWorkspaceWireRequest, workspaceRequest } from '../../helpers/workspace-rpc-request';
 import { uploadNoteImage } from '../../helpers/note-attachment-rpc';

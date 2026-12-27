@@ -49,7 +49,7 @@
       "**/coc-symbols-lsp*",
       "**/coc/dist/server/spa/client/dist/**",
       "**/coc/dist/server/core/build-info.js",
-      "**/forge/resources/**",
+      "**/coc/resources/**",
       "**/coc-native/prebuilt/*/coc-server.*",
       "**/node_modules/typescript-language-server/**",
       "**/node_modules/pyright/**",

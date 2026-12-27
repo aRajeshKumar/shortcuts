@@ -9,7 +9,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { seedProcess } from '../helpers/seed-process';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '../helpers/chat-store';
 import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest, type RustServer } from '../helpers/rust-server';
 import { safeRmSync } from '../helpers/safe-rm';
 import { chatReadsRequest, isChatReadUrl } from '../helpers/chat-reads-rpc-request';

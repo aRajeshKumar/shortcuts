@@ -22,10 +22,8 @@ import { E2E_SERVER_CONFIG_YAML } from './e2e-server-config';
 import { safeRmSync } from '../../helpers/safe-rm';
 import { registerSeedStore } from './seed';
 import { startCocServer } from './coc-server';
-import type { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '../../helpers/chat-store';
 export { safeRmSync } from '../../helpers/safe-rm';
-
-const forge: typeof import('@plusplusoneplusplus/forge') = require('@plusplusoneplusplus/forge');
 
 export interface E2EServer {
     url: string;
@@ -143,7 +141,7 @@ function mockAddresses({ slackApiUrl, telegramMockAddress }: Pick<ServerFixture,
 /** Start a server on `dataDir`, whose database file the tests seed from here. */
 export async function startSeededServer(dataDir: string, mockAI: E2EMockAIControls, mocks: Record<string, string> = {}): Promise<E2EServer> {
     const running = await startCocServer(dataDir, mockAI, mocks);
-    const store = tellingStore(running.url, new forge.SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') }));
+    const store = tellingStore(running.url, new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') }));
     const unregisterSeedStore = registerSeedStore(running.url, store);
     let closed: Promise<void> | undefined;
     const close = async () => {

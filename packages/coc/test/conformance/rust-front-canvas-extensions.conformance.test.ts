@@ -10,7 +10,7 @@ import { fromJson } from '@bufbuild/protobuf';
 import { ValueSchema } from '@bufbuild/protobuf/wkt';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatMode, ChatService, FileService, ProjectService, RootKind, SettingScopeKind, SettingService, createCocClient, createCocTransport, recordDocumentId } from '@plusplusoneplusplus/coc-api';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '../helpers/chat-store';
 import { generatedOwnerRoot, listGeneratedPackages, sessionWorkspacePath } from '@plusplusoneplusplus/coc-native';
 import { CanvasStore } from '../helpers/stores/canvas-store';
 import { ScriptedAgent, type ScriptedTurn } from './scripted-agent';

@@ -11,7 +11,7 @@ import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
 import { encodeAutomationId, EventService, WatchRequestSchema } from '@plusplusoneplusplus/coc-api';
 import { NativeDatabase, RalphSessionStore, type RalphSessionRecord } from '@plusplusoneplusplus/coc-native';
-import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, type AIProcess } from '../helpers/chat-store';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 type Loose = Record<string, any>;

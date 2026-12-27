@@ -22,7 +22,7 @@ export function jobId(job) {
 }
 
 /** The jobs that run only on the macOS addon, so skip when it was stranded. */
-export const MACOS_CONSUMERS = ["coc-desktop-test-macos", "coc-test-macos", "forge-test-macos"];
+export const MACOS_CONSUMERS = ["coc-desktop-test-macos", "coc-test-macos", "shared-test-macos"];
 
 /**
  * Job ids with at least one stranded leg and no other unsuccessful leg. A

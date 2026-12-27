@@ -25,8 +25,6 @@ vi.mock('../../../../../src/react/features/notes/noteCommentsApi', () => ({
     },
 }));
 
-vi.mock('@plusplusoneplusplus/forge', () => ({}));
-
 vi.mock('../../../../../src/react/contexts/QueueContext', () => ({
     useQueue: () => ({ state: {}, dispatch: vi.fn() }),
 }));

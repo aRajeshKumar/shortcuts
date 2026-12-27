@@ -244,8 +244,6 @@ vi.mock('../../../../src/react/hooks/useAgentProviders', () => ({
     useAgentProviders: () => ({ providers: mockAgentProviders, loading: false, error: null, refresh: vi.fn() }),
 }));
 
-vi.mock('@plusplusoneplusplus/forge', () => ({}));
-
 import { NewChatArea } from '../../../../src/react/features/chat/NewChatArea';
 import { FollowUpInputArea } from '../../../../src/react/features/chat/FollowUpInputArea';
 import { createRef } from 'react';

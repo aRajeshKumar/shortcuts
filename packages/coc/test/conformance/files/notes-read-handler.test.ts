@@ -10,7 +10,7 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { SqliteProcessStore, getRepoDataPath } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, getRepoDataPath } from '../../helpers/chat-store';
 import { startFilesServer } from '../without-node';
 import { rustFrontUnavailable } from '../targets';
 import { safeRm } from '../../helpers/safe-rm';

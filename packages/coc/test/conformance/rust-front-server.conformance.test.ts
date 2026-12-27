@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fromJsonString, toBinary } from '@bufbuild/protobuf';
 import { ServerService } from '@plusplusoneplusplus/coc-api';
 import { TurnPerformanceStore, type TurnPerformanceEvent } from '@plusplusoneplusplus/coc-native';
-import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, type AIProcess } from '../helpers/chat-store';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const selected = (process.env.COC_CONFORMANCE_TARGET ?? '').split(',').map(n => n.trim().toLowerCase()).includes('rust-front');

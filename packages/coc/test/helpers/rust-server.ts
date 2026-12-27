@@ -4,7 +4,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
-import { SqliteProcessStore, type ProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, type ProcessStore } from './chat-store';
 import { startRustFront } from '../conformance/targets';
 import { queueRequest } from './queue-rpc-request';
 

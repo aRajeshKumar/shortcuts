@@ -10,11 +10,6 @@ import * as path from 'path';
 import { findCocServerBinary } from '@plusplusoneplusplus/coc-native/coc-server';
 import { readCocVersion } from '../server/core/build-metadata';
 
-/** forge's bundled skills, found without loading forge. */
-function bundledSkillsDir(): string {
-    return path.join(path.dirname(require.resolve('@plusplusoneplusplus/forge')), '..', 'resources', 'bundled-skills');
-}
-
 /** What this script knows about itself. */
 export interface ScriptPlace {
     bundledSkills: string;
@@ -25,7 +20,7 @@ export interface ScriptPlace {
 
 export function scriptPlace(): ScriptPlace {
     return {
-        bundledSkills: bundledSkillsDir(),
+        bundledSkills: path.join(__dirname, '..', '..', 'resources', 'bundled-skills'),
         version: readCocVersion(),
         stdoutColumns: process.stdout.columns,
         stderrColumns: process.stderr.columns,

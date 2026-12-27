@@ -9,7 +9,7 @@ import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CommentService, encodeCommentId } from '@plusplusoneplusplus/coc-api';
 import { hashDiffContext } from '@plusplusoneplusplus/coc-native';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '../helpers/chat-store';
 import { CanvasStore } from '../helpers/stores/canvas-store';
 import { writeRepoPreferences } from '../helpers/stores/preferences';
 import { snapshotSteps } from './comment-steps';

@@ -9,7 +9,7 @@ import { ValueSchema } from '@bufbuild/protobuf/wkt';
 import { fromBinary, fromJson, fromJsonString, toBinary, toJsonString } from '@bufbuild/protobuf';
 import { createCocClient, createCocTransport, SandboxService, SettingScopeKind, SettingService } from '@plusplusoneplusplus/coc-api';
 import { DocumentCollection, createRepoGroup } from '@plusplusoneplusplus/coc-native';
-import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, type AIProcess } from '../helpers/chat-store';
 import { CanvasStore } from '../helpers/stores/canvas-store';
 import { expectLogged, loggedAnswer } from './answer-log';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';

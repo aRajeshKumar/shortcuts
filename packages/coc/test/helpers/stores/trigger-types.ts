@@ -16,8 +16,6 @@
  * This file holds the types only.
  */
 
-import type { PrAutoFixSource } from '@plusplusoneplusplus/forge';
-
 // ============================================================================
 // Status
 // ============================================================================
@@ -75,7 +73,7 @@ export interface ConditionMonitorEvent {
     repairDelivery?: {
         id: string; prompt: string; state: 'pending' | 'admitted' | 'blocked'; attempts: number; retryAt?: number;
         /** Stored on the repair turn's `turnSource`; never part of the prompt. */
-        prAutoFix?: PrAutoFixSource;
+        prAutoFix?: object;
         /**
          * PR head the failure was seen on. A request still waiting when the
          * head has moved on is outdated: the newer push gets its own CI verdict.

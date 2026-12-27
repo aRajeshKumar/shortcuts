@@ -14,7 +14,8 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { SqliteProcessStore, SqliteQueueStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '../helpers/chat-store';
+import { NativeQueueStore } from '@plusplusoneplusplus/coc-native';
 import { Code } from '@connectrpc/connect';
 import { ChatService, ChatView, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { createExecutionServer, type RustServer } from '../helpers/rust-server';
@@ -234,13 +235,13 @@ describe('Workspace History Delete API', () => {
     });
 
     /** Starts the server again with these tasks in its database, and its queue paused. */
-    async function restartWith(tasks: Record<string, unknown>[] = []): Promise<SqliteQueueStore> {
+    async function restartWith(tasks: Record<string, unknown>[] = []): Promise<NativeQueueStore> {
         await server.close();
         store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'processes.db') });
         const db = store.getDatabase();
         db.exec('CREATE TABLE IF NOT EXISTS queue_repo_paths (repo_id TEXT PRIMARY KEY, root_path TEXT NOT NULL)');
         db.prepare('INSERT OR REPLACE INTO queue_repo_paths (repo_id, root_path) VALUES (?, ?)').run('global-workspace-00', tmpDir);
-        const queue = new SqliteQueueStore(db);
+        const queue = new NativeQueueStore(db);
         queue.setQueueControlState('global-workspace-00', { queuePaused: true, autopilotPaused: false });
         for (const task of tasks) {
             queue.upsertQueueTask({
@@ -302,7 +303,7 @@ describe('Workspace History Delete API', () => {
         };
         const idA = await enqueue(repoA);
         const idB = await enqueue(repoB);
-        const queueStore = new SqliteQueueStore(store.getDatabase());
+        const queueStore = new NativeQueueStore(store.getDatabase());
         const history = async (repoId: string) => JSON.parse((await request(`${baseUrl}/api/queue/history?repoId=${repoId}`)).body).history as Array<{ id: string }>;
         expect((await history(repoA)).map(t => t.id)).toContain(idA);
         expect((await history(repoB)).map(t => t.id)).toContain(idB);

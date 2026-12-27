@@ -6,8 +6,6 @@ import { render, screen, waitFor, cleanup } from '@testing-library/react';
 
 // ── Mocks ──────────────────────────────────────────────────────────────────
 
-vi.mock('@plusplusoneplusplus/forge', () => ({}));
-
 vi.mock('../../../../src/react/hooks/ui/useBreakpoint', () => ({
     useBreakpoint: () => ({ isMobile: false, isTablet: false, isDesktop: true, breakpoint: 'desktop' }),
 }));

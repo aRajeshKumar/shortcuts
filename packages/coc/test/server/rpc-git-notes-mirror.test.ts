@@ -10,7 +10,7 @@ import * as path from 'path';
 import { afterEach, beforeEach, describe, it, expect } from 'vitest';
 import { Code, ConnectError, createClient } from '@connectrpc/connect';
 import { createCocTransport, GitService } from '@plusplusoneplusplus/coc-api';
-import { getRepoDataPath } from '@plusplusoneplusplus/forge';
+import { getRepoDataPath } from '../helpers/chat-store';
 import { writeRepoPreferences } from '../helpers/stores/preferences';
 import { createExecutionServer, type RustServer } from '../helpers/rust-server';
 import { safeRm } from '../helpers/safe-rm';

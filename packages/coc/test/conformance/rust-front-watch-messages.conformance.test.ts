@@ -12,7 +12,7 @@ import { fromBinary, toJson, type JsonValue } from '@bufbuild/protobuf';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { GLOBAL_WORKSPACE_ID } from '@plusplusoneplusplus/coc-native';
 import { AutomationActionKind, AutomationService, ChatMode, ChatService, ChatView, ProjectService, WatchResponseSchema, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '../helpers/chat-store';
 import { CHATS, addChat } from './front-chats';
 import { sameAnswer } from './front-parity';
 import { expectLogged, loggedUpdates } from './answer-log';

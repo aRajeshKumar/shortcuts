@@ -1,6 +1,6 @@
 # Process Store
 
-The process store (`packages/coc-native/rust/core/src/store/`) is the durable record of chats, in the SQLite database `~/.coc/processes.db`. `ProcessStore` in `forge` is the same store for TypeScript tests.
+The process store (`packages/coc-native/rust/core/src/store/`) is the durable record of chats, in the SQLite database `~/.coc/processes.db`. TypeScript tests write and read it through `packages/coc/test/helpers/chat-store.ts`.
 
 ## What it holds
 

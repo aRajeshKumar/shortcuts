@@ -9,7 +9,7 @@
 #                 Useful when coverage was already produced upstream (e.g., merged
 #                 from CI shards) and only the diff-filter step is needed.
 #
-# Must be run from a package directory (e.g., packages/forge/).
+# Must be run from a package directory (e.g., packages/coc/).
 # Produces filtered coverage in coverage/coverage-diff/.
 
 set -euo pipefail

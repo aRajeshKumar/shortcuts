@@ -9,7 +9,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ChatService, CommentService, createCocClient, createCocTransport, encodeCommentId } from '@plusplusoneplusplus/coc-api';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '../helpers/chat-store';
 import { CanvasStore } from '../helpers/stores/canvas-store';
 import { addChat, ended } from './front-chats';
 import { oneServiceAnswer } from './front-parity';

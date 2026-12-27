@@ -11,7 +11,7 @@ import * as path from 'path';
 import { fromJson, type JsonValue } from '@bufbuild/protobuf';
 import { ValueSchema } from '@bufbuild/protobuf/wkt';
 import { GitService, SettingScopeKind, SettingService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
-import { getRepoDataPath } from '@plusplusoneplusplus/forge';
+import { getRepoDataPath } from '../helpers/chat-store';
 import { createExecutionServer, workspaceRequest, type RustServer } from '../helpers/rust-server';
 import { safeRm } from '../helpers/safe-rm';
 

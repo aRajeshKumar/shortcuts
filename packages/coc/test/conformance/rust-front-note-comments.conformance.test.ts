@@ -9,7 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { getRepoDataPath, SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { getRepoDataPath, SqliteProcessStore } from '../helpers/chat-store';
 import { writeRepoPreferences } from '../helpers/stores/preferences';
 import { encodeRootPath } from '@plusplusoneplusplus/coc-native';
 import { commentsUrl, commentUrl, commentActionUrl } from '../helpers/comment-urls';

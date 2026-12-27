@@ -1,6 +1,6 @@
 # packages/coc
 
-The `coc` command, which starts `coc-server` (`packages/coc-native/rust/server`, the CoC server and all other commands), the browser control that the desktop app uses (`src/browser-control`), and the server's tests from outside (`test/conformance`, `test/e2e`). The rules below are those of the server. Follow the [root guidance](../../AGENTS.md) and read the matching [coc-knowledge](../../.github/skills/coc-knowledge/SKILL.md) page before editing. This file lists rules that are easy to break.
+The `coc` command, which starts `coc-server` (`packages/coc-native/rust/server`, the CoC server and all other commands), the browser control that the desktop app uses (`src/browser-control`), and the server's tests from outside (`test/conformance`, `test/e2e`). `resources/` holds the skills CoC ships. The rules below are those of the server. Follow the [root guidance](../../AGENTS.md) and read the matching [coc-knowledge](../../.github/skills/coc-knowledge/SKILL.md) page before editing. This file lists rules that are easy to break.
 
 ## Ownership and routing
 

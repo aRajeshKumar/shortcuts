@@ -119,7 +119,7 @@ async function startServer(binary, dir, agentUrl) {
     for (const made of ['home', 'data', 'coc/dist/server', 'coc-dashboard']) {fs.mkdirSync(path.join(dir, made), { recursive: true });}
     fs.mkdirSync(path.join(dir, 'node_modules/@plusplusoneplusplus'));
     fs.symlinkSync(path.join(PACKAGES, 'coc-dashboard/dist'), path.join(dir, 'coc-dashboard/dist'), 'junction');
-    fs.symlinkSync(path.join(PACKAGES, 'forge'), path.join(dir, 'node_modules/@plusplusoneplusplus/forge'), 'junction');
+    fs.symlinkSync(path.join(PACKAGES, 'coc'), path.join(dir, 'node_modules/@plusplusoneplusplus/coc'), 'junction');
     const entry = path.join(dir, 'coc/dist/index.js');
     fs.writeFileSync(entry, '');
     fs.writeFileSync(path.join(dir, 'data/preferences.json'), JSON.stringify({ global: { hasSeenWelcome: true, onboardingProgress: { hasCompletedTour: true, dismissed: true } } }));

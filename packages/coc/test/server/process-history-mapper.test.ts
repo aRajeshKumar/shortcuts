@@ -10,8 +10,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { createExecutionServer, type RustServer } from '../helpers/rust-server';
 import { safeRmSync } from '../helpers/safe-rm';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import type { AIProcess } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '../helpers/chat-store';
+import type { AIProcess } from '../helpers/chat-store';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 
 function request(

@@ -95,8 +95,6 @@ vi.mock('../../../../src/react/repos/modeConfig', () => ({
     cycleMode: (m: string) => m,
 }));
 
-vi.mock('@plusplusoneplusplus/forge', () => ({}));
-
 import { FollowUpInputArea } from '../../../../src/react/features/chat/FollowUpInputArea';
 import { createRef } from 'react';
 

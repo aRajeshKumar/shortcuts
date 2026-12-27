@@ -10,7 +10,6 @@
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@plusplusoneplusplus/coc"><img src="https://img.shields.io/npm/v/@plusplusoneplusplus/coc.svg" alt="npm version" /></a>
-  <a href="https://www.npmjs.com/package/@plusplusoneplusplus/forge"><img src="https://img.shields.io/npm/v/@plusplusoneplusplus/forge.svg?label=forge" alt="forge version" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License" /></a>
 </p>
 
@@ -118,7 +117,6 @@ In an existing clone, run `git submodule update --init --recursive` before `npm 
 | Package | Description |
 |---------|-------------|
 | [`coc`](packages/coc/) | CLI, server, and dashboard ([npm](https://www.npmjs.com/package/@plusplusoneplusplus/coc)) |
-| [`forge`](packages/forge/) | Core engine: Git CLI, diff providers, process store, review helpers ([npm](https://www.npmjs.com/package/@plusplusoneplusplus/forge)) |
 | [`coc-api`](packages/coc-api/) | Protobuf + Connect API: generated TypeScript client, server types and mock server |
 | [`coc-native`](packages/coc-native/) | Rust/N-API addon: file search, Git, indexing, auth, messaging |
 | [`coc-desktop`](packages/coc-desktop/) | Electron desktop app |

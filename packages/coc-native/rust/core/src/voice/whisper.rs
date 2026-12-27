@@ -10,6 +10,7 @@ use std::sync::LazyLock;
 use regress::Regex;
 
 use super::js;
+use crate::child_process::find_program;
 use crate::forge_skills::node_path;
 
 /// One downloadable ggml model.
@@ -71,15 +72,6 @@ const BINARY_NAMES: [&str; 2] = ["whisper-cli", "whisper-cpp"];
 /// Finder has a minimal PATH.
 const EXTRA_BIN_DIRS: &[&str] =
     if cfg!(windows) { &[] } else { &["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"] };
-const PATH_DELIMITER: char = if cfg!(windows) { ';' } else { ':' };
-
-fn is_file(path: &str) -> bool {
-    fs::metadata(path).map(|m| m.is_file()).unwrap_or(false)
-}
-
-fn env_path() -> String {
-    std::env::var("PATH").or_else(|_| std::env::var("Path")).unwrap_or_default()
-}
 
 /// Find the whisper.cpp CLI: the configured path, else `whisper-cli` /
 /// `whisper-cpp` on PATH or in common install dirs.
@@ -87,29 +79,7 @@ pub fn find_whisper_binary(configured: Option<&str>) -> Option<String> {
     if let Some(configured) = configured.filter(|c| !c.is_empty()) {
         return Path::new(configured).exists().then(|| configured.to_owned());
     }
-    let path = env_path();
-    let mut dirs: Vec<&str> = path.split(PATH_DELIMITER).filter(|d| !d.is_empty()).collect();
-    dirs.extend_from_slice(EXTRA_BIN_DIRS);
-    let exts: Vec<String> = if cfg!(windows) {
-        std::env::var("PATHEXT")
-            .unwrap_or_else(|_| ".EXE".into())
-            .split(';')
-            .map(str::to_lowercase)
-            .collect()
-    } else {
-        vec![String::new()]
-    };
-    for name in BINARY_NAMES {
-        for dir in &dirs {
-            for ext in &exts {
-                let candidate = node_path::join(&[dir, &format!("{name}{ext}")]);
-                if is_file(&candidate) {
-                    return Some(candidate);
-                }
-            }
-        }
-    }
-    None
+    find_program(&BINARY_NAMES, EXTRA_BIN_DIRS)
 }
 
 /// `path.extname`.
@@ -127,7 +97,7 @@ pub fn find_whisper_server_binary(cli_binary: Option<&str>) -> Option<String> {
     let cli = cli_binary.filter(|c| !c.is_empty())?;
     let candidate =
         node_path::join(&[&node_path::dirname(cli), &format!("whisper-server{}", extname(cli))]);
-    is_file(&candidate).then_some(candidate)
+    Path::new(&candidate).is_file().then_some(candidate)
 }
 
 /// `<dataDir>/voice/models/ggml-<model>.bin`.

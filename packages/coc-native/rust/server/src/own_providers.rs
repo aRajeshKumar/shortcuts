@@ -12,7 +12,6 @@
 //! - A Copilot model is looked up in Copilot's own list, also when another
 //!   provider is the default.
 //! - Only native programs are started, never a tool's JavaScript.
-//! - Freehand stays Node's.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -30,6 +29,7 @@ use crate::chat_database::ChatDatabase;
 use crate::claude_run::proxy_env;
 use crate::codex_provider::find_codex;
 use crate::copilot_clis::CliSettings;
+use crate::freehand;
 use crate::live_config::LiveConfig;
 use crate::one_shot::{OneShots, Question, Reply, STUCK};
 use crate::own_pages::installed;
@@ -212,8 +212,6 @@ impl OwnProviders {
         let name = label(provider)?;
         let why = if !self.enabled(provider)? {
             Some(format!("{name} provider is disabled."))
-        } else if provider == "freehand" {
-            Some(FREEHAND.to_owned())
         } else if provider != "copilot" && self.launch(provider)?.is_err() {
             Some(format!("Provider '{provider}' is unavailable."))
         } else {
@@ -343,7 +341,7 @@ impl OwnProviders {
     }
 
     /// `prompt-completion`: the default agent, and with `launch` how its tool
-    /// starts. No agent for Freehand, which only Node can ask.
+    /// starts. No agent for Freehand, which completes nothing.
     pub fn completes_prompts(&self, launch: bool) -> Result<Value, String> {
         let provider = known_provider(&self.config()?.prop("defaultProvider")).unwrap_or("copilot");
         if provider == "freehand" {
@@ -427,7 +425,7 @@ impl OwnProviders {
                     ..Launch::default()
                 })
             }
-            "freehand" => return Err(FREEHAND.into()),
+            "freehand" => freehand::find().map(|command| Launch { command, ..Launch::default() }),
             _ => return Err(format!("unknown provider: {provider}")),
         })
     }
@@ -494,8 +492,6 @@ fn package_version(file: &Path) -> Result<String, String> {
         .map(str::to_owned)
         .ok_or_else(|| format!("{} has no version", file.display()))
 }
-
-const FREEHAND: &str = "Freehand can't run in this version of CoC. Choose another agent.";
 
 fn label(provider: &str) -> Result<&'static str, String> {
     Ok(match provider {

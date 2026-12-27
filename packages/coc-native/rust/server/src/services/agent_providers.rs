@@ -2,8 +2,7 @@
 //! their state, models, plan usage and model settings, which are `models` in `config.yaml`.
 //!
 //! Node says which providers are turned on and whether their tools are there
-//! ([`Provider`]), and lists Freehand's models and asks them. An install runs
-//! here; Node hears how it goes, since it finds and offers the tools.
+//! ([`Provider`]). An install runs here; Node hears how it goes, since it finds and offers the tools.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -30,6 +29,7 @@ use super::git_service::invalid;
 use super::pull_request_cache::now_ms;
 use super::{failed, node_query_failed, Answer, Code, ConnectError};
 use crate::agent_catalog::{self, AgentCatalog, Asked, Launch, Models};
+use crate::freehand;
 use crate::live_config;
 use crate::npm_registry::{self, Platform, Registry};
 use crate::one_shot::{OneShots, Question};
@@ -140,14 +140,10 @@ impl Providers {
 
     async fn models(&self, provider: &Provider) -> Result<Models, Answer> {
         if provider.id == "freehand" {
-            const ASKING: &str = "asking Node for Freehand's models";
-            let answer = rpc::slow_query(&self.node, "freehand-models", &json!({})).await;
-            let answer = answer.map_err(|error| node_query_failed(ASKING, error))?;
-            let models = answer.as_str().and_then(Js::parse);
-            return match models {
-                Some(Js::Arr(models)) => Ok(Models::new(models)),
-                _ => Err(failed(ASKING, "not a list")),
-            };
+            const ASKING: &str = "asking for Freehand's models";
+            let models = tokio::task::spawn_blocking(freehand::models).await;
+            let models = models.map_err(|error| failed(ASKING, error))?;
+            return models.map(Models::new).map_err(|error| failed(ASKING, error));
         }
         Ok(self.catalog.models(&provider.id, &provider.launch).await)
     }
@@ -380,8 +376,6 @@ fn known(id: &str) -> Result<&str, Answer> {
     Ok(id)
 }
 
-/// How long Node may take to end a Freehand answer that took too long.
-const FREEHAND_ENDS: Duration = Duration::from_secs(15);
 
 /// One prompt to a provider's model, outside any chat.
 pub(crate) async fn query_model(
@@ -403,9 +397,6 @@ pub(crate) async fn query_model(
     }
     let model = js_trim(&req.model);
     let limit = provider_rules::model_query_timeout(Some(f64::from(req.timeout_ms)));
-    if id == "freehand" {
-        return ask_freehand(&node, prompt, model, Duration::from_millis(limit as u64)).await;
-    }
     let question = Question {
         prompt: prompt.to_owned(),
         model: Some(model.to_owned()).filter(|model| !model.is_empty()),
@@ -416,7 +407,12 @@ pub(crate) async fn query_model(
     let launch = provider.launch.clone();
     let started = Instant::now();
     // On its own task: the tool is ended in order when the client goes away.
-    let asked = tokio::spawn(async move { models.ask(&id, &launch, &question).await });
+    let asked = tokio::spawn(async move {
+        match id.as_str() {
+            "freehand" => freehand::ask(question).await,
+            _ => models.ask(&id, &launch, &question).await,
+        }
+    });
     let answer = asked.await.map_err(|error| failed("asking the model", error))?;
     let answer = answer.map_err(|error| {
         ConnectError::new(Code::Unknown, provider_rules::model_query_error(Some(&error)))
@@ -426,37 +422,6 @@ pub(crate) async fn query_model(
         model: model.to_owned(),
         session_id: answer.session_id,
         duration_ms: started.elapsed().as_millis() as i64,
-    })
-}
-
-/// Node runs Freehand, so it asks the model; it ends that itself after `limit`.
-async fn ask_freehand(
-    node: &Upstream,
-    prompt: &str,
-    model: &str,
-    limit: Duration,
-) -> Result<QueryModelResponse, Answer> {
-    #[derive(Default, Deserialize)]
-    #[serde(default, rename_all = "camelCase")]
-    struct Told {
-        response: String,
-        session_id: String,
-        duration_ms: i64,
-        error: Option<String>,
-    }
-    const ASKING: &str = "asking Freehand's model";
-    let body = json!({ "prompt": prompt, "model": model, "timeoutMs": limit.as_millis() as u64 });
-    let told = rpc::query_within(node, "freehand-ask", &body, limit + FREEHAND_ENDS).await;
-    let told = told.map_err(|error| node_query_failed(ASKING, error))?;
-    let told: Told = serde_json::from_value(told).map_err(|error| failed(ASKING, error))?;
-    if let Some(error) = told.error {
-        return Err(ConnectError::new(Code::Unknown, error).into());
-    }
-    Ok(QueryModelResponse {
-        response: told.response,
-        model: model.to_owned(),
-        session_id: told.session_id,
-        duration_ms: told.duration_ms,
     })
 }
 

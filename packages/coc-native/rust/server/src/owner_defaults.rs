@@ -10,7 +10,7 @@
 //! the `=node`.
 //!
 //! With no Node server (`without_node`) nobody else can have a part, so all are
-//! coc-server's but those of [`LEFT_OUT`], which are off, and `=node` stops the start.
+//! coc-server's, and `=node` stops the start.
 
 use coc_base::service_owner::{self, env_var, ServiceOwners};
 use coc_base::store_owner::{self, StoreId, StoreOwners};
@@ -79,21 +79,18 @@ const SERVICES: &[&str] = &[
     "PullRequestService",
     "MessagingService",
 ];
-/// The agents whose chat turns run here.
-const TURNS: &[TurnProvider] = &[TurnProvider::Codex, TurnProvider::Copilot, TurnProvider::Claude];
-
-/// What stays off without a Node server too, until it was tried with real
-/// agents: Freehand.
-const LEFT_OUT: &[&str] = &["COC_TURN_OWNER_ACP"];
 
 /// The switch of every default.
 pub fn switches(without_node: bool) -> Vec<String> {
     if !without_node {
         let stores = STORES.iter().map(|store| store.env_var());
         let services = SERVICES.iter().map(|service| env_var(service));
-        return stores.chain(services).chain(TURNS.iter().map(|turns| turns.env_var())).collect();
+        return stores
+            .chain(services)
+            .chain(TurnProvider::ALL.map(TurnProvider::env_var))
+            .collect();
     }
-    every_switch().filter(|switch| !LEFT_OUT.contains(&switch.as_str())).collect()
+    every_switch().collect()
 }
 
 fn every_switch() -> impl Iterator<Item = String> {
@@ -205,15 +202,11 @@ mod tests {
     }
 
     #[test]
-    fn without_node_all_is_on_but_what_is_left_out() {
+    fn without_node_all_is_on() {
         let all = switches(true);
         assert!(switches(false).iter().all(|switch| all.contains(switch)));
-        for left_out in LEFT_OUT {
-            assert!(!all.contains(&(*left_out).to_owned()));
-        }
         let every = StoreId::ALL.len() + services::SERVED.len() + TurnProvider::ALL.len();
-        assert_eq!(all.len() + LEFT_OUT.len(), every, "LEFT_OUT names a switch that is gone");
-        // Nothing that is on needs what is left out.
+        assert_eq!(all.len(), every);
         assert_eq!(to_set(all.clone(), |_| None), all);
     }
 
@@ -223,7 +216,7 @@ mod tests {
             refuse_node(|name| vars.iter().find(|(k, _)| *k == name).map(|(_, v)| (*v).to_owned()))
         };
         assert_eq!(refuse(&[(QUEUE, "server"), (RUNS, " "), (CHATS, "rust")]), Ok(()));
-        let kept = [(QUEUE, " Node "), (CHATS, "node"), (LEFT_OUT[0], "node"), (RUNS, "server")];
+        let kept = [(QUEUE, " Node "), (CHATS, "node"), (CODEX, "node"), (RUNS, "server")];
         let error = refuse(&kept).unwrap_err();
         for (switch, value) in kept {
             assert_eq!(error.contains(switch), value != "server", "{switch}: {error}");

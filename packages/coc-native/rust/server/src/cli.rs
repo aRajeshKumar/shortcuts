@@ -19,7 +19,7 @@ Options:
       --ready-timeout <s>    Seconds to wait for the child's /api/health (default 120)
       --without-node         Start no `coc serve` child, the default. With
                              COC_SERVER_WITHOUT_NODE=0 one runs beside this
-                             server, which only Freehand's chats still need
+                             server
       --ready-file <path>    Write the address this listens on there once the
                              server answers
       --forward-stdin        Copy this process's stdin to the child's, and close

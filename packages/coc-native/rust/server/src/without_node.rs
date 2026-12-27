@@ -13,9 +13,6 @@ use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use bytes::{Bytes, BytesMut};
-use coc_base::service_owner::{env_var, ServiceOwners};
-use coc_base::store_owner::{StoreOwner, StoreOwners};
-use coc_base::turn_owner::TurnOwners;
 use futures_util::stream;
 use http_body_util::combinators::UnsyncBoxBody;
 use http_body_util::{BodyExt, Full, StreamBody};
@@ -31,21 +28,8 @@ use crate::internal;
 use crate::own_answers::OwnAnswers;
 use crate::own_chat_activity;
 use crate::phone_ports::decoded_path;
-use crate::services::{add_cors, add_http_cors, Answer, Code, Codec, ConnectError, SERVED};
+use crate::services::{add_cors, add_http_cors, Answer, Code, Codec, ConnectError};
 use crate::streams;
-
-/// The switches that leave to Node what this process then misses, for its log.
-pub fn missing(stores: &StoreOwners, services: &ServiceOwners, turns: &TurnOwners) -> Vec<String> {
-    let node = StoreOwner::Node;
-    let mut missing: Vec<String> = stores
-        .iter()
-        .filter(|(_, owner)| *owner == node)
-        .map(|(store, _)| store.env_var())
-        .collect();
-    missing.extend(SERVED.iter().filter(|name| services.owner(name) == node).map(|s| env_var(s)));
-    missing.extend(turns.iter().filter(|(_, owner)| *owner == node).map(|(t, _)| t.env_var()));
-    missing
-}
 
 /// Take the Node server's place on a loopback port, until the runtime ends.
 pub async fn stand_in(answers: Arc<OwnAnswers>) -> io::Result<SocketAddr> {
@@ -306,21 +290,4 @@ fn answered(status: StatusCode, kind: &'static str, body: Bytes) -> Response<Ful
     let kind = HeaderValue::from_static(kind);
     answer.headers_mut().insert(header::CONTENT_TYPE, kind);
     answer
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn names_the_switches_that_need_node() {
-        let vars = |name: &str| (name == "COC_STORE_OWNER_SETTINGS").then(|| "server".to_owned());
-        let stores = StoreOwners::from_env(vars).unwrap();
-        let missing = missing(&stores, &ServiceOwners::default(), &TurnOwners::default());
-        let has = |switch: &str| missing.iter().any(|name| name == switch);
-        assert!(has("COC_STORE_OWNER_SQLITE"), "{missing:?}");
-        assert!(has("COC_SERVICE_OWNER_CHAT_SERVICE"), "{missing:?}");
-        assert!(has("COC_TURN_OWNER_CLAUDE"), "{missing:?}");
-        assert!(!has("COC_STORE_OWNER_SETTINGS"), "{missing:?}");
-    }
 }

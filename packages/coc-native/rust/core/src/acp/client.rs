@@ -31,6 +31,7 @@ use super::session::{
 };
 use super::turn::{AcpTurn as Updates, TurnEvent};
 use super::{AcpConnection, AcpEvent, AcpSpawnOptions, RpcError};
+use crate::agent_work::{at_work, AtWork};
 use crate::transcripts::json::{write_js_string, Json};
 
 /// Between a soft cancel and killing the agent.
@@ -179,6 +180,7 @@ struct Actor {
     cancelled: bool,
     kill_at: Option<Instant>,
     done: bool,
+    at_work: Option<AtWork>,
 }
 
 impl Actor {
@@ -199,6 +201,7 @@ impl Actor {
             cancelled: false,
             kill_at: None,
             done: false,
+            at_work: None,
         }
     }
 
@@ -465,6 +468,8 @@ impl Actor {
         if self.done || self.stage != Stage::Opened {
             return;
         }
+        // Until the turn is over.
+        self.at_work = self.connection.as_ref().map(|agent| at_work(agent.pid(), false));
         let Some(session_id) = self.session_id.clone() else { return };
         let text = if self.prepend_system {
             session::with_system(&self.spec.system_text, &text)

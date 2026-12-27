@@ -18,6 +18,8 @@ use std::time::{Duration, Instant};
 
 use coc_base::store_owner::is_rust_switch;
 
+use crate::forge_skills::node_path;
+
 /// Whether a variable is one of CoC's own Rust switches, which no child gets.
 pub fn is_switch(name: &OsStr) -> bool {
     name.to_str().is_some_and(is_rust_switch)
@@ -31,6 +33,26 @@ pub fn inherited_env() -> Vec<(String, String)> {
             (key.to_string_lossy().into_owned(), value.to_string_lossy().into_owned())
         })
         .collect()
+}
+
+/// The first program of `names` in a folder of PATH, or else in `extra_dirs`.
+pub fn find_program(names: &[&str], extra_dirs: &[&str]) -> Option<String> {
+    let path = std::env::var("PATH").or_else(|_| std::env::var("Path")).unwrap_or_default();
+    let delimiter = if cfg!(windows) { ';' } else { ':' };
+    let mut dirs: Vec<&str> = path.split(delimiter).filter(|dir| !dir.is_empty()).collect();
+    dirs.extend_from_slice(extra_dirs);
+    let extensions: Vec<String> = if cfg!(windows) {
+        let known = std::env::var("PATHEXT").unwrap_or_else(|_| ".EXE".into());
+        known.split(';').map(str::to_lowercase).collect()
+    } else {
+        vec![String::new()]
+    };
+    names.iter().find_map(|name| {
+        dirs.iter().find_map(|dir| {
+            let candidate = |ext: &String| node_path::join(&[dir, &format!("{name}{ext}")]);
+            extensions.iter().map(candidate).find(|file| std::path::Path::new(file).is_file())
+        })
+    })
 }
 
 const WAIT_POLL: Duration = Duration::from_millis(25);

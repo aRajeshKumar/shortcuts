@@ -6,7 +6,7 @@
  *   (default)   streams "Echo: <prompt>" in two chunks, plus a thought chunk
  *   TOOL        a tool call that streams output then completes
  *   TOOLFAIL    a tool call that fails
- *   PERMISSION  asks session/request_permission, then reports the chosen option
+ *   PERMISSION [<command>]  asks session/request_permission, then reports the chosen option
  *   HANG        never finishes until session/cancel arrives
  *   USAGE       sends a usage_update
  *   SLOW[<ms>]  waits 300ms, or that long, before replying
@@ -103,10 +103,11 @@ async function runPrompt(session, params) {
         update(sid, { sessionUpdate: 'tool_call_update', toolCallId: 't1', status: fail ? 'failed' : 'completed', content: [{ type: 'content', content: { type: 'text', text: fail ? 'boom' : 'line1\nline2\ndone' } }] });
     }
     if (promptText.includes('PERMISSION')) {
-        update(sid, { sessionUpdate: 'tool_call', toolCallId: 'p1', title: 'rm -rf build', kind: 'execute', status: 'pending', rawInput: { command: 'rm -rf build' } });
+        const command = /PERMISSION (.+)/.exec(promptText)?.[1] ?? 'rm -rf build';
+        update(sid, { sessionUpdate: 'tool_call', toolCallId: 'p1', title: command, kind: 'execute', status: 'pending', rawInput: { command } });
         const outcome = await requestClient('session/request_permission', {
             sessionId: sid,
-            toolCall: { toolCallId: 'p1', title: 'rm -rf build', kind: 'execute', rawInput: { command: 'rm -rf build' } },
+            toolCall: { toolCallId: 'p1', title: command, kind: 'execute', rawInput: { command } },
             options: [
                 { optionId: 'yes', name: 'Allow', kind: 'allow_once' },
                 { optionId: 'always', name: 'Always allow', kind: 'allow_always' },

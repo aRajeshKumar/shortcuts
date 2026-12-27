@@ -413,16 +413,10 @@ fn sigterm_and_sigint_are_forwarded_to_the_child() {
 }
 
 #[test]
-fn runs_without_node_and_says_what_is_missing() {
+fn runs_without_node() {
     let front = Front::without_node(&[], &[]);
     let port = front.port();
     front.line("[coc-server] ready, without Node");
-    let left = front.line("[coc-server] missing is what these leave to Node: ");
-    assert!(left.contains("COC_TURN_OWNER_ACP"), "{left}");
-    // Nobody set these either: they are coc-server's by default.
-    for switch in coc_server::owner_defaults::switches(true) {
-        assert!(!left.split(", ").any(|name| name == switch), "{switch}: {left}");
-    }
 
     let (status, body) = get(port, "/api/repos/no-such-address");
     assert_eq!(status, 404);

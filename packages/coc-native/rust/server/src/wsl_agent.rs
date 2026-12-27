@@ -51,6 +51,29 @@ const TOOL_BRIDGE: &str = "tool-bridge";
 const ENDPOINT_VAR: &str = "COC_LLM_TOOLS_ENDPOINT";
 const TOKEN_VAR: &str = "COC_LLM_TOOLS_TOKEN";
 
+/// How an agent starts a stdio MCP server.
+pub struct StdioServer {
+    pub command: String,
+    pub args: Vec<String>,
+    pub env: Vec<(String, String)>,
+}
+
+/// How an agent that takes no HTTP server starts this program as the bridge to
+/// CoC's tools at `url`.
+pub fn tool_bridge(url: &str, token: &str) -> Result<StdioServer, String> {
+    let program =
+        std::env::current_exe().map_err(|error| format!("finding this program: {error}"))?;
+    let endpoint = url.strip_suffix("/mcp").unwrap_or(url);
+    Ok(StdioServer {
+        command: program.to_string_lossy().into_owned(),
+        args: vec![TOOL_BRIDGE.to_owned()],
+        env: vec![
+            (ENDPOINT_VAR.to_owned(), endpoint.to_owned()),
+            (TOKEN_VAR.to_owned(), token.to_owned()),
+        ],
+    })
+}
+
 /// Runs `$@` with the PATH of the user's login shell, which is where version
 /// managers (nvm, cargo) put their tools. `--exec` alone gives the system PATH.
 /// The shell gets its own session: an interactive one that is not in the

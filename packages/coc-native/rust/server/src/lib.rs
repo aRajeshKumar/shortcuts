@@ -57,6 +57,7 @@ mod data_transfer;
 mod decisions;
 pub mod dreams;
 pub mod file_store;
+pub mod freehand;
 pub mod incoming_images;
 pub mod internal;
 pub mod job_notices;
@@ -220,6 +221,7 @@ use crate::codex_provider::{CodexLaunch, CodexProvider};
 use crate::copilot_clis::{CliSettings, CopilotClis};
 use crate::copilot_provider::CopilotProvider;
 use crate::dreams::Dreams;
+use crate::freehand::FreehandProvider;
 use crate::own_answers::OwnAnswers;
 use crate::phone_ports::PhonePorts;
 use crate::plan_pr_watches::PlanPrWatches;
@@ -326,10 +328,8 @@ fn unmet_needs<'a>(
         .map(|(service, store)| {
             (env_var(service), store, "a service moves after the stores it uses".to_owned())
         });
-    let of_turns = turns
-        .iter()
-        .filter(|&(provider, owner)| provider != TurnProvider::Acp && owner == StoreOwner::Server)
-        .map(|(provider, _)| {
+    let of_turns =
+        turns.iter().filter(|&(_, owner)| owner == StoreOwner::Server).map(|(provider, _)| {
             (provider.env_var(), StoreId::AgentTools, "its turns get CoC's tools there".to_owned())
         });
     let of_stores = needed.map(|(store, needs, why)| (store, needs, why.to_owned())).into_iter();
@@ -356,8 +356,8 @@ fn chat_turns_here(stores: &Stores, entry: &Path) -> Result<Option<TurnsHere>, S
         return Ok(None);
     };
     let (copilot, claude) = (here(TurnProvider::Copilot), here(TurnProvider::Claude));
-    let codex = here(TurnProvider::Codex);
-    if !copilot && !claude && !codex {
+    let (codex, freehand) = (here(TurnProvider::Codex), here(TurnProvider::Acp));
+    if !copilot && !claude && !codex && !freehand {
         return Ok(None);
     }
     let agent_tools = stores.agent_tools.as_ref().ok_or("the agents' tools are not here")?;
@@ -396,6 +396,7 @@ fn chat_turns_here(stores: &Stores, entry: &Path) -> Result<Option<TurnsHere>, S
         copilot,
         codex,
         claude: claude.then(|| claude_turns::ClaudeTurns::writing_to(Some(chats.clone()))),
+        freehand: freehand.then(|| FreehandProvider::new(chats.clone())),
         wsl,
     }))
 }
@@ -406,6 +407,7 @@ struct TurnsHere {
     copilot: Option<Arc<CopilotProvider>>,
     codex: Option<Arc<CodexProvider>>,
     claude: Option<claude_turns::ClaudeTurns>,
+    freehand: Option<FreehandProvider>,
     /// Their agents in WSL distributions.
     wsl: WslAgents,
 }
@@ -422,6 +424,9 @@ impl TurnsHere {
         }
         if let Some(claude) = &self.claude {
             providers.push(("claude", Arc::new(claude.provider(node.clone(), self.wsl.clone()))));
+        }
+        if let Some(freehand) = &self.freehand {
+            providers.push(("freehand", Arc::new(freehand.clone())));
         }
         let dreams = dreams.map(|dreams| dreams.runner(node.clone(), providers.clone()));
         let chats = self.turns.runner(node.clone(), providers);
@@ -588,11 +593,6 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
             return Ended::before_ready(2);
         }
     }
-    let missing = || match (process_store_owners(), process_turn_owners()) {
-        (Ok(stores), Ok(turns)) => without_node::missing(stores, &owners, turns),
-        // A bad switch has stopped the start above.
-        _ => Vec::new(),
-    };
     // Built once the child has named its address, which handlers may call.
     let local = Arc::new(OnceLock::new());
     let channel = match internal_registry(&stores, turns_here.as_ref()) {
@@ -968,13 +968,6 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         answers.begin().await;
                         own = Some(answers);
                         eprintln!("[coc-server] ready, without Node");
-                        let missing = missing();
-                        if !missing.is_empty() {
-                            eprintln!(
-                                "[coc-server] missing is what these leave to Node: {}",
-                                missing.join(", ")
-                            );
-                        }
                         continue;
                     }
                     ChatApps::new(&stores).connect();

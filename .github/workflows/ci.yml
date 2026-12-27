@@ -416,6 +416,11 @@ jobs:
       # 1,061 s -> 692 s). Only main writes, as with rust-cache: a pull
       # request's entries no other branch could read, and they would push
       # main's out of the 10 GB cache.
+      # Only the workspaces' own crates go through it (RUSTC_WORKSPACE_WRAPPER):
+      # rust-cache holds the dependencies. With RUSTC_WRAPPER, a build that
+      # missed rust-cache wrote every dependency to sccache too (Dec 27: 1,245
+      # writes, 1.9 % hits, ~0.7 GB an hour), which pushed main's rust-cache
+      # entries out of the cache, so the next build missed them again.
       - name: Cache compiled CoC crates
         if: steps.native-cache.outputs.cache-hit != 'true' || steps.sdks-cache.outputs.cache-hit != 'true'
         uses: mozilla-actions/sccache-action@v0.0.9
@@ -428,7 +433,7 @@ jobs:
           {
             echo "SCCACHE_GHA_ENABLED=true"
             echo "SCCACHE_GHA_RW_MODE=$RW_MODE"
-            echo "RUSTC_WRAPPER=sccache"
+            echo "RUSTC_WORKSPACE_WRAPPER=sccache"
             # The server stops after 10 idle minutes by default, and one
             # release link of coc-server can take longer than that on Windows
             # (Dec 25: it stopped mid-build and the rest compiled uncached).
@@ -676,7 +681,7 @@ jobs:
           {
             echo "SCCACHE_GHA_ENABLED=true"
             echo "SCCACHE_GHA_RW_MODE=$RW_MODE"
-            echo "RUSTC_WRAPPER=sccache"
+            echo "RUSTC_WORKSPACE_WRAPPER=sccache"
             # See coc-native: a release link of coc-server outlasts the
             # default 10 idle minutes on Windows.
             echo "SCCACHE_IDLE_TIMEOUT=0"

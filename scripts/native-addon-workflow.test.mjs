@@ -1346,9 +1346,11 @@ test("coc-native reuses binaries built from the same sources", () => {
             if (step.uses) assert.equal(step.uses, "mozilla-actions/sccache-action@v0.0.9");
             else {
                 assert.equal(step.env.RW_MODE, "${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}");
-                for (const line of ["SCCACHE_GHA_ENABLED=true", "SCCACHE_GHA_RW_MODE=$RW_MODE", "RUSTC_WRAPPER=sccache", "SCCACHE_IDLE_TIMEOUT=0"]) {
+                for (const line of ["SCCACHE_GHA_ENABLED=true", "SCCACHE_GHA_RW_MODE=$RW_MODE", "RUSTC_WORKSPACE_WRAPPER=sccache", "SCCACHE_IDLE_TIMEOUT=0"]) {
                     assert.ok(step.run.includes(line), `${line} must reach the build`);
                 }
+                // Dependencies are rust-cache's: through sccache they would crowd main's entries out.
+                assert.ok(!step.run.includes("RUSTC_WRAPPER="), "only the workspaces' own crates go through sccache");
             }
         } else if (step.name === "Install dependencies" || step.name === "Restore dependencies") {
             // Linux builds in the bookworm image and installs its own; macOS and Windows restore main's copy.

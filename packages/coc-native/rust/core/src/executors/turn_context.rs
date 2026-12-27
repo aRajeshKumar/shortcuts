@@ -22,8 +22,9 @@ pub const PROJECT_ARTIFACT_GUIDANCE: &str = concat!(
 /// or iOS alike).
 pub const UI_SCREENSHOT_GUIDANCE: &str = concat!(
     "Screenshots: when you change something a user sees (UI or feature behavior), show it. ",
-    "Screenshot the real app if you can and save the image with `save_artifact_file`; if you can't run it ",
-    "(e.g. no simulator here), make a quick mock of the new look as an html artifact and call it a mock. Name it in your reply."
+    "Try the real app first: use the repo's own screenshot command if it has one (see its AGENTS.md or scripts), ",
+    "else run the app with sample data, and save the picture with `save_artifact_file`. If it can't run here, make a quick ",
+    "html mock of the new look, start its title with \"Mock\" and say in one line why. Name the picture in your reply."
 );
 
 macro_rules! thread_blocked_guidance {

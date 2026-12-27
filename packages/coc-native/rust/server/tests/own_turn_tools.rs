@@ -797,6 +797,16 @@ async fn an_artifact_saved_without_node_is_a_success_that_the_chat_hears_of_once
         ],
         "{updates:?}"
     );
+
+    #[cfg(unix)]
+    {
+        let shared = tempfile::tempdir_in("/tmp").unwrap();
+        let file = shared.path().join("page.html");
+        std::fs::write(&file, "<p>Hi</p>").unwrap();
+        let replacing = json!({ "sourcePath": file, "artifactId": saved["artifactId"] });
+        let again = call("save_artifact_file", replacing).await;
+        assert_eq!(again["success"], true, "{again}");
+    }
 }
 
 // ask_user's secret questions, with made-up values only.

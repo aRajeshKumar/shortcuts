@@ -25,9 +25,13 @@ use crate::chat_database::ChatDatabase;
 
 const GIT_ROOTS_FILE: &str = "accounts-git-roots.json";
 
+/// Names this program to what an agent runs: the repository's screenshot command
+/// (`packages/coc/scripts/screenshots.mjs`) starts a server of its own from it.
+const RUNNING_SERVER: &str = "COC_RUNNING_SERVER";
+
 /// What to add to the environment of a process so that its Git asks this
-/// program for the accounts connected in `data_dir`. Read for each process, so
-/// a changed account applies to the next one.
+/// program for the accounts connected in `data_dir`, and [`RUNNING_SERVER`].
+/// Read for each process, so a changed account applies to the next one.
 ///
 /// While the accounts can't be read the helper is there for every host: Git
 /// fails then, instead of using the computer's own sign-in.
@@ -35,7 +39,9 @@ pub fn env(data_dir: &Path) -> Vec<(String, String)> {
     let count = std::env::var("GIT_CONFIG_COUNT").ok();
     let program = std::env::current_exe();
     let program = program.map_or("coc-server".into(), |file| file.to_string_lossy().into_owned());
-    helper_env(github_hosts(data_dir).ok(), &program, data_dir, count.as_deref())
+    let mut env = helper_env(github_hosts(data_dir).ok(), &program, data_dir, count.as_deref());
+    env.push((RUNNING_SERVER.into(), program));
+    env
 }
 
 /// [`env`] for the data directory of `chats`, which is empty until it is open.
@@ -275,6 +281,13 @@ pub(crate) mod tests {
         std::fs::write(dir.path().join(accounts::ACCOUNTS_FILE), "{").unwrap();
         let env = of(None);
         assert!(env.contains(&("GIT_CONFIG_KEY_1".into(), "credential.helper".into())), "{env:?}");
+    }
+
+    #[test]
+    fn an_agent_hears_which_server_runs_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let program = std::env::current_exe().unwrap().to_string_lossy().into_owned();
+        assert_eq!(env(dir.path()), [(RUNNING_SERVER.to_owned(), program)]);
     }
 
     #[tokio::test]

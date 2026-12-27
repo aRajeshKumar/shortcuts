@@ -18547,7 +18547,7 @@ exports[`Copilot chats run by coc-server > a task that runs a script > ends with
 
 exports[`Copilot chats run by coc-server > a task that runs a script > gives a script no variables of its own but those CoC was started with 1`] = `
 [
-  "/seen [["user","Run script: \`env | sed 's/=.*//' | grep COC | sort\`"],["assistant","**Script:** \`env | sed 's/=.*//' | grep COC | sort\`\\n**Working directory:** \`<dir>/repo\`\\n**Status:** ✅ Success\\n**Duration:** 0ms\\n\\n**stdout:**\\n\`\`\`\\nCOC_CONFORMANCE_TARGET\\nCOC_DATA_DIR\\nCOC_SECRET_STORE\\nCOC_SERVER_BIN\\n\`\`\`"]]",
+  "/seen [["user","Run script: \`env | sed 's/=.*//' | grep COC | sort\`"],["assistant","**Script:** \`env | sed 's/=.*//' | grep COC | sort\`\\n**Working directory:** \`<dir>/repo\`\\n**Status:** ✅ Success\\n**Duration:** 0ms\\n\\n**stdout:**\\n\`\`\`\\nCOC_CONFORMANCE_TARGET\\nCOC_DATA_DIR\\nCOC_RUNNING_SERVER\\nCOC_SECRET_STORE\\nCOC_SERVER_BIN\\n\`\`\`"]]",
   "/stored/0/0/active_provider_session null",
   "/stored/0/0/archived 0",
   "/stored/0/0/backend null",
@@ -18615,7 +18615,7 @@ exports[`Copilot chats run by coc-server > a task that runs a script > gives a s
   "/stored/0/2/archived 0",
   "/stored/0/2/chat_mode_context null",
   "/stored/0/2/compaction_summary null",
-  "/stored/0/2/content "**Script:** \`env | sed 's/=.*//' | grep COC | sort\`\\n**Working directory:** \`<dir>/repo\`\\n**Status:** ✅ Success\\n**Duration:** 0ms\\n\\n**stdout:**\\n\`\`\`\\nCOC_CONFORMANCE_TARGET\\nCOC_DATA_DIR\\nCOC_SECRET_STORE\\nCOC_SERVER_BIN\\n\`\`\`"",
+  "/stored/0/2/content "**Script:** \`env | sed 's/=.*//' | grep COC | sort\`\\n**Working directory:** \`<dir>/repo\`\\n**Status:** ✅ Success\\n**Duration:** 0ms\\n\\n**stdout:**\\n\`\`\`\\nCOC_CONFORMANCE_TARGET\\nCOC_DATA_DIR\\nCOC_RUNNING_SERVER\\nCOC_SECRET_STORE\\nCOC_SERVER_BIN\\n\`\`\`"",
   "/stored/0/2/deleted_at null",
   "/stored/0/2/display_only 0",
   "/stored/0/2/historical 0",

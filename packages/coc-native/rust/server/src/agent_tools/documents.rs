@@ -183,7 +183,7 @@ impl BoundHost<'_> {
         packages.map(|packages| list(&packages)).map_err(failed)
     }
 
-    /// A file in the temp folder, the chat's repo or its project's repos, or the
+    /// A file in a temp folder, the chat's repo or its project's repos, or the
     /// folder the chat works in.
     async fn read_file(&self, path: String, base64: bool) -> ToolResult {
         let (data_dir, workspace) = (self.data_dir()?, self.workspace());
@@ -191,6 +191,10 @@ impl BoundHost<'_> {
         let read = self.host.tools.database(move |database| {
             let workspaces = parsed(&get_workspaces_json(database)?);
             let mut roots = vec![std::env::temp_dir().to_string_lossy().into_owned()];
+            // macOS has a temp folder for each user, but programs also write here.
+            if cfg!(unix) {
+                roots.push("/tmp".into());
+            }
             if is_group_id(&workspace) {
                 let members = Js::obj(vec![
                     ("op", Js::str("resolveMembers")),

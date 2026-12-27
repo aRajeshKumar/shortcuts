@@ -38,6 +38,7 @@
     "test:run": "node scripts/run-vitest.mjs",
     "coverage": "vitest run --coverage",
     "coverage:diff": "bash ../../scripts/coverage-diff.sh",
+    "screenshots": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/screenshots.mjs",
     "test:e2e": "npx playwright test --config test/e2e/playwright.config.ts",
     "lint": "eslint src --no-inline-config"
   },

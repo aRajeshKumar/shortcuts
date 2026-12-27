@@ -60,4 +60,13 @@ npm run build -w packages/coc
 npm run test:run -w packages/coc -- test/conformance/<name>.conformance.test.ts
 ```
 
+Show a change to the dashboard with real pictures of it, at the size and theme that matter:
+
+```bash
+npm ci --ignore-scripts && npx playwright install chromium   # once per checkout
+npm run screenshots -- --size desktop,phone --theme light,dark 'repos/{project}'
+```
+
+It runs this checkout's dashboard on a CoC of its own with sample data, so it needs no Rust build and never touches a running CoC. To open a menu or add other data first, pass `--script`; [screenshots.mjs](scripts/screenshots.mjs) says what a script gets. A change to the server needs its own build (`npm run build:coc-server -w packages/coc-native`).
+
 `test:run` runs once; `test` watches. Tests read built output of other packages, so rebuild those first. Keep scripts cross-platform.

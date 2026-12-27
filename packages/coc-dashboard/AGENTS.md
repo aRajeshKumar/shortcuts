@@ -21,3 +21,5 @@ npm run test:run -w packages/coc-dashboard -- test/react/<name>.test.tsx
 ```
 
 `test/node/` runs in Node; everything else runs in jsdom.
+
+Show what a change looks like with `npm run screenshots`; see [coc](../coc/AGENTS.md#build-and-test).

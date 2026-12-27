@@ -15,7 +15,7 @@ CoC's API is a set of Protobuf services served over Connect RPC at `POST /rpc/co
 | `PullRequestService` | GitHub and Azure DevOps pull requests |
 | `CommentService` | Comments on files, diffs, notes, tasks, artifacts and web pages |
 | `AutomationService` | Schedules, crons, CI triggers, Ralph, Dreams |
-| `WorkItemService` | Work items and My Work lists |
+| `WorkItemService` | My Work's to-do list |
 | `ExtensionService` | Plugins, skills, MCP servers and sign-ins, language servers, LLM tools, AI providers |
 | `SettingService` | Settings by scope (server, user, workspace, project) and connected accounts |
 | `ReviewTestingService` | A repo's past bugs, and tests of AI reviewers on them (`features.reviewTesting`) |

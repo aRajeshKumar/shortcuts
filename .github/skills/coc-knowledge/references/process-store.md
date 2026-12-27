@@ -11,7 +11,7 @@ The process store (`packages/coc-native/rust/core/src/store/`) is the durable re
 | Full-text index | Transcript and title search |
 | Queue tasks, schedules, crons, wakeups | Restored after a restart |
 | Task groups | Parent and child runs, and chat folders |
-| Chat bindings | One chat per commit, pull request, work item or note |
+| Chat bindings | One chat per commit, pull request or note |
 | `documents` table | Small JSON records, such as sandboxes, remote servers, comments and delegated jobs |
 
 The schema and migrations belong to Rust: `schema.rs` there. Databases older than the supported floor refuse to open with an upgrade message.

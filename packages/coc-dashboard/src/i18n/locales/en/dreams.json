@@ -20,7 +20,7 @@
     "needsReview": "Needs review",
     "queueASkillHardeningTaskWhen": "Queue a skill-hardening task when you are ready to turn this into a concrete skill or prompt improvement.",
     "saveThisAsANoteWhen": "Save this as a note when it should become durable workflow guidance.",
-    "createOrUpdateAWorkItem": "Create or update a work item when you are ready to turn this into backlog work.",
+    "saveThisAsANoteForTheBacklog": "Save this as a note when you are ready to turn it into backlog work.",
     "thisCandidateIsStillHiddenFrom": "This candidate is still hidden from normal review until it passes promotion and deduplication checks.",
     "approveThisIdeaToUnlockNext": "Approve this idea to unlock next actions, or dismiss it if it is not useful enough to keep.",
     "thisCardWasDismissedAndRemains": "This card was dismissed and remains here only for review history.",

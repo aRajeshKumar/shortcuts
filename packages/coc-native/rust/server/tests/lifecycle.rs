@@ -319,6 +319,20 @@ fn opens_its_data_folder() {
     let data = dir.path().join("data");
     std::fs::create_dir(&data).unwrap();
     std::fs::write(data.join("config.yaml"), "serve:\n  serverName: Lab\n").unwrap();
+    // Old copies of a skill CoC removed, one of them Codex's.
+    let golden = include_str!("../../core/tests/fixtures/skills/golden.json");
+    let golden: serde_json::Value = serde_json::from_str(golden).unwrap();
+    let samples = golden["parse"].as_array().unwrap();
+    let is_removed = |label: &str| label.ends_with("bundled-skills/kb-refresh/SKILL.md");
+    let sample = samples.iter().find(|it| is_removed(it["label"].as_str().unwrap())).unwrap();
+    let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join("home");
+    let removed = [&data, &home.join(".codex")].map(|dir| dir.join("skills").join("kb-refresh"));
+    for copy in &removed {
+        std::fs::create_dir_all(copy).unwrap();
+        std::fs::write(copy.join("SKILL.md"), sample["content"]["utf8"].as_str().unwrap()).unwrap();
+        let marker = r#"{"source":"coc-bundled","name":"kb-refresh"}"#;
+        std::fs::write(copy.join(".coc-skill.json"), marker).unwrap();
+    }
     let account = r#"{"id":"github:github.com/me","provider":"github","host":"github.com","login":"me","source":"pat","addedAt":"2026-01-01T00:00:00.000Z"}"#;
     let accounts = format!(r#"{{"version":1,"accounts":[{account}]}}"#);
     std::fs::write(data.join("accounts.json"), accounts).unwrap();
@@ -449,6 +463,14 @@ fn opens_its_data_folder() {
         }
     };
     appears(&data.join("skills").join("grill-me").join("SKILL.md"));
+    // Codex is off here; its own app would still load the copy.
+    for copy in &removed {
+        let started = Instant::now();
+        while copy.exists() {
+            assert!(started.elapsed() < Duration::from_secs(20), "kept {}", copy.display());
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
     let turn_on =
         r#"{"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"values":{"myWork.enabled":true}}"#;
     ask("SettingService/UpdateSettings", turn_on);

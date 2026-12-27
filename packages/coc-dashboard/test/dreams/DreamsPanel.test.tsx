@@ -126,7 +126,7 @@ describe('DreamsPanel cards', () => {
         expect(renderedCard).toHaveAccessibleName('Dream card dream-product: Approved');
         expect(renderedCard).toHaveTextContent('Suggests a product or backlog change.');
         expect(within(renderedCard).getByTestId(`dream-review-guidance-${card.id}`))
-            .toHaveTextContent('Create or update a work item when you are ready to turn this into backlog work.');
+            .toHaveTextContent('Save this as a note when you are ready to turn it into backlog work.');
         expect(within(renderedCard).getByRole('button', { name: 'Take next action' })).toBeEnabled();
         expect(within(renderedCard).getByRole('button', { name: 'Record conversion' })).toBeEnabled();
     });

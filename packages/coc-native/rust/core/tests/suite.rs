@@ -123,6 +123,7 @@ mod repo_index_score;
 mod repo_index_snapshot;
 mod repo_index_walk;
 mod repo_rules;
+mod retired_skills;
 mod run_reports;
 mod sandbox_hosting;
 mod sandbox_manager;

@@ -50,11 +50,6 @@ pub const BUNDLED_SKILLS_REGISTRY: &[BundledSkill] = &[
         relative_path: "code-refactoring",
     },
     BundledSkill {
-        name: "kb-refresh",
-        description: "Distill recent CoC chat histories into knowledge-base skill improvements, proposing additions, updates, and removals",
-        relative_path: "kb-refresh",
-    },
-    BundledSkill {
         name: "fresh-written",
         description: "Rewrite documents, plans, and notes as if authored fresh each iteration — produce only the final intended state, never patch deltas on top of the previous version",
         relative_path: "fresh-written",

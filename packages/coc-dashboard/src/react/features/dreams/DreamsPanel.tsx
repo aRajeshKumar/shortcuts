@@ -119,7 +119,7 @@ function nextActionCopy(category: DreamCardCategory): string {
         case 'user-workflow-suggestion':
             return tr('dreams.saveThisAsANoteWhen');
         case 'product-improvement':
-            return tr('dreams.createOrUpdateAWorkItem');
+            return tr('dreams.saveThisAsANoteForTheBacklog');
     }
 }
 

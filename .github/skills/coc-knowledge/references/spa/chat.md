@@ -33,4 +33,4 @@ Prompt history and completion stay within the workspace. Archived and deleted ch
 
 ## Review chat
 
-A commit, pull request or work item has one bound chat, shown as a floating lens or side panel. "New chat" clears the binding and keeps the old conversation.
+A commit or pull request has one bound chat, shown as a floating lens or side panel. "New chat" clears the binding and keeps the old conversation.

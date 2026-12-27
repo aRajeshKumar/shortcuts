@@ -2287,7 +2287,6 @@
       "key": "skills.defaultSkills",
       "default": [
         "rethink",
-        "kb-refresh",
         "fresh-written",
         "terse-replies",
         "delegate",
@@ -2349,7 +2348,6 @@
   ],
   "skills": [
     "rethink",
-    "kb-refresh",
     "fresh-written",
     "terse-replies",
     "delegate",

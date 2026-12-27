@@ -18,6 +18,7 @@ use coc_native_core::processes::output_pruner::{
 };
 use coc_native_core::ralph::json::Js;
 use coc_native_core::skills::mirror::{mirror_skills, Layout, Mirrored};
+use coc_native_core::skills::retired::{remove_retired, remove_retired_mirrors};
 use coc_native_core::sqlite::process_reads::ProcessFilter;
 use coc_native_core::store::process::{clear_residual_statuses, get_process_ids};
 use coc_native_core::store::process_ops::register_workspace_json;
@@ -82,8 +83,9 @@ pub async fn my_work_notes(live: LiveConfig, data_dir: PathBuf) {
     }
 }
 
-/// Install and update the skills CoC ships. Takes a while, and a failure is
-/// only logged. `coc_dist` is the coc package's `dist`.
+/// Install and update the skills CoC ships, and delete its copies of retired
+/// ones. Takes a while, and a failure is only logged. `coc_dist` is the coc
+/// package's `dist`.
 pub fn skills(config: &Js, data_dir: &Path, coc_dist: &Path) {
     let Some(shipped) = shipped(coc_dist) else {
         eprintln!("[skills] the skills CoC ships are not beside {}", coc_dist.display());
@@ -92,7 +94,9 @@ pub fn skills(config: &Js, data_dir: &Path, coc_dist: &Path) {
     let bundled = shown(&shipped.join("bundled-skills"));
     let installed = shown(&data_dir.join("skills"));
     let settings = config.prop("skills");
-    if settings.prop("autoUpdate").truthy() {
+    let auto_update = settings.prop("autoUpdate").truthy();
+    if auto_update {
+        tell_removed("CoC", remove_retired(&installed));
         let done = auto_update_bundled_skills(&bundled, &installed, false);
         for skill in done["updated"].as_array().into_iter().flatten() {
             let version = |key: &str| skill[key].as_str().unwrap_or_default();
@@ -117,13 +121,18 @@ pub fn skills(config: &Js, data_dir: &Path, coc_dist: &Path) {
         ("codex", Layout::Folders, "CODEX_HOME", ".codex", "skills"),
         ("claude", Layout::Commands, "CLAUDE_HOME", ".claude", "commands"),
     ] {
-        if !config.prop(provider).prop("enabled").truthy() {
-            continue;
-        }
         let home = std::env::var_os(home).filter(|home| !home.is_empty()).map(PathBuf::from);
         let home =
             home.unwrap_or_else(|| coc_base::paths::home_dir().unwrap_or_default().join(own_home));
-        match mirror_skills(layout, &installed, &shown(&home.join(folder))) {
+        let mirrored = shown(&home.join(folder));
+        // Also of a provider turned off since: its own app still loads them.
+        if auto_update {
+            tell_removed(provider, remove_retired_mirrors(layout, &mirrored));
+        }
+        if !config.prop(provider).prop("enabled").truthy() {
+            continue;
+        }
+        match mirror_skills(layout, &installed, &mirrored) {
             Ok(skills) => {
                 for (name, done) in skills {
                     match done {
@@ -252,6 +261,15 @@ fn tell(done: AutoInstallResult) {
     }
     for failed in done.errors {
         eprintln!("[skills] cannot install {}: {}", failed.name, failed.error);
+    }
+}
+
+fn tell_removed(owner: &str, done: Vec<(&str, Result<(), String>)>) {
+    for (name, removed) in done {
+        match removed {
+            Ok(()) => eprintln!("[skills] deleted {owner}'s copy of {name}, no longer shipped"),
+            Err(error) => eprintln!("[skills] cannot delete {owner}'s copy of {name}: {error}"),
+        }
     }
 }
 

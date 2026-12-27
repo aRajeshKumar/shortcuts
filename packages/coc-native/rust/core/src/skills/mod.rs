@@ -7,7 +7,8 @@
 //! `packages/coc/src/server/skills/skill-handler.ts`) by
 //! `tests/fixtures/skills/golden.json`. `lists` merges the folders a workspace
 //! reads and `mirror` copies bundled skills to a provider's folder, both pinned
-//! by `tests/fixtures/skill_lists/golden.json`. The per-workspace cache stays in
+//! by `tests/fixtures/skill_lists/golden.json`. `retired` deletes the copies of
+//! skills CoC no longer ships. The per-workspace cache stays in
 //! TypeScript.
 
 pub mod effective;
@@ -17,6 +18,7 @@ pub mod json;
 pub mod lists;
 pub mod mirror;
 pub mod parse;
+pub mod retired;
 
 pub use folder::{
     list_directory_files, read_skill_directory, read_skill_folder, SkillEntry, SKILL_FILE,

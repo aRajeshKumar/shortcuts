@@ -20,7 +20,7 @@
     "needsReview": "需要评审",
     "queueASkillHardeningTaskWhen": "准备好将此想法变为具体的技能或提示词改进时，可将技能强化任务加入队列。",
     "saveThisAsANoteWhen": "当它应成为长期的工作流指导时，将其保存为笔记。",
-    "createOrUpdateAWorkItem": "准备好将此想法变为待办工作时，创建或更新工作项。",
+    "saveThisAsANoteForTheBacklog": "准备好将此想法变为待办工作时，请将其保存为笔记。",
     "thisCandidateIsStillHiddenFrom": "此候选在通过晋级和去重检查之前，不会出现在常规审查中。",
     "approveThisIdeaToUnlockNext": "批准此想法以解锁后续操作；如果不值得保留，则将其忽略。",
     "thisCardWasDismissedAndRemains": "此卡片已忽略，仅作为审查历史保留在此。",

@@ -26,14 +26,14 @@ pub enum Layout {
 }
 
 impl Layout {
-    fn target(self, dir: &str, name: &str) -> String {
+    pub(super) fn target(self, dir: &str, name: &str) -> String {
         match self {
             Layout::Commands => join(&[dir, &format!("{name}.md")]),
             Layout::Folders => join(&[dir, name]),
         }
     }
 
-    fn marker(self, dir: &str, name: &str) -> String {
+    pub(super) fn marker(self, dir: &str, name: &str) -> String {
         match self {
             Layout::Commands => join(&[dir, &format!(".coc-{name}.json")]),
             Layout::Folders => join(&[dir, name, ".coc-skill.json"]),
@@ -41,7 +41,7 @@ impl Layout {
     }
 
     /// The file that carries the copy's version.
-    fn version_file(self, target: &str) -> String {
+    pub(super) fn version_file(self, target: &str) -> String {
         match self {
             Layout::Commands => target.to_owned(),
             Layout::Folders => join(&[target, "SKILL.md"]),
@@ -119,7 +119,7 @@ fn is_newer(version: &Option<String>, layout: Layout, target: &str) -> bool {
     }
 }
 
-fn has_marker(file: &str) -> bool {
+pub(super) fn has_marker(file: &str) -> bool {
     let Some(marker) =
         fs::read(file).ok().and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
     else {

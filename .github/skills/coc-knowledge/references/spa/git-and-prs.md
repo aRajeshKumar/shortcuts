@@ -24,10 +24,6 @@ GitHub and Azure DevOps sit behind one provider interface (`coc-native/rust/core
 
 With `features.gitWorktreeExecution`, a Ralph run can use its own Git worktree. Worktrees and branches are never removed automatically.
 
-## Work items
-
-`WorkItemService` is the only way to change work items. They are keyed by origin, and each can have a plan, comments and one bound chat.
-
 ## Comments
 
 Comments on files, diffs, notes, tasks and artifacts share `CommentService` and one card component. Text comments keep surrounding context so that they can find their place after an edit. "Resolve with AI" sends open comments to a chat.

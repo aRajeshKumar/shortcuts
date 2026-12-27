@@ -32,7 +32,7 @@ CoC is a Rust server and command line (`coc-server`) for AI chats and queued age
 | Dashboard: shells, routing, right panel | [spa/shell](references/spa/shell.md) |
 | Dashboard: repos, projects, calls to remote servers | [spa/remote-shell](references/spa/remote-shell.md) |
 | Dashboard: conversation, list, composer | [spa/chat](references/spa/chat.md) |
-| Dashboard: Git, pull requests, work items, comments | [spa/git-and-prs](references/spa/git-and-prs.md) |
+| Dashboard: Git, pull requests, comments | [spa/git-and-prs](references/spa/git-and-prs.md) |
 | Dashboard: artifacts, canvases, extensions | [spa/canvas](references/spa/canvas.md) |
 | Dashboard: notes and sync | [spa/notes](references/spa/notes.md) |
 

@@ -4284,7 +4284,7 @@ exports[`Rust front command line > scenarios > manages skills > skills install-b
 {
   "changed": {},
   "code": 1,
-  "stderr": "No matching bundled skills found. Available: skill-for-skills, go-deep, delegate, rethink, code-refactoring, kb-refresh, fresh-written, terse-replies, cron, artifact, canvas, grill-me, excalidraw-diagram, ultra-ralph, dream, handoff, trace-callstack, propose-diff, why, what, how
+  "stderr": "No matching bundled skills found. Available: skill-for-skills, go-deep, delegate, rethink, code-refactoring, fresh-written, terse-replies, cron, artifact, canvas, grill-me, excalidraw-diagram, ultra-ralph, dream, handoff, trace-callstack, propose-diff, why, what, how
 ",
   "stdout": "",
 }

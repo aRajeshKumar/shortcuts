@@ -3733,11 +3733,6 @@
       "relativePath": "code-refactoring"
      },
      {
-      "name": "kb-refresh",
-      "description": "Distill recent CoC chat histories into knowledge-base skill improvements, proposing additions, updates, and removals",
-      "relativePath": "kb-refresh"
-     },
-     {
       "name": "fresh-written",
       "description": "Rewrite documents, plans, and notes as if authored fresh each iteration — produce only the final intended state, never patch deltas on top of the previous version",
       "relativePath": "fresh-written"
@@ -4080,8 +4075,7 @@
      "canvas",
      "why",
      "how",
-     "not-registered",
-     "kb-refresh"
+     "not-registered"
     ]
    ],
    "result": {
@@ -4093,7 +4087,6 @@
      "skipped": [
       "artifact",
       "not-registered",
-      "kb-refresh",
       "delegate",
       "rethink",
       "cron",
@@ -4129,8 +4122,7 @@
      "canvas",
      "why",
      "how",
-     "not-registered",
-     "kb-refresh"
+     "not-registered"
     ]
    ],
    "result": {
@@ -4146,8 +4138,7 @@
      ],
      "skipped": [
       "artifact",
-      "not-registered",
-      "kb-refresh"
+      "not-registered"
      ],
      "errors": []
     }
@@ -4228,10 +4219,6 @@
       },
       {
        "name": "code-refactoring",
-       "reason": "not-installed"
-      },
-      {
-       "name": "kb-refresh",
        "reason": "not-installed"
       },
       {
@@ -4347,10 +4334,6 @@
       },
       {
        "name": "code-refactoring",
-       "reason": "not-installed"
-      },
-      {
-       "name": "kb-refresh",
        "reason": "not-installed"
       },
       {
@@ -4458,10 +4441,6 @@
       },
       {
        "name": "code-refactoring",
-       "reason": "not-installed"
-      },
-      {
-       "name": "kb-refresh",
        "reason": "not-installed"
       },
       {

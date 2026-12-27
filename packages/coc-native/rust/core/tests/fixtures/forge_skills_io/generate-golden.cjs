@@ -509,7 +509,7 @@ async function main() {
     }
     await run('installBundled', 'bundled', ['<ROOT>/new/dir', false], (i, r) =>
         bundled.installBundledSkills(bundled.getBundledSkills(i), i, async () => r), { snapshot: 'new' });
-    const defaults = ['go-deep', 'delegate', 'rethink', 'cron', 'artifact', 'canvas', 'why', 'how', 'not-registered', 'kb-refresh'];
+    const defaults = ['go-deep', 'delegate', 'rethink', 'cron', 'artifact', 'canvas', 'why', 'how', 'not-registered'];
     await run('autoInstallDefaults', 'bundled', ['<ROOT>/global', defaults], (i, n) => bundled.autoInstallDefaultSkills(i, n), { snapshot: 'global' });
     await run('autoInstallDefaults', 'bundled', ['<ROOT>/fresh', defaults], (i, n) => bundled.autoInstallDefaultSkills(i, n), { snapshot: 'fresh' });
     await run('autoInstallDefaults', 'bundled', ['<ROOT>/global', []], (i, n) => bundled.autoInstallDefaultSkills(i, n), { snapshot: 'global' });

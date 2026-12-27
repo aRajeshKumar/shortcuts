@@ -5,7 +5,6 @@ import { normalizeChatStylePromptOverrides, ChatStylePromptOverrides } from '../
 import { customValidator } from './config-spec';
 export const DEFAULT_BUNDLED_SKILLS: readonly string[] = [
     "rethink",
-    "kb-refresh",
     "fresh-written",
     "terse-replies",
     "delegate",
@@ -247,7 +246,7 @@ export const CONFIG_SPEC = {
     },
     "skills": {
         "autoUpdate": setting({ "default": true, "sourceTracked": false, "value": {"kind":"boolean"} }),
-        "defaultSkills": typed<string[]>()(setting({ "default": ["rethink","kb-refresh","fresh-written","terse-replies","delegate","grill-me","cron","canvas","ultra-ralph","dream","trace-callstack","propose-diff","why","what","how"], "sourceTracked": false, "value": {"kind":"custom"} })),
+        "defaultSkills": typed<string[]>()(setting({ "default": ["rethink","fresh-written","terse-replies","delegate","grill-me","cron","canvas","ultra-ralph","dream","trace-callstack","propose-diff","why","what","how"], "sourceTracked": false, "value": {"kind":"custom"} })),
         "globalExtraFolders": typed<string[]>()(setting({ "default": [], "sourceTracked": false, "value": {"kind":"custom"} })),
         "autoDetectDefaultFolders": setting({ "default": true, "sourceTracked": false, "value": {"kind":"boolean"} })
     },

@@ -103,8 +103,8 @@ export type BrowserStreamClientMessage =
     | { type: 'app'; action: 'hide' };
 
 export type BrowserStreamServerMessage =
-    /** `comments`: this server takes `annotate` and `pins`. `apps`: it takes `app`. */
-    | { type: 'tabs'; tabs: BrowserStreamTab[]; comments?: boolean; apps?: boolean }
+    /** `comments`: this server takes `annotate` and `pins`. `apps`: it takes `app`. `outside`: it opens websites that are not its own. */
+    | { type: 'tabs'; tabs: BrowserStreamTab[]; comments?: boolean; apps?: boolean; outside?: boolean }
     | ({ type: 'app' } & BrowserStreamApp)
     /** The app's output: `more` follows on from the last message, anything else replaces it. */
     | { type: 'appOutput'; text: string; more: boolean }

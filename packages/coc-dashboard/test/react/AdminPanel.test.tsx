@@ -1236,6 +1236,7 @@ describe('AdminPanel', () => {
                 'browserControl.serverBrowserEnabled': false,
                 'browserControl.shareSignInEnabled': false,
                 'browserControl.appPreviewEnabled': false,
+                'browserControl.outsideSitesEnabled': false,
                 'browserControl.openPagesEnabled': true,
                 'features.browserSearchEngine': 'bing',
                 'features.sensitiveInput': false,

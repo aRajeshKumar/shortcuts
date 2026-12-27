@@ -4,16 +4,16 @@ import { getCocClientFor } from '../../../api/cocClient';
 import { subscribeServerChanges, subscribeServerConnected } from '../../../api/serverChanges';
 import { useCloneBaseUrl } from '../../../repos/cloneRouting';
 import { resolveCloneRoute } from '../../../repos/cloneRegistry';
-import { DASHBOARD_CONFIG_UPDATED_EVENT, isBrowserAppPreviewEnabled, isBrowserShareSignInEnabled, isServerBrowserEnabled } from '../../../utils/config';
+import { DASHBOARD_CONFIG_UPDATED_EVENT, isBrowserAppPreviewEnabled, isBrowserOutsideSitesEnabled, isBrowserShareSignInEnabled, isServerBrowserEnabled } from '../../../utils/config';
 import { acquireServerBrowser, appViewId, bindServerBrowserPage, boundServerBrowserChat, showServerBrowserChat, type ServerBrowserChat } from './serverBrowser';
 import { browserLabelForUrl, browserOpenInput } from './unifiedBrowserTabs';
 import { useCanvasTabGuestHost, useUnifiedPanelHost } from './unifiedPanelHost';
 import { openUnifiedPanelTab } from './unifiedPanelOpen';
 import { tr } from '../../../../i18n';
 
-interface ServerBrowserSettings { enabled: boolean; signIns: boolean; apps: boolean }
+interface ServerBrowserSettings { enabled: boolean; signIns: boolean; apps: boolean; outside: boolean }
 
-/** Whether the server that owns `ref` runs its chats' browser itself, accepts shared sign-ins and runs their apps; undefined until it answers. */
+/** Whether the server that owns `ref` runs its chats' browser itself, accepts shared sign-ins, runs their apps and opens outside websites; undefined until it answers. */
 function useServerBrowserSettings(ref: string | undefined): ServerBrowserSettings | undefined {
     const baseUrl = useCloneBaseUrl(ref);
     const [state, setState] = useState<{ ref?: string; baseUrl?: string; settings?: ServerBrowserSettings }>({});
@@ -22,7 +22,7 @@ function useServerBrowserSettings(ref: string | undefined): ServerBrowserSetting
         let disposed = false;
         const set = (settings: ServerBrowserSettings | undefined) => { if (!disposed) setState({ ref, baseUrl, settings }); };
         if (!baseUrl) {
-            const read = () => set(resolveCloneRoute(ref).kind === 'local' ? { enabled: isServerBrowserEnabled(), signIns: isBrowserShareSignInEnabled(), apps: isBrowserAppPreviewEnabled() } : undefined);
+            const read = () => set(resolveCloneRoute(ref).kind === 'local' ? { enabled: isServerBrowserEnabled(), signIns: isBrowserShareSignInEnabled(), apps: isBrowserAppPreviewEnabled(), outside: isBrowserOutsideSitesEnabled() } : undefined);
             read();
             window.addEventListener(DASHBOARD_CONFIG_UPDATED_EVENT, read);
             return () => { disposed = true; window.removeEventListener(DASHBOARD_CONFIG_UPDATED_EVENT, read); };
@@ -34,6 +34,7 @@ function useServerBrowserSettings(ref: string | undefined): ServerBrowserSetting
                     enabled: features?.browserControlEnabled === true && features.serverBrowserEnabled === true,
                     signIns: features?.browserShareSignInEnabled === true,
                     apps: features?.browserAppPreviewEnabled === true,
+                    outside: features?.browserOutsideSitesEnabled === true,
                 }),
                     // A reconnect asks again.
                     () => {});
@@ -59,14 +60,15 @@ export function useServerBrowserChat(workspaceId: string | undefined, routingRef
     const enabled = settings?.enabled;
     const signIns = settings?.signIns === true;
     const apps = settings?.apps === true;
+    const outside = settings?.outside === true;
     const chat = useMemo<ServerBrowserChat | null>(() => (
         workspaceId && routingRef && processId ? { workspaceId, routingRef, processId } : null
     ), [workspaceId, routingRef, processId]);
 
     useEffect(() => {
         if (!scope || !chat || enabled === false) return;
-        return showServerBrowserChat({ scope, chat, state: enabled ? 'on' : 'unknown', signIns, apps });
-    }, [scope, chat, enabled, signIns, apps]);
+        return showServerBrowserChat({ scope, chat, state: enabled ? 'on' : 'unknown', signIns, apps, outside });
+    }, [scope, chat, enabled, signIns, apps, outside]);
 
     useEffect(() => {
         if (!scope || !chat || !enabled) return;

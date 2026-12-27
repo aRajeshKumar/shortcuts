@@ -13,6 +13,7 @@ use tokio::sync::{mpsc, watch, Mutex as Queue, OnceCell};
 use tokio::time::{sleep_until, timeout, Instant};
 
 use super::chromium::Chromium;
+use super::public_proxy::PublicProxy;
 use super::tab::{Policy, Tab};
 use super::{js, platform, text};
 
@@ -55,6 +56,8 @@ struct Opening {
 #[derive(Default)]
 struct State {
     chromium: Option<Arc<Chromium>>,
+    /// How that Chromium gets out, when it may only reach the public internet.
+    proxy: Option<PublicProxy>,
     /// Each window by its key, once somebody asked for it.
     asked: HashMap<String, Arc<OnceCell<Arc<Window>>>>,
     windows: Vec<Arc<Window>>,
@@ -64,6 +67,17 @@ struct State {
     used: Option<Instant>,
 }
 
+/// What the pages of a browser may reach.
+#[derive(Clone, Copy, PartialEq)]
+enum Reach {
+    /// Whatever this machine can.
+    All,
+    /// Nothing, not even this machine.
+    Nothing,
+    /// Public addresses only.
+    Public,
+}
+
 pub struct Browser {
     this: Weak<Browser>,
     state: Mutex<State>,
@@ -71,7 +85,7 @@ pub struct Browser {
     launch: Queue<()>,
     /// Hears the key of a window whose tabs opened, closed or changed.
     changed: mpsc::UnboundedSender<String>,
-    offline: bool,
+    reach: Reach,
 }
 
 /// Holds the idle countdown.
@@ -101,21 +115,27 @@ fn find() -> Result<String, String> {
 
 impl Browser {
     pub fn new(changed: mpsc::UnboundedSender<String>) -> Arc<Self> {
-        Self::make(changed, false)
+        Self::make(changed, Reach::All)
     }
 
     /// One whose pages reach nothing, not even this machine.
     pub fn offline(changed: mpsc::UnboundedSender<String>) -> Arc<Self> {
-        Self::make(changed, true)
+        Self::make(changed, Reach::Nothing)
     }
 
-    fn make(changed: mpsc::UnboundedSender<String>, offline: bool) -> Arc<Self> {
+    /// One for outside websites: they reach neither this machine nor its
+    /// networks, and are strangers to the pages of every other browser here.
+    pub fn outside(changed: mpsc::UnboundedSender<String>) -> Arc<Self> {
+        Self::make(changed, Reach::Public)
+    }
+
+    fn make(changed: mpsc::UnboundedSender<String>, reach: Reach) -> Arc<Self> {
         Arc::new_cyclic(|this| Self {
             this: this.clone(),
             state: Mutex::default(),
             launch: Queue::default(),
             changed,
-            offline,
+            reach,
         })
     }
 
@@ -150,9 +170,18 @@ impl Browser {
         if let Some(chromium) = self.state().chromium.clone() {
             return Ok(chromium);
         }
+        let proxy = match self.reach {
+            Reach::Public => {
+                let proxy = PublicProxy::start().await;
+                Some(proxy.map_err(|error| format!("Could not start the browser: {error}"))?)
+            }
+            Reach::All | Reach::Nothing => None,
+        };
+        let switches = proxy.as_ref().map(PublicProxy::switches).unwrap_or_default();
         let (hears, ends) = (self.this.clone(), self.this.clone());
         let started = Chromium::start(
             find()?,
+            &switches,
             Box::new(move |chromium, method, params, session| {
                 if let Some(browser) = hears.upgrade() {
                     browser.receive(chromium, method, params, session);
@@ -168,6 +197,7 @@ impl Browser {
         {
             let mut state = self.state();
             state.chromium = Some(Arc::clone(&chromium));
+            state.proxy = proxy;
             state.used = Some(Instant::now());
         }
         if let Some(why) = chromium.gone() {
@@ -197,12 +227,13 @@ impl Browser {
         let chromium = self.running().await?;
         let cell = Arc::clone(self.state().asked.entry(key.to_owned()).or_default());
         let window = cell.get_or_try_init(|| async {
+            let offline = self.reach == Reach::Nothing;
             // Chromium's own offline mode leaves out pop-ups and frames, so
             // everything goes to a proxy that can't exist.
             let private = js!({
                 "disposeOnDetach": true,
-                "proxyServer": self.offline.then_some("http://offline.invalid:1"),
-                "proxyBypassList": self.offline.then_some("<-loopback>"),
+                "proxyServer": offline.then_some("http://offline.invalid:1"),
+                "proxyBypassList": offline.then_some("<-loopback>"),
             });
             let made = chromium.send("Target.createBrowserContext", &private, None).await?;
             let context = made.prop("browserContextId").js_string();
@@ -211,7 +242,10 @@ impl Browser {
             let window = Arc::new(Window {
                 key: key.to_owned(),
                 context,
-                policy: Arc::default(),
+                policy: Arc::new(match self.reach {
+                    Reach::Public => Policy::outside(),
+                    Reach::All | Reach::Nothing => Policy::default(),
+                }),
                 tabs: Mutex::default(),
             });
             let mut state = self.state();
@@ -290,12 +324,6 @@ impl Browser {
         }
         window.policy.add(site);
         self.open_tab(key, None).await?.navigate(url).await
-    }
-
-    pub async fn close_tab(&self, id: &str) -> Result<(), String> {
-        let chromium = self.state().chromium.clone();
-        let Some(chromium) = chromium else { return Ok(()) };
-        chromium.send("Target.closeTarget", &js!({ "targetId": id }), None).await.map(drop)
     }
 
     /// Closes a window's tabs and forgets everything its pages stored.
@@ -415,6 +443,7 @@ impl Browser {
                 return;
             }
             state.chromium = None;
+            state.proxy = None;
             state.asked.clear();
             state.opening.clear();
             std::mem::take(&mut state.windows)

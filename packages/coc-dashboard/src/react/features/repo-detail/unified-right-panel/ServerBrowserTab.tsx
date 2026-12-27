@@ -20,18 +20,20 @@ import { tr } from '../../../../i18n';
 
 /**
  * A panel browser tab. While the chat beside the panel uses its server's own browser, local
- * addresses mean that server, so they open there; every other page opens on this computer.
+ * addresses mean that server, so they open there; every other page opens on this computer. Where
+ * there is no browser on this computer to open it, a server that opens outside websites does.
  */
 export function BrowserTab({ panelScope, ...props }: UnifiedBrowserTabProps & { panelScope: string }) {
     const { viewId, tabId, url, onNavigate } = props;
     const shown = useSyncExternalStore(subscribeShownServerBrowserChats, () => shownServerBrowserChat(panelScope));
     // Follows addresses the user or the agent opened, not where a page on this computer redirected.
     const [local, setLocal] = useState(() => isLoopbackUrl(url) || boundServerBrowserChat(viewId) !== undefined);
+    const start = useRef<string>();
     const chat = boundServerBrowserChat(viewId) ?? (local && shown?.state === 'on' ? shown.chat : undefined);
     useEffect(() => { if (local && chat) bindServerBrowserPage(viewId, chat); }, [local, chat, viewId]);
 
     if (local && chat) {
-        return <ServerBrowserTab {...props} key={viewId} chat={chat} onLeave={address => { closeServerBrowserPage(viewId); setLocal(false); onNavigate(tabId, address); }} />;
+        return <ServerBrowserTab {...props} key={viewId} chat={chat} start={start.current} onLeave={address => { start.current = undefined; closeServerBrowserPage(viewId); setLocal(false); onNavigate(tabId, address); }} />;
     }
     // Loading the address here first would reach this computer's own local server.
     if (local && shown?.state === 'unknown') return <div className="min-h-0 flex-1" data-testid="server-browser-pending" />;
@@ -47,7 +49,8 @@ export function BrowserTab({ panelScope, ...props }: UnifiedBrowserTabProps & { 
         try { await connection.share(viewId, reply.url, reply.cookies); } finally { release(); }
     });
     return <UnifiedBrowserTab {...props} shareSignIn={shareSignIn || undefined} openElsewhere={address => {
-        if (!shown || !isLoopbackUrl(address)) return false;
+        if (!shown || !isLoopbackUrl(address) && (bridge || !shown.outside)) return false;
+        start.current = address;
         setLocal(true);
         onNavigate(tabId, address);
         return true;
@@ -66,6 +69,8 @@ function useServerBrowser(chat: ServerBrowserChat): ServerBrowserConnection | nu
 
 type ServerBrowserTabProps = UnifiedBrowserTabProps & {
     chat: ServerBrowserChat;
+    /** The address typed to open this tab here. */
+    start?: string;
     /** The user typed an address that this browser does not open. */
     onLeave(address: string): void;
 };
@@ -75,8 +80,8 @@ function ServerBrowserTab({ chat, ...props }: ServerBrowserTabProps) {
     return connection ? <ConnectedTab {...props} connection={connection} /> : null;
 }
 
-function ConnectedTab({ connection, viewId, tabId, url, active, visible, onPageState, onLeave }: Omit<ServerBrowserTabProps, 'chat'> & { connection: ServerBrowserConnection }) {
-    const { connected, initialConnectionFailed, off, tabs, comments, apps, app } = useSyncExternalStore(connection.subscribe, connection.getSnapshot);
+function ConnectedTab({ connection, viewId, tabId, url, start, active, visible, onPageState, onLeave }: Omit<ServerBrowserTabProps, 'chat'> & { connection: ServerBrowserConnection }) {
+    const { connected, initialConnectionFailed, off, tabs, comments, apps, outside, app } = useSyncExternalStore(connection.subscribe, connection.getSnapshot);
     const unavailableAtAddress = initialConnectionFailed && !off && !isLoopbackUrl(window.location.origin);
     const showsApp = viewId === appViewId(connection.chat.processId);
     // The page of an app that does not run is dead.
@@ -84,7 +89,7 @@ function ConnectedTab({ connection, viewId, tabId, url, active, visible, onPageS
     const [error, setError] = useState<string | null>(null);
     const [seen, markSeen] = useReducer(() => true, false);
     const address = useRef<HTMLInputElement>(null);
-    const wanted = useRef<string>();
+    const wanted = useRef(start);
     // The tab's stored address can still be the one it leaves when this view first shows.
     if (showsApp) wanted.current ??= app?.url;
     else if (wanted.current === undefined && isLoopbackUrl(url)) wanted.current = url;
@@ -124,7 +129,7 @@ function ConnectedTab({ connection, viewId, tabId, url, active, visible, onPageS
         const result = resolveTypedBrowserAddress(typed, getBrowserSearchEngine());
         if (!result.ok) { setError(result.reason); return; }
         const site = browserApprovalSite(result.url);
-        if (isLoopbackUrl(result.url) || site && tab?.signedIn?.includes(site)) go(result.url);
+        if (isLoopbackUrl(result.url) || outside && !showsApp || site && tab?.signedIn?.includes(site)) go(result.url);
         else onLeave(result.url);
         return result.url;
     };

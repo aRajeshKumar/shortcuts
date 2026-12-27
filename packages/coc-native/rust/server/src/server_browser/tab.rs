@@ -17,6 +17,7 @@ use super::annotation::Mode;
 use super::chromium::Chromium;
 use super::frames::Frames;
 use super::page::Page;
+use super::public_proxy;
 use super::screencast::Cast;
 use super::{js, number, platform, text};
 
@@ -30,17 +31,24 @@ const NAVIGATION_STEPS: u32 = 80;
 const STEADY_CARET: &str = "const sheet = new CSSStyleSheet(); sheet.replaceSync(':root { caret-animation: manual }'); document.adoptedStyleSheets.push(sheet);";
 
 /// The pages a window's tabs may show at the top level: this machine's, plus
-/// the sites whose sign-in was shared with it.
+/// the sites whose sign-in was shared with it; or only public websites.
 #[derive(Default)]
-pub struct Policy(Mutex<Vec<String>>);
+pub struct Policy {
+    sites: Mutex<Vec<String>>,
+    outside: bool,
+}
 
 impl Policy {
+    pub fn outside() -> Self {
+        Self { outside: true, ..Self::default() }
+    }
+
     fn sites(&self) -> Vec<String> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).clone()
+        self.sites.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     pub fn add(&self, site: String) {
-        let mut sites = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut sites = self.sites.lock().unwrap_or_else(PoisonError::into_inner);
         if !sites.contains(&site) {
             sites.push(site);
         }
@@ -53,7 +61,8 @@ impl Policy {
 
     /// That a window with these sites may show `url`.
     pub fn check(&self, url: &str) -> Result<(), String> {
-        if self.ask("pageAllowed", url) == Js::Bool(true) {
+        let op = if self.outside { "outsideAllowed" } else { "pageAllowed" };
+        if self.ask(op, url) == Js::Bool(true) {
             Ok(())
         } else {
             Err(self.refusal(url))
@@ -61,7 +70,8 @@ impl Policy {
     }
 
     fn refusal(&self, url: &str) -> String {
-        self.ask("pageRefusal", url).js_string()
+        let op = if self.outside { "outsideRefusal" } else { "pageRefusal" };
+        self.ask(op, url).js_string()
     }
 }
 
@@ -106,8 +116,10 @@ pub struct Kept {
 
 struct State {
     /// The panel view this page shows in, when a viewer opened it; other pages
-    /// go by their own id.
+    /// go by their own id. Empty while viewers must not see it.
     view: String,
+    /// Counts where viewers sent the page, so that only the last one counts.
+    sent: u64,
     size: (f64, f64),
     can_go_back: bool,
     can_go_forward: bool,
@@ -164,6 +176,7 @@ impl Tab {
     ) -> Arc<Self> {
         let state = State {
             view: id.to_owned(),
+            sent: 0,
             // Until somebody watches the page in a panel of another size.
             size: (1280.0, 800.0),
             can_go_back: false,
@@ -256,6 +269,43 @@ impl Tab {
 
     pub fn set_view(&self, view: &str) {
         self.state().view = view.to_owned();
+    }
+
+    /// Notes that a viewer sent the page somewhere; the answer tells whether
+    /// that is still the last time.
+    pub fn sent(self: &Arc<Self>) -> impl Fn() -> bool + Send + 'static {
+        let mut state = self.state();
+        state.sent += 1;
+        let (tab, turn) = (Arc::clone(self), state.sent);
+        move || tab.state().sent == turn
+    }
+
+    /// The key of its window.
+    pub fn chat(&self) -> &str {
+        &self.chat
+    }
+
+    /// Closes the page; its browser then forgets it.
+    pub async fn shut(&self) -> Result<(), String> {
+        self.chromium
+            .send("Target.closeTarget", &js!({ "targetId": self.id }), None)
+            .await
+            .map(drop)
+    }
+
+    pub fn is_closed(&self) -> bool {
+        self.closed.check().is_err()
+    }
+
+    /// Whether its window may show `url`.
+    pub fn may_show(&self, url: &str) -> bool {
+        self.policy.check(url).is_ok()
+    }
+
+    /// Whether it is in a window with somebody's sign-ins, which never leaves
+    /// their sites.
+    pub fn is_signed_in(&self) -> bool {
+        !self.policy.sites().is_empty()
     }
 
     pub fn url(&self) -> String {
@@ -354,6 +404,9 @@ impl Tab {
 
     pub async fn navigate(&self, url: &str) -> Result<(), String> {
         self.policy.check(url)?;
+        if self.policy.outside {
+            public_proxy::check(url).await?;
+        }
         self.state().blocked = None;
         let went = self.cdp("Page.navigate", js!({ "url": url })).await?;
         self.check_blocked()?;

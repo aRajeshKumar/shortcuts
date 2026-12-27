@@ -4,6 +4,10 @@
 //! chat previews ([`apps`]). What needs no process is decided by
 //! `coc_native_core::server_browser`.
 //!
+//! Outside websites, which people may open once the setting allows it, run in a
+//! second Chromium that reaches public addresses only ([`public_proxy`]). The
+//! agents' commands never see it: they know only the first one's windows.
+//!
 //! What runs inside a page is JavaScript, in `scripts/`: made from coc's
 //! `browser-control/`, which the desktop app shares.
 
@@ -12,12 +16,13 @@ mod annotation;
 mod apps;
 mod browser;
 mod chromium;
+mod cookie_windows;
 mod frames;
 mod page;
 pub mod pdf;
 mod pins;
+mod public_proxy;
 mod screencast;
-mod signed_in;
 mod simulator;
 mod tab;
 mod viewers;
@@ -167,10 +172,11 @@ pub struct ServerBrowser {
 impl Default for ServerBrowser {
     fn default() -> Self {
         let (changed, changes) = mpsc::unbounded_channel();
-        let browser = Browser::new(changed);
+        let (browser, outside) = (Browser::new(changed.clone()), Browser::outside(changed));
         let (app_changed, app_changes) = mpsc::unbounded_channel();
         let apps = Apps::new(Arc::clone(&browser), app_changed);
-        let viewers = Viewers::new(Arc::clone(&browser), Arc::clone(&apps), changes, app_changes);
+        let own = Arc::clone(&browser);
+        let viewers = Viewers::new(own, outside, Arc::clone(&apps), changes, app_changes);
         Self { browser, apps, viewers }
     }
 }
@@ -249,13 +255,14 @@ impl ServerBrowser {
     pub async fn close_chat(&self, workspace: &str, process: &str) -> Result<(), String> {
         let key = chat_key(workspace, process);
         self.apps.forget(&key).await;
+        self.viewers.close_outside(&key).await;
         self.browser.close_chat(&key).await
     }
 
     /// Ends the apps and Chromium, and gives it a moment to clean up.
     pub async fn stop(&self) {
         self.apps.stop_all().await;
-        self.browser.stop().await;
+        tokio::join!(self.browser.stop(), self.viewers.stop_outside());
     }
 
     /// Answer the viewers' connections here.

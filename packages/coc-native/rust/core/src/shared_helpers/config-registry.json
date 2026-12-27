@@ -1394,7 +1394,7 @@
         "group": "browserAutomation",
         "hint": "Chats on this server use a headless Chrome or Chromium on this server instead of the desktop app's browser. It opens only pages this machine serves, such as localhost:3000, and keeps no sign-ins.",
         "label": "Run the browser on this server",
-        "order": 19,
+        "order": 18,
         "tab": "browser",
         "testId": "toggle-server-browser-enabled"
       },
@@ -1417,6 +1417,26 @@
         "order": 20,
         "tab": "browser",
         "testId": "toggle-browser-share-sign-in-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "browserControl.outsideSitesEnabled",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "browserOutsideSitesEnabled",
+      "ui": {
+        "badge": "experimental",
+        "dependsOn": "browserControl.serverBrowserEnabled",
+        "group": "browserAutomation",
+        "hint": "Open other websites, such as google.com, in the server browser of the phone apps and the dashboard. They run in a separate browser on this server that the agent's browser tool cannot use, that reaches no private network addresses, and that forgets everything about 15 minutes after you leave.",
+        "label": "Open outside websites",
+        "order": 19,
+        "tab": "browser",
+        "testId": "toggle-browser-outside-sites-enabled"
       },
       "value": {
         "kind": "boolean"

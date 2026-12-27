@@ -187,8 +187,8 @@ fn follow_settings(settings: LiveConfig, read: fn(&Js) -> Value) -> mpsc::Unboun
     lines
 }
 
-/// Whether the server's browser may run, sign-ins may be shared with it, and
-/// chats may run their app.
+/// Whether the server's browser may run, sign-ins may be shared with it, chats
+/// may run their app, and people may open outside websites.
 fn browser_settings(config: &Js) -> Value {
     let control = config.prop("browserControl");
     let on = |key: &str| control.prop(key) == Js::Bool(true);
@@ -197,6 +197,7 @@ fn browser_settings(config: &Js) -> Value {
         "enabled": used && on("enabled"),
         "sharing": on("shareSignInEnabled"),
         "apps": used && on("appPreviewEnabled"),
+        "outside": used && on("outsideSitesEnabled"),
     })
 }
 
@@ -262,12 +263,16 @@ mod tests {
     #[test]
     fn the_settings_say_what_browsers_may_do() {
         let browser = |control: &str| browser_settings(&config(control));
-        let all = r#"{"enabled":true,"serverBrowserEnabled":true,"shareSignInEnabled":true,"appPreviewEnabled":true}"#;
-        assert_eq!(browser(all), json!({ "enabled": true, "sharing": true, "apps": true }));
-        let desktop_only = r#"{"enabled":true,"appPreviewEnabled":true}"#;
+        let all = r#"{"enabled":true,"serverBrowserEnabled":true,"shareSignInEnabled":true,"appPreviewEnabled":true,"outsideSitesEnabled":true}"#;
+        assert_eq!(
+            browser(all),
+            json!({ "enabled": true, "sharing": true, "apps": true, "outside": true })
+        );
+        let desktop_only =
+            r#"{"enabled":true,"appPreviewEnabled":true,"outsideSitesEnabled":true}"#;
         assert_eq!(
             browser(desktop_only),
-            json!({ "enabled": false, "sharing": false, "apps": false })
+            json!({ "enabled": false, "sharing": false, "apps": false, "outside": false })
         );
 
         let pages = |control: &str| page_policy(&config(control));

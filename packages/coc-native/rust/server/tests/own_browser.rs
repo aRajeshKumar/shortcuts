@@ -108,10 +108,10 @@ async fn pages_hear_the_rules_and_what_happens_to_chats() {
 async fn the_servers_browser_follows_the_settings() {
     let setup = setup().await;
     let mut lines = rpc::stream(&setup.node, "browser-updates", &json!({})).await.unwrap();
-    let now = json!({ "enabled": true, "sharing": false, "apps": false });
+    let now = json!({ "enabled": true, "sharing": false, "apps": false, "outside": false });
     assert_eq!(lines.next::<Value>().await.unwrap(), now);
     setup.set("browserControl.serverBrowserEnabled", false);
-    let now = json!({ "enabled": false, "sharing": false, "apps": false });
+    let now = json!({ "enabled": false, "sharing": false, "apps": false, "outside": false });
     assert_eq!(lines.next::<Value>().await.unwrap(), now);
 }
 
@@ -119,7 +119,7 @@ async fn the_servers_browser_follows_the_settings() {
 async fn a_chats_app_needs_its_workspace_and_its_folder() {
     let setup = setup().await;
     let data = setup.data();
-    let settings = json!({ "enabled": true, "sharing": false, "apps": false });
+    let settings = json!({ "enabled": true, "sharing": false, "apps": false, "outside": false });
     let unknown = json!({ "known": false, "settings": settings });
     let open = json!({
         "known": true, "done": false, "folder": data, "dataDir": data, "settings": settings,

@@ -10,12 +10,12 @@ import { bindServerBrowserPage, closeServerBrowserPage, shownServerBrowserChat }
 import { readUnifiedPanelState } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
 import { subscribeWorkspaceDockReveal } from '../../../src/react/features/repo-detail/WorkspaceDockToggle';
 
-const mocks = vi.hoisted(() => ({ enabled: undefined as boolean | undefined, signIns: false, apps: false, serverKind: 'ssh', shareSignIn: vi.fn() }));
+const mocks = vi.hoisted(() => ({ enabled: undefined as boolean | undefined, signIns: false, apps: false, outside: false, desktop: true, serverKind: 'ssh', shareSignIn: vi.fn() }));
 const api = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn(), resolve: vi.fn() }));
 vi.mock('../../../src/react/api/comments', () => ({ commentsApi: () => api }));
 vi.mock('../../../src/react/api/runtimeConfig', async importOriginal => ({
     ...await importOriginal<typeof import('../../../src/react/api/runtimeConfig')>(),
-    fetchRuntimeConfig: () => mocks.enabled === undefined ? new Promise(() => {}) : Promise.resolve({ features: { browserControlEnabled: true, serverBrowserEnabled: mocks.enabled, browserShareSignInEnabled: mocks.signIns, browserAppPreviewEnabled: mocks.apps } }),
+    fetchRuntimeConfig: () => mocks.enabled === undefined ? new Promise(() => {}) : Promise.resolve({ features: { browserControlEnabled: true, serverBrowserEnabled: mocks.enabled, browserShareSignInEnabled: mocks.signIns, browserAppPreviewEnabled: mocks.apps, browserOutsideSitesEnabled: mocks.outside } }),
 }));
 vi.mock('../../../src/react/api/serverChanges', () => ({ subscribeServerChanges: () => () => {}, subscribeServerConnected: () => () => {} }));
 vi.mock('../../../src/react/repos/cloneRouting', async importOriginal => ({
@@ -32,7 +32,7 @@ vi.mock('../../../src/react/utils/serverRegistry', async importOriginal => ({
 }));
 vi.mock('../../../src/react/shared/file-path/browser-bridge', async importOriginal => ({
     ...await importOriginal<typeof import('../../../src/react/shared/file-path/browser-bridge')>(),
-    desktopBrowserBridge: () => ({ shareSignIn: mocks.shareSignIn }),
+    desktopBrowserBridge: () => (mocks.desktop ? { shareSignIn: mocks.shareSignIn } : undefined),
 }));
 vi.mock('../../../src/react/features/repo-detail/unified-right-panel/UnifiedBrowserTab', () => ({
     UnifiedBrowserTab: ({ url, openElsewhere, shareSignIn }: { url?: string; openElsewhere?: (url: string) => boolean; shareSignIn?: () => Promise<void> }) => {
@@ -40,6 +40,7 @@ vi.mock('../../../src/react/features/repo-detail/unified-right-panel/UnifiedBrow
         return (
             <>
                 <button data-testid="local-tab" onClick={() => openElsewhere?.('http://localhost:3000/')}>{url}</button>
+                <button onClick={() => { if (!openElsewhere?.('https://news.example/')) setError('stays here'); }}>Go outside</button>
                 {shareSignIn && <button onClick={() => { shareSignIn().catch((failure: Error) => setError(failure.message)); }}>Share</button>}
                 <p data-testid="share-error">{error}</p>
             </>
@@ -89,6 +90,8 @@ beforeEach(() => {
     mocks.enabled = true;
     mocks.signIns = false;
     mocks.apps = false;
+    mocks.outside = false;
+    mocks.desktop = true;
     mocks.serverKind = 'ssh';
     FakeSocket.all = [];
     viewId = `view-${++view}`;
@@ -127,6 +130,40 @@ describe('BrowserTab with a server browser', () => {
         render(ui(<Tab viewId={viewId} url="http://localhost:3000/" />));
         await waitFor(() => expect(screen.getByTestId('local-tab')).toBeInTheDocument());
         expect(FakeSocket.all).toHaveLength(0);
+    });
+
+    it('opens outside websites on the server only when it allows them', async () => {
+        const type = (address: string) => {
+            const field = screen.getByLabelText('Address');
+            fireEvent.change(field, { target: { value: address } });
+            fireEvent.submit(field.closest('form')!);
+        };
+        render(ui(<Tab viewId={viewId} url="http://localhost:3000/" />));
+        const ws = await tabSocket();
+        ws.receive({ type: 'tabs', tabs: [page(viewId)], outside: true });
+        type('news.example');
+        expect(ws.sent.at(-1)).toEqual({ type: 'navigate', tab: viewId, url: 'https://news.example/' });
+        expect(onNavigate).not.toHaveBeenCalled();
+        ws.receive({ type: 'tabs', tabs: [page(viewId)] });
+        type('news.example');
+        expect(onNavigate).toHaveBeenCalledWith('tab', 'https://news.example/');
+    });
+
+    it('sends outside websites to the server from a dashboard without a browser of its own', async () => {
+        mocks.outside = true;
+        const view = render(ui(<Tab viewId={viewId} url="https://example.com/" />));
+        await socket();
+        fireEvent.click(screen.getByText('Go outside'));
+        expect(screen.getByTestId('share-error')).toHaveTextContent('stays here');
+        view.unmount();
+        mocks.desktop = false;
+        FakeSocket.all = [];
+        render(ui(<Tab viewId={viewId} url="https://example.com/" />));
+        await socket();
+        fireEvent.click(screen.getByText('Go outside'));
+        const ws = await tabSocket();
+        ws.receive({ type: 'tabs', tabs: [], outside: true });
+        expect(ws.sent).toEqual([{ type: 'open', tab: viewId, url: 'https://news.example/' }]);
     });
 
     it('loads a local address nowhere until the owning server has answered', () => {

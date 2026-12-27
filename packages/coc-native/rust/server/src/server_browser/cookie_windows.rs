@@ -1,6 +1,7 @@
-//! Ends the windows that hold a shared sign-in: when the user stops, some time
-//! after their last viewer left, and after eight hours at the latest. A
-//! window's cookies live only in Chromium's memory.
+//! Ends the windows that hold cookies of outside websites, from a shared
+//! sign-in or from browsing: when the user stops, some time after their last
+//! viewer left, and after eight hours at the latest. A window's cookies live
+//! only in Chromium's memory.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -20,12 +21,12 @@ struct Window {
     unwatched: Option<AbortHandle>,
 }
 
-pub struct SignedIn {
+pub struct CookieWindows {
     browser: Arc<Browser>,
     open: Mutex<HashMap<String, Window>>,
 }
 
-impl SignedIn {
+impl CookieWindows {
     pub fn new(browser: Arc<Browser>) -> Arc<Self> {
         Arc::new(Self { browser, open: Mutex::default() })
     }
@@ -38,10 +39,15 @@ impl SignedIn {
         self.open().contains_key(key)
     }
 
-    pub async fn share(self: &Arc<Self>, key: &str, url: &str, cookies: &Js) -> Result<(), String> {
+    /// Keeps the window `key`, open or about to be, until one of its ends.
+    pub fn hold(self: &Arc<Self>, key: &str) {
         self.open()
             .entry(key.to_owned())
             .or_insert_with(|| Window { longest: self.end_after(key, LONGEST), unwatched: None });
+    }
+
+    pub async fn share(self: &Arc<Self>, key: &str, url: &str, cookies: &Js) -> Result<(), String> {
+        self.hold(key);
         if let Err(error) = self.browser.open_signed_in(key, url, cookies).await {
             // A first share that failed leaves nothing worth keeping.
             if self.browser.tabs(key).is_empty() {

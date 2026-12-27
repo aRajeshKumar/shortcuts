@@ -203,10 +203,13 @@ pub struct Apps {
     changed: mpsc::UnboundedSender<String>,
 }
 
+/// How the view ids of the chats' apps start.
+pub const APP_VIEW: &str = "app:";
+
 /// The view id of the panel tab that shows a chat's app.
 fn view_id(chat: &str) -> String {
     let [_, process] = ids(chat);
-    format!("app:{process}")
+    format!("{APP_VIEW}{process}")
 }
 
 /// The workspace and process of a chat's key.

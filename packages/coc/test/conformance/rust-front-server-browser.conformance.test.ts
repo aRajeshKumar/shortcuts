@@ -5,9 +5,11 @@
  * Chromium's sandbox, so a wrapper script turns it off; the product never does.
  */
 import { execFileSync } from 'child_process';
+import * as dgram from 'dgram';
 import * as fs from 'fs';
 import * as http from 'http';
 import * as https from 'https';
+import * as net from 'net';
 import type { AddressInfo } from 'net';
 import * as os from 'os';
 import * as path from 'path';
@@ -83,6 +85,8 @@ class Viewer {
     readonly got: Message[] = [];
     readonly frames: { seq: number; size: string }[] = [];
     tabs: Message[] | undefined;
+    /** Whether the server opens outside websites. */
+    outside = false;
     closed: number | undefined;
     private readonly socket: WebSocket;
 
@@ -97,7 +101,10 @@ class Viewer {
                 return;
             }
             const message = JSON.parse(String(data)) as Message;
-            if (message.type === 'tabs') {this.tabs = message.tabs;}
+            if (message.type === 'tabs') {
+                this.tabs = message.tabs;
+                this.outside = message.outside === true;
+            }
             else {this.got.push(message);}
         });
     }
@@ -121,6 +128,49 @@ class Viewer {
     key(tab: string, key: string, extra: Message = {}): void {
         for (const event of ['down', 'up']) {this.send({ type: 'input', tab, input: { kind: 'key', event, key, code: '', keyCode: key.toUpperCase().charCodeAt(0), ...extra } });}
     }
+}
+
+/** Tries every way from a page to this machine: a request, a frame, a socket and WebRTC. */
+const probe = (local: number, from: 'server' | 'outside', udp: number) => `<title>Probing</title><iframe src="http://localhost:${local}/reached/${from}"></iframe><script>
+    document.cookie = 'visited=1; max-age=9999; path=/';
+    fetch('http://127.0.0.1:${local}/reached/${from}', { mode: 'no-cors' }).catch(() => {});
+    new WebSocket('ws://localhost:${local}/reached/${from}');
+    const peer = new RTCPeerConnection({ iceServers: [{ urls: 'stun:127.0.0.1:${udp}' }] });
+    peer.createDataChannel('x');
+    peer.createOffer().then(offer => peer.setLocalDescription(offer));
+    setTimeout(() => { document.title = 'Probed'; location.hash = 'done'; }, 2000);
+</script>`;
+
+/**
+ * Stands between Chromium and coc-server's proxy for outside websites: names under `.test` lead to `site`, and
+ * everything else goes on to that proxy, whose port is in `portFile`.
+ */
+function testInternet(site: number, portFile: string): net.Server {
+    return net.createServer(browser => {
+        browser.on('error', () => {});
+        browser.once('data', () => {
+            browser.write(Buffer.from([5, 0]));
+            browser.once('data', request => {
+                const name = request[3] === 3 ? request.subarray(5, 5 + request[4]).toString() : '';
+                const test = name.endsWith('.test');
+                const next = net.connect(test ? site : Number(fs.readFileSync(portFile, 'utf8')), '127.0.0.1', () => {
+                    const join = () => { browser.pipe(next).pipe(browser); };
+                    if (test) {
+                        browser.write(Buffer.from([5, 0, 0, 1, 0, 0, 0, 0, 0, 0]));
+                        join();
+                        return;
+                    }
+                    next.write(Buffer.from([5, 1, 0]));
+                    next.once('data', () => {
+                        next.write(request);
+                        join();
+                    });
+                });
+                next.on('error', () => browser.destroy());
+                browser.on('close', () => next.destroy());
+            });
+        });
+    });
 }
 
 /** What the agent's tool said: `error` instead of `text` when it failed. */
@@ -172,7 +222,7 @@ async function start(browser: string): Promise<Server> {
     const chats = createCocClient(ChatService, transport);
     const dbPath = path.join(front.dataDir, 'processes.db');
     const store = new SqliteProcessStore({ dbPath });
-    for (const id of ['agent', 'viewer', 'comments', 'both', 'other', 'shared', 'last', 'app', 'app2', 'app3']) {
+    for (const id of ['agent', 'viewer', 'comments', 'both', 'other', 'shared', 'last', 'outside', 'app', 'app2', 'app3']) {
         await store.addProcess({ id, type: 'chat', promptPreview: id, fullPrompt: id, status: 'completed', startTime: new Date(), workingDirectory: folder, metadata: { type: 'chat', workspaceId: 'ws' }, conversationTurns: [] } as unknown as AIProcess);
     }
     store.close();
@@ -264,33 +314,54 @@ describe.skipIf(why !== undefined)(`Rust front server browser${why ? ` [skipped:
     let server: Server;
     let dir: string;
     let base: string;
-    const sites: (http.Server | https.Server)[] = [];
-    const listen = (server: http.Server | https.Server) => {
+    /** What pages reached on this machine, over HTTP and WebRTC. */
+    const reached = { server: { http: 0, webRtc: 0 }, outside: { http: 0, webRtc: 0 } };
+    const udp = {
+        server: dgram.createSocket('udp4').on('message', () => { reached.server.webRtc++; }),
+        outside: dgram.createSocket('udp4').on('message', () => { reached.outside.webRtc++; }),
+    };
+    const sites: net.Server[] = [];
+    const listen = (server: net.Server) => {
         sites.push(server);
         return new Promise<number>(resolve => server.listen(0, '127.0.0.1', () => resolve((server.address() as AddressInfo).port)));
     };
 
     beforeAll(async () => {
+        for (const socket of Object.values(udp)) {await new Promise<void>(resolve => socket.bind(0, '127.0.0.1', resolve));}
         const local = await listen(http.createServer((request, response) => {
+            if (request.url === '/reached/server') {reached.server.http++;}
+            if (request.url === '/reached/outside') {reached.outside.http++;}
+            if (request.url === '/probe') { response.writeHead(200, { 'content-type': 'text/html' }).end(probe(local, 'server', udp.server.address().port)); return; }
             // Slower than the wait for a navigation to begin.
             if (request.url === '/redirect') { setTimeout(() => response.writeHead(302, { location: 'https://outside.invalid/' }).end(), 150); return; }
             const page = PAGES[request.url!.replace(/\?.*/, '')]?.replace('PORT', String(local));
             response.writeHead(page ? 200 : 404, { 'content-type': 'text/html; charset=utf-8' }).end(page ?? '<title>Missing</title>missing');
         }));
         base = `http://localhost:${local}`;
+        dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-chromium-'));
         const site = await listen(https.createServer(tls!, (request, response) => {
+            if (request.url === '/probe') { response.writeHead(200, { 'content-type': 'text/html' }).end(probe(local, 'outside', udp.outside.address().port)); return; }
             const names = (request.headers.cookie ?? '').split('; ').map(pair => pair.split('=')[0]).filter(Boolean).sort();
             response.writeHead(200, { 'content-type': 'text/html' }).end(`<title>${request.headers.host}: ${names.join(' ') || 'signed out'}</title>`);
         }));
-        dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-chromium-'));
+        const portFile = path.join(dir, 'proxy.port');
+        const internet = await listen(testInternet(site, portFile));
         const browser = path.join(dir, 'chromium');
-        fs.writeFileSync(browser, `#!/bin/sh\necho $$ > "$COC_BROWSER_PID"\nexec '${executable}' --no-sandbox --no-proxy-server --ignore-certificate-errors '--host-resolver-rules=MAP *.test 127.0.0.1:${site}' "$@"\n`, { mode: 0o755 });
+        fs.writeFileSync(browser, `#!/bin/sh
+for option in "$@"; do case $option in --proxy-server=socks5://127.0.0.1:*)
+    printf %s "\${option##*:}" > '${portFile}'
+    exec '${executable}' --no-sandbox --ignore-certificate-errors "$@" --proxy-server=socks5://127.0.0.1:${internet};;
+esac; done
+echo $$ > "$COC_BROWSER_PID"
+exec '${executable}' --no-sandbox --no-proxy-server --ignore-certificate-errors '--host-resolver-rules=MAP *.test 127.0.0.1:${site}' "$@"
+`, { mode: 0o755 });
         server = await start(browser);
     }, 180_000);
     afterEach(() => server.rest());
     afterAll(async () => {
         await server?.close();
-        for (const site of sites) { site.closeAllConnections(); site.close(); }
+        for (const site of sites) { (site as http.Server).closeAllConnections?.(); site.close(); }
+        for (const socket of Object.values(udp)) {socket.close();}
         fs.rmSync(dir, { recursive: true, force: true });
     });
 
@@ -619,6 +690,71 @@ describe.skipIf(why !== undefined)(`Rust front server browser${why ? ` [skipped:
         });
         expect(JSON.stringify(got)).not.toContain('yes');
         expect(got[3]).toHaveLength(5);
+    }, 180_000);
+
+    it('opens outside websites for people only, away from the agent and this machine', async () => {
+        const chat = { chat: 'outside' };
+        const viewer = server.view('outside');
+        await viewer.shows([]);
+        const failed = async (count: number) => (await viewer.has(count)).at(-1)!.message as string;
+        expect(viewer.outside).toBe(false);
+        viewer.send({ type: 'open', tab: 'v', url: 'https://news.test/' });
+        expect(await failed(1)).toContain('opens only pages that machine serves');
+
+        await server.configure({ 'browserControl.outsideSitesEnabled': true });
+        await expect.poll(() => viewer.outside, { timeout: 10_000 }).toBe(true);
+        // The control: a page of this machine reaches it.
+        viewer.send({ type: 'open', tab: 'v', url: `${base}/probe` });
+        await viewer.shows(['Probed']);
+        expect(reached.server.http).toBeGreaterThan(0);
+        expect(reached.server.webRtc).toBeGreaterThan(0);
+        expect(tabsOf(await server.run({ action: 'tabs' }, chat)).map(tab => tab.title)).toEqual(['Probed']);
+        viewer.send({ type: 'watch', seq: 7, tab: 'v', width: 400, height: 300 });
+        await expect.poll(() => viewer.frames.length, { timeout: 10_000 }).toBeGreaterThan(0);
+
+        // The page is replaced in place, and whoever watched it goes on watching.
+        viewer.frames.length = 0;
+        viewer.send({ type: 'navigate', tab: 'v', url: 'https://news.test/probe' });
+        await expect.poll(() => viewer.tabs![0]?.url, { timeout: 30_000 }).toBe('https://news.test/probe#done');
+        const [page] = await viewer.shows(['Probed']);
+        expect(page.id).toBe('v');
+        expect(viewer.frames.length).toBeGreaterThan(0);
+        expect(viewer.frames.every(({ seq, size }) => seq === 7 && size === '400x300')).toBe(true);
+        expect(reached.outside).toEqual({ http: 0, webRtc: 0 });
+        viewer.send({ type: 'navigate', tab: 'v', url: 'https://news.test/' });
+        await viewer.shows(['news.test: visited']);
+
+        // The agent neither sees it nor may go there.
+        expect(tabsOf(await server.run({ action: 'tabs' }, chat))).toEqual([]);
+        expect((await server.run({ action: 'open', url: 'https://news.test/' }, chat)).error).toContain('opens only pages that machine serves');
+
+        // Refused, or not there: the page stays.
+        for (const [count, url, why] of [
+            [2, 'http://169.254.169.254/latest/meta-data/', 'Only public websites open here'],
+            [3, 'http://192.168.1.1/', 'Only public websites open here'],
+            [4, 'file:///etc/passwd', 'Only public websites open here'],
+            [5, 'https://nowhere.invalid/', 'Could not open https://nowhere.invalid/'],
+        ] as const) {
+            viewer.send({ type: 'navigate', tab: 'v', url });
+            expect(await failed(count)).toContain(why);
+        }
+
+        // A page of this machine goes back to the chat's own window.
+        viewer.send({ type: 'navigate', tab: 'v', url: `${base}/second` });
+        await viewer.shows(['Second']);
+        expect(tabsOf(await server.run({ action: 'tabs' }, chat)).map(tab => tab.title)).toEqual(['Second']);
+
+        // Turned off, they close and forget their cookies.
+        viewer.send({ type: 'navigate', tab: 'v', url: 'https://news.test/' });
+        await viewer.shows(['news.test: visited']);
+        await server.configure({ 'browserControl.outsideSitesEnabled': false });
+        await viewer.shows([]);
+        await server.configure({ 'browserControl.outsideSitesEnabled': true });
+        await expect.poll(() => viewer.outside, { timeout: 10_000 }).toBe(true);
+        viewer.send({ type: 'open', tab: 'w', url: 'https://news.test/' });
+        await viewer.shows(['news.test: signed out']);
+        viewer.close();
+        await server.configure({ 'browserControl.outsideSitesEnabled': false });
     }, 180_000);
 
     it('starts a new browser after a crash', async () => {

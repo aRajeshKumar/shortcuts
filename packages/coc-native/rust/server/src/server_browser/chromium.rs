@@ -75,12 +75,13 @@ pub struct Chromium {
 impl Chromium {
     pub async fn start(
         executable: String,
+        switches: &[String],
         events: Events,
         on_exit: Exited,
     ) -> Result<Arc<Self>, String> {
         let failed = |error: io::Error| format!("Could not start Chromium: {error}");
         let profile = make_profile().map_err(failed)?;
-        let (mut child, input, output) = match spawn(&executable, &profile) {
+        let (mut child, input, output) = match spawn(&executable, switches, &profile) {
             Ok(started) => started,
             Err(error) => {
                 clean(&profile).await;
@@ -338,13 +339,17 @@ async fn clean(profile: &Path) {
 }
 
 /// Chromium with the end that writes its commands and the one that reads its answers.
-fn spawn(executable: &str, profile: &Path) -> io::Result<(Child, PipeWriter, PipeReader)> {
+fn spawn(
+    executable: &str,
+    switches: &[String],
+    profile: &Path,
+) -> io::Result<(Child, PipeWriter, PipeReader)> {
     let (commands, input) = io::pipe()?;
     let (output, answers) = io::pipe()?;
     let mut command = Command::new(executable);
     let mut profile_switch = std::ffi::OsString::from("--user-data-dir=");
     profile_switch.push(profile);
-    command.args(SWITCHES).arg(profile_switch).arg("--remote-debugging-pipe");
+    command.args(SWITCHES).args(switches).arg(profile_switch).arg("--remote-debugging-pipe");
     command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
     inherit(&mut command, &commands, &answers)?;
     let child = command.spawn()?;
@@ -446,7 +451,7 @@ exit 7
         let program = program.to_string_lossy().into_owned();
         let (told, heard) = std::sync::mpsc::channel();
         let exited: Exited = Box::new(move |_, why| told.send(why.to_owned()).unwrap());
-        let started = Chromium::start(program, Box::new(|_, _, _, _| {}), exited).await;
+        let started = Chromium::start(program, &[], Box::new(|_, _, _, _| {}), exited).await;
         assert_eq!(started.err().unwrap(), "Chromium stopped (exit code 7): broken");
         assert_eq!(heard.recv().unwrap(), "Chromium stopped (exit code 7): broken");
         let profile = PathBuf::from(std::fs::read_to_string(mark).unwrap());

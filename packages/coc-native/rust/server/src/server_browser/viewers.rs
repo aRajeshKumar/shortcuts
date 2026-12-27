@@ -16,11 +16,11 @@ use tokio::task::AbortHandle;
 use tokio_tungstenite::tungstenite::Message;
 
 use super::annotation::Mode;
-use super::apps::{Apps, Seen};
+use super::apps::{Apps, Seen, APP_VIEW};
 use super::browser::Browser;
+use super::cookie_windows::CookieWindows;
 use super::screencast::FrameViewer;
-use super::signed_in::SignedIn;
-use super::tab::{Tab, BLANK};
+use super::tab::{Policy, Tab, BLANK};
 use super::{chat_key, js, json_text, length, number, pins, text, ToJs, CHAT_QUERY};
 use crate::rpc::{self, Upstream};
 use crate::websocket::{self, closing, Socket, SocketHandler};
@@ -42,13 +42,20 @@ pub struct Settings {
     pub enabled: bool,
     pub sharing: bool,
     pub apps: bool,
+    /// Whether people may open outside websites.
+    pub outside: bool,
 }
 
 impl Settings {
     pub fn of(said: &Js) -> Self {
         let on = |key: &str| said.prop(key) == Js::Bool(true);
         let enabled = on("enabled");
-        Self { enabled, sharing: on("sharing"), apps: enabled && on("apps") }
+        Self {
+            enabled,
+            sharing: on("sharing"),
+            apps: enabled && on("apps"),
+            outside: enabled && on("outside"),
+        }
     }
 }
 
@@ -105,8 +112,12 @@ impl Viewer {
 
 pub struct Viewers {
     browser: Arc<Browser>,
+    /// The browser for outside websites. Its windows go by their chats' keys;
+    /// agents have no way to it.
+    outside: Arc<Browser>,
     apps: Arc<Apps>,
-    signed_in: Arc<SignedIn>,
+    signed_in: Arc<CookieWindows>,
+    outside_windows: Arc<CookieWindows>,
     open: Mutex<Vec<Arc<Viewer>>>,
     /// Unknown until Node has said, and once its updates have ended.
     settings: watch::Sender<Option<Settings>>,
@@ -136,14 +147,17 @@ async fn begin(work: impl Future<Output = ()> + Send + 'static) {
 impl Viewers {
     pub fn new(
         browser: Arc<Browser>,
+        outside: Arc<Browser>,
         apps: Arc<Apps>,
         tab_changes: mpsc::UnboundedReceiver<String>,
         app_changes: mpsc::UnboundedReceiver<String>,
     ) -> Arc<Self> {
         Arc::new(Self {
             apps,
-            signed_in: SignedIn::new(Arc::clone(&browser)),
+            signed_in: CookieWindows::new(Arc::clone(&browser)),
+            outside_windows: CookieWindows::new(Arc::clone(&outside)),
             browser,
+            outside,
             open: Mutex::default(),
             settings: watch::Sender::new(None),
             node: OnceLock::new(),
@@ -184,16 +198,20 @@ impl Viewers {
     }
 
     /// Disconnects viewers once the browser is off, and ends shared sign-ins
-    /// once those are.
+    /// and outside websites once those are.
     pub fn apply(self: &Arc<Self>, settings: Settings) {
         let before = self.settings.send_replace(Some(settings));
         if !settings.enabled || !settings.sharing {
             self.end_signed_in();
         }
+        if !settings.outside {
+            self.end_outside();
+        }
         if !settings.enabled {
             self.disconnect(&closing(4003, "Server browser is off"));
         }
-        if before.is_some_and(|before| before.apps != settings.apps) {
+        let listed = |settings: Settings| (settings.apps, settings.outside);
+        if before.is_some_and(|before| listed(before) != listed(settings)) {
             for viewer in self.open() {
                 self.send_tabs_soon(&viewer);
             }
@@ -203,12 +221,29 @@ impl Viewers {
     pub fn lose(self: &Arc<Self>) {
         self.settings.send_replace(None);
         self.end_signed_in();
+        self.end_outside();
         self.disconnect(&closing(1001, "Server connection lost"));
     }
 
     fn end_signed_in(self: &Arc<Self>) {
         let signed_in = Arc::clone(&self.signed_in);
         tokio::spawn(async move { signed_in.end_all().await });
+    }
+
+    fn end_outside(self: &Arc<Self>) {
+        let this = Arc::clone(self);
+        tokio::spawn(async move { this.stop_outside().await });
+    }
+
+    /// Closes every outside website and forgets what they stored.
+    pub async fn stop_outside(&self) {
+        self.outside_windows.end_all().await;
+        self.outside.stop().await;
+    }
+
+    /// Closes a chat's outside websites and forgets what they stored.
+    pub async fn close_outside(&self, chat: &str) {
+        self.outside_windows.end(chat).await;
     }
 
     fn disconnect(&self, close: &Message) {
@@ -295,6 +330,7 @@ impl Viewers {
                     }
                     admitted = true;
                     self.open.lock().unwrap_or_else(PoisonError::into_inner).push(Arc::clone(&viewer));
+                    self.outside_windows.watched(&viewer.chat, true);
                     // Turned off just before it was listed here.
                     if !self.settings().is_some_and(|settings| settings.enabled) {
                         let _ = viewer.send.send(closing(4003, "Server browser is off"));
@@ -336,6 +372,7 @@ impl Viewers {
                     };
                     if page {
                         self.browser.touch();
+                        self.outside.touch();
                     }
                     if page || output {
                         self.apps.touch(&viewer.chat);
@@ -356,6 +393,9 @@ impl Viewers {
         };
         viewer.unwatch();
         self.leave_signed_in(&viewer);
+        if !self.has_viewers(&viewer.chat) {
+            self.outside_windows.watched(&viewer.chat, false);
+        }
         if let Some((_, mode)) = comments {
             drop(mode.stop("stop"));
         }
@@ -388,14 +428,11 @@ impl Viewers {
         message: &Js,
     ) -> Result<(), String> {
         self.browser.touch();
+        self.outside.touch();
         let url = || message.prop("url").js_string();
         match kind {
             "open" => {
-                let tab = self.browser.open_tab(&viewer.chat, text(message, "tab")).await?;
-                if tab.url() == BLANK {
-                    tab.navigate(&url()).await?;
-                }
-                return Ok(());
+                return self.open_page(viewer, text(message, "tab"), &url()).await;
             }
             "share" => return self.share(viewer, message).await,
             "resume" => {
@@ -423,7 +460,7 @@ impl Viewers {
         let Some(tab) = tab else { return Ok(()) };
         match kind {
             "watch" => watch(viewer, &tab, message).await,
-            "navigate" => tab.navigate(&url()).await,
+            "navigate" => self.navigate(viewer, &tab, &url()).await,
             "nav" => tab.go(text(message, "action").unwrap_or_default()).await,
             "input" => tab.input(&message.prop("input")).await,
             "annotate" => annotate(viewer, &tab, message).await,
@@ -436,9 +473,103 @@ impl Viewers {
                 viewer.tell(&js!({ "type": "pins", "tab": name, "report": report }));
                 Ok(())
             }
-            "close" => self.browser.close_tab(&tab.id).await,
+            "close" => tab.shut().await,
             _ => Ok(()),
         }
+    }
+
+    /// The browser a page of the viewer opens in. A chat's own window opens
+    /// this machine's pages, which its agent sees too.
+    fn browser_for(&self, url: &str) -> Result<&Arc<Browser>, String> {
+        let local = Policy::default().check(url);
+        if local.is_ok() || !self.settings().is_some_and(|settings| settings.outside) {
+            return local.map(|()| &self.browser);
+        }
+        Policy::outside().check(url).map(|()| &self.outside)
+    }
+
+    async fn open_page(
+        self: &Arc<Self>,
+        viewer: &Viewer,
+        view: Option<&str>,
+        url: &str,
+    ) -> Result<(), String> {
+        let open = self.tabs(viewer).into_iter().find(|tab| Some(&*tab.view()) == view);
+        let tab = match open {
+            Some(tab) => tab,
+            None => self.open_tab(self.browser_for(url)?, viewer, view).await?,
+        };
+        if tab.url() == BLANK {
+            tab.navigate(url).await?;
+        }
+        Ok(())
+    }
+
+    async fn open_tab(
+        self: &Arc<Self>,
+        browser: &Arc<Browser>,
+        viewer: &Viewer,
+        view: Option<&str>,
+    ) -> Result<Arc<Tab>, String> {
+        if !Arc::ptr_eq(browser, &self.outside) {
+            return browser.open_tab(&viewer.chat, view).await;
+        }
+        self.outside_windows.hold(&viewer.chat);
+        let tab = browser.open_tab(&viewer.chat, view).await?;
+        // The viewer may have gone while the page opened, or the websites were turned off.
+        self.outside_windows.watched(&viewer.chat, self.has_viewers(&viewer.chat));
+        if self.settings().is_some_and(|settings| settings.outside) {
+            return Ok(tab);
+        }
+        self.stop_outside().await;
+        Err("Outside websites were turned off".into())
+    }
+
+    /// Sends a page to `url`. One that its window may not show opens in the
+    /// other browser and takes the page's place there; the page stays when
+    /// that fails.
+    async fn navigate(
+        self: &Arc<Self>,
+        viewer: &Viewer,
+        tab: &Arc<Tab>,
+        url: &str,
+    ) -> Result<(), String> {
+        let is_latest = tab.sent();
+        let view = tab.view();
+        if tab.may_show(url) || tab.is_signed_in() || view.starts_with(APP_VIEW) {
+            return tab.navigate(url).await;
+        }
+        let browser = self.browser_for(url)?;
+        let next = self.open_tab(browser, viewer, None).await?;
+        next.set_view("");
+        let opened = next.navigate(url).await;
+        if opened.is_err() || !is_latest() || tab.is_closed() {
+            next.shut().await?;
+            return opened;
+        }
+        tab.set_view("");
+        next.set_view(&view);
+        for viewer in self.open() {
+            let watched = {
+                let state = viewer.state();
+                let watching = state.watching.as_ref();
+                let watching = watching.filter(|watching| Arc::ptr_eq(&watching.tab, tab));
+                watching.map(|watching| (watching.frames.scale, watching.frames.mark))
+            };
+            if let Some((scale, mark)) = watched {
+                let (width, height) = tab.size();
+                let again = js!({
+                    "seq": f64::from(mark), "scale": scale, "width": width, "height": height,
+                });
+                viewer.unwatch();
+                // Without its frames the page is still there, as for any watch that fails.
+                drop(watch(&viewer, &next, &again).await);
+            }
+            if viewer.chat == next.chat() {
+                self.send_tabs_soon(&viewer);
+            }
+        }
+        tab.shut().await
     }
 
     /// Starts or stops the chat's app, or says whether the viewer shows it.
@@ -480,11 +611,14 @@ impl Viewers {
         Ok(())
     }
 
-    /// The chat's pages, plus those of the viewer's own signed-in window.
+    /// The chat's pages and outside websites, plus the pages of the viewer's
+    /// own signed-in window.
     fn tabs(&self, viewer: &Viewer) -> Vec<Arc<Tab>> {
         let window = viewer.state().signed_in.clone();
         let mut tabs = self.browser.tabs(&viewer.chat);
+        tabs.extend(self.outside.tabs(&viewer.chat));
         tabs.extend(window.map(|window| self.browser.tabs(&window)).unwrap_or_default());
+        tabs.retain(|tab| !tab.view().is_empty());
         tabs
     }
 
@@ -503,6 +637,10 @@ impl Viewers {
         if let Some(window) = window.filter(|window| !self.is_viewed(window)) {
             self.signed_in.watched(&window, false);
         }
+    }
+
+    fn has_viewers(&self, chat: &str) -> bool {
+        self.open().iter().any(|viewer| viewer.chat == chat)
     }
 
     fn is_viewed(&self, window: &str) -> bool {
@@ -544,10 +682,12 @@ impl Viewers {
         // A page that is still opening has no address yet.
         let tabs = self.tabs(viewer).into_iter().filter(|tab| tab.url() != BLANK);
         let tabs: Vec<Js> = tabs.map(|tab| tab.shown()).collect();
-        let apps = self.settings().is_some_and(|settings| settings.apps);
-        viewer.tell(
-            &js!({ "type": "tabs", "tabs": tabs, "comments": true, "apps": apps.then_some(true) }),
-        );
+        let settings = self.settings();
+        let on = |is: fn(&Settings) -> bool| settings.as_ref().is_some_and(is).then_some(true);
+        viewer.tell(&js!({
+            "type": "tabs", "tabs": tabs, "comments": true, "apps": on(|settings| settings.apps),
+            "outside": on(|settings| settings.outside),
+        }));
     }
 }
 

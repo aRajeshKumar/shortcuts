@@ -1,7 +1,6 @@
 /**
- * The Copilot CLI's sessions and the built-in prompts must be the same whoever
- * answers: coc-server's lists must match Node's, and an import must store the
- * same chat. Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * The Copilot CLI's sessions, their import as chats, and the built-in prompts. Runs with
+ * COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as os from 'os';
@@ -46,7 +45,7 @@ describe.skipIf(why !== undefined)(`Rust front CLI sessions${why ? ` [skipped: $
     }
     const list = (request: object) => sameServiceAnswer<Listed>(front.url, ChatService, 'listCopilotCliSessions', request);
     const importInto = (repoId: string, sessionId: string, node: boolean) =>
-        oneServiceAnswer(front.url, ChatService, 'importCopilotCliSession', { repoId, sessionId }, node);
+        oneServiceAnswer(front.url, ChatService, 'importCopilotCliSession', { repoId, sessionId });
 
     beforeAll(async () => {
         tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-cli-sessions-')));
@@ -55,7 +54,6 @@ describe.skipIf(why !== undefined)(`Rust front CLI sessions${why ? ` [skipped: $
         session('elsewhere', path.join(tmp, 'Other'), 2, 'Hi', ['summary: Build fix']);
         session('empty', repo('ws-a'), 3, null);
         front = await startRustFront('127.0.0.1', {
-            COC_SERVICE_OWNER_CHAT_SERVICE: 'server', COC_SERVICE_OWNER_EXTENSION_SERVICE: 'server', COC_STORE_OWNER_SQLITE: 'server',
             COPILOT_HOME: path.join(tmp, 'copilot'),
         });
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
@@ -82,14 +80,13 @@ describe.skipIf(why !== undefined)(`Rust front CLI sessions${why ? ` [skipped: $
     it('import a session as the same chat', async () => {
         const seen = [];
         for (const [repoId, node] of [['ws-a', true], ['ws-b', false]] as const) {
-            const changes = await overHttp(front.url, 'json', { subscriptions: [{ id: 'c', changes: { topics: ['chats'] } }] }, true);
+            const changes = await overHttp(front.url, 'json', { subscriptions: [{ id: 'c', changes: { topics: ['chats'] } }] });
             await vi.waitFor(() => { expect(changes.sent.join('\n')).toContain('synced'); }, 10_000);
             // Two at once make one chat.
             const [first, second] = await Promise.all([importInto(repoId, 'here', node), importInto(repoId, 'here', node)]);
             const { chatId } = first.body as Imported;
             expect(chatId).toMatch(/^queue_\d{13}-[a-z0-9]{1,7}$/);
             expect((second.body as Imported).chatId).toBe(chatId);
-            expect(first.byFront).toBe(!node);
             const again = await importInto(repoId, 'here', node);
             expect(again.body).toEqual({ chatId });
             expect((await list({ repoId })).sessions!.map(s => s.sessionId)).toEqual(['elsewhere']);
@@ -110,7 +107,7 @@ describe.skipIf(why !== undefined)(`Rust front CLI sessions${why ? ` [skipped: $
             ['nope', 'here', 'not_found'], ['ws-a', 'missing', 'not_found'],
         ]) {
             const [node, rust] = [await importInto(repoId, sessionId, true), await importInto(repoId, sessionId, false)];
-            expect(rust, `${repoId} ${sessionId}`).toEqual({ ...node, byFront: true });
+            expect(rust, `${repoId} ${sessionId}`).toEqual(node);
             expect(rust.body).toMatchObject({ code });
         }
     }, 60_000);

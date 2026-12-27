@@ -1,9 +1,6 @@
 /**
- * The web terminal run by the Rust front (COC_STORE_OWNER_TERMINALS=server,
- * COC_SERVICE_OWNER_SERVER_SERVICE=server). Node answers the same calls with
- * the operations of coc-server, so both must say the same, and a page gets the
- * same shells whichever of them lets it in. Then the same terminal in a
- * coc-server that has no Node server. Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * The web terminal: its calls, and the shells that a page gets. Runs with
+ * COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as os from 'os';
@@ -11,13 +8,19 @@ import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { ProjectService, ServerService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
-import type { TerminalServerMessage } from '../../src/server/terminal/types';
 import { sameServiceAnswer } from './front-parity';
 import { rpcAddRepo, rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 import { startWithoutNode } from './without-node';
 
 const selected = (process.env.COC_CONFORMANCE_TARGET ?? '').split(',').map(n => n.trim().toLowerCase()).includes('rust-front');
 const why = !selected ? 'COC_CONFORMANCE_TARGET does not include rust-front' : rustFrontUnavailable();
+
+type TerminalServerMessage =
+    | { type: 'terminal-created'; session: { id: string } & Record<string, unknown> }
+    | { type: 'terminal-output'; sessionId: string; data: string }
+    | { type: 'terminal-exit'; sessionId: string; exitCode: number; signal?: number }
+    | { type: 'terminal-error'; sessionId: string | null; message: string }
+    | { type: 'terminal-replay'; sessionId: string; data: string; truncated: boolean };
 
 /** A page's connection, and the wait for its next message of a type. */
 async function connect(url: string, repoId: string, origin: string, pages: WebSocket[]) {
@@ -41,7 +44,7 @@ describe.skipIf(why !== undefined)(`Rust front terminals${why ? ` [skipped: ${wh
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-terminal-'));
     const pages: WebSocket[] = [];
     beforeAll(async () => {
-        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_TERMINALS: 'server', COC_SERVICE_OWNER_SERVER_SERVICE: 'server' }, true);
+        front = await startRustFront('127.0.0.1', {}, true);
         ({ id: repoId } = await rpcAddRepo(front.url)(folder, 'Repo'));
     });
     afterAll(async () => {

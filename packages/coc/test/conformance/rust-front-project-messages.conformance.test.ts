@@ -1,27 +1,24 @@
 /**
  * A message of a project on another server reaches the project's chat here,
- * and its reply goes back. This process is the other server, with a real event
- * channel and job ledger. Some servers are killed on the way.
+ *XX
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import { createClient } from '@connectrpc/connect';
-import { createConnectTransport } from '@connectrpc/connect-web';
-import { ProjectService } from '@plusplusoneplusplus/coc-api';
+import { ChatService, ProjectService, RemoteServerKind, ServerService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
-import { DelegatedJobStore } from '../../src/server/delegation/delegated-job-store';
-import { openPeer } from '../helpers/peers';
-import { createProjectMessages } from '../../src/server/peers/project-messages';
-import { mutateRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
+import { DelegatedJobStore } from '../helpers/stores/delegated-job-store';
+import { mutateRepoGroup } from '@plusplusoneplusplus/coc-native';
+import { ScriptedAgent } from './scripted-agent';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
+import { startWithoutNode } from './without-node';
 
 const why = rustFrontUnavailable();
 const HOME = '11111111-1111-4111-8111-111111111111';
 const ARM = '22222222-2222-4222-8222-222222222222';
-const PARENT = { workspaceId: 'group-home', processId: 'home-chat' };
+const at = (front: RustFront) => createCocTransport({ baseUrl: front.url });
 const identity = (dataDir: string, serverIdentity: string) =>
     fs.writeFileSync(path.join(dataDir, 'server-identity.json'), JSON.stringify({ version: 1, serverIdentity }));
 
@@ -34,7 +31,9 @@ describe.skipIf(why !== undefined)(`Rust front project messages${why ? ` [skippe
     const folder = (name: string, serverIdentity: string) => {
         const dataDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), `coc-conformance-${name}-`)));
         cleanups.push(() => fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
-        identity(dataDir, serverIdentity);
+        const data = name === 'home' ? path.join(dataDir, 'data') : dataDir;
+        fs.mkdirSync(data, { recursive: true });
+        identity(data, serverIdentity);
         return dataDir;
     };
 
@@ -49,7 +48,7 @@ describe.skipIf(why !== undefined)(`Rust front project messages${why ? ` [skippe
         const serve = () => startRustFront('127.0.0.1', {}, false, dataDir);
         let front: RustFront = await serve();
         cleanups.push(() => front.close());
-        const { id: projectId } = (await createClient(ProjectService, createConnectTransport({ baseUrl: `${front.url}/rpc` })).createProject({ name: 'Arm' })).project!;
+        const { id: projectId } = (await createCocClient(ProjectService, at(front)).createProject({ name: 'Arm' })).project!;
         const store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
         cleanups.push(() => store.close());
         await store.addProcess({
@@ -60,29 +59,35 @@ describe.skipIf(why !== undefined)(`Rust front project messages${why ? ` [skippe
         await mutateRepoGroup(dataDir, projectId, file => ({ ...file, orchestratorProcessId: 'main' }));
 
         const homeDir = folder('home', HOME);
-        const homeStore = new SqliteProcessStore({ dbPath: path.join(homeDir, 'processes.db') });
+        const agent = await ScriptedAgent.start();
+        const home = await startWithoutNode(homeDir, 'home', {}, '', agent.env);
+        cleanups.push(() => home.close());
+        // Before that server, which gives its running turn 10 seconds to stop.
+        cleanups.push(() => agent.close());
+        const [projects, servers, chats] = [createCocClient(ProjectService, at(home)), createCocClient(ServerService, at(home)), createCocClient(ChatService, at(home))];
+        const homeId = (await projects.createProject({ name: 'Home' })).project!.id;
+        const homeStore = new SqliteProcessStore({ dbPath: path.join(home.dataDir, 'processes.db') });
         cleanups.push(() => homeStore.close());
-        const jobs = new DelegatedJobStore(homeStore.getDatabase(), homeDir);
-        const { channel, close } = await openPeer(HOME, homeDir);
-        cleanups.push(close);
-        const connect = () => channel.setPeers([{ identity: ARM, url: front.url }]);
-        const messages = createProjectMessages({
-            channel, jobs, ready: Promise.resolve(),
-            store: { getWorkspaces: async () => [{ id: PARENT.workspaceId }] as never },
-            remotes: { list: () => [{ id: 'arm', label: 'Arm', serverIdentity: ARM }] as never },
-            projectChat: async () => undefined, deliver: async () => {}, settle: async () => {}, onResult: async () => {},
-        });
-        connect();
+        const jobs = new DelegatedJobStore(homeStore.getDatabase(), home.dataDir);
+        const armId = (await servers.createRemoteServer({ kind: RemoteServerKind.URL, label: 'Arm', address: front.url })).server!.id;
+        const connect = () => servers.updateRemoteServer({ server: { id: armId, address: front.url }, updateMask: { paths: ['address'] } });
+        await chats.createChat({ projectId: homeId, text: 'ask the other project', title: 'Asks' });
+        const turn = await agent.turn('ask the other project');
         const steps = kills.map(sql => store.getDatabase().prepare(sql));
-        const { jobId } = await messages.send({ serverId: 'arm', projectId, title: 'Arm', content: 'Is it green?', parent: PARENT });
+        // The other server is first reached a moment after it was added.
+        const jobId = await vi.waitFor(async () => {
+            const answer = JSON.parse((await turn.call('send_message', { project: 'Arm', content: 'Is it green?' })).text) as { resultDelivery?: { jobId: string; status: string } };
+            expect(answer.resultDelivery).toMatchObject({ status: 'tracked' });
+            return answer.resultDelivery!.jobId;
+        }, { timeout: 60_000, interval: 200 });
         for (const step of steps) {
             await vi.waitFor(() => expect(step.get()).toBeDefined(), { timeout: 60_000, interval: 1 });
             await front.kill();
             front = await serve();
-            connect();
+            await connect();
         }
         const result = await vi.waitFor(() => {
-            const { terminal } = jobs.list(PARENT.workspaceId)[0];
+            const { terminal } = jobs.list(homeId)[0];
             expect(terminal).toBeDefined();
             return terminal!.result;
         }, { timeout: 90_000, interval: 100 });

@@ -1,10 +1,7 @@
 /**
- * EventService.Watch, which only coc-server answers, over HTTP in both
- * encodings and over the dashboard's WebSocket, also after a reconnect. Each
- * check opens the same stream twice, over HTTP once with `?node`, through Node,
- * which passes it on. Both must send the same, byte for byte and in the same
- * order.
- * Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * EventService.Watch over HTTP in both encodings and over the dashboard's WebSocket, also after a
+ * reconnect. Both must send the same, byte for byte and in the same order. Runs with
+ * COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as os from 'os';
@@ -26,7 +23,7 @@ describe.skipIf(why)('EventService.Watch in the Rust front', () => {
 
     beforeAll(async () => {
         dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-events-')));
-        front = await startRustFront('127.0.0.1', { COC_SERVICE_OWNER_EVENT_SERVICE: 'server' });
+        front = await startRustFront();
     }, 90_000);
     afterAll(async () => {
         await front?.close();

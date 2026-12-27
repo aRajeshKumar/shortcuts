@@ -1,17 +1,283 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`Rust front odd requests > answers the same: 'chats', 'listChats' 1`] = `"listChats {"pageToken":"TOKEN"} | 400 {"code":"invalid_argument","message":"bad page_token"}"`;
+exports[`Rust front odd requests > answers: 'automations', 'createAutomation' 1`] = `
+[
+  "{} | 400 {"code":"invalid_argument","message":"set exactly one of project_id and repo_id"}",
+  "{"repoId":"odd"} | 400 {"code":"invalid_argument","message":"automation is required"}",
+  "{"repoId":"odd","validateOnly":true} | 400 {"code":"invalid_argument","message":"automation is required"}",
+  "{"repoId":"odd","automation":{"name":"Checked","triggers":[{"cron":{"expression":"0 3 * * *"}}],"action":{"prompt":"Look"}},"validateOnly":true} | 200 {"automation":{"name":"Checked","triggers":[{"cron":{"expression":"0 3 * * *"}}],"action":{"prompt":"Look"}}}",
+  "{"repoId":"odd","automation":{"name":"Checked","triggers":[{"cron":{"expression":"0 3 * * *"}}],"action":{"prompt":"Look"},"id":"kept","running":true},"validateOnly":true} | 200 {"automation":{"id":"kept","name":"Checked","triggers":[{"cron":{"expression":"0 3 * * *"}}],"action":{"prompt":"Look"},"running":true}}",
+  "{"repoId":"odd","automation":{"triggers":[{"cron":{"expression":"0 3 * * *"}}],"action":{"prompt":"Look"}},"validateOnly":true} | 400 {"code":"invalid_argument","message":"Missing required field: name"}",
+  "{"repoId":"odd","automation":{"name":"Bad","triggers":[{"cron":{"expression":"soon"}}],"action":{"prompt":"Look"}},"validateOnly":true} | 400 {"code":"invalid_argument","message":"Invalid cron expression: Expected five fields (minute hour day month weekday), got 1"}",
+  "{"repoId":"none","automation":{"name":"Checked","triggers":[{"cron":{"expression":"0 3 * * *"}}],"action":{"prompt":"Look"}},"validateOnly":true} | 200 {"automation":{"name":"Checked","triggers":[{"cron":{"expression":"0 3 * * *"}}],"action":{"prompt":"Look"}}}",
+  "{"repoId":"odd","automation":{"name":"x","triggers":[{"cron":{"expression":"0 3 * * *"}}],"action":{"prompt":"Look"}},"chatId":"c","validateOnly":true} | 400 {"code":"invalid_argument","message":"validate_only is not for chat automations"}",
+  "{"repoId":"odd","automation":{"name":"x","triggers":[{"cron":{"expression":"0 3 * * *"}}],"action":{"prompt":"Look"}},"runOnce":true,"validateOnly":true} | 400 {"code":"invalid_argument","message":"run_once needs chat_id"}",
+  "{"repoId":"odd","automation":{"name":"x","triggers":[{"cron":{"expression":"0 3 * * *"}}],"action":{"prompt":"Look"}},"refinePrompt":true} | 400 {"code":"invalid_argument","message":"refine_prompt needs validate_only"}",
+]
+`;
 
-exports[`Rust front odd requests > answers the same: 'chats', 'listChats' 2`] = `"listChats {"pageToken":"TOKEN"} | 400 {"code":"invalid_argument","message":"bad page_token"}"`;
+exports[`Rust front odd requests > answers: 'automations', 'deleteAutomation' 1`] = `
+[
+  "{"id":"x"} | 404 {"code":"not_found","message":"automation x not found"}",
+  "{"id":"WyIuLi94IiwicyJd"} | 404 {"code":"not_found","message":"automation WyIuLi94IiwicyJd not found"}",
+]
+`;
 
-exports[`Rust front odd requests > answers the same: 'chats', 'listChats' 3`] = `"listChats {"repoId":"odd","pageToken":"TOKEN"} | 400 {"code":"invalid_argument","message":"bad page_token"}"`;
+exports[`Rust front odd requests > answers: 'automations', 'getAutomation' 1`] = `
+[
+  "{} | 404 {"code":"not_found","message":"automation  not found"}",
+  "{"id":"x"} | 404 {"code":"not_found","message":"automation x not found"}",
+  "{"id":"e30"} | 404 {"code":"not_found","message":"automation e30 not found"}",
+  "{"id":"W10"} | 404 {"code":"not_found","message":"automation W10 not found"}",
+  "{"id":"WyJvZGQiXQ"} | 404 {"code":"not_found","message":"automation WyJvZGQiXQ not found"}",
+  "{"id":"WyIiLCJzIl0"} | 404 {"code":"not_found","message":"automation WyIiLCJzIl0 not found"}",
+  "{"id":"WyJvZGQiLCIiXQ"} | 404 {"code":"not_found","message":"automation WyJvZGQiLCIiXQ not found"}",
+  "{"id":"WyJvZGQiLDFd"} | 404 {"code":"not_found","message":"automation WyJvZGQiLDFd not found"}",
+  "{"id":"WyJvZGQiLCJzIl0"} | 404 {"code":"not_found","message":"automation WyJvZGQiLCJzIl0 not found"}",
+  "{"id":"WyJvZGQiLCJzIiwibW9yZSJd"} | 404 {"code":"not_found","message":"automation WyJvZGQiLCJzIiwibW9yZSJd not found"}",
+  "{"id":"WyIuLi94IiwicyJd"} | 404 {"code":"not_found","message":"automation WyIuLi94IiwicyJd not found"}",
+  "{"id":"WyJvZGQiLCJsb29wOngiXQ"} | 404 {"code":"not_found","message":"automation WyJvZGQiLCJsb29wOngiXQ not found"}",
+  "{"id":"WyJvZGQiLCJyYWxwaDp4Il0"} | 404 {"code":"not_found","message":"Ralph session not found"}",
+  "{"id":"WyJvZGQiLCJyZXBvOngiXQ"} | 404 {"code":"not_found","message":"automation WyJvZGQiLCJyZXBvOngiXQ not found"}",
+]
+`;
 
-exports[`Rust front odd requests > answers the same: 'chats', 'listChats' 4`] = `"listChats {"projectId":"none","pageToken":"TOKEN"} | 400 {"code":"invalid_argument","message":"bad page_token"}"`;
+exports[`Rust front odd requests > answers: 'automations', 'listAutomationRuns' 1`] = `
+[
+  "{"id":"x"} | 404 {"code":"not_found","message":"automation x not found"}",
+  "{"id":"WyJvZGQiLCJzIiwibW9yZSJd"} | 404 {"code":"not_found","message":"automation WyJvZGQiLCJzIiwibW9yZSJd not found"}",
+]
+`;
 
-exports[`Rust front odd requests > answers the same: 'chats', 'listMessages' 1`] = `"listMessages {"chatId":"none","pageToken":"TOKEN"} | 400 {"code":"invalid_argument","message":"bad page_token"}"`;
+exports[`Rust front odd requests > answers: 'automations', 'runAutomation' 1`] = `
+[
+  "{"id":"x"} | 404 {"code":"not_found","message":"automation x not found"}",
+]
+`;
 
-exports[`Rust front odd requests > answers the same: 'chats', 'updateChat' 1`] = `"updateChat {"chat":{"id":"none"},"updateMask":""} | 400 {"code":"invalid_argument","message":"can't update nothing"}"`;
+exports[`Rust front odd requests > answers: 'automations', 'updateAutomation' 1`] = `
+[
+  "{"automation":{"id":"x"},"updateMask":"name"} | 404 {"code":"not_found","message":"automation x not found"}",
+]
+`;
 
-exports[`Rust front odd requests > answers the same: 'chats', 'updateChat' 2`] = `"updateChat {"chat":{"title":"x"},"updateMask":"title"} | 400 {"code":"invalid_argument","message":"chat.id is required"}"`;
+exports[`Rust front odd requests > answers: 'chats', 'listChats' 1`] = `"listChats {"pageToken":"TOKEN"} | 400 {"code":"invalid_argument","message":"bad page_token"}"`;
 
-exports[`Rust front odd requests > answers the same: 'chats', 'updateChat' 3`] = `"updateChat {"updateMask":""} | 400 {"code":"invalid_argument","message":"chat.id is required"}"`;
+exports[`Rust front odd requests > answers: 'chats', 'listChats' 2`] = `"listChats {"pageToken":"TOKEN"} | 400 {"code":"invalid_argument","message":"bad page_token"}"`;
+
+exports[`Rust front odd requests > answers: 'chats', 'listChats' 3`] = `"listChats {"repoId":"odd","pageToken":"TOKEN"} | 400 {"code":"invalid_argument","message":"bad page_token"}"`;
+
+exports[`Rust front odd requests > answers: 'chats', 'listChats' 4`] = `"listChats {"projectId":"none","pageToken":"TOKEN"} | 400 {"code":"invalid_argument","message":"bad page_token"}"`;
+
+exports[`Rust front odd requests > answers: 'chats', 'listChats' 5`] = `
+[
+  "{"pageToken":"x"} | 400 {"code":"invalid_argument","message":"bad page_token"}",
+  "{"pageToken":"-1"} | 400 {"code":"invalid_argument","message":"bad page_token"}",
+  "{"repoId":"odd","pageToken":"x"} | 400 {"code":"invalid_argument","message":"bad page_token"}",
+  "{"projectId":"none","pageToken":"1.5"} | 400 {"code":"invalid_argument","message":"bad page_token"}",
+]
+`;
+
+exports[`Rust front odd requests > answers: 'chats', 'listMessages' 1`] = `"listMessages {"chatId":"none","pageToken":"TOKEN"} | 400 {"code":"invalid_argument","message":"bad page_token"}"`;
+
+exports[`Rust front odd requests > answers: 'chats', 'listMessages' 2`] = `
+[
+  "{"chatId":"none","pageToken":"x"} | 400 {"code":"invalid_argument","message":"bad page_token"}",
+]
+`;
+
+exports[`Rust front odd requests > answers: 'chats', 'updateChat' 1`] = `"updateChat {"chat":{"id":"none"},"updateMask":""} | 400 {"code":"invalid_argument","message":"can't update nothing"}"`;
+
+exports[`Rust front odd requests > answers: 'chats', 'updateChat' 2`] = `"updateChat {"chat":{"title":"x"},"updateMask":"title"} | 400 {"code":"invalid_argument","message":"chat.id is required"}"`;
+
+exports[`Rust front odd requests > answers: 'chats', 'updateChat' 3`] = `"updateChat {"updateMask":""} | 400 {"code":"invalid_argument","message":"chat.id is required"}"`;
+
+exports[`Rust front odd requests > answers: 'chats', 'updateChat' 4`] = `
+[
+  "{"chat":{"id":"none"},"updateMask":""} | 400 {"code":"invalid_argument","message":"can't update nothing"}",
+  "{"chat":{"title":"x"},"updateMask":"title"} | 400 {"code":"invalid_argument","message":"chat.id is required"}",
+  "{"updateMask":""} | 400 {"code":"invalid_argument","message":"chat.id is required"}",
+]
+`;
+
+exports[`Rust front odd requests > answers: 'comments', 'deleteComment' 1`] = `
+[
+  "{"id":""} | 400 {"code":"invalid_argument","message":"not a comment id: "}",
+  "{"id":"x"} | 400 {"code":"invalid_argument","message":"not a comment id: x"}",
+  "{"id":"e30"} | 400 {"code":"invalid_argument","message":"not a comment id: e30"}",
+  "{"id":"W10"} | 400 {"code":"invalid_argument","message":"not a comment id: W10"}",
+  "{"id":"WyJvZGQiLCJmaWxlIiwiayIse31d"} | 400 {"code":"invalid_argument","message":"not a comment id: WyJvZGQiLCJmaWxlIiwiayIse31d"}",
+  "{"id":"WyJvZGQiLCJmaWxlIiwiayIse30sIiJd"} | 400 {"code":"invalid_argument","message":"not a comment id: WyJvZGQiLCJmaWxlIiwiayIse30sIiJd"}",
+  "{"id":"WyIiLCJmaWxlIiwiayIse30sImMiXQ"} | 400 {"code":"invalid_argument","message":"not a comment id: WyIiLCJmaWxlIiwiayIse30sImMiXQ"}",
+  "{"id":"WyJvZGQiLCJvZGQiLCJrIix7fSwiYyJd"} | 400 {"code":"invalid_argument","message":"Invalid or missing kind (expected file, diff, note, artifact, page)"}",
+  "{"id":"WyJvZGQiLCJmaWxlIiwxLHt9LCJjIl0"} | 400 {"code":"invalid_argument","message":"not a comment id: WyJvZGQiLCJmaWxlIiwxLHt9LCJjIl0"}",
+  "{"id":"WyJvZGQiLCJmaWxlIiwiayIsbnVsbCwiYyJd"} | 400 {"code":"invalid_argument","message":"not a comment id: WyJvZGQiLCJmaWxlIiwiayIsbnVsbCwiYyJd"}",
+  "{"id":"WyIuLi94IiwiZmlsZSIsImsiLHt9LCJjIl0"} | 400 {"code":"invalid_argument","message":"Invalid workspace ID"}",
+  "{"id":"WyJvZGQiLCJmaWxlIiwiayIse30sImMiLCIiXQ"} | 400 {"code":"invalid_argument","message":"not a comment id: WyJvZGQiLCJmaWxlIiwiayIse30sImMiLCIiXQ"}",
+  "{"id":"WyJvZGQiLCJmaWxlIiwiayIse30sImMiLCJyIiwibW9yZSJd"} | 404 {"code":"not_found","message":"Comment not found"}",
+]
+`;
+
+exports[`Rust front odd requests > answers: 'comments', 'listComments' 1`] = `
+[
+  "{} | 400 {"code":"invalid_argument","message":"target.repo_id or target.project_id is required"}",
+  "{"target":{}} | 400 {"code":"invalid_argument","message":"target.repo_id or target.project_id is required"}",
+  "{"target":{"repoId":"odd"}} | 400 {"code":"invalid_argument","message":"target.kind is required"}",
+  "{"target":{"repoId":"odd","kind":"odd"}} | 400 {"code":"invalid_argument","message":"Invalid or missing kind (expected file, diff, note, artifact, page)"}",
+  "{"target":{"repoId":"../x","kind":"odd"}} | 400 {"code":"invalid_argument","message":"Invalid workspace ID"}",
+  "{"target":{"repoId":"../x","kind":"file","key":"a"}} | 400 {"code":"invalid_argument","message":"Invalid workspace ID"}",
+]
+`;
+
+exports[`Rust front odd requests > answers: 'comments', 'resolveComments' 1`] = `
+[
+  "{} | 400 {"code":"invalid_argument","message":"target.repo_id or target.project_id is required"}",
+  "{"target":{"repoId":"odd","kind":"odd"}} | 400 {"code":"invalid_argument","message":"Invalid or missing kind (expected file, diff, note, artifact, page)"}",
+]
+`;
+
+exports[`Rust front odd requests > answers: 'extensions', 'deleteExtension' 1`] = `
+[
+  "{"id":""} | 400 {"code":"invalid_argument","message":"not an extension id: "}",
+  "{"id":"x"} | 400 {"code":"invalid_argument","message":"not an extension id: x"}",
+  "{"id":"odd:x"} | 400 {"code":"invalid_argument","message":"not an extension id: odd:x"}",
+  "{"id":"plugin:"} | 400 {"code":"invalid_argument","message":"not an extension id: plugin:"}",
+  "{"id":"tool:x"} | 400 {"code":"invalid_argument","message":"built-in LLM tools cannot be deleted; turn them off instead"}",
+  "{"id":"tool:"} | 400 {"code":"invalid_argument","message":"not an extension id: tool:"}",
+  "{"id":"provider:x"} | 400 {"code":"invalid_argument","message":"agent providers cannot be deleted; turn them off in settings instead"}",
+]
+`;
+
+exports[`Rust front odd requests > answers: 'extensions', 'getExtension' 1`] = `
+[
+  "{"id":""} | 400 {"code":"invalid_argument","message":"not an extension id: "}",
+  "{"id":"x"} | 400 {"code":"invalid_argument","message":"not an extension id: x"}",
+  "{"id":"odd:x"} | 400 {"code":"invalid_argument","message":"not an extension id: odd:x"}",
+  "{"id":"plugin:"} | 400 {"code":"invalid_argument","message":"not an extension id: plugin:"}",
+  "{"id":"tool:x"} | 400 {"code":"invalid_argument","message":"repo id is required"}",
+  "{"id":"mcp:x"} | 400 {"code":"invalid_argument","message":"repo_id is required for MCP servers"}",
+  "{"id":"skill:"} | 400 {"code":"invalid_argument","message":"not an extension id: skill:"}",
+  "{"id":"prompt:x"} | 404 {"code":"not_found","message":"prompt 'x' not found"}",
+  "{"id":"provider:x"} | 404 {"code":"not_found","message":"unknown provider x"}",
+]
+`;
+
+exports[`Rust front odd requests > answers: 'extensions', 'installExtension' 1`] = `
+[
+  "{} | 400 {"code":"invalid_argument","message":"source is required"}",
+  "{"source":"x"} | 400 {"code":"invalid_argument","message":"kind is required"}",
+  "{"source":" ","kind":"EXTENSION_KIND_SKILL"} | 400 {"code":"invalid_argument","message":"source is required"}",
+  "{"kind":"EXTENSION_KIND_LLM_TOOL"} | 400 {"code":"invalid_argument","message":"built-in LLM tools are not installed"}",
+  "{"kind":"EXTENSION_KIND_MCP_SERVER","source":"x"} | 400 {"code":"invalid_argument","message":"repo_id is required for MCP servers"}",
+  "{"kind":"EXTENSION_KIND_PROMPT","source":"x"} | 400 {"code":"invalid_argument","message":"built-in prompts are not installed"}",
+  "{"kind":"EXTENSION_KIND_PROVIDER","source":"x"} | 400 {"code":"invalid_argument","message":"Unknown provider: x. Known providers: codex, claude"}",
+  "{"kind":99,"source":"x"} | 400 {"code":"invalid_argument","message":"kind is required"}",
+]
+`;
+
+exports[`Rust front odd requests > answers: 'extensions', 'listExtensions' 1`] = `
+[
+  "{"kinds":["EXTENSION_KIND_PLUGIN","EXTENSION_KIND_PROVIDER"]} | 400 {"code":"invalid_argument","message":"list providers on their own"}",
+  "{"kinds":["EXTENSION_KIND_PLUGIN","EXTENSION_KIND_MCP_SERVER"]} | 400 {"code":"invalid_argument","message":"list MCP servers on their own"}",
+  "{"kinds":["EXTENSION_KIND_PLUGIN","EXTENSION_KIND_PROMPT"]} | 400 {"code":"invalid_argument","message":"list prompts on their own"}",
+  "{"kinds":["EXTENSION_KIND_PLUGIN","EXTENSION_KIND_LLM_TOOL"]} | 400 {"code":"invalid_argument","message":"list LLM tools on their own"}",
+  "{"kinds":["EXTENSION_KIND_PLUGIN","EXTENSION_KIND_CANVAS_EXTENSION"]} | 400 {"code":"invalid_argument","message":"list canvas extensions on their own"}",
+  "{"kinds":["EXTENSION_KIND_LLM_TOOL","EXTENSION_KIND_PROMPT","EXTENSION_KIND_MCP_SERVER"]} | 400 {"code":"invalid_argument","message":"list MCP servers on their own"}",
+  "{"kinds":["EXTENSION_KIND_UNSPECIFIED"]} | 200 {"autoDetect":true}",
+  "{"kinds":[99]} | 200 {"autoDetect":true}",
+]
+`;
+
+exports[`Rust front odd requests > answers: 'extensions', 'updateExtension' 1`] = `
+[
+  "{} | 400 {"code":"invalid_argument","message":"update_mask is required"}",
+  "{"extension":{"id":"x"},"updateMask":"enabled"} | 400 {"code":"invalid_argument","message":"not an extension id: x"}",
+  "{"extension":{"id":"odd:x"},"updateMask":"enabled"} | 400 {"code":"invalid_argument","message":"not an extension id: odd:x"}",
+  "{"extension":{},"updateMask":"enabled"} | 400 {"code":"invalid_argument","message":"without an id only auto_update (ON or OFF) can be set"}",
+  "{"extension":{"kind":"EXTENSION_KIND_LLM_TOOL"},"updateMask":"enabled"} | 400 {"code":"invalid_argument","message":"cannot update enabled of LLM tools"}",
+  "{"extension":{"id":"tool:none","kind":"EXTENSION_KIND_LLM_TOOL"},"updateMask":"enabled"} | 400 {"code":"invalid_argument","message":"LLM tools change as lists: send an empty id with kind LLM_TOOL"}",
+]
+`;
+
+exports[`Rust front odd requests > answers: 'files', 'listFiles' 1`] = `
+[
+  "{} | 400 {"code":"invalid_argument","message":"root.id is required"}",
+  "{"root":{"kind":"ROOT_KIND_REPO","id":"none"}} | 404 {"code":"not_found","message":"Unknown repo: none"}",
+  "{"root":{"kind":"ROOT_KIND_REPO","id":"odd"},"path":"../.."} | 400 {"code":"invalid_argument","message":"Invalid path: directory traversal not allowed"}",
+]
+`;
+
+exports[`Rust front odd requests > answers: 'files', 'replaceText' 1`] = `
+[
+  "{"root":{"kind":"ROOT_KIND_REPO","id":"odd"},"query":"","replacement":"x","regex":true,"files":[{"path":"a.txt","targets":[{"line":1,"text":"one"}]}]} | 400 {"code":"invalid_argument","message":"Missing required field: query"}",
+  "{"root":{"kind":"ROOT_KIND_REPO","id":"odd"},"query":"x","replacement":"x","regex":true,"files":[{"path":"a.txt","targets":[{"line":1,"text":"one"}]}]} | 200 {"skipped":[{"path":"a.txt","reason":"stale","message":"Match at line 1, column 0 no longer matches"}]}",
+]
+`;
+
+exports[`Rust front odd requests > answers: 'git', 'compare' 1`] = `
+[
+  "{"repoId":"none"} | 404 {"code":"not_found","message":"repo none not found"}",
+]
+`;
+
+exports[`Rust front odd requests > answers: 'git', 'diff' 1`] = `
+[
+  "{"repoId":"none","stage":"CHANGE_STAGE_STAGED"} | 404 {"code":"not_found","message":"repo none not found"}",
+]
+`;
+
+exports[`Rust front odd requests > answers: 'git', 'getStatus' 1`] = `
+[
+  "{} | 400 {"code":"invalid_argument","message":"repo_id is required"}",
+  "{"repoId":"none"} | 404 {"code":"not_found","message":"repo none not found"}",
+  "{"repoId":"odd","skipBranch":true,"skipChanges":true} | 200 {"autoPull":{},"rootPath":"<repo>"}",
+]
+`;
+
+exports[`Rust front odd requests > answers: 'git', 'listBranches' 1`] = `
+[
+  "{"repoId":"odd","pageToken":"x"} | 400 {"code":"invalid_argument","message":"bad page_token"}",
+]
+`;
+
+exports[`Rust front odd requests > answers: 'git', 'listCommits' 1`] = `
+[
+  "{"repoId":"odd","pageToken":"x"} | 400 {"code":"invalid_argument","message":"bad page_token"}",
+  "{"repoId":"none"} | 404 {"code":"not_found","message":"repo none not found"}",
+]
+`;
+
+exports[`Rust front odd requests > answers: 'git', 'run' 1`] = `
+[
+  "{} | 400 {"code":"invalid_argument","message":"repo_id is required"}",
+  "{"repoId":"odd"} | 400 {"code":"invalid_argument","message":"op is required"}",
+  "{"repoId":"none"} | 404 {"code":"not_found","message":"repo none not found"}",
+  "{"repoId":"none","fetch":{}} | 404 {"code":"not_found","message":"repo none not found"}",
+  "{"repoId":"odd","init":{}} | 400 {"code":"invalid_argument","message":"init is only for notes"}",
+  "{"repoId":"odd","deinit":{}} | 400 {"code":"invalid_argument","message":"deinit is only for notes"}",
+  "{"repoId":"odd","sync":{}} | 400 {"code":"invalid_argument","message":"sync is only for notes"}",
+  "{"repoId":"odd","resetFromOrigin":{}} | 400 {"code":"invalid_argument","message":"resetFromOrigin is only for notes"}",
+  "{"repoId":"odd","restoreFile":{}} | 400 {"code":"invalid_argument","message":"restoreFile is only for notes"}",
+  "{"notes":true,"repoId":"odd"} | 400 {"code":"invalid_argument","message":"op is not supported on notes"}",
+  "{"notes":true,"repoId":"odd","fetch":{}} | 400 {"code":"invalid_argument","message":"fetch is not supported on notes"}",
+  "{"notes":true,"repoId":"odd","discardAll":{}} | 400 {"code":"invalid_argument","message":"discardAll is not supported on notes"}",
+  "{"notes":true,"repoId":"odd","pullAll":{}} | 400 {"code":"invalid_argument","message":"pullAll is not supported on notes"}",
+  "{"notes":true,"repoId":"odd","applyPatch":{}} | 400 {"code":"invalid_argument","message":"applyPatch is not supported on notes"}",
+  "{"notes":true,"repoId":"odd","stash":{}} | 400 {"code":"invalid_argument","message":"stash is not supported on notes"}",
+  "{"notes":true,"repoId":"odd","cherryPick":{}} | 400 {"code":"invalid_argument","message":"cherryPick is not supported on notes"}",
+]
+`;
+
+exports[`Rust front odd requests > answers: 'pull requests', 'listPullRequests' 1`] = `
+[
+  "{"repoId":"odd","pageToken":"x"} | 400 {"code":"invalid_argument","message":"bad page_token"}",
+  "{"repoId":"none"} | 404 {"code":"not_found","message":"Repo none not found"}",
+]
+`;
+
+exports[`Rust front odd requests > answers: 'work items', 'listWorkItems' 1`] = `
+[
+  "{"repoId":"odd","pageToken":"x"} | 404 {"code":"not_found","message":"no work items for odd: only \\"my_work\\" has them"}",
+  "{"repoId":"none"} | 404 {"code":"not_found","message":"no work items for none: only \\"my_work\\" has them"}",
+]
+`;

@@ -1,8 +1,6 @@
 /**
- * The answers of the Rust front, byte for byte. Two fronts get the same raw HTTP
- * requests: one directly, and one through its Node server, as from a phone. A
- * snapshot keeps what they answer.
- * Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * The answers of coc-server to raw HTTP requests, byte for byte. Runs with
+ * COC_CONFORMANCE_TARGET=rust-front.
  */
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
@@ -17,9 +15,8 @@ import { ValueSchema } from '@bufbuild/protobuf/wkt';
 import {
     CheckClaudeProxyRequestSchema, GetFileRequestSchema, GetWorkItemRequestSchema, GitService, ListFilesRequestSchema, ListWorkItemsRequestSchema, ProjectService, RootKind, createCocClient, createCocTransport, SettingScopeKind, SettingService,
 } from '@plusplusoneplusplus/coc-api';
-import { GitWorktrees, NativeDatabase } from '@plusplusoneplusplus/coc-native';
+import { GitWorktrees, NativeDatabase, runSandboxOp } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
-import { saveSandboxPluginSnapshot } from '../../src/server/sandboxes/sandbox-plugins';
 import { waitForChange } from '../helpers/watch-changes';
 import { expectLogged, loggedAnswer } from './answer-log';
 import { addChat } from './front-chats';
@@ -173,7 +170,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
     beforeAll(async () => {
         // Both servers' commits get the same shas.
         const dates = { GIT_AUTHOR_DATE: '2026-02-03T04:05:06Z', GIT_COMMITTER_DATE: '2026-02-03T04:05:06Z' };
-        const owners = { ...dates, COC_SERVICE_OWNER_GIT_SERVICE: 'server', COC_STORE_OWNER_GIT_OPS: 'server' };
+        const owners = { ...dates };
         [node, rust, proxy] = await Promise.all([
             startRustFront('127.0.0.1', owners),
             startRustFront('127.0.0.1', owners),
@@ -185,7 +182,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
     });
 
     /** How a call comes to the first front: through its Node server, as from a phone. */
-    const through = (front: RustFront) => front === node ? '?node' : '';
+    const through = (front: RustFront) => front === node ? '' : '';
 
     /** The answers, for a snapshot; `folders` as `loggedAnswer` takes them. */
     let log: string[] = [];
@@ -456,8 +453,8 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 scope: { kind: SettingScopeKind.WORKSPACE, id: repoId }, values: { autoPull: fromJson(ValueSchema, { enabled: true, intervalMinutes: 60 }) },
             });
             const statusFrom = (query: string) => post(rust.url, `/rpc/${GitService.typeName}/GetStatus${query}`, json, JSON.stringify({ repoId }));
-            await expect.poll(async () => Buffer.from((await statusFrom('?node')).body, 'base64').toString(), { timeout: 10_000 }).toContain('nextRunAt');
-            const [status, statusFromNode] = await Promise.all(['', '?node'].map(statusFrom));
+            await expect.poll(async () => Buffer.from((await statusFrom('')).body, 'base64').toString(), { timeout: 10_000 }).toContain('nextRunAt');
+            const [status, statusFromNode] = await Promise.all(['', ''].map(statusFrom));
             expect(status).toEqual(statusFromNode);
             expect(JSON.parse(Buffer.from(status.body, 'base64').toString())).toMatchObject({ autoPull: { enabled: true, intervalMinutes: 60, nextRunAt: expect.any(String) } });
             const url = `/rpc/${GitService.typeName}/GetOperation`;
@@ -466,7 +463,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 const body = { repoId, ...request };
                 for (const [headers, bytes] of [[json, JSON.stringify(body)], [protoHeaders, Buffer.from(toBinary(input, fromJson(input, body)))]] as const) {
                     // The front leaves a call with a query to Node.
-                    const [fromRust, fromNode] = await Promise.all([post(rust.url, url, headers, bytes), post(rust.url, `${url}?node`, headers, bytes)]);
+                    const [fromRust, fromNode] = await Promise.all([post(rust.url, url, headers, bytes), post(rust.url, `${url}`, headers, bytes)]);
                     expect({ request, ...fromRust }).toEqual({ request, ...fromNode });
                 }
             }
@@ -634,7 +631,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 stores.forEach(store => store.close());
             }
             // coc-server answers it itself.
-            await sameServiceAnswer(rust.url, GitService, 'run', { repoId: sides[1].repoId, branchSwitch: 'gone' }, true, undefined, true);
+            await sameServiceAnswer(rust.url, GitService, 'run', { repoId: sides[1].repoId, branchSwitch: 'gone' }, undefined, true);
             await both({ reset: { sha: 'topic' } });
             await both({ reset: { sha: 'nope' } });
             write('b.txt', 'ours\n');
@@ -827,7 +824,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         const LIST = '/rpc/coc.v1.WorkItemService/ListWorkItems';
         const GET = '/rpc/coc.v1.WorkItemService/GetWorkItem';
         const compare = async (name: string, method: string, headers: Record<string, string>, body: Buffer | string): Promise<Answer> => {
-            const [fromNode, fromRust] = await Promise.all([post(node.url, `${method}?node`, headers, body), post(rust.url, method, headers, body)]);
+            const [fromNode, fromRust] = await Promise.all([post(node.url, method, headers, body), post(rust.url, method, headers, body)]);
             expect({ name, ...fromRust }).toEqual({ name, ...fromNode });
             keep(name, fromRust);
             return fromRust;
@@ -878,7 +875,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         const call = async (method: string, request: object) => {
             const body = JSON.stringify({ repoId, ...request });
             const [fromNode, fromRust] = await Promise.all([node, rust].map(async front => {
-                const answer = await post(front.url, `/rpc/coc.v1.WorkItemService/${method}${front === node ? '?node' : ''}`, json, body);
+                const answer = await post(front.url, `/rpc/coc.v1.WorkItemService/${method}`, json, body);
                 return { method, request, ...answer, body: Buffer.from(answer.body, 'base64').toString(), files: files(front) };
             }));
             expect(fromRust).toEqual(fromNode);
@@ -1051,7 +1048,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         afterAll(() => fs.rmSync(base, { recursive: true, force: true }));
 
         const compare = async (name: string, method: string, headers: Record<string, string>, body: Buffer | string, kept = true): Promise<Answer> => {
-            const [fromNode, fromRust] = await Promise.all([post(node.url, `${method}?node`, headers, body), post(rust.url, method, headers, body)]);
+            const [fromNode, fromRust] = await Promise.all([post(node.url, method, headers, body), post(rust.url, method, headers, body)]);
             expect({ name, ...fromRust }).toEqual({ name, ...fromNode });
             if (kept) {keep(name, fromRust, { [base]: 'BASE', [base.slice(1)]: 'BASE', [os.homedir()]: 'HOME' });}
             return fromRust;
@@ -1278,13 +1275,13 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         const boxed = (id: string, files: Record<string, string>) => ({ id, source: { kind: 'files' as const, files: Object.entries(files).map(([path, text]) => ({ path, content: content(text) })) } });
         for (const front of [node, rust]) {
             for (const [id, globalEnabled] of [['sandbox-on', true], ['sandbox-off', false]] as const) {
-                await saveSandboxPluginSnapshot(front.dataDir, id, {
+                await runSandboxOp('plugins.save', { dataDir: front.dataDir, workspaceId: id, snapshot: {
                     globalEnabled, globalDisabledSkills: [], globalSkills: [],
                     plugins: [
                         boxed('boxed@far', { '.claude-plugin/plugin.json': '{"name":"boxed","version":"2.1.0","description":"Came along"}', 'skills/one/SKILL.md': '# One', 'commands/go.md': 'go' }),
                         boxed('plain@far', { 'skills/two/SKILL.md': '# Two' }),
                     ],
-                });
+                } });
             }
         }
         const both = async (method: string, request: JsonObject) => {

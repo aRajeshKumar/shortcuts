@@ -23,7 +23,7 @@ exports[`EventService.Watch in the Rust front > answers whatever the socket is a
     "close 1000 ",
   ],
   "{"method":"coc.v1.ServerService/BatchReads","request":{"reads":[]}}": [
-    "e{}",
+    "e{"error":{"code":"unimplemented","message":"coc.v1.ServerService/BatchReads is not served here"}}",
     "close 1000 ",
   ],
   "{"method":"coc.v1.ServerService/GetServer","request":{}}": [

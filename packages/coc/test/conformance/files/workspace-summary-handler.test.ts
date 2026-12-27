@@ -17,42 +17,6 @@ import { resolveTaskRoot } from '@plusplusoneplusplus/coc-native';
 import { isTasksUrl, tasksRequest } from '../../helpers/tasks-rpc-request';
 import { isWorkspaceWireRequest, workspaceRequest } from '../../helpers/workspace-rpc-request';
 
-// Mock loadDefaultMcpConfig from forge to control the global MCP config in tests.
-const mockLoadDefaultMcpConfig = vi.fn().mockReturnValue({
-    mcpServers: {} as Record<string, any>,
-    configPath: '',
-    loadedAt: 0,
-});
-
-vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/forge')>();
-    return {
-        ...actual,
-        loadDefaultMcpConfig: () => mockLoadDefaultMcpConfig(),
-        executePipeline: vi.fn().mockResolvedValue({
-            executionStats: { totalItems: 0, successfulItems: 0, failedItems: 0, durationMs: 0 },
-            output: { formattedOutput: '' },
-        }),
-        sdkServiceRegistry: {
-            getOrThrow: () => ({ sendMessage: vi.fn(), isAvailable: vi.fn().mockResolvedValue({ available: false }) }),
-        },
-    };
-});
-vi.mock('../../../src/agents', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('../../../src/agents')>();
-    return {
-        ...actual,
-        loadDefaultMcpConfig: () => mockLoadDefaultMcpConfig(),
-        executePipeline: vi.fn().mockResolvedValue({
-            executionStats: { totalItems: 0, successfulItems: 0, failedItems: 0, durationMs: 0 },
-            output: { formattedOutput: '' },
-        }),
-        sdkServiceRegistry: {
-            getOrThrow: () => ({ sendMessage: vi.fn(), isAvailable: vi.fn().mockResolvedValue({ available: false }) }),
-        },
-    };
-});
-
 // ============================================================================
 // Helpers
 // ============================================================================

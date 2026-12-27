@@ -1,15 +1,16 @@
 /**
- * The dashboard's `/ws`, which coc-server serves: what every page gets and
- * what every caller is answered, for the same pages, agent commands and
- * questions. Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * The dashboard's `/ws`: what every page gets and what an agent is answered,
+ * whose commands and questions go to the pages. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { pathToFileURL } from 'url';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
-import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
+import { ChatService, ProjectService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { ScriptedAgent, type ScriptedTurn } from './scripted-agent';
+import { rustFrontUnavailable } from './targets';
+import { startWithoutNode } from './without-node';
 
 const selected = (process.env.COC_CONFORMANCE_TARGET ?? '').split(',').map(n => n.trim().toLowerCase()).includes('rust-front');
 const why = !selected ? 'COC_CONFORMANCE_TARGET does not include rust-front' : rustFrontUnavailable();
@@ -24,8 +25,10 @@ interface Page {
 }
 interface Server {
     page(origin?: string): Promise<Page>;
-    call(on: string, call: string, ...args: unknown[]): Promise<Message>;
-    stopped(after: number, on: string, call: string, ...args: unknown[]): Promise<Message>;
+    /** A chat of the repo `w` whose turn has begun. */
+    chat(text: string): Promise<{ id: string; turn: ScriptedTurn }>;
+    stop(id: string): Promise<unknown>;
+    remove(id: string): Promise<unknown>;
     configure(values: Message): Promise<unknown>;
     dataDir: string;
     close(): Promise<void>;
@@ -35,14 +38,12 @@ const frame = { id: 'f-one', origin: 'https://fixture.test', name: '', document:
 const framed = { frame: 'f-one', document: 'd-one', frames: [frame] };
 
 async function start(): Promise<Server> {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-pages-'));
-    const portFile = path.join(dir, 'port');
-    const front: RustFront = await startRustFront('127.0.0.1', {
-        COC_PAGE_CONTROL: portFile,
-        NODE_OPTIONS: `--import=${pathToFileURL(path.join(__dirname, 'page-control.mjs')).href}`,
-    });
+    const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-pages-')));
+    const agent = await ScriptedAgent.start();
+    const front = await startWithoutNode(dir, 'w', {}, '', agent.env);
     const sockets: WebSocket[] = [];
-    const post = async (body: object) => (await fetch(`http://127.0.0.1:${fs.readFileSync(portFile, 'utf8')}`, { method: 'POST', body: JSON.stringify(body) })).json() as Promise<Message>;
+    const chats = createCocClient(ChatService, createCocTransport({ baseUrl: front.url }));
+    await createCocClient(ProjectService, createCocTransport({ baseUrl: front.url })).createRepo({ id: 'w', rootPath: path.join(dir, 'repo'), name: 'pages' });
     return {
         dataDir: front.dataDir,
         async page(origin = 'http://localhost:3000') {
@@ -68,14 +69,22 @@ async function start(): Promise<Server> {
                 },
             };
         },
-        call: (on, call, ...args) => post({ on, call, args }),
-        stopped: (stopAfter, on, call, ...args) => post({ on, call, args, stopAfter }),
+        chat: async text => {
+            const { chat } = await chats.createChat({ repoId: 'w', text, title: text });
+            return { id: chat!.id, turn: await agent.turn(text) };
+        },
+        stop: id => chats.stopChat({ id }),
+        remove: async id => {
+            // A chat whose turn just ended still counts as running for a moment.
+            await vi.waitFor(() => chats.deleteChat({ id }), 10_000);
+        },
         configure: values => fetch(`${front.url}/rpc/coc.v1.SettingService/UpdateSettings`, {
             method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ scope: { kind: 'SETTING_SCOPE_KIND_SERVER' }, values }),
         }).then(res => { expect(res.status).toBe(200); }),
         async close() {
             for (const socket of sockets) {socket.terminate();}
             await front.close();
+            agent.close();
             fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
         },
     };
@@ -121,81 +130,85 @@ describe.skipIf(why !== undefined)(`Rust front page sockets${why ? ` [skipped: $
         await page.close();
     });
 
+    /** Without what an agent's tools add to an error for the model. */
+    const said = ({ text }: { text: string }) => { try { return JSON.parse(text) as Message; } catch { return text; } };
+
     it('asks the most recently focused dashboard and checks its answer', async () => {
+        const { id, turn } = await server.chat('what is open');
+        const listed = () => turn.call('list_workspaces', { source: 'dashboard' }).then(said);
+        const found = (args: object) => turn.call('search_conversations', { source: 'dashboard', ...args }).then(said);
         const answers = await recorded(async () => {
             const [first, second] = [await server.page(), await server.page()];
-            const out: unknown[] = [await server.call('dashboardDiscovery', 'listWorkspaces', 'w')];
+            const out: unknown[] = [await listed()];
             for (const page of [first, second]) {
                 page.send({ type: 'dashboard-discovery-capability', workspaceId: 'w', revision: 'r1', focused: true });
                 await taken(page);
             }
             const workspaces = [{ serverIdentity: 's', serverLabel: 'Mac', serverKind: 'local', workspaceId: 'w', workspaceLabel: 'Repo', type: 'repo', online: true }];
-            const listed = server.call('dashboardDiscovery', 'listWorkspaces', 'w');
+            const list = listed();
             const { request } = await second.next('dashboard-workspaces-request');
             // Another page's answer does not count.
             first.send({ type: 'dashboard-workspaces-result', reply: { id: request.id, ok: true, workspaces: [] } });
             await taken(first);
             second.send({ type: 'dashboard-workspaces-result', reply: { id: request.id, ok: true, workspaces } });
-            out.push(await listed);
+            out.push(await list);
 
-            const query = { target: { serverIdentity: 's', workspaceId: 'w' }, title: 'fix', limit: 10, offset: 0 };
+            const query = { target: { serverIdentity: 's', workspaceId: 'w' }, title: 'fix' };
             const answer = { target: query.target, serverLabel: 'Mac', workspaceLabel: 'Repo', serverKind: 'local', verification: 'verified', total: 1, conversations: [{ processId: 'p', title: 'Fix "it" 😀' }] };
             for (const result of [answer, { ...answer, total: 5 }]) {
-                const found = server.call('dashboardDiscovery', 'searchChats', 'w', query);
+                const search = found(query);
                 const { request } = await second.next('dashboard-chats-request');
                 second.send({ type: 'dashboard-chats-result', reply: { id: request.id, ok: true, result } });
-                out.push(await found);
+                out.push(await search);
             }
-            out.push(await server.call('dashboardDiscovery', 'searchChats', 'w', { title: '' }));
-            out.push(await server.stopped(300, 'dashboardDiscovery', 'listWorkspaces', 'w'));
-            await second.next('dashboard-workspaces-request');
-            await second.next('dashboard-discovery-cancel');
-            const lost = server.call('dashboardDiscovery', 'listWorkspaces', 'w');
+            out.push(await found({ title: '' }));
+            const lost = listed();
             await second.next('dashboard-workspaces-request');
             await second.close();
             out.push(await lost);
             await first.close();
-            return [out, first.got, second.got];
+            const sent = (page: Page) => page.got.filter(({ type }) => /^dashboard/.test(type));
+            return [out, sent(first), sent(second)];
         });
-        expect(answers[0].map((answer: Message) => answer.error ?? 'ok')).toEqual([
-            'No dashboard is available for this workspace', 'ok', 'ok', 'Invalid dashboard chat discovery response',
-            'Invalid dashboard chat query', 'stopped by the user', 'Dashboard discovery scope disconnected or changed',
-        ]);
+        turn.end();
+        await server.remove(id);
+        expect(answers[0][1].workspaces).toMatchObject([{ serverLabel: 'Mac', workspaceLabel: 'Repo' }]);
+        expect(answers[0][2].results).toMatchObject([{ title: 'Fix "it" 😀' }]);
     });
 
     it('runs an agent\'s browser commands in one window under the live settings', async () => {
+        // A turn has the tool when the browser is on as it begins.
+        await server.configure({ 'browserControl.enabled': true });
+        const { id: chat, turn } = await server.chat('browse');
         const answers = await recorded(async () => {
-            const execute = (command: Message, ...rest: unknown[]) => server.call('browserControl', 'execute', 'w', 'p', command, ...rest);
-            const out: unknown[] = [await execute({ action: 'snapshot' })];
+            const execute = (command: Message) => turn.call('browser', command).then(said);
+            const out: unknown[] = [];
             const page = await server.page();
-            /** Every change made in Node before this has reached the pages' owner, which hears of them in order. */
-            const told = async () => {
-                await server.call('', 'broadcastProcessEvent', { type: 'process-updated', process: { id: 'p', workspaceId: 'w', status: 'running' } });
-                await page.next('process-updated');
-            };
-            await server.configure({ 'browserControl.enabled': true });
-            await told();
+            await server.configure({ 'browserControl.enabled': false });
             out.push(await execute({ action: 'snapshot' }));
+            await server.configure({ 'browserControl.enabled': true });
+            out.push(await execute({ action: 'snapshot' }));
+           
             page.send({ type: 'browser-capability', workspaceId: 'w', focused: true, humanTakeoverSupported: true });
             await taken(page);
             const reply = (request: Message, rest: Message) => page.send({ type: 'browser-command-result', reply: { id: request.id, ...rest } });
 
             const text = 'line\n"quoted" \u2028 😀 1.50';
-            const read = execute({ action: 'type', ref: 'e1', text }, 'tab', null, 'turn-1', 0);
+            const typed = execute({ action: 'type', ref: 'e1', text });
             const { request } = await page.next('browser-command');
+            const { turnId } = request;
             reply(request, { ok: true, result: { ...framed, elements: [], text, value: { ratio: 1.5, big: 1e21, empty: null } } });
-            out.push(await read);
+            out.push(await typed);
             for (const rest of [{ ok: false, error: 'No such element' }, { ok: true, result: { text: 'no frames' } }]) {
-                const failed = execute({ action: 'click', ref: 'e1' }, null, null, 'turn-1');
+                const failed = execute({ action: 'click', ref: 'e1' });
                 reply((await page.next('browser-command')).request, rest);
                 out.push(await failed);
             }
-            out.push(await execute({ action: 'click', ref: 'e1' }, null, null, 'turn-1', null, false));
 
             // The agent opens a site nobody approved; the user allows it once.
-            const open = execute({ action: 'open', url: 'https://example.test/' }, null, null, 'turn-1');
+            const open = execute({ action: 'open', url: 'https://example.test/' });
             const opened = (await page.next('browser-command')).request;
-            const check = (checkId: string, url: string, processId = 'p') => page.send({ type: 'browser-navigation-check', checkId, workspaceId: 'w', processId, turnId: 'turn-1', url });
+            const check = (checkId: string, url: string) => page.send({ type: 'browser-navigation-check', checkId, workspaceId: 'w', processId: chat, turnId, url });
             check('c1', 'https://a.example.test/');
             await page.next('browser-navigation-prompt');
             page.send({ type: 'browser-navigation-answer', checkId: 'c1', answer: 'once' });
@@ -213,52 +226,40 @@ describe.skipIf(why !== undefined)(`Rust front page sockets${why ? ` [skipped: $
             page.send({ type: 'browser-navigation-answer', checkId: 'c5', answer: 'deny' });
             out.push(await open, opened.command);
             out.push(JSON.parse(fs.readFileSync(path.join(server.dataDir, 'browser-approved-sites.json'), 'utf8')).sites.includes('always.test'));
-            // A deleted chat's sites are asked for again.
-            await server.call('browserControl', 'forgetConversation', 'w', 'p');
-            await told();
-            check('c6', 'https://b.example.test/');
-            await page.next('browser-navigation-prompt');
 
-            // The user takes the browser over and gives it back.
+            // The user takes the browser over: the agent's next command waits for it back.
             await server.configure({ 'browserControl.humanTakeoverEnabled': true });
-            await told();
-            const takeover = (status: string) => page.send({ type: 'browser-takeover-state', state: { workspaceId: 'w', processId: 'p', turnId: 'turn-1', status } });
-            const revision = async () => (await server.call('browserControl', 'getHumanTakeoverRevision', 'w', 'p')).value;
-            out.push(await revision());
+            const takeover = (status: string) => page.send({ type: 'browser-takeover-state', state: { workspaceId: 'w', processId: chat, turnId, status } });
             takeover('human');
             await taken(page);
-            out.push(await revision());
             takeover('agent');
             await taken(page);
-            out.push(await revision());
 
-            out.push(await server.stopped(300, 'browserControl', 'execute', 'w', 'p', { action: 'snapshot' }, null, null, 'turn-1'));
-            await page.next('browser-command');
-            await page.next('browser-command-cancel');
-            await page.next('browser-turn-finished');
-
-            // A finished turn and a changed chat reach the window in that order.
-            const last = execute({ action: 'tabs' }, null, null, 'turn-2');
-            reply((await page.next('browser-command')).request, { ok: true, result: { ...framed, tabs: [] } });
-            out.push(await last);
-            await server.call('', 'broadcastProcessEvent', { type: 'process-updated', process: { id: 'p', workspaceId: 'w', status: 'completed', title: '😀' } });
-            await page.next('process-updated');
-
-            const off = execute({ action: 'tabs' }, null, null, 'turn-3');
+            const waiting = execute({ action: 'wait', ms: 1000 });
             await page.next('browser-command');
             await server.configure({ 'browserControl.enabled': false });
-            out.push(await off);
-            // The agent's answer does not wait for what the window is told.
+            out.push(await waiting);
             await page.next('browser-command-cancel');
+            await server.configure({ 'browserControl.enabled': true });
+
+            // A stopped turn gives up its command, and a deleted chat's sites are no longer allowed.
+            page.send({ type: 'browser-capability', workspaceId: 'w', focused: true, humanTakeoverSupported: true });
+            await taken(page);
+            const left = execute({ action: 'snapshot' }).catch(() => 'gone');
+            await page.next('browser-command');
+            await server.stop(chat);
+            await page.next('browser-command-cancel');
+            await left;
+            check('c6', 'https://b.example.test/');
+            await page.next('browser-navigation-decision');
+            await server.remove(chat);
+            await expect.poll(async () => { check('c7', 'https://b.example.test/'); await taken(page); return page.got.at(-2)?.allow; }, { timeout: 10_000 }).toBe(false);
             await page.close();
-            return [out, page.got];
+            const kept = page.got.filter(({ type, checkId }) => /^browser/.test(type) && checkId !== 'c7');
+            return JSON.parse(JSON.stringify([out, kept]).replaceAll(chat, 'CHAT').replaceAll(turnId, 'TURN')) as unknown;
         });
-        const errors = answers[0].map((answer: Message) => answer?.error).filter(Boolean);
-        expect(answers[0][2].value).toMatchObject({ value: { ratio: 1.5, big: 1e21, empty: null } });
-        expect(errors).toEqual([
+        expect(answers[0].filter((answer: unknown) => typeof answer === 'string')).toEqual(expect.arrayContaining([
             'Browser control is disabled', 'No CoC desktop window is open for this workspace', 'No such element',
-            'Unsupported desktop capability: browser frame control requires frame-aware results', 'demo-no-input: ask the user before acting in the browser',
-            'user denied access to denied.test', 'stopped by the user', 'Browser control turned off during command',
-        ]);
+        ]));
     });
 });

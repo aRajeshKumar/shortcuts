@@ -1,65 +1,12 @@
 import * as fs from 'fs';
-import * as os from 'os';
 import * as path from 'path';
-import { execFileSync, spawn } from 'child_process';
+import { execFileSync } from 'child_process';
 import { once } from 'events';
 import { WebSocket } from 'ws';
 import { describe, expect, it } from 'vitest';
 import { createCocClient, createCocTransport, ProjectService } from '@plusplusoneplusplus/coc-api';
-import { createExecutionServer } from '../../src/server/index';
 import { damagedFrames, invalidAddresses, rawRequest, resetUpgrade, sendDamagedFrame } from '../server/request-address-fixture';
 import { rustFrontUnavailable, startRustFront } from './targets';
-
-async function startNodeServer(dataDir: string): Promise<{ url: string; close(): Promise<void> }> {
-    // A process of its own, so that a crash shows.
-    const child = spawn(process.execPath, ['-e', `
-        const { createExecutionServer } = require(process.argv[1]);
-        createExecutionServer({
-            port: 0, host: '127.0.0.1', dataDir: process.argv[2], queue: { autoStart: false },
-            fileConfig: {
-                queue: { autoStart: false }, terminal: { enabled: true },
-                skills: { autoUpdate: false, defaultSkills: [] },
-            },
-        }).then(server => {
-            process.on('SIGTERM', () => {
-                server.close().then(() => process.exit(0), error => { console.error(error); process.exit(1); });
-            });
-            process.send({ url: server.url });
-        }).catch(error => { console.error(error); process.exit(1); });
-    `, path.resolve(__dirname, '../../dist/server'), dataDir], { stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
-    let output = '';
-    child.stdout!.on('data', chunk => { output += chunk.toString(); });
-    child.stderr!.on('data', chunk => { output += chunk.toString(); });
-    const exited = new Promise<void>(resolve => child.once('close', () => resolve()));
-    async function close(): Promise<void> {
-        child.kill('SIGTERM');
-        const timer = setTimeout(() => child.kill('SIGKILL'), 15_000);
-        try {
-            await exited;
-        } finally {
-            clearTimeout(timer);
-        }
-    }
-    try {
-        const url = await new Promise<string>((resolve, reject) => {
-            const timer = setTimeout(() => reject(new Error(`Node server startup timed out:\n${output}`)), 60_000);
-            const finish = (action: () => void) => { clearTimeout(timer); action(); };
-            child.once('error', error => finish(() => reject(error)));
-            child.once('exit', (code, signal) => finish(() => reject(new Error(`Node server exited (${code ?? signal}):\n${output}`))));
-            child.once('message', message => {
-                if (typeof message === 'object' && message !== null && 'url' in message && typeof message.url === 'string') {
-                    finish(() => resolve(message.url));
-                } else {
-                    finish(() => reject(new Error('Invalid Node server readiness message')));
-                }
-            });
-        });
-        return { url, close };
-    } catch (error) {
-        await close();
-        throw error;
-    }
-}
 
 async function checkAddresses(url: string): Promise<void> {
     for (const [target, upgrade] of invalidAddresses) {
@@ -127,39 +74,9 @@ async function checkTerminalMessages(url: string, dataDir: string): Promise<void
     }
 }
 
-describe('malformed addresses on real servers', () => {
-    it('rejects them on a fresh Node server without stopping it', async () => {
-        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-invalid-address-'));
-        const server = await createExecutionServer({
-            port: 0, host: '127.0.0.1', dataDir: dir, queue: { autoStart: false },
-            fileConfig: { queue: { autoStart: false }, terminal: { enabled: false }, skills: { autoUpdate: false, defaultSkills: [] } },
-        } as Parameters<typeof createExecutionServer>[0]);
-        try {
-            await checkAddresses(server.url);
-            const bad = await rawRequest(server.url, '/%ZZ');
-            expect(JSON.parse(bad.body).error).toBe('Invalid request address');
-            expect((await rawRequest(server.url, '/ws', true, '[')).status).toBe(404);
-            expect((await rawRequest(server.url, '/api/health')).status).toBe(200);
-        } finally {
-            await server.close();
-            fs.rmSync(dir, { recursive: true, force: true });
-        }
-    }, 120_000);
-
-    const why = rustFrontUnavailable();
-    it.skipIf(why !== undefined)(`survives resets in a built Node process${why ? ` [${why}]` : ''}`, async () => {
-        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-reset-'));
-        let server: Awaited<ReturnType<typeof startNodeServer>> | undefined;
-        try {
-            server = await startNodeServer(dir);
-            await checkAddresses(server.url);
-        } finally {
-            await server?.close();
-            fs.rmSync(dir, { recursive: true, force: true });
-        }
-    }, 120_000);
-
-    it.skipIf(why !== undefined)(`rejects them through coc-server without stopping Node${why ? ` [${why}]` : ''}`, async () => {
+const why = rustFrontUnavailable();
+describe.skipIf(why !== undefined)(`malformed addresses${why ? ` [skipped: ${why}]` : ''}`, () => {
+    it('are refused without stopping the server', async () => {
         const front = await startRustFront('127.0.0.1', {}, true);
         try {
             await checkAddresses(front.url);

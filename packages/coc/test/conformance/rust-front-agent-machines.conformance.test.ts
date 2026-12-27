@@ -97,6 +97,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools for mac
             fs.writeFileSync(path.join(data, 'config.yaml'), 'defaultProvider: freehand\nfreehand:\n  enabled: true\nskills:\n  autoUpdate: false\n  defaultSkills: []\n'
                 + 'sandboxes:\n  hostEnabled: true\n  prewarm: false\n  minFreeGb: 0\n  diskWarningMinFreeGb: 1\n');
             return startRustFront('127.0.0.1', {
+                COC_SERVER_WITHOUT_NODE: '0',
                 GIT_CONFIG_GLOBAL: gitconfig, GIT_CONFIG_NOSYSTEM: '1', COC_FREEHAND_PATH: freehand, FREEHAND_HOME: path.join(dir, 'home'), ...env,
             }, false, data);
         };

@@ -930,11 +930,9 @@ impl RalphRuns {
         let queued = task.map(|task| task.prop("payload"));
         let of_chat = chat.as_ref().map(workspace_of).filter(|repo| !repo.is_empty());
         let of_task = || queued.as_ref().map(|task| text(task, "workspaceId").to_owned());
-        let ralph = match (&chat, &queued) {
-            (Some(chat), _) => ralph_of(chat).cloned(),
-            (None, Some(task)) => Some(task.prop("context").prop("ralph")),
-            (None, None) => None,
-        };
+        // The chat of a task that has not started does not name its session yet.
+        let ralph = (chat.as_ref().and_then(ralph_of).cloned())
+            .or_else(|| queued.as_ref().map(|task| task.prop("context").prop("ralph")));
         Ok(of_chat.or_else(of_task).as_ref() == Some(&execution.repo_id)
             && ralph.is_some_and(|ralph| text(&ralph, "sessionId") == execution.session_id))
     }

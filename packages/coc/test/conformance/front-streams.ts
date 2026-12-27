@@ -1,8 +1,6 @@
 /**
  * An open EventService.Watch stream, over HTTP in either encoding or over the
- * dashboard's WebSocket, with everything it has sent. With `node`, an HTTP
- * stream comes through Node, which passes it on from coc-server, so a test can
- * compare the two. Only coc-server opens WebSockets.
+ * dashboard's WebSocket, with everything it has sent.
  */
 import * as http from 'http';
 import { gunzipSync } from 'zlib';
@@ -24,11 +22,11 @@ function envelope(message: Uint8Array): Buffer {
     return Buffer.concat([head, message]);
 }
 
-export function overHttp(baseUrl: string, transport: Transport, request: JsonValue, node: boolean, method = METHOD): Promise<Stream> {
+export function overHttp(baseUrl: string, transport: Transport, request: JsonValue, method = METHOD): Promise<Stream> {
     const codec = transport === 'proto' ? 'proto' : 'json';
     const body = envelope(codec === 'proto' ? toBinary(WatchRequestSchema, fromJson(WatchRequestSchema, request)) : Buffer.from(JSON.stringify(request)));
     return new Promise((resolve, reject) => {
-        const req = http.request(new URL(`/rpc/${method}${node ? '?node' : ''}`, baseUrl), {
+        const req = http.request(new URL(`/rpc/${method}`, baseUrl), {
             method: 'POST',
             headers: {
                 'content-type': `application/connect+${codec}`, 'connect-protocol-version': '1', 'content-length': body.length, origin: 'http://localhost:3000',
@@ -81,7 +79,11 @@ export const until = async (what: string, done: () => boolean) => {
     }
 };
 
-/** The same stream twice: from coc-server directly and through Node, or over two WebSockets. */
-export const openBoth = (baseUrl: string, transport: Transport, request: JsonValue): Promise<Stream[]> => Promise.all([false, true].map(node => transport === 'socket'
+/** An open Watch stream over `transport`. */
+export const open = (baseUrl: string, transport: Transport, request: JsonValue): Promise<Stream> => transport === 'socket'
     ? overSocket(baseUrl, JSON.stringify({ method: METHOD, request }))
-    : overHttp(baseUrl, transport, request, node)));
+    : overHttp(baseUrl, transport, request);
+
+/** Two clients that watch the same, who must be sent the same. */
+export const openBoth = (baseUrl: string, transport: Transport, request: JsonValue): Promise<Stream[]> =>
+    Promise.all([open(baseUrl, transport, request), open(baseUrl, transport, request)]);

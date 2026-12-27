@@ -1,9 +1,7 @@
 /**
  * Starting Ralph sessions (CreateAutomation `ralph`): launches, interviews, the start of an
- * interview's goal here or elsewhere, and Ask chats that become an interview.
- * Everything is asked once directly and once through Node (`?node`) for a
- * twin, and both must give the same answer, session files, tasks, chats and
- * worktrees. Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * interview's goal here or elsewhere, and Ask chats that become an interview. Checks the answers,
+ * session files, tasks, chats and worktrees. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import { execFileSync } from 'child_process';
 import { randomUUID } from 'crypto';
@@ -11,9 +9,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { NativeDatabase, RalphGrillingStore, RalphSessionStore } from '@plusplusoneplusplus/coc-native';
+import { NativeDatabase, RalphGrillingStore, RalphSessionStore, reconcileRalphGrillingGoal } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
-import { reconcileRalphGoal } from '../../src/server/ralph/grilling-ops';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 type Loose = Record<string, any>;
@@ -34,7 +31,7 @@ describe.skipIf(why !== undefined)(`Rust front Ralph starts${why ? ` [skipped: $
     const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd: folder(), encoding: 'utf8' });
 
     async function start(ralph: Loose, node: boolean, on = front): Promise<{ status: number; body: Loose }> {
-        const answer = await fetch(`${on.url}/rpc/coc.v1.AutomationService/CreateAutomation${node ? '?node' : ''}`, {
+        const answer = await fetch(`${on.url}/rpc/coc.v1.AutomationService/CreateAutomation`, {
             method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ralph }),
         });
         return { status: answer.status, body: await answer.json() as Loose };
@@ -114,7 +111,9 @@ describe.skipIf(why !== undefined)(`Rust front Ralph starts${why ? ` [skipped: $
         await addChat(chat, over, { ralph: { phase: 'grilling', sessionId: session }, ...metadata }, [{ role: 'user', content: 'Ask me' }, { role: 'assistant', content: `Done.\n${GOAL}` }]);
         await new RalphSessionStore({ dataDir: front.dataDir }).initSession(REPO, session, { originalGoal: '', phase: 'grilling', maxIterations: 4 });
         await new RalphGrillingStore(front.dataDir).write({ workspaceId: REPO, sessionId: session, processId: chat });
-        const state = await reconcileRalphGoal((await store.getProcess(chat))!, { dataDir: front.dataDir, store });
+        const process = (await store.getProcess(chat))!;
+        const { state, patch } = await reconcileRalphGrillingGoal(front.dataDir, { workspaceId: REPO, sessionId: session, process: process as never });
+        if (patch) {await store.updateProcess(chat, { metadata: { ...process.metadata, ...patch } as never });}
         return { chat, session, names: [side], revision: state?.goal?.revision ?? 'none' };
     }
     type Interview = Awaited<ReturnType<typeof interview>>;
@@ -130,7 +129,6 @@ describe.skipIf(why !== undefined)(`Rust front Ralph starts${why ? ` [skipped: $
     beforeAll(async () => {
         root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-ralph-starts-')));
         front = await startRustFront('127.0.0.1', {
-            COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_QUEUE: 'server', COC_STORE_OWNER_SCHEDULES: 'server', COC_SERVICE_OWNER_AUTOMATION_SERVICE: 'server',
         }, false, undefined, settings(true));
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
         for (const repo of [REPO, PLAIN]) {fs.mkdirSync(folder(repo));}
@@ -378,7 +376,6 @@ describe.skipIf(why !== undefined)(`Rust front Ralph starts${why ? ` [skipped: $
 
     it('starts no interviews while they are off, and no worktrees', async () => {
         const off = await startRustFront('127.0.0.1', {
-            COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_QUEUE: 'server', COC_STORE_OWNER_SCHEDULES: 'server', COC_SERVICE_OWNER_AUTOMATION_SERVICE: 'server',
         }, false, undefined, settings(false));
         try {
             for (const request of [

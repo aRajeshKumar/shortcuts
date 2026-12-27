@@ -10,7 +10,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { getRepoDataPath, SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { writeRepoPreferences } from '../../src/server/preferences-handler';
+import { writeRepoPreferences } from '../helpers/stores/preferences';
 import { encodeRootPath } from '@plusplusoneplusplus/coc-native';
 import { commentsUrl, commentUrl, commentActionUrl } from '../helpers/comment-urls';
 import { commentRequest } from '../helpers/comment-rpc-request';
@@ -35,7 +35,7 @@ describe.skipIf(why !== undefined)(`Rust front note comments${why ? ` [skipped: 
     let wsId: string;
 
     beforeAll(async () => {
-        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server' });
+        front = await startRustFront();
         ({ dataDir, url: base } = front);
         store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
     }, 180_000);

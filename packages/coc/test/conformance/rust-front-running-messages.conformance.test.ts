@@ -1,6 +1,5 @@
 /**
- * Messages to a chat whose turn runs, on a coc-server without a Node server
- * (`COC_SERVER_WITHOUT_NODE`): what a person or another chat's agent sends joins the turn, once, and
+ * Messages to a chat whose turn runs: what a person or another chat's agent sends joins the turn, once, and
  * comes before the reply it joined; what waits joins an idle agent at once and a long turn later.
  * The CLIs are the fake ones of other tests. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */

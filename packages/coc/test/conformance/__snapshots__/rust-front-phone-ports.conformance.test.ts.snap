@@ -1193,7 +1193,7 @@ exports[`Rust front phone ports > lets phones in through the Dev Tunnel port 1`]
     ],
   },
   "/api/health": {
-    "200 application/json; charset=utf-8": [
+    "200 application/json": [
       "a tunnel phone",
       "more after it",
     ],
@@ -1208,7 +1208,7 @@ exports[`Rust front phone ports > lets phones in through the Dev Tunnel port 1`]
     ],
   },
   "/api/health?x=/rpc/coc.v1.ServerService/CreateDevice": {
-    "200 application/json; charset=utf-8": [
+    "200 application/json": [
       "a tunnel phone",
       "more after it",
     ],
@@ -2085,7 +2085,7 @@ exports[`Rust front phone ports > lets phones in through the Dev Tunnel port 1`]
       "an SSH phone",
       "two credentials",
     ],
-    "405 no type """: [
+    "404 no type """: [
       "a tunnel phone",
       "more after it",
     ],

@@ -1,6 +1,5 @@
 /**
- * Pull requests that agents open on a coc-server without a Node server
- * (`COC_SERVER_WITHOUT_NODE`), from a repo's folder and from a sandbox, and what
+ * Pull requests that agents open, from a repo's folder and from a sandbox, and what
  * `system_one` is shown there of the chat's tool calls. The CLI is the fake one
  * of other tests, GitHub a small server, and `https://github.com/acme/app` a
  * local repo. Runs with COC_CONFORMANCE_TARGET=rust-front.

@@ -1,6 +1,5 @@
 /**
- * Where chats of sandboxes and projects run on a coc-server without a Node server
- * (`COC_SERVER_WITHOUT_NODE`): a sandbox that was put aside comes back for a message, with the plugins
+ * Where chats of sandboxes and projects run: a sandbox that was put aside comes back for a message, with the plugins
  * and skills it came with, a project's repos are cloned before its chat runs or when asked, and a program starts
  * threads in sandboxes over `/mcp`. The CLI is the fake one of other tests and `https://github.com/o/app` is a local repo. Runs with
  * COC_CONFORMANCE_TARGET=rust-front.

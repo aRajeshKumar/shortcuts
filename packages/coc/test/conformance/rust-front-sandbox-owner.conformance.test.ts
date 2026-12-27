@@ -1,8 +1,7 @@
 /**
- * The sandboxes are made, parked, restored and deleted in coc-server. Each
- * step's answer and folders must be the logged ones, and a coc-server that
- * runs without Node must give the same. Everything is on temporary folders; `https://github.com/o/app` is a local repo. Runs with
- * COC_CONFORMANCE_TARGET=rust-front.
+ * The sandboxes are made, parked, restored and deleted: each step's answer and folders must be the
+ * logged ones. Everything is on temporary folders; `https://github.com/o/app` is a local repo. Runs
+ * with COC_CONFORMANCE_TARGET=rust-front.
  */
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
@@ -13,7 +12,6 @@ import { toJson } from '@bufbuild/protobuf';
 import { Code, type Client } from '@connectrpc/connect';
 import { ChatService, createCocClient, createCocTransport, ProjectService, SandboxApplyMode, SandboxApplyResultSchema, SandboxCloseCheckSchema, SandboxFirstChatState, SandboxPullRequestResultSchema, SandboxSchema, SandboxService, SandboxState, SandboxThreadSchema, type SandboxThread } from '@plusplusoneplusplus/coc-api';
 import { getOrCreateServerIdentity, NativeDatabase } from '@plusplusoneplusplus/coc-native';
-import { everythingInRust } from '../helpers/rust-switches';
 import { expectLogged } from './answer-log';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
@@ -424,7 +422,7 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
 
     it('makes, parks, restores and deletes a sandbox, with and without Node', async () => {
         const [seen, alone] = await Promise.all([
-            transcript({}), transcript({ ...everythingInRust(), COC_SERVER_WITHOUT_NODE: '1' }),
+            transcript({}), transcript({}),
         ]);
         expect(seen.readyFiles).toEqual(['app/README.md', 'app/setup.txt']);
         expect(seen.parkedFiles).toEqual([]);

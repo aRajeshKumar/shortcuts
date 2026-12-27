@@ -1,4 +1,4 @@
-//! Running with no Node server (`--without-node`, `COC_SERVER_WITHOUT_NODE=1`):
+//! Running with no Node server (the default, unless `COC_SERVER_WITHOUT_NODE=0`):
 //! what is still Node's is missing, and says so.
 //!
 //! Handlers know the Node server by an address ([`Upstream`](crate::rpc::Upstream)).
@@ -22,15 +22,16 @@ use http_body_util::{BodyExt, Full, StreamBody};
 use hyper::body::{Frame, Incoming};
 use hyper::header::{self, HeaderValue};
 use hyper::service::service_fn;
-use hyper::{Request, Response, StatusCode};
+use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use tokio::net::TcpListener;
 
+use crate::batch;
 use crate::internal;
 use crate::own_answers::OwnAnswers;
 use crate::own_chat_activity;
 use crate::phone_ports::decoded_path;
-use crate::services::{add_http_cors, Answer, Code, Codec, ConnectError, SERVED};
+use crate::services::{add_cors, add_http_cors, Answer, Code, Codec, ConnectError, SERVED};
 use crate::streams;
 
 /// The switches that leave to Node what this process then misses, for its log.
@@ -92,7 +93,7 @@ fn refuse(
     answers: &OwnAnswers,
     req: &Request<()>,
 ) -> Response<Full<Bytes>> {
-    if let Some(answer) = no_such_route(answers, req) {
+    if let Some(answer) = no_such_route(answers, req).or_else(|| no_such_call(answers, req)) {
         return answer;
     }
     let what = asked_for(answers, req);
@@ -103,17 +104,52 @@ fn refuse(
     refusal(req, &format!("this CoC server runs without Node, which {what} still needs"))
 }
 
-/// Node's answer at an address of the API that no server has.
+/// The answer at an address that this server does not have.
 fn no_such_route(answers: &OwnAnswers, req: &Request<()>) -> Option<Response<Full<Bytes>>> {
-    let path = decoded_path(req.uri().path()).filter(|_| req.uri().path().starts_with("/api/"))?;
-    if answers.has_route(req.method(), req.uri()) {
-        return None;
-    }
-    let error = serde_json::json!({ "error": format!("API route not found: {path}") });
+    let path = req.uri().path();
+    let (status, error) = match decoded_path(path) {
+        None => (StatusCode::BAD_REQUEST, "Invalid request address".to_owned()),
+        Some(_) if path.starts_with("/rpc/") || path.starts_with(internal::PATH_PREFIX) => {
+            return None;
+        }
+        Some(decoded) if path.starts_with("/api/") => {
+            if answers.has_route(req.method(), req.uri()) {
+                return None;
+            }
+            (StatusCode::NOT_FOUND, format!("API route not found: {decoded}"))
+        }
+        Some(_) => (StatusCode::NOT_FOUND, "Not Found".to_owned()),
+    };
+    let error = serde_json::json!({ "error": error });
     let kind = "application/json; charset=utf-8";
-    let mut answer = answered(StatusCode::NOT_FOUND, kind, error.to_string().into());
+    let mut answer = answered(status, kind, error.to_string().into());
     add_http_cors(answer.headers_mut(), req.headers());
     Some(answer)
+}
+
+/// Connect's answer to a call of a method that the API does not have, or that
+/// answers once and is called as a stream.
+fn no_such_call(answers: &OwnAnswers, req: &Request<()>) -> Option<Response<Full<Bytes>>> {
+    let method = req.uri().path().strip_prefix("/rpc/")?;
+    let mut answer = Response::new(Full::default());
+    *answer.status_mut() = match answers.serves(method) {
+        // The WebSocket, which has no batches, asks for one as a stream too.
+        _ if method == batch::METHOD && !is_stream(req) => match *req.method() {
+            Method::POST => StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            _ => StatusCode::METHOD_NOT_ALLOWED,
+        },
+        false => StatusCode::NOT_FOUND,
+        true if is_stream(req) => StatusCode::UNSUPPORTED_MEDIA_TYPE,
+        true => return None,
+    };
+    add_cors(answer.headers_mut(), req.headers());
+    Some(answer)
+}
+
+/// Whether the request calls its method as a stream.
+fn is_stream(req: &Request<()>) -> bool {
+    let kind = req.headers().get(header::CONTENT_TYPE).and_then(|kind| kind.to_str().ok());
+    kind.is_some_and(|kind| kind.starts_with("application/connect+"))
 }
 
 /// The name of a stream this process has. Only this process may follow it, as
@@ -245,9 +281,7 @@ fn asked_for(answers: &OwnAnswers, req: &Request<()>) -> String {
 fn refusal(req: &Request<()>, message: &str) -> Response<Full<Bytes>> {
     let error = ConnectError::new(Code::Unimplemented, message);
     let content_type = req.headers().get(header::CONTENT_TYPE).cloned();
-    let stream = content_type
-        .filter(|kind| kind.to_str().is_ok_and(|kind| kind.starts_with("application/connect+")));
-    if let Some(kind) = stream {
+    if let Some(kind) = content_type.filter(|_| is_stream(req)) {
         let mut body = BytesMut::new();
         streams::put_envelope(&mut body, streams::END_STREAM, &streams::end_with(&error));
         let mut answer = Response::new(Full::new(body.freeze()));

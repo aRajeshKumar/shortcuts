@@ -38,13 +38,13 @@ exports[`Rust front chats > reads a stopped chat created by false with a queued 
 
 exports[`Rust front chats > reads a stopped chat created by false with a queued follow-up 4`] = `"listMessages {"chatId":"queue_TASK","view":"MESSAGE_VIEW_FULL","pageToken":"TOKEN"} | 200 {"totalTurns":1}"`;
 
-exports[`Rust front chats > reads a stopped chat created by false with a queued follow-up 5`] = `"getChat {"id":"queue_TASK"} | 200 1690 characters, c07fc03194f83fe3287b3869b75293dc5073da771edb9df2be6dba0870f7f92d"`;
+exports[`Rust front chats > reads a stopped chat created by false with a queued follow-up 5`] = `"getChat {"id":"queue_TASK"} | 200 1690 characters, 2a5cc2b8e6b650cd8e9683b63d36dbba70c5ac1cfe005b057b72d831eb4b2acd"`;
 
-exports[`Rust front chats > reads a stopped chat created by false with a queued follow-up 6`] = `"getChat {"id":"queue_TASK","view":"CHAT_VIEW_FULL"} | 200 2473 characters, 676e38c1bbbfb6b287b5c6daa9237615c5ef5b967891db1e0a617ace7a719287"`;
+exports[`Rust front chats > reads a stopped chat created by false with a queued follow-up 6`] = `"getChat {"id":"queue_TASK","view":"CHAT_VIEW_FULL"} | 200 2473 characters, eb857731ac02b8d5f1db8c3685a14d31eff158ea7eb9657b0231d5067d1cd6a4"`;
 
-exports[`Rust front chats > reads a stopped chat created by false with a queued follow-up 7`] = `"getChat {"id":"queue_TASK","view":"CHAT_VIEW_FULL","turnsLimit":10} | 200 2473 characters, 676e38c1bbbfb6b287b5c6daa9237615c5ef5b967891db1e0a617ace7a719287"`;
+exports[`Rust front chats > reads a stopped chat created by false with a queued follow-up 7`] = `"getChat {"id":"queue_TASK","view":"CHAT_VIEW_FULL","turnsLimit":10} | 200 2473 characters, eb857731ac02b8d5f1db8c3685a14d31eff158ea7eb9657b0231d5067d1cd6a4"`;
 
-exports[`Rust front chats > reads a stopped chat created by false with a queued follow-up 8`] = `"getChat {"id":"queue_TASK","view":"CHAT_VIEW_RECORD"} | 200 2018 characters, f03f1136dcba4e02a53c38e74d714dc26e639bc680ca5280063c24bd3df2f472"`;
+exports[`Rust front chats > reads a stopped chat created by false with a queued follow-up 8`] = `"getChat {"id":"queue_TASK","view":"CHAT_VIEW_RECORD"} | 200 2018 characters, 97787474225f80ba26b594d80d57342aadc7c661e0c9dd4a7b5833a6ac2f4d83"`;
 
 exports[`Rust front chats > reads a stopped chat created by false with a queued follow-up 9`] = `"listChats {"repoId":"ws-rust-waiting","includeDetail":true} | 200 {"chats":[{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"First waiting message First waiting message First waiting message First waiting message First waiting message First waiting message First waiting message First waiting message First waiting message Fi","repoId":"ws-rust-waiting","model":{"provider":"copilot"},"preview":"First waiting message First waiting message First waiting message First waiting message First waiting message First wait","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","queued":[{"id":"UUID","text":"Second waiting message","createdAt":"TIME","mode":"CHAT_MODE_ASK"}],"detail":{"type":"chat","status":"queued","promptPreview":"First waiting message First waiting message First waiting message First waiting message First waiting message First waiting message First waiting message First waiting message First waiting message Fi","lastMessagePreview":"First waiting message First waiting message First waiting message First waiting message First waiting message First wait","mode":"ask"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}]}"`;
 
@@ -56,13 +56,13 @@ exports[`Rust front chats > reads a stopped chat created by true with a queued f
 
 exports[`Rust front chats > reads a stopped chat created by true with a queued follow-up 4`] = `"listMessages {"chatId":"queue_TASK","view":"MESSAGE_VIEW_FULL","pageToken":"TOKEN"} | 200 {"totalTurns":1}"`;
 
-exports[`Rust front chats > reads a stopped chat created by true with a queued follow-up 5`] = `"getChat {"id":"queue_TASK"} | 200 1690 characters, 6f2bc6c0487f4e7febb3f6787a7a10de5c5ef6ac2b51ffbec687243793127d22"`;
+exports[`Rust front chats > reads a stopped chat created by true with a queued follow-up 5`] = `"getChat {"id":"queue_TASK"} | 200 1690 characters, 92fea4d8edcd74ea960f18c9af77ad5d740068490dc98178e2dcdbc15a8e96f0"`;
 
-exports[`Rust front chats > reads a stopped chat created by true with a queued follow-up 6`] = `"getChat {"id":"queue_TASK","view":"CHAT_VIEW_FULL"} | 200 2473 characters, 9b1f3d4d814c5d0a8b9e21a23e78d68122205a928ce69447416979a32008faf3"`;
+exports[`Rust front chats > reads a stopped chat created by true with a queued follow-up 6`] = `"getChat {"id":"queue_TASK","view":"CHAT_VIEW_FULL"} | 200 2473 characters, e4a10c066fcbf11992e4a9f28b7db2ed6de9a70dbbd24fe8a7aeac4f5eec0434"`;
 
-exports[`Rust front chats > reads a stopped chat created by true with a queued follow-up 7`] = `"getChat {"id":"queue_TASK","view":"CHAT_VIEW_FULL","turnsLimit":10} | 200 2473 characters, 9b1f3d4d814c5d0a8b9e21a23e78d68122205a928ce69447416979a32008faf3"`;
+exports[`Rust front chats > reads a stopped chat created by true with a queued follow-up 7`] = `"getChat {"id":"queue_TASK","view":"CHAT_VIEW_FULL","turnsLimit":10} | 200 2473 characters, e4a10c066fcbf11992e4a9f28b7db2ed6de9a70dbbd24fe8a7aeac4f5eec0434"`;
 
-exports[`Rust front chats > reads a stopped chat created by true with a queued follow-up 8`] = `"getChat {"id":"queue_TASK","view":"CHAT_VIEW_RECORD"} | 200 2018 characters, 2a5ad74290736169da06376879672294c8f6982211ce0ec0ce04f182bb80dcfe"`;
+exports[`Rust front chats > reads a stopped chat created by true with a queued follow-up 8`] = `"getChat {"id":"queue_TASK","view":"CHAT_VIEW_RECORD"} | 200 2018 characters, 35491a2a0a8f76301cc0e353baef14126bcb5ef33f6b9ca7f961d4593203f7c4"`;
 
 exports[`Rust front chats > reads a stopped chat created by true with a queued follow-up 9`] = `"listChats {"repoId":"ws-node-waiting","includeDetail":true} | 200 {"chats":[{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"First waiting message First waiting message First waiting message First waiting message First waiting message First waiting message First waiting message First waiting message First waiting message Fi","repoId":"ws-node-waiting","model":{"provider":"copilot"},"preview":"First waiting message First waiting message First waiting message First waiting message First waiting message First wait","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","queued":[{"id":"UUID","text":"Second waiting message","createdAt":"TIME","mode":"CHAT_MODE_ASK"}],"detail":{"type":"chat","status":"queued","promptPreview":"First waiting message First waiting message First waiting message First waiting message First waiting message First waiting message First waiting message First waiting message First waiting message Fi","lastMessagePreview":"First waiting message First waiting message First waiting message First waiting message First waiting message First wait","mode":"ask"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}]}"`;
 

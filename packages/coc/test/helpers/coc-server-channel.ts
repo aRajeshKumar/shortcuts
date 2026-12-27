@@ -1,6 +1,6 @@
 /** A coc-server for tests of code that hands it work, such as tool scripts. */
 import { afterAll, beforeAll } from 'vitest';
-import { startFrontBesideStandIn, type StandInFront } from '../conformance/targets';
+import { startFrontBesideStandIn, type StandInFront } from './stand-in-target';
 
 /** This process runs behind a coc-server during the tests of the current file or `describe`. */
 export function behindCocServer(): void {

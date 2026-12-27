@@ -1,9 +1,8 @@
 /**
- * What the pages ask an AI model outside a chat, and the comments they send to a chat, on a coc-server
- * without a Node server (`COC_SERVER_WITHOUT_NODE`): Ask AI on a comment, "Resolve with AI", web page
- * comments, Quick Ask and prompt completion. That coc-server words them as Node does is compared in
- * `rust-front-comment-ai`, `rust-front-side-notes` and `rust-front-prompt-completion`.
- * Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * What the pages ask an AI model outside a chat, and the comments they send to a chat: Ask AI on a
+ * comment, "Resolve with AI", web page comments, Quick Ask and prompt completion. The exact words are
+ * in `rust-front-comment-ai`, `rust-front-side-notes` and `rust-front-prompt-completion`. Runs with
+ * COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as os from 'os';

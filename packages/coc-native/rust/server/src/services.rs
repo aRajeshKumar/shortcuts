@@ -365,6 +365,8 @@ pub struct Registry {
     sockets: HashMap<&'static str, SocketHandler>,
     /// Whether browsers learn here what they may send ([`Registry::preflight`]).
     preflights: bool,
+    /// Whether there is no Node server behind this one ([`Registry::stand_alone`]).
+    alone: bool,
     /// Asks other servers for pages, where Node doesn't.
     relay: Option<RemoteRelay>,
     tally: Arc<Tally>,
@@ -655,6 +657,15 @@ impl Registry {
                 && parts.next().is_none()
         };
         self.routed.iter().any(is_asked)
+    }
+
+    /// Leave no read of a batch to Node (`batch`).
+    pub fn stand_alone(&mut self) {
+        self.alone = true;
+    }
+
+    pub fn stands_alone(&self) -> bool {
+        self.alone
     }
 
     /// Answer the preflights here.

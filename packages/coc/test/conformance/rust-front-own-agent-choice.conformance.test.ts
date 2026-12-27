@@ -1,6 +1,5 @@
 /**
- * Chats and terminals whose agent CoC picks, and chats that do not exist, on a coc-server without a
- * Node server (`COC_SERVER_WITHOUT_NODE`). The choice is compared with the rule Node uses. Runs with
+ * Chats and terminals whose agent CoC picks, and chats that do not exist. Runs with
  * COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';

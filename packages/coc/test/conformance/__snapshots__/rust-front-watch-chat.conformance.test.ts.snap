@@ -1,57 +1,158 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`a chat watched in the Rust front > sends the same for every stored chat that has ended, and for one that is not there 1`] = `
+exports[`a chat watched in the Rust front > sends a turn over every transport, also after a reconnect 1`] = `
+[
+  [
+    "{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"stream it","timestamp":"TIME","turnIndex":0,"timeline":[],"mode":"autopilot"},{"role":"assistant","content":"First é","timestamp":"TIME","turnIndex":1,"streaming":true,"timeline":[{"type":"content","timestamp":"TIME","content":"First é"}]}],"activeProviderSession":{"provider":"copilot","sessionId":"ID","segmentId":"SEGMENT","firstTurnIndex":0,"boundAt":"TIME"},"runningTurn":{"turnIndex":1,"provider":"copilot","segmentId":"SEGMENT"},"totalTurns":2,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}",
+    "{"kind":"tool-start","data":{"toolCallId":"t-first","toolName":"bash","parameters":{"1":"one","command":"ls"}}}",
+    "{"kind":"tool-complete","data":{"toolCallId":"t-first","toolName":"bash","parameters":{"1":"one","command":"ls"},"result":"a\\nb"}}",
+    "{"kind":"tool-start","data":{"toolCallId":"f-first","toolName":"bash","parameters":{"command":"false"}}}",
+    "{"kind":"tool-failed","data":{"toolCallId":"f-first","toolName":"bash","parameters":{"command":"false"},"error":"exit 1"}}",
+    "{"kind":"chunk","data":{"content":" first 😀"}}",
+  ],
+  [
+    "{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"stream it","timestamp":"TIME","turnIndex":0,"timeline":[],"mode":"autopilot"},{"role":"assistant","content":"First é first 😀","timestamp":"TIME","turnIndex":1,"streaming":true,"timeline":[{"type":"content","timestamp":"TIME","content":"First é"},{"type":"tool-start","timestamp":"TIME","toolCall":{"id":"t-first","name":"bash","status":"running","startTime":"TIME","args":{"1":"one","command":"ls"}}},{"type":"tool-complete","timestamp":"TIME","toolCall":{"id":"t-first","name":"bash","status":"completed","startTime":"TIME","endTime":"TIME","args":{"1":"one","command":"ls"},"result":"a\\nb"}},{"type":"tool-start","timestamp":"TIME","toolCall":{"id":"f-first","name":"bash","status":"running","startTime":"TIME","args":{"command":"false"}}},{"type":"tool-failed","timestamp":"TIME","toolCall":{"id":"f-first","name":"bash","status":"failed","startTime":"TIME","endTime":"TIME","args":{"command":"false"},"error":"exit 1"}},{"type":"content","timestamp":"TIME","content":" first 😀"}]}],"activeProviderSession":{"provider":"copilot","sessionId":"ID","segmentId":"SEGMENT","firstTurnIndex":0,"boundAt":"TIME"},"runningTurn":{"turnIndex":1,"provider":"copilot","segmentId":"SEGMENT"},"totalTurns":2,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}",
+    "{"kind":"tool-start","data":{"toolCallId":"t-reconnected","toolName":"bash","parameters":{"1":"one","command":"ls"}}}",
+    "{"kind":"tool-complete","data":{"toolCallId":"t-reconnected","toolName":"bash","parameters":{"1":"one","command":"ls"},"result":"a\\nb"}}",
+    "{"kind":"tool-start","data":{"toolCallId":"f-reconnected","toolName":"bash","parameters":{"command":"false"}}}",
+    "{"kind":"tool-failed","data":{"toolCallId":"f-reconnected","toolName":"bash","parameters":{"command":"false"},"error":"exit 1"}}",
+    "{"kind":"chunk","data":{"content":" reconnected 😀"}}",
+    "{"kind":"token-usage","data":{"turnIndex":1,"tokenUsage":{"cacheReadTokens":0,"cacheWriteTokens":0,"inputTokens":10,"outputTokens":5,"totalTokens":15,"turnCount":1},"cumulativeTokenUsage":{"inputTokens":10,"outputTokens":5,"cacheReadTokens":0,"cacheWriteTokens":0,"totalTokens":15,"turnCount":1},"conversationCostEstimate":{"estimatedUsdCost":0,"costBreakdown":{"inputUsd":0,"cachedInputUsd":0,"cacheWriteUsd":0,"outputUsd":0},"unpricedTurnCount":1,"pricingUnavailable":true}}}",
+    "{"kind":"status","data":{"status":"completed","duration":"TIME"}}",
+    "{"kind":"done","data":{"processId":"CHAT"}}",
+  ],
+]
+`;
+
+exports[`a chat watched in the Rust front > sends every stored chat that has ended, and for one that is not there 1`] = `
 {
-  "bare": [
+  "bare ": [
     "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"completed"}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"bare"}}}",
     "0 {"subscriptionId":"c","ended":{}}",
     "2 {}",
   ],
-  "cancelled": [
+  "bare global-workspace-00": [
+    "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"completed"}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"bare"}}}",
+    "0 {"subscriptionId":"c","ended":{}}",
+    "2 {}",
+  ],
+  "bare other": [
+    "0 {"subscriptionId":"c","ended":{"code":"not_found","message":"chat bare not found"}}",
+    "2 {}",
+  ],
+  "cancelled ": [
     "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"cancelled"}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"cancelled"}}}",
     "0 {"subscriptionId":"c","ended":{}}",
     "2 {}",
   ],
-  "checklist": [
+  "cancelled global-workspace-00": [
+    "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"cancelled"}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"cancelled"}}}",
+    "0 {"subscriptionId":"c","ended":{}}",
+    "2 {}",
+  ],
+  "cancelled other": [
+    "0 {"subscriptionId":"c","ended":{"code":"not_found","message":"chat cancelled not found"}}",
+    "2 {}",
+  ],
+  "checklist ": [
     "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]},{"role":"assistant","content":"Done.","timestamp":"TIME","turnIndex":1,"timeline":[{"type":"tool-complete","timestamp":"TIME","toolCall":{"id":"mcp__coc_llm_tools__update_checklist-1","name":"mcp__coc_llm_tools__update_checklist","status":"completed","startTime":"TIME","endTime":"TIME","args":{"title":"Plan","steps":[{"text":"one","status":"done"},{"text":"two","status":"in_progress"},{"text":"three","status":"pending"}]},"result":"ok"}},{"type":"tool-complete","timestamp":"TIME","toolCall":{"id":"Read-1","name":"Read","status":"completed","startTime":"TIME","endTime":"TIME","args":{"path":"x"},"result":"ok"}}]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":2,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"completed"}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"checklist"}}}",
     "0 {"subscriptionId":"c","ended":{}}",
     "2 {}",
   ],
-  "context": [
+  "checklist global-workspace-00": [
+    "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]},{"role":"assistant","content":"Done.","timestamp":"TIME","turnIndex":1,"timeline":[{"type":"tool-complete","timestamp":"TIME","toolCall":{"id":"mcp__coc_llm_tools__update_checklist-1","name":"mcp__coc_llm_tools__update_checklist","status":"completed","startTime":"TIME","endTime":"TIME","args":{"title":"Plan","steps":[{"text":"one","status":"done"},{"text":"two","status":"in_progress"},{"text":"three","status":"pending"}]},"result":"ok"}},{"type":"tool-complete","timestamp":"TIME","toolCall":{"id":"Read-1","name":"Read","status":"completed","startTime":"TIME","endTime":"TIME","args":{"path":"x"},"result":"ok"}}]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":2,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"completed"}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"checklist"}}}",
+    "0 {"subscriptionId":"c","ended":{}}",
+    "2 {}",
+  ],
+  "checklist other": [
+    "0 {"subscriptionId":"c","ended":{"code":"not_found","message":"chat checklist not found"}}",
+    "2 {}",
+  ],
+  "context ": [
     "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"completed"}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"context"}}}",
     "0 {"subscriptionId":"c","ended":{}}",
     "2 {}",
   ],
-  "deciding": [
+  "context global-workspace-00": [
+    "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"completed"}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"context"}}}",
+    "0 {"subscriptionId":"c","ended":{}}",
+    "2 {}",
+  ],
+  "context other": [
+    "0 {"subscriptionId":"c","ended":{"code":"not_found","message":"chat context not found"}}",
+    "2 {}",
+  ],
+  "deciding ": [
     "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"completed"}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"deciding"}}}",
     "0 {"subscriptionId":"c","ended":{}}",
     "2 {}",
   ],
-  "failed": [
+  "deciding global-workspace-00": [
+    "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"completed"}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"deciding"}}}",
+    "0 {"subscriptionId":"c","ended":{}}",
+    "2 {}",
+  ],
+  "deciding other": [
+    "0 {"subscriptionId":"c","ended":{"code":"not_found","message":"chat deciding not found"}}",
+    "2 {}",
+  ],
+  "failed ": [
     "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"failed","error":"Working directory /tmp/x does not exist or is not a directory"}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"failed"}}}",
     "0 {"subscriptionId":"c","ended":{}}",
     "2 {}",
   ],
-  "finished": [
+  "failed global-workspace-00": [
+    "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"failed","error":"Working directory /tmp/x does not exist or is not a directory"}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"failed"}}}",
+    "0 {"subscriptionId":"c","ended":{}}",
+    "2 {}",
+  ],
+  "failed other": [
+    "0 {"subscriptionId":"c","ended":{"code":"not_found","message":"chat failed not found"}}",
+    "2 {}",
+  ],
+  "finished ": [
     "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"completed"}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"finished"}}}",
     "0 {"subscriptionId":"c","ended":{}}",
     "2 {}",
   ],
-  "leftover": [
+  "finished global-workspace-00": [
+    "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"completed"}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"finished"}}}",
+    "0 {"subscriptionId":"c","ended":{}}",
+    "2 {}",
+  ],
+  "finished other": [
+    "0 {"subscriptionId":"c","ended":{"code":"not_found","message":"chat finished not found"}}",
+    "2 {}",
+  ],
+  "leftover ": [
     "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"ask-user","data":{"questionId":"q5","turnIndex":0,"question":"q5?","type":"select","options":[{"value":"a","label":"A"}]}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"completed"}}}",
@@ -59,39 +160,103 @@ exports[`a chat watched in the Rust front > sends the same for every stored chat
     "0 {"subscriptionId":"c","ended":{}}",
     "2 {}",
   ],
-  "long": [
+  "leftover global-workspace-00": [
+    "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"ask-user","data":{"questionId":"q5","turnIndex":0,"question":"q5?","type":"select","options":[{"value":"a","label":"A"}]}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"completed"}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"leftover"}}}",
+    "0 {"subscriptionId":"c","ended":{}}",
+    "2 {}",
+  ],
+  "leftover other": [
+    "0 {"subscriptionId":"c","ended":{"code":"not_found","message":"chat leftover not found"}}",
+    "2 {}",
+  ],
+  "long ": [
     "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"completed"}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"long"}}}",
     "0 {"subscriptionId":"c","ended":{}}",
     "2 {}",
   ],
-  "movedOn": [
+  "long global-workspace-00": [
+    "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"completed"}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"long"}}}",
+    "0 {"subscriptionId":"c","ended":{}}",
+    "2 {}",
+  ],
+  "long other": [
+    "0 {"subscriptionId":"c","ended":{"code":"not_found","message":"chat long not found"}}",
+    "2 {}",
+  ],
+  "movedOn ": [
     "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"completed"}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"movedOn"}}}",
     "0 {"subscriptionId":"c","ended":{}}",
     "2 {}",
   ],
-  "nowhere": [
+  "movedOn global-workspace-00": [
+    "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"completed"}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"movedOn"}}}",
+    "0 {"subscriptionId":"c","ended":{}}",
+    "2 {}",
+  ],
+  "movedOn other": [
+    "0 {"subscriptionId":"c","ended":{"code":"not_found","message":"chat movedOn not found"}}",
+    "2 {}",
+  ],
+  "nowhere ": [
     "0 {"subscriptionId":"c","ended":{"code":"not_found","message":"chat nowhere not found"}}",
     "2 {}",
   ],
-  "oddSettings": [
+  "nowhere global-workspace-00": [
+    "0 {"subscriptionId":"c","ended":{"code":"not_found","message":"chat nowhere not found"}}",
+    "2 {}",
+  ],
+  "nowhere other": [
+    "0 {"subscriptionId":"c","ended":{"code":"not_found","message":"chat nowhere not found"}}",
+    "2 {}",
+  ],
+  "oddSettings ": [
     "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"completed"}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"oddSettings"}}}",
     "0 {"subscriptionId":"c","ended":{}}",
     "2 {}",
   ],
-  "overfull": [
+  "oddSettings global-workspace-00": [
+    "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"completed"}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"oddSettings"}}}",
+    "0 {"subscriptionId":"c","ended":{}}",
+    "2 {}",
+  ],
+  "oddSettings other": [
+    "0 {"subscriptionId":"c","ended":{"code":"not_found","message":"chat oddSettings not found"}}",
+    "2 {}",
+  ],
+  "overfull ": [
     "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"completed"}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"overfull"}}}",
     "0 {"subscriptionId":"c","ended":{}}",
     "2 {}",
   ],
-  "posted": [
+  "overfull global-workspace-00": [
+    "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"completed"}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"overfull"}}}",
+    "0 {"subscriptionId":"c","ended":{}}",
+    "2 {}",
+  ],
+  "overfull other": [
+    "0 {"subscriptionId":"c","ended":{"code":"not_found","message":"chat overfull not found"}}",
+    "2 {}",
+  ],
+  "posted ": [
     "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"ask-user","data":{"questionId":"q4","turnIndex":0,"question":"q4?","type":"text","options":[{"value":"a","label":"A"}],"detached":true,"batchId":"b3"}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"completed"}}}",
@@ -99,66 +264,166 @@ exports[`a chat watched in the Rust front > sends the same for every stored chat
     "0 {"subscriptionId":"c","ended":{}}",
     "2 {}",
   ],
-  "reopened": [
+  "posted global-workspace-00": [
+    "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"ask-user","data":{"questionId":"q4","turnIndex":0,"question":"q4?","type":"text","options":[{"value":"a","label":"A"}],"detached":true,"batchId":"b3"}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"completed"}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"posted"}}}",
+    "0 {"subscriptionId":"c","ended":{}}",
+    "2 {}",
+  ],
+  "posted other": [
+    "0 {"subscriptionId":"c","ended":{"code":"not_found","message":"chat posted not found"}}",
+    "2 {}",
+  ],
+  "reopened ": [
     "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"completed"}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"reopened"}}}",
     "0 {"subscriptionId":"c","ended":{}}",
     "2 {}",
   ],
-  "resolved": [
+  "reopened global-workspace-00": [
+    "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"completed"}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"reopened"}}}",
+    "0 {"subscriptionId":"c","ended":{}}",
+    "2 {}",
+  ],
+  "reopened other": [
+    "0 {"subscriptionId":"c","ended":{"code":"not_found","message":"chat reopened not found"}}",
+    "2 {}",
+  ],
+  "resolved ": [
     "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"completed"}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"resolved"}}}",
     "0 {"subscriptionId":"c","ended":{}}",
     "2 {}",
   ],
-  "restarted": [
+  "resolved global-workspace-00": [
+    "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"completed"}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"resolved"}}}",
+    "0 {"subscriptionId":"c","ended":{}}",
+    "2 {}",
+  ],
+  "resolved other": [
+    "0 {"subscriptionId":"c","ended":{"code":"not_found","message":"chat resolved not found"}}",
+    "2 {}",
+  ],
+  "restarted ": [
     "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"failed"}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"restarted"}}}",
     "0 {"subscriptionId":"c","ended":{}}",
     "2 {}",
   ],
-  "settings": [
+  "restarted global-workspace-00": [
+    "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"failed"}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"restarted"}}}",
+    "0 {"subscriptionId":"c","ended":{}}",
+    "2 {}",
+  ],
+  "restarted other": [
+    "0 {"subscriptionId":"c","ended":{"code":"not_found","message":"chat restarted not found"}}",
+    "2 {}",
+  ],
+  "settings ": [
     "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"claude","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"completed"}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"settings"}}}",
     "0 {"subscriptionId":"c","ended":{}}",
     "2 {}",
   ],
-  "storedCalls": [
+  "settings global-workspace-00": [
+    "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"claude","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"completed"}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"settings"}}}",
+    "0 {"subscriptionId":"c","ended":{}}",
+    "2 {}",
+  ],
+  "settings other": [
+    "0 {"subscriptionId":"c","ended":{"code":"not_found","message":"chat settings not found"}}",
+    "2 {}",
+  ],
+  "storedCalls ": [
     "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]},{"role":"assistant","content":"Done.","timestamp":"TIME","turnIndex":1,"toolCalls":[{"id":"TodoWrite-1","name":"TodoWrite","status":"completed","startTime":"TIME","endTime":"TIME","args":{"todos":[{"content":"a","status":"completed","activeForm":"A"},{"content":"b","status":"in_progress","activeForm":"B"}]},"result":"ok"}],"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":2,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"completed"}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"storedCalls"}}}",
     "0 {"subscriptionId":"c","ended":{}}",
     "2 {}",
   ],
-  "tasks": [
+  "storedCalls global-workspace-00": [
+    "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]},{"role":"assistant","content":"Done.","timestamp":"TIME","turnIndex":1,"toolCalls":[{"id":"TodoWrite-1","name":"TodoWrite","status":"completed","startTime":"TIME","endTime":"TIME","args":{"todos":[{"content":"a","status":"completed","activeForm":"A"},{"content":"b","status":"in_progress","activeForm":"B"}]},"result":"ok"}],"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":2,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"completed"}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"storedCalls"}}}",
+    "0 {"subscriptionId":"c","ended":{}}",
+    "2 {}",
+  ],
+  "storedCalls other": [
+    "0 {"subscriptionId":"c","ended":{"code":"not_found","message":"chat storedCalls not found"}}",
+    "2 {}",
+  ],
+  "tasks ": [
     "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]},{"role":"assistant","content":"Done.","timestamp":"TIME","turnIndex":1,"timeline":[{"type":"tool-complete","timestamp":"TIME","toolCall":{"id":"a","name":"TaskCreate","status":"completed","startTime":"TIME","endTime":"TIME","args":{"subject":"First"},"result":"Task #1 created"}},{"type":"tool-complete","timestamp":"TIME","toolCall":{"id":"b","name":"TaskCreate","status":"completed","startTime":"TIME","endTime":"TIME","args":{"subject":"Second"},"result":"Task #2 created"}},{"type":"tool-complete","timestamp":"TIME","toolCall":{"id":"c","name":"TaskUpdate","status":"completed","startTime":"TIME","endTime":"TIME","args":{"taskId":"1","status":"completed"},"result":"ok"}}],"model":"late-model","provider":"codex"},{"role":"assistant","content":"Then","timestamp":"TIME","turnIndex":2,"timeline":[],"model":"later-model"}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":3,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"completed"}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"tasks"}}}",
     "0 {"subscriptionId":"c","ended":{}}",
     "2 {}",
   ],
-  "untitled": [
+  "tasks global-workspace-00": [
+    "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]},{"role":"assistant","content":"Done.","timestamp":"TIME","turnIndex":1,"timeline":[{"type":"tool-complete","timestamp":"TIME","toolCall":{"id":"a","name":"TaskCreate","status":"completed","startTime":"TIME","endTime":"TIME","args":{"subject":"First"},"result":"Task #1 created"}},{"type":"tool-complete","timestamp":"TIME","toolCall":{"id":"b","name":"TaskCreate","status":"completed","startTime":"TIME","endTime":"TIME","args":{"subject":"Second"},"result":"Task #2 created"}},{"type":"tool-complete","timestamp":"TIME","toolCall":{"id":"c","name":"TaskUpdate","status":"completed","startTime":"TIME","endTime":"TIME","args":{"taskId":"1","status":"completed"},"result":"ok"}}],"model":"late-model","provider":"codex"},{"role":"assistant","content":"Then","timestamp":"TIME","turnIndex":2,"timeline":[],"model":"later-model"}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":3,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"completed"}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"tasks"}}}",
+    "0 {"subscriptionId":"c","ended":{}}",
+    "2 {}",
+  ],
+  "tasks other": [
+    "0 {"subscriptionId":"c","ended":{"code":"not_found","message":"chat tasks not found"}}",
+    "2 {}",
+  ],
+  "untitled ": [
     "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"completed"}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"untitled"}}}",
     "0 {"subscriptionId":"c","ended":{}}",
     "2 {}",
   ],
-  "usageLimit": [
+  "untitled global-workspace-00": [
+    "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"completed"}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"untitled"}}}",
+    "0 {"subscriptionId":"c","ended":{}}",
+    "2 {}",
+  ],
+  "untitled other": [
+    "0 {"subscriptionId":"c","ended":{"code":"not_found","message":"chat untitled not found"}}",
+    "2 {}",
+  ],
+  "usageLimit ": [
     "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"failed","error":"You hit your limit"}}}",
     "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"usageLimit"}}}",
     "0 {"subscriptionId":"c","ended":{}}",
     "2 {}",
   ],
+  "usageLimit global-workspace-00": [
+    "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"status","data":{"status":"failed","error":"You hit your limit"}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"done","data":{"processId":"usageLimit"}}}",
+    "0 {"subscriptionId":"c","ended":{}}",
+    "2 {}",
+  ],
+  "usageLimit other": [
+    "0 {"subscriptionId":"c","ended":{"code":"not_found","message":"chat usageLimit not found"}}",
+    "2 {}",
+  ],
 }
 `;
 
-exports[`a chat watched in the Rust front > sends the same for stored chats that have not ended 1`] = `
+exports[`a chat watched in the Rust front > sends stored chats that have not ended 1`] = `
 {
   "asking": [
     "0 {"subscriptionId":"c","activity":{"kind":"conversation-snapshot","data":{"turns":[{"role":"user","content":"Hi","timestamp":"TIME","turnIndex":0,"timeline":[]}],"activeProviderSession":{"provider":"copilot","segmentId":"legacy","firstTurnIndex":0},"runningTurn":{"turnIndex":1,"provider":"copilot","segmentId":"legacy"},"totalTurns":1,"oldestTurnIndex":0,"hasMore":false,"historyRevision":0}}}",
@@ -180,4 +445,18 @@ exports[`a chat watched in the Rust front > sends the same for stored chats that
     "0 {"subscriptionId":"c","activity":{"kind":"heartbeat","data":{}}}",
   ],
 }
+`;
+
+exports[`a chat watched in the Rust front > tells only the warm state of a chat, when that is all that is watched 1`] = `
+[
+  [
+    "0 {"subscriptionId":"c","activity":{"kind":"warm_status","data":{"status":"active"}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"heartbeat","data":{}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"warm_status","data":{"status":"warm"}}}",
+  ],
+  [
+    "0 {"subscriptionId":"c","activity":{"kind":"warm_status","data":{"status":"cold"}}}",
+    "0 {"subscriptionId":"c","activity":{"kind":"heartbeat","data":{}}}",
+  ],
+]
 `;

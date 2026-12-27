@@ -1,7 +1,6 @@
 /**
  * Requests no CoC client sends: ids, page tokens, kinds and operations that a
- * service refuses, or reads in a way of its own. coc-server must answer them
- * itself, with Node's words.
+ * service refuses, or reads in a way of its own.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
@@ -12,6 +11,7 @@ import { createConnectTransport } from '@connectrpc/connect-node';
 import type { DescService } from '@bufbuild/protobuf';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AutomationService, ChatService, CommentService, ExtensionService, FileService, GitService, ProjectService, PullRequestService, WorkItemService } from '@plusplusoneplusplus/coc-api';
+import { expectLogged, loggedAnswer } from './answer-log';
 import { oneServiceAnswer, sameServiceAnswer } from './front-parity';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
@@ -107,10 +107,7 @@ describe.skipIf(why !== undefined)(`Rust front odd requests${why ? ` [skipped: $
     beforeAll(async () => {
         root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-odd-')));
         fs.writeFileSync(path.join(root, 'a.txt'), 'one\n');
-        front = await startRustFront('127.0.0.1', Object.fromEntries([
-            ...['AUTOMATION', 'CHAT', 'COMMENT', 'EXTENSION', 'FILE', 'GIT', 'PULL_REQUEST', 'WORK_ITEM'].map(name => `COC_SERVICE_OWNER_${name}_SERVICE`),
-            ...['SQLITE', 'SETTINGS', 'SCHEDULES', 'SCHEDULE_RUNS', 'COMMENTS', 'QUEUE', 'AGENT_CATALOG', 'NOTES_SYNC'].map(name => `COC_STORE_OWNER_${name}`),
-        ].map(name => [name, 'server'])));
+        front = await startRustFront();
         const projects = createClient(ProjectService, createConnectTransport({ baseUrl: `${front.url}/rpc`, httpVersion: '1.1' }));
         await projects.createRepo({ id: REPO, rootPath: root, name: 'Odd' });
     }, 90_000);
@@ -120,21 +117,19 @@ describe.skipIf(why !== undefined)(`Rust front odd requests${why ? ` [skipped: $
     });
 
     const each = Object.entries(ODD).flatMap(([name, { service, calls }]) => calls.map(([method, ...requests]) => ({ name, service, method, requests })));
-    it.each(each)('answers the same: $name, $method', async ({ service, method, requests }) => {
+    it.each(each)('answers: $name, $method', async ({ service, method, requests }) => {
         expect(service.method[method], method).toBeDefined();
-        const wrong: string[] = [];
+        const log: string[] = [];
         for (const request of requests) {
-            await sameServiceAnswer(front.url, service, method, request).catch(error => wrong.push(`${error.message} ${JSON.stringify([error.actual, error.expected])}`));
+            await sameServiceAnswer(front.url, service, method, request);
+            const { status, body } = await oneServiceAnswer(front.url, service, method, request);
+            log.push(loggedAnswer(JSON.stringify(request), status, JSON.stringify(body), { [root]: '<repo>' }));
         }
-        expect(wrong).toEqual([]);
+        expectLogged(log);
     }, 60_000);
 
-    // Each regex engine has its own words for what is wrong.
     it.each(['(', '[z-a]'])('refuses the regex %s', async query => {
-        const answers = await Promise.all([false, true].map(node => oneServiceAnswer(front.url, FileService, 'replaceText', replace(query), node)));
-        expect(answers.map(({ byFront }) => byFront)).toEqual([true, false]);
-        for (const { status, body } of answers) {
-            expect({ status, body }).toEqual({ status: 400, body: { code: 'invalid_argument', message: expect.stringMatching(/^Invalid regular expression: ./) } });
-        }
+        expect(await oneServiceAnswer(front.url, FileService, 'replaceText', replace(query)))
+            .toEqual({ status: 400, body: { code: 'invalid_argument', message: expect.stringMatching(/^Invalid regular expression: ./) } });
     });
 });

@@ -1,7 +1,5 @@
 /**
- * Search, attachments, recent prompts and chat groups must be the same whoever
- * reads them: coc-server's and Node's answers must match byte for byte.
- * Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * Search, attachments, recent prompts and chat groups. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -23,11 +21,11 @@ describe.skipIf(why !== undefined)(`Rust front chat search${why ? ` [skipped: ${
     let store: SqliteProcessStore;
     let project: string;
 
-    const same = <T = Loose>(method: ChatMethod, request: object, byFront = true) => sameAnswer<T>(front.url, method, request, byFront);
+    const same = <T = Loose>(method: ChatMethod, request: object) => sameAnswer<T>(front.url, method, request);
     const search = (request: object) => same<Found>('searchChats', request);
 
     beforeAll(async () => {
-        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server' });
+        front = await startRustFront();
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
         project = (await createRepoGroup(front.dataDir, store, { name: 'P', members: [] })).id;
         for (const [id, chat] of Object.entries(CHATS)) {await addChat(store, id, id < 'm' ? GLOBAL_WORKSPACE_ID : project, chat);}
@@ -123,7 +121,7 @@ describe.skipIf(why !== undefined)(`Rust front chat search${why ? ` [skipped: ${
         store.getDatabase().exec('DROP TABLE conversation_search');
         for (const node of [false, true]) {
             for (const messagesOnly of [false, true]) {
-                const answer = await oneAnswer(front.url, 'searchChats', { query: 'needle', messagesOnly }, node);
+                const answer = await oneAnswer(front.url, 'searchChats', { query: 'needle', messagesOnly });
                 expect(answer.status).not.toBe(200);
                 expect(JSON.stringify(answer.body)).toContain('conversation_search');
             }

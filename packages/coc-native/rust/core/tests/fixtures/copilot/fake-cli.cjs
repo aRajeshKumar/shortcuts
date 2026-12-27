@@ -25,6 +25,9 @@
 //   session.send       -> { messageId }, then the turn's `session.event`s,
 //                         scripted by the prompt (see `turn` below); a send
 //                         with mode `immediate` during a waiting turn steers it
+//                         `COCTOOL <name> <json>` replies with the whole answer
+//                         of that tool of its first HTTP MCP server, `COCLIST`
+//                         with the server's tools;
 //                         a prompt with no script gets FAKE_COPILOT_SAYS, else
 //                         an echo of itself; with FAKE_COPILOT_ASKS, the
 //                         address of a server, that says what happens in a
@@ -137,18 +140,24 @@ function askClient(method, params) {
     });
 }
 
-/** Call a tool of the session's first HTTP MCP server and reply with what it says. */
-async function callTool(sessionId, servers, name, args) {
-    const [serverName, server] = Object.entries(servers ?? {}).find(([, { type }]) => type === 'http');
-    const ids = { toolCallId: 't-4', mcpServerName: serverName, mcpToolName: name };
-    event(sessionId, 'assistant.turn_start', { turnId: '0' });
-    event(sessionId, 'tool.execution_start', { ...ids, toolName: `${serverName}-${name}`, arguments: args });
+/** Ask the session's first HTTP MCP server something; its answer as text. */
+async function askTools(servers, method, params) {
+    const server = Object.values(servers ?? {}).find(({ type }) => type === 'http');
     const response = await fetch(server.url, {
         method: 'POST',
         headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...server.headers },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
     });
-    const { result, error } = JSON.parse((await response.text()).replace(/^[^{]*/, ''));
+    return response.text();
+}
+
+/** Call a tool of the session's first HTTP MCP server and reply with what it says. */
+async function callTool(sessionId, servers, name, args) {
+    const [serverName] = Object.entries(servers ?? {}).find(([, { type }]) => type === 'http');
+    const ids = { toolCallId: 't-4', mcpServerName: serverName, mcpToolName: name };
+    event(sessionId, 'assistant.turn_start', { turnId: '0' });
+    event(sessionId, 'tool.execution_start', { ...ids, toolName: `${serverName}-${name}`, arguments: args });
+    const { result, error } = JSON.parse((await askTools(servers, 'tools/call', { name, arguments: args })).replace(/^[^{]*/, ''));
     const content = result?.content?.map(part => part.text).join('') ?? JSON.stringify(error);
     event(sessionId, 'tool.execution_complete', { ...ids, success: !error && !result.isError, result: { content } });
     reply(sessionId, `tool said: ${content}`);
@@ -305,6 +314,16 @@ function turn(sessionId, prompt, attachments = []) {
         setTimeout(() => reply(sessionId, `sign-in: ${JSON.stringify(session.auth ?? null)}`), 200);
         return;
     }
+    const [asked, raw, input] = /^(?:COCTOOL (\S+) (\{.*\})|COCLIST)$/.exec(prompt) ?? [];
+    if (asked) {
+        session.calling = true;
+        void askTools(session.mcpServers, raw ? 'tools/call' : 'tools/list', raw ? { name: raw, arguments: JSON.parse(input) } : {}).then(answer => {
+            // Like the real CLI, a stopped turn says nothing more.
+            if (session.calling) reply(sessionId, answer);
+            session.calling = false;
+        });
+        return;
+    }
     const tool = /^call tool (\S+) (\{.*\})$/.exec(prompt);
     if (tool) {
         void callTool(sessionId, session.mcpServers, tool[1], JSON.parse(tool[2]));
@@ -410,7 +429,7 @@ function onSession(id, method, params) {
         case 'session.abort':
             write({ jsonrpc: '2.0', id, result: {} });
             if (session) {
-                session.waiting = false;
+                session.waiting = session.calling = false;
                 session.asked?.abort();
             }
             event(sessionId, 'abort', { reason: 'user' });

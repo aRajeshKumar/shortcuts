@@ -1,8 +1,7 @@
 /**
- * What an agent gets from CoC's tools with coc-server serving them
- * (`COC_STORE_OWNER_AGENT_TOOLS=server`) and with Node serving them: the same
- * list and the same answers, and a decision card it posts can be tapped.
- * The agent is a Freehand chat on coc-native's mock ACP agent.
+ * What an agent gets from CoC's tools: the list and the answers, and a
+ * decision card it posts can be tapped. The agent is the fake Copilot CLI,
+ * told which tool to call.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import { execFileSync } from 'child_process';
@@ -18,15 +17,15 @@ import { createConnectTransport } from '@connectrpc/connect-node';
 import { AutomationService, ChatService, ChatState, ChatView, CommentService, decodeCommentId, FileService, ProjectService, Role, RootKind, type Message } from '@plusplusoneplusplus/coc-api';
 import { findChromium } from '@plusplusoneplusplus/coc-native';
 import { GITHUB_TOKEN, startFakeGitHub, type FakeGitHub } from '../helpers/fake-github';
-import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
+import { rustFrontUnavailable, type RustFront } from './targets';
+import { startWithoutNode } from './without-node';
 
-const MOCK = path.resolve(__dirname, '../../../coc-native/rust/core/tests/fixtures/acp_turn/mock-agent.mjs');
-const why = process.platform === 'win32' ? 'the fake freehand is a script, not an executable, on Windows' : rustFrontUnavailable();
+const why = process.platform === 'win32' ? 'the Chromium wrapper is a shell script' : rustFrontUnavailable();
 const chromium = (() => { try { return findChromium(); } catch { return undefined; } })();
-/** What each owner answered, with ids and times taken out. */
-const answered = new Map<string, unknown[]>();
+/** What the tools answered, with ids and times taken out. */
+const answered: unknown[] = [];
 
-describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served by %s${why ? ` [skipped: ${why}]` : ''}`, owner => {
+describe.skipIf(why !== undefined)(`agent tools${why ? ` [skipped: ${why}]` : ''}`, () => {
     let dir: string;
     let front: RustFront;
     let github: FakeGitHub;
@@ -34,7 +33,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
     let chat: string;
     /** A chat for the agent to find. */
     let other: string;
-    /** Ids made along the way, and what the comparison calls them. */
+    /** Ids made along the way, and what the snapshot calls them. */
     let made: [id: string, name: string][] = [];
 
     const client = <T extends Parameters<typeof createClient>[0]>(service: T) =>
@@ -72,9 +71,9 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         answerIn(await replyTo(() => client(ChatService).sendMessage({ chatId: chat, text, workspaceId: project }), text));
     const ask = async (text: string) => {
         const result = await send(text);
-        answered.set(owner, [...answered.get(owner) ?? [], JSON.parse(made.reduce((text, [id, name]) => text.replaceAll(id, name), JSON.stringify(result))
+        answered.push(JSON.parse(made.reduce((text, [id, name]) => text.replaceAll(id, name), JSON.stringify(result))
             .replaceAll(chat, '<chat>').replaceAll(other, '<other>').replaceAll(project, '<project>').replaceAll(dir, '<dir>')
-            .replace(/dec_\w+/g, '<decision>').replace(/\b(plan|dot-png|counter)-[0-9a-f]{6}\b/g, '<$1>').replace(/(cron|wakeup)_(?!none)[\w-]+/g, '<$1>').replace(/(triggerId\\+":\\+")[\w-]+/g, '$1<trigger>').replace(/127\.0\.0\.1:\d+/g, '<port>').replace(/\d{8}-\d{6}-\d+/g, '<shot>').replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, '<uuid>').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '<time>'))]);
+            .replace(/dec_\w+/g, '<decision>').replace(/\b(plan|dot-png|counter)-[0-9a-f]{6}\b/g, '<$1>').replace(/(cron|wakeup)_(?!none)[\w-]+/g, '<$1>').replace(/(triggerId\\+":\\+")[\w-]+/g, '$1<trigger>').replace(/127\.0\.0\.1:\d+/g, '<port>').replace(/\d{8}-\d{6}-\d+/g, '<shot>').replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, '<uuid>').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '<time>')));
         return result as { isError?: boolean; content: { text: string }[]; tools: { name: string }[] };
     };
     const call = async (name: string, args: object) => {
@@ -84,34 +83,26 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
 
     beforeAll(async () => {
         dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-agent-tools-')));
-        const data = path.join(dir, 'data');
         const repo = path.join(dir, 'repo');
-        fs.mkdirSync(data);
-        fs.mkdirSync(repo);
         for (const extension of ['counter', 'session-tools']) {
             const folder = path.join(repo, '.github', 'extensions', extension);
             fs.mkdirSync(folder, { recursive: true });
             fs.copyFileSync(path.resolve('test/fixtures/canvas-extensions', extension === 'counter' ? 'minimal' : extension, 'extension.mjs'), path.join(folder, 'extension.mjs'));
         }
-        fs.writeFileSync(path.join(data, 'config.yaml'),
-            'defaultProvider: freehand\nfreehand:\n  enabled: true\nfeatures:\n  chatPad: true\nkusto:\n  enabled: true\ncanvasExtensions:\n  enabled: true\nbrowserControl:\n  enabled: true\nskills:\n  autoUpdate: false\n  defaultSkills: []\n');
-        const freehand = path.join(dir, 'freehand');
-        fs.writeFileSync(freehand, `#!/bin/sh\n[ "$1" = models ] && echo mock-1 && exit\nexec "${process.execPath}" "${MOCK}" "$@"\n`, { mode: 0o755 });
         // A container can't run Chromium's sandbox.
         fs.writeFileSync(path.join(dir, 'chromium'), `#!/bin/sh\nexec '${chromium}' --no-sandbox --no-proxy-server "$@"\n`, { mode: 0o755 });
+        // What loads the SDK that an extension imports, beside the entry.
+        fs.symlinkSync(path.resolve(__dirname, '../../dist/server'), path.join(dir, 'server'), 'junction');
         github = await startFakeGitHub([]);
-        front = await startRustFront('127.0.0.1', {
-            COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_AGENT_TOOLS: owner, COC_STORE_OWNER_CANVAS_EXTENSIONS: 'server',
-            COC_BROWSER_PATH: path.join(dir, 'chromium'),
-            COC_STORE_OWNER_PR_WATCHES: 'server', COC_STORE_OWNER_COMMENTS: 'server',
-            COC_TEST_GITHUB_API: github.url, COC_FREEHAND_PATH: freehand, FREEHAND_HOME: path.join(dir, 'home'),
-        }, false, data);
+        front = await startWithoutNode(dir, 'ws-tools', {}, 'features:\n  chatPad: true\nkusto:\n  enabled: true\ncanvasExtensions:\n  enabled: true\nbrowserControl:\n  enabled: true\n', {
+            COC_BROWSER_PATH: path.join(dir, 'chromium'), COC_TEST_GITHUB_API: github.url,
+        });
         await client(ProjectService).createRepo({ id: 'ws-tools', rootPath: repo, name: 'tools' });
         project = (await client(ProjectService).createProject({ name: 'Tools', repoIds: ['ws-tools'] })).project!.id;
-        other = (await client(ChatService).createChat({ repoId: 'ws-tools', text: 'striped horse', title: 'Zebra crossing', model: { provider: 'freehand' } })).chat!.id;
+        other = (await client(ChatService).createChat({ repoId: 'ws-tools', text: 'striped horse', title: 'Zebra crossing' })).chat!.id;
         await until(async () => expect((await client(ChatService).listMessages({ chatId: other, workspaceId: 'ws-tools' })).messages).toHaveLength(2));
         // The project's own chat, whose turns have the decision tools too.
-        const created = await client(ChatService).createChat({ repoId: project, text: 'COCLIST', title: 'Tools', model: { provider: 'freehand' } });
+        const created = await client(ChatService).createChat({ repoId: project, text: 'COCLIST', title: 'Tools' });
         chat = created.chat!.id;
         expect((await firstAnswer()).tools.length).toBeGreaterThan(5);
     }, 180_000);
@@ -132,7 +123,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         await call('suggest_follow_ups', { suggestions: ['Buy more', 'Stop', 'Sell'] });
         expect((await call('search_conversations', { title: 'Zebra', workspaceId: 'ws-tools' })).text).toContain(other);
         expect((await call('search_conversations', { query: 'striped', workspaceId: 'ws-tools' })).text).toContain(other);
-        expect((await call('get_conversation', { processId: other })).text).toContain('Echo: ');
+        expect((await call('get_conversation', { processId: other })).text).toContain('echo: ');
         await call('get_conversation', { processId: 'no-such-chat' });
         // This chat's own earlier messages, without the one that asks.
         const earlier = JSON.parse((await call('search_conversations', { query: 'paint', in_this_chat: true })).text);
@@ -257,7 +248,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
             expect((await call('browser', { action: 'open', url: 'https://example.com/' })).isError).toBe(true);
             await call('browser', { action: 'request_human' });
             await call('browser', { action: 'select', tab: 'none' });
-            if (owner === 'server') {
+            {
                 fs.writeFileSync(path.join(dir, 'app.js'), "require('http').createServer((_, response) => response.setHeader('content-type', 'text/html').end('<title>App</title><button>Go</button>')).listen(process.env.PORT)");
                 await configure({ 'browserControl.appPreviewEnabled': true });
                 const app = JSON.parse((await call('app_preview', { action: 'start', command: `node "${path.join(dir, 'app.js')}"` })).text);
@@ -265,8 +256,8 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
                 expect((await call('browser', { action: 'select', tab: app.tab })).text).toContain('Go');
                 expect(JSON.parse((await call('app_preview', { action: 'stop' })).text).status).toBe('stopped');
                 await configure({ 'browserControl.appPreviewEnabled': false });
-                // Node runs no apps to compare these with.
-                answered.get(owner)!.splice(-3);
+                // Their answers name ports and processes.
+                answered.splice(-3);
             }
             await serverBrowser(false);
             expect((await call('browser', { action: 'tabs' })).text).toContain('No CoC desktop window is open');
@@ -312,7 +303,6 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         const second = JSON.parse((await call('request_decision', card)).text).decision_id as string;
         await call('close_decision', { decision_id: second, chose: 0 });
         expect((await decisions())[1]).toMatchObject({ state: 'answered', chosen: 0, answeredBy: 'agent' });
-        expect(front.log().includes('serving agents their tools here')).toBe(owner === 'server');
     }, 120_000);
 
     it('questions the agent asks reach the chat, and the user or the agent answers them', async () => {
@@ -389,7 +379,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         const repo = path.join(dir, 'repo');
         const remote = path.join(dir, 'remote.git');
         const url = 'https://github.com/acme/app.git';
-        // The same dates give both owners' commits, and the branches named by them, the same ids.
+        // The same dates give the commits, and the branches named by them, the same ids.
         const at = '2026-01-02T03:04:05Z';
         const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8', env: { ...process.env, GIT_COMMITTER_DATE: at, GIT_AUTHOR_DATE: at } });
         git('init', '-q', '--bare', '-b', 'main', remote);
@@ -422,7 +412,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         expect(await query({})).toMatchObject({ code: 'provider-unavailable' });
         github.fail.set('/pulls', { status: 403, message: 'Resource not accessible by integration' });
         expect(await create({ title: 'Topic' })).toMatchObject({ success: false, code: 'not-authorized' });
-        answered.set(owner, [...answered.get(owner) ?? [], github.takeRequests().filter(request => /^(GET|POST) \/repos\/acme\/app\/pulls[? ]/.test(request))]);
+        answered.push(github.takeRequests().filter(request => /^(GET|POST) \/repos\/acme\/app\/pulls[? ]/.test(request)));
     }, 120_000);
 
     it('lists the projects and threads, and changes what the project keeps about them', async () => {
@@ -430,9 +420,9 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         const saved = async () => (await client(ProjectService).getProject({ id: project })).project!;
         made.push([chat, '<first chat>']);
         // From here on the agent is the one of the project's own chat, which has the tools for its threads.
-        chat = (await client(ChatService).createChat({ projectId: project, text: 'COCLIST', title: 'Main', model: { provider: 'freehand' } })).chat!.id;
+        chat = (await client(ChatService).createChat({ projectId: project, text: 'COCLIST', title: 'Main' })).chat!.id;
         expect((await firstAnswer()).tools.map((tool: { name: string }) => tool.name)).toContain('project_threads');
-        const thread = (await client(ChatService).createChat({ repoId: project, text: 'grey horse', title: 'Donkey', model: { provider: 'freehand' } })).chat!.id;
+        const thread = (await client(ChatService).createChat({ repoId: project, text: 'grey horse', title: 'Donkey' })).chat!.id;
         made.push([thread, '<thread>']);
         await until(async () => expect((await client(ChatService).listMessages({ chatId: thread, workspaceId: project })).messages).toHaveLength(2));
         const far = (await client(ProjectService).createProject({ name: 'Far', repoIds: [] })).project!.id;
@@ -462,7 +452,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         expect((await saved()).instructions).toBe('');
     }, 120_000);
 
-    it.runIf(owner === 'server')('and both owners answer the same', () => {
-        expect(answered.get('server')).toEqual(answered.get('node'));
+    it.runIf(process.platform === 'linux')('and the answers are as in the snapshot', () => {
+        expect(answered).toMatchSnapshot();
     });
 });

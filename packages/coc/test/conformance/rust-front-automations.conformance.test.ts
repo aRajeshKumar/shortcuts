@@ -1,10 +1,6 @@
 /**
- * Schedules (`AutomationService`), which coc-server keeps and runs. A call that
- * reaches Node first (`?node`: phones and other computers do) is passed on, so
- * a read must match the direct answer byte for byte. The answers to changes,
- * whose ids and times differ, and the files they leave must match on two
- * servers, one asked directly and one through Node, once those are named.
- * Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * Schedules (`AutomationService`), which coc-server keeps and runs: its answers and the files it
+ * leaves, once ids and times are named. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as http from 'http';
@@ -27,7 +23,7 @@ function post(baseUrl: string, method: Method, request: object, { proto = false,
     const { name, input } = AutomationService.method[method] as { name: string; input: DescMessage };
     const text = JSON.stringify(request);
     const body = proto ? Buffer.from(toBinary(input, fromJsonString(input, text))) : Buffer.from(text);
-    const url = new URL(`/rpc/coc.v1.AutomationService/${name}${node ? '?node' : ''}`, baseUrl);
+    const url = new URL(`/rpc/coc.v1.AutomationService/${name}`, baseUrl);
     return new Promise((resolve, reject) => {
         const req = http.request(url, {
             method: 'POST', headers: { 'content-type': `application/${proto ? 'proto' : 'json'}`, 'content-length': body.length },
@@ -53,7 +49,7 @@ describe.skipIf(why !== undefined)(`Rust front automations${why ? ` [skipped: ${
     let project = '';
 
     beforeAll(async () => {
-        fronts = await Promise.all([1, 2].map(() => startRustFront(undefined, { COC_STORE_OWNER_QUEUE: 'server' })));
+        fronts = await Promise.all([1, 2].map(() => startRustFront()));
         for (const front of fronts) {
             const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-automations-')));
             roots.set(front, root);

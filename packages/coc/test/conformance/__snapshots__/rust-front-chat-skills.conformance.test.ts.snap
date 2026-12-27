@@ -1,0 +1,88 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Rust front chat skills > picks the skills of a chat in every place 1`] = `
+{
+  "bare": {
+    "off": [],
+    "skills": {
+      "cloud": "home/OneDrive/.github/skills",
+      "mine": "plugin/skills",
+      "off-everywhere": "data/skills",
+      "plugged": "plugin/skills",
+      "shared": "plugin/skills",
+    },
+  },
+  "project": {
+    "off": [
+      "member",
+    ],
+    "skills": {
+      "cloud": "home/OneDrive/.github/skills",
+      "mine": "plugin/skills",
+      "of-project": "data/repos/group-p/.github/skills",
+      "off-everywhere": "data/skills",
+      "off-here": "repo/.github/skills",
+      "own": "repo/.github/skills",
+      "plugged": "plugin/skills",
+      "shared": "repo/.github/skills",
+    },
+  },
+  "repo": {
+    "off": [
+      "off-here",
+      "gone",
+    ],
+    "skills": {
+      "cloud": "home/OneDrive/.github/skills",
+      "extra": "repo/tools/skills",
+      "far": "far",
+      "mine": "plugin/skills",
+      "off-everywhere": "data/skills",
+      "own": "repo/.github/skills",
+      "plugged": "plugin/skills",
+      "shared": "repo/.github/skills",
+      "single": "single",
+    },
+  },
+  "sandbox-here": {
+    "off": [
+      "member",
+    ],
+    "skills": {
+      "box-extra": "here/tools/skills",
+      "cloud": "home/OneDrive/.github/skills",
+      "in-box": "here/.github/skills",
+      "mine": "plugin/skills",
+      "of-project": "data/repos/group-p/.github/skills",
+      "off-everywhere": "data/skills",
+      "plugged": "plugin/skills",
+      "shared": "data/repos/group-p/.github/skills",
+    },
+  },
+  "sandbox-sent": {
+    "off": [
+      "box-off",
+      "sent-off",
+    ],
+    "skills": {
+      "box-extra": "sent/tools/skills",
+      "boxed": "boxed",
+      "in-box": "sent/.github/skills",
+      "sent-skill": "sent",
+      "shared": "shared",
+      "theirs": "theirs",
+    },
+  },
+  "second": {
+    "off": [],
+    "skills": {
+      "cloud": "home/OneDrive/.github/skills",
+      "member": "second/.github/skills",
+      "mine": "plugin/skills",
+      "off-everywhere": "data/skills",
+      "plugged": "plugin/skills",
+      "shared": "second/.github/skills",
+    },
+  },
+}
+`;

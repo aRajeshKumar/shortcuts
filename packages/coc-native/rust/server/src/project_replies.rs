@@ -292,7 +292,7 @@ pub(crate) async fn record_failure(
         .await
 }
 
-/// Record the result of job `id`. The inner error says that the result does
+/// Record the result of job `id`, which its chat is then to get. The inner error says that the result does
 /// not have its shape.
 pub(crate) async fn record_result(
     chats: &ChatDatabase,
@@ -300,7 +300,8 @@ pub(crate) async fn record_result(
     id: &str,
     result: Js,
 ) -> Result<Result<(), String>, String> {
-    let input = vec![("jobId", Js::str(id)), ("result", result)];
+    let delivery = Js::obj(vec![("state", Js::str("pending"))]);
+    let input = vec![("jobId", Js::str(id)), ("result", result), ("delivery", delivery)];
     let recorded =
         with_ledger(chats, workspace, move |ledger| match ledger.run("jobs.recordResult", input) {
             Ok(_) => Ok(Ok(())),
@@ -493,5 +494,34 @@ impl Ledger<'_> {
         let own = workspaces.iter().find(|workspace| workspace.prop("id") == *id);
         let name = own.map(|workspace| workspace.prop("name")).filter(Js::truthy);
         Ok(name.unwrap_or_else(|| id.clone()).js_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_result_waits_for_its_chat_and_a_malformed_one_is_refused() {
+        let data = tempfile::tempdir().unwrap();
+        let chats = ChatDatabase::default();
+        chats.open(data.path().to_str().unwrap()).unwrap();
+        let job = serde_json::json!({
+            "id": "m1", "kind": "project-message", "title": "Beta",
+            "parent": { "workspaceId": "alpha", "processId": "asks" },
+            "child": { "workspaceId": "beta", "processId": "answers", "requestId": "m1" },
+        });
+        register_message(&chats, &Js::from_value(&job)).await.unwrap();
+
+        let malformed = Js::from_value(&serde_json::json!({ "outcome": "maybe" }));
+        record_result(&chats, "alpha", "m1", malformed).await.unwrap().unwrap_err();
+
+        let result = serde_json::json!({
+            "terminalEventId": "e1", "outcome": "completed", "summary": "Done", "links": [],
+        });
+        record_result(&chats, "alpha", "m1", Js::from_value(&result)).await.unwrap().unwrap();
+        let terminal = jobs(&chats, "alpha").await.unwrap()[0].prop("terminal");
+        assert_eq!(terminal.prop("result").prop("summary"), Js::str("Done"));
+        assert_eq!(terminal.prop("delivery").prop("state"), Js::str("pending"));
     }
 }

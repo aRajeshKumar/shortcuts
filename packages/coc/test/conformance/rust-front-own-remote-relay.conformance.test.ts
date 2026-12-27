@@ -1,6 +1,6 @@
 /**
- * What a page asks of another CoC server through this one (`/remote/…`), and an address that no server has:
- * a server without Node must answer as one with it. Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * What a page asks of another CoC server through this one (`/remote/…`), and an address that no server
+ * has. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as http from 'http';

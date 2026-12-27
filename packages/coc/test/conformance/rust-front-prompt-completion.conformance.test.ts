@@ -1,60 +1,37 @@
 /**
  * The end coc-server suggests for a prompt that someone is typing, and what it
  * tells the scripted Copilot, Codex or Claude tool for it, as in the snapshots.
- * This test process stands in for the Node server.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
-import { spawn, type ChildProcess } from 'child_process';
 import * as fs from 'fs';
-import * as http from 'http';
-import type { AddressInfo } from 'net';
 import * as os from 'os';
 import * as path from 'path';
-import { toJson } from '@bufbuild/protobuf';
+import { fromJson, toJson } from '@bufbuild/protobuf';
 import { ValueSchema } from '@bufbuild/protobuf/wkt';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { InternalChannelClient } from '@plusplusoneplusplus/coc-native';
 import { ChatService, createCocClient, createCocTransport, SettingScopeKind, SettingService } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { query } from '../../src/agents/claude-cli/query';
-import { ClaudeSDKService } from '../../src/agents/claude-sdk-service';
-import { CodexSDKService } from '../../src/agents/codex-sdk-service';
-import { CopilotSDKService } from '../../src/agents/copilot-sdk-service';
-import { agentLaunch } from '../../src/agents/server-agent-catalog';
-import type { ISDKService } from '../../src/agents/types';
-import { setFrontSecret } from '../../src/server/front';
-import { createFrontEventHandler } from '../../src/server/front-events';
-import { promptCompletionFrontRegistration } from '../../src/server/processes/prompt-completion-front';
 import { expectLogged } from './answer-log';
-import { builtCocServer, rustFrontUnavailable } from './targets';
+import { rustFrontUnavailable, type RustFront } from './targets';
+import { installFakeCodex, startWithoutNode } from './without-node';
 
 const why = rustFrontUnavailable();
-const COPILOT = path.resolve(__dirname, '../../../coc-native/rust/core/tests/fixtures/copilot/fake-cli.cjs');
-const CODEX = path.resolve(__dirname, '../../../coc-native/rust/core/tests/fixtures/codex_client/fake-app-server.mjs');
-const CLAUDE = path.resolve(__dirname, '../fixtures/claude-remote/fake-claude.cjs');
-const CHILD = path.resolve(__dirname, '../fixtures/codex-remote/front-child.cjs');
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 
 interface Ask { prefix: string; workspaceId?: string; processId?: string; surface?: string; mode?: string }
 
 describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipped: ${why}]` : ''}`, () => {
     let dir: string;
-    let front: ChildProcess | undefined;
-    let server: http.Server;
+    let front: RustFront;
     let baseUrl: string;
-    let store: SqliteProcessStore;
-    let copilot: CopilotSDKService;
-    let internal: InternalChannelClient;
-    let agents: { codex: CodexSDKService; claude: ClaudeSDKService };
     const toolLog = (agent: 'codex' | 'claude') => path.join(dir, `${agent}-tools.log`);
-    const completionAi: { current?: ISDKService } = {};
+    /** Makes `agent` the one that completes prompts. */
+    const runOn = (agent: string) => createCocClient(SettingService, createCocTransport({ baseUrl }))
+        .updateSettings({ scope: { kind: SettingScopeKind.SERVER }, values: { defaultProvider: fromJson(ValueSchema, agent) } });
     /** What was suggested in this test, and what the tool was told. */
     let log: unknown[] = [];
-    /** The server is up once the chat database is open, as with `coc serve`. */
-    let up = false;
-    const saved = { ...process.env };
 
-    const cliLog = () => path.join(dir, 'server.log');
+    const cliLog = () => path.join(dir, 'cli.log');
     const catalogClients = new Set<string>();
     /** What a tool was told since the last look, without the ids. */
     const told = () => {
@@ -93,69 +70,16 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
 
     beforeAll(async () => {
         dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-completion-')));
-        const dataDir = path.join(dir, 'data');
-        fs.mkdirSync(dataDir);
         // No sign-in of this machine is read.
-        process.env.COPILOT_HOME = path.join(dir, 'copilot');
-        // Set where Claude Code runs the tests.
-        delete process.env.CLAUDE_CODE_ENTRYPOINT;
+        installFakeCodex(dir, [{ slug: 'my-model', display_name: 'My model', visibility: 'list' }]);
+        fs.mkdirSync(path.join(dir, 'data'));
         prefer({ enabled: true });
-
-        const env = { ...process.env, FAKE_COPILOT_LOG: cliLog(), FAKE_COPILOT_LOG_CLI: '1' } as Record<string, string>;
-        copilot = new CopilotSDKService();
-        Object.assign(copilot, {
-            availabilityCache: { available: true, sdkPath: COPILOT },
-            catalogLaunch: async () => agentLaunch(process.execPath, [COPILOT], env),
+        front = await startWithoutNode(dir, 'ws-a', {}, 'codex:\n  enabled: true\n', {
+            COPILOT_HOME: path.join(dir, 'copilot'), COPILOT_GITHUB_TOKEN: '', FAKE_COPILOT_LAST_LINE: '', FAKE_CLAUDE_LAST_LINE: '',
+            FAKE_COPILOT_LOG_CLI: '1', FAKE_CODEX_LOG: toolLog('codex'), FAKE_CLAUDE_LOG: toolLog('claude'), FAKE_LOG_PARAMS: '1',
         });
-        completionAi.current = copilot;
-        Object.assign(process.env, { FAKE_CODEX_LOG: toolLog('codex'), FAKE_CLAUDE_LOG: toolLog('claude'), FAKE_LOG_PARAMS: '1' });
-        agents = { codex: new CodexSDKService(), claude: new ClaudeSDKService() };
-        Object.assign(agents.codex, { availabilityCache: { available: true }, codexCtor: class {}, resolveCodexSpawn: () => ({ command: process.execPath, prefixArgs: [CODEX] }) });
-        Object.assign(agents.codex, { sdk: (agents.codex as unknown as { createAppServerClient(options: object): object }).createAppServerClient({ idleClose: true }) });
-        Object.assign(agents.claude, {
-            availabilityCache: { available: true }, queryFn: query,
-            resolveClaudeCliCommand: () => ({ command: process.execPath, args: [CLAUDE] }), resolveClaudeExecutablePath: () => CLAUDE,
-        });
-
-        const answer = createFrontEventHandler([{ queries: {
-            'settings-context': async () => ({ dataDir: path.join(dir, 'data'), configPath: path.join(dir, 'data', 'config.yaml'), revision: 0, address: null, repoRoot: null, trustedDirs: [] }),
-            'prompt-completion': body => promptCompletionFrontRegistration({ completionAi: completionAi.current }).queries!['prompt-completion'](body),
-        } }]);
-        server = http.createServer((req, res) => {
-            if (answer(req, res)) {return;}
-            res.writeHead(req.url === '/api/health' && up ? 200 : 404, { 'content-type': 'application/json' });
-            res.end('{}');
-        });
-        await new Promise<void>(resolve => { server.listen(0, '127.0.0.1', resolve); });
-        const info = path.join(dir, 'front.json');
-        front = spawn(builtCocServer(), ['--port', '0', '--node', process.execPath, '--entry', CHILD], {
-            env: {
-                ...process.env, FRONT_INFO_FILE: info, FRONT_NODE_PORT: String((server.address() as AddressInfo).port),
-                COC_STORE_OWNER_AGENT_CATALOG: 'server', COC_STORE_OWNER_SQLITE: 'server',
-            },
-            stdio: ['ignore', 'ignore', 'pipe'],
-        });
-        let stderr = '';
-        front.stderr!.on('data', chunk => { stderr += String(chunk); });
-        const deadline = Date.now() + 60_000;
-        while (!stderr.includes('[coc-server] listening on') || !fs.existsSync(info)) {
-            if (Date.now() > deadline || front.exitCode !== null) {throw new Error(`coc-server did not start: ${stderr}`);}
-            await new Promise(resolve => setTimeout(resolve, 50));
-        }
-        baseUrl = /\[coc-server\] listening on (http:\/\/\S+)/.exec(stderr)![1];
-        const channel = JSON.parse(fs.readFileSync(info, 'utf8')) as { port: number; secret: string };
-        setFrontSecret(channel.secret);
-        // As `coc serve` does before it opens the database.
-        internal = new InternalChannelClient(channel);
-        await internal.call('sqlite', 'open', { dataDir });
-        await internal.call('settings', 'open-config', { configPath: path.join(dataDir, 'config.yaml') });
-        up = true;
-        while (!stderr.includes('[coc-server] ready')) {
-            if (Date.now() > deadline || front.exitCode !== null) {throw new Error(`coc-server did not get ready: ${stderr}`);}
-            await new Promise(resolve => setTimeout(resolve, 50));
-        }
-
-        store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
+        baseUrl = front.url;
+        const store = new SqliteProcessStore({ dbPath: path.join(dir, 'data', 'processes.db') });
         const chat = (id: string, workspaceId: string, fullPrompt: string, minute: number, followUps: string[] = []) => store.addProcess({
             id, type: 'queue-chat', promptPreview: fullPrompt.slice(0, 20), fullPrompt, status: 'completed',
             startTime: new Date(Date.UTC(2026, 0, 1, 0, minute)), metadata: { type: 'queue-chat', workspaceId },
@@ -164,25 +88,15 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
         await chat('one', 'ws-a', 'Fix the login page', 1, ['now add a test for 100% of it', 'and push it']);
         await chat('two', 'ws-a', 'Fix the login page', 2);
         await chat('three', 'ws-b', 'Fix the build — 日本語 too', 3, ['now rename it']);
+        store.close();
     }, 120_000);
 
     afterAll(async () => {
-        setFrontSecret(undefined);
-        if (front && front.exitCode === null) {
-            const exited = new Promise(resolve => front!.once('exit', resolve));
-            front.kill('SIGTERM');
-            await exited;
-        }
-        server?.closeAllConnections();
-        await new Promise(resolve => { server ? server.close(resolve) : resolve(undefined); });
-        store?.close();
-        await copilot?.cleanup();
-        for (const agent of Object.values(agents ?? {})) {agent.dispose();}
-        process.env = saved;
+        await front?.close();
         fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     }, 60_000);
 
-    beforeEach(() => { completionAi.current = copilot; log = []; });
+    beforeEach(() => { log = []; });
     afterEach(() => { expectLogged(log); });
 
     it('asks something small at the start, so the first real one is quick', async () => {
@@ -312,14 +226,10 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
         };
         /** Its lines; the JSON of each read, since only the order of its keys differs. */
         const lines = (text: string) => text.split('\n').map(line => { const at = line.indexOf('{'); return at < 0 ? line : [line.slice(0, at), JSON.parse(line.slice(at)) as unknown]; });
-        let service: ISDKService;
-        beforeEach(() => {
-            service = agents[agent];
-            completionAi.current = service;
-            heard();
-        });
+        beforeAll(async () => { await runOn(agent); });
+        beforeEach(() => { heard(); });
 
-        it('asks its model the same', async () => {
+        it('asks its model', async () => {
             const model = agent === 'claude' ? 'sonnet' : 'my-model';
             prefer({ enabled: true, ai: { model } });
             for (const mode of ['ai', 'hybrid']) {
@@ -342,7 +252,7 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
     });
 
     it('takes the end from history for an agent that completes nothing', async () => {
-        completionAi.current = undefined;
+        await runOn('freehand');
         expect(await suggested({ prefix: 'Fix the login' })).toMatchObject({ completion: ' page', source: 'history', prompts: [] });
         expect((await suggested({ prefix: 'Fix the login', mode: 'ai' })).completion).toBe('');
     }, 60_000);

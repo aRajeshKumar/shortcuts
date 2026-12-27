@@ -11,13 +11,15 @@ import * as https from 'https';
 import type { AddressInfo } from 'net';
 import * as os from 'os';
 import * as path from 'path';
-import { pathToFileURL } from 'url';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import { findChromium } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
 import type { BrowserCommand } from '@plusplusoneplusplus/coc-shared/coc';
-import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
+import { ChatMode, ChatService, ProjectService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { ScriptedAgent, type ScriptedTurn } from './scripted-agent';
+import { rustFrontUnavailable } from './targets';
+import { startWithoutNode } from './without-node';
 
 type Message = Record<string, any>;
 
@@ -121,14 +123,20 @@ class Viewer {
     }
 }
 
+/** What the agent's tool said: `error` instead of `text` when it failed. */
+interface Answer { text: string; error?: string }
+
 interface Server {
-    run(command: BrowserCommand, options?: { chat?: string; tab?: string; stopAfter?: number; inputAllowed?: boolean }): Promise<Message>;
-    closeChat(chat: string): Promise<unknown>;
+    /** Runs a command with the agent's `browser` tool; one with `stopAfter` is given up after that many ms. */
+    run(command: BrowserCommand, options?: { chat?: string; stopAfter?: number }): Promise<Answer>;
+    /** Ends the turns of all chats: only a few run at once. */
+    rest(): void;
+    /** Deletes a chat. */
+    remove(chat: string): Promise<void>;
     /** Runs the agent's `app_preview` tool. */
     app(args: Message, chat?: string): Promise<Message>;
     /** Marks a chat resolved. */
     resolve(chat: string): Promise<void>;
-    dataDir: string;
     /** Where the chats work. */
     folder: string;
     view(chat: string): Viewer;
@@ -138,34 +146,85 @@ interface Server {
     close(): Promise<void>;
 }
 
-async function start(browser: string): Promise<Server> {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-browser-'));
-    const portFile = path.join(dir, 'port');
-    const front: RustFront = await startRustFront('127.0.0.1', {
-        COC_BROWSER_PATH: browser,
-        COC_BROWSER_CONTROL: portFile,
-        NODE_OPTIONS: `--import=${pathToFileURL(path.join(__dirname, 'browser-control.mjs')).href}`,
+/** The elements a snapshot lists, each with the frame it is in. */
+function elements({ text }: Answer): { ref: string; line: string; frame?: string }[] {
+    let frame: string | undefined;
+    return text.split('\n').flatMap(line => {
+        frame = /\[frame (\S+) \|/.exec(line)?.[1] ?? frame;
+        const ref = /^[\s+]*(?:\[frame \S+\] )?(e\d+) \w/.exec(line)?.[1];
+        return ref ? [{ ref, line, frame }] : [];
     });
-    const folder = path.join(dir, 'project');
-    fs.mkdirSync(folder);
+}
+/** The tabs a `tabs` command lists. */
+const tabsOf = ({ text }: Answer) => text.split('\n').flatMap(line => {
+    const [, id, title] = /^(\S+)(?: \*)? "(.*)" · /.exec(line) ?? [];
+    return id ? [{ id, title }] : [];
+});
+
+async function start(browser: string): Promise<Server> {
+    const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-browser-')));
+    const pidFile = path.join(dir, 'chromium.pid');
+    const agent = await ScriptedAgent.start();
+    const front = await startWithoutNode(dir, 'ws', {}, '', { ...agent.env, COC_BROWSER_PATH: browser, COC_BROWSER_PID: pidFile });
+    const folder = path.join(dir, 'repo');
+    const transport = createCocTransport({ baseUrl: front.url });
+    await createCocClient(ProjectService, transport).createRepo({ id: 'ws', rootPath: folder, name: 'browser' });
+    const chats = createCocClient(ChatService, transport);
     const dbPath = path.join(front.dataDir, 'processes.db');
     const store = new SqliteProcessStore({ dbPath });
-    for (const id of ['agent', 'viewer', 'comments', 'both', 'other', 'shared', 'app', 'app2']) {
+    for (const id of ['agent', 'viewer', 'comments', 'both', 'other', 'shared', 'last', 'app', 'app2', 'app3']) {
         await store.addProcess({ id, type: 'chat', promptPreview: id, fullPrompt: id, status: 'completed', startTime: new Date(), workingDirectory: folder, metadata: { type: 'chat', workspaceId: 'ws' }, conversationTurns: [] } as unknown as AIProcess);
     }
     store.close();
-    const post = async (body: object) => (await fetch(`http://127.0.0.1:${fs.readFileSync(portFile, 'utf8')}`, { method: 'POST', body: JSON.stringify(body) })).json() as Promise<Message>;
+    /** The turn of each chat whose agent is at work. */
+    const turns = new Map<string, Promise<ScriptedTurn>>();
+    const rest = () => {
+        for (const turn of turns.values()) {void turn.then(turn => turn.end(), () => {});}
+        turns.clear();
+    };
+    const turnOf = (chat: string) => {
+        // Only an agent that may change files runs apps, and those work one at a time.
+        const mode = chat.startsWith('app') ? ChatMode.AUTOPILOT : ChatMode.ASK;
+        if (mode === ChatMode.AUTOPILOT && !turns.has(chat)) {rest();}
+        const turn = turns.get(chat) ?? chats.sendMessage({ chatId: chat, text: `work in ${chat}`, mode }).then(() => agent.turn(`work in ${chat}`));
+        turns.set(chat, turn);
+        return turn;
+    };
+    const tool = async (chat: string, name: string, args: object, stopAfter?: number): Promise<Answer> => {
+        const turn = await turnOf(chat);
+        const stop = stopAfter === undefined ? undefined : AbortSignal.timeout(stopAfter);
+        return turn.call(name, args, stop).then(({ text, isError }) => (isError ? { text, error: text } : { text }), error => {
+            if (!stop?.aborted) {throw error;}
+            return { text: 'given up', error: 'given up' };
+        });
+    };
     const viewers: Viewer[] = [];
     return {
-        run: (command, { chat = 'agent', tab, stopAfter, inputAllowed = true } = {}) => post({ args: ['ws', chat, command, tab, null, null, null, inputAllowed], stopAfter }),
-        closeChat: chat => post({ closeChat: ['ws', chat] }),
-        app: (args, chat = 'app') => post({ app: ['ws', chat, args] }),
+        run: async (command, { chat = 'agent', stopAfter } = {}) => {
+            const answer = await tool(chat, 'browser', command, stopAfter);
+            const shot = /saved: !\[screenshot\]\(<(.*)>\)/.exec(answer.text)?.[1];
+            if (!shot) {return answer;}
+            const picture = fs.readFileSync(shot);
+            return { text: answer.text.replace(shot, picture[0] === 0xff ? `jpeg ${jpegSize(picture)}` : `png ${pngSize(picture)}`) };
+        },
+        rest,
+        remove: async chat => {
+            const turn = turns.get(chat);
+            turns.delete(chat);
+            (await turn)?.end();
+            // It still counts as running for a moment.
+            await vi.waitFor(() => chats.deleteChat({ id: chat }), 10_000);
+        },
+        app: async (args, chat = 'app') => {
+            const { text, error } = await tool(chat, 'app_preview', args);
+            return error === undefined ? JSON.parse(text) as Message : { error };
+        },
         resolve: async chat => {
             const own = new SqliteProcessStore({ dbPath });
             await own.updateProcess(chat, { metadata: { type: 'chat', workspaceId: 'ws', threadResolution: { resolved: true, at: new Date().toISOString() } } as never });
             own.close();
         },
-        dataDir: front.dataDir, folder,
+        folder,
         view: chat => {
             const viewer = new Viewer(front.url, chat);
             viewers.push(viewer);
@@ -177,10 +236,11 @@ async function start(browser: string): Promise<Server> {
             });
             expect(res.status).toBe(200);
         },
-        crash: () => { process.kill(Number(fs.readFileSync(`${portFile}.pid`, 'utf8')), 'SIGKILL'); },
+        crash: () => { process.kill(Number(fs.readFileSync(pidFile, 'utf8')), 'SIGKILL'); },
         close: async () => {
             for (const viewer of viewers) {viewer.close();}
             await front.close();
+            agent.close();
             fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
         },
     };
@@ -224,20 +284,23 @@ describe.skipIf(why !== undefined)(`Rust front server browser${why ? ` [skipped:
         }));
         dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-chromium-'));
         const browser = path.join(dir, 'chromium');
-        fs.writeFileSync(browser, `#!/bin/sh\necho $$ > "$COC_BROWSER_CONTROL.pid"\nexec '${executable}' --no-sandbox --no-proxy-server --ignore-certificate-errors '--host-resolver-rules=MAP *.test 127.0.0.1:${site}' "$@"\n`, { mode: 0o755 });
+        fs.writeFileSync(browser, `#!/bin/sh\necho $$ > "$COC_BROWSER_PID"\nexec '${executable}' --no-sandbox --no-proxy-server --ignore-certificate-errors '--host-resolver-rules=MAP *.test 127.0.0.1:${site}' "$@"\n`, { mode: 0o755 });
         server = await start(browser);
     }, 180_000);
+    afterEach(() => server.rest());
     afterAll(async () => {
         await server?.close();
         for (const site of sites) { site.closeAllConnections(); site.close(); }
         fs.rmSync(dir, { recursive: true, force: true });
     });
 
-    /** What a snapshot keeps: elements by role and name, the start of a long text or list, and no reference numbers. */
+    /** What a snapshot keeps: the start of a long text or list, and no reference numbers. */
     const brief = (value: unknown): unknown => JSON.parse(JSON.stringify(value, (key, field) => {
         if (['ref', 'document', 'frame', 'nextOffset'].includes(key)) {return undefined;}
         if (Array.isArray(field) && field[0]?.role) {return [`${field.length} elements`, ...field.slice(0, 10).map((element: Message) => `${element.role} ${element.name}`)];}
-        return typeof field === 'string' && field.length > 300 ? `${field.slice(0, 300)}... ${field.length} characters` : field;
+        if (typeof field !== 'string') {return field;}
+        const text = field.replace(/\b[0-9A-F]{32}\b/g, 'TAB').replace(/\be\d+(?= \w+ ")/g, 'eN').replace(/\bref=e\d+/g, 'ref=eN').replace(/offset=\d+/g, 'offset=N');
+        return text.length > 1500 ? `${text.slice(0, 1500)}...` : text;
     }).replaceAll(`:${new URL(base).port}`, ':PORT'));
     /** Runs a scenario; what it returns must match the snapshot. */
     async function logged(scenario: () => Promise<unknown>): Promise<any> {
@@ -248,6 +311,10 @@ describe.skipIf(why !== undefined)(`Rust front server browser${why ? ` [skipped:
 
     it('turns viewers away while the browser is off, and refuses unknown chats', async () => {
         const closed = await logged(async () => {
+            // A turn has the tool when the browser is on as it begins.
+            await server.configure({ 'browserControl.enabled': true });
+            await server.run({ action: 'tabs' });
+            await server.configure({ 'browserControl.enabled': false });
             const viewer = server.view('viewer');
             await expect.poll(() => viewer.closed).toBeDefined();
             const refused = await server.run({ action: 'tabs' });
@@ -266,29 +333,26 @@ describe.skipIf(why !== undefined)(`Rust front server browser${why ? ` [skipped:
             return [viewer.closed, refused, stranger.closed, now.got, left];
         });
         expect(closed[0]).toBe(4003);
-        expect(closed[1]).toEqual({ error: 'Browser control is disabled' });
+        expect(closed[1].error).toBe('Browser control is disabled');
         expect(closed[2]).toBe(4001);
     }, 120_000);
 
     it('runs an agent\'s commands', async () => {
         const results = await logged(async () => {
-            const out: Message[] = [];
-            let tab: string | undefined;
+            const out: Answer[] = [];
             const run = async (command: BrowserCommand, options = {}) => {
-                const answer = await server.run(command, { tab, ...options });
-                tab = answer.value?.tab ?? tab;
+                const answer = await server.run(command, options);
                 out.push(answer);
-                return answer.value ?? answer;
+                return answer;
             };
             const ref = async (name: string): Promise<string> => {
-                const found = (await run({ action: 'snapshot' })).elements.find((element: Message) => element.name.includes(name));
+                const found = elements(await run({ action: 'snapshot' })).find(({ line }) => line.includes(name));
                 expect(found, name).toBeDefined();
-                return found.ref;
+                return found!.ref;
             };
             await run({ action: 'open', url: 'https://outside.invalid/' });
             await run({ action: 'request_human', text: 'help' });
             await run({ action: 'snapshot' });
-            await run({ action: 'open', url: `${base}/` }, { inputAllowed: false });
             await run({ action: 'open', url: `${base}/` });
             await run({ action: 'snapshot', all: true });
             await run({ action: 'type', ref: await ref('Name'), text: 'Ada "é" 😀' });
@@ -331,43 +395,41 @@ describe.skipIf(why !== undefined)(`Rust front server browser${why ? ` [skipped:
             await run({ action: 'snapshot' });
             await run({ action: 'type', ref: await ref('Search'), text: 'a', submit: true });
             await run({ action: 'open', url: `${base}/`, newTab: true });
-            const first = tab;
             await run({ action: 'click', ref: await ref('New window') });
-            await expect.poll(async () => (await server.run({ action: 'tabs' })).value.tabs.map((entry: Message) => entry.title), { timeout: 10_000 }).toEqual(['Second', 'Home', 'Second']);
+            const tabs = async () => tabsOf(await server.run({ action: 'tabs' }));
+            await expect.poll(async () => (await tabs()).map(({ title }) => title), { timeout: 10_000 }).toEqual(['Second', 'Home', 'Second']);
             await run({ action: 'select', tab: 'none' });
-            tab = first;
+            const [first] = await tabs();
+            await run({ action: 'select', tab: first.id });
             // Another chat has cookies of its own, and does not see these tabs.
-            const other = await server.run({ action: 'open', url: `${base}/second` }, { chat: 'other' });
-            out.push(other, await server.run({ action: 'read' }, { chat: 'other', tab: other.value.tab }), await server.run({ action: 'select', tab }, { chat: 'other' }));
-            out.push(await server.closeChat('agent') as Message);
-            await run({ action: 'tabs' });
+            for (const command of [{ action: 'open', url: `${base}/second` }, { action: 'read' }, { action: 'select', tab: first.id }] as BrowserCommand[]) {await run(command, { chat: 'other' });}
+            await server.remove('agent');
             return out;
         });
-        const errors = results.map((answer: Message) => answer.error).filter(Boolean);
+        const errors = (results as Answer[]).flatMap(({ error }) => error ?? []);
         expect(errors).toEqual([
-            expect.stringContaining('opens only pages that machine serves'), 'request_human is not available in the server\'s browser', 'No browser tab selected; use tabs, select or open',
-            'demo-no-input: ask the user before acting in the browser', expect.any(String), expect.stringContaining('no luck'), 'Unknown key modifier: Hyper', 'No page to go back to',
-            ...Array(3).fill(expect.stringContaining('Blocked: https://outside.invalid/')), expect.stringContaining('Could not open http://127.0.0.1:1/'), 'stopped by the user',
+            expect.stringContaining('opens only pages that machine serves'), expect.stringContaining('request_human'), 'No browser tab selected; use tabs, select or open',
+            expect.any(String), expect.stringContaining('no luck'), 'Unknown key modifier: Hyper', 'No page to go back to',
+            ...Array(3).fill(expect.stringContaining('Blocked: https://outside.invalid/')), expect.stringContaining('Could not open http://127.0.0.1:1/'), 'given up',
             'Browser tab not found; use tabs, select or open', 'Browser tab not found; use tabs, select or open',
         ]);
-        expect(results.filter((answer: Message) => answer.value?.lateBlock)).toHaveLength(1);
+        expect((results as Answer[]).filter(({ text }) => text.includes('the page tried to leave'))).toHaveLength(1);
     }, 180_000);
 
     it('works in frames, also of another site, and reads long pages in parts', async () => {
         const results = await logged(async () => {
-            const out: Message[] = [];
-            const opened = await server.run({ action: 'open', url: `${base}/frames` }, { chat: 'other' });
-            const { tab } = opened.value;
+            const out: Answer[] = [];
             const run = async (command: BrowserCommand) => {
-                const answer = await server.run(command, { chat: 'other', tab });
+                const answer = await server.run(command, { chat: 'other' });
                 out.push(answer);
-                return answer.value ?? answer;
+                return answer;
             };
+            await run({ action: 'open', url: `${base}/frames` });
             // Frames of another site load in a process of their own.
-            await expect.poll(async () => (await server.run({ action: 'read' }, { chat: 'other', tab })).value.text.split('Press me').length, { timeout: 10_000 }).toBe(3);
-            const { frames } = await run({ action: 'frames' });
+            await expect.poll(async () => (await server.run({ action: 'read' }, { chat: 'other' })).text.split('Press me').length, { timeout: 10_000 }).toBe(3);
+            const frames = [...(await run({ action: 'frames' })).text.matchAll(/\[frame (\S+) \|/g)].map(([, id]) => ({ id }));
             for (const frame of frames.slice(1, 3)) {
-                const inside = async (name: string) => (await run({ action: 'snapshot' })).elements.find((element: Message) => element.frame === frame.id && element.name.includes(name)).ref;
+                const inside = async (name: string) => elements(await run({ action: 'snapshot' })).find(({ frame: at, line }) => at === frame.id && line.includes(name))!.ref;
                 await run({ action: 'click', ref: await inside('Press me') });
                 await run({ action: 'type', ref: await inside('Inside'), text: 'typed' });
                 await run({ action: 'eval', js: 'location.pathname', frame: frame.id });
@@ -379,12 +441,12 @@ describe.skipIf(why !== undefined)(`Rust front server browser${why ? ` [skipped:
             await run({ action: 'read', frame: 'gone' });
             await run({ action: 'open', url: `${base}/long` });
             for (let offset = 0; offset < 24_000; offset += 8000) {await run({ action: 'read', offset });}
-            await run({ action: 'click', ref: (await run({ action: 'snapshot' })).elements.at(-1).ref });
+            await run({ action: 'click', ref: elements(await run({ action: 'snapshot' })).at(-1)!.ref });
             await run({ action: 'open', url: `${base}/second` });
             await run({ action: 'read', offset: 8000 });
             return out;
         });
-        expect(results.map((answer: Message) => answer.error).filter(Boolean)).toHaveLength(2);
+        expect((results as Answer[]).flatMap(({ error }) => error ?? [])).toHaveLength(2);
         expect(JSON.stringify(results)).toContain('typedb');
     }, 180_000);
 
@@ -456,8 +518,8 @@ describe.skipIf(why !== undefined)(`Rust front server browser${why ? ` [skipped:
             await viewer.has(2);
             viewer.send({ type: 'annotate', tab: 'v', requestId: 'r1', action: 'start' });
             await viewer.has(3);
-            const tab = (await server.run({ action: 'tabs' }, { chat: 'comments' })).value.tabs[0].id;
-            const refused = await server.run({ action: 'screenshot' }, { chat: 'comments', tab });
+            const [{ id: tab }] = tabsOf(await server.run({ action: 'tabs' }, { chat: 'comments' }));
+            const refused = await server.run({ action: 'select', tab }, { chat: 'comments' });
             // The target sits in the middle of the page now; its pin does not take the click.
             viewer.mouse('v', 90, 150);
             await viewer.has(4);
@@ -484,26 +546,28 @@ describe.skipIf(why !== undefined)(`Rust front server browser${why ? ` [skipped:
             await expect.poll(() => viewer.got.at(-1)?.event).toMatchObject({ type: 'ended' });
             await viewer.shows(['Second']);
             viewer.close();
-            return [refused, viewer.got, await server.run({ action: 'screenshot' }, { chat: 'comments', tab })];
+            await server.run({ action: 'select', tab }, { chat: 'comments' });
+            return [refused, viewer.got, await server.run({ action: 'screenshot' }, { chat: 'comments' })];
         });
         expect(got[0].error).toContain('The user is commenting on this page');
         expect(got[1].flatMap((message: Message) => message.event?.events ?? []).map((event: Message) => [event.type, event.image?.dataUrl])).toEqual(
             expect.arrayContaining([['selection', '80x40'], ['comment', undefined], ['delete', undefined]]));
-        expect(got[2].value.image.data).toMatch(/^400x300$/);
+        expect(got[2].text).toContain('jpeg 400x300');
     }, 180_000);
 
     it('shares pages with the agent', async () => {
         await logged(async () => {
             const [viewer, other] = [server.view('both'), server.view('other')];
             await viewer.shows([]);
-            const { value: { tab } } = await server.run({ action: 'open', url: `${base}/form` }, { chat: 'both' });
+            await server.run({ action: 'open', url: `${base}/form` }, { chat: 'both' });
+            const [{ id: tab }] = tabsOf(await server.run({ action: 'tabs' }, { chat: 'both' }));
             const agents = await viewer.shows(['Form']);
             expect(agents[0].id).toBe(tab);
             viewer.send({ type: 'open', tab: 'mine', url: `${base}/second` });
             await viewer.shows(['Form', 'Second']);
             const tabs = await server.run({ action: 'tabs' }, { chat: 'both' });
             expect(other.titles()).not.toContain('Form');
-            await server.closeChat('both');
+            await server.remove('both');
             await viewer.shows([]);
             for (const open of [viewer, other]) {open.close();}
             return [agents, tabs];
@@ -560,13 +624,13 @@ describe.skipIf(why !== undefined)(`Rust front server browser${why ? ` [skipped:
     it('starts a new browser after a crash', async () => {
         const crashed = await logged(async () => {
             const viewer = server.view('viewer');
-            const { value: { tab } } = await server.run({ action: 'open', url: `${base}/second` }, { chat: 'viewer' });
+            await server.run({ action: 'open', url: `${base}/second` }, { chat: 'viewer' });
             await viewer.shows(['Second', 'Second']);
-            const waiting = server.run({ action: 'wait', ms: 20_000 }, { chat: 'viewer', tab });
+            const waiting = server.run({ action: 'wait', ms: 20_000 }, { chat: 'viewer' });
             await new Promise(resolve => setTimeout(resolve, 300));
             server.crash();
             // The rest of the error is what Chromium last logged.
-            const [error] = (await waiting).error.split(':');
+            const [error] = (await waiting).error!.split(':');
             const out = [error, await viewer.shows([]), await server.run({ action: 'open', url: `${base}/second` }, { chat: 'viewer' }), await viewer.shows(['Second'])];
             viewer.close();
             return out;
@@ -583,7 +647,7 @@ describe.skipIf(why !== undefined)(`Rust front server browser${why ? ` [skipped:
             await server.configure({ 'browserControl.serverBrowserEnabled': true });
             const again = await admitted(server);
             await again.shows([]);
-            const opened = await server.run({ action: 'open', url: `${base}/second` });
+            const opened = await server.run({ action: 'open', url: `${base}/second` }, { chat: 'last' });
             again.close();
             return [viewer.closed, opened];
         });
@@ -591,8 +655,10 @@ describe.skipIf(why !== undefined)(`Rust front server browser${why ? ` [skipped:
     }, 120_000);
 
     it('runs a chat\'s app and shows it to its viewers and its agent', async () => {
-        await expect(server.app({ action: 'start', command: 'x' })).resolves.toEqual({ error: expect.stringContaining('turned off') });
+        await expect(server.app({ action: 'start', command: 'x' })).resolves.toEqual({ error: expect.any(String) });
         await server.configure({ 'browserControl.appPreviewEnabled': true });
+        // The next turn has the tool.
+        server.rest();
         const says = (viewer: Viewer) => viewer.got.filter(message => message.type === 'app');
         const output = (viewer: Viewer) => viewer.got.filter(message => message.type === 'appOutput').reduce((text, message) => (message.more ? text : '') + message.text, '');
         const answers = (url: string) => fetch(url).then(response => response.text(), () => 'nothing');
@@ -612,15 +678,15 @@ describe.skipIf(why !== undefined)(`Rust front server browser${why ? ` [skipped:
         await expect.poll(() => viewer.got.at(-1)).toEqual({ type: 'error', tab: 'app:app', message: 'No command yet: say what starts the app' });
 
         // The agent starts it, and the user sees it.
-        const started = (await server.app({ action: 'start', command: 'echo starting && node app.js {port}' })).value;
+        const started = await server.app({ action: 'start', command: 'echo starting && node app.js {port}' });
         expect(started, JSON.stringify(started)).toMatchObject({ status: 'running', tab: expect.any(String), output: expect.stringMatching(/^starting\r?\nready 😀 \r?\n/) });
         const [tab] = await viewer.shows(['My app']);
         expect(tab).toMatchObject({ id: 'app:app', url: started.url });
         await expect.poll(() => says(viewer).slice(1).map(message => message.status)).toEqual(['starting', 'running']);
         await expect.poll(() => output(viewer)).toContain('asked for /');
-        const snapshot = (await server.run({ action: 'snapshot' }, { chat: 'app', tab: started.tab })).value;
-        const clicked = await server.run({ action: 'click', ref: snapshot.elements[0].ref }, { chat: 'app', tab: started.tab });
-        expect(clicked.value.elements[0].name).toBe('Pressed');
+        await server.run({ action: 'select', tab: started.tab }, { chat: 'app' });
+        const [button] = elements(await server.run({ action: 'snapshot' }, { chat: 'app' }));
+        expect((await server.run({ action: 'click', ref: button.ref }, { chat: 'app' })).text).toContain('"Pressed"');
 
         // The user runs it again: same address, same tab.
         viewer.send({ type: 'app', action: 'start', tab: 'app:app' });
@@ -632,10 +698,10 @@ describe.skipIf(why !== undefined)(`Rust front server browser${why ? ` [skipped:
         await other.shows([]);
         other.send({ type: 'app', action: 'show', tab: 'app:app2' });
         await expect.poll(() => says(other)).toEqual([{ type: 'app', status: 'stopped', command: 'echo starting && node app.js {port}' }]);
-        const second = (await server.app({ action: 'start' }, 'app2')).value;
+        const second = await server.app({ action: 'start' }, 'app2');
         expect(second.status).toBe('running');
         expect(second.url).not.toBe(started.url);
-        expect((await server.app({ action: 'start', command: 'echo broken; exit 3' }, 'app2')).value).toMatchObject({ status: 'failed', error: expect.stringContaining('3'), output: expect.stringContaining('broken') });
+        expect(await server.app({ action: 'start', command: 'echo broken; exit 3' }, 'app2')).toMatchObject({ status: 'failed', error: expect.stringContaining('3'), output: expect.stringContaining('broken') });
         expect(await answers(second.url)).toBe('nothing');
 
         viewer.send({ type: 'app', action: 'stop' });
@@ -643,14 +709,15 @@ describe.skipIf(why !== undefined)(`Rust front server browser${why ? ` [skipped:
         expect(await answers(started.url)).toBe('nothing');
 
         // It ends with its chat, and with the setting.
-        const again = (await server.app({ action: 'start' })).value;
-        await server.closeChat('app');
-        expect(await answers(again.url)).toBe('nothing');
-        const last = (await server.app({ action: 'start', command: 'node app.js' })).value;
+        const again = await server.app({ action: 'start' });
+        await server.remove('app');
+        await expect.poll(() => answers(again.url), { timeout: 30_000 }).toBe('nothing');
+        const last = await server.app({ action: 'start', command: 'node app.js' }, 'app3');
         expect(await answers(last.url)).toContain('My app');
         await server.configure({ 'browserControl.appPreviewEnabled': false });
         await expect.poll(() => answers(last.url), { timeout: 30_000 }).toBe('nothing');
         await server.configure({ 'browserControl.appPreviewEnabled': true });
+        await server.run({ action: 'tabs' }, { chat: 'app2' });
         await server.resolve('app2');
         expect((await server.app({ action: 'start', command: 'node app.js' }, 'app2')).error).toContain('closed');
         await server.configure({ 'browserControl.appPreviewEnabled': false });

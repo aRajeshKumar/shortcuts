@@ -1,20 +1,16 @@
 /**
- * A chat's own automations (`AutomationService`: crons, wake-ups and pull
- * request watches) answered by coc-server. A call that reaches Node first
- * (`?node`: phones and other computers do) must get the same answer, byte for
- * byte. Each change is made both ways, on two rows that are the same but for
- * their ids.
- * Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * A chat's own automations (`AutomationService`): crons, wake-ups and pull request watches. Runs with
+ * COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { encodeAutomationId } from '@plusplusoneplusplus/coc-api';
 import { DocumentCollection, NativeCronStore, NativeDatabase, NativeWakeupStore, PullRequestChatBindingStore } from '@plusplusoneplusplus/coc-native';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
-import { TriggerStore } from '../../src/server/triggers/trigger-store';
-import type { CronEntry } from '../../src/server/cron/cron-types';
-import type { WakeupEntry } from '../../src/server/cron/wakeup-types';
-import type { Trigger } from '../../src/server/triggers/trigger-types';
+import { TriggerStore } from '../helpers/stores/trigger-store';
+import type { CronEntry } from '../helpers/stores/cron-types';
+import type { WakeupEntry } from '../helpers/stores/wakeup-types';
+import type { Trigger } from '../helpers/stores/trigger-types';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const why = rustFrontUnavailable();
@@ -72,7 +68,7 @@ describe.skipIf(why !== undefined)(`Rust front chat automations${why ? ` [skippe
 
     /** `?node` sends a request through Node. */
     async function post(service: string, method: string, request: object, node = false): Promise<string> {
-        const answer = await fetch(`${front.url}/rpc/coc.v1.${service}/${method}${node ? '?node' : ''}`, {
+        const answer = await fetch(`${front.url}/rpc/coc.v1.${service}/${method}`, {
             method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request),
         });
         return `${answer.status} ${await answer.text()}`;
@@ -81,8 +77,6 @@ describe.skipIf(why !== undefined)(`Rust front chat automations${why ? ` [skippe
 
     beforeAll(async () => {
         const start = (dataDir?: string) => startRustFront('127.0.0.1', {
-            COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_PR_WATCHES: 'server', COC_STORE_OWNER_SCHEDULES: 'server',
-            COC_SERVICE_OWNER_AUTOMATION_SERVICE: 'server',
         }, false, dataDir, ['cron:', '  enabled: true']);
         front = await start();
         for (const id of [REPO, 'ws-other']) {expect(await post('ProjectService', 'CreateRepo', { id, rootPath: path.join(front.dataDir, 'repos'), name: id })).toMatch(/^200/);}

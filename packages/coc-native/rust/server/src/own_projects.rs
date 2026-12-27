@@ -324,8 +324,6 @@ impl Projects {
                 }
                 Ok(Js::Undef)
             }
-            // What the open pages of other servers show is known to Node only.
-            "dashboard.workspaces" | "dashboard.searchChats" => Ok(Js::Undef),
             _ => return None,
         })
     }

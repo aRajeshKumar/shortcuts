@@ -1,7 +1,6 @@
 /**
- * Answers to the question cards of chats on a coc-server without a Node server
- * (`COC_SERVER_WITHOUT_NODE`). `rust-front-chat-turns` compares a posted question with Node's.
- * The CLI is the fake one of other tests. Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * Answers to the question cards of chats. `rust-front-chat-turns` has a posted question. The CLI is
+ * the fake one of other tests. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as os from 'os';

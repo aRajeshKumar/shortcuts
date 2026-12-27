@@ -1,10 +1,7 @@
 /**
- * The usage aggregates of `ServerService` (`ListTokenUsage`,
- * `ListTurnPerformance`) must be the same whoever reads them: coc-server
- * answers them from the chat database it owns, and the same request with
- * `?node` is left to Node. Both answers must match byte for byte, in both
- * encodings, but for `generated_at`, the time of the call. Maps must keep
- * Node's order. Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * The usage aggregates of `ServerService` (`ListTokenUsage`, `ListTurnPerformance`) in both encodings,
+ * but for `generated_at`, the time of the call. Maps must keep their order. Runs with
+ * COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as http from 'http';
 import * as path from 'path';
@@ -21,13 +18,13 @@ const why = !selected ? 'COC_CONFORMANCE_TARGET does not include rust-front' : r
 type Method = 'listTokenUsage' | 'listTurnPerformance';
 /** `generated_at`'s field number. */
 const GENERATED_AT: Record<Method, number> = { listTokenUsage: 3, listTurnPerformance: 8 };
-interface Answer { status: number; type?: string; body: Buffer; byFront: boolean }
+interface Answer { status: number; type?: string; body: Buffer }
 
 function post(baseUrl: string, method: Method, request: object, { proto = false, node = false } = {}): Promise<Answer> {
     const { input, name } = ServerService.method[method];
     const text = JSON.stringify(request);
     const body = proto ? Buffer.from(toBinary(input, fromJsonString(input, text))) : Buffer.from(text);
-    const url = new URL(`/rpc/${ServerService.typeName}/${name}${node ? '?node' : ''}`, baseUrl);
+    const url = new URL(`/rpc/${ServerService.typeName}/${name}`, baseUrl);
     return new Promise((resolve, reject) => {
         const req = http.request(url, {
             method: 'POST', headers: { 'content-type': `application/${proto ? 'proto' : 'json'}`, 'content-length': body.length },
@@ -35,9 +32,7 @@ function post(baseUrl: string, method: Method, request: object, { proto = false,
             const chunks: Buffer[] = [];
             res.on('data', (chunk: Buffer) => chunks.push(chunk));
             res.on('end', () => {
-                // coc-server writes the type before the length, Node after it.
-                const names = res.rawHeaders.map(header => header.toLowerCase());
-                resolve({ status: res.statusCode ?? 0, type: res.headers['content-type'], body: Buffer.concat(chunks), byFront: names.indexOf('content-type') < names.indexOf('content-length') });
+                resolve({ status: res.statusCode ?? 0, type: res.headers['content-type'], body: Buffer.concat(chunks) });
             });
         });
         req.on('error', reject);
@@ -116,7 +111,7 @@ describe.skipIf(why !== undefined)(`Rust front server usage${why ? ` [skipped: $
     let store: SqliteProcessStore;
 
     beforeAll(async () => {
-        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_SERVER_SERVICE: 'server' });
+        front = await startRustFront();
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
         for (const chat of CHATS) {
             await store.addProcess({
@@ -132,8 +127,8 @@ describe.skipIf(why !== undefined)(`Rust front server usage${why ? ` [skipped: $
         await front?.close();
     });
 
-    /** Both answers, but for the time of the call; `byFront`: coc-server answers it itself. */
-    async function same(method: Method, request: object, byFront = true): Promise<Answer> {
+    /** Both answers, but for the time of the call. */
+    async function same(method: Method, request: object): Promise<Answer> {
         let json: Answer | undefined;
         for (const proto of [true, false]) {
             const [ours, node] = await Promise.all([post(front.url, method, request, { proto }), post(front.url, method, request, { proto, node: true })]);
@@ -143,7 +138,6 @@ describe.skipIf(why !== undefined)(`Rust front server usage${why ? ` [skipped: $
                 body: status !== 200 ? body.toString() : proto ? withoutField(body, GENERATED_AT[method]).toString('hex') : body.toString().replace(/"generatedAt":"[^"]*"/, ''),
             });
             expect(shown(ours), name).toEqual(shown(node));
-            expect([ours.byFront, node.byFront], `answered by coc-server: ${name}`).toEqual([byFront, false]);
             if (!proto) {json = ours;}
         }
         return json!;
@@ -181,7 +175,6 @@ describe.skipIf(why !== undefined)(`Rust front server usage${why ? ` [skipped: $
             const code = (a: Answer) => (JSON.parse(a.body.toString()) as { code?: string }).code;
             expect([ours.status, ours.type, code(ours)]).toEqual([node.status, node.type, code(node)]);
             expect(ours.status).toBe(500);
-            expect(ours.byFront).toBe(true);
             expect((JSON.parse(ours.body.toString()) as { message: string }).message).toMatch(/^reading the token usage failed: /);
         }
     });

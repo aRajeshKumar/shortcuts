@@ -1,9 +1,8 @@
 /**
- * What looks after the projects on a coc-server without a Node server (`COC_SERVER_WITHOUT_NODE`): the
+ * What looks after the projects: the
  * usage of a project with a thread here and one on another such server, notifications of both, the
- * daily archiving and the reminders. That the parts asked of Node work as Node's do is tested with
- * coc-server in front of one (`rust-front-notifications`, `rust-front-project-upkeep`). Runs with
- * COC_CONFORMANCE_TARGET=rust-front.
+ * daily archiving and the reminders. More of each is in `rust-front-notifications` and
+ * `rust-front-project-upkeep`. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
@@ -13,12 +12,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
 import { ChatService, ProjectService, RemoteServerKind, SandboxService, ServerService } from '@plusplusoneplusplus/coc-api';
-import { readSavedProjectExtensions, saveSandboxProjectExtensions } from '@plusplusoneplusplus/coc-native';
-import { getBundledSkillsPath, SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { PluginService } from '../../src/server/plugins';
-import { pluginSnapshotForSandbox } from '../../src/server/sandboxes/sandbox-plugin-snapshot';
-import { projectExtensionsForSandbox } from '../../src/server/workspaces/project-extensions';
-import { mutateRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
+import { mutateRepoGroup, PluginService, readSavedProjectExtensions } from '@plusplusoneplusplus/coc-native';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { addChat } from './front-chats';
 import { overHttp, type Stream } from './front-streams';
 import { rustFrontUnavailable, type RustFront } from './targets';
@@ -87,7 +82,7 @@ describe.skipIf(why !== undefined)(`Projects looked after without Node${why ? ` 
         const chats = { [`old-${project}`]: { resolved: true, at: old.toISOString() }, [`later-${project}`]: { resolved: false, at: old.toISOString(), remindAt: old.toISOString() } };
         for (const id of Object.keys(chats)) {await addChat(store, id, project, { status: 'completed', startTime: old, endTime: old, lastEventAt: old, title: id });}
         await mutateRepoGroup(here.dataDir, project, file => ({ ...file, remoteRepos: [{ url: URL_APP }], notifications: { threads: true }, threadMarks: chats }));
-        watch = await overHttp(here.url, 'json', { subscriptions: [{ id: 'n', notifications: {} }] }, false);
+        watch = await overHttp(here.url, 'json', { subscriptions: [{ id: 'n', notifications: {} }] });
         await until(() => expect(watch.sent.length).toBeGreaterThan(0));
     }, 120_000);
 
@@ -120,7 +115,7 @@ describe.skipIf(why !== undefined)(`Projects looked after without Node${why ? ` 
         });
     }, 120_000);
 
-    it('sends what Node would along with a thread for another server', async () => {
+    it('sends the skills, plugins and MCP servers along with a thread for another server', async () => {
         const write = (file: string, text: string) => {
             fs.mkdirSync(path.dirname(file), { recursive: true });
             fs.writeFileSync(file, text);
@@ -144,27 +139,24 @@ describe.skipIf(why !== undefined)(`Projects looked after without Node${why ? ` 
         write(path.join(rootPath, '.vscode/mcp.json'), JSON.stringify({ servers: { local: { type: 'stdio', command: 'none', args: [] } } }));
         await store.updateWorkspace(project, { enabledMcpServers: [], disabledSkills: ['no-such'] });
 
-        // Node reads the same folders.
-        vi.stubEnv('HOME', home);
-        vi.stubEnv('USERPROFILE', home);
-        const snapshot = await pluginSnapshotForSandbox(store, here.dataDir, project, { globalExtraFolders: [extra] });
-        const extensions = await projectExtensionsForSandbox(store, here.dataDir, project);
-        vi.unstubAllEnvs();
-        // This server has none of the skills that CoC ships.
-        const shipped = new Set(fs.readdirSync(getBundledSkillsPath()));
-        snapshot.globalSkills = snapshot.globalSkills.filter(skill => !shipped.has(skill.name));
-        expect(snapshot.globalSkills.map(skill => skill.name)).toEqual(['shared', 'extra', 'found']);
-        expect(extensions).toMatchObject({ mcpServers: { local: { command: 'none' } }, mcpOff: ['local'], skillsOff: ['no-such'], skills: [{ name: 'own' }] });
-
         const { workspace } = await thread('take these', farId);
-        const kept = path.join(far.dataDir, 'repos', workspace);
-        expect(JSON.parse(fs.readFileSync(path.join(kept, 'sandbox-plugins/snapshot.json'), 'utf8'))).toEqual(snapshot);
-        await saveSandboxProjectExtensions(path.join(dir, 'node'), workspace, extensions!);
-        const saved = (dataDir: string) => {
-            const { skillsDir, ...rest } = readSavedProjectExtensions(dataDir, workspace);
-            return { ...rest, own: fs.readFileSync(path.join(skillsDir!, 'own/SKILL.md'), 'utf8') };
+        const sent = JSON.parse(fs.readFileSync(path.join(far.dataDir, 'repos', workspace, 'sandbox-plugins/snapshot.json'), 'utf8')) as {
+            globalSkills: Array<{ name: string; files: Array<{ path: string; content: string; executable?: boolean }> }>; plugins: Array<{ source: { files: Array<{ path: string }> } }>;
         };
-        expect(saved(far.dataDir)).toEqual(saved(path.join(dir, 'node')));
+        const text = (content: string) => Buffer.from(content, 'base64').toString();
+        expect(sent).toMatchObject({ globalEnabled: true, globalDisabledSkills: ['off'] });
+        expect(sent.globalSkills.map(skill => [skill.name, ...skill.files.map(file => `${file.path}: ${text(file.content)}`)])).toEqual([
+            ['shared', 'SKILL.md: shared of skills'],
+            ['extra', 'scripts/a.sh: echo a', 'scripts/B.sh: echo b', 'SKILL.md: extra of extra'],
+            ['found', 'SKILL.md: found of skills'],
+        ]);
+        expect(sent.plugins.map(plugin => plugin.source.files.map(file => file.path))).toEqual([['.claude-plugin/plugin.json', 'skills/of-plugin/SKILL.md']]);
+        if (process.platform !== 'win32') {
+            expect(sent.globalSkills[1].files.filter(file => file.executable).map(file => file.path)).toEqual(['scripts/a.sh']);
+        }
+        const { skillsDir, ...rest } = readSavedProjectExtensions(far.dataDir, workspace);
+        expect(rest).toMatchObject({ mcpServers: { local: { command: 'none' } }, mcpOff: ['local'], skillsOff: ['no-such'] });
+        expect(fs.readFileSync(path.join(skillsDir!, 'own/SKILL.md'), 'utf8')).toBe('own');
 
         // What the user chose and can't go along keeps the thread from starting.
         fs.rmSync(extra, { recursive: true });

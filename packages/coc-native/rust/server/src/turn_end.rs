@@ -1497,12 +1497,10 @@ impl Ending {
         };
         let finished = self.store(Js::obj(turn), Some(&make), true).await?;
         self.token_usage(&finished, reply.usage.as_ref()).await?;
+        // Cancelled or force-failed meanwhile, or completed by the write above.
         let status = text_of(&self.head().await?.prop("status"));
-        if !status.as_deref().is_some_and(process_lifecycle::is_terminal_status) {
-            let final_status =
-                if status.as_deref() == Some("cancelled") { "cancelled" } else { "completed" };
-            self.complete(final_status, None);
-        }
+        let ended = status.filter(|status| process_lifecycle::is_terminal_status(status));
+        self.complete(ended.as_deref().unwrap_or("completed"), None);
         Ok(if stopped { Outcome::Cancelled } else { Outcome::Done(Some(result_json)) })
     }
 

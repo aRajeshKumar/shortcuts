@@ -31,7 +31,7 @@ describe.skipIf(why !== undefined)(`CoC MCP server (end to end)${why ? ` [skippe
     async function start(...options: string[]): Promise<string> {
         const entry = path.join(dir, 'entry.cjs');
         fs.writeFileSync(entry, `process.argv.push(...${JSON.stringify(options)});\nrequire(${JSON.stringify(COC_ENTRY)});\n`);
-        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SETTINGS: 'server', COC_SERVICE_OWNER_SETTING_SERVICE: 'server' }, false, undefined, [], entry);
+        front = await startRustFront('127.0.0.1', { COC_SERVER_WITHOUT_NODE: '0', COC_STORE_OWNER_SETTINGS: 'server', COC_SERVICE_OWNER_SETTING_SERVICE: 'server' }, false, undefined, [], entry);
         return front.url;
     }
 

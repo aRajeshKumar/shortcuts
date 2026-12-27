@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`Rust front prompt completion > a server that runs on claude > asks its model the same 1`] = `
+exports[`Rust front prompt completion > a server that runs on claude > asks its model 1`] = `
 [
   {
     "answer": {
@@ -24,7 +24,7 @@ exports[`Rust front prompt completion > a server that runs on claude > asks its 
             "--allowedTools=Bash,WebFetch,WebSearch",
             "--permission-mode=acceptEdits",
             "--include-partial-messages",
-            "--add-dir=<home>/.coc",
+            "--add-dir=<dir>/home/.coc",
             "--add-dir=/tmp",
             "--session-id=<id>",
             "--output-format",
@@ -118,7 +118,7 @@ Prefix: "Fix the login please"",
             "--allowedTools=Bash,WebFetch,WebSearch",
             "--permission-mode=acceptEdits",
             "--include-partial-messages",
-            "--add-dir=<home>/.coc",
+            "--add-dir=<dir>/home/.coc",
             "--add-dir=/tmp",
             "--session-id=<id>",
             "--output-format",
@@ -195,7 +195,7 @@ Prefix: "Fix the login please"",
 
 exports[`Rust front prompt completion > a server that runs on claude > gives up in time 1`] = `[]`;
 
-exports[`Rust front prompt completion > a server that runs on codex > asks its model the same 1`] = `
+exports[`Rust front prompt completion > a server that runs on codex > asks its model 1`] = `
 [
   {
     "answer": {
@@ -611,7 +611,6 @@ Prefix: "Fix the login"",
     },
     "lines": [],
     "request": {
-      "mode": undefined,
       "prefix": "Fix the login",
     },
   },

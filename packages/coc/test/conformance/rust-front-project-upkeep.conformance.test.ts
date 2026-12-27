@@ -12,7 +12,7 @@ import { createConnectTransport } from '@connectrpc/connect-node';
 import { ProjectService } from '@plusplusoneplusplus/coc-api';
 import { sidenoteFileName } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
-import { CanvasStore } from '../../src/server/canvas/canvas-store';
+import { CanvasStore } from '../helpers/stores/canvas-store';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const why = rustFrontUnavailable();
@@ -27,7 +27,7 @@ describe.skipIf(why !== undefined)(`project upkeep${why ? ` [skipped: ${why}]` :
 
     beforeAll(async () => {
         dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-project-upkeep-')));
-        front = await startRustFront('127.0.0.1', {});
+        front = await startRustFront();
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
         await projects().createRepo({ id: 'ws-a', rootPath: dir, name: 'a' });
         for (const id of ['idle', 'bot']) {

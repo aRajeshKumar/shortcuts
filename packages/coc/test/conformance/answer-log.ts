@@ -20,6 +20,16 @@ function plain(text: string, folders: Record<string, string>): string {
     return text.replaceAll(`"machine":"${hostname()}"`, '"machine":"MACHINE"').replaceAll(`"machine":"${MACHINE}"`, '"machine":"MACHINE"').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'TIME').replace(/"mtimeMs":[\d.]+/g, '"mtimeMs":0').replace(/"revision":"\d{10,}[\d.]*"/g, '"revision":"TIME"');
 }
 
+/** Without this machine's name, which CoC puts in the places of chats. */
+export const onAnyMachine = <T>(value: T): T => JSON.parse(JSON.stringify(value, (key, part: unknown) => key === 'machine' && (part === MACHINE || part === hostname()) ? 'MACHINE' : part)) as T;
+
+/** A value in lines, each small enough to read and named by its place in the value. */
+export function lines(value: unknown, at = ''): string[] {
+    const text = JSON.stringify(value) ?? 'undefined';
+    if (text.length < 500 || typeof value !== 'object') {return [`${at} ${brief(text)}`];}
+    return Object.entries(value!).flatMap(([key, part]) => lines(part, `${at}/${key}`));
+}
+
 const brief = (text: string) => text.length > 1500 ? `${text.length} characters, ${createHash('sha256').update(text).digest('hex')}` : text;
 
 /**
@@ -28,7 +38,7 @@ const brief = (text: string) => text.length > 1500 ? `${text.length} characters,
  */
 export function expectLogged(log: unknown): void {
     if (process.platform !== 'win32') {
-        expect(log).toMatchSnapshot();
+        expect(onAnyMachine(log)).toMatchSnapshot();
         return;
     }
     const { snapshotState, currentTestName } = expect.getState();

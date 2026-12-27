@@ -1,8 +1,6 @@
 /**
- * `GetServer` must say the same whoever answers: coc-server, which holds the
- * live config, the chats and voice, or Node (`?node`). With the chats it also
- * counts what a wipe would delete (`data_stats`). Runs with
- * COC_CONFORMANCE_TARGET=rust-front.
+ * What `GetServer` says, in both encodings, with what a wipe would delete
+ * (`data_stats`). Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -13,20 +11,16 @@ import { sameServiceAnswer } from './front-parity';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const why = rustFrontUnavailable();
-const OWNED = ['STORE_OWNER_SETTINGS', 'SERVICE_OWNER_SERVER_SERVICE', 'SERVICE_OWNER_SETTING_SERVICE'];
 
-describe.skipIf(why !== undefined).each([
-    ['the settings', OWNED],
-    ['the settings, the chats and voice', [...OWNED, 'STORE_OWNER_SQLITE', 'STORE_OWNER_VOICE']],
-])(`Rust front server info with %s${why ? ` [skipped: ${why}]` : ''}`, (_name, owned) => {
+describe.skipIf(why !== undefined)(`Rust front server info${why ? ` [skipped: ${why}]` : ''}`, () => {
     let front: RustFront;
     beforeAll(async () => {
-        front = await startRustFront('127.0.0.1', Object.fromEntries(owned.map(name => [`COC_${name}`, 'server'])));
+        front = await startRustFront();
     }, 120_000);
     afterAll(() => front?.close());
-    const get = async (request: object = {}) => (await sameServiceAnswer(front.url, ServerService, 'getServer', request, true) as { server: Record<string, unknown> }).server;
+    const get = async (request: object = {}) => (await sameServiceAnswer(front.url, ServerService, 'getServer', request) as { server: Record<string, unknown> }).server;
 
-    it('says what Node says', async () => {
+    it('says what it runs with', async () => {
         const server = await get();
         expect(server.methods).toContain('coc.v1.ServerService/GetServer');
         expect(server).toMatchObject({ dataDir: front.dataDir, bindAddress: '127.0.0.1', features: { batchReadsGzip: true } });
@@ -75,9 +69,8 @@ describe.skipIf(why !== undefined).each([
                 scheduleRuns: [{ id: 'run-1', scheduleId: 'nightly', startedAt: at, status: 'completed', durationMs: 5 }],
             }],
         };
-        // Node imports: coc-server leaves this spelling of the origin to it.
         const imported = await fetch(`${front.url}/api/admin/import?mode=replace`, {
-            method: 'POST', headers: { origin: 'http://LOCALHOST:4000', 'content-type': 'application/json' }, body: JSON.stringify(payload),
+            method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload),
         });
         expect(imported.status).toBe(200);
         write('{}', 'repos', 'repo-old', 'git-ops.json');

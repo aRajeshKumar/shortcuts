@@ -3,6 +3,7 @@
 //! Node server runs: coc's `server/ralph/front-ralph.ts` and
 //! `startScheduleRalph` of `server/schedule/schedule-executor.ts`.
 
+use coc_native_core::queue_ops::create::may_pick_agent;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::ralph::session_store;
 use coc_native_core::ralph::tasks::build_iteration_task;
@@ -96,6 +97,10 @@ impl OwnAnswers {
             "ralph-enqueue" => {
                 let task = body["task"].as_str().and_then(Js::parse)?;
                 let (queues, queue) = (self.queues.as_ref()?, body["queue"].as_u64());
+                let auto = self.stores.settings.as_ref()?.feature("autoAgentProviderRouting");
+                if let Err(refused) = may_pick_agent(&task.prop("payload"), auto) {
+                    return Some(Ok(json!({ "refused": refused })));
+                }
                 // One that follows another is where that was.
                 if let (None, Js::Str(repo)) = (queue, task.prop("repoId")) {
                     let ready = self.places.folders.before_queueing(&repo).await;

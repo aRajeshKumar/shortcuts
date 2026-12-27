@@ -1,10 +1,8 @@
 /**
- * The account methods of SettingService asked directly and through the Node
- * server, which passes them on, in both codecs: the same answers and files byte
- * for byte, as in the snapshots.
- * No request here reaches a real provider: the Azure CLI is a script, and the
- * GitHub hosts do not exist. rust/server/tests/account_sign_in.rs has the rest.
- * Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * The account methods of SettingService in both codecs: the answers and files are those of the
+ * snapshots. No request here reaches a real provider: the Azure CLI is a script, and the GitHub hosts
+ * do not exist. rust/server/tests/account_sign_in.rs has the rest. Runs with
+ * COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as os from 'os';
@@ -75,7 +73,7 @@ describe.skipIf(why !== undefined)(`Rust front accounts${why ? ` [skipped: ${why
         const answers: unknown[] = [];
         for (const type of types) {
             const body = type === 'application/json' ? JSON.stringify(request) : proto;
-            const res = await fetch(new URL(`/rpc/coc.v1.SettingService/${SettingService.method[method].name}${front === fronts[0] ? '?node' : ''}`, front.url), {
+            const res = await fetch(new URL(`/rpc/coc.v1.SettingService/${SettingService.method[method].name}`, front.url), {
                 method: 'POST', headers: { 'content-type': type, 'accept-encoding': 'identity' }, body,
             });
             answers.push(res.status, res.headers.get('content-type'), Buffer.from(await res.arrayBuffer()).toString('latin1'));

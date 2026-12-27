@@ -1,7 +1,8 @@
 //! The `browser` tool: which browser a command goes to, and the screenshots it
 //! saves. The server's own Chromium takes them while Node's settings say so,
 //! and the desktop window that shows the chat's workspace otherwise. Both run
-//! in this process, or Node runs the tool.
+//! in this process, or Node runs the tool. Also what the tools for chats ask
+//! the open dashboard.
 
 use std::fs::{create_dir_all, remove_file, OpenOptions};
 use std::io::{ErrorKind, Write};
@@ -70,6 +71,13 @@ impl BoundHost<'_> {
                 self.browser_command(arg(0), arg(1), arg(2) == Js::Bool(true)).await
             }
             "browser.saveScreenshot" => self.save_screenshot(arg(0)).await,
+            "dashboard.workspaces" | "dashboard.searchChats" => {
+                // The tools say themselves that no dashboard can be asked.
+                let Some(browsers) = self.host.tools.0.browsers.get() else {
+                    return Some(Ok(Js::Undef));
+                };
+                browsers.desktop.discover(arg(0), arg(1)).await.map_err(ToolError::new)
+            }
             _ => return None,
         })
     }

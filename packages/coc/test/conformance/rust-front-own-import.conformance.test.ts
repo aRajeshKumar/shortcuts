@@ -1,8 +1,7 @@
 /**
- * Import and wipe on a coc-server without a Node server (`COC_SERVER_WITHOUT_NODE`): what was exported
- * comes back, the queue starts empty, and the server goes on working. Every folder here is
- * temporary. What an import and a wipe store and delete is compared with Node in
- * `rust-front-data-transfer`. Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * Import and wipe: what was exported comes back, the queue starts empty, and the server goes on
+ * working. Every folder here is temporary. `rust-front-data-transfer` has what an import and a wipe
+ * store and delete. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as os from 'os';
@@ -63,7 +62,7 @@ describe.skipIf(why !== undefined)(`Import and wipe without Node${why ? ` [skipp
         const later = await chat('waits when all is replaced');
         expect(count('queue_tasks')).toBeGreaterThan(0);
 
-        const watch = await overHttp(front.url, 'json', { subscriptions: [{ id: 'all', changes: {} }] }, false);
+        const watch = await overHttp(front.url, 'json', { subscriptions: [{ id: 'all', changes: {} }] });
         expect(await imported(exported, 'replace')).toMatchObject({ status: 200, body: { importedProcesses: 1, errors: [] } });
         await until('the import to show', () => ['chats', 'projects', 'repos', 'queue', 'tasks', 'notes', 'schedules', 'comments', 'canvases'].every(topic => watch.sent.join('').includes(`"topic":"${topic}"`)));
         watch.close();

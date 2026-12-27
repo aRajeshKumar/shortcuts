@@ -1,0 +1,5116 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Rust front command line > coc serve through coc-server > answers help and mistakes, and starts nothing > --config ../broken.yaml 1`] = `
+{
+  "code": 1,
+  "stderr": "[31m✗[0m Failed to parse <root>/broken.yaml: unexpected end of the stream within a flow collection (2:1)
+
+ 1 | serve: [
+ 2 | 
+-----^
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > coc serve through coc-server > answers help and mistakes, and starts nothing > --config ../wrong.yaml 1`] = `
+{
+  "code": 1,
+  "stderr": "[31m✗[0m Failed to load <root>/wrong.yaml: Invalid config file:
+  - serve.port: Invalid input: expected number, received string
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > coc serve through coc-server > answers help and mistakes, and starts nothing > --help 1`] = `
+{
+  "code": 0,
+  "stderr": "",
+  "stdout": "Usage: coc serve [options]
+
+Start the CoC (Copilot Of Copilot) web server
+
+Options:
+  -p, --port <number>              Port number
+  -H, --host <string>              Bind address
+  -d, --data-dir <path>            Data directory (default: COC_DATA_DIR, saved
+                                   setting, then ~/.coc)
+  -c, --config <path>              Config file (default: CLI or COC_DATA_DIR
+                                   folder, else ~/.coc/config.yaml)
+  --no-open                        Don't auto-open browser
+  --theme <theme>                  UI theme: auto, light, dark
+  --drain-timeout <seconds>        Max wait for queue drain on shutdown
+                                   (default: infinite)
+  --no-drain                       Skip graceful queue draining on shutdown
+  --queue-restart-policy <policy>  Policy for tasks running at restart: fail,
+                                   requeue, requeue-if-retriable
+  --queue-history-limit <number>   Max history entries to persist per repo
+  --queue-restart-delay <ms>       Delay in ms before processing restored tasks
+                                   after restart
+  --log-level <level>              Log level: trace, debug, info, warn, error,
+                                   fatal (default: "info")
+  --log-dir <path>                 Directory for .ndjson log files (default:
+                                   <data-dir>/logs)
+  --no-color                       Disable colored output
+  --mcp                            Serve the local MCP endpoint at /mcp
+                                   (Streamable HTTP) for this run (default:
+                                   false)
+  -h, --help                       display help for command
+",
+}
+`;
+
+exports[`Rust front command line > coc serve through coc-server > answers help and mistakes, and starts nothing > --port 1`] = `
+{
+  "code": 1,
+  "stderr": "error: option '-p, --port <number>' argument missing
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > coc serve through coc-server > answers help and mistakes, and starts nothing > --prot 1 1`] = `
+{
+  "code": 1,
+  "stderr": "error: unknown option '--prot'
+(Did you mean --port?)
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > coc serve through coc-server > answers help and mistakes, and starts nothing > extra -x 1`] = `
+{
+  "code": 1,
+  "stderr": "error: unknown option '-x'
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > has the help of every command, 50 columns wide 1`] = `
+"Usage: coc [options] [command]
+
+CoC (Copilot of Copilot) - Manage skills and serve
+your AI dashboard
+
+Options:
+  -V, --version    output the version number
+  -h, --help       display help for command
+
+Commands:
+  serve [options]  Start the CoC (Copilot Of Copilot) web server
+  queue            Submit and manage CoC server queue tasks
+  admin            Administrative commands
+  skills           Manage Agent Skills in .github/skills/ or globally in ~/.coc/skills/
+  plugin|plugins   Manage Claude and Copilot plugins in ~/.coc/plugins/ (GitHub marketplaces, private repos via connected accounts)
+  help [command]   display help for command
+
+Usage: coc serve [options]
+
+Start the CoC (Copilot Of Copilot) web server
+
+Options:
+  -p, --port <number>              Port number
+  -H, --host <string>              Bind address
+  -d, --data-dir <path>            Data directory (default: COC_DATA_DIR, saved setting, then ~/.coc)
+  -c, --config <path>              Config file (default: CLI or COC_DATA_DIR folder, else ~/.coc/config.yaml)
+  --no-open                        Don't auto-open browser
+  --theme <theme>                  UI theme: auto, light, dark
+  --drain-timeout <seconds>        Max wait for queue drain on shutdown (default: infinite)
+  --no-drain                       Skip graceful queue draining on shutdown
+  --queue-restart-policy <policy>  Policy for tasks running at restart: fail, requeue, requeue-if-retriable
+  --queue-history-limit <number>   Max history entries to persist per repo
+  --queue-restart-delay <ms>       Delay in ms before processing restored tasks after restart
+  --log-level <level>              Log level: trace, debug, info, warn, error, fatal (default: "info")
+  --log-dir <path>                 Directory for .ndjson log files (default: <data-dir>/logs)
+  --no-color                       Disable colored output
+  --mcp                            Serve the local MCP endpoint at /mcp (Streamable HTTP) for this run (default: false)
+  -h, --help                       display help for command
+
+Usage: coc git-credential [options] <operation>
+
+Git credential helper for connected accounts
+
+Options:
+  -d, --data-dir <path>  CoC data directory
+  -h, --help             display help for command
+
+Usage: coc queue [options] [command]
+
+Submit and manage CoC server queue tasks
+
+Options:
+  -h, --help                  display help for command
+
+Commands:
+  submit [options] [message]  Submit a chat task to the queue
+  list [options]              List queued and running queue tasks
+  cancel [options] <taskId>   Cancel a queued or running queue task
+  status [options] <taskId>   Show the current status of a queue task
+  help [command]              display help for command
+
+Usage: coc queue submit [options] [message]
+
+Submit a chat task to the queue
+
+Arguments:
+  message                      Prompt text (reads from stdin when omitted)
+
+Options:
+  --mode <mode>                Chat mode: ask, autopilot (default: "autopilot")
+  --provider <provider>        Agent provider: copilot, codex, claude
+  --effort-tier <tier>         Effort tier: low, medium, high
+  --model <model>              Explicit model override
+  --reasoning-effort <effort>  Reasoning effort: low, medium, high, xhigh
+  --workspace-id <id>          Workspace ID (defaults to the registered workspace for cwd)
+  --priority <priority>        Queue priority: low, normal, high (default: "normal")
+  --display-name <name>        Human-readable label for the task
+  --server-url <url>           CoC server URL (default: COC_SERVER_URL or http://localhost:4000)
+  -o, --output <format>        Output format: text, json (default: "text")
+  -h, --help                   display help for command
+
+Usage: coc queue list [options]
+
+List queued and running queue tasks
+
+Options:
+  --workspace-id <id>    Filter by workspace
+  --repo-id <id>         Filter by repo
+  --status <status>      Filter by status: queued, running, completed, failed, cancelled
+  --limit <n>            Max tasks to show (default: "20")
+  --server-url <url>     CoC server URL (default: COC_SERVER_URL or http://localhost:4000)
+  -o, --output <format>  Output format: table, json (default: "table")
+  -h, --help             display help for command
+
+Usage: coc queue cancel [options] <taskId>
+
+Cancel a queued or running queue task
+
+Arguments:
+  taskId              Queue task ID to cancel
+
+Options:
+  --reason <reason>   Optional cancellation reason
+  --server-url <url>  CoC server URL (default: COC_SERVER_URL or http://localhost:4000)
+  -h, --help          display help for command
+
+Usage: coc queue status [options] <taskId>
+
+Show the current status of a queue task
+
+Arguments:
+  taskId                 Queue task ID to inspect
+
+Options:
+  --server-url <url>     CoC server URL (default: COC_SERVER_URL or http://localhost:4000)
+  -o, --output <format>  Output format: text, json (default: "text")
+  -h, --help             display help for command
+
+Usage: coc admin [options] [command]
+
+Administrative commands
+
+Options:
+  -h, --help            display help for command
+
+Commands:
+  wipe-data [options]   Delete all runtime data (processes, workspaces, queues, preferences)
+  compact-db [options]  Store tool output once per chat turn and optionally VACUUM processes.db (stop the server first)
+  move-db [options]     Move the chats to a Postgres database, whose address it asks for (stop the server first)
+  help [command]        display help for command
+
+Usage: coc admin wipe-data [options]
+
+Delete all runtime data (processes, workspaces,
+queues, preferences)
+
+Options:
+  --confirm              Skip interactive confirmation (default: false)
+  --dry-run              Preview what would be deleted without executing (default: false)
+  -d, --data-dir <path>  Data directory for process storage
+  --no-color             Disable colored output
+  -h, --help             display help for command
+
+Usage: coc admin compact-db [options]
+
+Store tool output once per chat turn and
+optionally VACUUM processes.db (stop the server
+first)
+
+Options:
+  --vacuum               Then swap in a compacted copy without free pages (keeps processes.db.pre-vacuum.bak) (default: false)
+  --batch-size <n>       Rows per write transaction
+  -d, --data-dir <path>  Data directory for process storage
+  --no-color             Disable colored output
+  -h, --help             display help for command
+
+Usage: coc admin move-db [options]
+
+Move the chats to a Postgres database, whose
+address it asks for (stop the server first)
+
+Options:
+  --back                 Move them back into processes.db (default: false)
+  -d, --data-dir <path>  Data directory for process storage
+  --no-color             Disable colored output
+  -h, --help             display help for command
+
+Usage: coc skills [options] [command]
+
+Manage Agent Skills in .github/skills/ or globally
+in ~/.coc/skills/
+
+Options:
+  -h, --help                            display help for command
+
+Commands:
+  list [options]                        List installed skills
+  install-bundled [options] [names...]  Install bundled skills
+  install [options] <source>            Install skills from a GitHub URL or local path
+  delete [options] <name>               Delete an installed skill
+  check-updates [options]               Check for available updates to globally-installed bundled skills
+  help [command]                        display help for command
+
+Usage: coc skills list [options]
+
+List installed skills
+
+Options:
+  -w, --workspace <path>  Workspace root directory (defaults to cwd)
+  -g, --global            List global skills from ~/.coc/skills/
+  -a, --all               List both global and repo skills
+  --no-color              Disable colored output
+  -h, --help              display help for command
+
+Usage: coc skills install-bundled [options] [names...]
+
+Install bundled skills
+
+Options:
+  -w, --workspace <path>  Workspace root directory (defaults to cwd)
+  -g, --global            Install to global ~/.coc/skills/ directory
+  --replace               Replace existing skills (default: false)
+  --no-color              Disable colored output
+  -h, --help              display help for command
+
+Usage: coc skills install [options] <source>
+
+Install skills from a GitHub URL or local path
+
+Options:
+  -w, --workspace <path>  Workspace root directory (defaults to cwd)
+  -g, --global            Install to global ~/.coc/skills/ directory
+  --replace               Replace existing skills (default: false)
+  --select <names>        Comma-separated list of skill names to install
+  --no-color              Disable colored output
+  -h, --help              display help for command
+
+Usage: coc skills delete [options] <name>
+
+Delete an installed skill
+
+Options:
+  -w, --workspace <path>  Workspace root directory (defaults to cwd)
+  -g, --global            Delete from global ~/.coc/skills/ directory
+  --no-color              Disable colored output
+  -h, --help              display help for command
+
+Usage: coc skills check-updates [options]
+
+Check for available updates to globally-installed
+bundled skills
+
+Options:
+  --no-color  Disable colored output
+  -h, --help  display help for command
+
+Usage: coc plugin|plugins [options] [command]
+
+Manage Claude and Copilot plugins in
+~/.coc/plugins/ (GitHub marketplaces, private
+repos via connected accounts)
+
+Options:
+  -h, --help                       display help for command
+
+Commands:
+  marketplace                      Manage plugin marketplaces
+  browse [marketplace]             List plugins offered by added marketplaces
+  install <spec>                   Install plugin@marketplace, owner/repo[:path][#ref], or a local folder
+  list                             List installed plugins
+  update [options] [id]            Update one plugin, or check every plugin for updates
+  remove|uninstall [options] <id>  Remove an installed plugin
+  enable [options] <id>            Turn on a plugin for every chat, a project, or one chat
+  disable [options] <id>           Turn off a plugin for every chat, a project, or one chat
+  help [command]                   display help for command
+
+Usage: coc plugin browse [options] [marketplace]
+
+List plugins offered by added marketplaces
+
+Options:
+  -h, --help  display help for command
+
+Usage: coc plugin install [options] <spec>
+
+Install plugin@marketplace,
+owner/repo[:path][#ref], or a local folder
+
+Options:
+  -h, --help  display help for command
+
+Usage: coc plugin list [options]
+
+List installed plugins
+
+Options:
+  -h, --help  display help for command
+
+Usage: coc plugin update [options] [id]
+
+Update one plugin, or check every plugin for
+updates
+
+Options:
+  --all       Install every available update (default: false)
+  -h, --help  display help for command
+
+Usage: coc plugin remove|uninstall [options] <id>
+
+Remove an installed plugin
+
+Options:
+  --delete-data  Also delete the plugin's data folder (default: false)
+  -h, --help     display help for command
+
+Usage: coc plugin enable [options] <id>
+
+Turn on a plugin for every chat, a project, or one
+chat
+
+Options:
+  --project <id>  Only for this project
+  --chat <id>     Only for this chat
+  -h, --help      display help for command
+
+Usage: coc plugin disable [options] <id>
+
+Turn off a plugin for every chat, a project, or
+one chat
+
+Options:
+  --project <id>  Only for this project
+  --chat <id>     Only for this chat
+  -h, --help      display help for command
+
+Usage: coc plugin marketplace [options] [command]
+
+Manage plugin marketplaces
+
+Options:
+  -h, --help               display help for command
+
+Commands:
+  add <source>             Add a marketplace: owner/repo[#ref], a GitHub URL, or a local folder
+  list                     List added marketplaces
+  refresh [name]           Re-read one or every marketplace catalog
+  remove [options] <name>  Remove a marketplace
+  help [command]           display help for command
+
+Usage: coc plugin marketplace add [options] <source>
+
+Add a marketplace: owner/repo[#ref], a GitHub URL,
+or a local folder
+
+Options:
+  -h, --help  display help for command
+
+Usage: coc plugin marketplace list [options]
+
+List added marketplaces
+
+Options:
+  -h, --help  display help for command
+
+Usage: coc plugin marketplace refresh [options] [name]
+
+Re-read one or every marketplace catalog
+
+Options:
+  -h, --help  display help for command
+
+Usage: coc plugin marketplace remove [options] <name>
+
+Remove a marketplace
+
+Options:
+  --force     Also remove plugins installed from it (default: false)
+  -h, --help  display help for command
+"
+`;
+
+exports[`Rust front command line > has the help of every command, 140 columns wide 1`] = `
+"Usage: coc [options] [command]
+
+CoC (Copilot of Copilot) - Manage skills and serve your AI dashboard
+
+Options:
+  -V, --version    output the version number
+  -h, --help       display help for command
+
+Commands:
+  serve [options]  Start the CoC (Copilot Of Copilot) web server
+  queue            Submit and manage CoC server queue tasks
+  admin            Administrative commands
+  skills           Manage Agent Skills in .github/skills/ or globally in ~/.coc/skills/
+  plugin|plugins   Manage Claude and Copilot plugins in ~/.coc/plugins/ (GitHub marketplaces, private repos via connected accounts)
+  help [command]   display help for command
+
+Usage: coc serve [options]
+
+Start the CoC (Copilot Of Copilot) web server
+
+Options:
+  -p, --port <number>              Port number
+  -H, --host <string>              Bind address
+  -d, --data-dir <path>            Data directory (default: COC_DATA_DIR, saved setting, then ~/.coc)
+  -c, --config <path>              Config file (default: CLI or COC_DATA_DIR folder, else ~/.coc/config.yaml)
+  --no-open                        Don't auto-open browser
+  --theme <theme>                  UI theme: auto, light, dark
+  --drain-timeout <seconds>        Max wait for queue drain on shutdown (default: infinite)
+  --no-drain                       Skip graceful queue draining on shutdown
+  --queue-restart-policy <policy>  Policy for tasks running at restart: fail, requeue, requeue-if-retriable
+  --queue-history-limit <number>   Max history entries to persist per repo
+  --queue-restart-delay <ms>       Delay in ms before processing restored tasks after restart
+  --log-level <level>              Log level: trace, debug, info, warn, error, fatal (default: "info")
+  --log-dir <path>                 Directory for .ndjson log files (default: <data-dir>/logs)
+  --no-color                       Disable colored output
+  --mcp                            Serve the local MCP endpoint at /mcp (Streamable HTTP) for this run (default: false)
+  -h, --help                       display help for command
+
+Usage: coc git-credential [options] <operation>
+
+Git credential helper for connected accounts
+
+Options:
+  -d, --data-dir <path>  CoC data directory
+  -h, --help             display help for command
+
+Usage: coc queue [options] [command]
+
+Submit and manage CoC server queue tasks
+
+Options:
+  -h, --help                  display help for command
+
+Commands:
+  submit [options] [message]  Submit a chat task to the queue
+  list [options]              List queued and running queue tasks
+  cancel [options] <taskId>   Cancel a queued or running queue task
+  status [options] <taskId>   Show the current status of a queue task
+  help [command]              display help for command
+
+Usage: coc queue submit [options] [message]
+
+Submit a chat task to the queue
+
+Arguments:
+  message                      Prompt text (reads from stdin when omitted)
+
+Options:
+  --mode <mode>                Chat mode: ask, autopilot (default: "autopilot")
+  --provider <provider>        Agent provider: copilot, codex, claude
+  --effort-tier <tier>         Effort tier: low, medium, high
+  --model <model>              Explicit model override
+  --reasoning-effort <effort>  Reasoning effort: low, medium, high, xhigh
+  --workspace-id <id>          Workspace ID (defaults to the registered workspace for cwd)
+  --priority <priority>        Queue priority: low, normal, high (default: "normal")
+  --display-name <name>        Human-readable label for the task
+  --server-url <url>           CoC server URL (default: COC_SERVER_URL or http://localhost:4000)
+  -o, --output <format>        Output format: text, json (default: "text")
+  -h, --help                   display help for command
+
+Usage: coc queue list [options]
+
+List queued and running queue tasks
+
+Options:
+  --workspace-id <id>    Filter by workspace
+  --repo-id <id>         Filter by repo
+  --status <status>      Filter by status: queued, running, completed, failed, cancelled
+  --limit <n>            Max tasks to show (default: "20")
+  --server-url <url>     CoC server URL (default: COC_SERVER_URL or http://localhost:4000)
+  -o, --output <format>  Output format: table, json (default: "table")
+  -h, --help             display help for command
+
+Usage: coc queue cancel [options] <taskId>
+
+Cancel a queued or running queue task
+
+Arguments:
+  taskId              Queue task ID to cancel
+
+Options:
+  --reason <reason>   Optional cancellation reason
+  --server-url <url>  CoC server URL (default: COC_SERVER_URL or http://localhost:4000)
+  -h, --help          display help for command
+
+Usage: coc queue status [options] <taskId>
+
+Show the current status of a queue task
+
+Arguments:
+  taskId                 Queue task ID to inspect
+
+Options:
+  --server-url <url>     CoC server URL (default: COC_SERVER_URL or http://localhost:4000)
+  -o, --output <format>  Output format: text, json (default: "text")
+  -h, --help             display help for command
+
+Usage: coc admin [options] [command]
+
+Administrative commands
+
+Options:
+  -h, --help            display help for command
+
+Commands:
+  wipe-data [options]   Delete all runtime data (processes, workspaces, queues, preferences)
+  compact-db [options]  Store tool output once per chat turn and optionally VACUUM processes.db (stop the server first)
+  move-db [options]     Move the chats to a Postgres database, whose address it asks for (stop the server first)
+  help [command]        display help for command
+
+Usage: coc admin wipe-data [options]
+
+Delete all runtime data (processes, workspaces, queues, preferences)
+
+Options:
+  --confirm              Skip interactive confirmation (default: false)
+  --dry-run              Preview what would be deleted without executing (default: false)
+  -d, --data-dir <path>  Data directory for process storage
+  --no-color             Disable colored output
+  -h, --help             display help for command
+
+Usage: coc admin compact-db [options]
+
+Store tool output once per chat turn and optionally VACUUM processes.db (stop the server first)
+
+Options:
+  --vacuum               Then swap in a compacted copy without free pages (keeps processes.db.pre-vacuum.bak) (default: false)
+  --batch-size <n>       Rows per write transaction
+  -d, --data-dir <path>  Data directory for process storage
+  --no-color             Disable colored output
+  -h, --help             display help for command
+
+Usage: coc admin move-db [options]
+
+Move the chats to a Postgres database, whose address it asks for (stop the server first)
+
+Options:
+  --back                 Move them back into processes.db (default: false)
+  -d, --data-dir <path>  Data directory for process storage
+  --no-color             Disable colored output
+  -h, --help             display help for command
+
+Usage: coc skills [options] [command]
+
+Manage Agent Skills in .github/skills/ or globally in ~/.coc/skills/
+
+Options:
+  -h, --help                            display help for command
+
+Commands:
+  list [options]                        List installed skills
+  install-bundled [options] [names...]  Install bundled skills
+  install [options] <source>            Install skills from a GitHub URL or local path
+  delete [options] <name>               Delete an installed skill
+  check-updates [options]               Check for available updates to globally-installed bundled skills
+  help [command]                        display help for command
+
+Usage: coc skills list [options]
+
+List installed skills
+
+Options:
+  -w, --workspace <path>  Workspace root directory (defaults to cwd)
+  -g, --global            List global skills from ~/.coc/skills/
+  -a, --all               List both global and repo skills
+  --no-color              Disable colored output
+  -h, --help              display help for command
+
+Usage: coc skills install-bundled [options] [names...]
+
+Install bundled skills
+
+Options:
+  -w, --workspace <path>  Workspace root directory (defaults to cwd)
+  -g, --global            Install to global ~/.coc/skills/ directory
+  --replace               Replace existing skills (default: false)
+  --no-color              Disable colored output
+  -h, --help              display help for command
+
+Usage: coc skills install [options] <source>
+
+Install skills from a GitHub URL or local path
+
+Options:
+  -w, --workspace <path>  Workspace root directory (defaults to cwd)
+  -g, --global            Install to global ~/.coc/skills/ directory
+  --replace               Replace existing skills (default: false)
+  --select <names>        Comma-separated list of skill names to install
+  --no-color              Disable colored output
+  -h, --help              display help for command
+
+Usage: coc skills delete [options] <name>
+
+Delete an installed skill
+
+Options:
+  -w, --workspace <path>  Workspace root directory (defaults to cwd)
+  -g, --global            Delete from global ~/.coc/skills/ directory
+  --no-color              Disable colored output
+  -h, --help              display help for command
+
+Usage: coc skills check-updates [options]
+
+Check for available updates to globally-installed bundled skills
+
+Options:
+  --no-color  Disable colored output
+  -h, --help  display help for command
+
+Usage: coc plugin|plugins [options] [command]
+
+Manage Claude and Copilot plugins in ~/.coc/plugins/ (GitHub marketplaces, private repos via connected accounts)
+
+Options:
+  -h, --help                       display help for command
+
+Commands:
+  marketplace                      Manage plugin marketplaces
+  browse [marketplace]             List plugins offered by added marketplaces
+  install <spec>                   Install plugin@marketplace, owner/repo[:path][#ref], or a local folder
+  list                             List installed plugins
+  update [options] [id]            Update one plugin, or check every plugin for updates
+  remove|uninstall [options] <id>  Remove an installed plugin
+  enable [options] <id>            Turn on a plugin for every chat, a project, or one chat
+  disable [options] <id>           Turn off a plugin for every chat, a project, or one chat
+  help [command]                   display help for command
+
+Usage: coc plugin browse [options] [marketplace]
+
+List plugins offered by added marketplaces
+
+Options:
+  -h, --help  display help for command
+
+Usage: coc plugin install [options] <spec>
+
+Install plugin@marketplace, owner/repo[:path][#ref], or a local folder
+
+Options:
+  -h, --help  display help for command
+
+Usage: coc plugin list [options]
+
+List installed plugins
+
+Options:
+  -h, --help  display help for command
+
+Usage: coc plugin update [options] [id]
+
+Update one plugin, or check every plugin for updates
+
+Options:
+  --all       Install every available update (default: false)
+  -h, --help  display help for command
+
+Usage: coc plugin remove|uninstall [options] <id>
+
+Remove an installed plugin
+
+Options:
+  --delete-data  Also delete the plugin's data folder (default: false)
+  -h, --help     display help for command
+
+Usage: coc plugin enable [options] <id>
+
+Turn on a plugin for every chat, a project, or one chat
+
+Options:
+  --project <id>  Only for this project
+  --chat <id>     Only for this chat
+  -h, --help      display help for command
+
+Usage: coc plugin disable [options] <id>
+
+Turn off a plugin for every chat, a project, or one chat
+
+Options:
+  --project <id>  Only for this project
+  --chat <id>     Only for this chat
+  -h, --help      display help for command
+
+Usage: coc plugin marketplace [options] [command]
+
+Manage plugin marketplaces
+
+Options:
+  -h, --help               display help for command
+
+Commands:
+  add <source>             Add a marketplace: owner/repo[#ref], a GitHub URL, or a local folder
+  list                     List added marketplaces
+  refresh [name]           Re-read one or every marketplace catalog
+  remove [options] <name>  Remove a marketplace
+  help [command]           display help for command
+
+Usage: coc plugin marketplace add [options] <source>
+
+Add a marketplace: owner/repo[#ref], a GitHub URL, or a local folder
+
+Options:
+  -h, --help  display help for command
+
+Usage: coc plugin marketplace list [options]
+
+List added marketplaces
+
+Options:
+  -h, --help  display help for command
+
+Usage: coc plugin marketplace refresh [options] [name]
+
+Re-read one or every marketplace catalog
+
+Options:
+  -h, --help  display help for command
+
+Usage: coc plugin marketplace remove [options] <name>
+
+Remove a marketplace
+
+Options:
+  --force     Also remove plugins installed from it (default: false)
+  -h, --help  display help for command
+"
+`;
+
+exports[`Rust front command line > has the help of every command, undefined columns wide 1`] = `
+"Usage: coc [options] [command]
+
+CoC (Copilot of Copilot) - Manage skills and serve your AI dashboard
+
+Options:
+  -V, --version    output the version number
+  -h, --help       display help for command
+
+Commands:
+  serve [options]  Start the CoC (Copilot Of Copilot) web server
+  queue            Submit and manage CoC server queue tasks
+  admin            Administrative commands
+  skills           Manage Agent Skills in .github/skills/ or globally in
+                   ~/.coc/skills/
+  plugin|plugins   Manage Claude and Copilot plugins in ~/.coc/plugins/ (GitHub
+                   marketplaces, private repos via connected accounts)
+  help [command]   display help for command
+
+Usage: coc serve [options]
+
+Start the CoC (Copilot Of Copilot) web server
+
+Options:
+  -p, --port <number>              Port number
+  -H, --host <string>              Bind address
+  -d, --data-dir <path>            Data directory (default: COC_DATA_DIR, saved
+                                   setting, then ~/.coc)
+  -c, --config <path>              Config file (default: CLI or COC_DATA_DIR
+                                   folder, else ~/.coc/config.yaml)
+  --no-open                        Don't auto-open browser
+  --theme <theme>                  UI theme: auto, light, dark
+  --drain-timeout <seconds>        Max wait for queue drain on shutdown
+                                   (default: infinite)
+  --no-drain                       Skip graceful queue draining on shutdown
+  --queue-restart-policy <policy>  Policy for tasks running at restart: fail,
+                                   requeue, requeue-if-retriable
+  --queue-history-limit <number>   Max history entries to persist per repo
+  --queue-restart-delay <ms>       Delay in ms before processing restored tasks
+                                   after restart
+  --log-level <level>              Log level: trace, debug, info, warn, error,
+                                   fatal (default: "info")
+  --log-dir <path>                 Directory for .ndjson log files (default:
+                                   <data-dir>/logs)
+  --no-color                       Disable colored output
+  --mcp                            Serve the local MCP endpoint at /mcp
+                                   (Streamable HTTP) for this run (default:
+                                   false)
+  -h, --help                       display help for command
+
+Usage: coc git-credential [options] <operation>
+
+Git credential helper for connected accounts
+
+Options:
+  -d, --data-dir <path>  CoC data directory
+  -h, --help             display help for command
+
+Usage: coc queue [options] [command]
+
+Submit and manage CoC server queue tasks
+
+Options:
+  -h, --help                  display help for command
+
+Commands:
+  submit [options] [message]  Submit a chat task to the queue
+  list [options]              List queued and running queue tasks
+  cancel [options] <taskId>   Cancel a queued or running queue task
+  status [options] <taskId>   Show the current status of a queue task
+  help [command]              display help for command
+
+Usage: coc queue submit [options] [message]
+
+Submit a chat task to the queue
+
+Arguments:
+  message                      Prompt text (reads from stdin when omitted)
+
+Options:
+  --mode <mode>                Chat mode: ask, autopilot (default: "autopilot")
+  --provider <provider>        Agent provider: copilot, codex, claude
+  --effort-tier <tier>         Effort tier: low, medium, high
+  --model <model>              Explicit model override
+  --reasoning-effort <effort>  Reasoning effort: low, medium, high, xhigh
+  --workspace-id <id>          Workspace ID (defaults to the registered
+                               workspace for cwd)
+  --priority <priority>        Queue priority: low, normal, high (default:
+                               "normal")
+  --display-name <name>        Human-readable label for the task
+  --server-url <url>           CoC server URL (default: COC_SERVER_URL or
+                               http://localhost:4000)
+  -o, --output <format>        Output format: text, json (default: "text")
+  -h, --help                   display help for command
+
+Usage: coc queue list [options]
+
+List queued and running queue tasks
+
+Options:
+  --workspace-id <id>    Filter by workspace
+  --repo-id <id>         Filter by repo
+  --status <status>      Filter by status: queued, running, completed, failed,
+                         cancelled
+  --limit <n>            Max tasks to show (default: "20")
+  --server-url <url>     CoC server URL (default: COC_SERVER_URL or
+                         http://localhost:4000)
+  -o, --output <format>  Output format: table, json (default: "table")
+  -h, --help             display help for command
+
+Usage: coc queue cancel [options] <taskId>
+
+Cancel a queued or running queue task
+
+Arguments:
+  taskId              Queue task ID to cancel
+
+Options:
+  --reason <reason>   Optional cancellation reason
+  --server-url <url>  CoC server URL (default: COC_SERVER_URL or
+                      http://localhost:4000)
+  -h, --help          display help for command
+
+Usage: coc queue status [options] <taskId>
+
+Show the current status of a queue task
+
+Arguments:
+  taskId                 Queue task ID to inspect
+
+Options:
+  --server-url <url>     CoC server URL (default: COC_SERVER_URL or
+                         http://localhost:4000)
+  -o, --output <format>  Output format: text, json (default: "text")
+  -h, --help             display help for command
+
+Usage: coc admin [options] [command]
+
+Administrative commands
+
+Options:
+  -h, --help            display help for command
+
+Commands:
+  wipe-data [options]   Delete all runtime data (processes, workspaces, queues,
+                        preferences)
+  compact-db [options]  Store tool output once per chat turn and optionally
+                        VACUUM processes.db (stop the server first)
+  move-db [options]     Move the chats to a Postgres database, whose address it
+                        asks for (stop the server first)
+  help [command]        display help for command
+
+Usage: coc admin wipe-data [options]
+
+Delete all runtime data (processes, workspaces, queues, preferences)
+
+Options:
+  --confirm              Skip interactive confirmation (default: false)
+  --dry-run              Preview what would be deleted without executing
+                         (default: false)
+  -d, --data-dir <path>  Data directory for process storage
+  --no-color             Disable colored output
+  -h, --help             display help for command
+
+Usage: coc admin compact-db [options]
+
+Store tool output once per chat turn and optionally VACUUM processes.db (stop
+the server first)
+
+Options:
+  --vacuum               Then swap in a compacted copy without free pages (keeps
+                         processes.db.pre-vacuum.bak) (default: false)
+  --batch-size <n>       Rows per write transaction
+  -d, --data-dir <path>  Data directory for process storage
+  --no-color             Disable colored output
+  -h, --help             display help for command
+
+Usage: coc admin move-db [options]
+
+Move the chats to a Postgres database, whose address it asks for (stop the
+server first)
+
+Options:
+  --back                 Move them back into processes.db (default: false)
+  -d, --data-dir <path>  Data directory for process storage
+  --no-color             Disable colored output
+  -h, --help             display help for command
+
+Usage: coc skills [options] [command]
+
+Manage Agent Skills in .github/skills/ or globally in ~/.coc/skills/
+
+Options:
+  -h, --help                            display help for command
+
+Commands:
+  list [options]                        List installed skills
+  install-bundled [options] [names...]  Install bundled skills
+  install [options] <source>            Install skills from a GitHub URL or
+                                        local path
+  delete [options] <name>               Delete an installed skill
+  check-updates [options]               Check for available updates to
+                                        globally-installed bundled skills
+  help [command]                        display help for command
+
+Usage: coc skills list [options]
+
+List installed skills
+
+Options:
+  -w, --workspace <path>  Workspace root directory (defaults to cwd)
+  -g, --global            List global skills from ~/.coc/skills/
+  -a, --all               List both global and repo skills
+  --no-color              Disable colored output
+  -h, --help              display help for command
+
+Usage: coc skills install-bundled [options] [names...]
+
+Install bundled skills
+
+Options:
+  -w, --workspace <path>  Workspace root directory (defaults to cwd)
+  -g, --global            Install to global ~/.coc/skills/ directory
+  --replace               Replace existing skills (default: false)
+  --no-color              Disable colored output
+  -h, --help              display help for command
+
+Usage: coc skills install [options] <source>
+
+Install skills from a GitHub URL or local path
+
+Options:
+  -w, --workspace <path>  Workspace root directory (defaults to cwd)
+  -g, --global            Install to global ~/.coc/skills/ directory
+  --replace               Replace existing skills (default: false)
+  --select <names>        Comma-separated list of skill names to install
+  --no-color              Disable colored output
+  -h, --help              display help for command
+
+Usage: coc skills delete [options] <name>
+
+Delete an installed skill
+
+Options:
+  -w, --workspace <path>  Workspace root directory (defaults to cwd)
+  -g, --global            Delete from global ~/.coc/skills/ directory
+  --no-color              Disable colored output
+  -h, --help              display help for command
+
+Usage: coc skills check-updates [options]
+
+Check for available updates to globally-installed bundled skills
+
+Options:
+  --no-color  Disable colored output
+  -h, --help  display help for command
+
+Usage: coc plugin|plugins [options] [command]
+
+Manage Claude and Copilot plugins in ~/.coc/plugins/ (GitHub marketplaces,
+private repos via connected accounts)
+
+Options:
+  -h, --help                       display help for command
+
+Commands:
+  marketplace                      Manage plugin marketplaces
+  browse [marketplace]             List plugins offered by added marketplaces
+  install <spec>                   Install plugin@marketplace,
+                                   owner/repo[:path][#ref], or a local folder
+  list                             List installed plugins
+  update [options] [id]            Update one plugin, or check every plugin for
+                                   updates
+  remove|uninstall [options] <id>  Remove an installed plugin
+  enable [options] <id>            Turn on a plugin for every chat, a project,
+                                   or one chat
+  disable [options] <id>           Turn off a plugin for every chat, a project,
+                                   or one chat
+  help [command]                   display help for command
+
+Usage: coc plugin browse [options] [marketplace]
+
+List plugins offered by added marketplaces
+
+Options:
+  -h, --help  display help for command
+
+Usage: coc plugin install [options] <spec>
+
+Install plugin@marketplace, owner/repo[:path][#ref], or a local folder
+
+Options:
+  -h, --help  display help for command
+
+Usage: coc plugin list [options]
+
+List installed plugins
+
+Options:
+  -h, --help  display help for command
+
+Usage: coc plugin update [options] [id]
+
+Update one plugin, or check every plugin for updates
+
+Options:
+  --all       Install every available update (default: false)
+  -h, --help  display help for command
+
+Usage: coc plugin remove|uninstall [options] <id>
+
+Remove an installed plugin
+
+Options:
+  --delete-data  Also delete the plugin's data folder (default: false)
+  -h, --help     display help for command
+
+Usage: coc plugin enable [options] <id>
+
+Turn on a plugin for every chat, a project, or one chat
+
+Options:
+  --project <id>  Only for this project
+  --chat <id>     Only for this chat
+  -h, --help      display help for command
+
+Usage: coc plugin disable [options] <id>
+
+Turn off a plugin for every chat, a project, or one chat
+
+Options:
+  --project <id>  Only for this project
+  --chat <id>     Only for this chat
+  -h, --help      display help for command
+
+Usage: coc plugin marketplace [options] [command]
+
+Manage plugin marketplaces
+
+Options:
+  -h, --help               display help for command
+
+Commands:
+  add <source>             Add a marketplace: owner/repo[#ref], a GitHub URL, or
+                           a local folder
+  list                     List added marketplaces
+  refresh [name]           Re-read one or every marketplace catalog
+  remove [options] <name>  Remove a marketplace
+  help [command]           display help for command
+
+Usage: coc plugin marketplace add [options] <source>
+
+Add a marketplace: owner/repo[#ref], a GitHub URL, or a local folder
+
+Options:
+  -h, --help  display help for command
+
+Usage: coc plugin marketplace list [options]
+
+List added marketplaces
+
+Options:
+  -h, --help  display help for command
+
+Usage: coc plugin marketplace refresh [options] [name]
+
+Re-read one or every marketplace catalog
+
+Options:
+  -h, --help  display help for command
+
+Usage: coc plugin marketplace remove [options] <name>
+
+Remove a marketplace
+
+Options:
+  --force     Also remove plugins installed from it (default: false)
+  -h, --help  display help for command
+"
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > cancel t1 --reason why: asked 1`] = `
+[
+  "/rpc/coc.v1.ChatService/StopChat {"id":"queue_t1","reason":"why"}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > cancel t1: asked 1`] = `
+[
+  "/rpc/coc.v1.ChatService/StopChat {"id":"queue_t1"}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > cancel t1: asked 2`] = `
+[
+  "/rpc/coc.v1.ChatService/StopChat {"id":"queue_t1"}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > cancel t1: asked 3`] = `
+[
+  "/rpc/coc.v1.ChatService/StopChat {"id":"queue_t1"}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > cancel t1: asked 4`] = `
+[
+  "/rpc/coc.v1.ChatService/StopChat {"id":"queue_t1"}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > cancel t1: asked 5`] = `
+[
+  "/rpc/coc.v1.ChatService/StopChat {"id":"queue_t1"}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > cancel t1: asked 6`] = `
+[
+  "/rpc/coc.v1.ChatService/StopChat {"id":"queue_t1"}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > cancel t1: asked 7`] = `
+[
+  "/rpc/coc.v1.ChatService/StopChat {"id":"queue_t1"}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > cancel t1: asked 8`] = `
+[
+  "/rpc/coc.v1.ChatService/StopChat {"id":"queue_t1"}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > cancel: asked 1`] = `[]`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > list --limit 0: asked 1`] = `[]`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > list --limit 0x2: asked 1`] = `
+[
+  "/rpc/coc.v1.ChatService/GetQueue {}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > list --limit 1: asked 1`] = `
+[
+  "/rpc/coc.v1.ChatService/GetQueue {}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > list --limit x: asked 1`] = `[]`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > list --limit=: asked 1`] = `
+[
+  "/rpc/coc.v1.ChatService/GetQueue {}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > list --repo-id r --status queued: asked 1`] = `
+[
+  "/rpc/coc.v1.ChatService/GetQueue {"repoId":"r"}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > list --repo-id r --workspace-id w: asked 1`] = `[]`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > list --server-url nonsense: asked 1`] = `[]`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > list --status completed --limit 1: asked 1`] = `
+[
+  "/rpc/coc.v1.ChatService/GetQueue {"includeHistory":true,"historyLimit":1,"historyStatuses":["completed"]}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > list --status failed -o json: asked 1`] = `
+[
+  "/rpc/coc.v1.ChatService/GetQueue {"includeHistory":true,"historyLimit":20,"historyStatuses":["failed"]}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > list --status failed: asked 1`] = `
+[
+  "/rpc/coc.v1.ChatService/GetQueue {"includeHistory":true,"historyLimit":20,"historyStatuses":["failed"]}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > list --status nope: asked 1`] = `[]`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > list --status running: asked 1`] = `
+[
+  "/rpc/coc.v1.ChatService/GetQueue {}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > list --workspace-id w: asked 1`] = `
+[
+  "/rpc/coc.v1.ChatService/GetQueue {"repoId":"w"}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > list -o json: asked 1`] = `
+[
+  "/rpc/coc.v1.ChatService/GetQueue {}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > list -o json: asked 2`] = `
+[
+  "/rpc/coc.v1.ChatService/GetQueue {}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > list -o xml: asked 1`] = `
+[
+  "/rpc/coc.v1.ChatService/GetQueue {}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > list: asked 1`] = `
+[
+  "/rpc/coc.v1.ChatService/GetQueue {}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > list: asked 2`] = `
+[
+  "/rpc/coc.v1.ChatService/GetQueue {}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > list: asked 3`] = `
+[
+  "/rpc/coc.v1.ChatService/GetQueue {}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > list: asked 4`] = `
+[
+  "/rpc/coc.v1.ChatService/GetQueue {}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > list: asked 5`] = `
+[
+  "/rpc/coc.v1.ChatService/GetQueue {}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > list: asked 6`] = `
+[
+  "/rpc/coc.v1.ChatService/GetQueue {}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > list: asked 7`] = `
+[
+  "/rpc/coc.v1.ChatService/GetQueue {}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > list: asked 8`] = `
+[
+  "/rpc/coc.v1.ChatService/GetQueue {}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > list: asked 9`] = `
+[
+  "/rpc/coc.v1.ChatService/GetQueue {}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > list: asked 10`] = `[]`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue cancel 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "error: missing required argument 'taskId'
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue cancel t1 --reason why 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "Cancelled: t1
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue cancel t1 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "Cancelled: t1
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue cancel t1 2`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "no chat
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue cancel t1 3`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "starting. Is the CoC server running?
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue cancel t1 4`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "HTTP 401
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue cancel t1 5`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "HTTP 502. Is the CoC server running?
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue cancel t1 6`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "broke
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue cancel t1 7`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue cancel t1 8`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "unsupported content type text/html
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue list --limit 0 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Invalid limit: '0'. Limit must be a positive integer.
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue list --limit 0x2 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "ID        Type  Status  Priority  Display Name  Created At              
+--------  ----  ------  --------  ------------  ------------------------
+a         chat  queued  normal    Näme 你好 🙂    <time>
+b-longer  chat  queued                                                  
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue list --limit 1 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "ID  Type  Status  Priority  Display Name  Created At              
+--  ----  ------  --------  ------------  ------------------------
+a   chat  queued  normal    Näme 你好 🙂    <time>
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue list --limit x 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Invalid limit: 'x'. Limit must be a positive integer.
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue list --limit= 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "ID        Type  Status   Priority  Display Name  Created At              
+--------  ----  -------  --------  ------------  ------------------------
+a         chat  queued   normal    Näme 你好 🙂    <time>
+b-longer  chat  queued                                                   
+c         chat  running  normal    x             <time>
+bare                                                                     
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue list --repo-id r --status queued 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "ID        Type  Status  Priority  Display Name  Created At              
+--------  ----  ------  --------  ------------  ------------------------
+a         chat  queued  normal    Näme 你好 🙂    <time>
+b-longer  chat  queued                                                  
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue list --repo-id r --workspace-id w 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Pass either --workspace-id or --repo-id, not both.
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue list --server-url nonsense 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Failed to parse URL from nonsense/rpc/coc.v1.ChatService/GetQueue
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue list --status completed --limit 1 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "ID  Type  Status     Priority  Display Name  Created At              
+--  ----  ---------  --------  ------------  ------------------------
+d   chat  completed  normal                  <time>
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue list --status failed -o json 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "[{"2":"two","10":"ten","zeta":1,"id":"e","type":"chat","status":"failed","priority":"normal","createdAt":1790000000123,"payload":{"half":0.5,"none":null}}]
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue list --status failed 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "ID  Type  Status  Priority  Display Name  Created At
+--  ----  ------  --------  ------------  ----------
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue list --status nope 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Invalid status: 'nope'. Valid values: queued, running, completed, failed, cancelled
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue list --status running 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "ID  Type  Status   Priority  Display Name  Created At              
+--  ----  -------  --------  ------------  ------------------------
+c   chat  running  normal    x             <time>
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue list --workspace-id w 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "ID        Type  Status   Priority  Display Name  Created At              
+--------  ----  -------  --------  ------------  ------------------------
+a         chat  queued   normal    Näme 你好 🙂    <time>
+b-longer  chat  queued                                                   
+c         chat  running  normal    x             <time>
+bare                                                                     
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue list -o json 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "[{"2":"two","10":"ten","zeta":1,"id":"a","type":"chat","status":"queued","priority":"normal","createdAt":1790000000123,"payload":{"half":0.5,"none":null},"displayName":"Näme 你好 🙂"},{"2":"two","10":"ten","zeta":1,"id":"b-longer","type":"chat","status":"queued","priority":7,"createdAt":"soon","payload":{"half":0.5,"none":null}},{"2":"two","10":"ten","zeta":1,"id":"c","type":"chat","status":"running","priority":"normal","createdAt":1790000000123,"payload":{"half":0.5,"none":null},"displayName":"x"},{"id":"bare"}]
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue list -o json 2`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "[]
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue list -o xml 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Invalid output: 'xml'. Valid values: table, json
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue list 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "ID        Type  Status   Priority  Display Name  Created At              
+--------  ----  -------  --------  ------------  ------------------------
+a         chat  queued   normal    Näme 你好 🙂    <time>
+b-longer  chat  queued                                                   
+c         chat  running  normal    x             <time>
+bare                                                                     
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue list 2`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "ID  Type  Status  Priority  Display Name  Created At
+--  ----  ------  --------  ------------  ----------
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue list 3`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "no chat
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue list 4`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "starting. Is the CoC server running?
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue list 5`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "HTTP 401
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue list 6`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "HTTP 502. Is the CoC server running?
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue list 7`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "broke
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue list 8`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue list 9`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "unsupported content type text/html
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue list 10`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "fetch failed. Is the CoC server running?
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue status queue_t1 -o json 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "{"2":"two","10":"ten","zeta":1,"id":"t1","type":"chat","status":"queued","priority":"normal","createdAt":1790000000123,"payload":{"half":0.5,"none":null},"displayName":"Mine"}
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue status t1 -o table 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Invalid output: 'table'. Valid values: text, json
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue status t1 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "ID:      t1
+Status:  queued
+Type:    chat
+Name:    Mine
+Created: <time>
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue status t1 2`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Task not found
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue status t1 3`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "starting. Is the CoC server running?
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue status t1 4`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "HTTP 401
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue status t1 5`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "HTTP 502. Is the CoC server running?
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue status t1 6`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "broke
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue status t1 7`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue status t1 8`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "unsupported content type text/html
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue status t2 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Task not found
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue submit --workspace-id w 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "Task queued: t1
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue submit 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Prompt is required. Pass a message argument or provide stdin input.
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue submit 2`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Prompt is required. Pass a message argument or provide stdin input.
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue submit 3`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Prompt is required. Pass a message argument or provide stdin input.
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue submit hello --effort-tier max 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Invalid effort-tier: 'max'. Valid values: low, medium, high
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue submit hello --mode plan 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Invalid mode: 'plan'. Valid values: ask, autopilot
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue submit hello --priority urgent 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Invalid priority: 'urgent'. Valid values: low, normal, high
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue submit hello --provider other 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Invalid provider: 'other'. Valid values: copilot, codex, claude, freehand
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue submit hello --reasoning-effort none 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Invalid reasoning-effort: 'none'. Valid values: low, medium, high, xhigh
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue submit hello --workspace-id w -o json --mode ask --provider freehand --priority high --effort-tier high --reasoning-effort xhigh --model m --display-name Name 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "{"taskId":"t1","status":"queued"}
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue submit hello --workspace-id w -o json 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "{"taskId":"t2","status":"queued"}
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue submit hello --workspace-id w 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "Task queued: t2
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue submit hello -o xml 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Invalid output: 'xml'. Valid values: text, json
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue submit hello 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "Task queued: t1
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue submit hello 2`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "Task queued: t1
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > queue submit hello 3`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "No registered CoC workspace matches the current directory. Pass --workspace-id to choose one explicitly.
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > status queue_t1 -o json: asked 1`] = `
+[
+  "/rpc/coc.v1.ChatService/GetChat {"id":"queue_t1","includeQueueTask":true}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > status t1 -o table: asked 1`] = `
+[
+  "/rpc/coc.v1.ChatService/GetChat {"id":"queue_t1","includeQueueTask":true}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > status t1: asked 1`] = `
+[
+  "/rpc/coc.v1.ChatService/GetChat {"id":"queue_t1","includeQueueTask":true}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > status t1: asked 2`] = `
+[
+  "/rpc/coc.v1.ChatService/GetChat {"id":"queue_t1","includeQueueTask":true}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > status t1: asked 3`] = `
+[
+  "/rpc/coc.v1.ChatService/GetChat {"id":"queue_t1","includeQueueTask":true}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > status t1: asked 4`] = `
+[
+  "/rpc/coc.v1.ChatService/GetChat {"id":"queue_t1","includeQueueTask":true}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > status t1: asked 5`] = `
+[
+  "/rpc/coc.v1.ChatService/GetChat {"id":"queue_t1","includeQueueTask":true}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > status t1: asked 6`] = `
+[
+  "/rpc/coc.v1.ChatService/GetChat {"id":"queue_t1","includeQueueTask":true}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > status t1: asked 7`] = `
+[
+  "/rpc/coc.v1.ChatService/GetChat {"id":"queue_t1","includeQueueTask":true}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > status t1: asked 8`] = `
+[
+  "/rpc/coc.v1.ChatService/GetChat {"id":"queue_t1","includeQueueTask":true}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > status t2: asked 1`] = `
+[
+  "/rpc/coc.v1.ChatService/GetChat {"id":"queue_t2","includeQueueTask":true}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > submit --workspace-id w: asked 1`] = `
+[
+  "/rpc/coc.v1.ChatService/CreateChat {"task":{"type":"chat","priority":"normal","payload":{"kind":"chat","prompt":" two\\nlines","mode":"autopilot","workspaceId":"w"}}}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > submit hello --effort-tier max: asked 1`] = `[]`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > submit hello --mode plan: asked 1`] = `[]`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > submit hello --priority urgent: asked 1`] = `[]`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > submit hello --provider other: asked 1`] = `[]`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > submit hello --reasoning-effort none: asked 1`] = `[]`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > submit hello --workspace-id w -o json --mode ask --provider freehand --priority high --effort-tier high --reasoning-effort xhigh --model m --display-name Name: asked 1`] = `
+[
+  "/rpc/coc.v1.ChatService/CreateChat {"task":{"type":"chat","priority":"high","payload":{"kind":"chat","prompt":"hello","mode":"ask","workspaceId":"w","provider":"freehand"},"config":{"effortTier":"high","model":"m","reasoningEffort":"xhigh"},"displayName":"Name"}}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > submit hello --workspace-id w -o json: asked 1`] = `
+[
+  "/rpc/coc.v1.ChatService/CreateChat {"task":{"type":"chat","priority":"normal","payload":{"kind":"chat","prompt":"hello","mode":"autopilot","workspaceId":"w"}}}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > submit hello --workspace-id w: asked 1`] = `
+[
+  "/rpc/coc.v1.ChatService/CreateChat {"task":{"type":"chat","priority":"normal","payload":{"kind":"chat","prompt":"hello","mode":"autopilot","workspaceId":"w"}}}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > submit hello -o xml: asked 1`] = `
+[
+  "/rpc/coc.v1.ChatService/CreateChat {"task":{"type":"chat","priority":"normal","payload":{"kind":"chat","prompt":"hello","mode":"autopilot","workspaceId":"ws-work"}}}",
+  "/rpc/coc.v1.ProjectService/ListRepos {}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > submit hello: asked 1`] = `
+[
+  "/rpc/coc.v1.ChatService/CreateChat {"task":{"type":"chat","priority":"normal","payload":{"kind":"chat","prompt":"hello","mode":"autopilot","workspaceId":"ws-work"}}}",
+  "/rpc/coc.v1.ProjectService/ListRepos {}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > submit hello: asked 2`] = `
+[
+  "/rpc/coc.v1.ChatService/CreateChat {"task":{"type":"chat","priority":"normal","payload":{"kind":"chat","prompt":"hello","mode":"autopilot","workspaceId":"ws-root"}}}",
+  "/rpc/coc.v1.ProjectService/ListRepos {}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > submit hello: asked 3`] = `
+[
+  "/rpc/coc.v1.ProjectService/ListRepos {}",
+]
+`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > submit: asked 1`] = `[]`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > submit: asked 2`] = `[]`;
+
+exports[`Rust front command line > scenarios > asks a server for its queue tasks > submit: asked 3`] = `[]`;
+
+exports[`Rust front command line > scenarios > compacts the chat database > compact-db  1`] = `
+{
+  "code": 2,
+  "stderr": "[31m✗[0m No process database at <root>/home/.coc/processes.db
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > compacts the chat database > compact-db  2`] = `
+{
+  "code": 2,
+  "stderr": "[31m✗[0m No process database at <root>/home/other/processes.db
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > compacts the chat database > compact-db --batch-size 1`] = `
+{
+  "code": 1,
+  "stderr": "error: option '--batch-size <n>' argument missing
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > compacts the chat database > compact-db --batch-size 1 1`] = `
+{
+  "code": 0,
+  "stderr": "[33m⚠[0m Stop the CoC server before running this command.
+[34mℹ[0m Database: <root>/home/.coc/processes.db (0.4 MB)
+[34mℹ[0m   ... 0/1 turns, 0 run results, 0.0 MB -> 0.0 MB of JSON
+[32m✓[0m Compacted tool output in 0 s: 1/2 turns, 0 run results, 0.0 MB -> 0.0 MB of JSON
+[34mℹ[0m Database size: 0.4 MB -> 0.4 MB
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > compacts the chat database > compact-db --no-color --batch-size x 1`] = `
+{
+  "code": 0,
+  "stderr": "⚠ Stop the CoC server before running this command.
+ℹ Database: <root>/home/.coc/processes.db (0.4 MB)
+ℹ   ... 0/1 turns, 0 run results, 0.0 MB -> 0.0 MB of JSON
+✓ Compacted tool output in 0 s: 0/2 turns, 0 run results, 0.0 MB -> 0.0 MB of JSON
+ℹ Database size: 0.4 MB -> 0.4 MB
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > compacts the chat database > compact-db --no-color 1`] = `
+{
+  "code": 1,
+  "stderr": "[31m✗[0m Failed to parse <root>/home/.coc/config.yaml: unexpected end of the stream within a flow collection (2:1)
+
+ 1 | serve: [
+ 2 | 
+-----^
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > compacts the chat database > compact-db --vacuum --no-color 1`] = `
+{
+  "code": 1,
+  "stderr": "⚠ Stop the CoC server before running this command.
+ℹ Database: <root>/home/.coc/processes.db (0.4 MB)
+ℹ   ... 0/2 turns, 0 run results, 0.0 MB -> 0.0 MB of JSON
+✓ Compacted tool output in 0 s: 0/2 turns, 0 run results, 0.0 MB -> 0.0 MB of JSON
+✗ compact-db failed: <root>/home/.coc/processes.db.pre-vacuum.bak already exists; move it away first
+ℹ Database size: 0.4 MB -> 0.4 MB
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > compacts the chat database > compact-db --vacuum 1`] = `
+{
+  "code": 1,
+  "stderr": "[33m⚠[0m Stop the CoC server before running this command.
+[34mℹ[0m Database: <root>/home/.coc/processes.db (0.4 MB)
+[31m✗[0m The database is open in another process. Stop the CoC server, then run this again.
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > compacts the chat database > compact-db --vacuum 2`] = `
+{
+  "code": 0,
+  "stderr": "[33m⚠[0m Stop the CoC server before running this command.
+[34mℹ[0m Database: <root>/home/.coc/processes.db (0.4 MB)
+[34mℹ[0m   ... 0/2 turns, 0 run results, 0.0 MB -> 0.0 MB of JSON
+[32m✓[0m Compacted tool output in 0 s: 0/2 turns, 0 run results, 0.0 MB -> 0.0 MB of JSON
+[34mℹ[0m Writing a compacted copy to <root>/home/.coc/processes.db.vacuum-tmp (needs free disk about the size of the live data)...
+[32m✓[0m VACUUM done in 0 s. Previous file kept as <root>/home/.coc/processes.db.pre-vacuum.bak; delete it once CoC runs fine.
+[34mℹ[0m Database size: 0.4 MB -> 0.4 MB
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > compacts the chat database 1`] = `
+[
+  [
+    "processes",
+    [
+      {
+        "active_provider_session": null,
+        "archived": 0,
+        "backend": null,
+        "conversation_tokens": null,
+        "cumulative_token_usage": null,
+        "current_tokens": null,
+        "custom_title": null,
+        "data_file_path": null,
+        "end_time": null,
+        "error": null,
+        "full_prompt": "Hi",
+        "group_metadata": null,
+        "history_revision": 2,
+        "id": "chat-1",
+        "last_event_at": "2026-05-04T03:02:01.000Z",
+        "last_message_preview": null,
+        "metadata": "{"type":"chat","workspaceId":"ws"}",
+        "parent_process_id": null,
+        "pinned_at": null,
+        "prompt_preview": "Hi",
+        "raw_stdout_file_path": null,
+        "result": null,
+        "result_file_path": null,
+        "sdk_session_id": null,
+        "seen_at": null,
+        "stale": 0,
+        "start_time": "2026-05-04T03:02:01.000Z",
+        "status": "completed",
+        "structured_result": null,
+        "system_tokens": null,
+        "title": null,
+        "token_limit": null,
+        "tool_definitions_tokens": null,
+        "type": "chat",
+        "working_directory": null,
+        "workspace_id": "ws",
+      },
+    ],
+  ],
+  [
+    "workspaces",
+    [
+      {
+        "color": null,
+        "description": null,
+        "disabled_skills": null,
+        "enabled_mcp_servers": null,
+        "extra_skill_folders": null,
+        "id": "ws",
+        "name": "W",
+        "remote_url": null,
+        "root_path": "/work/w",
+        "virtual": 0,
+      },
+    ],
+  ],
+  [
+    "queue_repo_state",
+    [
+      {
+        "autopilot_paused": 0,
+        "autopilot_paused_until": null,
+        "autopilot_task_delay_minutes": null,
+        "is_paused": 0,
+        "pause_reason": null,
+        "pr_gate": null,
+        "queue_paused": 0,
+        "queue_paused_until": null,
+        "repo_id": "ws",
+        "task_delay_minutes": null,
+      },
+    ],
+  ],
+  [
+    "conversation_turns",
+    [
+      {
+        "archived": 0,
+        "chat_mode_context": null,
+        "compaction_summary": null,
+        "content": "Hi",
+        "deleted_at": null,
+        "display_only": 0,
+        "historical": 0,
+        "id": 1,
+        "images": null,
+        "interrupted": 0,
+        "interruption_reason": null,
+        "mode": null,
+        "model": null,
+        "paste_externalized": 0,
+        "pinned_at": null,
+        "process_id": "chat-1",
+        "provider": null,
+        "relay_request_id": null,
+        "repo_group_context": null,
+        "role": "user",
+        "sdk_event_id": null,
+        "segment_id": null,
+        "streaming": 0,
+        "suggestions": null,
+        "timeline": "[]",
+        "timestamp": "2026-05-04T03:02:01.000Z",
+        "token_usage": null,
+        "tool_calls": null,
+        "turn_index": 0,
+        "turn_source": null,
+      },
+      {
+        "archived": 0,
+        "chat_mode_context": null,
+        "compaction_summary": null,
+        "content": "Hello",
+        "deleted_at": null,
+        "display_only": 0,
+        "historical": 0,
+        "id": 2,
+        "images": null,
+        "interrupted": 0,
+        "interruption_reason": null,
+        "mode": null,
+        "model": null,
+        "paste_externalized": 0,
+        "pinned_at": null,
+        "process_id": "chat-1",
+        "provider": null,
+        "relay_request_id": null,
+        "repo_group_context": null,
+        "role": "assistant",
+        "sdk_event_id": null,
+        "segment_id": null,
+        "streaming": 0,
+        "suggestions": null,
+        "timeline": "[{"type":"tool-complete","toolCall":{"id":"t1","name":"bash","args":{"command":"ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls "},"status":"completed","startTime":"2026-05-04T03:02:01.000Z","result":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}]",
+        "timestamp": "2026-05-04T03:02:01.000Z",
+        "token_usage": null,
+        "tool_calls": "[{"id":"t1","name":"bash","status":"completed","startTime":"2026-05-04T03:02:01.000Z","argsFrom":"timeline","resultFrom":"timeline"}]",
+        "turn_index": 1,
+        "turn_source": null,
+      },
+    ],
+  ],
+  [
+    "process_results",
+    [
+      {
+        "process_id": "chat-1",
+        "result": "done",
+        "structured_result": null,
+      },
+    ],
+  ],
+  [
+    "schedule_runs",
+    [],
+  ],
+]
+`;
+
+exports[`Rust front command line > scenarios > compacts the chat database 2`] = `
+[
+  [
+    "processes",
+    [
+      {
+        "active_provider_session": null,
+        "archived": 0,
+        "backend": null,
+        "conversation_tokens": null,
+        "cumulative_token_usage": null,
+        "current_tokens": null,
+        "custom_title": null,
+        "data_file_path": null,
+        "end_time": null,
+        "error": null,
+        "full_prompt": "Hi",
+        "group_metadata": null,
+        "history_revision": 2,
+        "id": "chat-1",
+        "last_event_at": "2026-05-04T03:02:01.000Z",
+        "last_message_preview": null,
+        "metadata": "{"type":"chat","workspaceId":"ws"}",
+        "parent_process_id": null,
+        "pinned_at": null,
+        "prompt_preview": "Hi",
+        "raw_stdout_file_path": null,
+        "result": null,
+        "result_file_path": null,
+        "sdk_session_id": null,
+        "seen_at": null,
+        "stale": 0,
+        "start_time": "2026-05-04T03:02:01.000Z",
+        "status": "completed",
+        "structured_result": null,
+        "system_tokens": null,
+        "title": null,
+        "token_limit": null,
+        "tool_definitions_tokens": null,
+        "type": "chat",
+        "working_directory": null,
+        "workspace_id": "ws",
+      },
+    ],
+  ],
+  [
+    "workspaces",
+    [
+      {
+        "color": null,
+        "description": null,
+        "disabled_skills": null,
+        "enabled_mcp_servers": null,
+        "extra_skill_folders": null,
+        "id": "ws",
+        "name": "W",
+        "remote_url": null,
+        "root_path": "/work/w",
+        "virtual": 0,
+      },
+    ],
+  ],
+  [
+    "queue_repo_state",
+    [
+      {
+        "autopilot_paused": 0,
+        "autopilot_paused_until": null,
+        "autopilot_task_delay_minutes": null,
+        "is_paused": 0,
+        "pause_reason": null,
+        "pr_gate": null,
+        "queue_paused": 0,
+        "queue_paused_until": null,
+        "repo_id": "ws",
+        "task_delay_minutes": null,
+      },
+    ],
+  ],
+  [
+    "conversation_turns",
+    [
+      {
+        "archived": 0,
+        "chat_mode_context": null,
+        "compaction_summary": null,
+        "content": "Hi",
+        "deleted_at": null,
+        "display_only": 0,
+        "historical": 0,
+        "id": 1,
+        "images": null,
+        "interrupted": 0,
+        "interruption_reason": null,
+        "mode": null,
+        "model": null,
+        "paste_externalized": 0,
+        "pinned_at": null,
+        "process_id": "chat-1",
+        "provider": null,
+        "relay_request_id": null,
+        "repo_group_context": null,
+        "role": "user",
+        "sdk_event_id": null,
+        "segment_id": null,
+        "streaming": 0,
+        "suggestions": null,
+        "timeline": "[]",
+        "timestamp": "2026-05-04T03:02:01.000Z",
+        "token_usage": null,
+        "tool_calls": null,
+        "turn_index": 0,
+        "turn_source": null,
+      },
+      {
+        "archived": 0,
+        "chat_mode_context": null,
+        "compaction_summary": null,
+        "content": "Hello",
+        "deleted_at": null,
+        "display_only": 0,
+        "historical": 0,
+        "id": 2,
+        "images": null,
+        "interrupted": 0,
+        "interruption_reason": null,
+        "mode": null,
+        "model": null,
+        "paste_externalized": 0,
+        "pinned_at": null,
+        "process_id": "chat-1",
+        "provider": null,
+        "relay_request_id": null,
+        "repo_group_context": null,
+        "role": "assistant",
+        "sdk_event_id": null,
+        "segment_id": null,
+        "streaming": 0,
+        "suggestions": null,
+        "timeline": "[{"type":"tool-complete","toolCall":{"id":"t1","name":"bash","args":{"command":"ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls ls "},"status":"completed","startTime":"2026-05-04T03:02:01.000Z","result":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}]",
+        "timestamp": "2026-05-04T03:02:01.000Z",
+        "token_usage": null,
+        "tool_calls": "[{"id":"t1","name":"bash","status":"completed","startTime":"2026-05-04T03:02:01.000Z","argsFrom":"timeline","resultFrom":"timeline"}]",
+        "turn_index": 1,
+        "turn_source": null,
+      },
+    ],
+  ],
+  [
+    "process_results",
+    [
+      {
+        "process_id": "chat-1",
+        "result": "done",
+        "structured_result": null,
+      },
+    ],
+  ],
+  [
+    "schedule_runs",
+    [],
+  ],
+]
+`;
+
+exports[`Rust front command line > scenarios > fails when a folder cannot be made > skills install-bundled -g 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "[31m✗[0m EEXIST: file already exists, mkdir '<root>/home/.coc/skills'
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > lists plugins from GitHub, and stops at an account that is not signed in > plugin list 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "one@far 1.0  enabled  claude, copilot  update available (2.0), adds hooks or servers
+two@far  disabled  claude, copilot  update available
+three@far  enabled  no supported provider
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > lists plugins from GitHub, and stops at an account that is not signed in > plugin marketplace list 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "far  o/r#dev  0 plugins  @0123456
+far2  o/r2  0 plugins
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin browse 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "No plugins found.
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin browse 2`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "tools@local-market 1.0.0  [installed]
+    Some tools
+plain@local-market  [installed]
+odd@local-market  [not supported yet]
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin browse local-market 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "tools@local-market 1.0.0
+    Some tools
+plain@local-market
+odd@local-market  [not supported yet]
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin browse nope 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Error: Marketplace "nope" not found
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin disable plain@local-market --chat c1 --project p1 1`] = `
+{
+  "changed": {
+    "home/.coc/plugins/state.json": "{
+  "version": 1,
+  "marketplaces": [
+    {
+      "name": "local-market",
+      "source": {
+        "kind": "local",
+        "path": "<root>/source/market"
+      },
+      "fetchedAt": "<time>",
+      "catalog": [
+        {
+          "name": "tools",
+          "description": "Some tools",
+          "version": "1.0.0",
+          "source": {
+            "kind": "path",
+            "path": "tools"
+          }
+        },
+        {
+          "name": "plain",
+          "source": {
+            "kind": "path",
+            "path": "plain"
+          }
+        },
+        {
+          "name": "odd",
+          "source": {
+            "kind": "unsupported",
+            "type": "npm"
+          }
+        }
+      ]
+    }
+  ],
+  "plugins": [
+    {
+      "id": "tools@local-market",
+      "name": "tools",
+      "marketplace": "local-market",
+      "source": {
+        "kind": "local",
+        "path": "<root>/source/market/tools"
+      },
+      "version": "1.0.0",
+      "dir": "<root>/source/market/tools",
+      "installedAt": "<time>",
+      "updatedAt": "<time>",
+      "manifest": {
+        "name": "tools",
+        "version": "1.0.0",
+        "description": "Tools",
+        "format": "claude",
+        "components": {
+          "skills": [],
+          "agents": [],
+          "commands": [],
+          "mcpServers": [
+            "one",
+            "two"
+          ],
+          "hooks": true,
+          "lspServers": false,
+          "bin": true
+        },
+        "providers": [
+          "claude",
+          "copilot"
+        ]
+      }
+    },
+    {
+      "id": "plain@local-market",
+      "name": "plain",
+      "marketplace": "local-market",
+      "source": {
+        "kind": "local",
+        "path": "<root>/source/market/plain"
+      },
+      "dir": "<root>/source/market/plain",
+      "installedAt": "<time>",
+      "updatedAt": "<time>",
+      "manifest": {
+        "name": "plain",
+        "format": "none",
+        "components": {
+          "skills": [
+            "p"
+          ],
+          "agents": [],
+          "commands": [],
+          "mcpServers": [],
+          "hooks": false,
+          "lspServers": false,
+          "bin": false
+        },
+        "providers": [
+          "claude",
+          "copilot"
+        ]
+      }
+    },
+    {
+      "id": "direct-one@direct",
+      "name": "direct-one",
+      "marketplace": "direct",
+      "source": {
+        "kind": "local",
+        "path": "<root>/source/direct"
+      },
+      "dir": "<root>/source/direct",
+      "installedAt": "<time>",
+      "updatedAt": "<time>",
+      "manifest": {
+        "name": "direct-one",
+        "format": "claude",
+        "components": {
+          "skills": [
+            "d"
+          ],
+          "agents": [],
+          "commands": [],
+          "mcpServers": [],
+          "hooks": false,
+          "lspServers": false,
+          "bin": false
+        },
+        "providers": [
+          "claude",
+          "copilot"
+        ]
+      }
+    }
+  ],
+  "enablement": {
+    "global": {
+      "tools@local-market": false
+    },
+    "projects": {
+      "p1": {
+        "tools@local-market": true
+      }
+    },
+    "chats": {
+      "c1": {
+        "plain@local-market": false
+      }
+    }
+  },
+  "settings": {
+    "autoUpdate": false
+  }
+}",
+  },
+  "code": 0,
+  "stderr": "",
+  "stdout": "Disabled plain@local-market for chat c1
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin disable tools@local-market 1`] = `
+{
+  "changed": {
+    "home/.coc/plugins/state.json": "{
+  "version": 1,
+  "marketplaces": [
+    {
+      "name": "local-market",
+      "source": {
+        "kind": "local",
+        "path": "<root>/source/market"
+      },
+      "fetchedAt": "<time>",
+      "catalog": [
+        {
+          "name": "tools",
+          "description": "Some tools",
+          "version": "1.0.0",
+          "source": {
+            "kind": "path",
+            "path": "tools"
+          }
+        },
+        {
+          "name": "plain",
+          "source": {
+            "kind": "path",
+            "path": "plain"
+          }
+        },
+        {
+          "name": "odd",
+          "source": {
+            "kind": "unsupported",
+            "type": "npm"
+          }
+        }
+      ]
+    }
+  ],
+  "plugins": [
+    {
+      "id": "tools@local-market",
+      "name": "tools",
+      "marketplace": "local-market",
+      "source": {
+        "kind": "local",
+        "path": "<root>/source/market/tools"
+      },
+      "version": "1.0.0",
+      "dir": "<root>/source/market/tools",
+      "installedAt": "<time>",
+      "updatedAt": "<time>",
+      "manifest": {
+        "name": "tools",
+        "version": "1.0.0",
+        "description": "Tools",
+        "format": "claude",
+        "components": {
+          "skills": [],
+          "agents": [],
+          "commands": [],
+          "mcpServers": [
+            "one",
+            "two"
+          ],
+          "hooks": true,
+          "lspServers": false,
+          "bin": true
+        },
+        "providers": [
+          "claude",
+          "copilot"
+        ]
+      }
+    },
+    {
+      "id": "plain@local-market",
+      "name": "plain",
+      "marketplace": "local-market",
+      "source": {
+        "kind": "local",
+        "path": "<root>/source/market/plain"
+      },
+      "dir": "<root>/source/market/plain",
+      "installedAt": "<time>",
+      "updatedAt": "<time>",
+      "manifest": {
+        "name": "plain",
+        "format": "none",
+        "components": {
+          "skills": [
+            "p"
+          ],
+          "agents": [],
+          "commands": [],
+          "mcpServers": [],
+          "hooks": false,
+          "lspServers": false,
+          "bin": false
+        },
+        "providers": [
+          "claude",
+          "copilot"
+        ]
+      }
+    },
+    {
+      "id": "direct-one@direct",
+      "name": "direct-one",
+      "marketplace": "direct",
+      "source": {
+        "kind": "local",
+        "path": "<root>/source/direct"
+      },
+      "dir": "<root>/source/direct",
+      "installedAt": "<time>",
+      "updatedAt": "<time>",
+      "manifest": {
+        "name": "direct-one",
+        "format": "claude",
+        "components": {
+          "skills": [
+            "d"
+          ],
+          "agents": [],
+          "commands": [],
+          "mcpServers": [],
+          "hooks": false,
+          "lspServers": false,
+          "bin": false
+        },
+        "providers": [
+          "claude",
+          "copilot"
+        ]
+      }
+    }
+  ],
+  "enablement": {
+    "global": {
+      "tools@local-market": false
+    },
+    "projects": {},
+    "chats": {}
+  },
+  "settings": {
+    "autoUpdate": false
+  }
+}",
+  },
+  "code": 0,
+  "stderr": "",
+  "stdout": "Disabled tools@local-market
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin enable nope@nowhere 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Error: Plugin nope@nowhere not found
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin enable tools@local-market --project p1 1`] = `
+{
+  "changed": {
+    "home/.coc/plugins/state.json": "{
+  "version": 1,
+  "marketplaces": [
+    {
+      "name": "local-market",
+      "source": {
+        "kind": "local",
+        "path": "<root>/source/market"
+      },
+      "fetchedAt": "<time>",
+      "catalog": [
+        {
+          "name": "tools",
+          "description": "Some tools",
+          "version": "1.0.0",
+          "source": {
+            "kind": "path",
+            "path": "tools"
+          }
+        },
+        {
+          "name": "plain",
+          "source": {
+            "kind": "path",
+            "path": "plain"
+          }
+        },
+        {
+          "name": "odd",
+          "source": {
+            "kind": "unsupported",
+            "type": "npm"
+          }
+        }
+      ]
+    }
+  ],
+  "plugins": [
+    {
+      "id": "tools@local-market",
+      "name": "tools",
+      "marketplace": "local-market",
+      "source": {
+        "kind": "local",
+        "path": "<root>/source/market/tools"
+      },
+      "version": "1.0.0",
+      "dir": "<root>/source/market/tools",
+      "installedAt": "<time>",
+      "updatedAt": "<time>",
+      "manifest": {
+        "name": "tools",
+        "version": "1.0.0",
+        "description": "Tools",
+        "format": "claude",
+        "components": {
+          "skills": [],
+          "agents": [],
+          "commands": [],
+          "mcpServers": [
+            "one",
+            "two"
+          ],
+          "hooks": true,
+          "lspServers": false,
+          "bin": true
+        },
+        "providers": [
+          "claude",
+          "copilot"
+        ]
+      }
+    },
+    {
+      "id": "plain@local-market",
+      "name": "plain",
+      "marketplace": "local-market",
+      "source": {
+        "kind": "local",
+        "path": "<root>/source/market/plain"
+      },
+      "dir": "<root>/source/market/plain",
+      "installedAt": "<time>",
+      "updatedAt": "<time>",
+      "manifest": {
+        "name": "plain",
+        "format": "none",
+        "components": {
+          "skills": [
+            "p"
+          ],
+          "agents": [],
+          "commands": [],
+          "mcpServers": [],
+          "hooks": false,
+          "lspServers": false,
+          "bin": false
+        },
+        "providers": [
+          "claude",
+          "copilot"
+        ]
+      }
+    },
+    {
+      "id": "direct-one@direct",
+      "name": "direct-one",
+      "marketplace": "direct",
+      "source": {
+        "kind": "local",
+        "path": "<root>/source/direct"
+      },
+      "dir": "<root>/source/direct",
+      "installedAt": "<time>",
+      "updatedAt": "<time>",
+      "manifest": {
+        "name": "direct-one",
+        "format": "claude",
+        "components": {
+          "skills": [
+            "d"
+          ],
+          "agents": [],
+          "commands": [],
+          "mcpServers": [],
+          "hooks": false,
+          "lspServers": false,
+          "bin": false
+        },
+        "providers": [
+          "claude",
+          "copilot"
+        ]
+      }
+    }
+  ],
+  "enablement": {
+    "global": {
+      "tools@local-market": false
+    },
+    "projects": {
+      "p1": {
+        "tools@local-market": true
+      }
+    },
+    "chats": {}
+  },
+  "settings": {
+    "autoUpdate": false
+  }
+}",
+  },
+  "code": 0,
+  "stderr": "",
+  "stdout": "Enabled tools@local-market for project p1
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin install <root>/source/direct 1`] = `
+{
+  "changed": {
+    "home/.coc/plugins/state.json": "{
+  "version": 1,
+  "marketplaces": [
+    {
+      "name": "local-market",
+      "source": {
+        "kind": "local",
+        "path": "<root>/source/market"
+      },
+      "fetchedAt": "<time>",
+      "catalog": [
+        {
+          "name": "tools",
+          "description": "Some tools",
+          "version": "1.0.0",
+          "source": {
+            "kind": "path",
+            "path": "tools"
+          }
+        },
+        {
+          "name": "plain",
+          "source": {
+            "kind": "path",
+            "path": "plain"
+          }
+        },
+        {
+          "name": "odd",
+          "source": {
+            "kind": "unsupported",
+            "type": "npm"
+          }
+        }
+      ]
+    }
+  ],
+  "plugins": [
+    {
+      "id": "tools@local-market",
+      "name": "tools",
+      "marketplace": "local-market",
+      "source": {
+        "kind": "local",
+        "path": "<root>/source/market/tools"
+      },
+      "version": "1.0.0",
+      "dir": "<root>/source/market/tools",
+      "installedAt": "<time>",
+      "updatedAt": "<time>",
+      "manifest": {
+        "name": "tools",
+        "version": "1.0.0",
+        "description": "Tools",
+        "format": "claude",
+        "components": {
+          "skills": [],
+          "agents": [],
+          "commands": [],
+          "mcpServers": [
+            "one",
+            "two"
+          ],
+          "hooks": true,
+          "lspServers": false,
+          "bin": true
+        },
+        "providers": [
+          "claude",
+          "copilot"
+        ]
+      }
+    },
+    {
+      "id": "plain@local-market",
+      "name": "plain",
+      "marketplace": "local-market",
+      "source": {
+        "kind": "local",
+        "path": "<root>/source/market/plain"
+      },
+      "dir": "<root>/source/market/plain",
+      "installedAt": "<time>",
+      "updatedAt": "<time>",
+      "manifest": {
+        "name": "plain",
+        "format": "none",
+        "components": {
+          "skills": [
+            "p"
+          ],
+          "agents": [],
+          "commands": [],
+          "mcpServers": [],
+          "hooks": false,
+          "lspServers": false,
+          "bin": false
+        },
+        "providers": [
+          "claude",
+          "copilot"
+        ]
+      }
+    },
+    {
+      "id": "direct-one@direct",
+      "name": "direct-one",
+      "marketplace": "direct",
+      "source": {
+        "kind": "local",
+        "path": "<root>/source/direct"
+      },
+      "dir": "<root>/source/direct",
+      "installedAt": "<time>",
+      "updatedAt": "<time>",
+      "manifest": {
+        "name": "direct-one",
+        "format": "claude",
+        "components": {
+          "skills": [
+            "d"
+          ],
+          "agents": [],
+          "commands": [],
+          "mcpServers": [],
+          "hooks": false,
+          "lspServers": false,
+          "bin": false
+        },
+        "providers": [
+          "claude",
+          "copilot"
+        ]
+      }
+    }
+  ],
+  "enablement": {
+    "global": {},
+    "projects": {},
+    "chats": {}
+  },
+  "settings": {
+    "autoUpdate": false
+  }
+}",
+  },
+  "code": 0,
+  "stderr": "",
+  "stdout": "Installed direct-one@direct, on for every chat
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin install nope@local-market 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Error: Plugin "nope" in marketplace "local-market" not found
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin install odd@local-market 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Error: odd@local-market uses a "npm" source, which CoC does not support yet (GitHub only)
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin install plain@local-market 1`] = `
+{
+  "changed": {
+    "home/.coc/plugins/state.json": "{
+  "version": 1,
+  "marketplaces": [
+    {
+      "name": "local-market",
+      "source": {
+        "kind": "local",
+        "path": "<root>/source/market"
+      },
+      "fetchedAt": "<time>",
+      "catalog": [
+        {
+          "name": "tools",
+          "description": "Some tools",
+          "version": "1.0.0",
+          "source": {
+            "kind": "path",
+            "path": "tools"
+          }
+        },
+        {
+          "name": "plain",
+          "source": {
+            "kind": "path",
+            "path": "plain"
+          }
+        },
+        {
+          "name": "odd",
+          "source": {
+            "kind": "unsupported",
+            "type": "npm"
+          }
+        }
+      ]
+    }
+  ],
+  "plugins": [
+    {
+      "id": "tools@local-market",
+      "name": "tools",
+      "marketplace": "local-market",
+      "source": {
+        "kind": "local",
+        "path": "<root>/source/market/tools"
+      },
+      "version": "1.0.0",
+      "dir": "<root>/source/market/tools",
+      "installedAt": "<time>",
+      "updatedAt": "<time>",
+      "manifest": {
+        "name": "tools",
+        "version": "1.0.0",
+        "description": "Tools",
+        "format": "claude",
+        "components": {
+          "skills": [],
+          "agents": [],
+          "commands": [],
+          "mcpServers": [
+            "one",
+            "two"
+          ],
+          "hooks": true,
+          "lspServers": false,
+          "bin": true
+        },
+        "providers": [
+          "claude",
+          "copilot"
+        ]
+      }
+    },
+    {
+      "id": "plain@local-market",
+      "name": "plain",
+      "marketplace": "local-market",
+      "source": {
+        "kind": "local",
+        "path": "<root>/source/market/plain"
+      },
+      "dir": "<root>/source/market/plain",
+      "installedAt": "<time>",
+      "updatedAt": "<time>",
+      "manifest": {
+        "name": "plain",
+        "format": "none",
+        "components": {
+          "skills": [
+            "p"
+          ],
+          "agents": [],
+          "commands": [],
+          "mcpServers": [],
+          "hooks": false,
+          "lspServers": false,
+          "bin": false
+        },
+        "providers": [
+          "claude",
+          "copilot"
+        ]
+      }
+    }
+  ],
+  "enablement": {
+    "global": {},
+    "projects": {},
+    "chats": {}
+  },
+  "settings": {
+    "autoUpdate": false
+  }
+}",
+  },
+  "code": 0,
+  "stderr": "",
+  "stdout": "Installed plain@local-market, on for every chat
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin install tools@local-market 1`] = `
+{
+  "changed": {
+    "home/.coc/plugins/state.json": "{
+  "version": 1,
+  "marketplaces": [
+    {
+      "name": "local-market",
+      "source": {
+        "kind": "local",
+        "path": "<root>/source/market"
+      },
+      "fetchedAt": "<time>",
+      "catalog": [
+        {
+          "name": "tools",
+          "description": "Some tools",
+          "version": "1.0.0",
+          "source": {
+            "kind": "path",
+            "path": "tools"
+          }
+        },
+        {
+          "name": "plain",
+          "source": {
+            "kind": "path",
+            "path": "plain"
+          }
+        },
+        {
+          "name": "odd",
+          "source": {
+            "kind": "unsupported",
+            "type": "npm"
+          }
+        }
+      ]
+    }
+  ],
+  "plugins": [
+    {
+      "id": "tools@local-market",
+      "name": "tools",
+      "marketplace": "local-market",
+      "source": {
+        "kind": "local",
+        "path": "<root>/source/market/tools"
+      },
+      "version": "1.0.0",
+      "dir": "<root>/source/market/tools",
+      "installedAt": "<time>",
+      "updatedAt": "<time>",
+      "manifest": {
+        "name": "tools",
+        "version": "1.0.0",
+        "description": "Tools",
+        "format": "claude",
+        "components": {
+          "skills": [],
+          "agents": [],
+          "commands": [],
+          "mcpServers": [
+            "one",
+            "two"
+          ],
+          "hooks": true,
+          "lspServers": false,
+          "bin": true
+        },
+        "providers": [
+          "claude",
+          "copilot"
+        ]
+      }
+    }
+  ],
+  "enablement": {
+    "global": {},
+    "projects": {},
+    "chats": {}
+  },
+  "settings": {
+    "autoUpdate": false
+  }
+}",
+  },
+  "code": 0,
+  "stderr": "",
+  "stdout": "Installed tools@local-market 1.0.0, on for every chat
+  Runs on this machine: hooks, MCP servers (one, two), bin/ executables
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin install tools@local-market 2`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Error: tools@local-market is already installed. Use update instead.
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin list 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "No plugins installed.
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin list 2`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "tools@local-market 1.0.0  enabled  claude, copilot
+plain@local-market  enabled  claude, copilot
+direct-one@direct  enabled  claude, copilot
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin list 3`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "tools@local-market 1.0.0  disabled  claude, copilot
+plain@local-market  enabled  claude, copilot
+direct-one@direct  enabled  claude, copilot
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin list 4`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "tools@local-market 1.0.0  disabled  claude, copilot
+plain@local-market  enabled  claude, copilot
+direct-one@direct  enabled  claude, copilot
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin list 5`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "direct-one@direct  enabled  claude, copilot
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin marketplace add ../source/market 1`] = `
+{
+  "changed": {
+    "home/.coc/plugins/state.json": "{
+  "version": 1,
+  "marketplaces": [
+    {
+      "name": "local-market",
+      "source": {
+        "kind": "local",
+        "path": "<root>/source/market"
+      },
+      "fetchedAt": "<time>",
+      "catalog": [
+        {
+          "name": "tools",
+          "description": "Some tools",
+          "version": "1.0.0",
+          "source": {
+            "kind": "path",
+            "path": "tools"
+          }
+        },
+        {
+          "name": "plain",
+          "source": {
+            "kind": "path",
+            "path": "plain"
+          }
+        },
+        {
+          "name": "odd",
+          "source": {
+            "kind": "unsupported",
+            "type": "npm"
+          }
+        }
+      ]
+    }
+  ],
+  "plugins": [],
+  "enablement": {
+    "global": {},
+    "projects": {},
+    "chats": {}
+  },
+  "settings": {
+    "autoUpdate": false
+  }
+}",
+  },
+  "code": 0,
+  "stderr": "",
+  "stdout": "Added marketplace local-market (3 plugins)
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin marketplace add <root>/missing 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Error: No marketplace file found (looked for marketplace.json, .plugin/marketplace.json, .github/plugin/marketplace.json, .claude-plugin/marketplace.json, .agents/plugins/marketplace.json)
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin marketplace add not-a-spec 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Error: Not a marketplace source: not-a-spec. Use owner/repo, owner/repo#ref, a GitHub URL or a local folder.
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin marketplace list 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "No marketplaces added.
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin marketplace list 2`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "local-market  <root>/source/market  3 plugins
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin marketplace refresh 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin marketplace refresh 2`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "Refreshed local-market (3 plugins)
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin marketplace refresh local-market 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "Refreshed local-market (3 plugins)
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin marketplace remove local-market --force 1`] = `
+{
+  "changed": {
+    "home/.coc/plugins/state.json": "{
+  "version": 1,
+  "marketplaces": [],
+  "plugins": [
+    {
+      "id": "direct-one@direct",
+      "name": "direct-one",
+      "marketplace": "direct",
+      "source": {
+        "kind": "local",
+        "path": "<root>/source/direct"
+      },
+      "dir": "<root>/source/direct",
+      "installedAt": "<time>",
+      "updatedAt": "<time>",
+      "manifest": {
+        "name": "direct-one",
+        "format": "claude",
+        "components": {
+          "skills": [
+            "d"
+          ],
+          "agents": [],
+          "commands": [],
+          "mcpServers": [],
+          "hooks": false,
+          "lspServers": false,
+          "bin": false
+        },
+        "providers": [
+          "claude",
+          "copilot"
+        ]
+      }
+    }
+  ],
+  "enablement": {
+    "global": {},
+    "projects": {},
+    "chats": {}
+  },
+  "settings": {
+    "autoUpdate": false
+  }
+}",
+  },
+  "code": 0,
+  "stderr": "",
+  "stdout": "Removed marketplace local-market
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin marketplace remove local-market 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Error: Plugins from "local-market" are still installed (tools, plain). Remove them first or use force.
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin marketplace remove nope 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Error: Marketplace "nope" not found
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin remove plain@local-market --delete-data 1`] = `
+{
+  "changed": {
+    "home/.coc/plugins/state.json": "{
+  "version": 1,
+  "marketplaces": [
+    {
+      "name": "local-market",
+      "source": {
+        "kind": "local",
+        "path": "<root>/source/market"
+      },
+      "fetchedAt": "<time>",
+      "catalog": [
+        {
+          "name": "tools",
+          "description": "Some tools",
+          "version": "1.0.0",
+          "source": {
+            "kind": "path",
+            "path": "tools"
+          }
+        },
+        {
+          "name": "plain",
+          "source": {
+            "kind": "path",
+            "path": "plain"
+          }
+        },
+        {
+          "name": "odd",
+          "source": {
+            "kind": "unsupported",
+            "type": "npm"
+          }
+        }
+      ]
+    }
+  ],
+  "plugins": [
+    {
+      "id": "tools@local-market",
+      "name": "tools",
+      "marketplace": "local-market",
+      "source": {
+        "kind": "local",
+        "path": "<root>/source/market/tools"
+      },
+      "version": "1.0.0",
+      "dir": "<root>/source/market/tools",
+      "installedAt": "<time>",
+      "updatedAt": "<time>",
+      "manifest": {
+        "name": "tools",
+        "version": "1.0.0",
+        "description": "Tools",
+        "format": "claude",
+        "components": {
+          "skills": [],
+          "agents": [],
+          "commands": [],
+          "mcpServers": [
+            "one",
+            "two"
+          ],
+          "hooks": true,
+          "lspServers": false,
+          "bin": true
+        },
+        "providers": [
+          "claude",
+          "copilot"
+        ]
+      }
+    },
+    {
+      "id": "direct-one@direct",
+      "name": "direct-one",
+      "marketplace": "direct",
+      "source": {
+        "kind": "local",
+        "path": "<root>/source/direct"
+      },
+      "dir": "<root>/source/direct",
+      "installedAt": "<time>",
+      "updatedAt": "<time>",
+      "manifest": {
+        "name": "direct-one",
+        "format": "claude",
+        "components": {
+          "skills": [
+            "d"
+          ],
+          "agents": [],
+          "commands": [],
+          "mcpServers": [],
+          "hooks": false,
+          "lspServers": false,
+          "bin": false
+        },
+        "providers": [
+          "claude",
+          "copilot"
+        ]
+      }
+    }
+  ],
+  "enablement": {
+    "global": {
+      "tools@local-market": false
+    },
+    "projects": {
+      "p1": {
+        "tools@local-market": true
+      }
+    },
+    "chats": {}
+  },
+  "settings": {
+    "autoUpdate": false
+  }
+}",
+  },
+  "code": 0,
+  "stderr": "",
+  "stdout": "Removed plain@local-market
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin uninstall nope@x 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Error: Plugin nope@x not found
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin update --all 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "Everything is up to date.
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin update 1`] = `
+{
+  "changed": {
+    "home/.coc/plugins/state.json": "{
+  "version": 1,
+  "marketplaces": [],
+  "plugins": [],
+  "enablement": {
+    "global": {},
+    "projects": {},
+    "chats": {}
+  },
+  "settings": {
+    "autoUpdate": false
+  }
+}",
+  },
+  "code": 0,
+  "stderr": "",
+  "stdout": "Everything is up to date.
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin update 2`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "Everything is up to date.
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin update nope@x 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Error: Plugin nope@x not found
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugin update tools@local-market 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "Everything is up to date.
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages plugins > plugins browse 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "tools@local-market 1.0.0
+    Some tools
+plain@local-market
+odd@local-market  [not supported yet]
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages skills > skills check-updates 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "All globally-installed bundled skills are up to date.
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages skills > skills delete ../../x 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Invalid skill name: ../../x
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages skills > skills delete alpha 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Skill not found: alpha
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages skills > skills delete alpha 2`] = `
+{
+  "changed": {
+    "work/.github/skills/alpha/SKILL.md": "gone",
+    "work/.github/skills/alpha/scripts/run.sh": "gone",
+  },
+  "code": 0,
+  "stderr": "",
+  "stdout": "✔ Deleted skill: alpha
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages skills > skills install ../source/skills --replace --select=alpha,gamma 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "Scanning local path: ../source/skills…
+Found 3 skill(s): a-much-longer-name, alpha, gamma
+
+✔ Installed: alpha
+✔ Installed: gamma
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages skills > skills install <root>/missing 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Error: Path not found: <root>/missing
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages skills > skills install <root>/source/none 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "No valid skills found at this location.
+",
+  "stdout": "Scanning local path: <root>/source/none…
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages skills > skills install <root>/source/skills --select nope 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "No matching skills for --select: nope
+",
+  "stdout": "Scanning local path: <root>/source/skills…
+Found 3 skill(s): a-much-longer-name, alpha, gamma
+
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages skills > skills install <root>/source/skills -g --select alpha 1`] = `
+{
+  "changed": {
+    "home/.coc/skills/alpha/SKILL.md": "---
+name: alpha
+description: Does alpha things — 你好
+metadata:
+  version: 1.2.0
+---
+
+# alpha
+",
+    "home/.coc/skills/alpha/scripts/run.sh": "echo hi
+",
+  },
+  "code": 0,
+  "stderr": "",
+  "stdout": "Scanning local path: <root>/source/skills…
+Found 3 skill(s): a-much-longer-name, alpha, gamma
+
+✔ Installed: alpha
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages skills > skills install <root>/source/skills 1`] = `
+{
+  "changed": {
+    "work/.github/skills/a-much-longer-name/SKILL.md": "---
+name: a-much-longer-name
+description: Does a-much-longer-name things — 你好
+metadata:
+  version: 1.2.0
+---
+
+# a-much-longer-name
+",
+    "work/.github/skills/alpha/SKILL.md": "---
+name: alpha
+description: Does alpha things — 你好
+metadata:
+  version: 1.2.0
+---
+
+# alpha
+",
+    "work/.github/skills/alpha/scripts/run.sh": "echo hi
+",
+    "work/.github/skills/gamma/SKILL.md": "---
+name: gamma
+description: Does gamma things — 你好
+metadata:
+  version: 1.2.0
+---
+
+# gamma
+",
+  },
+  "code": 0,
+  "stderr": "",
+  "stdout": "Scanning local path: <root>/source/skills…
+Found 3 skill(s): a-much-longer-name, alpha, gamma
+
+✔ Installed: a-much-longer-name
+✔ Installed: alpha
+✔ Installed: gamma
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages skills > skills install <root>/source/skills 2`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "Scanning local path: <root>/source/skills…
+Found 3 skill(s): a-much-longer-name, alpha, gamma
+
+  Skipped: a-much-longer-name (already exists, use --replace to overwrite)
+  Skipped: alpha (already exists, use --replace to overwrite)
+  Skipped: gamma (already exists, use --replace to overwrite)
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages skills > skills install https://clawhub.ai/x 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Error: Invalid ClawHub URL. Expected: clawhub.ai/owner/skill-name
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages skills > skills install https://github.com/x 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Error: Invalid GitHub URL. Expected: https://github.com/owner/repo/tree/branch/path
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages skills > skills install what 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Error: Could not determine source type. Use full GitHub URL or absolute/relative path.
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages skills > skills install-bundled nope 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "No matching bundled skills found. Available: skill-for-skills, go-deep, delegate, rethink, code-refactoring, kb-refresh, fresh-written, terse-replies, cron, artifact, canvas, grill-me, excalidraw-diagram, ultra-ralph, dream, handoff, trace-callstack, propose-diff, why, what, how
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages skills > skills list --all 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "No skills installed.
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages skills > skills list -g 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "No global skills installed in <root>/home/.coc/skills
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages skills > skills list -w <root>/source 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "No skills installed in <root>/source/.github/skills
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages skills > skills list 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "No skills installed in <root>/work/.github/skills
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > manages skills > skills list 2`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "Installed skills in .github/skills/
+
+  a-much-longer-name  Does a-much-longer-name things — 你好
+  alpha               Does alpha things — 你好
+  gamma               Does gamma things — 你好
+
+3 skill(s) installed.
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > wipes all data > admin wipe-data --confirm 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "[34mℹ[0m Data directory: <root>/empty
+[34mℹ[0m Nothing to delete — data directory is already clean.
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > wipes all data > admin wipe-data -d ../data  1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "[33m⚠[0m Ignoring removed OpenCode provider routing in <root>/data/config.yaml. Save routing settings to remove it from the file.
+[34mℹ[0m Data directory: <root>/data
+[33m⚠[0m Ignoring removed OpenCode provider routing in <root>/data/config.yaml. Save routing settings to remove it from the file.
+[33m⚠[0m store.backend: file is unsupported; using the SQLite process store.
+[34mℹ[0m 
+[34mℹ[0m [DRY RUN] [1mWipe Summary:[0m
+[34mℹ[0m   Processes:    Would delete [36m1[0m
+[34mℹ[0m   Workspaces:   Would delete [36m1[0m
+[34mℹ[0m   Queue files:  Would delete [36m2[0m
+[34mℹ[0m   Schedules:    Would delete [36m1[0m
+[34mℹ[0m   Git ops:      Would delete [36m1[0m
+[34mℹ[0m   Repo prefs:   Would delete [36m1[0m
+[34mℹ[0m   Preferences:  Would delete
+[34mℹ[0m   Sandbox local files: Would delete
+[34mℹ[0m 
+[34mℹ[0m   [1mPreserved:[0m
+[34mℹ[0m     ✓ [2m<root>/data/config.yaml[0m
+[34mℹ[0m     ✓ [2m<root>/data/skills[0m
+[34mℹ[0m 
+[33m⚠[0m [31m[1m⚠  This action is irreversible![0m[0m
+[34mℹ[0m    Config files ([2mconfig.yaml[0m) will be preserved.
+[34mℹ[0m 
+[33mType 'DELETE ALL DATA' to proceed: [0m[34mℹ[0m Aborted — no data was deleted.
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > wipes all data > admin wipe-data -d ../data  2`] = `
+{
+  "changed": {
+    "data/blobs/t.images.json": "gone",
+    "data/preferences.json": "gone",
+    "data/repos/ws/git-ops.json": "gone",
+    "data/repos/ws/preferences.json": "gone",
+    "data/repos/ws/queues.json": "gone",
+    "data/repos/ws/schedules/a.yaml": "gone",
+    "data/sandbox-local-files/a/b": "gone",
+  },
+  "code": 0,
+  "stderr": "[33m⚠[0m Ignoring removed OpenCode provider routing in <root>/data/config.yaml. Save routing settings to remove it from the file.
+[34mℹ[0m Data directory: <root>/data
+[33m⚠[0m Ignoring removed OpenCode provider routing in <root>/data/config.yaml. Save routing settings to remove it from the file.
+[33m⚠[0m store.backend: file is unsupported; using the SQLite process store.
+[34mℹ[0m 
+[34mℹ[0m [DRY RUN] [1mWipe Summary:[0m
+[34mℹ[0m   Processes:    Would delete [36m1[0m
+[34mℹ[0m   Workspaces:   Would delete [36m1[0m
+[34mℹ[0m   Queue files:  Would delete [36m2[0m
+[34mℹ[0m   Schedules:    Would delete [36m1[0m
+[34mℹ[0m   Git ops:      Would delete [36m1[0m
+[34mℹ[0m   Repo prefs:   Would delete [36m1[0m
+[34mℹ[0m   Preferences:  Would delete
+[34mℹ[0m   Sandbox local files: Would delete
+[34mℹ[0m 
+[34mℹ[0m   [1mPreserved:[0m
+[34mℹ[0m     ✓ [2m<root>/data/config.yaml[0m
+[34mℹ[0m     ✓ [2m<root>/data/skills[0m
+[34mℹ[0m 
+[33m⚠[0m [31m[1m⚠  This action is irreversible![0m[0m
+[34mℹ[0m    Config files ([2mconfig.yaml[0m) will be preserved.
+[34mℹ[0m 
+[33mType 'DELETE ALL DATA' to proceed: [0m[34mℹ[0m 
+[34mℹ[0m [1mWipe Summary:[0m
+[34mℹ[0m   Processes:    Deleted [36m1[0m
+[34mℹ[0m   Workspaces:   Deleted [36m1[0m
+[34mℹ[0m   Queue files:  Deleted [36m2[0m
+[34mℹ[0m   Schedules:    Deleted [36m1[0m
+[34mℹ[0m   Git ops:      Deleted [36m1[0m
+[34mℹ[0m   Repo prefs:   Deleted [36m1[0m
+[34mℹ[0m   Preferences:  Deleted
+[34mℹ[0m   Sandbox local files: Deleted
+[34mℹ[0m 
+[34mℹ[0m   [1mPreserved:[0m
+[34mℹ[0m     ✓ [2m<root>/data/config.yaml[0m
+[34mℹ[0m     ✓ [2m<root>/data/skills[0m
+[32m✓[0m All runtime data wiped successfully.
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > wipes all data > admin wipe-data -d ../data --confirm 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "[33m⚠[0m Ignoring removed OpenCode provider routing in <root>/data/config.yaml. Save routing settings to remove it from the file.
+[34mℹ[0m Data directory: <root>/data
+[33m⚠[0m Ignoring removed OpenCode provider routing in <root>/data/config.yaml. Save routing settings to remove it from the file.
+[33m⚠[0m store.backend: file is unsupported; using the SQLite process store.
+[34mℹ[0m Nothing to delete — data directory is already clean.
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > wipes all data > admin wipe-data -d ../data --dry-run --no-color 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "[33m⚠[0m Ignoring removed OpenCode provider routing in <root>/data/config.yaml. Save routing settings to remove it from the file.
+ℹ Data directory: <root>/data
+⚠ Ignoring removed OpenCode provider routing in <root>/data/config.yaml. Save routing settings to remove it from the file.
+⚠ store.backend: file is unsupported; using the SQLite process store.
+ℹ 
+ℹ [DRY RUN] Wipe Summary:
+ℹ   Processes:    Would delete 1
+ℹ   Workspaces:   Would delete 1
+ℹ   Queue files:  Would delete 2
+ℹ   Schedules:    Would delete 1
+ℹ   Git ops:      Would delete 1
+ℹ   Repo prefs:   Would delete 1
+ℹ   Preferences:  Would delete
+ℹ   Sandbox local files: Would delete
+ℹ 
+ℹ   Preserved:
+ℹ     ✓ <root>/data/config.yaml
+ℹ     ✓ <root>/data/skills
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > wipes all data > admin wipe-data -d ../data --dry-run 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "[33m⚠[0m Ignoring removed OpenCode provider routing in <root>/data/config.yaml. Save routing settings to remove it from the file.
+[34mℹ[0m Data directory: <root>/data
+[33m⚠[0m Ignoring removed OpenCode provider routing in <root>/data/config.yaml. Save routing settings to remove it from the file.
+[33m⚠[0m store.backend: file is unsupported; using the SQLite process store.
+[34mℹ[0m 
+[34mℹ[0m [DRY RUN] [1mWipe Summary:[0m
+[34mℹ[0m   Processes:    Would delete [36m1[0m
+[34mℹ[0m   Workspaces:   Would delete [36m1[0m
+[34mℹ[0m   Queue files:  Would delete [36m2[0m
+[34mℹ[0m   Schedules:    Would delete [36m1[0m
+[34mℹ[0m   Git ops:      Would delete [36m1[0m
+[34mℹ[0m   Repo prefs:   Would delete [36m1[0m
+[34mℹ[0m   Preferences:  Would delete
+[34mℹ[0m   Sandbox local files: Would delete
+[34mℹ[0m 
+[34mℹ[0m   [1mPreserved:[0m
+[34mℹ[0m     ✓ [2m<root>/data/config.yaml[0m
+[34mℹ[0m     ✓ [2m<root>/data/skills[0m
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > wipes all data > admin wipe-data -d ../data --dry-run 2`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "[33m⚠[0m Ignoring removed OpenCode provider routing in <root>/data/config.yaml. Save routing settings to remove it from the file.
+ℹ Data directory: <root>/data
+⚠ Ignoring removed OpenCode provider routing in <root>/data/config.yaml. Save routing settings to remove it from the file.
+⚠ store.backend: file is unsupported; using the SQLite process store.
+ℹ 
+ℹ [DRY RUN] Wipe Summary:
+ℹ   Processes:    Would delete 1
+ℹ   Workspaces:   Would delete 1
+ℹ   Queue files:  Would delete 2
+ℹ   Schedules:    Would delete 1
+ℹ   Git ops:      Would delete 1
+ℹ   Repo prefs:   Would delete 1
+ℹ   Preferences:  Would delete
+ℹ   Sandbox local files: Would delete
+ℹ 
+ℹ   Preserved:
+ℹ     ✓ <root>/data/config.yaml
+ℹ     ✓ <root>/data/skills
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > wipes all data 1`] = `
+[
+  [
+    "processes",
+    [],
+  ],
+  [
+    "workspaces",
+    [],
+  ],
+  [
+    "queue_repo_state",
+    [],
+  ],
+  [
+    "conversation_turns",
+    [],
+  ],
+  [
+    "process_results",
+    [],
+  ],
+  [
+    "schedule_runs",
+    [],
+  ],
+]
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > --help 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "Usage: coc [options] [command]
+
+CoC (Copilot of Copilot) - Manage skills and serve your AI dashboard
+
+Options:
+  -V, --version    output the version number
+  -h, --help       display help for command
+
+Commands:
+  serve [options]  Start the CoC (Copilot Of Copilot) web server
+  queue            Submit and manage CoC server queue tasks
+  admin            Administrative commands
+  skills           Manage Agent Skills in .github/skills/ or globally in
+                   ~/.coc/skills/
+  plugin|plugins   Manage Claude and Copilot plugins in ~/.coc/plugins/ (GitHub
+                   marketplaces, private repos via connected accounts)
+  help [command]   display help for command
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > --version 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "<version>
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > admin wipe 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "error: unknown command 'wipe'
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > git-credential 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "error: missing required argument 'operation'
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > help 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "Usage: coc [options] [command]
+
+CoC (Copilot of Copilot) - Manage skills and serve your AI dashboard
+
+Options:
+  -V, --version    output the version number
+  -h, --help       display help for command
+
+Commands:
+  serve [options]  Start the CoC (Copilot Of Copilot) web server
+  queue            Submit and manage CoC server queue tasks
+  admin            Administrative commands
+  skills           Manage Agent Skills in .github/skills/ or globally in
+                   ~/.coc/skills/
+  plugin|plugins   Manage Claude and Copilot plugins in ~/.coc/plugins/ (GitHub
+                   marketplaces, private repos via connected accounts)
+  help [command]   display help for command
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > help queue submit 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "Usage: coc queue [options] [command]
+
+Submit and manage CoC server queue tasks
+
+Options:
+  -h, --help                  display help for command
+
+Commands:
+  submit [options] [message]  Submit a chat task to the queue
+  list [options]              List queued and running queue tasks
+  cancel [options] <taskId>   Cancel a queued or running queue task
+  status [options] <taskId>   Show the current status of a queue task
+  help [command]              display help for command
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > nothing 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "error: unknown command 'nothing'
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > plugin 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Usage: coc plugin|plugins [options] [command]
+
+Manage Claude and Copilot plugins in ~/.coc/plugins/ (GitHub marketplaces,
+private repos via connected accounts)
+
+Options:
+  -h, --help                       display help for command
+
+Commands:
+  marketplace                      Manage plugin marketplaces
+  browse [marketplace]             List plugins offered by added marketplaces
+  install <spec>                   Install plugin@marketplace,
+                                   owner/repo[:path][#ref], or a local folder
+  list                             List installed plugins
+  update [options] [id]            Update one plugin, or check every plugin for
+                                   updates
+  remove|uninstall [options] <id>  Remove an installed plugin
+  enable [options] <id>            Turn on a plugin for every chat, a project,
+                                   or one chat
+  disable [options] <id>           Turn off a plugin for every chat, a project,
+                                   or one chat
+  help [command]                   display help for command
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > plugin enable 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "error: missing required argument 'id'
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > plugin list -h 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "Usage: coc plugin list [options]
+
+List installed plugins
+
+Options:
+  -h, --help  display help for command
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > plugin marketplace 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Usage: coc plugin marketplace [options] [command]
+
+Manage plugin marketplaces
+
+Options:
+  -h, --help               display help for command
+
+Commands:
+  add <source>             Add a marketplace: owner/repo[#ref], a GitHub URL, or
+                           a local folder
+  list                     List added marketplaces
+  refresh [name]           Re-read one or every marketplace catalog
+  remove [options] <name>  Remove a marketplace
+  help [command]           display help for command
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > plugin marketplace ad 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "error: unknown command 'ad'
+(Did you mean add?)
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > plugin remove --force x 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "error: unknown option '--force'
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > plugins instal x 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "error: unknown command 'instal'
+(Did you mean install?)
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > plugins uninstall --help 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "Usage: coc plugin remove|uninstall [options] <id>
+
+Remove an installed plugin
+
+Options:
+  --delete-data  Also delete the plugin's data folder (default: false)
+  -h, --help     display help for command
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > queue 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Usage: coc queue [options] [command]
+
+Submit and manage CoC server queue tasks
+
+Options:
+  -h, --help                  display help for command
+
+Commands:
+  submit [options] [message]  Submit a chat task to the queue
+  list [options]              List queued and running queue tasks
+  cancel [options] <taskId>   Cancel a queued or running queue task
+  status [options] <taskId>   Show the current status of a queue task
+  help [command]              display help for command
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > queue cancel 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "error: missing required argument 'taskId'
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > queue submit --mod ask 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "error: unknown option '--mod'
+(Did you mean --mode?)
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > skill list 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "error: unknown command 'skill'
+(Did you mean skills?)
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > skills --gobal 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "error: unknown option '--gobal'
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > skills -V 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "<version>
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > skills 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Usage: coc skills [options] [command]
+
+Manage Agent Skills in .github/skills/ or globally in ~/.coc/skills/
+
+Options:
+  -h, --help                            display help for command
+
+Commands:
+  list [options]                        List installed skills
+  install-bundled [options] [names...]  Install bundled skills
+  install [options] <source>            Install skills from a GitHub URL or
+                                        local path
+  delete [options] <name>               Delete an installed skill
+  check-updates [options]               Check for available updates to
+                                        globally-installed bundled skills
+  help [command]                        display help for command
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > skills help 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "Usage: coc skills [options] [command]
+
+Manage Agent Skills in .github/skills/ or globally in ~/.coc/skills/
+
+Options:
+  -h, --help                            display help for command
+
+Commands:
+  list [options]                        List installed skills
+  install-bundled [options] [names...]  Install bundled skills
+  install [options] <source>            Install skills from a GitHub URL or
+                                        local path
+  delete [options] <name>               Delete an installed skill
+  check-updates [options]               Check for available updates to
+                                        globally-installed bundled skills
+  help [command]                        display help for command
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > skills help list 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "Usage: coc skills list [options]
+
+List installed skills
+
+Options:
+  -w, --workspace <path>  Workspace root directory (defaults to cwd)
+  -g, --global            List global skills from ~/.coc/skills/
+  -a, --all               List both global and repo skills
+  --no-color              Disable colored output
+  -h, --help              display help for command
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > skills help nothing 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Usage: coc skills [options] [command]
+
+Manage Agent Skills in .github/skills/ or globally in ~/.coc/skills/
+
+Options:
+  -h, --help                            display help for command
+
+Commands:
+  list [options]                        List installed skills
+  install-bundled [options] [names...]  Install bundled skills
+  install [options] <source>            Install skills from a GitHub URL or
+                                        local path
+  delete [options] <name>               Delete an installed skill
+  check-updates [options]               Check for available updates to
+                                        globally-installed bundled skills
+  help [command]                        display help for command
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > skills install 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "error: missing required argument 'source'
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > skills install a b 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "error: too many arguments for 'install'. Expected 1 argument but got 2: a, b.
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > skills list -- --all 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "error: too many arguments for 'list'. Expected 0 arguments but got 1: --all.
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > skills list --gobal 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "error: unknown option '--gobal'
+(Did you mean --global?)
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > skills list --verison 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "error: unknown option '--verison'
+(Did you mean --version?)
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > skills list --version 1`] = `
+{
+  "changed": {},
+  "code": 0,
+  "stderr": "",
+  "stdout": "<version>
+",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > skills list -w 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "error: option '-w, --workspace <path>' argument missing
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > skills list -x 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "error: unknown option '-x'
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > skills list extra 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "error: too many arguments for 'list'. Expected 0 arguments but got 1: extra.
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > skills lst 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "error: unknown command 'lst'
+(Did you mean list?)
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes > skills zzzzzz 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "error: unknown command 'zzzzzz'
+",
+  "stdout": "",
+}
+`;
+
+exports[`Rust front command line > scenarios > words mistakes 1`] = `
+{
+  "changed": {},
+  "code": 1,
+  "stderr": "Usage: coc [options] [command]
+
+CoC (Copilot of Copilot) - Manage skills and serve your AI dashboard
+
+Options:
+  -V, --version    output the version number
+  -h, --help       display help for command
+
+Commands:
+  serve [options]  Start the CoC (Copilot Of Copilot) web server
+  queue            Submit and manage CoC server queue tasks
+  admin            Administrative commands
+  skills           Manage Agent Skills in .github/skills/ or globally in
+                   ~/.coc/skills/
+  plugin|plugins   Manage Claude and Copilot plugins in ~/.coc/plugins/ (GitHub
+                   marketplaces, private repos via connected accounts)
+  help [command]   display help for command
+",
+  "stdout": "",
+}
+`;

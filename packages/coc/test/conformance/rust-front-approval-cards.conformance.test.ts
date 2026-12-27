@@ -1,6 +1,5 @@
 /**
- * What the user has to allow in a chat of coc-server without a Node server
- * (`COC_SERVER_WITHOUT_NODE`), from the first message to the stored reply: a
+ * What the user has to allow in a chat of coc-server, from the first message to the stored reply: a
  * dangerous command of the agent and a CoC tool that the repo's settings make
  * wait for a yes. Nothing runs before it, nor after a no, nor when the agent
  * dies or the chat is stopped while the card is open. Also how a turn that

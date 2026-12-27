@@ -406,10 +406,27 @@ impl PageSockets {
 
     /// Has a desktop window run an agent's command; dropping this stops it.
     pub async fn execute(&self, request: Js) -> Result<Js, String> {
+        self.ask(Relay::Browser, "execute", request, COMMAND_LIMIT).await
+    }
+
+    /// What the open dashboard of `workspace` can see: its workspaces, or the
+    /// chats that `query` finds. Dropping this stops the question.
+    pub async fn discover(&self, workspace: Js, query: Js) -> Result<Js, String> {
+        let request = Js::obj(vec![("workspaceId", workspace), ("query", query)]);
+        self.ask(Relay::Dashboard, "ask", request, QUESTION_LIMIT).await
+    }
+
+    async fn ask(
+        &self,
+        relay: Relay,
+        name: &'static str,
+        request: Js,
+        limit: Duration,
+    ) -> Result<Js, String> {
         let (caller, mut line) = mpsc::channel(1);
         let pages = self.clone();
         tokio::spawn(async move {
-            let answered = pages.call(Relay::Browser, "execute", &request, COMMAND_LIMIT, &caller);
+            let answered = pages.call(relay, name, &request, limit, &caller);
             let _ = caller.send(answered.await.line()).await;
         });
         let line = line.recv().await.unwrap_or_default();

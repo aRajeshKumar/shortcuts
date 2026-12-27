@@ -4,24 +4,9 @@ exports[`Rust front server browser > disconnects viewers and ends the browser wh
 [
   4003,
   {
-    "value": {
-      "elements": [
-        "1 elements",
-        "heading Second page",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-      "title": "Second",
-      "url": "http://localhost:PORT/second",
-    },
+    "text": "ok · Second · http://localhost:PORT/second
+[frame fid-0 | document id-1:4]
++ [frame fid-0] eN heading "Second page"",
   },
 ]
 `;
@@ -40,12 +25,11 @@ exports[`Rust front server browser > keeps a shared sign-in to the viewer that s
     "url": "https://example.test/",
   },
   {
-    "value": {
-      "tabs": [],
-    },
+    "text": "(no URL tabs)",
   },
   {
     "error": "Browser tab not found; use tabs, select or open",
+    "text": "Browser tab not found; use tabs, select or open",
   },
   [
     {
@@ -92,161 +76,61 @@ exports[`Rust front server browser > runs an agent's commands 1`] = `
 [
   {
     "error": "This browser runs on the CoC server and opens only pages that machine serves, such as http://localhost:3000. Blocked: https://outside.invalid/",
+    "text": "This browser runs on the CoC server and opens only pages that machine serves, such as http://localhost:3000. Blocked: https://outside.invalid/",
   },
   {
     "error": "request_human is not available in the server's browser",
+    "text": "request_human is not available in the server's browser",
   },
   {
     "error": "No browser tab selected; use tabs, select or open",
+    "text": "No browser tab selected; use tabs, select or open",
   },
   {
-    "error": "demo-no-input: ask the user before acting in the browser",
+    "text": "ok · Home · http://localhost:PORT/
+[frame fid-0 | document id-1:4]
++ [frame fid-0] eN heading "Home 😀"
++ [frame fid-0] eN link "Second page"
++ [frame fid-0] eN link "Outside"
++ [frame fid-0] eN link "Redirect out"
++ [frame fid-0] eN link "New window"
++ [frame fid-0] eN textbox "Name"
++ [frame fid-0] eN combobox "Color"
++ [frame fid-0] eN button "Alert"",
   },
   {
-    "value": {
-      "elements": [
-        "8 elements",
-        "heading Home 😀",
-        "link Second page",
-        "link Outside",
-        "link Redirect out",
-        "link New window",
-        "textbox Name",
-        "combobox Color",
-        "button Alert",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-      "title": "Home",
-      "url": "http://localhost:PORT/",
-    },
+    "text": "[frame fid-0 | main | origin "http://localhost:PORT" | ready | document id-1:4]
+eN generic "Home 😀Second page Outside Redirect out New window RedGreenBlue Alert HiddenOff"
+  eN heading "Home 😀"
+  eN link "Second page"
+  eN link "Outside"
+  eN link "Redirect out"
+  eN link "New window"
+  eN textbox "Name"
+  eN generic ""
+  eN combobox "Color"
+  eN button "Alert"
+[/frame fid-0]",
   },
   {
-    "value": {
-      "elements": [
-        "10 elements",
-        "generic Home 😀Second page Outside Redirect out New window RedGreenBlue Alert HiddenOff",
-        "heading Home 😀",
-        "link Second page",
-        "link Outside",
-        "link Redirect out",
-        "link New window",
-        "textbox Name",
-        "generic ",
-        "combobox Color",
-        "button Alert",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "interactiveElements": [
-        "8 elements",
-        "heading Home 😀",
-        "link Second page",
-        "link Outside",
-        "link Redirect out",
-        "link New window",
-        "textbox Name",
-        "combobox Color",
-        "button Alert",
-      ],
-      "tab": "id-0",
-      "title": "Home",
-      "url": "http://localhost:PORT/",
-    },
+    "text": "[frame fid-0 | main | origin "http://localhost:PORT" | ready | document id-1:4]
+eN heading "Home 😀"
+eN link "Second page"
+eN link "Outside"
+eN link "Redirect out"
+eN link "New window"
+eN textbox "Name"
+eN combobox "Color"
+eN button "Alert"
+[/frame fid-0]",
   },
   {
-    "value": {
-      "elements": [
-        "8 elements",
-        "heading Home 😀",
-        "link Second page",
-        "link Outside",
-        "link Redirect out",
-        "link New window",
-        "textbox Name",
-        "combobox Color",
-        "button Alert",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "interactiveElements": [
-        "8 elements",
-        "heading Home 😀",
-        "link Second page",
-        "link Outside",
-        "link Redirect out",
-        "link New window",
-        "textbox Name",
-        "combobox Color",
-        "button Alert",
-      ],
-      "tab": "id-0",
-      "title": "Home",
-      "url": "http://localhost:PORT/",
-    },
+    "text": "ok · Home · http://localhost:PORT/
+[frame fid-0 | document id-1:4]",
   },
   {
-    "value": {
-      "elements": [
-        "8 elements",
-        "heading Home 😀",
-        "link Second page",
-        "link Outside",
-        "link Redirect out",
-        "link New window",
-        "textbox Name",
-        "combobox Color",
-        "button Alert",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-      "title": "Home",
-      "url": "http://localhost:PORT/",
-    },
-  },
-  {
-    "value": {
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-      "text": "[frame fid-1 | origin http://localhost:PORT | ready]
+    "text": "[frame fid-0 | document id-1:4]
+[frame fid-0 | origin http://localhost:PORT | ready]
 # Home 😀
 
 [Second page](http://localhost:PORT/second) [Outside](https://outside.invalid/) [Redirect out](http://localhost:PORT/redirect) [New window](http://localhost:PORT/second)
@@ -254,89 +138,29 @@ exports[`Rust front server browser > runs an agent's commands 1`] = `
 Hello Ada "é" 😀
 
  RedGreenBlue Alert Off
-[/frame fid-1]
-",
-      "textTotal": 360,
-    },
+[/frame fid-0]
+
+[/frame fid-0]",
   },
   {
-    "value": {
-      "elements": [
-        "8 elements",
-        "heading Home 😀",
-        "link Second page",
-        "link Outside",
-        "link Redirect out",
-        "link New window",
-        "textbox Name",
-        "combobox Color",
-        "button Alert",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "interactiveElements": [
-        "8 elements",
-        "heading Home 😀",
-        "link Second page",
-        "link Outside",
-        "link Redirect out",
-        "link New window",
-        "textbox Name",
-        "combobox Color",
-        "button Alert",
-      ],
-      "tab": "id-0",
-      "title": "Home",
-      "url": "http://localhost:PORT/",
-    },
+    "text": "[frame fid-0 | main | origin "http://localhost:PORT" | ready | document id-1:4]
+eN heading "Home 😀"
+eN link "Second page"
+eN link "Outside"
+eN link "Redirect out"
+eN link "New window"
+eN textbox "Name"
+eN combobox "Color"
+eN button "Alert"
+[/frame fid-0]",
   },
   {
-    "value": {
-      "elements": [
-        "8 elements",
-        "heading Home 😀",
-        "link Second page",
-        "link Outside",
-        "link Redirect out",
-        "link New window",
-        "textbox Name",
-        "combobox Color",
-        "button Alert",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-      "title": "Home",
-      "url": "http://localhost:PORT/",
-    },
+    "text": "ok · Home · http://localhost:PORT/
+[frame fid-0 | document id-1:4]",
   },
   {
-    "value": {
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-      "text": "[frame fid-1 | origin http://localhost:PORT | ready]
+    "text": "[frame fid-0 | document id-1:4]
+[frame fid-0 | origin http://localhost:PORT | ready]
 # Home 😀
 
 [Second page](http://localhost:PORT/second) [Outside](https://outside.invalid/) [Redirect out](http://localhost:PORT/redirect) [New window](http://localhost:PORT/second)
@@ -344,490 +168,150 @@ Hello Ada "é" 😀
 Hello Ada "é" 😀
 
  RedGreenBlue Alert Off
-[/frame fid-1]
-",
-      "textTotal": 360,
-    },
+[/frame fid-0]
+
+[/frame fid-0]",
   },
   {
     "error": "stale ref, re-snapshot",
+    "text": "stale ref, re-snapshot",
   },
   {
-    "value": {
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-      "valueJson": ""Home"",
-      "valueTruncated": false,
-    },
+    "text": "[frame fid-0 | document id-1:4]
+"Home"",
   },
   {
-    "value": {
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-      "valueJson": ""NaN"",
-      "valueTruncated": false,
-    },
+    "text": "[frame fid-0 | document id-1:4]
+"NaN"",
   },
   {
     "error": "Error: no luck
     at eval (eval at <anonymous> (:1:26), <anonymous>:1:16)
     at eval (<anonymous>)
     at <anonymous>:1:26",
+    "text": "Error: no luck
+    at eval (eval at <anonymous> (:1:26), <anonymous>:1:16)
+    at eval (<anonymous>)
+    at <anonymous>:1:26",
   },
   {
-    "value": {
-      "elements": [
-        "8 elements",
-        "heading Home 😀",
-        "link Second page",
-        "link Outside",
-        "link Redirect out",
-        "link New window",
-        "textbox Name",
-        "combobox Color",
-        "button Alert",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-      "title": "Home",
-      "url": "http://localhost:PORT/",
-    },
+    "text": "ok · Home · http://localhost:PORT/
+[frame fid-0 | document id-1:4]",
   },
   {
-    "value": {
-      "elements": [
-        "8 elements",
-        "heading Home 😀",
-        "link Second page",
-        "link Outside",
-        "link Redirect out",
-        "link New window",
-        "textbox Name",
-        "combobox Color",
-        "button Alert",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-      "title": "Home",
-      "url": "http://localhost:PORT/",
-    },
+    "text": "ok · Home · http://localhost:PORT/
+[frame fid-0 | document id-1:4]",
   },
   {
-    "value": {
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-      "valueJson": "true",
-      "valueTruncated": false,
-    },
+    "text": "[frame fid-0 | document id-1:4]
+true",
   },
   {
     "error": "Unknown key modifier: Hyper",
+    "text": "Unknown key modifier: Hyper",
   },
   {
-    "value": {
-      "elements": [
-        "8 elements",
-        "heading Home 😀",
-        "link Second page",
-        "link Outside",
-        "link Redirect out",
-        "link New window",
-        "textbox Name",
-        "combobox Color",
-        "button Alert",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-      "title": "Home",
-      "url": "http://localhost:PORT/",
-    },
+    "text": "ok · Home · http://localhost:PORT/
+[frame fid-0 | document id-1:4]",
   },
   {
-    "value": {
-      "elements": [
-        "8 elements",
-        "heading Home 😀",
-        "link Second page",
-        "link Outside",
-        "link Redirect out",
-        "link New window",
-        "textbox Name",
-        "combobox Color",
-        "button Alert",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-      "title": "Home",
-      "url": "http://localhost:PORT/",
-    },
+    "text": "ok · Home · http://localhost:PORT/
+[frame fid-0 | document id-1:4]",
   },
   {
-    "value": {
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "image": {
-        "data": "1265x800",
-        "mimeType": "image/jpeg",
-      },
-      "tab": "id-0",
-      "title": "Home",
-      "url": "http://localhost:PORT/",
-    },
+    "text": "ok · Home · http://localhost:PORT/
+saved: ![screenshot](<jpeg 1265x800>)",
   },
   {
-    "value": {
-      "elements": [
-        "8 elements",
-        "heading Home 😀",
-        "link Second page",
-        "link Outside",
-        "link Redirect out",
-        "link New window",
-        "textbox Name",
-        "combobox Color",
-        "button Alert",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "interactiveElements": [
-        "8 elements",
-        "heading Home 😀",
-        "link Second page",
-        "link Outside",
-        "link Redirect out",
-        "link New window",
-        "textbox Name",
-        "combobox Color",
-        "button Alert",
-      ],
-      "tab": "id-0",
-      "title": "Home",
-      "url": "http://localhost:PORT/",
-    },
+    "text": "[frame fid-0 | main | origin "http://localhost:PORT" | ready | document id-1:4]
+eN heading "Home 😀"
+eN link "Second page"
+eN link "Outside"
+eN link "Redirect out"
+eN link "New window"
+eN textbox "Name"
+eN combobox "Color"
+eN button "Alert"
+[/frame fid-0]",
   },
   {
-    "value": {
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "image": {
-        "data": "185x21",
-        "mimeType": "image/png",
-      },
-      "tab": "id-0",
-      "title": "Home",
-      "url": "http://localhost:PORT/",
-    },
+    "text": "ok · Home · http://localhost:PORT/
+saved: ![screenshot](<png 185x21>)",
   },
   {
-    "value": {
-      "elements": [
-        "8 elements",
-        "heading Home 😀",
-        "link Second page",
-        "link Outside",
-        "link Redirect out",
-        "link New window",
-        "textbox Name",
-        "combobox Color",
-        "button Alert",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "interactiveElements": [
-        "8 elements",
-        "heading Home 😀",
-        "link Second page",
-        "link Outside",
-        "link Redirect out",
-        "link New window",
-        "textbox Name",
-        "combobox Color",
-        "button Alert",
-      ],
-      "tab": "id-0",
-      "title": "Home",
-      "url": "http://localhost:PORT/",
-    },
+    "text": "[frame fid-0 | main | origin "http://localhost:PORT" | ready | document id-1:4]
+eN heading "Home 😀"
+eN link "Second page"
+eN link "Outside"
+eN link "Redirect out"
+eN link "New window"
+eN textbox "Name"
+eN combobox "Color"
+eN button "Alert"
+[/frame fid-0]",
   },
   {
-    "value": {
-      "elements": [
-        "1 elements",
-        "heading Second page",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-3",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-      "title": "Second",
-      "url": "http://localhost:PORT/second",
-    },
+    "text": "ok · Second · http://localhost:PORT/second
+[frame fid-2 | document id-1:7]
++ [frame fid-2] eN heading "Second page"",
   },
   {
-    "value": {
-      "elements": [
-        "8 elements",
-        "heading Home 😀",
-        "link Second page",
-        "link Outside",
-        "link Redirect out",
-        "link New window",
-        "textbox Name",
-        "combobox Color",
-        "button Alert",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-4",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-      "title": "Home",
-      "url": "http://localhost:PORT/",
-    },
+    "text": "ok · Home · http://localhost:PORT/
+[frame fid-3 | document id-1:10]
++ [frame fid-3] eN heading "Home 😀"
++ [frame fid-3] eN link "Second page"
++ [frame fid-3] eN link "Outside"
++ [frame fid-3] eN link "Redirect out"
++ [frame fid-3] eN link "New window"
++ [frame fid-3] eN textbox "Name"
++ [frame fid-3] eN combobox "Color"
++ [frame fid-3] eN button "Alert"",
   },
   {
     "error": "No page to go back to",
+    "text": "No page to go back to",
   },
   {
-    "value": {
-      "elements": [
-        "1 elements",
-        "heading Second page",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-5",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-      "title": "Second",
-      "url": "http://localhost:PORT/second",
-    },
+    "text": "ok · Second · http://localhost:PORT/second
+[frame fid-4 | document id-1:13]
++ [frame fid-4] eN heading "Second page"",
   },
   {
-    "value": {
-      "elements": [
-        "1 elements",
-        "heading Second page",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-6",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-      "title": "Second",
-      "url": "http://localhost:PORT/second",
-    },
+    "text": "ok · Second · http://localhost:PORT/second
+[frame fid-5 | document id-1:16]
++ [frame fid-5] eN heading "Second page"",
   },
   {
-    "value": {
-      "elements": [
-        "8 elements",
-        "heading Home 😀",
-        "link Second page",
-        "link Outside",
-        "link Redirect out",
-        "link New window",
-        "textbox Name",
-        "combobox Color",
-        "button Alert",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-7",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-      "title": "Home",
-      "url": "http://localhost:PORT/",
-    },
+    "text": "ok · Home · http://localhost:PORT/
+[frame fid-6 | document id-1:19]
++ [frame fid-6] eN heading "Home 😀"
++ [frame fid-6] eN link "Second page"
++ [frame fid-6] eN link "Outside"
++ [frame fid-6] eN link "Redirect out"
++ [frame fid-6] eN link "New window"
++ [frame fid-6] eN textbox "Name"
++ [frame fid-6] eN combobox "Color"
++ [frame fid-6] eN button "Alert"",
   },
   {
-    "value": {
-      "elements": [
-        "8 elements",
-        "heading Home 😀",
-        "link Second page",
-        "link Outside",
-        "link Redirect out",
-        "link New window",
-        "textbox Name",
-        "combobox Color",
-        "button Alert",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-7",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "interactiveElements": [
-        "8 elements",
-        "heading Home 😀",
-        "link Second page",
-        "link Outside",
-        "link Redirect out",
-        "link New window",
-        "textbox Name",
-        "combobox Color",
-        "button Alert",
-      ],
-      "tab": "id-0",
-      "title": "Home",
-      "url": "http://localhost:PORT/",
-    },
+    "text": "[frame fid-6 | main | origin "http://localhost:PORT" | ready | document id-1:19]
+eN heading "Home 😀"
+eN link "Second page"
+eN link "Outside"
+eN link "Redirect out"
+eN link "New window"
+eN textbox "Name"
+eN combobox "Color"
+eN button "Alert"
+[/frame fid-6]",
   },
   {
-    "value": {
-      "elements": [
-        "8 elements",
-        "heading Home 😀",
-        "link Second page",
-        "link Outside",
-        "link Redirect out",
-        "link New window",
-        "textbox Name",
-        "combobox Color",
-        "button Alert",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-7",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-      "title": "Home",
-      "url": "http://localhost:PORT/",
-    },
+    "text": "ok · Home · http://localhost:PORT/
+[frame fid-6 | document id-1:19]",
   },
   {
-    "value": {
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-7",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-      "text": "[frame fid-7 | origin http://localhost:PORT | ready]
+    "text": "[frame fid-6 | document id-1:19]
+[frame fid-6 | origin http://localhost:PORT | ready]
 # Home 😀
 
 [Second page](http://localhost:PORT/second) [Outside](https://outside.invalid/) [Redirect out](http://localhost:PORT/redirect) [New window](http://localhost:PORT/second)
@@ -835,426 +319,157 @@ Hello Ada "é" 😀
 Alerted false
 
  RedGreenBlue Alert Off
-[/frame fid-7]
-",
-      "textTotal": 357,
-    },
+[/frame fid-6]
+
+[/frame fid-6]",
   },
   {
-    "value": {
-      "elements": [
-        "8 elements",
-        "heading Home 😀",
-        "link Second page",
-        "link Outside",
-        "link Redirect out",
-        "link New window",
-        "textbox Name",
-        "combobox Color",
-        "button Alert",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-7",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "interactiveElements": [
-        "8 elements",
-        "heading Home 😀",
-        "link Second page",
-        "link Outside",
-        "link Redirect out",
-        "link New window",
-        "textbox Name",
-        "combobox Color",
-        "button Alert",
-      ],
-      "tab": "id-0",
-      "title": "Home",
-      "url": "http://localhost:PORT/",
-    },
+    "text": "[frame fid-6 | main | origin "http://localhost:PORT" | ready | document id-1:19]
+eN heading "Home 😀"
+eN link "Second page"
+eN link "Outside"
+eN link "Redirect out"
+eN link "New window"
+eN textbox "Name"
+eN combobox "Color"
+eN button "Alert"
+[/frame fid-6]",
   },
   {
     "error": "This browser runs on the CoC server and opens only pages that machine serves, such as http://localhost:3000. Blocked: https://outside.invalid/",
+    "text": "This browser runs on the CoC server and opens only pages that machine serves, such as http://localhost:3000. Blocked: https://outside.invalid/",
   },
   {
-    "value": {
-      "elements": [
-        "8 elements",
-        "heading Home 😀",
-        "link Second page",
-        "link Outside",
-        "link Redirect out",
-        "link New window",
-        "textbox Name",
-        "combobox Color",
-        "button Alert",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-7",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "interactiveElements": [
-        "8 elements",
-        "heading Home 😀",
-        "link Second page",
-        "link Outside",
-        "link Redirect out",
-        "link New window",
-        "textbox Name",
-        "combobox Color",
-        "button Alert",
-      ],
-      "tab": "id-0",
-      "title": "Home",
-      "url": "http://localhost:PORT/",
-    },
+    "text": "[frame fid-6 | main | origin "http://localhost:PORT" | ready | document id-1:19]
+eN heading "Home 😀"
+eN link "Second page"
+eN link "Outside"
+eN link "Redirect out"
+eN link "New window"
+eN textbox "Name"
+eN combobox "Color"
+eN button "Alert"
+[/frame fid-6]",
   },
   {
     "error": "This browser runs on the CoC server and opens only pages that machine serves, such as http://localhost:3000. Blocked: https://outside.invalid/",
+    "text": "This browser runs on the CoC server and opens only pages that machine serves, such as http://localhost:3000. Blocked: https://outside.invalid/",
   },
   {
     "error": "This browser runs on the CoC server and opens only pages that machine serves, such as http://localhost:3000. Blocked: https://outside.invalid/",
+    "text": "This browser runs on the CoC server and opens only pages that machine serves, such as http://localhost:3000. Blocked: https://outside.invalid/",
   },
   {
     "error": "Could not open http://127.0.0.1:1/: net::ERR_UNSAFE_PORT",
+    "text": "Could not open http://127.0.0.1:1/: net::ERR_UNSAFE_PORT",
   },
   {
-    "value": {
-      "elements": [
-        "8 elements",
-        "heading Home 😀",
-        "link Second page",
-        "link Outside",
-        "link Redirect out",
-        "link New window",
-        "textbox Name",
-        "combobox Color",
-        "button Alert",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-8",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-      "title": "Home",
-      "url": "http://localhost:PORT/",
-    },
+    "text": "ok · Home · http://localhost:PORT/
+[frame fid-7 | document id-1:25]
++ [frame fid-7] eN heading "Home 😀"
++ [frame fid-7] eN link "Second page"
++ [frame fid-7] eN link "Outside"
++ [frame fid-7] eN link "Redirect out"
++ [frame fid-7] eN link "New window"
++ [frame fid-7] eN textbox "Name"
++ [frame fid-7] eN combobox "Color"
++ [frame fid-7] eN button "Alert"",
   },
   {
-    "error": "stopped by the user",
+    "error": "given up",
+    "text": "given up",
   },
   {
-    "value": {
-      "tabs": [
-        {
-          "engine": "chromium",
-          "id": "id-0",
-          "title": "Home",
-          "url": "http://localhost:PORT/",
-        },
-      ],
-    },
+    "text": "id-8 * "Home" · http://localhost:PORT/ · chromium",
   },
   {
-    "value": {
-      "elements": [
-        "2 elements",
-        "button Leave later",
-        "textbox Search",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-9",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-      "title": "Late",
-      "url": "http://localhost:PORT/late",
-    },
+    "text": "ok · Late · http://localhost:PORT/late
+[frame fid-9 | document id-1:28]
++ [frame fid-9] eN button "Leave later"
++ [frame fid-9] eN textbox "Search"",
   },
   {
-    "value": {
-      "elements": [
-        "2 elements",
-        "button Leave later",
-        "textbox Search",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-9",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "interactiveElements": [
-        "2 elements",
-        "button Leave later",
-        "textbox Search",
-      ],
-      "tab": "id-0",
-      "title": "Late",
-      "url": "http://localhost:PORT/late",
-    },
+    "text": "[frame fid-9 | main | origin "http://localhost:PORT" | ready | document id-1:28]
+eN button "Leave later"
+eN textbox "Search"
+[/frame fid-9]",
   },
   {
-    "value": {
-      "elements": [
-        "2 elements",
-        "button Leave later",
-        "textbox Search",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-9",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-      "title": "Late",
-      "url": "http://localhost:PORT/late",
-    },
+    "text": "ok · Late · http://localhost:PORT/late
+[frame fid-9 | document id-1:28]",
   },
   {
-    "value": {
-      "elements": [
-        "2 elements",
-        "button Leave later",
-        "textbox Search",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-9",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "interactiveElements": [
-        "2 elements",
-        "button Leave later",
-        "textbox Search",
-      ],
-      "lateBlock": "This browser runs on the CoC server and opens only pages that machine serves, such as http://localhost:3000. Blocked: https://outside.invalid/",
-      "tab": "id-0",
-      "title": "Late",
-      "url": "http://localhost:PORT/late",
-    },
+    "text": "Before this command, the page tried to leave. This browser runs on the CoC server and opens only pages that machine serves, such as http://localhost:3000. Blocked: https://outside.invalid/
+[frame fid-9 | main | origin "http://localhost:PORT" | ready | document id-1:28]
+eN button "Leave later"
+eN textbox "Search"
+[/frame fid-9]",
   },
   {
-    "value": {
-      "elements": [
-        "2 elements",
-        "button Leave later",
-        "textbox Search",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-9",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "interactiveElements": [
-        "2 elements",
-        "button Leave later",
-        "textbox Search",
-      ],
-      "tab": "id-0",
-      "title": "Late",
-      "url": "http://localhost:PORT/late",
-    },
+    "text": "[frame fid-9 | main | origin "http://localhost:PORT" | ready | document id-1:28]
+eN button "Leave later"
+eN textbox "Search"
+[/frame fid-9]",
   },
   {
-    "value": {
-      "elements": [
-        "1 elements",
-        "heading Second page",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-10",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-      "title": "Second",
-      "url": "http://localhost:PORT/second?",
-    },
+    "text": "ok · Second · http://localhost:PORT/second?
+[frame fid-10 | document id-1:31]
++ [frame fid-10] eN heading "Second page"",
   },
   {
-    "value": {
-      "elements": [
-        "8 elements",
-        "heading Home 😀",
-        "link Second page",
-        "link Outside",
-        "link Redirect out",
-        "link New window",
-        "textbox Name",
-        "combobox Color",
-        "button Alert",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-12",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-11",
-      "title": "Home",
-      "url": "http://localhost:PORT/",
-    },
+    "text": "ok · Home · http://localhost:PORT/
+[frame fid-11 | document id-12:4]
++ [frame fid-11] eN heading "Home 😀"
++ [frame fid-11] eN link "Second page"
++ [frame fid-11] eN link "Outside"
++ [frame fid-11] eN link "Redirect out"
++ [frame fid-11] eN link "New window"
++ [frame fid-11] eN textbox "Name"
++ [frame fid-11] eN combobox "Color"
++ [frame fid-11] eN button "Alert"",
   },
   {
-    "value": {
-      "elements": [
-        "8 elements",
-        "heading Home 😀",
-        "link Second page",
-        "link Outside",
-        "link Redirect out",
-        "link New window",
-        "textbox Name",
-        "combobox Color",
-        "button Alert",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-12",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "interactiveElements": [
-        "8 elements",
-        "heading Home 😀",
-        "link Second page",
-        "link Outside",
-        "link Redirect out",
-        "link New window",
-        "textbox Name",
-        "combobox Color",
-        "button Alert",
-      ],
-      "tab": "id-11",
-      "title": "Home",
-      "url": "http://localhost:PORT/",
-    },
+    "text": "[frame fid-11 | main | origin "http://localhost:PORT" | ready | document id-12:4]
+eN heading "Home 😀"
+eN link "Second page"
+eN link "Outside"
+eN link "Redirect out"
+eN link "New window"
+eN textbox "Name"
+eN combobox "Color"
+eN button "Alert"
+[/frame fid-11]",
   },
   {
-    "value": {
-      "elements": [
-        "8 elements",
-        "heading Home 😀",
-        "link Second page",
-        "link Outside",
-        "link Redirect out",
-        "link New window",
-        "textbox Name",
-        "combobox Color",
-        "button Alert",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-12",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-11",
-      "title": "Home",
-      "url": "http://localhost:PORT/",
-    },
+    "text": "ok · Home · http://localhost:PORT/
+[frame fid-11 | document id-12:4]",
   },
   {
     "error": "Browser tab not found; use tabs, select or open",
+    "text": "Browser tab not found; use tabs, select or open",
   },
   {
-    "value": {
-      "elements": [
-        "1 elements",
-        "heading Second page",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-15",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-14",
-      "title": "Second",
-      "url": "http://localhost:PORT/second",
-    },
+    "text": "ok · Second · http://localhost:PORT/second?
+[frame fid-10 | document id-1:31]",
   },
   {
-    "value": {
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-15",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-14",
-      "text": "[frame fid-15 | origin http://localhost:PORT | ready]
+    "text": "ok · Second · http://localhost:PORT/second
+[frame fid-13 | document id-14:4]
++ [frame fid-13] eN heading "Second page"",
+  },
+  {
+    "text": "[frame fid-13 | document id-14:4]
+[frame fid-13 | origin http://localhost:PORT | ready]
 # Second page
 
 cookies: none
-[/frame fid-15]
-",
-      "textTotal": 162,
-    },
+[/frame fid-13]
+
+[/frame fid-13]",
   },
   {
     "error": "Browser tab not found; use tabs, select or open",
-  },
-  {},
-  {
-    "value": {
-      "tabs": [],
-    },
+    "text": "Browser tab not found; use tabs, select or open",
   },
 ]
 `;
@@ -1272,22 +487,8 @@ exports[`Rust front server browser > shares pages with the agent 1`] = `
     },
   ],
   {
-    "value": {
-      "tabs": [
-        {
-          "engine": "chromium",
-          "id": "id-0",
-          "title": "Form",
-          "url": "http://localhost:PORT/form",
-        },
-        {
-          "engine": "chromium",
-          "id": "id-1",
-          "title": "Second",
-          "url": "http://localhost:PORT/second",
-        },
-      ],
-    },
+    "text": "id-0 * "Form" · http://localhost:PORT/form · chromium
+TAB "Second" · http://localhost:PORT/second · chromium",
   },
 ]
 `;
@@ -1375,30 +576,15 @@ exports[`Rust front server browser > starts a new browser after a crash 1`] = `
   "Chromium stopped (SIGKILL)",
   [],
   {
-    "value": {
-      "elements": [
-        "1 elements",
-        "heading Second page",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-      "title": "Second",
-      "url": "http://localhost:PORT/second",
-    },
+    "text": "ok · Second · http://localhost:PORT/second
+[frame fid-0 | document id-1:4]
++ [frame fid-0] eN heading "Second page"",
   },
   [
     {
       "canGoBack": false,
       "canGoForward": false,
-      "id": "id-0",
+      "id": "id-2",
       "loading": false,
       "title": "Second",
       "url": "http://localhost:PORT/second",
@@ -1411,6 +597,7 @@ exports[`Rust front server browser > takes comments and shows pins 1`] = `
 [
   {
     "error": "The user is commenting on this page. Go on without it, or try again later",
+    "text": "The user is commenting on this page. Go on without it, or try again later",
   },
   [
     {
@@ -1650,24 +837,8 @@ exports[`Rust front server browser > takes comments and shows pins 1`] = `
     },
   ],
   {
-    "value": {
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "image": {
-        "data": "400x300",
-        "mimeType": "image/jpeg",
-      },
-      "tab": "id-0",
-      "title": "Second",
-      "url": "http://localhost:PORT/second",
-    },
+    "text": "ok · Second · http://localhost:PORT/second
+saved: ![screenshot](<jpeg 400x300>)",
   },
 ]
 `;
@@ -1677,6 +848,7 @@ exports[`Rust front server browser > turns viewers away while the browser is off
   4003,
   {
     "error": "Browser control is disabled",
+    "text": "Browser control is disabled",
   },
   4001,
   [
@@ -1693,944 +865,194 @@ exports[`Rust front server browser > turns viewers away while the browser is off
 exports[`Rust front server browser > works in frames, also of another site, and reads long pages in parts 1`] = `
 [
   {
-    "value": {
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-3",
-          "name": "same",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-4",
-          "name": "other",
-          "origin": "http://127.0.0.1:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-5",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-    },
+    "text": "ok · Frames · http://localhost:PORT/frames
+[frame fid-0 | document id-1:7]
++ [frame fid-2] eN button "Press me"
++ [frame fid-2] eN textbox "Inside"
++ [frame fid-3] eN button "Press me"
++ [frame fid-3] eN textbox "Inside"",
   },
   {
-    "value": {
-      "elements": [
-        "4 elements",
-        "button Press me",
-        "textbox Inside",
-        "button Press me",
-        "textbox Inside",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-3",
-          "name": "same",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-4",
-          "name": "other",
-          "origin": "http://127.0.0.1:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-5",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "unavailable",
-        },
-      ],
-      "interactiveElements": [
-        "4 elements",
-        "button Press me",
-        "textbox Inside",
-        "button Press me",
-        "textbox Inside",
-      ],
-      "tab": "id-0",
-      "title": "Frames",
-      "url": "http://localhost:PORT/frames",
-    },
+    "text": "[frame fid-0 | main | origin "http://localhost:PORT" | ready | document id-1:7]
+  [frame fid-2 | name "same" | origin "http://localhost:PORT" | ready | document id-1:8]
+  [frame fid-3 | name "other" | origin "http://127.0.0.1:PORT" | ready | document id-1:9]
+  [frame fid-4 | name "" | origin "http://localhost:PORT" | ready | document id-1:10]",
   },
   {
-    "value": {
-      "elements": [
-        "4 elements",
-        "button Pressed",
-        "textbox Inside",
-        "button Press me",
-        "textbox Inside",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-3",
-          "name": "same",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-4",
-          "name": "other",
-          "origin": "http://127.0.0.1:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-5",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "unavailable",
-        },
-      ],
-      "tab": "id-0",
-      "title": "Frames",
-      "url": "http://localhost:PORT/frames",
-    },
+    "text": "[frame fid-0 | main | origin "http://localhost:PORT" | ready | document id-1:7]
+  [frame fid-2 | name "same" | origin "http://localhost:PORT" | ready | document id-1:8]
+  eN button "Press me"
+  eN textbox "Inside"
+  [/frame fid-2]
+  [frame fid-3 | name "other" | origin "http://127.0.0.1:PORT" | ready | document id-1:9]
+  eN button "Press me"
+  eN textbox "Inside"
+  [/frame fid-3]
+  [frame fid-4 | name "" | origin "http://localhost:PORT" | unavailable | document id-1:10]
+  [/frame fid-4]
+[/frame fid-0]",
   },
   {
-    "value": {
-      "elements": [
-        "4 elements",
-        "button Pressed",
-        "textbox Inside",
-        "button Press me",
-        "textbox Inside",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-3",
-          "name": "same",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-4",
-          "name": "other",
-          "origin": "http://127.0.0.1:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-5",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "unavailable",
-        },
-      ],
-      "interactiveElements": [
-        "4 elements",
-        "button Pressed",
-        "textbox Inside",
-        "button Press me",
-        "textbox Inside",
-      ],
-      "tab": "id-0",
-      "title": "Frames",
-      "url": "http://localhost:PORT/frames",
-    },
+    "text": "ok · Frames · http://localhost:PORT/frames
+[frame fid-0 | document id-1:7]
+- [frame fid-2] eN button "Press me"
++ [frame fid-2] eN button "Pressed"",
   },
   {
-    "value": {
-      "elements": [
-        "4 elements",
-        "button Pressed",
-        "textbox Inside",
-        "button Press me",
-        "textbox Inside",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-3",
-          "name": "same",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-4",
-          "name": "other",
-          "origin": "http://127.0.0.1:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-5",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "unavailable",
-        },
-      ],
-      "tab": "id-0",
-      "title": "Frames",
-      "url": "http://localhost:PORT/frames",
-    },
+    "text": "[frame fid-0 | main | origin "http://localhost:PORT" | ready | document id-1:7]
+  [frame fid-2 | name "same" | origin "http://localhost:PORT" | ready | document id-1:8]
+  eN button "Pressed"
+  eN textbox "Inside"
+  [/frame fid-2]
+  [frame fid-3 | name "other" | origin "http://127.0.0.1:PORT" | ready | document id-1:9]
+  eN button "Press me"
+  eN textbox "Inside"
+  [/frame fid-3]
+  [frame fid-4 | name "" | origin "http://localhost:PORT" | unavailable | document id-1:10]
+  [/frame fid-4]
+[/frame fid-0]",
   },
   {
-    "value": {
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-3",
-          "name": "same",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-4",
-          "name": "other",
-          "origin": "http://127.0.0.1:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-5",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-      "valueJson": ""/inner"",
-      "valueTruncated": false,
-    },
+    "text": "ok · Frames · http://localhost:PORT/frames
+[frame fid-0 | document id-1:7]",
   },
   {
-    "value": {
-      "elements": [
-        "4 elements",
-        "button Pressed",
-        "textbox Inside",
-        "button Press me",
-        "textbox Inside",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-3",
-          "name": "same",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-4",
-          "name": "other",
-          "origin": "http://127.0.0.1:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-5",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "unavailable",
-        },
-      ],
-      "tab": "id-0",
-      "title": "Frames",
-      "url": "http://localhost:PORT/frames",
-    },
+    "text": "[frame fid-2 | document id-1:8]
+"/inner"",
   },
   {
-    "value": {
-      "elements": [
-        "4 elements",
-        "button Pressed",
-        "textbox Inside",
-        "button Press me",
-        "textbox Inside",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-3",
-          "name": "same",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-4",
-          "name": "other",
-          "origin": "http://127.0.0.1:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-5",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "unavailable",
-        },
-      ],
-      "tab": "id-0",
-      "title": "Frames",
-      "url": "http://localhost:PORT/frames",
-    },
+    "text": "ok · Frames · http://localhost:PORT/frames
+[frame fid-0 | document id-1:7]",
   },
   {
-    "value": {
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-3",
-          "name": "same",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-4",
-          "name": "other",
-          "origin": "http://127.0.0.1:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-5",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-      "text": "[frame fid-3 | origin http://localhost:PORT | ready]
+    "text": "ok · Frames · http://localhost:PORT/frames
+[frame fid-0 | document id-1:7]",
+  },
+  {
+    "text": "[frame fid-2 | document id-1:8]
+[frame fid-2 | origin http://localhost:PORT | ready]
+Pressed
+
+typedb
+[/frame fid-2]
+
+[/frame fid-2]",
+  },
+  {
+    "text": "ok · Frames · http://localhost:PORT/frames
+[frame fid-0 | document id-1:7]",
+  },
+  {
+    "text": "[frame fid-0 | main | origin "http://localhost:PORT" | ready | document id-1:7]
+  [frame fid-2 | name "same" | origin "http://localhost:PORT" | ready | document id-1:8]
+  eN button "Pressed"
+  eN textbox "Inside"
+  [/frame fid-2]
+  [frame fid-3 | name "other" | origin "http://127.0.0.1:PORT" | ready | document id-1:9]
+  eN button "Press me"
+  eN textbox "Inside"
+  [/frame fid-3]
+  [frame fid-4 | name "" | origin "http://localhost:PORT" | unavailable | document id-1:10]
+  [/frame fid-4]
+[/frame fid-0]",
+  },
+  {
+    "text": "ok · Frames · http://localhost:PORT/frames
+[frame fid-0 | document id-1:7]
+- [frame fid-3] eN button "Press me"
++ [frame fid-3] eN button "Pressed"",
+  },
+  {
+    "text": "[frame fid-0 | main | origin "http://localhost:PORT" | ready | document id-1:7]
+  [frame fid-2 | name "same" | origin "http://localhost:PORT" | ready | document id-1:8]
+  eN button "Pressed"
+  eN textbox "Inside"
+  [/frame fid-2]
+  [frame fid-3 | name "other" | origin "http://127.0.0.1:PORT" | ready | document id-1:9]
+  eN button "Pressed"
+  eN textbox "Inside"
+  [/frame fid-3]
+  [frame fid-4 | name "" | origin "http://localhost:PORT" | unavailable | document id-1:10]
+  [/frame fid-4]
+[/frame fid-0]",
+  },
+  {
+    "text": "ok · Frames · http://localhost:PORT/frames
+[frame fid-0 | document id-1:7]",
+  },
+  {
+    "text": "[frame fid-3 | document id-1:9]
+"/inner"",
+  },
+  {
+    "text": "ok · Frames · http://localhost:PORT/frames
+[frame fid-0 | document id-1:7]",
+  },
+  {
+    "text": "ok · Frames · http://localhost:PORT/frames
+[frame fid-0 | document id-1:7]",
+  },
+  {
+    "text": "[frame fid-3 | document id-1:9]
+[frame fid-3 | origin http://127.0.0.1:PORT | ready]
 Pressed
 
 typedb
 [/frame fid-3]
-",
-      "textTotal": 149,
-    },
-  },
-  {
-    "value": {
-      "elements": [
-        "4 elements",
-        "button Pressed",
-        "textbox Inside",
-        "button Press me",
-        "textbox Inside",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-3",
-          "name": "same",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-4",
-          "name": "other",
-          "origin": "http://127.0.0.1:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-5",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "unavailable",
-        },
-      ],
-      "tab": "id-0",
-      "title": "Frames",
-      "url": "http://localhost:PORT/frames",
-    },
-  },
-  {
-    "value": {
-      "elements": [
-        "4 elements",
-        "button Pressed",
-        "textbox Inside",
-        "button Press me",
-        "textbox Inside",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-3",
-          "name": "same",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-4",
-          "name": "other",
-          "origin": "http://127.0.0.1:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-5",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "unavailable",
-        },
-      ],
-      "interactiveElements": [
-        "4 elements",
-        "button Pressed",
-        "textbox Inside",
-        "button Press me",
-        "textbox Inside",
-      ],
-      "tab": "id-0",
-      "title": "Frames",
-      "url": "http://localhost:PORT/frames",
-    },
-  },
-  {
-    "value": {
-      "elements": [
-        "4 elements",
-        "button Pressed",
-        "textbox Inside",
-        "button Pressed",
-        "textbox Inside",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-3",
-          "name": "same",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-4",
-          "name": "other",
-          "origin": "http://127.0.0.1:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-5",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "unavailable",
-        },
-      ],
-      "tab": "id-0",
-      "title": "Frames",
-      "url": "http://localhost:PORT/frames",
-    },
-  },
-  {
-    "value": {
-      "elements": [
-        "4 elements",
-        "button Pressed",
-        "textbox Inside",
-        "button Pressed",
-        "textbox Inside",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-3",
-          "name": "same",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-4",
-          "name": "other",
-          "origin": "http://127.0.0.1:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-5",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "unavailable",
-        },
-      ],
-      "interactiveElements": [
-        "4 elements",
-        "button Pressed",
-        "textbox Inside",
-        "button Pressed",
-        "textbox Inside",
-      ],
-      "tab": "id-0",
-      "title": "Frames",
-      "url": "http://localhost:PORT/frames",
-    },
-  },
-  {
-    "value": {
-      "elements": [
-        "4 elements",
-        "button Pressed",
-        "textbox Inside",
-        "button Pressed",
-        "textbox Inside",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-3",
-          "name": "same",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-4",
-          "name": "other",
-          "origin": "http://127.0.0.1:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-5",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "unavailable",
-        },
-      ],
-      "tab": "id-0",
-      "title": "Frames",
-      "url": "http://localhost:PORT/frames",
-    },
-  },
-  {
-    "value": {
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-3",
-          "name": "same",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-4",
-          "name": "other",
-          "origin": "http://127.0.0.1:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-5",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-      "valueJson": ""/inner"",
-      "valueTruncated": false,
-    },
-  },
-  {
-    "value": {
-      "elements": [
-        "4 elements",
-        "button Pressed",
-        "textbox Inside",
-        "button Pressed",
-        "textbox Inside",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-3",
-          "name": "same",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-4",
-          "name": "other",
-          "origin": "http://127.0.0.1:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-5",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "unavailable",
-        },
-      ],
-      "tab": "id-0",
-      "title": "Frames",
-      "url": "http://localhost:PORT/frames",
-    },
-  },
-  {
-    "value": {
-      "elements": [
-        "4 elements",
-        "button Pressed",
-        "textbox Inside",
-        "button Pressed",
-        "textbox Inside",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-3",
-          "name": "same",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-4",
-          "name": "other",
-          "origin": "http://127.0.0.1:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-5",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "unavailable",
-        },
-      ],
-      "tab": "id-0",
-      "title": "Frames",
-      "url": "http://localhost:PORT/frames",
-    },
-  },
-  {
-    "value": {
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-3",
-          "name": "same",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-4",
-          "name": "other",
-          "origin": "http://127.0.0.1:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-5",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-      "text": "[frame fid-4 | origin http://127.0.0.1:PORT | ready]
-Pressed
 
-typedb
-[/frame fid-4]
-",
-      "textTotal": 149,
-    },
+[/frame fid-3]",
   },
   {
-    "value": {
-      "elements": [
-        "4 elements",
-        "button Pressed",
-        "textbox Inside",
-        "button Pressed",
-        "textbox Inside",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-1",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-3",
-          "name": "same",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-4",
-          "name": "other",
-          "origin": "http://127.0.0.1:PORT",
-          "parent": "fid-1",
-          "status": "ready",
-        },
-        {
-          "depth": 1,
-          "id": "fid-5",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "parent": "fid-1",
-          "status": "unavailable",
-        },
-      ],
-      "tab": "id-0",
-      "title": "Frames",
-      "url": "http://localhost:PORT/frames",
-    },
+    "text": "ok · Frames · http://localhost:PORT/frames
+[frame fid-0 | document id-1:7]",
   },
   {
     "error": "stale frame, re-snapshot",
+    "text": "stale frame, re-snapshot",
   },
   {
-    "value": {
-      "elements": [
-        "900 elements",
-        "button Button 0 😀",
-        "button Button 1 😀",
-        "button Button 2 😀",
-        "button Button 3 😀",
-        "button Button 4 😀",
-        "button Button 5 😀",
-        "button Button 6 😀",
-        "button Button 7 😀",
-        "button Button 8 😀",
-        "button Button 9 😀",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-6",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-      "title": "Long",
-      "url": "http://localhost:PORT/long",
-    },
+    "text": "ok · Long · http://localhost:PORT/long
+[frame fid-5 | document id-1:15]
++ [frame fid-5] eN button "Button 0 😀"
++ [frame fid-5] eN button "Button 1 😀"
++ [frame fid-5] eN button "Button 2 😀"
++ [frame fid-5] eN button "Button 3 😀"
++ [frame fid-5] eN button "Button 4 😀"
++ [frame fid-5] eN button "Button 5 😀"
++ [frame fid-5] eN button "Button 6 😀"
++ [frame fid-5] eN button "Button 7 😀"
++ [frame fid-5] eN button "Button 8 😀"
++ [frame fid-5] eN button "Button 9 😀"
++ [frame fid-5] eN button "Button 10 😀"
++ [frame fid-5] eN button "Button 11 😀"
++ [frame fid-5] eN button "Button 12 😀"
++ [frame fid-5] eN button "Button 13 😀"
++ [frame fid-5] eN button "Button 14 😀"
++ [frame fid-5] eN button "Button 15 😀"
++ [frame fid-5] eN button "Button 16 😀"
++ [frame fid-5] eN button "Button 17 😀"
++ [frame fid-5] eN button "Button 18 😀"
++ [frame fid-5] eN button "Button 19 😀"
++ [frame fid-5] eN button "Button 20 😀"
++ [frame fid-5] eN button "Button 21 😀"
++ [frame fid-5] eN button "Button 22 😀"
++ [frame fid-5] eN button "Button 23 😀"
++ [frame fid-5] eN button "Button 24 😀"
++ [frame fid-5] eN button "Button 25 😀"
++ [frame fid-5] eN button "Button 26 😀"
++ [frame fid-5] eN button "Button 27 😀"
++ [frame fid-5] eN button "Button 28 😀"
++ [frame fid-5] eN button "Button 29 😀"
++ [frame fid-5] eN button "Button 30 😀"
++ [frame fid-5] eN button "Button 31 😀"
++ [frame fid-5] eN button "Button 32 😀"
++ [frame fid-5] eN button "Button 33 😀"
++ [frame fid-5] eN button "Button 34 😀"
++ ...",
   },
   {
-    "value": {
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-6",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-      "text": "[frame fid-6 | origin http://localhost:PORT | ready]
+    "text": "[frame fid-5 | document id-1:15]
+[frame fid-5 | origin http://localhost:PORT | ready]
 Line 0 é 😀
 
 Button 0 😀
@@ -2668,23 +1090,178 @@ Line 8 é 😀
 Button 8 😀
 
 Line 9 é 😀
-... 7968 characters",
-      "textTotal": 26912,
-    },
+
+Button 9 😀
+
+Line 10 é 😀
+
+Button 10 😀
+
+Line 11 é 😀
+
+Button 11 😀
+
+Line 12 é 😀
+
+Button 12 😀
+
+Line 13 é 😀
+
+Button 13 😀
+
+Line 14 é 😀
+
+Button 14 😀
+
+Line 15 é 😀
+
+Button 15 😀
+
+Line 16 é 😀
+
+Button 16 😀
+
+Line 17 é 😀
+
+Button 17 😀
+
+Line 18 é 😀
+
+Button 18 😀
+
+Line 19 é 😀
+
+Button 19 😀
+
+Line 20 é 😀
+
+Button 20 😀
+
+Line 21 é 😀
+
+Button 21 😀
+
+Line 22 é 😀
+
+Button 22 😀
+
+Line 23 é 😀
+
+Button 23 😀
+
+Line 24 é 😀
+
+Button 24 😀
+
+Line 25 é 😀
+
+Button 25 😀
+
+Line 26 é 😀
+
+Button 26 😀
+
+Line 27 é 😀
+
+Button 27 😀
+
+Line 28 é 😀
+
+Button 28 😀
+
+Line 29 é 😀
+
+Button 29 😀
+
+Line 30 é 😀
+
+Button 30 😀
+
+Line 31 é 😀
+
+Button 31 😀
+
+Line 32 é 😀
+
+Button 32 😀
+
+Line 33 é 😀
+
+Button 33 😀
+
+Line 34 é 😀
+
+Button 34 😀
+
+Line 35 é 😀
+
+Button 35 😀
+
+Line 36 é 😀
+
+Button 36 😀
+
+Line 37 é 😀
+
+Button 37 😀
+
+Line 38 é 😀
+
+Button 38 😀
+
+Line 39 é 😀
+
+Button 39 😀
+
+Line 40 é 😀
+
+Button 40 😀
+
+Line 41 é 😀
+
+Button 41 😀
+
+Line 42 é 😀
+
+Button 42 😀
+
+Line 43 é 😀
+
+Button 43 😀
+
+Line 44 é 😀
+
+Button 44 😀
+
+Line 45 é 😀
+
+Button 45 😀
+
+Line 46 é 😀
+
+Button 46 😀
+
+Line 47 é 😀
+
+Button 47 😀
+
+Line 48 é 😀
+
+Button 48 😀
+
+Line 49 é 😀
+
+Button 49 😀
+
+Line 50 é 😀
+
+Button 50 😀
+
+Line ...",
   },
   {
-    "value": {
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-6",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-      "text": " 271 é 😀
+    "text": "[frame fid-5 | document id-1:15]
+ 271 é 😀
 
 Button 271 😀
 
@@ -2724,23 +1301,167 @@ Line 280 é 😀
 
 Button 280 😀
 
-Line... 8000 characters",
-      "textTotal": 26912,
-    },
+Line 281 é 😀
+
+Button 281 😀
+
+Line 282 é 😀
+
+Button 282 😀
+
+Line 283 é 😀
+
+Button 283 😀
+
+Line 284 é 😀
+
+Button 284 😀
+
+Line 285 é 😀
+
+Button 285 😀
+
+Line 286 é 😀
+
+Button 286 😀
+
+Line 287 é 😀
+
+Button 287 😀
+
+Line 288 é 😀
+
+Button 288 😀
+
+Line 289 é 😀
+
+Button 289 😀
+
+Line 290 é 😀
+
+Button 290 😀
+
+Line 291 é 😀
+
+Button 291 😀
+
+Line 292 é 😀
+
+Button 292 😀
+
+Line 293 é 😀
+
+Button 293 😀
+
+Line 294 é 😀
+
+Button 294 😀
+
+Line 295 é 😀
+
+Button 295 😀
+
+Line 296 é 😀
+
+Button 296 😀
+
+Line 297 é 😀
+
+Button 297 😀
+
+Line 298 é 😀
+
+Button 298 😀
+
+Line 299 é 😀
+
+Button 299 😀
+
+Line 300 é 😀
+
+Button 300 😀
+
+Line 301 é 😀
+
+Button 301 😀
+
+Line 302 é 😀
+
+Button 302 😀
+
+Line 303 é 😀
+
+Button 303 😀
+
+Line 304 é 😀
+
+Button 304 😀
+
+Line 305 é 😀
+
+Button 305 😀
+
+Line 306 é 😀
+
+Button 306 😀
+
+Line 307 é 😀
+
+Button 307 😀
+
+Line 308 é 😀
+
+Button 308 😀
+
+Line 309 é 😀
+
+Button 309 😀
+
+Line 310 é 😀
+
+Button 310 😀
+
+Line 311 é 😀
+
+Button 311 😀
+
+Line 312 é 😀
+
+Button 312 😀
+
+Line 313 é 😀
+
+Button 313 😀
+
+Line 314 é 😀
+
+Button 314 😀
+
+Line 315 é 😀
+
+Button 315 😀
+
+Line 316 é 😀
+
+Button 316 😀
+
+Line 317 é 😀
+
+Button 317 😀
+
+Line 318 é 😀
+
+Button 318 😀
+
+Line 319 é 😀
+
+Button 319 😀
+
+L...",
   },
   {
-    "value": {
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-6",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-      "text": "7 😀
+    "text": "[frame fid-5 | document id-1:15]
+7 😀
 
 Line 538 é 😀
 
@@ -2780,103 +1501,237 @@ Button 546 😀
 
 Line 547 é 😀
 
-Button 54... 8000 characters",
-      "textTotal": 26912,
-    },
+Button 547 😀
+
+Line 548 é 😀
+
+Button 548 😀
+
+Line 549 é 😀
+
+Button 549 😀
+
+Line 550 é 😀
+
+Button 550 😀
+
+Line 551 é 😀
+
+Button 551 😀
+
+Line 552 é 😀
+
+Button 552 😀
+
+Line 553 é 😀
+
+Button 553 😀
+
+Line 554 é 😀
+
+Button 554 😀
+
+Line 555 é 😀
+
+Button 555 😀
+
+Line 556 é 😀
+
+Button 556 😀
+
+Line 557 é 😀
+
+Button 557 😀
+
+Line 558 é 😀
+
+Button 558 😀
+
+Line 559 é 😀
+
+Button 559 😀
+
+Line 560 é 😀
+
+Button 560 😀
+
+Line 561 é 😀
+
+Button 561 😀
+
+Line 562 é 😀
+
+Button 562 😀
+
+Line 563 é 😀
+
+Button 563 😀
+
+Line 564 é 😀
+
+Button 564 😀
+
+Line 565 é 😀
+
+Button 565 😀
+
+Line 566 é 😀
+
+Button 566 😀
+
+Line 567 é 😀
+
+Button 567 😀
+
+Line 568 é 😀
+
+Button 568 😀
+
+Line 569 é 😀
+
+Button 569 😀
+
+Line 570 é 😀
+
+Button 570 😀
+
+Line 571 é 😀
+
+Button 571 😀
+
+Line 572 é 😀
+
+Button 572 😀
+
+Line 573 é 😀
+
+Button 573 😀
+
+Line 574 é 😀
+
+Button 574 😀
+
+Line 575 é 😀
+
+Button 575 😀
+
+Line 576 é 😀
+
+Button 576 😀
+
+Line 577 é 😀
+
+Button 577 😀
+
+Line 578 é 😀
+
+Button 578 😀
+
+Line 579 é 😀
+
+Button 579 😀
+
+Line 580 é 😀
+
+Button 580 😀
+
+Line 581 é 😀
+
+Button 581 😀
+
+Line 582 é 😀
+
+Button 582 😀
+
+Line 583 é 😀
+
+Button 583 😀
+
+Line 584 é 😀
+
+Button 584 😀
+
+Line 585 é 😀
+
+Button 585 😀
+
+Line 586 é 😀
+
+Button...",
   },
   {
-    "value": {
-      "elements": [
-        "900 elements",
-        "button Button 0 😀",
-        "button Button 1 😀",
-        "button Button 2 😀",
-        "button Button 3 😀",
-        "button Button 4 😀",
-        "button Button 5 😀",
-        "button Button 6 😀",
-        "button Button 7 😀",
-        "button Button 8 😀",
-        "button Button 9 😀",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-6",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "interactiveElements": [
-        "900 elements",
-        "button Button 0 😀",
-        "button Button 1 😀",
-        "button Button 2 😀",
-        "button Button 3 😀",
-        "button Button 4 😀",
-        "button Button 5 😀",
-        "button Button 6 😀",
-        "button Button 7 😀",
-        "button Button 8 😀",
-        "button Button 9 😀",
-      ],
-      "tab": "id-0",
-      "title": "Long",
-      "url": "http://localhost:PORT/long",
-    },
+    "text": "[frame fid-5 | main | origin "http://localhost:PORT" | ready | document id-1:15]
+eN button "Button 0 😀"
+eN button "Button 1 😀"
+eN button "Button 2 😀"
+eN button "Button 3 😀"
+eN button "Button 4 😀"
+eN button "Button 5 😀"
+eN button "Button 6 😀"
+eN button "Button 7 😀"
+eN button "Button 8 😀"
+eN button "Button 9 😀"
+eN button "Button 10 😀"
+eN button "Button 11 😀"
+eN button "Button 12 😀"
+eN button "Button 13 😀"
+eN button "Button 14 😀"
+eN button "Button 15 😀"
+eN button "Button 16 😀"
+eN button "Button 17 😀"
+eN button "Button 18 😀"
+eN button "Button 19 😀"
+eN button "Button 20 😀"
+eN button "Button 21 😀"
+eN button "Button 22 😀"
+eN button "Button 23 😀"
+eN button "Button 24 😀"
+eN button "Button 25 😀"
+eN button "Button 26 😀"
+eN button "Button 27 😀"
+eN button "Button 28 😀"
+eN button "Button 29 😀"
+eN button "Button 30 😀"
+eN button "Button 31 😀"
+eN button "Button 32 😀"
+eN button "Button 33 😀"
+eN button "Button 34 😀"
+eN button "Button 35 😀"
+eN button "Button 36 😀"
+eN button "Button 37 😀"
+eN button "Button 38 😀"
+eN button "Button 39 😀"
+eN button "Button 40 😀"
+eN button "Button 41 😀"
+eN button "Button 42 😀"
+eN button "Button 43 😀"
+eN button "Button 44 😀"
+eN button "Button 45 😀"
+eN button "Button 46 😀"
+eN button "Button 47 😀"
+eN button "Button 48 😀"
+eN button "Button 49 😀"
+eN button "Button 50 😀"
+eN button "Button 51 😀"
+eN button "Button 52 😀"
+eN button "Button 53 😀"
+eN button "Button 54 😀"
+eN button "Button 55 😀"
+eN button "Button 56 😀"
+eN ...",
   },
   {
-    "value": {
-      "elements": [
-        "900 elements",
-        "button Button 0 😀",
-        "button Button 1 😀",
-        "button Button 2 😀",
-        "button Button 3 😀",
-        "button Button 4 😀",
-        "button Button 5 😀",
-        "button Button 6 😀",
-        "button Button 7 😀",
-        "button Button 8 😀",
-        "button Button 9 😀",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-6",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-      "title": "Long",
-      "url": "http://localhost:PORT/long",
-    },
+    "text": "ok · Long · http://localhost:PORT/long
+[frame fid-5 | document id-1:15]",
   },
   {
-    "value": {
-      "elements": [
-        "1 elements",
-        "heading Second page",
-      ],
-      "frames": [
-        {
-          "depth": 0,
-          "id": "fid-7",
-          "name": "",
-          "origin": "http://localhost:PORT",
-          "status": "ready",
-        },
-      ],
-      "tab": "id-0",
-      "title": "Second",
-      "url": "http://localhost:PORT/second",
-    },
+    "text": "ok · Second · http://localhost:PORT/second
+[frame fid-6 | document id-1:18]
++ [frame fid-6] eN heading "Second page"",
   },
   {
     "error": "stale browser read continuation, restart at offset 0",
+    "text": "stale browser read continuation, restart at offset 0",
   },
 ]
 `;

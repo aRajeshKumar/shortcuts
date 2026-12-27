@@ -773,6 +773,8 @@ fn set_status(shared: &Shared, peer: &str, update: impl FnOnce(&mut LinkStatus))
 async fn stream_link(shared: Arc<Shared>, peer: String, url: String) {
     let options = &shared.options;
     let mut backoff = options.retry_min;
+    // The last failure in the log, so that a peer that stays away fills no log.
+    let mut told = String::new();
     loop {
         let outcome = stream_once(&shared, &peer, &url, &mut backoff).await;
         set_status(&shared, &peer, |s| s.connected = false);
@@ -785,7 +787,14 @@ async fn stream_link(shared: Arc<Shared>, peer: String, url: String) {
                 tokio::time::sleep(options.unsupported_retry).await;
                 continue;
             }
-            Err(e) => set_status(&shared, &peer, |s| s.last_error = Some(e.to_string())),
+            Err(e) => {
+                let why = e.to_string();
+                if why != told {
+                    eprintln!("[peer-channel] the stream of {peer} ended: {why}");
+                    told.clone_from(&why);
+                }
+                set_status(&shared, &peer, |s| s.last_error = Some(why));
+            }
             Ok(()) => {}
         }
         tokio::time::sleep(backoff).await;

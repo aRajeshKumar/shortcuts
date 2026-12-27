@@ -1,9 +1,6 @@
 /**
- * ExtensionService's language server calls and its list of canvas extensions
- * must be the same whichever way a call comes: straight to coc-server, or
- * through its Node server (`?node`), as from a phone. The files that are saved
- * must match too; a snapshot keeps the answers of the saves. The sessions run in
- * coc-server and are shared by both ways; a snapshot keeps what editors see. Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * ExtensionService's language server calls and its list of canvas extensions, the files they save and
+ * what editors see of a session. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as os from 'os';
@@ -43,8 +40,7 @@ describe.skipIf(why !== undefined)(`Rust front extensions${why ? ` [skipped: ${w
 
     const same = <T = Answer>(method: string, request: object) => sameServiceAnswer<T>(front.url, ExtensionService, method, request);
     const one = async (method: string, request: object, node: boolean) => {
-        const { status, body, byFront } = await oneServiceAnswer(front.url, ExtensionService, method, request, node);
-        expect(byFront).toBe(!node);
+        const { status, body } = await oneServiceAnswer(front.url, ExtensionService, method, request);
         return { status, body: body as Answer };
     };
     const get = async (id = repoId) => (await same('getLanguageServers', { repoId: id })).languageServers!;
@@ -103,7 +99,7 @@ printf '#!/bin/sh\\nexec "${process.execPath}" "${ECHO_SERVER}"\\n' > "$root/nod
 chmod +x "$root/node_modules/.bin/yaml-language-server"
 `, { mode: 0o755 });
         front = await startRustFront('127.0.0.1', {
-            COC_SERVICE_OWNER_EXTENSION_SERVICE: 'server', HOME: home, USERPROFILE: home,
+            HOME: home, USERPROFILE: home,
             PATH: `${bin}${path.delimiter}${process.env.PATH}`,
         });
         const projects = createClient(ProjectService, createConnectTransport({ baseUrl: `${front.url}/rpc`, httpVersion: '1.1' }));

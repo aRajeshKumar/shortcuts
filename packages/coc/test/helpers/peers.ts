@@ -5,7 +5,7 @@ import * as path from 'path';
 import { createConnectRouter, type ConnectRouter } from '@connectrpc/connect';
 import { createUniversalHandlerClient } from '@connectrpc/connect/protocol';
 import { PeerService } from '@plusplusoneplusplus/coc-api';
-import { startFrontBesideStandIn } from '../conformance/targets';
+import { startFrontBesideStandIn } from './stand-in-target';
 import { PeerChannel, peerChannelFrontRegistration } from '../../src/server/peers/peer-channel';
 import { PEER_RPC, type PeerRpcAnswer, type PeerRpcCall } from '../../src/server/peers/peer-rpc';
 

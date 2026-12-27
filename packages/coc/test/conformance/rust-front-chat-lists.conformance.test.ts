@@ -1,9 +1,7 @@
 /**
- * One chat (`GetChat`) and the project and global lists (`ListChats`) must be
- * the same whoever reads them: coc-server's and Node's answers must match byte
- * for byte. The chats are written to the database the servers share: one for
- * each thing a chat can carry, then many put together at random.
- * Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * One chat (`GetChat`) and the project and global lists (`ListChats`). The chats are written to the
+ * server's database: one for each thing a chat can carry, then many put together at random. Runs with
+ * COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -27,8 +25,8 @@ describe.skipIf(why !== undefined)(`Rust front chat lists${why ? ` [skipped: ${w
 
     const add = (id: string, workspaceId: string, chat: Loose) => addChat(store, id, workspaceId, chat);
 
-    const list = (request: object, byFront = true) => sameAnswer<ChatList>(front.url, 'listChats', request, byFront);
-    const get = (request: object, byFront = true) => sameAnswer<{ chat?: Loose }>(front.url, 'getChat', request, byFront);
+    const list = (request: object) => sameAnswer<ChatList>(front.url, 'listChats', request);
+    const get = (request: object) => sameAnswer<{ chat?: Loose }>(front.url, 'getChat', request);
 
     /** Every filter a client lists with. */
     async function sameEveryWay(scope: object): Promise<ChatList> {
@@ -50,7 +48,6 @@ describe.skipIf(why !== undefined)(`Rust front chat lists${why ? ` [skipped: ${w
 
     beforeAll(async () => {
         front = await startRustFront('127.0.0.1', {
-            COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server',
         });
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
         project = (await createRepoGroup(front.dataDir, store, { name: 'Marked', members: [] })).id;

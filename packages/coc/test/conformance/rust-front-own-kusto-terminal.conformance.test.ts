@@ -1,15 +1,13 @@
 /**
- * Running a Kusto canvas and opening the default agent in a terminal on a coc-server without a Node
- * server (`COC_SERVER_WITHOUT_NODE`). That both answer as Node does is compared in `rust-front-files`
- * and `rust-front-chat-programs`; here is what Node was asked for. Runs with
- * COC_CONFORMANCE_TARGET=rust-front.
+ * Running a Kusto canvas and opening the default agent in a terminal. `rust-front-files` and
+ * `rust-front-chat-programs` have the answers in full. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { recordDocumentId } from '@plusplusoneplusplus/coc-api';
-import { CanvasStore } from '../../src/server/canvas/canvas-store';
+import { CanvasStore } from '../helpers/stores/canvas-store';
 import { rustFrontUnavailable, type RustFront } from './targets';
 import { startWithoutNode } from './without-node';
 

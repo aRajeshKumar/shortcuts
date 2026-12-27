@@ -1,9 +1,6 @@
 /**
- * ProjectService's reads (`GetProject`, `ListRepos`, `ListContextItems`) must
- * be the same asked directly and through the Node server, which passes them on,
- * and as in the snapshots.
- * Repos and projects are registered in the database and folders both read.
- * Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * ProjectService's reads (`GetProject`, `ListRepos`, `ListContextItems`), of repos and projects
+ * registered in the server's database and folders. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
@@ -17,7 +14,7 @@ import { ValueSchema } from '@bufbuild/protobuf/wkt';
 import { CheckoutState, ProjectService, SettingScopeKind, SettingService } from '@plusplusoneplusplus/coc-api';
 import { GLOBAL_WORKSPACE_ID, PullRequestChatBindingStore, createRepoGroup, mutateRepoGroup, projectFilesRoot, writeSavedProjectOrder, type RepoGroupFile } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore, type AIProcess, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import { CanvasStore } from '../../src/server/canvas/canvas-store';
+import { CanvasStore } from '../helpers/stores/canvas-store';
 import { expectLogged } from './answer-log';
 import { sameServiceAnswer } from './front-parity';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
@@ -44,7 +41,7 @@ describe.skipIf(why !== undefined)(`Rust front projects${why ? ` [skipped: ${why
 
     /** Asks both ways, and logs the answer without this machine's names and the times of the run. */
     const same = async <T>(method: string, request: object, except?: string): Promise<T> => {
-        const answer = await sameServiceAnswer<T>(front.url, ProjectService, method, request, true, except);
+        const answer = await sameServiceAnswer<T>(front.url, ProjectService, method, request, except);
         let text = JSON.stringify([`${method} ${JSON.stringify(request).slice(0, 200)}`, answer]).replaceAll(JSON.stringify(os.hostname()), '"<machine>"');
         // Twice inside the request's own text.
         for (const [folder, as] of [[front.dataDir, '<data>'], [dir, '<dir>']]) {
@@ -73,7 +70,7 @@ describe.skipIf(why !== undefined)(`Rust front projects${why ? ` [skipped: ${why
     };
 
     beforeAll(async () => {
-        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server' });
+        front = await startRustFront();
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
         client = createClient(ProjectService, createConnectTransport({ baseUrl: `${front.url}/rpc`, httpVersion: '1.1' }));
         dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-projects-')));

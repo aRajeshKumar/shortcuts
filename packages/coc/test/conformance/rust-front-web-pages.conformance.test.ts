@@ -12,8 +12,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { create } from '@bufbuild/protobuf';
 import { ValueSchema } from '@bufbuild/protobuf/wkt';
 import { createCocClient, createCocTransport, SettingScopeKind, SettingService } from '@plusplusoneplusplus/coc-api';
-import { DASHBOARD_DIST_DIR } from '../../src/server/spa/dashboard-dist';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
+
+const DASHBOARD_DIST_DIR = path.resolve(__dirname, '../../../coc-dashboard/dist');
 
 const selected = (process.env.COC_CONFORMANCE_TARGET ?? '').split(',').map(n => n.trim().toLowerCase()).includes('rust-front');
 const why = !selected ? 'COC_CONFORMANCE_TARGET does not include rust-front'
@@ -61,7 +62,7 @@ function shown(answer: Answer) {
 describe.skipIf(why !== undefined)(`the dashboard's pages and files${why ? ` (${why})` : ''}`, () => {
     let rust: RustFront;
     beforeAll(async () => {
-        rust = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SETTINGS: 'server', COC_SERVICE_OWNER_SETTING_SERVICE: 'server', COC_STORE_OWNER_WEB_PAGES: 'server' },
+        rust = await startRustFront('127.0.0.1', {},
             false, undefined, ['serve:', '  serverName: "Lab <1> & \\"2\\""']);
     });
     afterAll(() => rust?.close());
@@ -98,7 +99,7 @@ describe.skipIf(why !== undefined)(`the dashboard's pages and files${why ? ` (${
     it('says what browsers may send', async () => {
         const seen: Record<string, unknown> = {};
         const asked = { 'access-control-request-method': 'POST', 'access-control-request-headers': 'content-type' };
-        for (const target of ['/', '/api/raw?root=repo', '/api/none', '/rpc/coc.v1.FileService/GetFile', '/rpc/none', '/%', '/a%00b', '/mcp', '/remote/x', '/__coc_internal/v1/query/x']) {
+        for (const target of ['/', '/api/raw?root=repo', '/api/none', '/rpc/coc.v1.FileService/GetFile', '/rpc/none', '/%', '/a%00b', '/mcp', '/remote/x']) {
             for (const origin of ['http://localhost:5173', 'https://example.com', undefined]) {
                 const headers = { ...asked, ...(origin ? { origin } : {}) };
                 seen[`${target} from ${origin}`] = shown(await ask(rust, target, { method: 'OPTIONS', headers }));

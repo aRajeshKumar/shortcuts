@@ -1,7 +1,6 @@
 /**
- * Compacting and rewinding chats on a coc-server without a Node server (`COC_SERVER_WITHOUT_NODE`).
- * `rust-front-chat-turns` and `rust-front-queue-calls` compare the same calls with Node's. The CLIs
- * are the fake ones of other tests. Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * Compacting and rewinding chats. `rust-front-chat-turns` and `rust-front-queue-calls` have more of
+ * these calls. The CLIs are the fake ones of other tests. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as os from 'os';

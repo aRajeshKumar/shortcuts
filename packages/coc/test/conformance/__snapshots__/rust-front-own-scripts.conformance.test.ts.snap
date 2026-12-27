@@ -1,0 +1,428 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Scripts without Node > ends a script with its chat 1`] = `
+{
+  "chat": {
+    "conversationTurns": [
+      {
+        "content": "Run script: \`node -e "setInterval(() => require('fs').appendFileSync('beat.txt', '.'), 100)"\`",
+        "role": "user",
+        "timeline": [],
+        "timestamp": "WHEN",
+        "turnIndex": 0,
+      },
+      {
+        "content": "**Script:** \`node -e "setInterval(() => require('fs').appendFileSync('beat.txt', '.'), 100)"\`
+**Working directory:** \`ROOT\`
+**Status:** ❌ Failed (exit code null)
+**Duration:** Nms",
+        "interrupted": true,
+        "interruptionReason": "Stopped by user",
+        "role": "assistant",
+        "timeline": [],
+        "timestamp": "WHEN",
+        "turnIndex": 1,
+      },
+    ],
+    "endTime": "WHEN",
+    "fullPrompt": "Run script: \`node -e "setInterval(() => require('fs').appendFileSync('beat.txt', '.'), 100)"\`",
+    "id": "CHAT",
+    "lastEventAt": "WHEN",
+    "metadata": {
+      "priority": "normal",
+      "provider": "copilot",
+      "queueTaskId": "TASK",
+      "type": "run-script",
+      "workspaceId": "ws-own-scripts",
+    },
+    "promptPreview": "Run script: \`node -e "setInterval(() => require('fs').appendFileSync('beat.tx...",
+    "rawStdoutFilePath": "repos/_shared/outputs/CHAT.md",
+    "startTime": "WHEN",
+    "status": "cancelled",
+    "title": "Run Script @ WHEN",
+    "type": "run-script",
+    "workingDirectory": "ROOT",
+  },
+  "kept": "**Script:** \`node -e "setInterval(() => require('fs').appendFileSync('beat.txt', '.'), 100)"\`
+**Working directory:** \`ROOT\`
+**Status:** ❌ Failed (exit code null)
+**Duration:** Nms",
+  "task": {
+    "error": null,
+    "result": null,
+    "status": "cancelled",
+  },
+}
+`;
+
+exports[`Scripts without Node > leaves the chat and task of a script that fails 1`] = `
+{
+  "chat": {
+    "conversationTurns": [
+      {
+        "content": "Run script: \`node task.js "hello" "details" 3 0\`",
+        "role": "user",
+        "timeline": [],
+        "timestamp": "WHEN",
+        "turnIndex": 0,
+      },
+      {
+        "content": "**Script:** \`node task.js "hello" "details" 3 0\`
+**Working directory:** \`ROOT\`
+**Status:** ❌ Failed (exit code 3)
+**Duration:** Nms
+
+**stdout:**
+\`\`\`
+hello
+\`\`\`
+
+**stderr:**
+\`\`\`
+details
+\`\`\`",
+        "role": "assistant",
+        "timeline": [],
+        "timestamp": "WHEN",
+        "turnIndex": 1,
+      },
+    ],
+    "endTime": "WHEN",
+    "error": "Exit code 3",
+    "fullPrompt": "Run script: \`node task.js "hello" "details" 3 0\`",
+    "id": "CHAT",
+    "lastEventAt": "WHEN",
+    "metadata": {
+      "priority": "normal",
+      "provider": "copilot",
+      "queueTaskId": "TASK",
+      "type": "run-script",
+      "workspaceId": "ws-own-scripts",
+    },
+    "promptPreview": "Run script: \`node task.js "hello" "details" 3 0\`",
+    "rawStdoutFilePath": "repos/_shared/outputs/CHAT.md",
+    "result": "{"success":false,"response":"**Script:** \`node task.js \\"hello\\" \\"details\\" 3 0\`\\n**Working directory:** \`ROOT\`\\n**Status:** ❌ Failed (exit code 3)\\n**Duration:** Nms\\n\\n**stdout:**\\n\`\`\`\\nhello\\n\`\`\`\\n\\n**stderr:**\\n\`\`\`\\ndetails\\n\`\`\`","result":{"stdout":"hello\\n","stderr":"details\\n","exitCode":3},"durationMs":0,"timedOut":false}",
+    "startTime": "WHEN",
+    "status": "failed",
+    "title": "Run Script @ WHEN",
+    "type": "run-script",
+    "workingDirectory": "ROOT",
+  },
+  "kept": "**Script:** \`node task.js "hello" "details" 3 0\`
+**Working directory:** \`ROOT\`
+**Status:** ❌ Failed (exit code 3)
+**Duration:** Nms
+
+**stdout:**
+\`\`\`
+hello
+\`\`\`
+
+**stderr:**
+\`\`\`
+details
+\`\`\`",
+  "task": {
+    "error": "Exit code 3",
+    "result": {
+      "durationMs": 0,
+      "response": "**Script:** \`node task.js "hello" "details" 3 0\`
+**Working directory:** \`ROOT\`
+**Status:** ❌ Failed (exit code 3)
+**Duration:** Nms
+
+**stdout:**
+\`\`\`
+hello
+\`\`\`
+
+**stderr:**
+\`\`\`
+details
+\`\`\`",
+      "result": {
+        "exitCode": 3,
+        "stderr": "details
+",
+        "stdout": "hello
+",
+      },
+      "success": false,
+      "timedOut": false,
+    },
+    "status": "failed",
+  },
+}
+`;
+
+exports[`Scripts without Node > leaves the chat and task of a script that takes too long 1`] = `
+{
+  "chat": {
+    "conversationTurns": [
+      {
+        "content": "Run script: \`node task.js "hello" "" 0 30000\`",
+        "role": "user",
+        "timeline": [],
+        "timestamp": "WHEN",
+        "turnIndex": 0,
+      },
+      {
+        "content": "**Script:** \`node task.js "hello" "" 0 30000\`
+**Working directory:** \`ROOT\`
+**Status:** ⏱️ Timed out
+**Duration:** Nms
+
+**stdout:**
+\`\`\`
+hello
+\`\`\`",
+        "role": "assistant",
+        "timeline": [],
+        "timestamp": "WHEN",
+        "turnIndex": 1,
+      },
+    ],
+    "endTime": "WHEN",
+    "error": "Timed out after 1.5 s",
+    "fullPrompt": "Run script: \`node task.js "hello" "" 0 30000\`",
+    "id": "CHAT",
+    "lastEventAt": "WHEN",
+    "metadata": {
+      "priority": "normal",
+      "provider": "copilot",
+      "queueTaskId": "TASK",
+      "type": "run-script",
+      "workspaceId": "ws-own-scripts",
+    },
+    "promptPreview": "Run script: \`node task.js "hello" "" 0 30000\`",
+    "rawStdoutFilePath": "repos/_shared/outputs/CHAT.md",
+    "result": "{"success":false,"response":"**Script:** \`node task.js \\"hello\\" \\"\\" 0 30000\`\\n**Working directory:** \`ROOT\`\\n**Status:** ⏱️ Timed out\\n**Duration:** Nms\\n\\n**stdout:**\\n\`\`\`\\nhello\\n\`\`\`","result":{"stdout":"hello\\n","stderr":"","exitCode":null},"durationMs":0,"timedOut":true}",
+    "startTime": "WHEN",
+    "status": "failed",
+    "title": "Run Script @ WHEN",
+    "type": "run-script",
+    "workingDirectory": "ROOT",
+  },
+  "kept": "**Script:** \`node task.js "hello" "" 0 30000\`
+**Working directory:** \`ROOT\`
+**Status:** ⏱️ Timed out
+**Duration:** Nms
+
+**stdout:**
+\`\`\`
+hello
+\`\`\`",
+  "task": {
+    "error": "Timed out after 1.5 s",
+    "result": {
+      "durationMs": 0,
+      "response": "**Script:** \`node task.js "hello" "" 0 30000\`
+**Working directory:** \`ROOT\`
+**Status:** ⏱️ Timed out
+**Duration:** Nms
+
+**stdout:**
+\`\`\`
+hello
+\`\`\`",
+      "result": {
+        "exitCode": null,
+        "stderr": "",
+        "stdout": "hello
+",
+      },
+      "success": false,
+      "timedOut": true,
+    },
+    "status": "failed",
+  },
+}
+`;
+
+exports[`Scripts without Node > leaves the chat and task of a script that works 1`] = `
+{
+  "chat": {
+    "conversationTurns": [
+      {
+        "content": "Run script: \`node task.js "hello" "" 0 0\`",
+        "role": "user",
+        "timeline": [],
+        "timestamp": "WHEN",
+        "turnIndex": 0,
+      },
+      {
+        "content": "**Script:** \`node task.js "hello" "" 0 0\`
+**Working directory:** \`ROOT\`
+**Status:** ✅ Success
+**Duration:** Nms
+
+**stdout:**
+\`\`\`
+hello
+\`\`\`",
+        "role": "assistant",
+        "timeline": [],
+        "timestamp": "WHEN",
+        "turnIndex": 1,
+      },
+    ],
+    "endTime": "WHEN",
+    "fullPrompt": "Run script: \`node task.js "hello" "" 0 0\`",
+    "id": "CHAT",
+    "lastEventAt": "WHEN",
+    "metadata": {
+      "priority": "normal",
+      "provider": "copilot",
+      "queueTaskId": "TASK",
+      "type": "run-script",
+      "workspaceId": "ws-own-scripts",
+    },
+    "promptPreview": "Run script: \`node task.js "hello" "" 0 0\`",
+    "rawStdoutFilePath": "repos/_shared/outputs/CHAT.md",
+    "result": "{"success":true,"response":"**Script:** \`node task.js \\"hello\\" \\"\\" 0 0\`\\n**Working directory:** \`ROOT\`\\n**Status:** ✅ Success\\n**Duration:** Nms\\n\\n**stdout:**\\n\`\`\`\\nhello\\n\`\`\`","result":{"stdout":"hello\\n","stderr":"","exitCode":0},"durationMs":0,"timedOut":false}",
+    "startTime": "WHEN",
+    "status": "completed",
+    "title": "Run Script @ WHEN",
+    "type": "run-script",
+    "workingDirectory": "ROOT",
+  },
+  "kept": "**Script:** \`node task.js "hello" "" 0 0\`
+**Working directory:** \`ROOT\`
+**Status:** ✅ Success
+**Duration:** Nms
+
+**stdout:**
+\`\`\`
+hello
+\`\`\`",
+  "task": {
+    "error": null,
+    "result": {
+      "durationMs": 0,
+      "response": "**Script:** \`node task.js "hello" "" 0 0\`
+**Working directory:** \`ROOT\`
+**Status:** ✅ Success
+**Duration:** Nms
+
+**stdout:**
+\`\`\`
+hello
+\`\`\`",
+      "result": {
+        "exitCode": 0,
+        "stderr": "",
+        "stdout": "hello
+",
+      },
+      "success": true,
+      "timedOut": false,
+    },
+    "status": "completed",
+  },
+}
+`;
+
+exports[`Scripts without Node > leaves the chat and task of a script with a name 1`] = `
+{
+  "chat": {
+    "conversationTurns": [
+      {
+        "content": "Run script: \`node task.js "" "" 0 0\`",
+        "role": "user",
+        "timeline": [],
+        "timestamp": "WHEN",
+        "turnIndex": 0,
+      },
+      {
+        "content": "**Script:** \`node task.js "" "" 0 0\`
+**Working directory:** \`ROOT\`
+**Status:** ✅ Success
+**Duration:** Nms",
+        "role": "assistant",
+        "timeline": [],
+        "timestamp": "WHEN",
+        "turnIndex": 1,
+      },
+    ],
+    "endTime": "WHEN",
+    "fullPrompt": "Run script: \`node task.js "" "" 0 0\`",
+    "id": "CHAT",
+    "lastEventAt": "WHEN",
+    "metadata": {
+      "priority": "normal",
+      "provider": "copilot",
+      "queueTaskId": "TASK",
+      "type": "run-script",
+      "workspaceId": "ws-own-scripts",
+    },
+    "promptPreview": "Run script: \`node task.js "" "" 0 0\`",
+    "rawStdoutFilePath": "repos/_shared/outputs/CHAT.md",
+    "result": "{"success":true,"response":"**Script:** \`node task.js \\"\\" \\"\\" 0 0\`\\n**Working directory:** \`ROOT\`\\n**Status:** ✅ Success\\n**Duration:** Nms","result":{"stdout":"","stderr":"","exitCode":0},"durationMs":0,"timedOut":false}",
+    "startTime": "WHEN",
+    "status": "completed",
+    "title": "Night check",
+    "type": "run-script",
+    "workingDirectory": "ROOT",
+  },
+  "kept": "**Script:** \`node task.js "" "" 0 0\`
+**Working directory:** \`ROOT\`
+**Status:** ✅ Success
+**Duration:** Nms",
+  "task": {
+    "error": null,
+    "result": {
+      "durationMs": 0,
+      "response": "**Script:** \`node task.js "" "" 0 0\`
+**Working directory:** \`ROOT\`
+**Status:** ✅ Success
+**Duration:** Nms",
+      "result": {
+        "exitCode": 0,
+        "stderr": "",
+        "stdout": "",
+      },
+      "success": true,
+      "timedOut": false,
+    },
+    "status": "completed",
+  },
+}
+`;
+
+exports[`Scripts without Node > says why a script did not start 1`] = `
+{
+  "chat": {
+    "conversationTurns": [
+      {
+        "content": "Run script: \`exit 0\`",
+        "role": "user",
+        "timeline": [],
+        "timestamp": "WHEN",
+        "turnIndex": 0,
+      },
+    ],
+    "endTime": "WHEN",
+    "error": "spawn /bin/sh ENOENT",
+    "fullPrompt": "Run script: \`exit 0\`",
+    "id": "CHAT",
+    "lastEventAt": "WHEN",
+    "metadata": {
+      "priority": "normal",
+      "provider": "copilot",
+      "queueTaskId": "TASK",
+      "type": "run-script",
+      "workspaceId": "ws-own-scripts",
+    },
+    "promptPreview": "Run script: \`exit 0\`",
+    "startTime": "WHEN",
+    "status": "failed",
+    "type": "run-script",
+    "workingDirectory": "ROOT/gone",
+  },
+  "task": {
+    "error": "spawn /bin/sh ENOENT",
+    "result": null,
+    "status": "failed",
+  },
+}
+`;

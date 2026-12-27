@@ -14,9 +14,12 @@ import * as path from 'path';
 import { startFilesServer } from '../without-node';
 import { rustFrontUnavailable } from '../targets';
 import { SqliteProcessStore, getRepoDataPath } from '@plusplusoneplusplus/forge';
-import { ORDER_FILE_NAME, SYSTEM_FOLDER_NAMES } from '../../../src/server/notes/notes-constants';
 import { isNotesFileUrl, notesRequest } from '../../helpers/notes-rpc-request';
 import { isWorkspaceWireRequest, workspaceRequest } from '../../helpers/workspace-rpc-request';
+
+const ORDER_FILE_NAME = '.order.json';
+/** Folders every notes list has. */
+const SYSTEM_FOLDER_NAMES = ['Plans'];
 
 // ── HTTP helpers ───────────────────────────────────────────────────────
 

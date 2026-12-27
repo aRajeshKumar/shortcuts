@@ -1,8 +1,6 @@
 /**
- * Voice dictation kept and answered by the Rust front
- * (COC_STORE_OWNER_VOICE=server, COC_SERVICE_OWNER_SERVER_SERVICE=server). Node
- * answers the same calls with the operations of coc-server, so both must say
- * the same. Nothing is downloaded. Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * Voice dictation: its settings, downloads and answers. Nothing is downloaded. Runs with
+ * COC_CONFORMANCE_TARGET=rust-front.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ServerService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
@@ -15,10 +13,10 @@ const why = !selected ? 'COC_CONFORMANCE_TARGET does not include rust-front' : r
 describe.skipIf(why !== undefined)(`Rust front voice${why ? ` [skipped: ${why}]` : ''}`, () => {
     let front: RustFront;
     beforeAll(async () => {
-        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_VOICE: 'server', COC_SERVICE_OWNER_SERVER_SERVICE: 'server' });
+        front = await startRustFront();
     });
     afterAll(() => front?.close());
-    const same = (method: string, request: object, byFront = true) => sameServiceAnswer(front.url, ServerService, method, request, byFront);
+    const same = (method: string, request: object) => sameServiceAnswer(front.url, ServerService, method, request);
     const client = () => createCocClient(ServerService, createCocTransport({ baseUrl: front.url }));
 
     it('refuses the same requests as Node', async () => {

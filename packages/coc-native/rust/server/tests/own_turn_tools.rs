@@ -654,7 +654,6 @@ async fn looks_up_what_the_tools_of_projects_ask() {
         ("providers.tier", json!(["codex", "none"])),
         ("messaging.origin", json!([])),
         ("jobs.track", json!([{ "processId": "gone", "workspaceId": "group-app" }])),
-        ("dashboard.workspaces", json!([])),
     ];
     for (op, args) in none {
         assert_eq!(server.operation("t", op, args).await, json!({}), "{op}");

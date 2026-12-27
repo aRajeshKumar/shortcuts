@@ -237,7 +237,7 @@ exports[`Rust front remote repos > lists GitHub repos with the token of the chos
 ]
 `;
 
-exports[`Rust front remote repos > refuses the same Azure DevOps requests 1`] = `
+exports[`Rust front remote repos > refuses wrong Azure DevOps requests 1`] = `
 [
   [
     "{"adoProjects":{}}",

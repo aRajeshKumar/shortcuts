@@ -1,6 +1,110 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`Rust front agent providers > saves model settings into the same file, and refuses the same ones 1`] = `
+exports[`Rust front agent providers > lists the providers and their models 1`] = `
+[
+  [
+    {
+      "efforts": [
+        {
+          "id": "low",
+          "name": "Low",
+        },
+        {
+          "id": "medium",
+          "name": "Medium",
+        },
+        {
+          "id": "high",
+          "name": "High",
+        },
+        {
+          "id": "xhigh",
+          "name": "Extra high",
+        },
+      ],
+      "id": "fake-large",
+      "name": "Large of its own sign-in",
+    },
+    {
+      "id": "fake-small",
+      "name": "Small",
+    },
+  ],
+  [
+    {
+      "efforts": [
+        {
+          "id": "low",
+          "name": "Low",
+        },
+        {
+          "id": "medium",
+          "name": "Medium",
+        },
+      ],
+      "id": "gpt-x",
+      "name": "GPT X",
+    },
+  ],
+  [
+    {
+      "efforts": [
+        {
+          "id": "low",
+          "name": "Low",
+        },
+        {
+          "id": "medium",
+          "name": "Medium",
+        },
+        {
+          "id": "high",
+          "name": "High",
+        },
+      ],
+      "id": "sonnet",
+      "name": "Sonnet",
+    },
+  ],
+  undefined,
+]
+`;
+
+exports[`Rust front agent providers > lists their plan usage, and why a provider does not say 1`] = `
+[
+  {
+    "snapshots": [
+      {
+        "entitlementRequests": 300,
+        "remainingPercentage": 0.9,
+        "resetDate": "2027-01-01T00:00:00Z",
+        "type": "premium_interactions",
+        "usageAllowedWithExhaustedQuota": true,
+        "usedRequests": 30,
+      },
+      {
+        "remainingPercentage": 1,
+        "type": "chat",
+        "unlimited": true,
+      },
+    ],
+  },
+  {
+    "snapshots": [
+      {
+        "entitlementRequests": 100,
+        "remainingPercentage": 0.58,
+        "type": "five_hour",
+        "usedRequests": 42,
+      },
+    ],
+  },
+  {},
+  undefined,
+]
+`;
+
+exports[`Rust front agent providers > saves model settings, and refuses wrong ones 1`] = `
 [
   "copilot {"enabledModels":["fake-large","gone"]} | 200 {"extension":{"id":"provider:copilot","kind":"EXTENSION_KIND_PROVIDER","name":"Copilot","installed":true,"supported":true,"enabled":true,"agentProvider":{"available":true,"models":[{"id":"fake-large","name":"Large of its own sign-in","efforts":[{"id":"low","name":"Low"},{"id":"medium","name":"Medium"},{"id":"high","name":"High"},{"id":"xhigh","name":"Extra high"}],"defaultEffort":"medium","enabled":true,"contextWindowTokens":"400000","maxPromptTokens":"272000","vision":true,"billingMultiplier":1.5,"longContextMaxTokens":"1000000"},{"id":"fake-small","name":"Small"}],"locked":true,"enabledModels":["fake-large","gone"],"effortTiers":{"high":{"model":"gpt-6-astra","effort":"medium","source":"default"},"low":{"model":"gpt-6.1-terra","effort":"medium","source":"default"},"medium":{"model":"gpt-6.1-sol","effort":"medium","source":"default"},"very-low":{"model":"gpt-6-luna","effort":"medium","source":"default"}},"effortTierDefaults":{"high":{"model":"gpt-6-astra","effort":"medium"},"low":{"model":"gpt-6.1-terra","effort":"medium"},"medium":{"model":"gpt-6.1-sol","effort":"medium"},"very-low":{"model":"gpt-6-luna","effort":"medium"}}}}}
 models:
@@ -12,36 +116,23 @@ models:
       enabled:
         - fake-large
         - gone
-theme: dark
+terminal:
+  enabled: false
+dangerousCommandGuard:
+  enabled: true
+codex:
+  enabled: true
+claude:
+  enabled: true
+defaultProvider: copilot
+copilot:
+  transformTransport: sdk
+skills:
+  autoUpdate: false
+  defaultSkills: []
 ",
-  "copilot {"modelEfforts":{"a":"high","b":"low","c":""}} | 200 {"extension":{"id":"provider:copilot","kind":"EXTENSION_KIND_PROVIDER","name":"Copilot","installed":true,"supported":true,"enabled":true,"agentProvider":{"available":true,"models":[{"id":"fake-large","name":"Large of its own sign-in","efforts":[{"id":"low","name":"Low"},{"id":"medium","name":"Medium"},{"id":"high","name":"High"},{"id":"xhigh","name":"Extra high"}],"defaultEffort":"medium","contextWindowTokens":"400000","maxPromptTokens":"272000","vision":true,"billingMultiplier":1.5,"longContextMaxTokens":"1000000"},{"id":"fake-small","name":"Small"}],"locked":true,"modelEfforts":{"a":"high","b":"low"},"effortTiers":{"high":{"model":"gpt-6-astra","effort":"medium","source":"default"},"low":{"model":"gpt-6.1-terra","effort":"medium","source":"default"},"medium":{"model":"gpt-6.1-sol","effort":"medium","source":"default"},"very-low":{"model":"gpt-6-luna","effort":"medium","source":"default"}},"effortTierDefaults":{"high":{"model":"gpt-6-astra","effort":"medium"},"low":{"model":"gpt-6.1-terra","effort":"medium"},"medium":{"model":"gpt-6.1-sol","effort":"medium"},"very-low":{"model":"gpt-6-luna","effort":"medium"}}}}}
-models:
-  providers:
-    codex:
-      enabled:
-        - gpt-x
-    copilot:
-      reasoningEfforts:
-        a: high
-        b: low
-theme: dark
-",
-  "copilot {"effortTiers":{"high":{"model":"fake-large","effort":"high"},"low":{"model":"fake-small"}}} | 200 {"extension":{"id":"provider:copilot","kind":"EXTENSION_KIND_PROVIDER","name":"Copilot","installed":true,"supported":true,"enabled":true,"agentProvider":{"available":true,"models":[{"id":"fake-large","name":"Large of its own sign-in","efforts":[{"id":"low","name":"Low"},{"id":"medium","name":"Medium"},{"id":"high","name":"High"},{"id":"xhigh","name":"Extra high"}],"defaultEffort":"medium","contextWindowTokens":"400000","maxPromptTokens":"272000","vision":true,"billingMultiplier":1.5,"longContextMaxTokens":"1000000"},{"id":"fake-small","name":"Small"}],"locked":true,"effortTiers":{"high":{"model":"fake-large","effort":"high","source":"config"},"low":{"model":"fake-small","source":"config"},"medium":{"model":"gpt-6.1-sol","effort":"medium","source":"default"},"very-low":{"model":"gpt-6-luna","effort":"medium","source":"default"}},"effortTierDefaults":{"high":{"model":"gpt-6-astra","effort":"medium"},"low":{"model":"gpt-6.1-terra","effort":"medium"},"medium":{"model":"gpt-6.1-sol","effort":"medium"},"very-low":{"model":"gpt-6-luna","effort":"medium"}}}}}
-models:
-  providers:
-    codex:
-      enabled:
-        - gpt-x
-    copilot:
-      effortTiers:
-        high:
-          model: fake-large
-          reasoningEffort: high
-        low:
-          model: fake-small
-          reasoningEffort: null
-theme: dark
-",
+  "copilot {"modelEfforts":{"a":"high","b":"low","c":""}} | 200 1588 characters, 7eb5de6d1f378e9a8c862fa2f71be903952eb99fc4c97928566c187042dd3e4d",
+  "copilot {"effortTiers":{"high":{"model":"fake-large","effort":"high"},"low":{"model":"fake-small"}}} | 200 1728 characters, 4556e70c6d9667978d51880fd11d3e604bf91fc67a903397ef38bfb86c16088d",
   "codex {"enabledModels":[],"effortTiers":{"medium":{"model":"gpt-x","effort":"medium"}}} | 200 {"extension":{"id":"provider:codex","kind":"EXTENSION_KIND_PROVIDER","name":"Codex","installed":true,"supported":true,"enabled":true,"agentProvider":{"available":true,"models":[{"id":"gpt-x","name":"GPT X","efforts":[{"id":"low","name":"Low"},{"id":"medium","name":"Medium"}],"defaultEffort":"medium"}],"installStatus":"installed","effortTiers":{"high":{"model":"gpt-6-astra","effort":"medium","source":"default"},"low":{"model":"gpt-6.1-terra","effort":"medium","source":"default"},"medium":{"model":"gpt-x","effort":"medium","source":"config"},"very-low":{"model":"gpt-5.6-luna","effort":"xhigh","source":"default"}},"effortTierDefaults":{"high":{"model":"gpt-6-astra","effort":"medium"},"low":{"model":"gpt-6.1-terra","effort":"medium"},"medium":{"model":"gpt-6.1-sol","effort":"medium"},"very-low":{"model":"gpt-5.6-luna","effort":"xhigh"}}}}}
 models:
   providers:
@@ -51,65 +142,314 @@ models:
         medium:
           model: gpt-x
           reasoningEffort: medium
-theme: dark
+    copilot:
+      enabled:
+        - fake-large
+        - gone
+      reasoningEfforts:
+        a: high
+        b: low
+      effortTiers:
+        high:
+          model: fake-large
+          reasoningEffort: high
+        low:
+          model: fake-small
+          reasoningEffort: null
+terminal:
+  enabled: false
+dangerousCommandGuard:
+  enabled: true
+codex:
+  enabled: true
+claude:
+  enabled: true
+defaultProvider: copilot
+copilot:
+  transformTransport: sdk
+skills:
+  autoUpdate: false
+  defaultSkills: []
 ",
   "claude {"effortTiers":{}} | 200 {"extension":{"id":"provider:claude","kind":"EXTENSION_KIND_PROVIDER","name":"Claude","installed":true,"supported":true,"enabled":true,"agentProvider":{"available":true,"models":[{"id":"sonnet","name":"Sonnet","efforts":[{"id":"low","name":"Low"},{"id":"medium","name":"Medium"},{"id":"high","name":"High"}]}],"installStatus":"installed","effortTiers":{"high":{"model":"fable","effort":"medium","source":"default"},"low":{"model":"sonnet","effort":"high","source":"default"},"medium":{"model":"opus","effort":"medium","source":"default"},"very-low":{"model":"haiku","source":"default"}},"effortTierDefaults":{"high":{"model":"fable","effort":"medium"},"low":{"model":"sonnet","effort":"high"},"medium":{"model":"opus","effort":"medium"},"very-low":{"model":"haiku"}}}}}
 models:
   providers:
     codex:
+      enabled: []
+      effortTiers:
+        medium:
+          model: gpt-x
+          reasoningEffort: medium
+    copilot:
       enabled:
-        - gpt-x
+        - fake-large
+        - gone
+      reasoningEfforts:
+        a: high
+        b: low
+      effortTiers:
+        high:
+          model: fake-large
+          reasoningEffort: high
+        low:
+          model: fake-small
+          reasoningEffort: null
     claude:
       effortTiers: {}
-theme: dark
+terminal:
+  enabled: false
+dangerousCommandGuard:
+  enabled: true
+codex:
+  enabled: true
+claude:
+  enabled: true
+defaultProvider: copilot
+copilot:
+  transformTransport: sdk
+skills:
+  autoUpdate: false
+  defaultSkills: []
 ",
   "copilot {"effortTiers":{"low":{"model":"not-listed"}}} | 400 {"code":"invalid_argument","message":"Model \\"not-listed\\" is not in the copilot catalog"}
-# mine
-theme: dark
 models:
   providers:
     codex:
-      enabled: [gpt-x]
+      enabled: []
+      effortTiers:
+        medium:
+          model: gpt-x
+          reasoningEffort: medium
+    copilot:
+      enabled:
+        - fake-large
+        - gone
+      reasoningEfforts:
+        a: high
+        b: low
+      effortTiers:
+        high:
+          model: fake-large
+          reasoningEffort: high
+        low:
+          model: fake-small
+          reasoningEffort: null
+    claude:
+      effortTiers: {}
+terminal:
+  enabled: false
+dangerousCommandGuard:
+  enabled: true
+codex:
+  enabled: true
+claude:
+  enabled: true
+defaultProvider: copilot
+copilot:
+  transformTransport: sdk
+skills:
+  autoUpdate: false
+  defaultSkills: []
 ",
   "copilot {"effortTiers":{"odd":{"model":"fake-small"}}} | 400 {"code":"invalid_argument","message":"Invalid tier key: odd. Valid tiers: very-low, low, medium, high"}
-# mine
-theme: dark
 models:
   providers:
     codex:
-      enabled: [gpt-x]
+      enabled: []
+      effortTiers:
+        medium:
+          model: gpt-x
+          reasoningEffort: medium
+    copilot:
+      enabled:
+        - fake-large
+        - gone
+      reasoningEfforts:
+        a: high
+        b: low
+      effortTiers:
+        high:
+          model: fake-large
+          reasoningEffort: high
+        low:
+          model: fake-small
+          reasoningEffort: null
+    claude:
+      effortTiers: {}
+terminal:
+  enabled: false
+dangerousCommandGuard:
+  enabled: true
+codex:
+  enabled: true
+claude:
+  enabled: true
+defaultProvider: copilot
+copilot:
+  transformTransport: sdk
+skills:
+  autoUpdate: false
+  defaultSkills: []
 ",
   "copilot {"effortTiers":{"low":{"model":""}}} | 400 {"code":"invalid_argument","message":"model is required for tier: low"}
-# mine
-theme: dark
 models:
   providers:
     codex:
-      enabled: [gpt-x]
+      enabled: []
+      effortTiers:
+        medium:
+          model: gpt-x
+          reasoningEffort: medium
+    copilot:
+      enabled:
+        - fake-large
+        - gone
+      reasoningEfforts:
+        a: high
+        b: low
+      effortTiers:
+        high:
+          model: fake-large
+          reasoningEffort: high
+        low:
+          model: fake-small
+          reasoningEffort: null
+    claude:
+      effortTiers: {}
+terminal:
+  enabled: false
+dangerousCommandGuard:
+  enabled: true
+codex:
+  enabled: true
+claude:
+  enabled: true
+defaultProvider: copilot
+copilot:
+  transformTransport: sdk
+skills:
+  autoUpdate: false
+  defaultSkills: []
 ",
   "copilot {} | 400 {"code":"invalid_argument","message":"update_mask is required"}
-# mine
-theme: dark
 models:
   providers:
     codex:
-      enabled: [gpt-x]
+      enabled: []
+      effortTiers:
+        medium:
+          model: gpt-x
+          reasoningEffort: medium
+    copilot:
+      enabled:
+        - fake-large
+        - gone
+      reasoningEfforts:
+        a: high
+        b: low
+      effortTiers:
+        high:
+          model: fake-large
+          reasoningEffort: high
+        low:
+          model: fake-small
+          reasoningEffort: null
+    claude:
+      effortTiers: {}
+terminal:
+  enabled: false
+dangerousCommandGuard:
+  enabled: true
+codex:
+  enabled: true
+claude:
+  enabled: true
+defaultProvider: copilot
+copilot:
+  transformTransport: sdk
+skills:
+  autoUpdate: false
+  defaultSkills: []
 ",
   "copilot {} | 400 {"code":"invalid_argument","message":"cannot update name of a provider"}
-# mine
-theme: dark
 models:
   providers:
     codex:
-      enabled: [gpt-x]
+      enabled: []
+      effortTiers:
+        medium:
+          model: gpt-x
+          reasoningEffort: medium
+    copilot:
+      enabled:
+        - fake-large
+        - gone
+      reasoningEfforts:
+        a: high
+        b: low
+      effortTiers:
+        high:
+          model: fake-large
+          reasoningEffort: high
+        low:
+          model: fake-small
+          reasoningEffort: null
+    claude:
+      effortTiers: {}
+terminal:
+  enabled: false
+dangerousCommandGuard:
+  enabled: true
+codex:
+  enabled: true
+claude:
+  enabled: true
+defaultProvider: copilot
+copilot:
+  transformTransport: sdk
+skills:
+  autoUpdate: false
+  defaultSkills: []
 ",
   "none {"enabledModels":[]} | 404 {"code":"not_found","message":"unknown provider none"}
-# mine
-theme: dark
 models:
   providers:
     codex:
-      enabled: [gpt-x]
+      enabled: []
+      effortTiers:
+        medium:
+          model: gpt-x
+          reasoningEffort: medium
+    copilot:
+      enabled:
+        - fake-large
+        - gone
+      reasoningEfforts:
+        a: high
+        b: low
+      effortTiers:
+        high:
+          model: fake-large
+          reasoningEffort: high
+        low:
+          model: fake-small
+          reasoningEffort: null
+    claude:
+      effortTiers: {}
+terminal:
+  enabled: false
+dangerousCommandGuard:
+  enabled: true
+codex:
+  enabled: true
+claude:
+  enabled: true
+defaultProvider: copilot
+copilot:
+  transformTransport: sdk
+skills:
+  autoUpdate: false
+  defaultSkills: []
 ",
 ]
 `;

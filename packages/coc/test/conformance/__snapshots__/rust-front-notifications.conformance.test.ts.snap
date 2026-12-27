@@ -1,0 +1,76 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`project notifications in the Rust front > are sent (gzip, switches {"needsInput":false}) 1`] = `
+{
+  "heard": [
+    [
+      "main",
+      "project_chat",
+      "Main",
+      "echo: Opened PR 12.",
+    ],
+  ],
+}
+`;
+
+exports[`project notifications in the Rust front > are sent (json, switches undefined) 1`] = `
+{
+  "heard": [
+    [
+      "thread",
+      "needs_input",
+      "Zoë's <thread>",
+      "Which branch?",
+    ],
+    [
+      "thread",
+      "needs_input",
+      "Zoë's <thread>",
+      "Copilot SDK error: Copilot session error: the model failed",
+    ],
+    [
+      "main",
+      "project_chat",
+      "Main",
+      "echo: Opened PR 12.",
+    ],
+  ],
+}
+`;
+
+exports[`project notifications in the Rust front > are sent (socket, switches {"threads":true}) 1`] = `
+{
+  "heard": [
+    [
+      "thread",
+      "needs_input",
+      "Zoë's <thread>",
+      "Which branch?",
+    ],
+    [
+      "thread",
+      "thread",
+      "Zoë's <thread>",
+      "event: message",
+    ],
+    [
+      "thread",
+      "needs_input",
+      "Zoë's <thread>",
+      "Copilot SDK error: Copilot session error: the model failed",
+    ],
+    [
+      "thread",
+      "thread",
+      "Zoë's <thread>",
+      "echo: Done now",
+    ],
+    [
+      "main",
+      "project_chat",
+      "Main",
+      "echo: Opened PR 12.",
+    ],
+  ],
+}
+`;

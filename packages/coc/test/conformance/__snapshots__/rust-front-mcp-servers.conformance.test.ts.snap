@@ -77,8 +77,8 @@ exports[`Rust front MCP servers > list the servers of a repo and of a project, a
 
 exports[`Rust front MCP servers > list what connecting to the servers gives 1`] = `
 [
-  "listExtensions {"kinds":["EXTENSION_KIND_MCP_SERVER"],"repoId":"REPO","refresh":true,"discoverTools":true} | 200 2122 characters, 6441ef62e3420a17e3f71263601d3e1ed855a353afa4a0fb9b04f036fde1b3d3",
-  "listExtensions {"kinds":["EXTENSION_KIND_MCP_SERVER"],"repoId":"REPO","refresh":true,"discoverTools":true} | 200 2122 characters, 6441ef62e3420a17e3f71263601d3e1ed855a353afa4a0fb9b04f036fde1b3d3",
+  "listExtensions {"kinds":["EXTENSION_KIND_MCP_SERVER"],"repoId":"REPO","refresh":true,"discoverTools":true} | 200 2100 characters, 11f48b00c6b7b880028371939a54115d46e517ed4f78f13849944ca97332ae3f",
+  "listExtensions {"kinds":["EXTENSION_KIND_MCP_SERVER"],"repoId":"REPO","refresh":true,"discoverTools":true} | 200 2100 characters, 11f48b00c6b7b880028371939a54115d46e517ed4f78f13849944ca97332ae3f",
 ]
 `;
 

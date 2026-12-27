@@ -1,5 +1,5 @@
 /**
- * What needs more than Git, on a coc-server without a Node server (`COC_SERVER_WITHOUT_NODE`): commits
+ * What needs more than Git: commits
  * carried to another clone, a project's pull, and what an agent does (commit messages, reordering
  * commits, a better prompt for an automation). Runs with COC_CONFORMANCE_TARGET=rust-front.
  */

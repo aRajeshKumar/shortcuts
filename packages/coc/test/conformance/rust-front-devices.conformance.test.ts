@@ -1,7 +1,5 @@
 /**
- * Phone pairing kept and answered by the Rust front, with a Node server and
- * without one (COC_SERVER_WITHOUT_NODE=1), and the phones paired before
- * coc-server kept them. The home folders are temporary ones: the real authorized_keys is
+ * Phone pairing, and the phones paired before coc-server kept them. The home folders are temporary ones: the real authorized_keys is
  * never touched. Runs with COC_CONFORMANCE_TARGET=rust-front; its Tailscale
  * part, like that of the phones' ports, with COC_CONFORMANCE_TAILNET=1.
  */
@@ -20,9 +18,6 @@ import { tailnetAddress } from './tailnet';
 
 const selected = (process.env.COC_CONFORMANCE_TARGET ?? '').split(',').map(n => n.trim().toLowerCase()).includes('rust-front');
 const why = !selected ? 'COC_CONFORMANCE_TARGET does not include rust-front' : rustFrontUnavailable();
-
-/** The front answers the phones itself, with no Node server. */
-const WITHOUT_NODE = { COC_SERVER_WITHOUT_NODE: '1' };
 
 function phoneKey(): string {
     const { x } = crypto.generateKeyPairSync('ed25519').publicKey.export({ format: 'jwk' }) as { x: string };
@@ -54,68 +49,53 @@ exit 0
 describe.skipIf(why !== undefined)(`Rust front phone pairing${why ? ` [skipped: ${why}]` : ''}`, () => {
     let front: RustFront;
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-pairing-home-'));
-    let alone: RustFront;
-    const aloneHome = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-pairing-alone-'));
-    const keysIn = (dir: string) => fs.readFileSync(path.join(dir, '.ssh', 'authorized_keys'), 'utf8').trim().split('\n').filter(Boolean);
+    const keys = () => fs.readFileSync(path.join(home, '.ssh', 'authorized_keys'), 'utf8').trim().split('\n').filter(Boolean);
     const client = (url: string, headers: Record<string, string> = {}) => createCocClient(ServerService, createCocTransport({
         baseUrl: url, fetch: (input, init) => fetch(input, { ...init, headers: { ...Object.fromEntries(new Headers(init?.headers)), ...headers } }),
     }));
 
     beforeAll(async () => {
         front = await startRustFront('127.0.0.1', { HOME: home, USERPROFILE: home });
-        alone = await startRustFront('127.0.0.1', { HOME: aloneHome, USERPROFILE: aloneHome, ...WITHOUT_NODE });
     });
     afterAll(async () => {
-        await Promise.all([front?.close(), alone?.close()]);
-        for (const dir of [home, aloneHome]) {fs.rmSync(dir, { recursive: true, force: true });}
+        await front?.close();
+        fs.rmSync(home, { recursive: true, force: true });
     });
-    const same = (method: string, request: object, byFront = true) => sameServiceAnswer(front.url, ServerService, method, request, byFront);
+    const same = (method: string, request: object) => sameServiceAnswer(front.url, ServerService, method, request);
 
-    /** The front, its home folder, and the phones it lists, which it passes on through Node too when there is one. */
-    const servers = {
-        'through Node': () => ({ server: front, dir: home, list: () => same('listDevices', {}) }),
-        'without Node': () => ({
-            server: alone, dir: aloneHome,
-            list: async () => toJson(ListDevicesResponseSchema, await client(alone.url).listDevices({})),
-        }),
-    };
-    const ways = Object.keys(servers) as (keyof typeof servers)[];
-
-    it.each(ways)('pairs a phone over SSH %s, lists it and deletes it', async way => {
-        const { server, dir, list } = servers[way]();
-        const start = await client(server.url).createPairing({ mode: PairingMode.SSH, sshHost: 'box' });
+    it('pairs a phone over SSH, lists it and deletes it', async () => {
+        const start = await client(front.url).createPairing({ mode: PairingMode.SSH, sshHost: 'box' });
         const payload = decodePairingQr(start.qrText);
         const ssh = payload.connection.case === 'ssh' ? payload.connection.value : undefined;
-        expect(ssh).toMatchObject({ host: 'box', port: 22, user: os.userInfo().username, remotePort: Number(new URL(server.url).port) });
+        expect(ssh).toMatchObject({ host: 'box', port: 22, user: os.userInfo().username, remotePort: Number(new URL(front.url).port) });
         expect(ssh!.pairingPort).toBeGreaterThan(0);
-        expect(keysIn(dir)).toEqual([expect.stringContaining(`permitopen="127.0.0.1:${ssh!.pairingPort}"`)]);
+        expect(keys()).toEqual([expect.stringContaining(`permitopen="127.0.0.1:${ssh!.pairingPort}"`)]);
 
         const door = client(`http://127.0.0.1:${ssh!.pairingPort}`);
         await expect(door.listDevices({})).rejects.toMatchObject({ code: Code.PermissionDenied });
         const publicKey = phoneKey();
         const { device } = await door.createDevice({ pairingSecret: payload.pairingSecret, name: 'iPhone', publicKey });
-        expect(keysIn(dir)).toEqual([expect.stringContaining(publicKey)]);
+        expect(keys()).toEqual([expect.stringContaining(publicKey)]);
         // The last window is used up: the pairing port closes.
         await expect.poll(() => fetch(`http://127.0.0.1:${ssh!.pairingPort}/`).then(() => 'open', () => 'closed'), { timeout: 5_000 }).toBe('closed');
 
-        expect(await list()).toMatchObject({ devices: [{ id: device!.id, name: 'iPhone', mode: 'PAIRING_MODE_SSH' }] });
-        await client(server.url).deleteDevice({ id: device!.id });
-        expect(await list()).toEqual({});
-        expect(keysIn(dir)).toEqual([]);
+        expect(await same('listDevices', {})).toMatchObject({ devices: [{ id: device!.id, name: 'iPhone', mode: 'PAIRING_MODE_SSH' }] });
+        await client(front.url).deleteDevice({ id: device!.id });
+        expect(await same('listDevices', {})).toEqual({});
+        expect(keys()).toEqual([]);
     });
 
-    it.each(ways)('closes the pairing port when the pairing is cancelled, %s', async way => {
-        const { server, dir } = servers[way]();
-        const start = await client(server.url).createPairing({ mode: PairingMode.SSH, sshHost: 'box', sshPort: 2222, sshUser: 'me' });
+    it('closes the pairing port when the pairing is cancelled', async () => {
+        const start = await client(front.url).createPairing({ mode: PairingMode.SSH, sshHost: 'box', sshPort: 2222, sshUser: 'me' });
         const { connection } = decodePairingQr(start.qrText);
         expect(connection.value).toMatchObject({ port: 2222, user: 'me' });
-        await client(server.url).deletePairing({ pairingId: start.pairingId });
+        await client(front.url).deletePairing({ pairingId: start.pairingId });
         const port = connection.case === 'ssh' ? connection.value.pairingPort : 0;
         await expect.poll(() => fetch(`http://127.0.0.1:${port}/`).then(() => 'open', () => 'closed'), { timeout: 5_000 }).toBe('closed');
-        expect(keysIn(dir)).toEqual([]);
+        expect(keys()).toEqual([]);
     });
 
-    it('refuses requests alike when Node passes them on', async () => {
+    it('refuses the same requests in both encodings', async () => {
         await same('createPairing', {});
         await same('createPairing', { mode: 'PAIRING_MODE_SSH', sshHost: '  ' });
         await same('deletePairing', { pairingId: 'pair-unknown' });
@@ -132,57 +112,54 @@ describe.skipIf(why !== undefined)(`Rust front phone pairing${why ? ` [skipped: 
     });
 
     // The stand-in for the `devtunnel` tool would have to be an .exe on Windows.
-    it.skipIf(process.platform === 'win32')('pairs a phone over a Dev Tunnel with and without Node', async () => {
-        const seen = [];
-        for (const owners of [{}, WITHOUT_NODE]) {
-            const { box, log, env } = tunnelTool();
-            const tunnelFront = await startRustFront('127.0.0.1', { ...env, ...owners });
-            try {
-                const pairing = await client(tunnelFront.url).createPairing({ mode: PairingMode.DEV_TUNNEL });
-                const payload = decodePairingQr(pairing.qrText);
-                const { url } = payload.connection.value as { url: string };
-                const port = /^https:\/\/abc-(\d+)\.usw2\.devtunnels\.ms$/.exec(url)![1];
-                const phone = (headers?: Record<string, string>) => client(`http://127.0.0.1:${port}`, headers);
-                const asked = { pairingSecret: payload.pairingSecret, name: ' iPhone ' };
-                const created = await phone().createDevice(asked);
-                const known = { deviceId: created.device!.id, deviceSecret: created.deviceSecret };
-                const credential = { 'X-Coc-Device': `${known.deviceId} ${known.deviceSecret}` };
-                const refusal = (call: Promise<unknown>) => call.then(() => 'allowed', (error: { code: Code; rawMessage: string }) => [error.code, error.rawMessage]);
-                const result = {
-                    connection: payload.connection, created,
-                    renewed: [await phone().renewTunnelAccess(known), await phone(credential).renewTunnelAccess(known)],
-                    refused: [
-                        await refusal(phone().createDevice(asked)),
-                        await refusal(phone().renewTunnelAccess({ ...known, deviceSecret: 'wrong' })),
-                        await refusal(phone().listDevices({})),
-                        await refusal(phone(credential).listDevices({})),
-                        await refusal(phone(credential).createPairing({ mode: PairingMode.DEV_TUNNEL })),
-                    ],
-                    letIn: await refusal(phone(credential).getServer({})),
-                    strangers: [
-                        await refusal(phone().getServer({})),
-                        await refusal(phone({ 'X-Coc-Device': `${known.deviceId} wrong` }).getServer({})),
-                    ],
-                    listed: (await client(tunnelFront.url).listDevices({})).devices.map(device => [device.id, device.name, device.mode]),
-                    tool: fs.readFileSync(log, 'utf8').split('\n'),
-                };
-                await client(tunnelFront.url).deleteDevice({ id: known.deviceId });
-                Object.assign(result, { removed: [
-                    await refusal(phone(credential).getServer({})),
-                    await refusal(phone(credential).renewTunnelAccess(known)),
-                ] });
-                const text = (_: string, value: unknown) => typeof value === 'bigint' ? value.toString() : value;
-                seen.push(JSON.parse(JSON.stringify(result, text).replaceAll(known.deviceId, 'ID').replaceAll(known.deviceSecret, 'SECRET').replaceAll(port, 'PORT')) as Record<string, unknown>);
-                delete (seen.at(-1)!.created as { device: { pairedAt?: unknown } }).device.pairedAt;
-                delete (seen.at(-1)!.created as { device: { lastSeenAt?: unknown } }).device.lastSeenAt;
-            } finally {
-                await tunnelFront.close();
-                fs.rmSync(box, { recursive: true, force: true });
-            }
+    it.skipIf(process.platform === 'win32')('pairs a phone over a Dev Tunnel', async () => {
+        let seen;
+        const { box, log, env } = tunnelTool();
+        const tunnelFront = await startRustFront('127.0.0.1', env);
+        try {
+            const pairing = await client(tunnelFront.url).createPairing({ mode: PairingMode.DEV_TUNNEL });
+            const payload = decodePairingQr(pairing.qrText);
+            const { url } = payload.connection.value as { url: string };
+            const port = /^https:\/\/abc-(\d+)\.usw2\.devtunnels\.ms$/.exec(url)![1];
+            const phone = (headers?: Record<string, string>) => client(`http://127.0.0.1:${port}`, headers);
+            const asked = { pairingSecret: payload.pairingSecret, name: ' iPhone ' };
+            const created = await phone().createDevice(asked);
+            const known = { deviceId: created.device!.id, deviceSecret: created.deviceSecret };
+            const credential = { 'X-Coc-Device': `${known.deviceId} ${known.deviceSecret}` };
+            const refusal = (call: Promise<unknown>) => call.then(() => 'allowed', (error: { code: Code; rawMessage: string }) => [error.code, error.rawMessage]);
+            const result = {
+                connection: payload.connection, created,
+                renewed: [await phone().renewTunnelAccess(known), await phone(credential).renewTunnelAccess(known)],
+                refused: [
+                    await refusal(phone().createDevice(asked)),
+                    await refusal(phone().renewTunnelAccess({ ...known, deviceSecret: 'wrong' })),
+                    await refusal(phone().listDevices({})),
+                    await refusal(phone(credential).listDevices({})),
+                    await refusal(phone(credential).createPairing({ mode: PairingMode.DEV_TUNNEL })),
+                ],
+                letIn: await refusal(phone(credential).getServer({})),
+                strangers: [
+                    await refusal(phone().getServer({})),
+                    await refusal(phone({ 'X-Coc-Device': `${known.deviceId} wrong` }).getServer({})),
+                ],
+                listed: (await client(tunnelFront.url).listDevices({})).devices.map(device => [device.id, device.name, device.mode]),
+                tool: fs.readFileSync(log, 'utf8').split('\n'),
+            };
+            await client(tunnelFront.url).deleteDevice({ id: known.deviceId });
+            Object.assign(result, { removed: [
+                await refusal(phone(credential).getServer({})),
+                await refusal(phone(credential).renewTunnelAccess(known)),
+            ] });
+            const text = (_: string, value: unknown) => typeof value === 'bigint' ? value.toString() : value;
+            seen = JSON.parse(JSON.stringify(result, text).replaceAll(known.deviceId, 'ID').replaceAll(known.deviceSecret, 'SECRET').replaceAll(port, 'PORT')) as Record<string, unknown>;
+            delete (seen.created as { device: { pairedAt?: unknown } }).device.pairedAt;
+            delete (seen.created as { device: { lastSeenAt?: unknown } }).device.lastSeenAt;
+        } finally {
+            await tunnelFront.close();
+            fs.rmSync(box, { recursive: true, force: true });
         }
-        expect(seen[1]).toEqual(seen[0]);
         const expiresAt = { seconds: '1900000000' };
-        expect(seen[1]).toMatchObject({
+        expect(seen).toMatchObject({
             created: { deviceSecret: 'SECRET', tunnelToken: expect.stringContaining('header-of-token') as string, tunnelTokenExpiresAt: expiresAt },
             renewed: [{ url: 'https://abc-PORT.usw2.devtunnels.ms', expiresAt }, { expiresAt }],
             refused: [[Code.PermissionDenied, expect.any(String)], [Code.PermissionDenied, 'unknown device'], ...Array(3).fill([Code.PermissionDenied, 'phones cannot call this'])],
@@ -194,13 +171,13 @@ describe.skipIf(why !== undefined)(`Rust front phone pairing${why ? ` [skipped: 
     }, 90_000);
 
     // Someone who reaches CoC only from a phone must not be locked out by an update.
-    it.skipIf(process.platform === 'win32').each([['through Node', {}], ['without Node', WITHOUT_NODE]])('keeps the phones that were paired by a CoC with their code in Node, %s', async (_way, owners) => {
+    it.skipIf(process.platform === 'win32')('keeps the phones that were paired by a CoC with their code in Node', async () => {
         const { box, env } = tunnelTool();
         const dataDir = path.join(box, 'data');
         const authorized = path.join(box, '.ssh', 'authorized_keys');
         const file = (name: string) => fs.readFileSync(path.join(dataDir, name), 'utf8');
         const door = (port: number, headers?: Record<string, string>, host = '127.0.0.1') => client(`http://${host}:${port}`, headers);
-        const start = () => startRustFront('127.0.0.1', { ...env, ...owners }, false, dataDir);
+        const start = () => startRustFront('127.0.0.1', env, false, dataDir);
         const phone = (id: string, mode: string, name: string) => {
             const secret = `secret-of-${id}`;
             const hash = crypto.createHash('sha256').update(secret).digest('hex');

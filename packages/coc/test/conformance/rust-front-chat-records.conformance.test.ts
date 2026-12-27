@@ -1,9 +1,7 @@
 /**
- * What the dashboard reads must be the same whoever reads it: a chat's whole
- * record (`GetChat` with the full and record views, its children, one
- * workspace's chat), and `ListChats` of one repo, its pinned chats and the
- * index of every workspace. coc-server's and Node's answers must match byte
- * for byte. Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * What the dashboard reads: a chat's whole record (`GetChat` with the full and record views, its
+ * children, one workspace's chat), and `ListChats` of one repo, its pinned chats and the index of
+ * every workspace. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -67,8 +65,8 @@ describe.skipIf(why !== undefined)(`Rust front chat records${why ? ` [skipped: $
     let store: SqliteProcessStore;
     let project: string;
 
-    const list = (request: object, byFront = true) => sameAnswer<ChatList>(front.url, 'listChats', request, byFront);
-    const get = (request: object, byFront = true) => sameAnswer<{ chat?: Loose & { detail?: Loose }; children?: Loose[] }>(front.url, 'getChat', request, byFront);
+    const list = (request: object) => sameAnswer<ChatList>(front.url, 'listChats', request);
+    const get = (request: object) => sameAnswer<{ chat?: Loose & { detail?: Loose }; children?: Loose[] }>(front.url, 'getChat', request);
 
     /** Every way the dashboard and its filters list a repo and the index. */
     async function sameLists(): Promise<void> {
@@ -86,7 +84,7 @@ describe.skipIf(why !== undefined)(`Rust front chat records${why ? ` [skipped: $
     }
 
     beforeAll(async () => {
-        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server' });
+        front = await startRustFront();
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
         project = (await createRepoGroup(front.dataDir, store, { name: 'Marked', members: [] })).id;
         for (const [id, chat] of Object.entries(RECORDS)) {

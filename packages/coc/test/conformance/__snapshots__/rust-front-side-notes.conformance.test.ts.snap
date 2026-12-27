@@ -1,15 +1,4057 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`Rust front side notes > keeps a note, its follow-ups and their limit alike 1`] = `"listMessages {"chatId":"chat-node","workspaceId":"ws-notes","sideNotesOnly":true} | 200 1880 characters, f48b0f4702fdb13fccfa3f3ba2a59c46fa8e209709a68b223257121bf3439952"`;
+exports[`Rust front side notes > answers without a chat 1`] = `
+{
+  "asked": [
+    {
+      "images": [],
+      "model": "gpt-6-luna",
+      "prompt": "Question: Why?",
+    },
+  ],
+  "body": {
+    "message": {
+      "createdAt": "TIME",
+      "parts": [
+        {
+          "id": "p1",
+          "text": "Because "so"   😀",
+        },
+      ],
+      "role": "ROLE_SIDE_NOTE",
+      "sideNote": {
+        "question": " Why? ",
+      },
+    },
+  },
+  "status": 200,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "f0443a342c5ef547",
+        "selectedText": "😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "😀",
+      "processId": "chat",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
 
-exports[`Rust front side notes > keeps a note, its follow-ups and their limit alike 2`] = `"listMessages {"chatId":"chat-ours","workspaceId":"ws-notes","sideNotesOnly":true} | 200 1880 characters, dd8795ff807cac941cac9e188dca39f88616655254759d5b40c7e63edc4785e0"`;
+exports[`Rust front side notes > answers without a chat 2`] = `
+{
+  "asked": [
+    {
+      "images": [],
+      "model": "gpt-6-luna",
+      "prompt": "Question: Briefly explain "a dangling pointer 😀" in 1-3 sentences.",
+    },
+  ],
+  "body": {
+    "message": {
+      "createdAt": "TIME",
+      "parts": [
+        {
+          "id": "p1",
+          "text": "Because "so"   😀",
+        },
+      ],
+      "role": "ROLE_SIDE_NOTE",
+      "sideNote": {},
+    },
+  },
+  "status": 200,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "f0443a342c5ef547",
+        "selectedText": "😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "😀",
+      "processId": "chat",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
 
-exports[`Rust front side notes > keeps a note, its follow-ups and their limit alike 3`] = `"listMessages {"chatId":"none","workspaceId":"ws-notes","sideNotesOnly":true} | 200 {}"`;
+exports[`Rust front side notes > answers without a chat 3`] = `
+{
+  "asked": [
+    {
+      "images": [
+        {
+          "bytes": "iVBORw0KGgo=",
+          "displayName": "region-0.png",
+        },
+      ],
+      "prompt": "Question: What?",
+    },
+  ],
+  "body": {
+    "message": {
+      "createdAt": "TIME",
+      "parts": [
+        {
+          "id": "p1",
+          "text": "Because "so"   😀",
+        },
+      ],
+      "role": "ROLE_SIDE_NOTE",
+      "sideNote": {
+        "question": "What?",
+        "usedVision": true,
+      },
+    },
+  },
+  "status": 200,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "f0443a342c5ef547",
+        "selectedText": "😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "😀",
+      "processId": "chat",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
 
-exports[`Rust front side notes > keeps a note, its follow-ups and their limit alike 4`] = `"listMessages {"chatId":"","workspaceId":"ws-notes","sideNotesOnly":true} | 200 {}"`;
+exports[`Rust front side notes > answers without a chat 4`] = `
+{
+  "asked": [],
+  "body": {
+    "code": "invalid_argument",
+    "message": "Invalid image",
+  },
+  "status": 400,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "f0443a342c5ef547",
+        "selectedText": "😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "😀",
+      "processId": "chat",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
 
-exports[`Rust front side notes > keeps a note, its follow-ups and their limit alike 5`] = `"listMessages {"chatId":"chat-ours","workspaceId":"ws-notes","sideNotesOnly":true} | 200 1880 characters, dd8795ff807cac941cac9e188dca39f88616655254759d5b40c7e63edc4785e0"`;
+exports[`Rust front side notes > answers without a chat 5`] = `
+{
+  "asked": [],
+  "body": {
+    "code": "invalid_argument",
+    "message": "Invalid or oversized image",
+  },
+  "status": 400,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "f0443a342c5ef547",
+        "selectedText": "😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "😀",
+      "processId": "chat",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
 
-exports[`Rust front side notes > keeps a note, its follow-ups and their limit alike 6`] = `"listMessages {"chatId":"chat-ours","workspaceId":"","sideNotesOnly":true} | 400 {"code":"invalid_argument","message":"Missing or invalid workspaceId"}"`;
+exports[`Rust front side notes > answers without a chat 6`] = `
+{
+  "asked": [],
+  "body": {
+    "code": "invalid_argument",
+    "message": "Invalid or oversized image",
+  },
+  "status": 400,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "f0443a342c5ef547",
+        "selectedText": "😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "😀",
+      "processId": "chat",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
 
-exports[`Rust front side notes > keeps a note, its follow-ups and their limit alike 7`] = `"listMessages {"chatId":"chat-ours","workspaceId":"../x","sideNotesOnly":true} | 400 {"code":"invalid_argument","message":"Missing or invalid workspaceId"}"`;
+exports[`Rust front side notes > asks the repo model gone-model 1`] = `
+{
+  "asked": [],
+  "body": {
+    "code": "unknown",
+    "message": "Copilot SDK error: Model "gone-model" is not available",
+  },
+  "status": 500,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "f0443a342c5ef547",
+        "selectedText": "😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "😀",
+      "processId": "chat",
+      "turnIndex": 0,
+    },
+    {
+      "anchor": {
+        "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+        "fingerprint": "b5e60c21c30d64a3",
+        "selectedText": "a dangling pointer 😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "a dangling pointer 😀",
+      "model": "gpt-chosen",
+      "processId": "chat",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > asks the repo model gone-model 2`] = `
+{
+  "asked": [],
+  "body": {
+    "code": "unknown",
+    "message": "Copilot SDK error: Model "gone-model" is not available",
+  },
+  "status": 500,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "f0443a342c5ef547",
+        "selectedText": "😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "😀",
+      "processId": "chat",
+      "turnIndex": 0,
+    },
+    {
+      "anchor": {
+        "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+        "fingerprint": "b5e60c21c30d64a3",
+        "selectedText": "a dangling pointer 😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "a dangling pointer 😀",
+      "model": "gpt-chosen",
+      "processId": "chat",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > asks the repo model gone-model 3`] = `
+{
+  "asked": [],
+  "body": {
+    "code": "unknown",
+    "message": "Copilot SDK error: Model "gone-model" is not available",
+  },
+  "status": 500,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "f0443a342c5ef547",
+        "selectedText": "😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "😀",
+      "processId": "chat",
+      "turnIndex": 0,
+    },
+    {
+      "anchor": {
+        "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+        "fingerprint": "b5e60c21c30d64a3",
+        "selectedText": "a dangling pointer 😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "a dangling pointer 😀",
+      "model": "gpt-chosen",
+      "processId": "chat",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > asks the repo model gpt-chosen 1`] = `
+{
+  "asked": [
+    {
+      "images": [],
+      "model": "gpt-chosen",
+      "prompt": "Question: Briefly explain "a dangling pointer 😀" in 1-3 sentences.",
+    },
+  ],
+  "body": {
+    "message": {
+      "chatId": "chat",
+      "createdAt": "TIME",
+      "id": "ID",
+      "parts": [
+        {
+          "id": "p1",
+          "text": "Because "so"   😀",
+        },
+      ],
+      "role": "ROLE_SIDE_NOTE",
+      "sideNote": {
+        "anchor": {
+          "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+          "fingerprint": "b5e60c21c30d64a3",
+          "selectedText": "a dangling pointer 😀",
+        },
+        "label": "a dangling pointer 😀",
+        "model": "gpt-chosen",
+      },
+    },
+  },
+  "status": 200,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "f0443a342c5ef547",
+        "selectedText": "😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "😀",
+      "processId": "chat",
+      "turnIndex": 0,
+    },
+    {
+      "anchor": {
+        "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+        "fingerprint": "b5e60c21c30d64a3",
+        "selectedText": "a dangling pointer 😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "a dangling pointer 😀",
+      "model": "gpt-chosen",
+      "processId": "chat",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > asks the repo model gpt-chosen 2`] = `
+{
+  "asked": [
+    {
+      "images": [],
+      "model": "gpt-chosen",
+      "prompt": "Question: Briefly explain "a dangling pointer 😀" in 1-3 sentences.",
+    },
+  ],
+  "body": {
+    "message": {
+      "createdAt": "TIME",
+      "parts": [
+        {
+          "id": "p1",
+          "text": "Because "so"   😀",
+        },
+      ],
+      "role": "ROLE_SIDE_NOTE",
+      "sideNote": {
+        "model": "gpt-chosen",
+      },
+    },
+  },
+  "status": 200,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "f0443a342c5ef547",
+        "selectedText": "😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "😀",
+      "processId": "chat",
+      "turnIndex": 0,
+    },
+    {
+      "anchor": {
+        "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+        "fingerprint": "b5e60c21c30d64a3",
+        "selectedText": "a dangling pointer 😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "a dangling pointer 😀",
+      "model": "gpt-chosen",
+      "processId": "chat",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > asks the repo model gpt-chosen 3`] = `
+{
+  "asked": [
+    {
+      "images": [
+        {
+          "bytes": "iVBORw0KGgo=",
+          "displayName": "region-0.png",
+        },
+      ],
+      "model": "gpt-chosen",
+      "prompt": "Question: Explain this figure or equation from the paper in 1-3 sentences.",
+    },
+  ],
+  "body": {
+    "message": {
+      "createdAt": "TIME",
+      "parts": [
+        {
+          "id": "p1",
+          "text": "Because "so"   😀",
+        },
+      ],
+      "role": "ROLE_SIDE_NOTE",
+      "sideNote": {
+        "model": "gpt-chosen",
+        "usedVision": true,
+      },
+    },
+  },
+  "status": 200,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "f0443a342c5ef547",
+        "selectedText": "😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "😀",
+      "processId": "chat",
+      "turnIndex": 0,
+    },
+    {
+      "anchor": {
+        "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+        "fingerprint": "b5e60c21c30d64a3",
+        "selectedText": "a dangling pointer 😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "a dangling pointer 😀",
+      "model": "gpt-chosen",
+      "processId": "chat",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > keeps a note, its follow-ups and their limit 1`] = `
+{
+  "asked": [
+    {
+      "images": [],
+      "model": "gpt-6-luna",
+      "prompt": "Question: Briefly explain "a dangling pointer 😀" in 1-3 sentences.",
+    },
+  ],
+  "body": {
+    "message": {
+      "chatId": "chat",
+      "createdAt": "TIME",
+      "id": "ID",
+      "parts": [
+        {
+          "id": "p1",
+          "text": "Because "so"   😀",
+        },
+      ],
+      "role": "ROLE_SIDE_NOTE",
+      "sideNote": {
+        "anchor": {
+          "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+          "fingerprint": "b5e60c21c30d64a3",
+          "selectedText": "a dangling pointer 😀",
+        },
+        "label": "a dangling pointer 😀",
+        "turnIndex": 1,
+      },
+    },
+  },
+  "status": 200,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+        "fingerprint": "b5e60c21c30d64a3",
+        "selectedText": "a dangling pointer 😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "a dangling pointer 😀",
+      "processId": "chat",
+      "turnIndex": 1,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > keeps a note, its follow-ups and their limit 2`] = `
+{
+  "asked": [
+    {
+      "images": [],
+      "model": "gpt-6-luna",
+      "prompt": "Question: Why?",
+    },
+  ],
+  "body": {
+    "message": {
+      "chatId": "chat",
+      "createdAt": "TIME",
+      "id": "ID",
+      "parts": [
+        {
+          "id": "p1",
+          "text": "Because "so"   😀",
+        },
+      ],
+      "role": "ROLE_SIDE_NOTE",
+      "sideNote": {
+        "anchor": {
+          "fingerprint": "2689367b205c16ce",
+          "selectedText": "ok",
+        },
+        "label": "ok",
+        "question": "Why?",
+      },
+    },
+  },
+  "status": 200,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+        "fingerprint": "b5e60c21c30d64a3",
+        "selectedText": "a dangling pointer 😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "a dangling pointer 😀",
+      "processId": "chat",
+      "turnIndex": 1,
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > keeps a note, its follow-ups and their limit 3`] = `
+{
+  "asked": [
+    {
+      "images": [],
+      "model": "gpt-6-luna",
+      "prompt": "Question: And 2?",
+    },
+  ],
+  "body": {
+    "message": {
+      "chatId": "chat",
+      "createdAt": "TIME",
+      "id": "ID",
+      "parts": [
+        {
+          "id": "p1",
+          "text": "Because "so"   😀",
+        },
+      ],
+      "role": "ROLE_SIDE_NOTE",
+      "sideNote": {
+        "anchor": {
+          "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+          "fingerprint": "b5e60c21c30d64a3",
+          "selectedText": "a dangling pointer 😀",
+        },
+        "label": "a dangling pointer 😀",
+        "turnIndex": 1,
+        "turns": [
+          {
+            "answer": "Because "so"   😀",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 2?",
+          },
+        ],
+      },
+    },
+  },
+  "status": 200,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+        "fingerprint": "b5e60c21c30d64a3",
+        "selectedText": "a dangling pointer 😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "a dangling pointer 😀",
+      "processId": "chat",
+      "turnIndex": 1,
+      "turns": [
+        {
+          "answer": "Because "so"   😀",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 2?",
+        },
+      ],
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > keeps a note, its follow-ups and their limit 4`] = `
+{
+  "asked": [
+    {
+      "images": [],
+      "model": "gpt-6-luna",
+      "prompt": "Question: And 3?",
+    },
+  ],
+  "body": {
+    "message": {
+      "chatId": "chat",
+      "createdAt": "TIME",
+      "id": "ID",
+      "parts": [
+        {
+          "id": "p1",
+          "text": "Because "so"   😀",
+        },
+      ],
+      "role": "ROLE_SIDE_NOTE",
+      "sideNote": {
+        "anchor": {
+          "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+          "fingerprint": "b5e60c21c30d64a3",
+          "selectedText": "a dangling pointer 😀",
+        },
+        "label": "a dangling pointer 😀",
+        "turnIndex": 1,
+        "turns": [
+          {
+            "answer": "Because "so"   😀",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 2?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 3?",
+          },
+        ],
+      },
+    },
+  },
+  "status": 200,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+        "fingerprint": "b5e60c21c30d64a3",
+        "selectedText": "a dangling pointer 😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "a dangling pointer 😀",
+      "processId": "chat",
+      "turnIndex": 1,
+      "turns": [
+        {
+          "answer": "Because "so"   😀",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 2?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 3?",
+        },
+      ],
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > keeps a note, its follow-ups and their limit 5`] = `
+{
+  "asked": [
+    {
+      "images": [],
+      "model": "gpt-6-luna",
+      "prompt": "Question: And 4?",
+    },
+  ],
+  "body": {
+    "message": {
+      "chatId": "chat",
+      "createdAt": "TIME",
+      "id": "ID",
+      "parts": [
+        {
+          "id": "p1",
+          "text": "Because "so"   😀",
+        },
+      ],
+      "role": "ROLE_SIDE_NOTE",
+      "sideNote": {
+        "anchor": {
+          "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+          "fingerprint": "b5e60c21c30d64a3",
+          "selectedText": "a dangling pointer 😀",
+        },
+        "label": "a dangling pointer 😀",
+        "turnIndex": 1,
+        "turns": [
+          {
+            "answer": "Because "so"   😀",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 2?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 3?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 4?",
+          },
+        ],
+      },
+    },
+  },
+  "status": 200,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+        "fingerprint": "b5e60c21c30d64a3",
+        "selectedText": "a dangling pointer 😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "a dangling pointer 😀",
+      "processId": "chat",
+      "turnIndex": 1,
+      "turns": [
+        {
+          "answer": "Because "so"   😀",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 2?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 3?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 4?",
+        },
+      ],
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > keeps a note, its follow-ups and their limit 6`] = `
+{
+  "asked": [
+    {
+      "images": [],
+      "model": "gpt-6-luna",
+      "prompt": "Question: And 5?",
+    },
+  ],
+  "body": {
+    "message": {
+      "chatId": "chat",
+      "createdAt": "TIME",
+      "id": "ID",
+      "parts": [
+        {
+          "id": "p1",
+          "text": "Because "so"   😀",
+        },
+      ],
+      "role": "ROLE_SIDE_NOTE",
+      "sideNote": {
+        "anchor": {
+          "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+          "fingerprint": "b5e60c21c30d64a3",
+          "selectedText": "a dangling pointer 😀",
+        },
+        "label": "a dangling pointer 😀",
+        "turnIndex": 1,
+        "turns": [
+          {
+            "answer": "Because "so"   😀",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 2?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 3?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 4?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 5?",
+          },
+        ],
+      },
+    },
+  },
+  "status": 200,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+        "fingerprint": "b5e60c21c30d64a3",
+        "selectedText": "a dangling pointer 😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "a dangling pointer 😀",
+      "processId": "chat",
+      "turnIndex": 1,
+      "turns": [
+        {
+          "answer": "Because "so"   😀",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 2?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 3?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 4?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 5?",
+        },
+      ],
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > keeps a note, its follow-ups and their limit 7`] = `
+{
+  "asked": [
+    {
+      "images": [],
+      "model": "gpt-6-luna",
+      "prompt": "Question: And 6?",
+    },
+  ],
+  "body": {
+    "message": {
+      "chatId": "chat",
+      "createdAt": "TIME",
+      "id": "ID",
+      "parts": [
+        {
+          "id": "p1",
+          "text": "Because "so"   😀",
+        },
+      ],
+      "role": "ROLE_SIDE_NOTE",
+      "sideNote": {
+        "anchor": {
+          "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+          "fingerprint": "b5e60c21c30d64a3",
+          "selectedText": "a dangling pointer 😀",
+        },
+        "label": "a dangling pointer 😀",
+        "turnIndex": 1,
+        "turns": [
+          {
+            "answer": "Because "so"   😀",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 2?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 3?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 4?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 5?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 6?",
+          },
+        ],
+      },
+    },
+  },
+  "status": 200,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+        "fingerprint": "b5e60c21c30d64a3",
+        "selectedText": "a dangling pointer 😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "a dangling pointer 😀",
+      "processId": "chat",
+      "turnIndex": 1,
+      "turns": [
+        {
+          "answer": "Because "so"   😀",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 2?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 3?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 4?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 5?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 6?",
+        },
+      ],
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > keeps a note, its follow-ups and their limit 8`] = `
+{
+  "asked": [
+    {
+      "images": [],
+      "model": "gpt-6-luna",
+      "prompt": "Question: And 7?",
+    },
+  ],
+  "body": {
+    "message": {
+      "chatId": "chat",
+      "createdAt": "TIME",
+      "id": "ID",
+      "parts": [
+        {
+          "id": "p1",
+          "text": "Because "so"   😀",
+        },
+      ],
+      "role": "ROLE_SIDE_NOTE",
+      "sideNote": {
+        "anchor": {
+          "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+          "fingerprint": "b5e60c21c30d64a3",
+          "selectedText": "a dangling pointer 😀",
+        },
+        "label": "a dangling pointer 😀",
+        "turnIndex": 1,
+        "turns": [
+          {
+            "answer": "Because "so"   😀",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 2?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 3?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 4?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 5?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 6?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 7?",
+          },
+        ],
+      },
+    },
+  },
+  "status": 200,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+        "fingerprint": "b5e60c21c30d64a3",
+        "selectedText": "a dangling pointer 😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "a dangling pointer 😀",
+      "processId": "chat",
+      "turnIndex": 1,
+      "turns": [
+        {
+          "answer": "Because "so"   😀",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 2?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 3?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 4?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 5?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 6?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 7?",
+        },
+      ],
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > keeps a note, its follow-ups and their limit 9`] = `
+{
+  "asked": [
+    {
+      "images": [],
+      "model": "gpt-6-luna",
+      "prompt": "Question: And 8?",
+    },
+  ],
+  "body": {
+    "message": {
+      "chatId": "chat",
+      "createdAt": "TIME",
+      "id": "ID",
+      "parts": [
+        {
+          "id": "p1",
+          "text": "Because "so"   😀",
+        },
+      ],
+      "role": "ROLE_SIDE_NOTE",
+      "sideNote": {
+        "anchor": {
+          "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+          "fingerprint": "b5e60c21c30d64a3",
+          "selectedText": "a dangling pointer 😀",
+        },
+        "label": "a dangling pointer 😀",
+        "turnIndex": 1,
+        "turns": [
+          {
+            "answer": "Because "so"   😀",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 2?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 3?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 4?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 5?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 6?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 7?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 8?",
+          },
+        ],
+      },
+    },
+  },
+  "status": 200,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+        "fingerprint": "b5e60c21c30d64a3",
+        "selectedText": "a dangling pointer 😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "a dangling pointer 😀",
+      "processId": "chat",
+      "turnIndex": 1,
+      "turns": [
+        {
+          "answer": "Because "so"   😀",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 2?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 3?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 4?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 5?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 6?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 7?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 8?",
+        },
+      ],
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > keeps a note, its follow-ups and their limit 10`] = `
+{
+  "asked": [
+    {
+      "images": [],
+      "model": "gpt-6-luna",
+      "prompt": "Question: And 9?",
+    },
+  ],
+  "body": {
+    "message": {
+      "chatId": "chat",
+      "createdAt": "TIME",
+      "id": "ID",
+      "parts": [
+        {
+          "id": "p1",
+          "text": "Because "so"   😀",
+        },
+      ],
+      "role": "ROLE_SIDE_NOTE",
+      "sideNote": {
+        "anchor": {
+          "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+          "fingerprint": "b5e60c21c30d64a3",
+          "selectedText": "a dangling pointer 😀",
+        },
+        "label": "a dangling pointer 😀",
+        "turnIndex": 1,
+        "turns": [
+          {
+            "answer": "Because "so"   😀",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 2?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 3?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 4?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 5?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 6?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 7?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 8?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 9?",
+          },
+        ],
+      },
+    },
+  },
+  "status": 200,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+        "fingerprint": "b5e60c21c30d64a3",
+        "selectedText": "a dangling pointer 😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "a dangling pointer 😀",
+      "processId": "chat",
+      "turnIndex": 1,
+      "turns": [
+        {
+          "answer": "Because "so"   😀",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 2?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 3?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 4?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 5?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 6?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 7?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 8?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 9?",
+        },
+      ],
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > keeps a note, its follow-ups and their limit 11`] = `
+{
+  "asked": [
+    {
+      "images": [],
+      "model": "gpt-6-luna",
+      "prompt": "Question: And 10?",
+    },
+  ],
+  "body": {
+    "message": {
+      "chatId": "chat",
+      "createdAt": "TIME",
+      "id": "ID",
+      "parts": [
+        {
+          "id": "p1",
+          "text": "Because "so"   😀",
+        },
+      ],
+      "role": "ROLE_SIDE_NOTE",
+      "sideNote": {
+        "anchor": {
+          "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+          "fingerprint": "b5e60c21c30d64a3",
+          "selectedText": "a dangling pointer 😀",
+        },
+        "label": "a dangling pointer 😀",
+        "turnIndex": 1,
+        "turns": [
+          {
+            "answer": "Because "so"   😀",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 2?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 3?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 4?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 5?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 6?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 7?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 8?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 9?",
+          },
+          {
+            "answer": "Because "so"   😀",
+            "question": "And 10?",
+          },
+        ],
+      },
+    },
+  },
+  "status": 200,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+        "fingerprint": "b5e60c21c30d64a3",
+        "selectedText": "a dangling pointer 😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "a dangling pointer 😀",
+      "processId": "chat",
+      "turnIndex": 1,
+      "turns": [
+        {
+          "answer": "Because "so"   😀",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 2?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 3?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 4?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 5?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 6?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 7?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 8?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 9?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 10?",
+        },
+      ],
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > keeps a note, its follow-ups and their limit 12`] = `
+{
+  "asked": [],
+  "body": {
+    "code": "resource_exhausted",
+    "message": "Follow-up limit reached",
+  },
+  "status": 429,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+        "fingerprint": "b5e60c21c30d64a3",
+        "selectedText": "a dangling pointer 😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "a dangling pointer 😀",
+      "processId": "chat",
+      "turnIndex": 1,
+      "turns": [
+        {
+          "answer": "Because "so"   😀",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 2?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 3?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 4?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 5?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 6?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 7?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 8?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 9?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 10?",
+        },
+      ],
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > keeps a note, its follow-ups and their limit 13`] = `
+{
+  "asked": [],
+  "body": {
+    "code": "invalid_argument",
+    "message": "Missing question",
+  },
+  "status": 400,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+        "fingerprint": "b5e60c21c30d64a3",
+        "selectedText": "a dangling pointer 😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "a dangling pointer 😀",
+      "processId": "chat",
+      "turnIndex": 1,
+      "turns": [
+        {
+          "answer": "Because "so"   😀",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 2?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 3?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 4?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 5?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 6?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 7?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 8?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 9?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 10?",
+        },
+      ],
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > keeps a note, its follow-ups and their limit 14`] = `
+{
+  "asked": [],
+  "body": {
+    "code": "not_found",
+    "message": "Side-note not found",
+  },
+  "status": 404,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+        "fingerprint": "b5e60c21c30d64a3",
+        "selectedText": "a dangling pointer 😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "a dangling pointer 😀",
+      "processId": "chat",
+      "turnIndex": 1,
+      "turns": [
+        {
+          "answer": "Because "so"   😀",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 2?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 3?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 4?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 5?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 6?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 7?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 8?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 9?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 10?",
+        },
+      ],
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > keeps a note, its follow-ups and their limit 15`] = `
+{
+  "asked": [],
+  "body": {
+    "messages": [
+      {
+        "chatId": "chat",
+        "createdAt": "TIME",
+        "id": "ID",
+        "parts": [
+          {
+            "id": "p1",
+            "text": "Because "so"   😀",
+          },
+        ],
+        "role": "ROLE_SIDE_NOTE",
+        "sideNote": {
+          "anchor": {
+            "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+            "fingerprint": "b5e60c21c30d64a3",
+            "selectedText": "a dangling pointer 😀",
+          },
+          "label": "a dangling pointer 😀",
+          "turnIndex": 1,
+          "turns": [
+            {
+              "answer": "Because "so"   😀",
+            },
+            {
+              "answer": "Because "so"   😀",
+              "question": "And 2?",
+            },
+            {
+              "answer": "Because "so"   😀",
+              "question": "And 3?",
+            },
+            {
+              "answer": "Because "so"   😀",
+              "question": "And 4?",
+            },
+            {
+              "answer": "Because "so"   😀",
+              "question": "And 5?",
+            },
+            {
+              "answer": "Because "so"   😀",
+              "question": "And 6?",
+            },
+            {
+              "answer": "Because "so"   😀",
+              "question": "And 7?",
+            },
+            {
+              "answer": "Because "so"   😀",
+              "question": "And 8?",
+            },
+            {
+              "answer": "Because "so"   😀",
+              "question": "And 9?",
+            },
+            {
+              "answer": "Because "so"   😀",
+              "question": "And 10?",
+            },
+          ],
+        },
+      },
+      {
+        "chatId": "chat",
+        "createdAt": "TIME",
+        "id": "ID",
+        "parts": [
+          {
+            "id": "p1",
+            "text": "Because "so"   😀",
+          },
+        ],
+        "role": "ROLE_SIDE_NOTE",
+        "sideNote": {
+          "anchor": {
+            "fingerprint": "2689367b205c16ce",
+            "selectedText": "ok",
+          },
+          "label": "ok",
+          "question": "Why?",
+        },
+      },
+    ],
+  },
+  "status": 200,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+        "fingerprint": "b5e60c21c30d64a3",
+        "selectedText": "a dangling pointer 😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "a dangling pointer 😀",
+      "processId": "chat",
+      "turnIndex": 1,
+      "turns": [
+        {
+          "answer": "Because "so"   😀",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 2?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 3?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 4?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 5?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 6?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 7?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 8?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 9?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 10?",
+        },
+      ],
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > keeps a note, its follow-ups and their limit 16`] = `
+{
+  "asked": [],
+  "body": {},
+  "status": 200,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+        "fingerprint": "b5e60c21c30d64a3",
+        "selectedText": "a dangling pointer 😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "a dangling pointer 😀",
+      "processId": "chat",
+      "turnIndex": 1,
+      "turns": [
+        {
+          "answer": "Because "so"   😀",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 2?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 3?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 4?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 5?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 6?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 7?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 8?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 9?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 10?",
+        },
+      ],
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > keeps a note, its follow-ups and their limit 17`] = `
+{
+  "asked": [],
+  "body": {},
+  "status": 200,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+        "fingerprint": "b5e60c21c30d64a3",
+        "selectedText": "a dangling pointer 😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "a dangling pointer 😀",
+      "processId": "chat",
+      "turnIndex": 1,
+      "turns": [
+        {
+          "answer": "Because "so"   😀",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 2?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 3?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 4?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 5?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 6?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 7?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 8?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 9?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 10?",
+        },
+      ],
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > keeps a note, its follow-ups and their limit 18`] = `
+{
+  "asked": [],
+  "body": {
+    "messages": [
+      {
+        "chatId": "chat",
+        "createdAt": "TIME",
+        "id": "ID",
+        "parts": [
+          {
+            "id": "p1",
+            "text": "Because "so"   😀",
+          },
+        ],
+        "role": "ROLE_SIDE_NOTE",
+        "sideNote": {
+          "anchor": {
+            "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+            "fingerprint": "b5e60c21c30d64a3",
+            "selectedText": "a dangling pointer 😀",
+          },
+          "label": "a dangling pointer 😀",
+          "turnIndex": 1,
+          "turns": [
+            {
+              "answer": "Because "so"   😀",
+            },
+            {
+              "answer": "Because "so"   😀",
+              "question": "And 2?",
+            },
+            {
+              "answer": "Because "so"   😀",
+              "question": "And 3?",
+            },
+            {
+              "answer": "Because "so"   😀",
+              "question": "And 4?",
+            },
+            {
+              "answer": "Because "so"   😀",
+              "question": "And 5?",
+            },
+            {
+              "answer": "Because "so"   😀",
+              "question": "And 6?",
+            },
+            {
+              "answer": "Because "so"   😀",
+              "question": "And 7?",
+            },
+            {
+              "answer": "Because "so"   😀",
+              "question": "And 8?",
+            },
+            {
+              "answer": "Because "so"   😀",
+              "question": "And 9?",
+            },
+            {
+              "answer": "Because "so"   😀",
+              "question": "And 10?",
+            },
+          ],
+        },
+      },
+      {
+        "chatId": "chat",
+        "createdAt": "TIME",
+        "id": "ID",
+        "parts": [
+          {
+            "id": "p1",
+            "text": "Because "so"   😀",
+          },
+        ],
+        "role": "ROLE_SIDE_NOTE",
+        "sideNote": {
+          "anchor": {
+            "fingerprint": "2689367b205c16ce",
+            "selectedText": "ok",
+          },
+          "label": "ok",
+          "question": "Why?",
+        },
+      },
+    ],
+  },
+  "status": 200,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+        "fingerprint": "b5e60c21c30d64a3",
+        "selectedText": "a dangling pointer 😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "a dangling pointer 😀",
+      "processId": "chat",
+      "turnIndex": 1,
+      "turns": [
+        {
+          "answer": "Because "so"   😀",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 2?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 3?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 4?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 5?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 6?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 7?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 8?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 9?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 10?",
+        },
+      ],
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > keeps a note, its follow-ups and their limit 19`] = `
+{
+  "asked": [],
+  "body": {
+    "code": "invalid_argument",
+    "message": "Missing or invalid workspaceId",
+  },
+  "status": 400,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+        "fingerprint": "b5e60c21c30d64a3",
+        "selectedText": "a dangling pointer 😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "a dangling pointer 😀",
+      "processId": "chat",
+      "turnIndex": 1,
+      "turns": [
+        {
+          "answer": "Because "so"   😀",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 2?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 3?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 4?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 5?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 6?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 7?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 8?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 9?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 10?",
+        },
+      ],
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > keeps a note, its follow-ups and their limit 20`] = `
+{
+  "asked": [],
+  "body": {
+    "code": "invalid_argument",
+    "message": "Missing or invalid workspaceId",
+  },
+  "status": 400,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+        "fingerprint": "b5e60c21c30d64a3",
+        "selectedText": "a dangling pointer 😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "a dangling pointer 😀",
+      "processId": "chat",
+      "turnIndex": 1,
+      "turns": [
+        {
+          "answer": "Because "so"   😀",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 2?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 3?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 4?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 5?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 6?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 7?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 8?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 9?",
+        },
+        {
+          "answer": "Because "so"   😀",
+          "question": "And 10?",
+        },
+      ],
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > keeps a note, its follow-ups and their limit 21`] = `
+{
+  "asked": [],
+  "body": {},
+  "status": 200,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > keeps a note, its follow-ups and their limit 22`] = `
+{
+  "asked": [],
+  "body": {
+    "code": "not_found",
+    "message": "message ID not found",
+  },
+  "status": 404,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > keeps a note, its follow-ups and their limit 23`] = `
+{
+  "asked": [],
+  "body": {
+    "code": "not_found",
+    "message": "message gone not found",
+  },
+  "status": 404,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > refuses other questions 1`] = `
+{
+  "asked": [],
+  "body": {
+    "code": "invalid_argument",
+    "message": "Invalid turnIndex",
+  },
+  "status": 400,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > refuses other questions 2`] = `
+{
+  "asked": [],
+  "body": {
+    "code": "invalid_argument",
+    "message": "Selection too short",
+  },
+  "status": 400,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > refuses other questions 3`] = `
+{
+  "asked": [],
+  "body": {
+    "code": "invalid_argument",
+    "message": "Selection too short",
+  },
+  "status": 400,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > refuses other questions 4`] = `
+{
+  "asked": [
+    {
+      "images": [],
+      "model": "gpt-6-luna",
+      "prompt": "Question: Briefly explain "😀" in 1-3 sentences.",
+    },
+  ],
+  "body": {
+    "message": {
+      "chatId": "chat",
+      "createdAt": "TIME",
+      "id": "ID",
+      "parts": [
+        {
+          "id": "p1",
+          "text": "Because "so"   😀",
+        },
+      ],
+      "role": "ROLE_SIDE_NOTE",
+      "sideNote": {
+        "anchor": {
+          "fingerprint": "f0443a342c5ef547",
+          "selectedText": "😀",
+        },
+        "label": "😀",
+      },
+    },
+  },
+  "status": 200,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "f0443a342c5ef547",
+        "selectedText": "😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "😀",
+      "processId": "chat",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > refuses other questions 5`] = `
+{
+  "asked": [],
+  "body": {
+    "code": "invalid_argument",
+    "message": "Missing or invalid workspaceId",
+  },
+  "status": 400,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "f0443a342c5ef547",
+        "selectedText": "😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "😀",
+      "processId": "chat",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > refuses other questions 6`] = `
+{
+  "asked": [],
+  "body": {
+    "code": "invalid_argument",
+    "message": "Missing or invalid workspaceId",
+  },
+  "status": 400,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "f0443a342c5ef547",
+        "selectedText": "😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "😀",
+      "processId": "chat",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > refuses other questions 7`] = `
+{
+  "asked": [
+    {
+      "images": [],
+      "model": "gpt-6-luna",
+      "prompt": "Question: Briefly explain "a dangling pointer 😀" in 1-3 sentences.",
+    },
+  ],
+  "body": {
+    "message": {
+      "chatId": "chat",
+      "createdAt": "TIME",
+      "id": "ID",
+      "parts": [
+        {
+          "id": "p1",
+          "text": "Because "so"   😀",
+        },
+      ],
+      "role": "ROLE_SIDE_NOTE",
+      "sideNote": {
+        "anchor": {
+          "contextAfter": "😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "contextBefore": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+          "fingerprint": "b5e60c21c30d64a3",
+          "selectedText": "a dangling pointer 😀",
+        },
+        "label": "a dangling pointer 😀",
+      },
+    },
+  },
+  "status": 200,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "f0443a342c5ef547",
+        "selectedText": "😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "😀",
+      "processId": "chat",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > refuses other questions 8`] = `
+{
+  "asked": [],
+  "body": {
+    "code": "not_found",
+    "message": "Process not found",
+  },
+  "status": 404,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "f0443a342c5ef547",
+        "selectedText": "😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "😀",
+      "processId": "chat",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > refuses other questions 9`] = `
+{
+  "asked": [],
+  "body": {
+    "code": "invalid_argument",
+    "message": "Missing or invalid workspaceId",
+  },
+  "status": 400,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "f0443a342c5ef547",
+        "selectedText": "😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "😀",
+      "processId": "chat",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > refuses other questions 10`] = `
+{
+  "asked": [
+    {
+      "images": [],
+      "model": "gpt-6-luna",
+      "prompt": "Question: NO ANSWER",
+    },
+  ],
+  "body": {
+    "code": "unknown",
+    "message": "Copilot SDK error: The model said no",
+  },
+  "status": 500,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "f0443a342c5ef547",
+        "selectedText": "😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "😀",
+      "processId": "chat",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > refuses other questions 11`] = `
+{
+  "asked": [
+    {
+      "images": [],
+      "model": "gpt-6-luna",
+      "prompt": "Question: NO ANSWER",
+    },
+  ],
+  "body": {
+    "code": "unknown",
+    "message": "Copilot SDK error: The model said no",
+  },
+  "status": 500,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "f0443a342c5ef547",
+        "selectedText": "😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "😀",
+      "processId": "chat",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > refuses other questions 12`] = `
+{
+  "asked": [
+    {
+      "images": [
+        {
+          "bytes": "iVBORw0KGgo=",
+          "displayName": "region-0.png",
+        },
+      ],
+      "prompt": "Question: NO ANSWER",
+    },
+  ],
+  "body": {
+    "code": "unknown",
+    "message": "Copilot SDK error: The model said no",
+  },
+  "status": 500,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "f0443a342c5ef547",
+        "selectedText": "😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "😀",
+      "processId": "chat",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > refuses other questions 13`] = `
+{
+  "asked": [
+    {
+      "images": [],
+      "model": "gpt-6-luna",
+      "prompt": "Question: EMPTY ANSWER",
+    },
+  ],
+  "body": {
+    "code": "unknown",
+    "message": "No response received from Copilot SDK",
+  },
+  "status": 500,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "f0443a342c5ef547",
+        "selectedText": "😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "😀",
+      "processId": "chat",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > refuses other questions 14`] = `
+{
+  "asked": [
+    {
+      "images": [],
+      "model": "gpt-6-luna",
+      "prompt": "Question: EMPTY ANSWER",
+    },
+  ],
+  "body": {
+    "code": "unknown",
+    "message": "No response received from Copilot SDK",
+  },
+  "status": 500,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "f0443a342c5ef547",
+        "selectedText": "😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "😀",
+      "processId": "chat",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes > refuses other questions 15`] = `
+{
+  "asked": [
+    {
+      "images": [
+        {
+          "bytes": "iVBORw0KGgo=",
+          "displayName": "region-0.png",
+        },
+      ],
+      "prompt": "Question: EMPTY ANSWER",
+    },
+  ],
+  "body": {
+    "code": "unknown",
+    "message": "No response received from Copilot SDK",
+  },
+  "status": 500,
+  "stored": [
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "2689367b205c16ce",
+        "selectedText": "ok",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "ok",
+      "processId": "chat",
+      "question": "Why?",
+      "turnIndex": 0,
+    },
+    {
+      "anchor": {
+        "contextAfter": "",
+        "contextBefore": "",
+        "fingerprint": "f0443a342c5ef547",
+        "selectedText": "😀",
+      },
+      "answer": "Because "so"   😀",
+      "createdAt": "TIME",
+      "id": "ID",
+      "label": "😀",
+      "processId": "chat",
+      "turnIndex": 0,
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes that coc-server asks Copilot for, transport direct > asks about a picture with the repo model gpt-chosen 1`] = `
+{
+  "body": {
+    "message": {
+      "createdAt": "TIME",
+      "parts": [
+        {
+          "id": "p1",
+          "text": "echo: You are answering a question about a figure or equation region cropped from a research paper.
+The cropped region is attached as an image. Read it and answer concisely in Markdown. Do not restate the question. No preamble.
+
+Question: What?",
+        },
+      ],
+      "role": "ROLE_SIDE_NOTE",
+      "sideNote": {
+        "model": "gpt-chosen",
+        "question": "What?",
+        "usedVision": true,
+      },
+    },
+  },
+  "status": 200,
+  "told": [
+    {
+      "method": "session.create",
+      "params": {
+        "envValueMode": "direct",
+        "hooks": false,
+        "includeSubAgentStreamingEvents": true,
+        "model": "gpt-chosen",
+        "requestAutoModeSwitch": false,
+        "requestElicitation": false,
+        "requestExitPlanMode": false,
+        "requestPermission": true,
+        "requestUserInput": false,
+        "sessionId": "ID",
+      },
+    },
+    {
+      "method": "session.send",
+      "params": {
+        "attachments": [
+          {
+            "displayName": "region-0.png",
+            "path": "IMAGES/image-0.png",
+            "type": "file",
+          },
+        ],
+        "prompt": "You are answering a question about a figure or equation region cropped from a research paper.
+The cropped region is attached as an image. Read it and answer concisely in Markdown. Do not restate the question. No preamble.
+
+Question: What?",
+        "sessionId": "ID",
+      },
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes that coc-server asks Copilot for, transport direct > asks about a picture with the repo model undefined 1`] = `
+{
+  "body": {
+    "message": {
+      "createdAt": "TIME",
+      "parts": [
+        {
+          "id": "p1",
+          "text": "echo: You are answering a question about a figure or equation region cropped from a research paper.
+The cropped region is attached as an image. Read it and answer concisely in Markdown. Do not restate the question. No preamble.
+
+Question: What?",
+        },
+      ],
+      "role": "ROLE_SIDE_NOTE",
+      "sideNote": {
+        "question": "What?",
+        "usedVision": true,
+      },
+    },
+  },
+  "status": 200,
+  "told": [
+    {
+      "method": "session.create",
+      "params": {
+        "envValueMode": "direct",
+        "hooks": false,
+        "includeSubAgentStreamingEvents": true,
+        "requestAutoModeSwitch": false,
+        "requestElicitation": false,
+        "requestExitPlanMode": false,
+        "requestPermission": true,
+        "requestUserInput": false,
+        "sessionId": "ID",
+      },
+    },
+    {
+      "method": "session.send",
+      "params": {
+        "attachments": [
+          {
+            "displayName": "region-0.png",
+            "path": "IMAGES/image-0.png",
+            "type": "file",
+          },
+        ],
+        "prompt": "You are answering a question about a figure or equation region cropped from a research paper.
+The cropped region is attached as an image. Read it and answer concisely in Markdown. Do not restate the question. No preamble.
+
+Question: What?",
+        "sessionId": "ID",
+      },
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes that coc-server asks Copilot for, transport direct > asks about text with the repo model  gpt-chosen  1`] = `
+{
+  "body": {
+    "code": "unknown",
+    "message": "Selected Copilot credential could not be read.",
+  },
+  "status": 500,
+  "told": [],
+}
+`;
+
+exports[`Rust front side notes that coc-server asks Copilot for, transport direct > asks about text with the repo model claude-chosen 1`] = `
+{
+  "body": {
+    "code": "unknown",
+    "message": "Selected Copilot credential could not be read.",
+  },
+  "status": 500,
+  "told": [],
+}
+`;
+
+exports[`Rust front side notes that coc-server asks Copilot for, transport direct > asks about text with the repo model gone-model 1`] = `
+{
+  "body": {
+    "code": "unknown",
+    "message": "Selected Copilot credential could not be read.",
+  },
+  "status": 500,
+  "told": [],
+}
+`;
+
+exports[`Rust front side notes that coc-server asks Copilot for, transport direct > asks about text with the repo model undefined 1`] = `
+{
+  "body": {
+    "code": "unknown",
+    "message": "Selected Copilot credential could not be read.",
+  },
+  "status": 500,
+  "told": [],
+}
+`;
+
+exports[`Rust front side notes that coc-server asks Copilot for, transport sdk > asks about a picture with the repo model gpt-chosen 1`] = `
+{
+  "body": {
+    "message": {
+      "createdAt": "TIME",
+      "parts": [
+        {
+          "id": "p1",
+          "text": "echo: You are answering a question about a figure or equation region cropped from a research paper.
+The cropped region is attached as an image. Read it and answer concisely in Markdown. Do not restate the question. No preamble.
+
+Question: What?",
+        },
+      ],
+      "role": "ROLE_SIDE_NOTE",
+      "sideNote": {
+        "model": "gpt-chosen",
+        "question": "What?",
+        "usedVision": true,
+      },
+    },
+  },
+  "status": 200,
+  "told": [
+    {
+      "method": "session.create",
+      "params": {
+        "envValueMode": "direct",
+        "hooks": false,
+        "includeSubAgentStreamingEvents": true,
+        "model": "gpt-chosen",
+        "requestAutoModeSwitch": false,
+        "requestElicitation": false,
+        "requestExitPlanMode": false,
+        "requestPermission": true,
+        "requestUserInput": false,
+        "sessionId": "ID",
+      },
+    },
+    {
+      "method": "session.send",
+      "params": {
+        "attachments": [
+          {
+            "displayName": "region-0.png",
+            "path": "IMAGES/image-0.png",
+            "type": "file",
+          },
+        ],
+        "prompt": "You are answering a question about a figure or equation region cropped from a research paper.
+The cropped region is attached as an image. Read it and answer concisely in Markdown. Do not restate the question. No preamble.
+
+Question: What?",
+        "sessionId": "ID",
+      },
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes that coc-server asks Copilot for, transport sdk > asks about a picture with the repo model undefined 1`] = `
+{
+  "body": {
+    "message": {
+      "createdAt": "TIME",
+      "parts": [
+        {
+          "id": "p1",
+          "text": "echo: You are answering a question about a figure or equation region cropped from a research paper.
+The cropped region is attached as an image. Read it and answer concisely in Markdown. Do not restate the question. No preamble.
+
+Question: What?",
+        },
+      ],
+      "role": "ROLE_SIDE_NOTE",
+      "sideNote": {
+        "question": "What?",
+        "usedVision": true,
+      },
+    },
+  },
+  "status": 200,
+  "told": [
+    {
+      "method": "session.create",
+      "params": {
+        "envValueMode": "direct",
+        "hooks": false,
+        "includeSubAgentStreamingEvents": true,
+        "requestAutoModeSwitch": false,
+        "requestElicitation": false,
+        "requestExitPlanMode": false,
+        "requestPermission": true,
+        "requestUserInput": false,
+        "sessionId": "ID",
+      },
+    },
+    {
+      "method": "session.send",
+      "params": {
+        "attachments": [
+          {
+            "displayName": "region-0.png",
+            "path": "IMAGES/image-0.png",
+            "type": "file",
+          },
+        ],
+        "prompt": "You are answering a question about a figure or equation region cropped from a research paper.
+The cropped region is attached as an image. Read it and answer concisely in Markdown. Do not restate the question. No preamble.
+
+Question: What?",
+        "sessionId": "ID",
+      },
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes that coc-server asks Copilot for, transport sdk > asks about text with the repo model  gpt-chosen  1`] = `
+{
+  "body": {
+    "message": {
+      "createdAt": "TIME",
+      "parts": [
+        {
+          "id": "p1",
+          "text": "echo: You are answering a quick side-question about a phrase highlighted inside a chat message.
+Answer concisely in Markdown. Do not restate the question. No preamble.
+
+Surrounding passage (the highlighted phrase is wrapped in ⟦ ⟧):
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀 ⟦a dangling pointer 😀⟧ 😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+Question: Why?",
+        },
+      ],
+      "role": "ROLE_SIDE_NOTE",
+      "sideNote": {
+        "model": " gpt-chosen ",
+        "question": "Why?",
+      },
+    },
+  },
+  "status": 200,
+  "told": [
+    {
+      "method": "session.create",
+      "params": {
+        "envValueMode": "direct",
+        "hooks": false,
+        "includeSubAgentStreamingEvents": true,
+        "model": "gpt-chosen",
+        "requestAutoModeSwitch": false,
+        "requestElicitation": false,
+        "requestExitPlanMode": false,
+        "requestPermission": true,
+        "requestUserInput": false,
+        "sessionId": "ID",
+      },
+    },
+    {
+      "method": "session.send",
+      "params": {
+        "prompt": "You are answering a quick side-question about a phrase highlighted inside a chat message.
+Answer concisely in Markdown. Do not restate the question. No preamble.
+
+Surrounding passage (the highlighted phrase is wrapped in ⟦ ⟧):
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀 ⟦a dangling pointer 😀⟧ 😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+Question: Why?",
+        "sessionId": "ID",
+      },
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes that coc-server asks Copilot for, transport sdk > asks about text with the repo model claude-chosen 1`] = `
+{
+  "body": {
+    "message": {
+      "createdAt": "TIME",
+      "parts": [
+        {
+          "id": "p1",
+          "text": "echo: You are answering a quick side-question about a phrase highlighted inside a chat message.
+Answer concisely in Markdown. Do not restate the question. No preamble.
+
+Surrounding passage (the highlighted phrase is wrapped in ⟦ ⟧):
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀 ⟦a dangling pointer 😀⟧ 😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+Question: Why?",
+        },
+      ],
+      "role": "ROLE_SIDE_NOTE",
+      "sideNote": {
+        "model": "claude-chosen",
+        "question": "Why?",
+      },
+    },
+  },
+  "status": 200,
+  "told": [
+    {
+      "method": "session.create",
+      "params": {
+        "envValueMode": "direct",
+        "hooks": false,
+        "includeSubAgentStreamingEvents": true,
+        "model": "claude-chosen",
+        "requestAutoModeSwitch": false,
+        "requestElicitation": false,
+        "requestExitPlanMode": false,
+        "requestPermission": true,
+        "requestUserInput": false,
+        "sessionId": "ID",
+      },
+    },
+    {
+      "method": "session.send",
+      "params": {
+        "prompt": "You are answering a quick side-question about a phrase highlighted inside a chat message.
+Answer concisely in Markdown. Do not restate the question. No preamble.
+
+Surrounding passage (the highlighted phrase is wrapped in ⟦ ⟧):
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀 ⟦a dangling pointer 😀⟧ 😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+Question: Why?",
+        "sessionId": "ID",
+      },
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes that coc-server asks Copilot for, transport sdk > asks about text with the repo model gone-model 1`] = `
+{
+  "body": {
+    "code": "unknown",
+    "message": "Copilot SDK error: Model "gone-model" is not available",
+  },
+  "status": 500,
+  "told": [
+    {
+      "method": "session.create",
+      "params": {
+        "envValueMode": "direct",
+        "hooks": false,
+        "includeSubAgentStreamingEvents": true,
+        "model": "gone-model",
+        "requestAutoModeSwitch": false,
+        "requestElicitation": false,
+        "requestExitPlanMode": false,
+        "requestPermission": true,
+        "requestUserInput": false,
+        "sessionId": "ID",
+      },
+    },
+    {
+      "method": "session.send",
+      "params": {
+        "prompt": "You are answering a quick side-question about a phrase highlighted inside a chat message.
+Answer concisely in Markdown. Do not restate the question. No preamble.
+
+Surrounding passage (the highlighted phrase is wrapped in ⟦ ⟧):
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀 ⟦a dangling pointer 😀⟧ 😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+Question: Why?",
+        "sessionId": "ID",
+      },
+    },
+  ],
+}
+`;
+
+exports[`Rust front side notes that coc-server asks Copilot for, transport sdk > asks about text with the repo model undefined 1`] = `
+{
+  "body": {
+    "message": {
+      "createdAt": "TIME",
+      "parts": [
+        {
+          "id": "p1",
+          "text": "echo: You are answering a quick side-question about a phrase highlighted inside a chat message.
+Answer concisely in Markdown. Do not restate the question. No preamble.
+
+Surrounding passage (the highlighted phrase is wrapped in ⟦ ⟧):
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀 ⟦a dangling pointer 😀⟧ 😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+Question: Why?",
+        },
+      ],
+      "role": "ROLE_SIDE_NOTE",
+      "sideNote": {
+        "question": "Why?",
+      },
+    },
+  },
+  "status": 200,
+  "told": [
+    {
+      "method": "session.create",
+      "params": {
+        "envValueMode": "direct",
+        "hooks": false,
+        "includeSubAgentStreamingEvents": true,
+        "model": "gpt-6-luna",
+        "requestAutoModeSwitch": false,
+        "requestElicitation": false,
+        "requestExitPlanMode": false,
+        "requestPermission": true,
+        "requestUserInput": false,
+        "sessionId": "ID",
+      },
+    },
+    {
+      "method": "session.send",
+      "params": {
+        "prompt": "You are answering a quick side-question about a phrase highlighted inside a chat message.
+Answer concisely in Markdown. Do not restate the question. No preamble.
+
+Surrounding passage (the highlighted phrase is wrapped in ⟦ ⟧):
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀 ⟦a dangling pointer 😀⟧ 😀aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+Question: Why?",
+        "sessionId": "ID",
+      },
+    },
+  ],
+}
+`;

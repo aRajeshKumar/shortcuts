@@ -1,9 +1,6 @@
 /**
- * Creating, changing and deleting projects and their context items must give
- * the same answers and the same files asked directly and through the Node
- * server, which passes the calls on, and the ones in the snapshots. Changes
- * made at the same time must all be kept. Runs with
- * COC_CONFORMANCE_TARGET=rust-front.
+ * Creating, changing and deleting projects and their context items: the answers and the files. Changes
+ * made at the same time must all be kept. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as os from 'os';
@@ -29,10 +26,10 @@ describe.skipIf(why !== undefined)(`Rust front project changes${why ? ` [skipped
     let log: unknown[];
 
     const start = async (): Promise<Side> => {
-        const front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server' });
+        const front = await startRustFront();
         return { front, store: new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') }) };
     };
-    const call = async (side: Side, method: string, body: Body, query = side === node ? '?node' : '') => {
+    const call = async (side: Side, method: string, body: Body, query = '') => {
         const res = await fetch(`${side.front.url}/rpc/coc.v1.ProjectService/${method}${query}`, {
             method: 'POST', headers: { 'content-type': 'application/json', 'accept-encoding': 'identity' }, body: JSON.stringify(body),
         });
@@ -223,7 +220,7 @@ describe.skipIf(why !== undefined)(`Rust front project changes${why ? ` [skipped
         const marks = Array.from({ length: 60 }, (_, n) => `t-${n}`);
         const answers = await Promise.all(marks.map((thread, n) => call(rust, 'UpdateProject', {
             project: { id, threadMarks: { [thread]: { resolved: true } } }, updateMask: 'threadMarks',
-        }, n % 2 ? '?node' : '')));
+        })));
         expect(answers.map(answer => answer.status)).toEqual(marks.map(() => 200));
         const { json } = await call(rust, 'GetProject', { id });
         expect(Object.keys((json.project as Body).threadMarks as object).sort()).toEqual([...marks].sort());

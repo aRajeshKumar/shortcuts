@@ -1,6 +1,5 @@
 /**
- * A plan whose repo waits for its pull request, on a coc-server without a Node server
- * (`COC_SERVER_WITHOUT_NODE`): its commits go to a second chat that submits them, and a plan without
+ * A plan whose repo waits for its pull request: its commits go to a second chat that submits them, and a plan without
  * commits lets the repo go on. The chats are ones with the fake CLI of other tests, which submits nothing.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */

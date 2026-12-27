@@ -1,6 +1,5 @@
 /**
- * Dream cards, listed and reviewed: a call that reaches Node first must get
- * the direct call's answer. Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * Dream cards, listed and reviewed. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -42,8 +41,7 @@ describe.skipIf(why !== undefined)(`Rust front dream cards${why ? ` [skipped: ${
     async function review(change: object, cards?: [string, string], more: object = {}): Promise<{ status: number; body: { code?: string; message?: string; card?: Record<string, unknown> } }> {
         const [a, b] = cards ?? [(await card()).id, (await card()).id];
         const run = async (id: string, node: boolean) => {
-            const { status, body, byFront } = await oneServiceAnswer(front.url, AutomationService, 'updateDreamCard', { card: { id, repoId: REPO, ...change }, updateMask: 'status', ...more }, node);
-            expect(byFront, JSON.stringify(change)).toBe(!node);
+            const { status, body } = await oneServiceAnswer(front.url, AutomationService, 'updateDreamCard', { card: { id, repoId: REPO, ...change }, updateMask: 'status', ...more });
             const text = JSON.stringify(body).replaceAll(id || 'no id', '<id>').replace(/"\d{4}-[^"]+Z"/g, '"<time>"').replace(/suggestions \d+/g, 'suggestions')
                 .replace(/"dedupFingerprint":"[^"]*"/, '"dedupFingerprint":"<own>"').replace(/"sourceRanges":\[[^\]]*\]/, '"sourceRanges":[]');
             return { status, body: JSON.parse(text) as { code?: string; message?: string; card?: Record<string, unknown> } };
@@ -55,7 +53,7 @@ describe.skipIf(why !== undefined)(`Rust front dream cards${why ? ` [skipped: ${
     }
 
     beforeAll(async () => {
-        const env = { COC_SERVICE_OWNER_AUTOMATION_SERVICE: 'server', COC_STORE_OWNER_SCHEDULES: 'server', COC_STORE_OWNER_SQLITE: 'server' };
+        const env = {};
         [front, off] = await Promise.all([
             startRustFront('127.0.0.1', env, false, undefined, ['dreams:', '  enabled: true']), startRustFront('127.0.0.1', env),
         ]);

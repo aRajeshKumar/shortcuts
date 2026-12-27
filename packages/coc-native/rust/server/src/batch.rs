@@ -8,7 +8,7 @@
 //! its index, whatever the order.
 //!
 //! A batch without a read of ours goes to Node as it came; one that no server
-//! can run is refused here.
+//! can run is refused here. Without Node, a read that is not ours fails alone.
 
 use std::future::Future;
 use std::sync::Arc;
@@ -59,7 +59,12 @@ pub fn split(
         let method = &read.method;
         let handler = registry.handler_for(method, headers);
         if handler.is_none() && registry.stream(method).is_none() {
-            split.node.push((index, read));
+            if registry.stands_alone() {
+                let why = format!("{method} is not served here");
+                split.refused.push((index, ConnectError::new(Code::Unimplemented, why)));
+            } else {
+                split.node.push((index, read));
+            }
             continue;
         }
         match handler.filter(|_| is_read(method)) {
@@ -70,7 +75,7 @@ pub fn split(
             }
         }
     }
-    let ours = !split.owned.is_empty() || !split.refused.is_empty();
+    let ours = registry.stands_alone() || !split.owned.is_empty() || !split.refused.is_empty();
     Ok(ours.then_some(split))
 }
 
@@ -211,6 +216,23 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_read_that_nobody_answers_fails_alone_without_node() {
+        let read = BatchRead { method: "coc.v1.Nope/GetIt".into(), ..Default::default() };
+        let asked = services::encode(Codec::Json, &BatchReadsRequest { reads: vec![read] });
+        let split = |registry: &Registry| {
+            split(registry, &HeaderMap::new(), Codec::Json, asked.clone()).unwrap()
+        };
+        let mut registry = Registry::default();
+        assert!(split(&registry).is_none());
+        registry.stand_alone();
+        let split = split(&registry).unwrap();
+        assert!(split.node.is_empty());
+        let (index, error) = &split.refused[0];
+        assert_eq!((*index, error.code), (0, Code::Unimplemented));
+        assert_eq!(error.message, "coc.v1.Nope/GetIt is not served here");
+    }
 
     #[test]
     fn only_get_and_list_are_reads() {

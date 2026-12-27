@@ -13,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
 import { ChatService, ProjectService, Role } from '@plusplusoneplusplus/coc-api';
+import { defaultsInNode } from '../helpers/rust-switches';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const MOCK = path.resolve(__dirname, '../../../coc-native/rust/core/tests/fixtures/acp_turn/mock-agent.mjs');
@@ -39,7 +40,10 @@ describe.skipIf(why !== undefined).each(['server', 'node'])(`Freehand chats, tur
         const freehand = path.join(dir, 'freehand');
         // Lists one model; as an agent, writes down its process and its parent.
         fs.writeFileSync(freehand, `#!/bin/sh\n[ "$1" = models ] && echo mock-1 && exit\necho "$$ $PPID" >> "${dir}/agents"\nexec "${process.execPath}" "${MOCK}" "$@"\n`, { mode: 0o755 });
-        env = { COC_TURN_OWNER_ACP: owner, COC_FREEHAND_PATH: freehand, FREEHAND_HOME: path.join(dir, 'home') };
+        env = {
+            COC_SERVER_WITHOUT_NODE: '0', ...(owner === 'node' ? defaultsInNode() : {}), COC_TURN_OWNER_ACP: owner,
+            COC_FREEHAND_PATH: freehand, FREEHAND_HOME: path.join(dir, 'home'),
+        };
         front = await startRustFront('127.0.0.1', env, false, data);
         await client(ProjectService).createRepo({ id: REPO, rootPath: repo, name: 'freehand' });
     }, 180_000);

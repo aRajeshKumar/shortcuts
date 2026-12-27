@@ -338,6 +338,16 @@ pub struct Settings {
     pub models: Option<Js>,
 }
 
+/// Refuses a task that names no agent and wants one picked while picking is off.
+pub fn may_pick_agent(payload: &Js, on: bool) -> Result<(), String> {
+    let asks =
+        provider(&payload.prop("provider")).is_none() && auto_requested(&payload.prop("context"));
+    if asks && !on {
+        return Err(AUTO_IS_OFF.into());
+    }
+    Ok(())
+}
+
 /// The provider whose tiers and models [`prepare_chat`] reads: the task's own
 /// one, or none for the server's default.
 pub fn tier_provider(input: &Js) -> Option<String> {
@@ -357,10 +367,8 @@ pub fn prepare_chat(input: &mut Js, settings: &Settings) -> Result<(), String> {
     }
     let has_provider = provider(&payload.prop("provider")).is_some();
     if is_chat && !has_provider && filled(&payload.prop("processId")).is_none() {
+        may_pick_agent(&payload, settings.auto_routing)?;
         let requested = auto_requested(&payload.prop("context"));
-        if requested && !settings.auto_routing {
-            return Err(AUTO_IS_OFF.into());
-        }
         if requested || settings.auto_routing {
             let routing = Js::obj(vec![("requested", Js::Bool(true))]);
             let context = payload.prop("context").spread(vec![("autoProviderRouting", routing)]);
@@ -489,7 +497,7 @@ fn is_set(value: &Js) -> bool {
 
 /// Replace the asked effort tier by its model and effort. The tier's name
 /// stays, for the chat's later turns.
-pub(super) fn apply_tier(payload: &Js, config: &mut Js, settings: &Settings) -> Result<(), String> {
+pub fn apply_tier(payload: &Js, config: &mut Js, settings: &Settings) -> Result<(), String> {
     let tier = config.prop("effortTier");
     if matches!(tier, Js::Undef) {
         return Ok(());

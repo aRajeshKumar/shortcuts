@@ -1,7 +1,6 @@
 /**
- * Chat folders, pinned and filed chat groups, the pin order and what was read
- * must be the same asked directly and through the Node server, which passes
- * the calls on, and as in the snapshots. Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * Chat folders, pinned and filed chat groups, the pin order and what was read. Runs with
+ * COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as path from 'path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -25,13 +24,13 @@ describe.skipIf(why !== undefined)(`Rust front chat list layout${why ? ` [skippe
     let scopeId: string;
 
     const start = async (): Promise<Side> => {
-        const front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server' });
+        const front = await startRustFront();
         return { front, store: new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') }), ids: [] };
     };
     /** One request; `<1>` in it is the first folder made, and in the answer too. Times of the change itself read `<now>`. */
     const call = async (side: Side, method: string, body: Body) => {
         const { front, ids } = side;
-        const res = await fetch(`${front.url}/rpc/coc.v1.ProjectService/${method}${side === node ? '?node' : ''}`, {
+        const res = await fetch(`${front.url}/rpc/coc.v1.ProjectService/${method}`, {
             method: 'POST', headers: { 'content-type': 'application/json', 'accept-encoding': 'identity' },
             body: JSON.stringify(body).replace(/<(\d+)>/g, (_, n: string) => ids[Number(n) - 1]),
         });

@@ -1,8 +1,6 @@
 /**
- * PullRequestService asked directly and through the Node server, which passes
- * it on: the same answers and the same calls to GitHub, so what is cached and
- * what a write drops too, as in the snapshots. Each server has its own fake
- * GitHub in the same state. Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * PullRequestService: its answers and its calls to a fake GitHub, so what is cached and what a write
+ * drops too. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
@@ -65,7 +63,7 @@ describe.skipIf(why !== undefined)(`Rust front pull requests${why ? ` [skipped: 
             [`src/x.ts@${ELSEWHERE.base}`]: 'one\ntwo\nthree\n', [`src/x.ts@${ELSEWHERE.head}`]: 'one\ntwo\nTHREE\n',
             [`src/new.ts@${ELSEWHERE.head}`]: 'export {};\n',
         });
-        const front = await startRustFront('127.0.0.1', { COC_TEST_GITHUB_API: github.url, COC_STORE_OWNER_SQLITE: 'server' });
+        const front = await startRustFront('127.0.0.1', { COC_TEST_GITHUB_API: github.url });
         return { front, github, ids: new Map() };
     };
     const token = (value: string | undefined) => {
@@ -76,7 +74,7 @@ describe.skipIf(why !== undefined)(`Rust front pull requests${why ? ` [skipped: 
     const call = async (side: Side, method: string, { repoId, ...rest }: Body) => {
         const id = side.ids.get(String(repoId)) ?? repoId;
         const body = { ...rest, ...(id ? { repoId: id } : {}) };
-        const res = await fetch(`${side.front.url}/rpc/coc.v1.PullRequestService/${method}${side === node ? '?node' : ''}`, {
+        const res = await fetch(`${side.front.url}/rpc/coc.v1.PullRequestService/${method}`, {
             method: 'POST', headers: { 'content-type': 'application/json', 'accept-encoding': 'identity' }, body: JSON.stringify(body),
         });
         // When this server saved a chat, progress or a recent one: its own time.

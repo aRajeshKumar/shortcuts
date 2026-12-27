@@ -1,6 +1,6 @@
 /**
- * A coc-server on a computer that has no Node.js (`COC_SERVER_WITHOUT_NODE`, and `--node` names a program
- * that is not there): what needs one says so. Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * A coc-server on a computer that has no Node.js (`--node` names a program that is not there): what
+ * needs one says so. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as os from 'os';

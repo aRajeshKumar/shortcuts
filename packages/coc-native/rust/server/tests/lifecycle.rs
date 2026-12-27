@@ -70,6 +70,7 @@ impl Front {
         let mut child = Command::new(BIN)
             .envs(home.iter().map(|name| (name, concat!(env!("CARGO_TARGET_TMPDIR"), "/home"))))
             .envs(kept.iter().map(|switch| (switch, "node")))
+            .env("COC_SERVER_WITHOUT_NODE", "0")
             .envs(env.iter().copied())
             .args(["--node", node])
             .args(if flags.contains(&"--host") { &[][..] } else { &["--port", "0"][..] })
@@ -426,12 +427,19 @@ fn runs_without_node_and_says_what_is_missing() {
     let (status, body) = get(port, "/api/repos/no-such-address");
     assert_eq!(status, 404);
     assert!(body.contains("API route not found: /api/repos/no-such-address"), "{body}");
+    let (status, body) = get(port, "/api/workspaces/%ZZ/info");
+    assert_eq!((status, &*body), (400, r#"{"error":"Invalid request address"}"#));
 
     let localhost = IpAddr::from([127, 0, 0, 1]);
     let (status, body) = post_json(localhost, port, "/some/page/secret-name", "{}");
-    assert_eq!(status, 501);
-    assert!(body.contains("runs without Node, which POST /some/page still needs"), "{body}");
-    assert_eq!(front.line("[coc-server] missing without Node: POST /some/page"), "");
+    assert_eq!((status, &*body), (404, r#"{"error":"Not Found"}"#));
+
+    // Connect's answer to a method that no server has.
+    let unknown = post_json(localhost, port, "/rpc/coc.v1.ServerService/NoSuchMethod", "{}");
+    assert_eq!(unknown, (404, String::new()));
+    // A batch of reads answers as a stream, so it is asked as one.
+    let batch = post_json(localhost, port, "/rpc/coc.v1.ServerService/BatchReads", "{}");
+    assert_eq!(batch, (415, String::new()));
 
     let method = "coc.v1.ServerService/ListDevices";
     let (status, body) = post_json(localhost, port, &format!("/rpc/{method}?node"), "{}");

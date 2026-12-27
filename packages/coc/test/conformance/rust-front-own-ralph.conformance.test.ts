@@ -1,5 +1,5 @@
 /**
- * Ralph sessions on a coc-server without a Node server (`COC_SERVER_WITHOUT_NODE`), from the start to the
+ * Ralph sessions, from the start to the
  * final check: one that is launched, one that asks the user, and the runs of a schedule. The iterations are
  * chats with the fake CLI of other tests, whose script the goal picks. Runs with
  * COC_CONFORMANCE_TARGET=rust-front.

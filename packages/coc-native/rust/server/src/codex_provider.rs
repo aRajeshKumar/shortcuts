@@ -69,6 +69,7 @@ use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinSet;
 
+use crate::agent_git;
 use crate::chat_database::ChatDatabase;
 use crate::chat_delivery::has_server_message;
 use crate::chat_turns::{
@@ -657,7 +658,11 @@ impl CodexProvider {
             }
         }
         let env = settings.environment_variables.as_ref().filter(|env| !env.is_empty());
-        let spawn = match self.launch.spawn(proxy, env, wsl.as_deref()) {
+        let mut launch = CodexLaunch::clone(&self.launch);
+        if wsl.is_none() {
+            launch.env.extend(agent_git::env_of(&self.chats));
+        }
+        let spawn = match launch.spawn(proxy, env, wsl.as_deref()) {
             Ok(spawn) => spawn,
             Err(message) => return failed(message),
         };

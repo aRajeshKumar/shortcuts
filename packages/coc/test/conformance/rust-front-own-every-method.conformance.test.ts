@@ -1,5 +1,5 @@
 /**
- * Every method, stream and page of a coc-server without a Node server (`COC_SERVER_WITHOUT_NODE`),
+ * Every method, stream and page of a coc-server,
  * with every switch on: only what `STILL_NODES` names may need Node. A new method
  * needs a line in `CALLS`. Everything here is made up: the agents are fakes, and nothing gets past
  * this computer. Runs with COC_CONFORMANCE_TARGET=rust-front.

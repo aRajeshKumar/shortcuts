@@ -1,9 +1,8 @@
 /**
- * Changes to chats on a coc-server without a Node server (`COC_SERVER_WITHOUT_NODE`): a copy, a move,
- * settings, the pad, a note, the provider of a waiting chat, a decision card, a message taken back and
- * one sent as a turn ends.
- * `rust-front-queue-calls` compares the same calls with Node's. The CLIs are the fake ones of other
- * tests. Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * Changes to chats: a copy, a move, settings, the pad, a note, the provider of a waiting chat, a
+ * decision card, a message taken back and one sent as a turn ends. `rust-front-queue-calls` has more
+ * of these calls. The CLIs are the fake ones of other tests. Runs with
+ * COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as os from 'os';

@@ -1,10 +1,6 @@
 /**
- * Web page comments (`CommentService`, `kind=page`) must be the same whichever
- * way a request comes: straight to coc-server, or through Node (`?node`), as
- * from a phone. Reads of the same stored files must match byte for byte;
- * writes, whose ids and times differ, must match once those are named, in the
- * answers and in the files.
- * Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * Web page comments (`CommentService`, `kind=page`): the answers and the files, once ids and times are
+ * named. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as http from 'http';
@@ -23,7 +19,7 @@ type Method = keyof typeof CommentService.method;
 interface Answer { status: number; type?: string; encoding?: string; body: Buffer }
 
 function post(baseUrl: string, method: Method, body: Buffer | string, headers: Record<string, string>, node = false): Promise<Answer> {
-    const url = new URL(`/rpc/coc.v1.CommentService/${CommentService.method[method].name}${node ? '?node' : ''}`, baseUrl);
+    const url = new URL(`/rpc/coc.v1.CommentService/${CommentService.method[method].name}`, baseUrl);
     return new Promise((resolve, reject) => {
         const req = http.request(url, { method: 'POST', headers: { ...headers, 'content-length': String(Buffer.byteLength(body)) } }, res => {
             const chunks: Buffer[] = [];

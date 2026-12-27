@@ -1,5 +1,5 @@
 /**
- * Projects and schedules on a coc-server without a Node server (`COC_SERVER_WITHOUT_NODE`): making and
+ * Projects and schedules: making and
  * deleting a project, the automations it lists, a repo's schedule files, and clocks that go on after a
  * restart. The runs are chats with the fake CLI of other tests. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */

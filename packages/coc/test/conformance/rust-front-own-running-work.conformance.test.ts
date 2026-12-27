@@ -1,7 +1,6 @@
 /**
- * Work that goes on by itself, on a coc-server without a Node server (`COC_SERVER_WITHOUT_NODE`).
  * Commands a chat's agent left running: the chat shows them until they exit or are stopped, and the
- * server counts them. A chat that hangs is marked failed, and its work ends. `rust-front-chat-turns` checks the same with Node. The CLI is the fake one
+ * server counts them. A chat that hangs is marked failed, and its work ends. The CLI is the fake one
  * of other tests. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';

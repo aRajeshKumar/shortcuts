@@ -1,9 +1,6 @@
 /**
- * FileService's writes, searches, notes and project files must be the same whichever way a request
- * comes: straight to coc-server, or through its Node server (`?node`), as from a phone. Two fronts
- * get the same raw HTTP requests, each over its own copy of one repo. After each request the answers
- * must match byte for byte, and so must the files; a snapshot keeps the answers.
- * Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * FileService's writes, searches, notes and project files, as raw HTTP requests over a copy of one
+ * repo. A snapshot keeps the answers and the files. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
@@ -15,7 +12,7 @@ import { create, toBinary } from '@bufbuild/protobuf';
 import { CreateFileRequestSchema, ProjectService, RootKind, SearchFilesRequestSchema, createCocClient, createCocTransport, recordDocumentId } from '@plusplusoneplusplus/coc-api';
 import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { CanvasStore, type CreateCanvasInput } from '../../src/server/canvas/canvas-store';
+import { CanvasStore, type CreateCanvasInput } from '../helpers/stores/canvas-store';
 import { loggedAnswer } from './answer-log';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
@@ -34,7 +31,7 @@ interface Answer { status: number; type?: string; body: Buffer }
 let node: RustFront;
 
 function post(baseUrl: string, method: string, headers: Record<string, string>, body: Buffer | string): Promise<Answer> {
-    const url = new URL(`/rpc/coc.v1.FileService/${method}${baseUrl === node.url ? '?node' : ''}`, baseUrl);
+    const url = new URL(`/rpc/coc.v1.FileService/${method}`, baseUrl);
     return new Promise((resolve, reject) => {
         const req = http.request(url, { method: 'POST', headers: { ...headers, 'content-length': String(Buffer.byteLength(body)) } }, res => {
             const chunks: Buffer[] = [];

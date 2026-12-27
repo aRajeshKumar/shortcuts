@@ -1,0 +1,356 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Rust front export and import > exports what is stored 1`] = `
+[
+  "[["application/json; charset=utf-8","Origin","true","GET, POST, PUT, PATCH, DELETE, OPTIONS","Authorization, Content-Type"],"http://localhost:4000"]",
+  "export | 200 2289 characters, b846abc3f3285aa13d8ee79401796439e982d37d72348b30e82dcc7a68b4f031",
+]
+`;
+
+exports[`Rust front export and import > merges what is missing 1`] = `
+[
+  "answer | 200 {"importedProcesses":1,"importedWorkspaces":1,"importedQueueFiles":1,"importedBlobFiles":1,"importedScheduleFiles":1,"importedRepoPreferenceFiles":2,"errors":["Failed to add process chat-3: [sqlite:1555] UNIQUE constraint failed: processes.id","Failed to merge queue file for /x: snap.pending is not iterable"]}",
+  "repos/ | 200 ",
+  "repos/my_work/ | 200 ",
+  "repos/my_work/.github/ | 200 ",
+  "repos/my_work/.github/skills/ | 200 ",
+  "repos/my_work/.github/skills/swe-1on1-notes/ | 200 ",
+  "repos/my_work/.github/skills/swe-1on1-notes/SKILL.md | 200 ---
+name: swe-1on1-notes
+description: Synthesizes rough software engineering manager 1:1 notes into themes, follow-ups, commitments, risks, coaching signals, and next-meeting prep. Use in the My Work workspace when working with 1:1 notes or people-management notes.
+metadata:
+  version: "0.0.1"
+---
+
+# SWE 1:1 Notes
+
+Use this skill only in the My Work workspace for software engineering manager 1:1 notes. Do not use it for source-code repositories, implementation tasks, product specs, or general engineering analysis.
+
+## Instructions
+
+1. Treat the input as private manager notes.
+2. Preserve facts separately from interpretations.
+3. Extract concise themes, follow-ups, commitments, risks, coaching signals, and open questions.
+4. Keep the output practical and manager-ready.
+5. Avoid inventing details that are not present in the notes.
+
+## Output Format
+
+### Summary
+
+Briefly summarize the conversation.
+
+### Follow-ups
+
+List concrete follow-ups with owners when known.
+
+### Commitments
+
+List commitments made by either person.
+
+### Risks or Concerns
+
+Call out schedule, morale, collaboration, execution, or ambiguity risks.
+
+### Coaching or Career Signals
+
+Capture growth areas, strengths, aspirations, or feedback evidence.
+
+### Next 1:1 Prep
+
+List topics to revisit next time.
+",
+  "repos/repo-a/ | 200 ",
+  "repos/repo-a/preferences.json | 200 {
+  "lastSkills": {
+    "ask": [
+      "one"
+    ]
+  },
+  "defaultModel": "m"
+}",
+  "repos/repo-a/queues.json | 200 {
+  "version": 3,
+  "savedAt": "",
+  "repoRootPath": "/work/a",
+  "repoId": "repo-a",
+  "pending": [
+    {
+      "id": "q1"
+    },
+    {
+      "id": "q2"
+    }
+  ],
+  "history": [
+    {
+      "1": "one",
+      "2": "two",
+      "id": "h1"
+    }
+  ],
+  "isPaused": true
+}",
+  "repos/repo-a/schedules/ | 200 ",
+  "repos/repo-a/schedules/nightly.yaml | 200 id: nightly
+name: 'Nightly: "build"'
+cron: 0 1 * * *
+params:
+  a: '1'
+status: active
+",
+  "repos/repo-a/schedules/weekly.yaml | 200 id: weekly
+name: W
+",
+  "repos/repo-b/ | 200 ",
+  "repos/repo-b/preferences.json | 200 {}",
+  "repos/repo-c/ | 200 ",
+  "repos/repo-old/ | 200 ",
+  "repos/repo-old/canvas-ext/ | 200 ",
+  "repos/repo-old/notes/ | 200 ",
+  "repos/repo-old/notes/kept.md | 200 id: old",
+  "blobs/ | 200 ",
+  "blobs/other.txt | 200 kept",
+  "blobs/q1.images.json | 200 [
+  "data:image/png;base64,AA=="
+]",
+  "blobs/q2.images.json | 200 []",
+  "preferences.json | 200 {
+  "global": {
+    "theme": "light",
+    "unknownKey": {
+      "kept": [
+        1,
+        null
+      ]
+    }
+  }
+}",
+  "config.yaml | 200 terminal:
+  enabled: false
+skills:
+  autoUpdate: false
+  defaultSkills: []
+",
+  "queue_tasks | 200 []",
+  "queue_repo_state | 200 []",
+  "schedule_runs | 200 [{"completed_at":null,"duration_ms":5,"error":null,"id":"run-1","process_id":null,"repo_id":"repo-a","schedule_id":"nightly","started_at":"TIME","status":"completed","summary":null,"task_id":null,"trigger":"cron"}]",
+  "documents | 200 []",
+  "processes | 200 2469 characters, 1f1f6143da3c17ba6fe92e388e764ddca056eab37e5bac8a35f97800fd9af45a",
+  "conversation_turns | 200 [{"archived":0,"chat_mode_context":null,"compaction_summary":null,"content":"Hi","deleted_at":null,"display_only":0,"historical":0,"id":0,"images":null,"interrupted":0,"interruption_reason":null,"mode":null,"model":null,"paste_externalized":0,"pinned_at":null,"process_id":"chat-1","provider":null,"relay_request_id":null,"repo_group_context":null,"role":"user","sdk_event_id":null,"segment_id":null,"streaming":0,"suggestions":null,"timeline":"[]","timestamp":"TIME","token_usage":null,"tool_calls":null,"turn_index":0,"turn_source":null},{"archived":0,"chat_mode_context":null,"compaction_summary":null,"content":"Hello","deleted_at":null,"display_only":0,"historical":0,"id":0,"images":null,"interrupted":0,"interruption_reason":null,"mode":null,"model":"m","paste_externalized":0,"pinned_at":null,"process_id":"chat-1","provider":null,"relay_request_id":null,"repo_group_context":null,"role":"assistant","sdk_event_id":null,"segment_id":null,"streaming":0,"suggestions":null,"timeline":"[{\\"type\\":\\"content\\",\\"timestamp\\":\\"TIME\\",\\"content\\":\\"Hello\\"}]","timestamp":"TIME","token_usage":null,"tool_calls":"[{\\"id\\":\\"t1\\",\\"name\\":\\"bash\\",\\"status\\":\\"completed\\",\\"startTime\\":\\"TIME\\",\\"args\\":{\\"command\\":\\"ls\\"},\\"result\\":\\"x\\"}]","turn_index":1,"turn_source":null}]",
+  "workspaces | 200 [{"color":"#123456","description":null,"disabled_skills":null,"enabled_mcp_servers":null,"extra_skill_folders":null,"id":"repo-a","name":"Repo A","remote_url":"https://example.com/a.git","root_path":"/work/a","virtual":0},{"color":null,"description":null,"disabled_skills":null,"enabled_mcp_servers":null,"extra_skill_folders":null,"id":"repo-b","name":"B","remote_url":null,"root_path":"/b","virtual":0}]",
+]
+`;
+
+exports[`Rust front export and import > replaces everything 1`] = `
+[
+  "answer | 200 {"importedProcesses":2,"importedWorkspaces":1,"importedQueueFiles":1,"importedBlobFiles":1,"importedScheduleFiles":1,"importedRepoPreferenceFiles":1,"errors":[],"droppedCanvasRecords":1}",
+  "repos/ | 200 ",
+  "repos/my_work/ | 200 ",
+  "repos/my_work/.github/ | 200 ",
+  "repos/my_work/.github/skills/ | 200 ",
+  "repos/my_work/.github/skills/swe-1on1-notes/ | 200 ",
+  "repos/my_work/.github/skills/swe-1on1-notes/SKILL.md | 200 ---
+name: swe-1on1-notes
+description: Synthesizes rough software engineering manager 1:1 notes into themes, follow-ups, commitments, risks, coaching signals, and next-meeting prep. Use in the My Work workspace when working with 1:1 notes or people-management notes.
+metadata:
+  version: "0.0.1"
+---
+
+# SWE 1:1 Notes
+
+Use this skill only in the My Work workspace for software engineering manager 1:1 notes. Do not use it for source-code repositories, implementation tasks, product specs, or general engineering analysis.
+
+## Instructions
+
+1. Treat the input as private manager notes.
+2. Preserve facts separately from interpretations.
+3. Extract concise themes, follow-ups, commitments, risks, coaching signals, and open questions.
+4. Keep the output practical and manager-ready.
+5. Avoid inventing details that are not present in the notes.
+
+## Output Format
+
+### Summary
+
+Briefly summarize the conversation.
+
+### Follow-ups
+
+List concrete follow-ups with owners when known.
+
+### Commitments
+
+List commitments made by either person.
+
+### Risks or Concerns
+
+Call out schedule, morale, collaboration, execution, or ambiguity risks.
+
+### Coaching or Career Signals
+
+Capture growth areas, strengths, aspirations, or feedback evidence.
+
+### Next 1:1 Prep
+
+List topics to revisit next time.
+",
+  "repos/repo-a/ | 200 ",
+  "repos/repo-a/preferences.json | 200 {
+  "lastSkills": {
+    "ask": [
+      "one"
+    ]
+  },
+  "defaultModel": "m"
+}",
+  "repos/repo-a/queues.json | 200 {
+  "version": 3,
+  "savedAt": "",
+  "repoRootPath": "/work/a",
+  "repoId": "repo-a",
+  "pending": [
+    {
+      "id": "q1"
+    }
+  ],
+  "history": [
+    {
+      "1": "one",
+      "2": "two",
+      "id": "h1"
+    }
+  ],
+  "isPaused": true
+}",
+  "repos/repo-a/schedules/ | 200 ",
+  "repos/repo-a/schedules/nightly.yaml | 200 id: nightly
+name: 'Nightly: "build"'
+cron: 0 1 * * *
+params:
+  a: '1'
+status: active
+",
+  "repos/repo-old/ | 200 ",
+  "repos/repo-old/canvas-ext/ | 200 ",
+  "repos/repo-old/notes/ | 200 ",
+  "repos/repo-old/notes/kept.md | 200 id: old",
+  "blobs/ | 200 ",
+  "blobs/other.txt | 200 kept",
+  "blobs/q1.images.json | 200 [
+  "data:image/png;base64,AA=="
+]",
+  "preferences.json | 200 {
+  "global": {
+    "theme": "dark",
+    "unknownKey": {
+      "kept": [
+        1,
+        null
+      ]
+    }
+  }
+}",
+  "config.yaml | 200 terminal:
+  enabled: false
+skills:
+  autoUpdate: false
+  defaultSkills: []
+",
+  "queue_tasks | 200 []",
+  "queue_repo_state | 200 []",
+  "schedule_runs | 200 [{"completed_at":null,"duration_ms":5,"error":null,"id":"run-1","process_id":null,"repo_id":"repo-a","schedule_id":"nightly","started_at":"TIME","status":"completed","summary":null,"task_id":null,"trigger":"cron"}]",
+  "documents | 200 []",
+  "processes | 200 1621 characters, c7b0d132051614a8b7c2ba8c5d5e11f18f91aaf5722fe7a21e0ea3eab72389f2",
+  "conversation_turns | 200 [{"archived":0,"chat_mode_context":null,"compaction_summary":null,"content":"Hi","deleted_at":null,"display_only":0,"historical":0,"id":0,"images":null,"interrupted":0,"interruption_reason":null,"mode":null,"model":null,"paste_externalized":0,"pinned_at":null,"process_id":"chat-1","provider":null,"relay_request_id":null,"repo_group_context":null,"role":"user","sdk_event_id":null,"segment_id":null,"streaming":0,"suggestions":null,"timeline":"[]","timestamp":"TIME","token_usage":null,"tool_calls":null,"turn_index":0,"turn_source":null},{"archived":0,"chat_mode_context":null,"compaction_summary":null,"content":"Hello","deleted_at":null,"display_only":0,"historical":0,"id":0,"images":null,"interrupted":0,"interruption_reason":null,"mode":null,"model":"m","paste_externalized":0,"pinned_at":null,"process_id":"chat-1","provider":null,"relay_request_id":null,"repo_group_context":null,"role":"assistant","sdk_event_id":null,"segment_id":null,"streaming":0,"suggestions":null,"timeline":"[{\\"type\\":\\"content\\",\\"timestamp\\":\\"TIME\\",\\"content\\":\\"Hello\\"}]","timestamp":"TIME","token_usage":null,"tool_calls":"[{\\"id\\":\\"t1\\",\\"name\\":\\"bash\\",\\"status\\":\\"completed\\",\\"startTime\\":\\"TIME\\",\\"args\\":{\\"command\\":\\"ls\\"},\\"result\\":\\"x\\"}]","turn_index":1,"turn_source":null}]",
+  "workspaces | 200 [{"color":"#123456","description":null,"disabled_skills":null,"enabled_mcp_servers":null,"extra_skill_folders":null,"id":"repo-a","name":"Repo A","remote_url":"https://example.com/a.git","root_path":"/work/a","virtual":0}]",
+]
+`;
+
+exports[`Rust front export and import > takes a data folder that someone moved and linked as part of the data 1`] = `
+[
+  [
+    "auth/",
+    "auth/github/",
+    "auth/github/locks/",
+    "blobs/",
+    "blobs/other.txt",
+    "chat-database-move.json",
+    "config.yaml",
+    "global-workspace/",
+    "logs/",
+    "logs/coc-service.ndjson",
+    "peer-channel.db",
+    "peer-channel.db-shm",
+    "peer-channel.db-wal",
+    "processes.db",
+    "processes.db-shm",
+    "processes.db-wal",
+    "repos/",
+    "repos/my_work/",
+    "repos/my_work/.github/",
+    "repos/my_work/.github/skills/",
+    "repos/my_work/.github/skills/swe-1on1-notes/",
+    "repos/my_work/.github/skills/swe-1on1-notes/SKILL.md",
+    "repos/repo-a/",
+    "repos/repo-b/",
+    "repos/repo-c/",
+    "repos/repo-moved",
+    "repos/repo-old/",
+    "repos/repo-old/canvas-ext/",
+    "repos/repo-old/notes/",
+    "repos/repo-old/notes/kept.md",
+    "server-identity.json",
+  ],
+  [
+    ".git/",
+    ".git/HEAD",
+    "a.images.json",
+  ],
+]
+`;
+
+exports[`Rust front export and import > wipes everything, and nothing outside the data folder 1`] = `
+[
+  [
+    "auth/",
+    "auth/github/",
+    "auth/github/locks/",
+    "blobs/",
+    "blobs/other.txt",
+    "chat-database-move.json",
+    "config.yaml",
+    "global-workspace/",
+    "logs/",
+    "logs/coc-service.ndjson",
+    "peer-channel.db",
+    "peer-channel.db-shm",
+    "peer-channel.db-wal",
+    "processes.db",
+    "processes.db-shm",
+    "processes.db-wal",
+    "repos/",
+    "repos/my_work/",
+    "repos/my_work/.github/",
+    "repos/my_work/.github/skills/",
+    "repos/my_work/.github/skills/swe-1on1-notes/",
+    "repos/my_work/.github/skills/swe-1on1-notes/SKILL.md",
+    "repos/repo-a/",
+    "repos/repo-b/",
+    "repos/repo-c/",
+    "repos/repo-old/",
+    "repos/repo-old/canvas-ext/",
+    "repos/repo-old/notes/",
+    "repos/repo-old/notes/kept.md",
+    "server-identity.json",
+  ],
+  [
+    ".git/",
+    ".git/HEAD",
+    "a.images.json",
+    "nightly.yaml",
+    "preferences.json",
+    "queues.json",
+  ],
+]
+`;

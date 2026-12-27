@@ -7,26 +7,7 @@ import { spawn } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { cocServerBinaryCandidates } from '@plusplusoneplusplus/coc-native';
 import { defaultsInNode } from './rust-switches';
-
-const RUST_TARGET = path.resolve(__dirname, '../../../coc-native/rust/target');
-const EXE = process.platform === 'win32' ? '.exe' : '';
-
-/** The file changed last, so an old build never hides a new one. */
-export function newestFile(candidates: readonly string[]): string | undefined {
-    return candidates.filter(file => fs.existsSync(file))
-        .map(file => ({ file, changed: fs.statSync(file).mtimeMs }))
-        .sort((a, b) => b.changed - a.changed)[0]?.file;
-}
-
-/** `COC_SERVER_BIN`, else the newest build: `cargo build`'s, or `npm run build:native`'s in packages/coc-native. */
-export function findCocServerBinary(): string | undefined {
-    const fromEnv = process.env.COC_SERVER_BIN?.trim();
-    if (fromEnv) {return fs.existsSync(fromEnv) ? fromEnv : undefined;}
-    const cargo = ['debug', 'release'].map(profile => path.join(RUST_TARGET, profile, `coc-server${EXE}`));
-    return newestFile([...cargo, ...cocServerBinaryCandidates()]);
-}
 
 /** A running coc-server, and what its Node server needs to join it. */
 export interface FrontProcess {
@@ -54,7 +35,7 @@ renameSync(${JSON.stringify(`${found}.new`)}, ${JSON.stringify(found)});
 setInterval(() => {}, 1000);
 `);
     const server = spawn(binary, ['--port', '0', '--node', process.execPath, '--entry', entry, '--'], {
-        stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, ...defaultsInNode(), ...env },
+        stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, COC_SERVER_WITHOUT_NODE: '0', ...defaultsInNode(), ...env },
     });
     let [stderr, url] = ['', undefined as string | undefined];
     server.stderr.on('data', (chunk: Buffer) => {

@@ -1,9 +1,7 @@
 /**
- * A chat's messages (`ChatService/ListMessages`) must be the same whoever
- * reads them: coc-server's and Node's answers must match byte for byte. The
- * chats are written to the database the servers share: one of each kind of
- * turn, then many put together at random from the same pieces.
- * Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * A chat's messages (`ChatService/ListMessages`). The chats are written to the server's database: one
+ * of each kind of turn, then many put together at random from the same pieces. Runs with
+ * COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -145,7 +143,7 @@ describe.skipIf(why !== undefined)(`Rust front chats${why ? ` [skipped: ${why}]`
         return id;
     }
 
-    const same = (request: object, byFront = true) => sameAnswer<{ nextPageToken?: string; messages?: Loose[] }>(front.url, 'listMessages', request, byFront);
+    const same = (request: object) => sameAnswer<{ nextPageToken?: string; messages?: Loose[] }>(front.url, 'listMessages', request);
 
     /** Every way a client reads a transcript. */
     async function sameEveryWay(chatId: string): Promise<void> {
@@ -169,7 +167,7 @@ describe.skipIf(why !== undefined)(`Rust front chats${why ? ` [skipped: ${why}]`
     }
 
     beforeAll(async () => {
-        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_QUEUE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server' });
+        front = await startRustFront();
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
         for (const [id, chat] of Object.entries(CHATS)) {await add(id, chat);}
     }, 180_000);
@@ -198,8 +196,8 @@ describe.skipIf(why !== undefined)(`Rust front chats${why ? ` [skipped: ${why}]`
         const chats = createCocClient(ChatService, transport);
         await createCocClient(ProjectService, transport).createRepo({ id: repoId, rootPath, name: repoId });
         await chats.updateQueue({ repoId, controls: { paused: true }, updateMask: { paths: ['paused'] } });
-        const created = await oneAnswer(front.url, 'createChat', { repoId, text: prompt, mode: 'CHAT_MODE_ASK' }, node);
-        expect(created).toMatchObject({ status: 200, byFront: !node });
+        const created = await oneAnswer(front.url, 'createChat', { repoId, text: prompt, mode: 'CHAT_MODE_ASK' });
+        expect(created).toMatchObject({ status: 200 });
         const id = (created.body as { chat: { id: string } }).chat.id;
         const sent = await chats.sendMessage({ chatId: id, text: 'Second waiting message' });
         expect(sent.delivery?.delivery).toBe('queued');

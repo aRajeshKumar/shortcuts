@@ -1,8 +1,6 @@
 /**
- * The event channel to other servers, which coc-server keeps: PeerService calls
- * that reach it directly and those Node passes on (`?node`: other computers' do)
- * get the same answers, and a call that came twice runs once. Runs with
- * COC_CONFORMANCE_TARGET=rust-front.
+ * The event channel to other servers: the answers of PeerService, and that a call that came twice runs
+ * once. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ChatService, PeerService, ServerService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
@@ -50,7 +48,7 @@ describe.skipIf(why !== undefined)(`Rust front event channel${why ? ` [skipped: 
             from, peers: createCocClient(PeerService, createCocTransport({ baseUrl: front.url, fetch: (url, init) => fetch(`${String(url)}${query}`, init) })),
         });
         direct = side('peer-direct', '');
-        relayed = side('peer-relayed', '?node');
+        relayed = side('peer-relayed', '');
     }, 120_000);
 
     afterAll(() => front?.close());

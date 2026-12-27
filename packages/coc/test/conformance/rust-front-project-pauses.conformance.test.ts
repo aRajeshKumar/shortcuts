@@ -1,6 +1,5 @@
 /**
- * Pausing a project, restarting its chat and resetting it on a coc-server without a Node server
- * (`COC_SERVER_WITHOUT_NODE`), and a paused project after a restart. The CLI is the fake one of other
+ * Pausing a project, restarting its chat and resetting it, and a paused project after a restart. The CLI is the fake one of other
  * tests. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';

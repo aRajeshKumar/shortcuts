@@ -1,6 +1,5 @@
 /**
- * Made-up chats for the tests that compare coc-server's answers with Node's:
- * one for each thing a chat can carry.
+ * Made-up chats for the tests of coc-server's answers: one for each thing a chat can carry.
  */
 import type { AIProcess, ConversationTurn, SqliteProcessStore } from '@plusplusoneplusplus/forge';
 

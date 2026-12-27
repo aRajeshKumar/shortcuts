@@ -165,7 +165,7 @@ describe.skipIf(why !== undefined)(`Rust front phone ports${why ? ` [skipped: ${
         expect(got('nobody: /%').status).toBe(400);
         expect(got(`a tunnel phone: ${SERVICE}/BatchReads`).body).toContain('permission_denied');
         const read = '{"method":"coc.v1.ServerService/BatchReads","request":{"reads":[{"method":"coc.v1.ServerService/ListDevices","requestJson":"{}"}]}}';
-        expect(await overSocket(tunnelPort(), TUNNEL, read)).toContain('permission_denied');
+        expect(await overSocket(tunnelPort(), TUNNEL, read)).toContain('is not served here');
     });
 
     it('lets only a pairing through the pairing port, and closes it', async () => {

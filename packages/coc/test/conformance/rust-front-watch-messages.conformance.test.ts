@@ -1,29 +1,29 @@
 /**
  * A chat's row and messages on EventService.Watch (what the phone apps
- * follow), which coc-server follows, are the same directly and through Node:
- * the chat, the messages after a known one, a growing
- * reply, a rewind, a chat that waits in its queue first, and the same again
- * after a reconnect. A Codex turn coc-server writes itself
- * (COC_TURN_OWNER_CODEX=server) is followed from its live turn, and GetChat
- * and UpdateChat put its reply over the stored turns from there too.
+ * follow): the chat, the messages after a known one, a growing reply, a
+ * rewind, a chat that waits in its queue first, and the same again after a
+ * reconnect.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { pathToFileURL } from 'url';
-import type { JsonValue } from '@bufbuild/protobuf';
+import { fromBinary, toJson, type JsonValue } from '@bufbuild/protobuf';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { GLOBAL_WORKSPACE_ID } from '@plusplusoneplusplus/coc-native';
-import { AutomationActionKind, AutomationService, ChatService, ChatView, ProjectService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { AutomationActionKind, AutomationService, ChatMode, ChatService, ChatView, ProjectService, WatchResponseSchema, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { CHATS, addChat } from './front-chats';
-import { oneAnswer, sameAnswer } from './front-parity';
+import { sameAnswer } from './front-parity';
 import { expectLogged, loggedUpdates } from './answer-log';
-import { openBoth, until, type Stream, type Transport } from './front-streams';
-import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
+import { open as watch, until, type Stream, type Transport } from './front-streams';
+import { ScriptedAgent, type ScriptedTurn } from './scripted-agent';
+import { rustFrontUnavailable, type RustFront } from './targets';
+import { startWithoutNode } from './without-node';
 
 const why = rustFrontUnavailable();
+const WS = 'ws-messages';
+const TRANSPORTS: Transport[] = ['json', 'proto', 'gzip', 'socket'];
 const HEARTBEAT = /"heartbeat":true|^0 5801$/;
 /** Past one read of the chat, which is once a second. */
 const nextRead = () => new Promise(resolve => setTimeout(resolve, 1_600));
@@ -34,42 +34,46 @@ describe.skipIf(why)('a chat\'s messages watched in the Rust front', () => {
     let front: RustFront;
     let store: SqliteProcessStore;
     let dir: string;
-    const control = () => path.join(dir, 'port');
+    let agent: ScriptedAgent;
     const chats = () => createCocClient(ChatService, createCocTransport({ baseUrl: front.url }));
 
     beforeAll(async () => {
         dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-messages-')));
-        front = await startRustFront('127.0.0.1', {
-            COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_QUEUE: 'server', COC_STORE_OWNER_AGENT_TOOLS: 'server', COC_SERVICE_OWNER_EVENT_SERVICE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server', COC_TURN_OWNER_CODEX: 'server', COC_TURN_CONTROL: control(),
-            NODE_OPTIONS: `--import=${pathToFileURL(path.join(__dirname, 'turn-control.mjs')).href}`,
-        });
+        agent = await ScriptedAgent.start();
+        front = await startWithoutNode(dir, WS, {}, '', agent.env);
+        await createCocClient(ProjectService, createCocTransport({ baseUrl: front.url })).createRepo({ id: WS, rootPath: path.join(dir, 'repo'), name: 'messages' });
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
         for (const [id, chat] of Object.entries(CHATS)) {await addChat(store, id, GLOBAL_WORKSPACE_ID, chat);}
-        await until('the turn control', () => fs.existsSync(control()) && fs.readFileSync(control(), 'utf-8') !== '');
     }, 180_000);
     afterAll(async () => {
         store?.close();
         await front?.close();
+        agent?.close();
         fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     });
 
-    async function turn(...steps: unknown[][]): Promise<void> {
-        const res = await fetch(`http://127.0.0.1:${fs.readFileSync(control(), 'utf-8')}`, { method: 'POST', body: JSON.stringify(steps) });
-        expect(res.status, await res.text()).toBe(200);
+    /** A chat whose turn has begun, and that turn. */
+    async function turnOf(text: string): Promise<[string, ScriptedTurn]> {
+        const { chat } = await chats().createChat({ repoId: WS, text, title: 'Messages' });
+        return [chat!.id, await agent.turn(text)];
     }
     const events = (stream: Stream) => stream.sent.filter(message => !HEARTBEAT.test(message));
-    async function open(transport: Transport, chat: JsonValue): Promise<Stream[]> {
-        const streams = await openBoth(front.url, transport, { subscriptions: [{ id: 'm', chat }] });
-        await until('both to send the chat', () => streams.every(s => events(s).length > 0));
-        return streams;
+    async function open(transport: Transport, chat: JsonValue): Promise<Stream> {
+        const stream = await watch(front.url, transport, { subscriptions: [{ id: 'm', chat }] });
+        await until('it to send the chat', () => events(stream).length > 0);
+        return stream;
     }
-    const same = ([ours, node]: Stream[], what: string) => expect(events(ours), what).toEqual(events(node));
+    /** The messages of a stream, read from its transport's encoding. */
+    const read = (stream: Stream) => events(stream).filter(message => /^([01] |m)/.test(message)).map(message => {
+        const text = message.replace(/^(\d |m)/, '');
+        return (text.startsWith('{') ? JSON.parse(text) : toJson(WatchResponseSchema, fromBinary(WatchResponseSchema, Buffer.from(text, 'hex')))) as Sent;
+    });
 
     /** What a client shows after all of a stream's events. */
     function shown(stream: Stream) {
         let chat: object | undefined;
         const messages = new Map<string, NonNullable<Sent['message']>>();
-        for (const sent of events(stream).map(message => JSON.parse(message.replace(/^\d /, '')) as Sent)) {
+        for (const sent of read(stream)) {
             chat = sent.chat ?? chat;
             if (sent.message) {messages.set(sent.message.id, sent.message);}
             if (sent.removedMessageId) {messages.delete(sent.removedMessageId);}
@@ -82,99 +86,77 @@ describe.skipIf(why)('a chat\'s messages watched in the Rust front', () => {
         return { chat, messages: [...messages.values()] };
     }
 
-    it('sends the same for every stored chat, and for one that is not there', async () => {
+    it('sends every stored chat, and one that is not there', async () => {
         const log = new Map<string, string[]>();
         await Promise.all([...Object.keys(CHATS), 'nowhere'].map(async chatId => {
-            const streams = await open('json', { chatId, afterMessageId: 'none', toolOutputMaxBytes: 5, keepToolNames: ['Bash'], omitAttachmentData: true });
+            const stream = await open('json', { chatId, afterMessageId: 'none', toolOutputMaxBytes: 5, keepToolNames: ['Bash'], omitAttachmentData: true });
             await nextRead();
-            same(streams, chatId);
-            log.set(chatId, loggedUpdates(events(streams[0])));
-            streams.forEach(s => s.close());
+            log.set(chatId, loggedUpdates(events(stream)));
+            stream.close();
         }));
-        expectLogged(Object.fromEntries([...log].sort(([a], [b]) => a < b ? -1 : 1)));
-        expect(front.log()).toContain('first chat messages followed here');
-        const streams = await open('json', { chatId: 'plan', afterMessageId: 't0' });
+        const later = await open('json', { chatId: 'plan', afterMessageId: 't0' });
         await nextRead();
-        same(streams, 'after a message');
-        streams.forEach(s => s.close());
+        log.set('plan after t0', loggedUpdates(events(later)));
+        later.close();
+        expectLogged(Object.fromEntries([...log].sort(([a], [b]) => a < b ? -1 : 1)));
     }, 60_000);
 
-    it.concurrent.each<Transport>(['json', 'proto', 'gzip', 'socket'])('sends the same reply as it grows, also after a reconnect (%s)', async transport => {
-        const id = await addChat(store, `growing-${transport}`, GLOBAL_WORKSPACE_ID, { status: 'running' });
-        await turn(['start', id], ['say', id, 'First'], ['store', id]);
+    it('sends a reply as it grows over every transport, also after a reconnect', async () => {
+        const [chatId, turn] = await turnOf('grow');
+        turn.say('First');
         for (const round of ['first', 'reconnected']) {
-            const streams = await open(transport, { chatId: id, afterMessageId: 't0' });
-            const change = async (what: string, ...steps: unknown[][]) => {
+            const streams = await Promise.all(TRANSPORTS.map(transport => open(transport, { chatId, afterMessageId: 't0' })));
+            const change = async (what: string, there: string, change: () => void) => {
+                change();
+                await until(`${round}: ${what}`, () => streams.every(s => JSON.stringify(read(s)).includes(there)));
                 await nextRead();
-                const before = streams.map(s => events(s).length);
-                await turn(...steps);
-                await until(`${round}: ${what}`, () => streams.every((s, i) => events(s).length > before[i]));
-                await nextRead();
-                same(streams, `${round}: ${what}`);
+                const [ours, ...others] = streams.map(shown);
+                for (const other of others) {expect(other, `${round}: ${what}`).toEqual(ours);}
+                return ours.messages;
             };
-            await change('more text', ['say', id, ` ${round}`]);
-            await change('a tool call', ['tool', id, { id: `call-${round}`, name: 'Bash', args: { command: 'ls', 1: 'one' }, result: 'a\nb' }]);
-            await change('text after it', ['say', id, 'After']);
+            await change('more text', round === 'first' ? 'First first' : `After first ${round}`, () => turn.say(` ${round}`));
+            await change('a tool call', `call-${round}`, () => {
+                turn.tool({ type: 'tool-start', toolCallId: `call-${round}`, toolName: 'bash', parameters: { command: 'ls', 1: 'one' } });
+                turn.tool({ type: 'tool-complete', toolCallId: `call-${round}`, result: 'a\nb' });
+            });
+            const messages = await change('text after it', `After ${round}`, () => turn.say(`After ${round}`));
+            expect(messages.filter(({ id }) => id === 't1')).toHaveLength(1);
             streams.forEach(s => s.close());
         }
+        turn.end();
     }, 90_000);
 
     it('ends the reply, takes rewound messages away and ends with the chat', async () => {
-        const id = await addChat(store, 'ending', GLOBAL_WORKSPACE_ID, { status: 'running' });
-        await turn(['start', id], ['say', id, 'So'], ['store', id]);
-        const streams = await open('json', { chatId: id, afterMessageId: 'none' });
-        await Promise.all(Array.from({ length: 40 }, async (_, i) => {
-            await new Promise(resolve => setTimeout(resolve, i * 20));
-            await turn(['say', id, ` w${i}`]);
-        }));
-        // GetChat answers here too while the reply streams.
+        const [id, turn] = await turnOf('end');
+        turn.say('So');
+        const stream = await open('json', { chatId: id, afterMessageId: 'none' });
+        for (let i = 0; i < 40; i++) {
+            await new Promise(resolve => setTimeout(resolve, 20));
+            turn.say(` w${i}`);
+        }
+        // Both read the reply while it streams.
         const chat = await chats().getChat({ id, view: ChatView.LIGHT });
         expect(chat.chat?.id).toBe(id);
-        await turn(['finish', id, 'completed']);
+        const renamed = await chats().updateChat({ chat: { id, title: 'Written' }, updateMask: { paths: ['title'] } });
+        expect(renamed.chat?.title).toBe('Written');
+        await sameAnswer(front.url, 'getChat', { id });
+        turn.end();
+        await until('the end of the reply', () => JSON.stringify(shown(stream).chat).includes('CHAT_STATE_IDLE'));
         await nextRead();
+        expect(JSON.stringify(shown(stream).messages.at(-1))).toMatch(/So w0 .*w39/);
+        expect(shown(stream).chat).toMatchObject({ title: 'Written', state: 'CHAT_STATE_IDLE' });
+        await chats().sendMessage({ chatId: id, text: 'again' });
+        const next = await agent.turn('again');
+        next.say('Once more');
+        next.end();
+        await until('the next reply', () => shown(stream).messages.length === 4 && JSON.stringify(shown(stream).chat).includes('CHAT_STATE_IDLE'));
+        await chats().deleteMessage({ chatId: id, messageId: 't2' });
+        await until('the rewind', () => events(stream).some(message => message.includes('"removedMessageId":"t2"')));
         await nextRead();
-        const [ours, node] = streams.map(shown);
-        expect(ours).toEqual(node);
-        expect(JSON.stringify(ours.messages.at(-1))).toMatch(/So w0 .*w39/);
-        await store.truncateConversationTurns(id, 1);
-        await until('the rewind', () => streams.every(s => events(s).some(message => message.includes('"removedMessageId":"t1"'))));
-        await nextRead();
-        expect(shown(streams[0])).toEqual(shown(streams[1]));
-        await store.removeProcess(id);
-        await until('the end', () => streams.every(s => events(s).some(message => message.includes('"ended"'))));
-        expect(events(streams[0]).at(-1)).toBe(events(streams[1]).at(-1));
-        streams.forEach(s => s.close());
-    }, 60_000);
-
-    it('sends the same for a turn coc-server writes itself, and reads its reply there for GetChat and UpdateChat', async () => {
-        const id = await addChat(store, 'written', GLOBAL_WORKSPACE_ID, { status: 'running' });
-        await turn(['codex', id, 'files wait']);
-        const streams = await open('json', { chatId: id, afterMessageId: 'none' });
-        // coc-server stores the reply's row before its first read, Node a moment later: what the client shows is the same.
-        const getChat = () => sameAnswer(front.url, 'getChat', { id });
-        await nextRead();
-        expect(shown(streams[0]), 'the reply before its text').toEqual(shown(streams[1]));
-        // Its checklist comes from the reply's plan.
-        expect(JSON.stringify(await getChat())).toContain('write a.txt');
-        const before = streams.map(s => events(s).length);
-        await turn(['steer', id, 'go left']);
-        await until('the reply\'s text', () => streams.every((s, i) => events(s).slice(before[i]).some(message => message.includes('steered: go left'))));
-        await nextRead();
-        expect(shown(streams[0]), 'the reply with its text').toEqual(shown(streams[1]));
-        await getChat();
-        // Node renames it; coc-server then answers with the same chat, the reply put over it.
-        const rename = { chat: { id, title: 'Written' }, updateMask: 'title' };
-        const [node, ours] = [await oneAnswer(front.url, 'updateChat', rename, true), await oneAnswer(front.url, 'updateChat', rename)];
-        expect(ours.byFront).toBe(true);
-        expect(ours).toMatchObject({ status: 200, body: node.body });
-        await turn(['finish', id, 'completed']);
-        await nextRead();
-        await nextRead();
-        expect(shown(streams[0]), 'the end of the reply').toEqual(shown(streams[1]));
-        expect(shown(streams[0]).chat).toMatchObject({ state: 'CHAT_STATE_IDLE' });
-        await getChat();
-        expect(front.log()).not.toContain('could not write');
-        streams.forEach(s => s.close());
+        expect(shown(stream).messages.map(({ id }) => id)).toEqual(['t0', 't1']);
+        await chats().deleteChat({ id });
+        await until('the end', () => events(stream).some(message => message.includes('"ended"')));
+        stream.close();
     }, 60_000);
 
     it('shows a chat that waits in its queue, then follows it', async () => {
@@ -191,39 +173,32 @@ describe.skipIf(why)('a chat\'s messages watched in the Rust front', () => {
             task = item?.case === 'task' ? item.value.id : undefined;
             await new Promise(resolve => setTimeout(resolve, 50));
         }
-        const streams = await open('json', { chatId: `queue_${task}` });
-        same(streams, 'the waiting chat');
-        expect(events(streams[0])[0]).toContain('"queue"');
+        const stream = await open('json', { chatId: `queue_${task}` });
+        expect(events(stream)[0]).toContain('"queue"');
         await pause(false);
-        await until('the chat to end', () => streams.every(s => /CHAT_STATE_(IDLE|DONE)/.test(events(s).at(-1)!)));
-        await nextRead();
-        expect(shown(streams[0]).chat).toEqual(shown(streams[1]).chat);
-        streams.forEach(s => s.close());
+        await until('the chat to end', () => /CHAT_STATE_(IDLE|DONE)/.test(events(stream).at(-1)!));
+        stream.close();
     }, 60_000);
 
-    it.each([true, false])('watches a stopped chat created by Node=%s with a queued follow-up', async node => {
-        const repoId = node ? 'ws-watch-node-waiting' : 'ws-watch-rust-waiting';
+    it('watches a chat with a queued follow-up while its queue is paused', async () => {
+        const repoId = 'ws-watch-waiting';
         const rootPath = path.join(dir, repoId);
         fs.mkdirSync(rootPath);
         await createCocClient(ProjectService, createCocTransport({ baseUrl: front.url })).createRepo({ id: repoId, rootPath, name: repoId });
         await chats().updateQueue({ repoId, controls: { paused: true }, updateMask: { paths: ['paused'] } });
-        const created = await oneAnswer(front.url, 'createChat', { repoId, text: 'First waiting message', mode: 'CHAT_MODE_ASK' }, node);
-        expect(created).toMatchObject({ status: 200, byFront: !node });
-        const id = (created.body as { chat: { id: string } }).chat.id;
+        const { id } = (await chats().createChat({ repoId, text: 'First waiting message', mode: ChatMode.ASK })).chat!;
         const sent = await chats().sendMessage({ chatId: id, text: 'Second waiting message' });
         expect(sent.delivery?.delivery).toBe('queued');
-        const streams = await open('json', { chatId: id, afterMessageId: 'none' });
-        await until('both streams to show the first message', () => streams.every(s => events(s).some(event => event.includes('First waiting message'))));
+        const stream = await open('json', { chatId: id, afterMessageId: 'none' });
+        await until('the first message', () => events(stream).some(event => event.includes('First waiting message')));
         await nextRead();
-        same(streams, 'queued chat and first message');
-        expect(shown(streams[0]).messages).toHaveLength(1);
-        expect(JSON.stringify(shown(streams[0]).chat)).toContain('Second waiting message');
-        streams.forEach(s => s.close());
+        expect(shown(stream).messages).toHaveLength(1);
+        expect(JSON.stringify(shown(stream).chat)).toContain('Second waiting message');
+        stream.close();
 
-        const activity = await openBoth(front.url, 'json', { subscriptions: [{ id: 'm', chat: { chatId: id, activity: true } }] });
-        await until('both activity snapshots', () => activity.every(s => events(s).some(event => event.includes('conversation-snapshot'))));
-        expect(events(activity[0])).toEqual(events(activity[1]));
-        expect(events(activity[0]).join()).toContain('First waiting message');
-        activity.forEach(s => s.close());
+        const activity = await watch(front.url, 'json', { subscriptions: [{ id: 'm', chat: { chatId: id, activity: true } }] });
+        await until('the activity snapshot', () => events(activity).some(event => event.includes('conversation-snapshot')));
+        expect(events(activity).join()).toContain('First waiting message');
+        activity.close();
     }, 60_000);
 });

@@ -65,6 +65,7 @@ describe.skipIf(!DISTRO)('chats coc-server runs in a WSL distribution', () => {
             '[model_providers.mock]', 'name = "mock"', `base_url = "${model.url}/v1"`, 'wire_api = "responses"', '',
         ].join('\n'));
         front = await startRustFront('127.0.0.1', {
+            COC_SERVER_WITHOUT_NODE: '0',
             COC_STORE_OWNER_SQLITE: 'server',
             COC_STORE_OWNER_QUEUE: 'server',
             COC_STORE_OWNER_AGENT_TOOLS: 'server',

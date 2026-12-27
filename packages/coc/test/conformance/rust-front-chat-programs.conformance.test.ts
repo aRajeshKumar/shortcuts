@@ -1,7 +1,6 @@
 /**
- * RunCommand and LaunchTerminal must be the same whoever answers: coc-server
- * runs an extension's command and opens a terminal as Node does. Runs with
- * COC_CONFORMANCE_TARGET=rust-front.
+ * RunCommand and LaunchTerminal: coc-server runs an extension's command and
+ * opens a terminal. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as os from 'os';
@@ -9,12 +8,11 @@ import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ChatService } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { oneServiceAnswer, sameServiceAnswer } from './front-parity';
+import { oneServiceAnswer } from './front-parity';
 import { rpcAddRepo, rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const selected = (process.env.COC_CONFORMANCE_TARGET ?? '').split(',').map(n => n.trim().toLowerCase()).includes('rust-front');
 const why = !selected ? 'COC_CONFORMANCE_TARGET does not include rust-front' : rustFrontUnavailable();
-const OWNED = { COC_SERVICE_OWNER_CHAT_SERVICE: 'server', COC_STORE_OWNER_SQLITE: 'server' };
 
 /** Notes each command in `ran.txt` beside it; `fails` throws. */
 const EXTENSION = `
@@ -34,10 +32,10 @@ describe.skipIf(why !== undefined)(`Rust front chat programs${why ? ` [skipped: 
     describe.each([true, false])('extension commands (turned on: %s)', enabled => {
         let front: RustFront;
         let folder: string;
-        const run = (request: object) => sameServiceAnswer(front.url, ChatService, 'runCommand', request);
+        const run = (request: object) => oneServiceAnswer(front.url, ChatService, 'runCommand', request).then(({ body }) => body);
 
         beforeAll(async () => {
-            front = await startRustFront('127.0.0.1', OWNED, false, undefined, ['canvasExtensions:', `  enabled: ${enabled}`]);
+            front = await startRustFront('127.0.0.1', {}, false, undefined, ['canvasExtensions:', `  enabled: ${enabled}`]);
             const root = path.join(tmp, `repo-${enabled}`);
             folder = path.join(root, '.github', 'extensions', 'notes');
             fs.mkdirSync(folder, { recursive: true });
@@ -60,8 +58,7 @@ describe.skipIf(why !== undefined)(`Rust front chat programs${why ? ` [skipped: 
             expect(answer).toEqual(enabled ? { handled: true } : {});
             const ran = path.join(folder, 'ran.txt');
             if (enabled) {
-                // Asked twice of each server.
-                expect(fs.readFileSync(ran, 'utf8')).toBe(`${JSON.stringify(args)}\n`.repeat(4));
+                expect(fs.readFileSync(ran, 'utf8')).toBe(`${JSON.stringify(args)}\n`);
                 expect(await run({ chatId: 'in-repo', name: 'fails' })).toMatchObject({ code: 'failed_precondition', message: expect.stringContaining('no such luck') as string });
             } else {
                 expect(fs.existsSync(ran)).toBe(false);
@@ -80,12 +77,12 @@ describe.skipIf(why !== undefined)(`Rust front chat programs${why ? ` [skipped: 
     // Elsewhere this opens a real window; the command lines for every system are in chat_programs.rs.
     describe.runIf(process.platform === 'linux')('terminals', () => {
         const start = (env: Record<string, string>, config: string[] = []) =>
-            startRustFront('127.0.0.1', { ...OWNED, DISPLAY: '', WAYLAND_DISPLAY: '', ...env }, false, undefined, config);
+            startRustFront('127.0.0.1', { DISPLAY: '', WAYLAND_DISPLAY: '', ...env }, false, undefined, config);
 
         it('are not opened without a display', async () => {
             const front = await start({});
             try {
-                const launch = (request: object) => sameServiceAnswer(front.url, ChatService, 'launchTerminal', request);
+                const launch = (request: object) => oneServiceAnswer(front.url, ChatService, 'launchTerminal', request).then(({ body }) => body);
                 const reason = 'No GUI display detected for terminal auto-launch.';
                 expect(await launch({ workingDirectory: ' /it\'s here ' })).toEqual({
                     workingDirectory: '/it\'s here', provider: 'copilot', reason, command: 'cd \'/it\'\\\'\'s here\' && copilot --yolo',
@@ -106,21 +103,14 @@ describe.skipIf(why !== undefined)(`Rust front chat programs${why ? ` [skipped: 
             fs.writeFileSync(path.join(bin, 'gnome-terminal'), `#!/bin/sh\nprintf '%s\\n' "$@" > "${opened}.$$.new"\n/bin/mv "${opened}.$$.new" "${opened}.$$"\n`, { mode: 0o755 });
             const front = await start({ DISPLAY: ':99', PATH: bin }, ['defaultProvider: claude', 'claude:', '  enabled: true']);
             try {
-                const seen = [];
-                for (const node of [true, false]) {
-                    const answer = await oneServiceAnswer(front.url, ChatService, 'launchTerminal', { workingDirectory: tmp }, node);
-                    expect(answer.byFront).toBe(!node);
-                    const file = await vi.waitFor(() => {
-                        const [name] = fs.readdirSync(tmp).filter(name => /^opened\.\d+$/.test(name));
-                        expect(name).toBeTruthy();
-                        return path.join(tmp, name);
-                    }, 10_000);
-                    seen.push({ answer: answer.body, args: fs.readFileSync(file, 'utf8') });
-                    fs.rmSync(file);
-                }
-                expect(seen[1]).toEqual(seen[0]);
+                const answer = await oneServiceAnswer(front.url, ChatService, 'launchTerminal', { workingDirectory: tmp });
+                const file = await vi.waitFor(() => {
+                    const [name] = fs.readdirSync(tmp).filter(name => /^opened\.\d+$/.test(name));
+                    expect(name).toBeTruthy();
+                    return path.join(tmp, name);
+                }, 10_000);
                 const command = `cd '${tmp}' && claude --dangerously-skip-permissions`;
-                expect(seen[1]).toEqual({
+                expect({ answer: answer.body, args: fs.readFileSync(file, 'utf8') }).toEqual({
                     answer: { workingDirectory: tmp, provider: 'claude', launched: true, terminal: 'gnome-terminal', command },
                     args: `--\n/bin/sh\n-lc\n${command}\n`,
                 });

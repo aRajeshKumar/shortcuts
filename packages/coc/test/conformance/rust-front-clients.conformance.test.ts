@@ -1,9 +1,7 @@
 /**
- * The Rust front tells the Node server who its clients are (src/server/front.ts).
- * Behind it every request reaches Node from loopback, so a client on another
- * address must still not pass Node's loopback-only checks. Runs with
- * COC_CONFORMANCE_TARGET=rust-front (CI: coc-serve-smoke) and needs a machine
- * address other than loopback to connect from.
+ * A client on another address must not pass the checks for loopback clients. Runs with
+ * COC_CONFORMANCE_TARGET=rust-front (CI: coc-serve-smoke) and needs a machine address other than
+ * loopback to connect from.
  */
 import * as http from 'http';
 import * as os from 'os';

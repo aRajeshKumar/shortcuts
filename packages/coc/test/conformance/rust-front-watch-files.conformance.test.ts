@@ -1,8 +1,6 @@
 /**
- * The `files` and `projects` targets of EventService.Watch, which coc-server
- * follows, are the same directly and through Node, byte for byte and in the
- * same order.
- * Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * The `files` and `projects` targets of EventService.Watch. Runs with
+ * COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -23,7 +21,7 @@ describe.skipIf(rustFrontUnavailable())('files and projects watched in the Rust 
     const projects = () => createCocClient(ProjectService, createCocTransport({ baseUrl: front.url }));
 
     beforeAll(async () => {
-        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_EVENT_SERVICE: 'server' });
+        front = await startRustFront();
     }, 180_000);
     afterAll(() => front?.close());
 

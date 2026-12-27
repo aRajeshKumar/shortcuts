@@ -1,29 +1,29 @@
 /**
- * Quick Ask must be the same whoever serves it: listing, asking, following up
- * and deleting side notes, and the answers that are not kept. Compares
- * coc-server's and Node's answers, what each asks the model (made up by the
- * scripted Copilot CLI, `side-note-answers.cjs`) and what each stores. Another
- * front compares what each tells that CLI.
+ * Quick Ask: listing, asking, following up and deleting side notes, and the
+ * answers that are not kept. What coc-server answers, asks the model (made up
+ * by the scripted Copilot CLI, `side-note-answers.cjs`), tells that CLI and
+ * stores is kept as snapshots.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { pathToFileURL } from 'url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatSideNotesManager } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { addChat, ended } from './front-chats';
-import { oneAnswer, sameAnswer, type ChatMethod } from './front-parity';
-import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
+import { oneAnswer, type ChatMethod } from './front-parity';
+import { rustFrontUnavailable, type RustFront } from './targets';
+import { startWithoutNode } from './without-node';
 
 type Loose = Record<string, any>;
 
 const why = rustFrontUnavailable();
-/** Node serves the first chat, coc-server the second. */
-const CHATS = ['chat-node', 'chat-ours'];
+const CHAT = 'chat';
 const WS = 'ws-notes';
-const CLI = path.resolve(__dirname, '../../../coc-native/rust/core/tests/fixtures/copilot/fake-cli.cjs');
+/** Without ids, times and the names of temporary folders. */
+const alike = (value: unknown) => JSON.parse(JSON.stringify(value).replace(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, 'ID')
+    .replace(/20\d\d-\d\d-\d\dT[\d:.]+Z/g, 'TIME').replace(/[^"]*coc-images-\w+(?:[\\/]+)/g, 'IMAGES/')) as Loose;
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
 const anchor = { selectedText: '  a dangling pointer 😀 ', contextBefore: `${'b'.repeat(500)}😀`, contextAfter: `😀${'a'.repeat(500)}` };
 
@@ -41,19 +41,13 @@ describe.skipIf(why !== undefined)(`Rust front side notes${why ? ` [skipped: ${w
         log = path.join(logs, 'log');
         temp = path.join(logs, 'temp');
         fs.mkdirSync(temp);
-        front = await startRustFront('127.0.0.1', {
-            COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_QUEUE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server',
-            // Signed in nowhere, so nothing goes to the network.
-            COPILOT_HOME: path.join(logs, 'copilot'),
-            COC_SIDE_NOTE_CLI: CLI, FAKE_COPILOT_ANSWERS: path.join(__dirname, 'side-note-answers.cjs'), SIDE_NOTE_ASKED: log, TMPDIR: temp, TEMP: temp,
-            NODE_OPTIONS: `--import=${pathToFileURL(path.join(__dirname, 'side-note-control.mjs')).href}`,
-        }, false, undefined, ['copilot:', '  transformTransport: sdk']);
+        front = await startWithoutNode(logs, WS, {}, 'copilot:\n  transformTransport: sdk\n', {
+            FAKE_COPILOT_ANSWERS: path.join(__dirname, 'side-note-answers.cjs'), SIDE_NOTE_ASKED: log, TMPDIR: temp, TEMP: temp,
+        });
         notes = new ChatSideNotesManager(front.dataDir);
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
-        const rootPath = path.join(front.dataDir, 'checkout');
-        fs.mkdirSync(rootPath);
-        await store.registerWorkspace({ id: WS, name: 'Notes', rootPath });
-        for (const id of CHATS) {await addChat(store, id, WS, ended);}
+        await store.registerWorkspace({ id: WS, name: 'Notes', rootPath: path.join(logs, 'repo') });
+        await addChat(store, CHAT, WS, ended);
     }, 180_000);
     beforeEach(() => {
         useModel(undefined);
@@ -67,58 +61,46 @@ describe.skipIf(why !== undefined)(`Rust front side notes${why ? ` [skipped: ${w
     });
 
     function useModel(quickAsk: string | undefined): void {
-        const file = path.join(front.dataDir, 'repos', WS, 'preferences.json');
-        fs.mkdirSync(path.dirname(file), { recursive: true });
-        fs.writeFileSync(file, JSON.stringify(quickAsk ? { defaultModels: { quickAsk } } : {}));
+        fs.writeFileSync(path.join(front.dataDir, 'repos', WS, 'preferences.json'), JSON.stringify(quickAsk ? { defaultModels: { quickAsk } } : {}));
     }
 
-    /** Without what differs between two runs: the chat, ids and times. */
-    const alike = (value: unknown, chat: string) => JSON.parse(JSON.stringify(value).replaceAll(chat, 'CHAT')
-        .replace(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, 'ID').replace(/20\d\d-\d\d-\d\dT[\d:.]+Z/g, 'TIME')) as unknown;
-
-    /** The same request to both servers, each about its own chat; coc-server's answer and what the model was asked. */
-    async function same(method: ChatMethod, request: (chat: string, at: number) => object): Promise<{ status: number; body: Loose; asked: Loose[] }> {
-        const runs = [];
-        for (const [at, chat] of CHATS.entries()) {
-            fs.writeFileSync(log, '');
-            const { status, body, byFront } = await oneAnswer(front.url, method, request(chat, at), at === 0);
-            if (JSON.stringify(body) !== '{}') {expect(byFront, method).toBe(at === 1);}
-            const asked = fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line) as Loose);
-            runs.push({ chat, status, body: body as Loose, asked, stored: await notes.list(WS, chat) });
-        }
-        const [nodes, ours] = runs.map(({ chat, ...run }) => alike(run, chat));
-        expect(ours, JSON.stringify(request('CHAT', 1))).toEqual(nodes);
-        return runs[1];
+    /** The answer to a request, what the model was asked for it and the notes stored then. */
+    async function said(method: ChatMethod, request: object): Promise<{ status: number; body: Loose; asked: Loose[] }> {
+        fs.writeFileSync(log, '');
+        const { status, body } = await oneAnswer(front.url, method, request);
+        const asked = fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line) as Loose);
+        expect(alike({ status, body, asked, stored: await notes.list(WS, CHAT) })).toMatchSnapshot();
+        return { status, body: body as Loose, asked };
     }
 
-    const ask = (sideNote: object, over: object = {}) => same('sendMessage', chatId => ({ chatId, workspaceId: WS, sideNote, ...over }));
-    const quick = (sideNote: object, over: object = {}) => same('sendMessage', () => ({ workspaceId: WS, sideNote, ...over }));
-    const list = (chat: string, workspaceId = WS) => sameAnswer<{ messages?: Loose[] }>(front.url, 'listMessages', { chatId: chat, workspaceId, sideNotesOnly: true });
+    const ask = (sideNote: object, over: object = {}) => said('sendMessage', { chatId: CHAT, workspaceId: WS, sideNote, ...over });
+    const quick = (sideNote: object, over: object = {}) => said('sendMessage', { workspaceId: WS, sideNote, ...over });
+    const list = (chat: string, workspaceId = WS) => said('listMessages', { chatId: chat, workspaceId, sideNotesOnly: true });
 
-    it('keeps a note, its follow-ups and their limit alike', async () => {
+    it('keeps a note, its follow-ups and their limit', async () => {
         const plain = await ask({ turnIndex: 1, anchor });
         expect(plain.body.message).toMatchObject({ role: 'ROLE_SIDE_NOTE', sideNote: { turnIndex: 1, anchor: { selectedText: 'a dangling pointer 😀' } } });
         expect(plain.asked).toHaveLength(1);
         await ask({ turnIndex: 0, anchor: { selectedText: 'ok' } }, { text: '  Why? \n' });
-        const ids = await Promise.all(CHATS.map(async chat => (await notes.list(WS, chat)).map(note => note.id)));
-        const reply = (text: string, id?: string) => same('sendMessage', (chatId, at) => ({ chatId, workspaceId: WS, text, sideNote: { sideNoteId: id ?? ids[at][0] } }));
+        const ids = (await notes.list(WS, CHAT)).map(note => note.id);
+        const reply = (text: string, id?: string) => said('sendMessage', { chatId: CHAT, workspaceId: WS, text, sideNote: { sideNoteId: id ?? ids[0] } });
         for (let turn = 2; turn <= 10; turn++) {expect((await reply(` And ${turn}? `)).status).toBe(200);}
         const full = await reply('One more?');
         expect([full.body.code, full.asked]).toEqual(['resource_exhausted', []]);
         expect((await reply('  ')).body.code).toBe('invalid_argument');
         expect((await reply('Hi', 'gone')).body.code).toBe('not_found');
-        for (const chat of [...CHATS, 'none', '']) {await list(chat);}
-        expect((await list(CHATS[1])).messages).toHaveLength(2);
-        for (const workspace of ['', '../x']) {await list(CHATS[1], workspace);}
+        for (const chat of [CHAT, 'none', '']) {await list(chat);}
+        expect((await list(CHAT)).body.messages).toHaveLength(2);
+        for (const workspace of ['', '../x']) {await list(CHAT, workspace);}
 
-        const remove = (id?: string) => same('deleteMessage', (chatId, at) => ({ chatId, workspaceId: WS, messageId: id ?? ids[at][0] }));
+        const remove = (id?: string) => said('deleteMessage', { chatId: CHAT, workspaceId: WS, messageId: id ?? ids[0] });
         expect((await remove()).status).toBe(200);
-        expect((await notes.list(WS, CHATS[1])).map(note => note.id)).toEqual([ids[1][1]]);
+        expect((await notes.list(WS, CHAT)).map(note => note.id)).toEqual([ids[1]]);
         expect((await remove()).status).toBe(404);
         expect((await remove('gone')).status).toBe(404);
     }, 60_000);
 
-    it('refuses the same questions', async () => {
+    it('refuses other questions', async () => {
         for (const [sideNote, over] of [
             [{ turnIndex: -1, anchor }], [{ anchor: { selectedText: ' x ' } }], [{}], [{ anchor: { selectedText: '😀' } }],
             [{ anchor }, { workspaceId: '' }], [{ anchor }, { workspaceId: 'a/b' }], [{ anchor }, { workspaceId: 'elsewhere' }], [{ anchor }, { chatId: 'none' }],
@@ -131,7 +113,7 @@ describe.skipIf(why !== undefined)(`Rust front side notes${why ? ` [skipped: ${w
         }
     }, 60_000);
 
-    it('answers without a chat alike', async () => {
+    it('answers without a chat', async () => {
         const history = Array.from({ length: 12 }, (_, at) => ({ question: at % 2 ? ` Q${at} ` : undefined, answer: at === 5 ? '  ' : `A${at}` }));
         const shown = await quick({ anchor, history }, { text: ' Why? ' });
         expect(shown.body.message.sideNote.question).toBe(' Why? ');
@@ -158,15 +140,14 @@ describe.skipIf(why !== undefined)(`Rust front side notes${why ? ` [skipped: ${w
     }, 60_000);
 
     it('does not bring back a note that is deleted while its follow-up is answered', async () => {
-        const chat = CHATS[1];
-        const { body } = await oneAnswer(front.url, 'sendMessage', { chatId: chat, workspaceId: WS, sideNote: { anchor } }) as { body: Loose };
+        const { body } = await oneAnswer(front.url, 'sendMessage', { chatId: CHAT, workspaceId: WS, sideNote: { anchor } }) as { body: Loose };
         const id = body.message.id as string;
-        const reply = oneAnswer(front.url, 'sendMessage', { chatId: chat, workspaceId: WS, text: 'GATE', sideNote: { sideNoteId: id } });
+        const reply = oneAnswer(front.url, 'sendMessage', { chatId: CHAT, workspaceId: WS, text: 'GATE', sideNote: { sideNoteId: id } });
         await vi.waitFor(() => expect(fs.readFileSync(log, 'utf8')).toContain('GATE'), { timeout: 20_000 });
-        await oneAnswer(front.url, 'deleteMessage', { chatId: chat, workspaceId: WS, messageId: id });
+        await oneAnswer(front.url, 'deleteMessage', { chatId: CHAT, workspaceId: WS, messageId: id });
         fs.writeFileSync(`${log}.open`, '');
-        expect(await reply).toMatchObject({ status: 404, body: { message: 'Side-note not found' }, byFront: true });
-        expect((await notes.list(WS, chat)).some(note => note.id === id)).toBe(false);
+        expect(await reply).toMatchObject({ status: 404, body: { message: 'Side-note not found' } });
+        expect((await notes.list(WS, CHAT)).some(note => note.id === id)).toBe(false);
     }, 60_000);
 });
 
@@ -177,41 +158,31 @@ describe.skipIf(why !== undefined).each(['sdk', 'direct'])('Rust front side note
 
     beforeAll(async () => {
         logs = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-side-notes-'));
-        front = await startRustFront('127.0.0.1', {
-            COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_QUEUE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server', COC_STORE_OWNER_AGENT_CATALOG: 'server',
+        front = await startWithoutNode(logs, WS, {}, `copilot:\n  transformTransport: ${transport}\n`, {
             // Signed in nowhere, so nothing goes to the network.
-            COPILOT_HOME: path.join(logs, 'copilot'),
-            COC_SIDE_NOTE_LOG: log(), COC_SIDE_NOTE_CLI: CLI,
-            NODE_OPTIONS: `--import=${pathToFileURL(path.join(__dirname, 'side-note-control.mjs')).href}`,
-        }, false, undefined, ['copilot:', `  transformTransport: ${transport}`]);
-        fs.mkdirSync(path.join(front.dataDir, 'repos', WS), { recursive: true });
+            COPILOT_HOME: path.join(logs, 'copilot'), COPILOT_GITHUB_TOKEN: '', FAKE_COPILOT_LOG: log(), FAKE_COPILOT_LAST_LINE: '',
+        });
     }, 180_000);
     afterAll(async () => {
         await front?.close();
         fs.rmSync(logs, { recursive: true, force: true });
     });
 
-    /** Both servers answer alike and tell the CLI alike; coc-server's answer and what the CLI got. */
-    async function same(quickAsk: string | undefined, request: object): Promise<{ status: number; body: Loose; told: Loose[] }> {
+    /** The answer, and what the CLI got for it. */
+    async function said(quickAsk: string | undefined, request: object): Promise<{ status: number; body: Loose; told: Loose[] }> {
         fs.writeFileSync(path.join(front.dataDir, 'repos', WS, 'preferences.json'), JSON.stringify(quickAsk ? { defaultModels: { quickAsk } } : {}));
-        const runs: Array<{ status: number; body: Loose; told: Loose[] }> = [];
-        for (const node of [true, false]) {
-            fs.writeFileSync(log(), '');
-            const { status, body, byFront } = await oneAnswer(front.url, 'sendMessage', { workspaceId: WS, ...request }, node);
-            expect(byFront).toBe(!node);
-            const told = fs.readFileSync(log(), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line
-                .replace(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, 'ID').replace(/coc-images-\w+/g, 'IMAGES')) as Loose)
-                // Each client says hello in its own words, which its own tests cover, and says goodbye when it likes.
-                .filter(({ method }) => ['session.create', 'session.send', 'session.model.switchTo'].includes(method as string));
-            runs.push({ status, body: JSON.parse(JSON.stringify(body).replace(/20\d\d-\d\d-\d\dT[\d:.]+Z/g, 'TIME')) as Loose, told });
-        }
-        expect(runs[1], JSON.stringify(request)).toEqual(runs[0]);
-        return runs[1];
+        fs.writeFileSync(log(), '');
+        const { status, body } = await oneAnswer(front.url, 'sendMessage', { workspaceId: WS, ...request });
+        const told = fs.readFileSync(log(), 'utf8').split('\n').filter(Boolean).map(line => alike(JSON.parse(line)))
+            // How a client says hello has its own tests, and it says goodbye when it likes.
+            .filter(({ method }) => ['session.create', 'session.send', 'session.model.switchTo'].includes(method as string));
+        expect({ status, body: alike(body), told }).toMatchSnapshot();
+        return { status, body: body as Loose, told };
     }
     const sent = (told: Loose[]) => told.filter(({ method }) => method === 'session.send').map(({ params }) => params as Loose);
 
     it.each([undefined, ' gpt-chosen ', 'claude-chosen', 'gone-model'])('asks about text with the repo model %s', async model => {
-        const { status, body, told } = await same(model, { sideNote: { anchor }, text: 'Why?' });
+        const { status, body, told } = await said(model, { sideNote: { anchor }, text: 'Why?' });
         if (transport === 'direct') {
             // Asked once more with the default model, which gets as far as the missing sign-in.
             expect([status === 200, body.message, told]).toEqual([false, 'Selected Copilot credential could not be read.', []]);
@@ -225,7 +196,7 @@ describe.skipIf(why !== undefined).each(['sdk', 'direct'])('Rust front side note
     }, 60_000);
 
     it.each([undefined, 'gpt-chosen'])('asks about a picture with the repo model %s', async model => {
-        const { status, body, told } = await same(model, { sideNote: { image: PNG }, text: 'What?' });
+        const { status, body, told } = await said(model, { sideNote: { image: PNG }, text: 'What?' });
         expect([status, body.message.sideNote.usedVision]).toEqual([200, true]);
         expect(sent(told)[0].attachments).toMatchObject([{ type: 'file', displayName: 'region-0.png' }]);
     }, 60_000);

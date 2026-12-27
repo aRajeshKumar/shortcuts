@@ -175,7 +175,7 @@ describe('attachOrStart', () => {
             });
             expect(handle.started).toBe(true);
         }
-        const always = ['COC_DESKTOP_DATA_DIR', 'COC_DESKTOP_HOST', 'COC_DESKTOP_PORT', 'COC_DESKTOP_STDIN_CONTROL', 'ELECTRON_RUN_AS_NODE'];
+        const always = ['COC_DESKTOP_DATA_DIR', 'ELECTRON_RUN_AS_NODE'];
         expect(envs.map(env => Object.keys(env).sort())).toEqual([always, [...always, 'SHORTCUTS_PROFILE']]);
         expect(envs[1].SHORTCUTS_PROFILE).toBe(profileFile);
     });
@@ -187,7 +187,6 @@ describe('attachOrStart', () => {
 
         expect(findFreePort).toHaveBeenCalledWith(DEFAULT_HOST, 41000);
         expect(spawnFront.mock.calls[0][1]).toEqual(expect.arrayContaining(['--port', '49222']));
-        expect(spawnFront.mock.calls[0][2].COC_DESKTOP_PORT).toBe('49222');
         expect(handle).toMatchObject({ started: true, port: 49222, url: 'http://127.0.0.1:49222' });
     });
 
@@ -199,7 +198,7 @@ describe('attachOrStart', () => {
             vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
             const child = new FakeChild();
             const state = { healthy: false };
-            const spawnFront = vi.fn((_binary: string, _args: string[]) => asChild(child));
+            const spawnFront = () => asChild(child);
             const outcome = attachOrStart({
                 frontBinary: FRONT,
                 deps: { probeHealth: async () => state.healthy, findFreePort: async () => 44000, spawnFront },
@@ -208,12 +207,11 @@ describe('attachOrStart', () => {
                 (error: Error) => ({ handle: undefined, error }),
             );
             await vi.waitFor(() => expect(child.listenerCount('exit')).toBe(1));
-            return { child, state, outcome, args: spawnFront.mock.calls[0][1] };
+            return { child, state, outcome };
         }
 
-        it('gives coc-server 120s, and accepts one that is ready after 30s', async () => {
-            const { child, state, outcome, args } = await startWithDefaultTimeout();
-            expect(args[args.indexOf('--ready-timeout') + 1]).toBe('120');
+        it('accepts a coc-server that is ready after 30s', async () => {
+            const { child, state, outcome } = await startWithDefaultTimeout();
             await vi.advanceTimersByTimeAsync(31_000);
             state.healthy = true;
             await vi.advanceTimersByTimeAsync(250);

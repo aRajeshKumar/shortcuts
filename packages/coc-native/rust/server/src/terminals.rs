@@ -1,16 +1,13 @@
-//! The web terminal (`COC_STORE_OWNER_TERMINALS=server`): the shells and their
-//! PTYs, the scrollback and the files under `repos/<repo>/terminals`. The
-//! session rules are `coc_native_core::terminal_sessions`, which the addon runs
-//! when Node owns the terminals; the PTYs are `coc_native_core::pty`.
+//! The web terminal: the shells and their PTYs, the scrollback and the files
+//! under `repos/<repo>/terminals`. The session rules are
+//! `coc_native_core::terminal_sessions`; the PTYs are `coc_native_core::pty`.
 //!
 //! A terminal lives until its shell exits or someone deletes it, not as long
 //! as a connection. When this process stops, the running ones are saved as
 //! exited with [`Terminals::stop`], so they can be restarted.
 //!
-//! Whether terminals are on and where a repo is come from Node each time
+//! Whether terminals are on and where a repo is are asked for each time
 //! (`terminal-context`).
-//!
-//! Node's side is coc's `server/terminal/front-terminals.ts`.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -22,7 +19,7 @@ use coc_api::v1::{
     DeleteTerminalRequest, DeleteTerminalResponse, ListTerminalsRequest, ListTerminalsResponse,
     RestartTerminalRequest, RestartTerminalResponse, Terminal,
 };
-use coc_base::store_owner::{is_rust_switch, StoreId};
+use coc_base::rust_switches::is_rust_switch;
 use coc_base::workspace::{build_wsl_command_args, wsl_executable_path, ExecutionContext, Host};
 use coc_native_core::pty::{PtyEvent, PtyProcess, PtySpawnOptions};
 use coc_native_core::terminal_sessions::{
@@ -37,9 +34,8 @@ use tokio_tungstenite::tungstenite::protocol::CloseFrame;
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::agent_git;
-use crate::internal::{self, ChannelError, ErrorCode};
 use crate::rpc::{self, RpcError, Upstream};
-use crate::services::{failed, node_query_failed, Answer, Code, ConnectError, Registry};
+use crate::services::{failed, query_failed, Answer, Code, ConnectError, Registry};
 use crate::websocket::{self, Socket, SocketHandler, HEARTBEAT};
 
 /// The path of a terminal's live connection.
@@ -128,7 +124,7 @@ impl From<Refusal> for Answer {
                 ConnectError::new(Code::FailedPrecondition, message).into()
             }
             Refusal::Failed(error) => failed("the terminal", error),
-            Refusal::Node(error) => node_query_failed("looking up the repo", error),
+            Refusal::Node(error) => query_failed("looking up the repo", error),
         }
     }
 }
@@ -300,18 +296,9 @@ impl Terminals {
         self.run(&repo, restart).await?.ok_or_else(no_session)
     }
 
-    /// Whether the repo, registered or not, has any session.
-    async fn has_any(&self, repo: String) -> Result<bool, String> {
-        let context = self.context(&repo).await.map_err(|error| error.to_string())?;
-        let terminals = self.clone();
-        let has_any = move || context.enabled && terminals.any_of(&context.data_dir, &repo);
-        let done = tokio::task::spawn_blocking(has_any).await;
-        done.map_err(|error| error.to_string())
-    }
-
     /// Whether the repo has any session, for a caller that knows that
     /// terminals are on.
-    pub(crate) fn any_of(&self, data_dir: &str, repo: &str) -> bool {
+    pub fn any_of(&self, data_dir: &str, repo: &str) -> bool {
         let context = Context { enabled: true, data_dir: data_dir.to_owned(), root_path: None };
         !self.state().registry(&context).by_workspace(repo).is_empty()
     }
@@ -564,20 +551,6 @@ impl Terminals {
             }
             _ => {}
         }
-    }
-
-    /// Serve what Node asks on the internal channel: whether a repo has any
-    /// session, and the live connections it hands on.
-    pub fn register(&self, registry: &mut internal::Registry) {
-        let terminals = self.clone();
-        registry.register(StoreId::Terminals.as_str(), "has-any", move |body| {
-            let terminals = terminals.clone();
-            async move {
-                let repo = body["repoId"].as_str().unwrap_or_default().to_owned();
-                let any = terminals.has_any(repo).await.map(Value::Bool);
-                any.map_err(|error| ChannelError::new(ErrorCode::Internal, error))
-            }
-        });
     }
 }
 

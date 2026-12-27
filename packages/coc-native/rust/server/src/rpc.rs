@@ -1,52 +1,34 @@
-//! Calls the front makes to the Node server's Connect RPCs. Requests and
-//! responses are the `coc.v1` messages from `coc-api`, sent in the protocol's
-//! binary format (`application/proto`), so nothing here describes a message by
-//! hand. [`server_stream`] runs one of its streams for a client.
+//! What the parts of this server ask of each other by name: queries, events
+//! and streams of JSON lines ([`crate::own_answers`] answers them), and the
+//! list of repos.
 //!
-//! The internal channel's generic calls live here too: [`send_event`],
-//! [`query`], [`query_as`] and [`stream`]. A query's typed wrapper (its body, its answer's
-//! type) lives in the file that uses it, not here, so a service that adds a
-//! query touches only its own files; helpers several files share stay here.
+//! A query's typed wrapper (its body, its answer's type) lives in the file
+//! that uses it, not here, so a service that adds a query touches only its own
+//! files; helpers several files share stay here.
 
-use std::net::SocketAddr;
-use std::sync::{LazyLock, PoisonError, RwLock};
+use std::sync::{PoisonError, RwLock};
 use std::time::Duration;
 
+use axum::body::Body;
+use axum::Router;
 use bytes::{Bytes, BytesMut};
-use coc_api::v1::{
-    GetServerRequest, GetServerResponse, ListReposRequest, ListReposResponse, Repo, Server,
-};
-use coc_api::{Message, Name};
+use coc_api::v1::{ListReposRequest, ListReposResponse, Repo};
+use coc_api::Message;
 use coc_base::errors::error_cause_message;
 use coc_native_core::ralph::json::Js;
-use http_body_util::{BodyExt, Full};
-use hyper::body::Incoming;
-use hyper::client::conn::http1::SendRequest;
-use hyper::header::{self, HeaderValue};
+use http_body_util::BodyExt;
+use hyper::header;
 use hyper::{Request, Response, StatusCode};
-use hyper_util::client::legacy::Client;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use tokio::sync::mpsc;
+use tokio_util::task::AbortOnDropHandle;
+use tower_service::Service;
 
-use crate::json;
-use crate::node_connections::{self, NodeConnector};
-use crate::proxy::{self, FRONT_HEADER};
-use crate::services::{
-    failed, node_query_failed, Answer, Code, Codec, ConnectError, RELAYED_PHONE_HEADER,
-};
-use crate::streams::{self, Envelopes, Item, Items, END_STREAM};
+use crate::services::project_service::LIST_REPOS;
 
-/// Path prefix the Node server mounts its Connect services under.
-const RPC_PATH_PREFIX: &str = "/rpc";
 const CALL_TIMEOUT: Duration = Duration::from_secs(10);
-/// For a query whose answer Node may take longer to provide.
+/// For a query whose answer may take longer.
 pub(crate) const SLOW_QUERY_TIMEOUT: Duration = Duration::from_secs(120);
-
-/// Sends the calls that read one whole answer. It keeps their connections for the
-/// next calls: one for each call uses up Windows' ports, which stay taken for
-/// minutes.
-static CALLS: LazyLock<Client<NodeConnector, Full<Bytes>>> = LazyLock::new(proxy::node_client);
 
 #[derive(Debug)]
 pub enum RpcError {
@@ -71,13 +53,46 @@ impl std::fmt::Display for RpcError {
     }
 }
 
-impl std::error::Error for RpcError {}
-
-/// The Node server, and the secret that marks requests as this front's.
+/// Who answers: an app with `/query/<name>`, `/event/<name>` and
+/// `/stream/<name>`, which take JSON, and `/rpc/<method>`, which takes Protobuf.
+/// It is called in this process, with no connection in between.
 #[derive(Clone, Debug)]
-pub struct Upstream {
-    pub addr: SocketAddr,
-    pub secret: HeaderValue,
+pub struct Upstream(Router);
+
+impl Upstream {
+    pub fn new(app: Router) -> Self {
+        Self(app)
+    }
+
+    /// One call, in a task of its own: a panic there is this call's error, and
+    /// a caller that goes away ends it.
+    async fn post(
+        &self,
+        path: &str,
+        kind: &str,
+        body: Vec<u8>,
+    ) -> Result<Response<Body>, RpcError> {
+        let request = Request::post(path)
+            .header(header::CONTENT_TYPE, kind)
+            .body(Body::from(body))
+            .map_err(transport)?;
+        let mut app = self.0.clone();
+        let answer = AbortOnDropHandle::new(tokio::spawn(async move { app.call(request).await }));
+        let Ok(answer) = answer.await.map_err(transport)?;
+        Ok(answer)
+    }
+
+    /// [`Self::post`] for one whole answer.
+    async fn ask(
+        &self,
+        path: &str,
+        kind: &str,
+        body: Vec<u8>,
+        limit: Duration,
+    ) -> Result<Bytes, RpcError> {
+        let call = async { read(self.post(path, kind, body).await?).await };
+        tokio::time::timeout(limit, call).await.map_err(|_| no_answer(limit))?
+    }
 }
 
 fn transport(error: impl std::error::Error + 'static) -> RpcError {
@@ -93,35 +108,8 @@ fn no_answer(limit: Duration) -> RpcError {
     RpcError::Timeout(limit)
 }
 
-/// The connection of an answer whose body is still being read.
-type Connection = SendRequest<Full<Bytes>>;
-
-/// One POST to the Node server on a connection of its own; answers once the
-/// headers are there. The connection closes when the answer is dropped.
-async fn open(
-    addr: SocketAddr,
-    path: &str,
-    content_type: &str,
-    headers: &[(&str, HeaderValue)],
-    body: Bytes,
-) -> Result<(Connection, Response<Incoming>), RpcError> {
-    let stream = node_connections::connect(addr).await.map_err(transport)?;
-    let (mut sender, conn) =
-        hyper::client::conn::http1::handshake(stream).await.map_err(transport)?;
-    tokio::spawn(conn);
-    let mut req = Request::post(path)
-        .header(header::HOST, addr.to_string())
-        .header(header::CONTENT_TYPE, content_type);
-    for (name, value) in headers {
-        req = req.header(*name, value);
-    }
-    let req = req.body(Full::new(body)).map_err(transport)?;
-    let res = sender.send_request(req).await.map_err(transport)?;
-    Ok((sender, res))
-}
-
 /// The whole body of a successful answer.
-async fn read(res: Response<Incoming>) -> Result<Bytes, RpcError> {
+async fn read(res: Response<Body>) -> Result<Bytes, RpcError> {
     let status = res.status();
     let body = res.into_body().collect().await.map_err(transport)?.to_bytes();
     if !status.is_success() {
@@ -130,134 +118,15 @@ async fn read(res: Response<Incoming>) -> Result<Bytes, RpcError> {
     Ok(body)
 }
 
-/// One POST to the Node server, over a connection of an earlier one if there is
-/// one; answers a successful response's body.
-async fn post(
-    addr: SocketAddr,
-    path: &str,
-    content_type: &str,
-    header: (&str, HeaderValue),
-    body: Vec<u8>,
-    limit: Duration,
-) -> Result<Bytes, RpcError> {
-    let call = async {
-        let (name, value) = header;
-        let req = Request::post(format!("http://{addr}{path}"))
-            .header(header::CONTENT_TYPE, content_type)
-            .header(name, value)
-            .body(Full::new(body.into()))
-            .map_err(transport)?;
-        read(CALLS.request(req).await.map_err(transport)?).await
-    };
-    tokio::time::timeout(limit, call).await.map_err(|_| no_answer(limit))?
-}
-
-/// Run the server stream `method` (`coc.v1.Service/Method`) on the Node server
-/// for a client whose request message is `body`: its messages as they came,
-/// then its end. Dropping the stream ends it in Node, which allows less to a
-/// phone.
-pub fn server_stream(
-    node: Upstream,
-    method: &str,
-    codec: Codec,
-    body: Bytes,
-    from_phone: bool,
-) -> Items {
-    let (out, items) = mpsc::channel(16);
-    let method = method.to_owned();
-    tokio::spawn(async move {
-        tokio::select! {
-            end = run_stream(&node, &method, codec, &body, from_phone, &out) => {
-                let _ = out.send(Item::End(end)).await;
-            }
-            () = out.closed() => {}
-        }
-    });
-    items
-}
-
-/// Pass on one stream's messages; answers its end.
-async fn run_stream(
-    node: &Upstream,
-    method: &str,
-    codec: Codec,
-    body: &[u8],
-    from_phone: bool,
-    out: &mpsc::Sender<Item>,
-) -> Bytes {
-    let path = format!("{RPC_PATH_PREFIX}/{method}");
-    let one = HeaderValue::from_static("1");
-    let mut headers = vec![("connect-protocol-version", one.clone())];
-    if from_phone {
-        headers.push((RELAYED_PHONE_HEADER, one));
-    }
-    let mut request = BytesMut::new();
-    streams::put_envelope(&mut request, 0, body);
-    let opened = open(node.addr, &path, streams::content_type(codec), &headers, request.freeze());
-    let (_connection, res) = match tokio::time::timeout(CALL_TIMEOUT, opened).await {
-        Ok(Ok(opened)) => opened,
-        failed => {
-            let error =
-                failed.map_or_else(|_| no_answer(CALL_TIMEOUT), |opened| opened.err().unwrap());
-            eprintln!("[coc-server] the Node server did not open {method}: {error}");
-            return streams::unreachable();
-        }
-    };
-    match res.status() {
-        StatusCode::OK => {}
-        StatusCode::NOT_FOUND => {
-            return streams::end(Code::Unimplemented, &format!("{method} is not served here"));
-        }
-        StatusCode::UNSUPPORTED_MEDIA_TYPE => {
-            return streams::end(
-                Code::InvalidArgument,
-                &format!("{method} is not a server stream"),
-            );
-        }
-        status => return streams::end(Code::Unknown, &format!("HTTP {}", status.as_u16())),
-    }
-    let mut envelopes = Envelopes::new(res.into_body().boxed());
-    while let Some((flags, message)) = envelopes.next().await {
-        match flags {
-            0 => {
-                let _ = out.send(Item::Message(message)).await;
-            }
-            END_STREAM => return message,
-            _ => break,
-        }
-    }
-    // Node went away before the stream's end.
-    streams::unreachable()
-}
-
-/// One unary Connect call: `request` encoded as `application/proto`, the answer
-/// decoded as `Res`.
-async fn unary<Req: Message, Res: Message + Default>(
-    addr: SocketAddr,
-    service: &str,
-    method: &str,
-    request: &Req,
-) -> Result<Res, RpcError> {
-    let path = format!("{RPC_PATH_PREFIX}/coc.v1.{service}/{method}");
-    let version = ("connect-protocol-version", HeaderValue::from_static("1"));
-    let body =
-        post(addr, &path, "application/proto", version, request.encode_to_vec(), CALL_TIMEOUT)
-            .await?;
-    Res::decode(body).map_err(|e| RpcError::Decode(e.to_string()))
-}
-
-/// One call to the Node server's side of the internal channel (coc's
-/// `server/front-registrations.ts` lists the names); answers its result.
+/// One question or event; answers its result.
 async fn internal_call(
     node: &Upstream,
     route: &str,
     body: &Value,
     limit: Duration,
 ) -> Result<Value, RpcError> {
-    let path = format!("{}{route}", crate::internal::PATH_PREFIX);
-    let secret = (FRONT_HEADER, node.secret.clone());
     let body = body.to_string().into_bytes();
-    let answer = post(node.addr, &path, "application/json", secret, body, limit).await?;
+    let answer = node.ask(&format!("/{route}"), "application/json", body, limit).await?;
     let mut answer: Value =
         serde_json::from_slice(&answer).map_err(|e| RpcError::Decode(e.to_string()))?;
     match answer.get_mut("result") {
@@ -266,19 +135,19 @@ async fn internal_call(
     }
 }
 
-/// Tell the Node server that something this process did has happened. Returns
-/// once Node has acted on it, and whether it did. A failure is logged here: the
-/// work it reports is already done.
+/// Tell the other parts that something has happened. Returns once they have
+/// acted on it, and whether they did. A failure is logged here: the work it
+/// reports is already done.
 pub async fn send_event(node: &Upstream, name: &str, body: &Value) -> bool {
     let sent = internal_call(node, &format!("event/{name}"), body, CALL_TIMEOUT).await;
     if let Err(error) = &sent {
-        eprintln!("[coc-server] the Node server did not take the event {name}: {error}");
+        eprintln!("[coc-server] the event {name} was not taken: {error}");
     }
     sent.is_ok()
 }
 
-/// Ask the Node server for something only it knows. Ask on every request and
-/// never keep the answer.
+/// Ask for something that another part knows. Ask on every request and never
+/// keep the answer.
 pub async fn query(node: &Upstream, name: &str, body: &Value) -> Result<Value, RpcError> {
     internal_call(node, &format!("query/{name}"), body, CALL_TIMEOUT).await
 }
@@ -293,26 +162,25 @@ pub async fn query_within(
     internal_call(node, &format!("query/{name}"), body, limit).await
 }
 
-/// [`query`] for an answer that can take Node minutes.
+/// [`query`] for an answer that can take minutes.
 pub async fn slow_query(node: &Upstream, name: &str, body: &Value) -> Result<Value, RpcError> {
     internal_call(node, &format!("query/{name}"), body, SLOW_QUERY_TIMEOUT).await
 }
 
 /// [`query`] for a call that changes something and must not be left in doubt: it
-/// waits however long Node is busy, and fails only when Node refuses or is gone.
+/// waits however long it takes, and fails only when it is refused.
 pub async fn query_and_wait(node: &Upstream, name: &str, body: &Value) -> Result<Value, RpcError> {
     internal_call(node, &format!("query/{name}"), body, Duration::MAX).await
 }
 
-/// A stream of JSON lines from the Node server (coc's `front-events.ts`).
+/// A stream of JSON lines.
 pub struct Lines {
-    _connection: Connection,
-    body: Incoming,
+    body: Body,
     buffer: BytesMut,
 }
 
-/// Open the stream `name` of the internal channel. Once this answers, Node is
-/// listening for what the stream reports; dropping it ends that.
+/// Open the stream `name`. Once this answers, the other part is listening for
+/// what the stream reports; dropping it ends that.
 pub async fn stream(node: &Upstream, name: &str, body: &Value) -> Result<Lines, RpcError> {
     open_lines(node, name, body, CALL_TIMEOUT).await
 }
@@ -328,40 +196,35 @@ async fn open_lines(
     body: &Value,
     limit: Duration,
 ) -> Result<Lines, RpcError> {
-    let path = format!("{}stream/{name}", crate::internal::PATH_PREFIX);
-    let secret = (FRONT_HEADER, node.secret.clone());
+    let path = format!("/stream/{name}");
     let call = async {
-        let body = body.to_string().into();
-        let (connection, res) = open(node.addr, &path, "application/json", &[secret], body).await?;
+        let res = node.post(&path, "application/json", body.to_string().into_bytes()).await?;
         if !res.status().is_success() {
             return Err(read(res).await.err().unwrap_or_else(|| no_answer(limit)));
         }
-        Ok(Lines { _connection: connection, body: res.into_body(), buffer: BytesMut::new() })
+        Ok(Lines { body: res.into_body(), buffer: BytesMut::new() })
     };
     tokio::time::timeout(limit, call).await.map_err(|_| no_answer(limit))?
 }
 
-/// Set once the server stops. The streams that follow Node end with it, which
-/// is no news, and the log's last line is left to the reason the server
+/// Set once the server stops. Its streams end with it, which is no news, and the log's last line is left to the reason the server
 /// stopped (a start the user must put right says why on that line).
 static STOPPING: RwLock<bool> = RwLock::new(false);
 
-/// The server stops: from now on, a stream that follows Node ends quietly and
-/// is not tried again. Once this answers, no stream logs any more.
+/// The server stops: from now on, a stream ends quietly and is not tried again. Once this answers, no stream logs any more.
 pub fn stop_following() {
     *STOPPING.write().unwrap_or_else(PoisonError::into_inner) = true;
 }
 
-/// After a stream that follows Node ended with `error`: log it, and wait
-/// `delay` before the next try. Without a Node server (`without_node`) there is
-/// no next try, and once the server stops ([`stop_following`]) neither, so
-/// then this never returns.
+/// After a stream ended with `error`: log it, and wait `delay` before the next
+/// try. There is none for a stream that nobody has, and once the server stops
+/// ([`stop_following`]) neither, so then this never returns.
 pub async fn before_reconnect(what: &str, error: &RpcError, delay: Duration) {
     let stopping = {
         // Held while logging, so that nothing logs after `stop_following`.
         let stopping = STOPPING.read().unwrap_or_else(PoisonError::into_inner);
         if !*stopping {
-            eprintln!("[coc-server] {what} from the Node server ended: {error}");
+            eprintln!("[coc-server] {what} ended: {error}");
         }
         *stopping
     };
@@ -379,7 +242,7 @@ impl Lines {
         serde_json::from_slice(&line).map_err(|e| RpcError::Decode(e.to_string()))
     }
 
-    /// The next line, its fields in the order Node wrote them.
+    /// The next line, its fields in the order they were written.
     pub async fn next_js(&mut self) -> Result<Js, RpcError> {
         let line = self.line().await?;
         let line = std::str::from_utf8(&line).ok().and_then(Js::parse);
@@ -413,98 +276,59 @@ pub async fn query_as<T: DeserializeOwned>(
     serde_json::from_value(answer).map_err(|e| RpcError::Decode(e.to_string()))
 }
 
-/// `ServerService.GetServer`: the Node server's name, version, identity and
-/// API version (the cheap fields only).
-pub async fn get_server(addr: SocketAddr) -> Result<Server, RpcError> {
-    let response: GetServerResponse =
-        unary(addr, "ServerService", "GetServer", &GetServerRequest::default()).await?;
-    response.server.ok_or_else(|| RpcError::Decode("GetServerResponse has no server".into()))
-}
-
-/// `method` (`coc.v1.Service/Method`) of the Node server, for a handler that
-/// passes Node's refusal on as its own.
-pub async fn call<Req: Message + Name, Res: Message + Name + Default>(
-    node: &Upstream,
-    method: &str,
-    request: &Req,
-) -> Result<Res, Answer> {
-    let path = format!("{RPC_PATH_PREFIX}/{method}");
-    let version = ("connect-protocol-version", HeaderValue::from_static("1"));
-    let body = json::encode(request).into();
-    let limit = SLOW_QUERY_TIMEOUT;
-    match post(node.addr, &path, "application/json", version, body, limit).await {
-        Ok(body) => json::decode(&body).map_err(|why| failed(method, why)),
-        Err(RpcError::Status(status, body)) => Err(refusal(&body)
-            .map_or_else(|| failed(method, RpcError::Status(status, body)), Answer::Error)),
-        Err(error) => Err(node_query_failed(method, error)),
-    }
-}
-
-/// The Connect error in the `body` of an answer.
-fn refusal(body: &str) -> Option<ConnectError> {
-    let error: serde_json::Value = serde_json::from_str(body).ok()?;
-    let code = Code::named(error["code"].as_str()?);
-    Some(ConnectError::new(code, error["message"].as_str().unwrap_or_default()))
-}
-
-/// The folder of registered repo `id`, or `None` for an id the Node server's
-/// workspace list does not have: `ProjectService.ListRepos` for that one id,
-/// which reads nothing but the list. A sandbox checkout's id is not in it, and
-/// Node's file reads refuse those. Asked on every call and never kept: a repo
-/// can move or go away at any time, and the list is Node's.
-pub async fn registered_repo_root(addr: SocketAddr, id: &str) -> Result<Option<String>, RpcError> {
-    let repo = registered_repo(addr, id, false).await?;
+/// The folder of registered repo `id`, or `None` for an id that is not on the
+/// list of workspaces, as a sandbox checkout's. Asked on every call and never
+/// kept: a repo can move or go away at any time.
+pub async fn registered_repo_root(node: &Upstream, id: &str) -> Result<Option<String>, RpcError> {
+    let repo = registered_repo(node, id, false).await?;
     Ok(repo.map(|repo| repo.root_path).filter(|root| !root.is_empty()))
 }
 
-/// Workspace `id` as `ProjectService.ListRepos` names it, or `None` when the
-/// Node server's workspace list does not have it (as [`registered_repo_root`]).
-/// With `all`, the row also says whether it is `virtual` and in WSL.
+/// Workspace `id` as `ProjectService.ListRepos` names it, or `None` when it is
+/// not on the list (as [`registered_repo_root`]). With `all`, the row also says
+/// whether it is `virtual` and in WSL.
 pub async fn registered_repo(
-    addr: SocketAddr,
+    node: &Upstream,
     id: &str,
     all: bool,
 ) -> Result<Option<Repo>, RpcError> {
-    let repos = registered_repos(addr, vec![id.to_owned()], all).await?;
+    let repos = registered_repos(node, vec![id.to_owned()], all).await?;
     Ok(repos.into_iter().find(|repo| repo.id == id))
 }
 
-/// The workspaces of `ids` that Node's workspace list has, as [`registered_repo`].
+/// The workspaces of `ids` that are on the list, as [`registered_repo`].
 pub async fn registered_repos(
-    addr: SocketAddr,
+    node: &Upstream,
     ids: Vec<String>,
     all: bool,
 ) -> Result<Vec<Repo>, RpcError> {
-    let request = ListReposRequest { ids, all, ..Default::default() };
-    let response: ListReposResponse = unary(addr, "ProjectService", "ListRepos", &request).await?;
-    Ok(response.repos)
+    let request = ListReposRequest { ids, all, ..Default::default() }.encode_to_vec();
+    let path = format!("/rpc/{LIST_REPOS}");
+    let body = node.ask(&path, "application/proto", request, CALL_TIMEOUT).await?;
+    let answer = ListReposResponse::decode(body).map_err(|e| RpcError::Decode(e.to_string()))?;
+    Ok(answer.repos)
 }
 
 #[cfg(test)]
 mod tests {
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    use tokio::net::TcpListener;
+    use axum::routing::post;
 
     use super::*;
 
     #[tokio::test]
-    async fn calls_after_each_other_share_a_connection() {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let addr = listener.local_addr().unwrap();
-        // It takes one connection only, and answers every call on it.
-        let server = tokio::spawn(async move {
-            let (mut stream, _) = listener.accept().await.unwrap();
-            drop(listener);
-            let mut read = [0; 4096];
-            while stream.read(&mut read).await.unwrap() > 0 {
-                stream.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok").await.unwrap();
-            }
-        });
-        for _ in 0..3 {
-            let header = ("x-test", HeaderValue::from_static("1"));
-            let answer = post(addr, "/call", "text/plain", header, vec![], CALL_TIMEOUT);
-            assert_eq!(answer.await.unwrap(), "ok");
-        }
-        server.abort();
+    async fn a_question_that_breaks_or_takes_too_long_is_an_error_of_its_own() {
+        let app = Router::new()
+            .route("/query/breaks", post(|| async { panic!("broken") as StatusCode }))
+            .route("/query/waits", post(std::future::pending::<()>))
+            .route("/query/known", post(|| async { r#"{"result":1}"# }));
+        let node = Upstream::new(app);
+        let body = Value::Null;
+        assert!(matches!(query(&node, "breaks", &body).await, Err(RpcError::Transport(_))));
+        let limit = Duration::from_millis(20);
+        let late = query_within(&node, "waits", &body, limit).await;
+        assert!(matches!(late, Err(RpcError::Timeout(_))));
+        assert_eq!(query(&node, "known", &body).await.unwrap(), 1);
+        let nobody = query(&node, "nobody", &body).await;
+        assert!(matches!(nobody, Err(RpcError::Status(StatusCode::NOT_FOUND, _))));
     }
 }

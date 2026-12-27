@@ -16,7 +16,7 @@ use std::task::{Context, Poll};
 use std::time::Duration;
 
 use bytes::{BufMut, Bytes, BytesMut};
-use http_body_util::{combinators::BoxBody, BodyExt};
+use http_body_util::BodyExt;
 use hyper::body::{Body, Frame};
 use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
 use hyper::Response;
@@ -33,7 +33,6 @@ pub const END_STREAM: u8 = 2;
 /// Flags and length before each message.
 const ENVELOPE: usize = 5;
 
-pub const ACCEPT: HeaderName = HeaderName::from_static("connect-accept-encoding");
 pub const ENCODING: HeaderName = HeaderName::from_static("connect-content-encoding");
 
 /// What a stream's handler sends: messages in the call's codec, then the end.
@@ -144,33 +143,6 @@ pub fn put_envelope(out: &mut BytesMut, flags: u8, message: &[u8]) {
     // Every message is an answer held in memory, far below 4 GiB.
     out.put_u32(message.len() as u32);
     out.put_slice(message);
-}
-
-/// A streamed body's envelopes as they arrive.
-pub struct Envelopes {
-    body: BoxBody<Bytes, hyper::Error>,
-    buffer: BytesMut,
-}
-
-impl Envelopes {
-    pub fn new(body: BoxBody<Bytes, hyper::Error>) -> Self {
-        Self { body, buffer: BytesMut::new() }
-    }
-
-    /// The next message with its flags; `None` when the body ended or broke,
-    /// which before an end envelope is a failure either way.
-    pub async fn next(&mut self) -> Option<(u8, Bytes)> {
-        loop {
-            if let Some((flags, message, _)) = envelope(&self.buffer) {
-                let length = message.len();
-                let mut whole = self.buffer.split_to(ENVELOPE + length);
-                return Some((flags, whole.split_off(ENVELOPE).freeze()));
-            }
-            if let Ok(data) = self.body.frame().await?.ok()?.into_data() {
-                self.buffer.extend_from_slice(&data);
-            }
-        }
-    }
 }
 
 /// Where a streamed answer goes.

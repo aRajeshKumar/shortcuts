@@ -24,7 +24,7 @@ UI code is in [features/canvas](../../../../../packages/coc-dashboard/src/react/
 
 With `canvasExtensions.enabled` (off by default), CoC runs Copilot canvas extensions from `.github/extensions/` in a repo or `~/.copilot/extensions/`. A chat can also generate one with `extension_canvas`.
 
-- The server (`server/canvas-extensions/`) runs each extension as a separate Node process per conversation and speaks the Copilot SDK protocol to it.
+- The server (`canvas_extensions*` in coc-native) runs each extension as a separate Node process per conversation and speaks the Copilot SDK protocol to it.
 - The page shows in an isolated desktop guest that accepts only saved canvas ids.
 - Extensions can offer tools, commands and prompts. These follow the chat's tool policy.
 - Reload stops only that conversation's extension, then reopens its saved instances.

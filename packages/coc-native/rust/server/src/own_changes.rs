@@ -1,11 +1,7 @@
-//! What changed, for the live pages, when no Node server runs
-//! (`without_node`): the stream that [`ChangeFeed`](crate::live::ChangeFeed)
-//! follows. Coc's `rpc/change-feed.ts` says which lists each change moves, and
-//! its `infrastructure/watcher-infrastructure.ts` watches the folders.
-//!
-//! The signals come from the notices this process sends Node ([`signals`]) and
-//! from watching the notes and the tasks of every repo, which agents and
-//! editors change as files.
+//! What changed, for the live pages: the stream that
+//! [`ChangeFeed`](crate::live::ChangeFeed) follows. The signals come from the
+//! notices of this server's parts ([`signals`]) and from watching the notes and the
+//! tasks of every repo, which agents and editors change as files.
 
 use std::collections::HashMap;
 use std::future::Future;

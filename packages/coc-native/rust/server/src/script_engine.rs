@@ -1,15 +1,16 @@
-//! The engine of `run_tool_script` where there is no Node: this program,
-//! started as `coc-server tool-script`, runs one script in QuickJS.
+//! The engine of `run_tool_script`: this program, started as
+//! `coc-server tool-script`, runs one script in QuickJS.
 //!
-//! It takes the place of the Node process of `coc_native_core::tool_script` and
-//! speaks its lines (`child.js`): the first line of input starts the script,
-//! later ones answer its calls, and each line of output is a message of the
-//! script. It runs the same `worker.js`, for which `prelude.js` stands in for
-//! Node. A process per script keeps a script's memory and crashes away from the
-//! server, and ending the process ends a script that never stops.
+//! It speaks the lines of `coc_native_core::tool_script` (`child.js`): the first
+//! line of input starts the script, later ones answer its calls, and each line of
+//! output is a message of the script. It runs the same `worker.js`, for which
+//! `prelude.js` stands in for Node.js. A process per script keeps a script's memory
+//! and crashes away from the server, and ending the process ends a script that
+//! never stops.
 //!
-//! Only a server archive uses it ([`engine`]). QuickJS has no `Intl`, which the
-//! tool's description says there; the rest of the language is the same.
+//! Only a server archive, which has no Node.js, uses it ([`engine`]). QuickJS has
+//! no `Intl`, which the tool's description says there; the rest of the language is
+//! the same.
 
 use std::collections::HashMap;
 use std::io::{BufRead, Write};

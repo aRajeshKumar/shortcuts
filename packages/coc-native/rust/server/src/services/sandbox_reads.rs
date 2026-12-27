@@ -1,9 +1,7 @@
 //! Full sandboxes for `sandbox_service`: one (`GetSandbox`) and those made for
 //! one origin (`ListSandboxes` with `origin`), each with its chats as a thread
 //! row shows them, and what the engine of this process knows: what closing one
-//! would cut short and the machine's capacity. Was `get`, `list`,
-//! `closeCheck` and `status` of coc's `server/sandboxes/sandbox-service.ts`,
-//! which Node still uses.
+//! would cut short and the machine's capacity.
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;

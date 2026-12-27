@@ -327,7 +327,7 @@ describe.skipIf(why !== undefined)(`Every method without Node${why ? ` [skipped:
     let dir: string;
     let front: RustFront;
     let github: FakeGitHub;
-    const asked = () => [...new Set([...front.log().matchAll(/missing without Node: (.*)/g)].map(line => line[1].trim()))].sort();
+    const asked = () => [...new Set([...front.log().matchAll(/nobody answers (.*)/g)].map(line => line[1].trim()))].sort();
 
     async function call(method: string, request: object): Promise<{ status: number; text: string }> {
         if (METHODS.some(of => of.name === method && of.stream)) {

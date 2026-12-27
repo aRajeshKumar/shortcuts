@@ -2,7 +2,7 @@
 //! tried against a temporary home folder by coc's `rust-front-devices`
 //! conformance test.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use auth::pairing::PairingMode;
@@ -10,7 +10,7 @@ use coc_server::live_config::LiveConfig;
 use coc_server::phone_ports::PhonePorts;
 use coc_server::phones::WaysIn;
 use coc_server::proxy::{Front, Readiness};
-use hyper::header::HeaderValue;
+use coc_server::services::Registry;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -33,11 +33,11 @@ fn setup(serve: Value) -> Setup {
     std::fs::write(&config, json!({ "serve": serve }).to_string()).unwrap();
     let settings = LiveConfig::default();
     settings.open(config.to_str().unwrap(), None).unwrap();
-    // What passes the gate finds nobody at this address.
-    let (ready, starting) = watch::channel(Readiness::Ready(([127, 0, 0, 1], MAIN).into()));
+    // What passes the gate finds nothing at any address.
+    let (ready, starting) = watch::channel(Readiness::Ready);
+    let nothing = Arc::new(OnceLock::from(Registry::default()));
     let ports = PhonePorts::default();
-    let secret = HeaderValue::from_static("s");
-    ports.connect(&Front::new(secret, starting, Arc::default(), Some(ports.gate())));
+    ports.connect(&Front::new(starting, nothing, ports.gate(), None));
     let ways = WaysIn { settings: Some(settings), ports, identity: "id-1".into() };
     Setup { dir, ways, _ready: ready }
 }
@@ -107,8 +107,8 @@ async fn only_paired_phones_get_in_through_the_port_they_find_after_a_start() {
     for stranger in ["p wrong", "q secret", "p"] {
         assert_eq!(status_of(port, "/", stranger).await, "401", "{stranger}");
     }
-    // Past the gate, where nothing is listening.
-    assert_eq!(status_of(port, "/", "p secret").await, "502");
+    // Past the gate, where nothing is.
+    assert_eq!(status_of(port, "/", "p secret").await, "404");
     // Removing the phone cuts it off at once.
     std::fs::write(&list, json!({ "devices": [] }).to_string()).unwrap();
     assert_eq!(status_of(port, "/", "p secret").await, "401");

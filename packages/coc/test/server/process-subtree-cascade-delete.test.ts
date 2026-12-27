@@ -1,13 +1,5 @@
 /**
- * Recursive subtree cascade-delete tests (AC-02).
- *
- * Covers:
- *  - collectDescendantProcessIds() — the BFS subtree-collection helper
- *    (recursion + cycle guard).
- *  - DELETE /api/queue/history/:taskId — the queue-control cascade path must
- *    remove the *entire* spawned subtree, not just direct children.
- *
- * The companion api-workspace path is covered in workspace-history-delete.test.ts.
+ * Deleting a chat from the history removes its whole subtree, not just its direct children.
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -18,7 +10,6 @@ import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer, type RustServer } from '../helpers/rust-server';
 import { safeRmSync } from '../helpers/safe-rm';
-import { collectDescendantProcessIds } from '../../src/server/routes/process-subtree';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 
 function request(
@@ -89,36 +80,6 @@ describe('Recursive subtree cascade-delete (AC-02)', () => {
 
     // ------------------------------------------------------------------
     // Helper unit tests
-    // ------------------------------------------------------------------
-
-    it('collectDescendantProcessIds returns all descendants depth-first across levels', async () => {
-        await addProcess('root');
-        await addProcess('c1', 'root');
-        await addProcess('c2', 'root');
-        await addProcess('g1', 'c1'); // grandchild
-        await addProcess('gg1', 'g1'); // great-grandchild
-
-        const ids = await collectDescendantProcessIds(store, 'root');
-        expect(ids.sort()).toEqual(['c1', 'c2', 'g1', 'gg1']);
-        // The root itself is never included.
-        expect(ids).not.toContain('root');
-    });
-
-    it('collectDescendantProcessIds terminates on a cycle', async () => {
-        // Malformed chain: a ↔ b point at each other.
-        await addProcess('a');
-        await addProcess('b', 'a');
-        // Re-parent 'a' under 'b' to create a cycle.
-        await store.updateProcess('a', { parentProcessId: 'b' } as any);
-
-        const ids = await collectDescendantProcessIds(store, 'a');
-        // 'b' is reachable; 'a' is the root and must not loop back in.
-        expect(ids).toContain('b');
-        expect(ids).not.toContain('a');
-    });
-
-    // ------------------------------------------------------------------
-    // queue-control DELETE /api/queue/history/:taskId
     // ------------------------------------------------------------------
 
     it('DELETE /api/queue/history/:id recursively removes the whole subtree', async () => {

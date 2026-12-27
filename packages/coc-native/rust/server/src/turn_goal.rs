@@ -1,6 +1,5 @@
-//! `/goal`: keep a chat turn going until a stated condition holds. Node's
-//! `server/goal/goal-loop.ts`, the parts that decide; the loop around the
-//! provider's run is `turn_end`'s.
+//! `/goal`: keep a chat turn going until a stated condition holds. These are the
+//! parts that decide; the loop around the provider's run is `turn_end`'s.
 //!
 //! A message that starts with `/goal <condition>` runs as one turn made of
 //! rounds. After each round a checker (the chat's own provider and model,

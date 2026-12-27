@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use coc_native_core::comments::stored::{StoredComments, StoredKind};
 use coc_native_core::comments::JsJson;
-use coc_native_core::sqlite::{Database, Error, Parameters, Value};
+use coc_native_core::sqlite::{Database, Parameters, Value};
 use coc_native_core::store::{documents::Documents, process_ops, schema};
 use tempfile::tempdir;
 
@@ -311,18 +311,4 @@ fn a_database_open_in_an_idle_process_is_in_use() {
     assert!(other.wait().unwrap().success());
     assert!(!Database::in_use(&file).unwrap());
     assert_eq!(value(&open(&file)), 1);
-}
-
-#[test]
-fn joining_never_upgrades_the_schema() {
-    let directory = tempdir().unwrap();
-    let file = directory.path().join("shared.db");
-    let guest = Database::open(&file, false).unwrap();
-    assert!(matches!(schema::join(&guest), Err(Error::NotUpgraded(0))));
-    let owner = Database::open(&file, false).unwrap();
-    schema::initialize(&owner).unwrap();
-    schema::join(&guest).unwrap();
-    owner.exec("PRAGMA user_version = 47").unwrap();
-    assert!(matches!(schema::join(&guest), Err(Error::NotUpgraded(47))));
-    assert_eq!(owner.schema_version().unwrap(), 47);
 }

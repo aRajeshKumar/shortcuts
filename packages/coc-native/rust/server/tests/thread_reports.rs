@@ -200,7 +200,7 @@ async fn start() -> Server {
         ("sandbox-thread-reports-end", json!({}).into()),
         ("sandbox-threads-listed", json!({}).into()),
     ]);
-    let front = Front::start_with("SANDBOX_SERVICE", stores, answers, None).await;
+    let front = Front::start_with("SandboxService", stores, answers, None).await;
 
     let remote = Remote::start("there").await;
     front.store("remote_servers/open", json!({})).await;
@@ -342,7 +342,7 @@ async fn a_run_that_ended_on_another_server_goes_back_to_its_chat_once() {
     let server = start().await;
     server.listed().await;
     server.front.node_got();
-    server.front.store("sandboxes/host-changed", json!({ "from": "there" })).await;
+    server.front.stores.thread_starts.as_ref().unwrap().reports().host_changed("there");
     let mut offered = vec![];
     for _ in 0..200 {
         let got = server.front.node_got();
@@ -367,7 +367,7 @@ async fn a_run_that_ended_on_another_server_goes_back_to_its_chat_once() {
     assert_eq!(server.asked("ListMessages").len(), 1, "its final reply is read");
 
     // Delivered: a later pass offers it no more.
-    server.front.store("sandboxes/host-changed", json!({ "from": "there" })).await;
+    server.front.stores.thread_starts.as_ref().unwrap().reports().host_changed("there");
     tokio::time::sleep(Duration::from_millis(500)).await;
     let again = server.front.node_got();
     assert!(

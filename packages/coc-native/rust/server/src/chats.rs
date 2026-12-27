@@ -1,6 +1,6 @@
-//! Stored chats as the `Chat`s `ChatService` answers with.
-//! What only Node knows (queue, running commands, pull request badges, run
-//! location) is not set here: see `services/chat_reads.rs`.
+//! Stored chats as the `Chat`s `ChatService` answers with. What the record
+//! doesn't have (queue, running commands, pull request badges, run location) is
+//! not set here: see `services/chat_reads.rs`.
 
 mod detail;
 

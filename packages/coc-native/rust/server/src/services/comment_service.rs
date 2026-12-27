@@ -1,15 +1,14 @@
-//! `coc.v1.CommentService`, answered by this front:
+//! `coc.v1.CommentService`:
 //!
 //! - web page comments (`kind=page`), in the `comments` store;
 //! - task file and diff comments (`kind=file`, `kind=diff`), in the chat
-//!   database, so only while this process owns it too
-//!   (`COC_STORE_OWNER_SQLITE=server`);
+//!   database;
 //! - note comments (`kind=note`), in the note's `.comments.json`, and artifact
-//!   comments (`kind=artifact`), in the record's folder: files that Node's
-//!   agent tools change too, each change under a lock both processes take.
+//!   comments (`kind=artifact`), in the record's folder: files whose changes run
+//!   under a lock.
 //!
-//! After a change to a page or diff comment Node is told (`page-comments-changed`,
-//! `diff-comment-changed`), which updates the open pages. Ask AI and
+//! After a change to a page or diff comment the open pages are told
+//! (`page-comments-changed`, `diff-comment-changed`). Ask AI and
 //! `ResolveComments` are in `comment_actions.rs`.
 
 use std::collections::HashSet;
@@ -20,7 +19,6 @@ use coc_api::v1::{
     CommentView, CreateCommentRequest, DeleteCommentRequest, DeleteCommentResponse,
     GetCommentRequest, ListCommentsRequest, UpdateCommentRequest,
 };
-use coc_base::store_owner::StoreId;
 use coc_native_core::canvas::edits::{add_comment, CommentError};
 use coc_native_core::canvas::fsx::{self, join};
 use coc_native_core::canvas::{js, CanvasStore};
@@ -49,15 +47,13 @@ use super::comment_records::{
 };
 use super::file_roots::{strings, PREFERENCE};
 use super::file_artifacts::{refused_or, unusable};
-use super::{failed, node_query_failed, Answer, Code, Codec, ConnectError, Registry};
+use super::{failed, query_failed, Answer, Code, Codec, ConnectError, Registry};
 use crate::chat_database::ChatDatabase;
 use crate::file_store::FileStore;
 use crate::rpc::{registered_repo, send_event, Upstream};
 use crate::services::ServiceContext;
 
 pub const SERVICE: &str = "CommentService";
-/// Works only while this process owns these stores; the start checks.
-pub const STORES: &[StoreId] = &[StoreId::Comments];
 pub const LIST: &str = "coc.v1.CommentService/ListComments";
 pub const GET: &str = "coc.v1.CommentService/GetComment";
 pub const CREATE: &str = "coc.v1.CommentService/CreateComment";
@@ -66,7 +62,6 @@ pub const DELETE: &str = "coc.v1.CommentService/DeleteComment";
 pub const RESOLVE: &str = "coc.v1.CommentService/ResolveComments";
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
-    // The start refuses this service without the stores in `STORES`.
     let Some(store) = &context.stores.comments else { return };
     let service = Service {
         node: context.node.clone(),
@@ -345,9 +340,9 @@ impl Service {
     /// the home folder.
     async fn notes(&self, place: &Place) -> Read<(RootRequest, String)> {
         let data_dir = self.data_dir()?.to_owned();
-        let workspace = registered_repo(self.node.addr, &place.ws, false)
+        let workspace = registered_repo(&self.node, &place.ws, false)
             .await
-            .map_err(|error| node_query_failed("asking Node for the workspace", error))?
+            .map_err(|error| query_failed("looking up the workspace", error))?
             .ok_or_else(|| refused(404, "Workspace not found"))?;
         let home =
             coc_base::paths::home_dir().and_then(|home| home.into_os_string().into_string().ok());
@@ -375,7 +370,7 @@ impl Service {
             Kind::Diff => StoredKind::Diff,
         };
         let chats = self.chats.as_ref().ok_or_else(|| {
-            let why = "these comments need the chat database in coc-server: remove COC_STORE_OWNER_SQLITE=node";
+            let why = "these comments need the chat database";
             Answer::from(ConnectError::new(Code::FailedPrecondition, why))
         })?;
         let (Some(database), Some(data_dir)) = (chats.get(), chats.data_dir()) else {

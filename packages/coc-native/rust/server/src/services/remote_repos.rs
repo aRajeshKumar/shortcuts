@@ -30,7 +30,7 @@ use coc_native_core::schedules::js_trim;
 
 use super::project_service::not_open;
 use super::pull_request_cache::{Cache, Lifetime};
-use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry};
+use super::{failed, query_failed, Answer, Code, ConnectError, Registry};
 use crate::chat_database::ChatDatabase;
 use crate::credentials::{
     github_token, named_account, picked_account, read_accounts, CredentialError, Credentials,
@@ -310,7 +310,7 @@ impl Listing {
         let account = named_account(&file, &host, login).map_err(no_credential)?;
         let store = rpc::query_as::<crate::credentials::TokenStoreScope>(&self.node, "github-token-store", &serde_json::json!({})).await;
         let store =
-            store.map_err(|error| node_query_failed("asking Node for the token store", error))?;
+            store.map_err(|error| query_failed("looking up the token store", error))?;
         let token = github_token(&store, &account).await.map_err(no_credential)?;
 
         let base = github_api_base(&host);
@@ -447,7 +447,6 @@ mod tests {
     use coc_api::v1::{AdoOrgsQuery, AdoProjectsQuery};
     use coc_native_core::providers::accounts::FetchResponse;
     use coc_native_core::providers::token::AccessToken;
-    use hyper::header::HeaderValue;
     use std::sync::Mutex;
 
     type Calls = Arc<Mutex<Vec<String>>>;
@@ -487,10 +486,7 @@ mod tests {
                 })
             })
         }));
-        let node = Upstream {
-            addr: "127.0.0.1:9".parse().unwrap(),
-            secret: HeaderValue::from_static("s"),
-        };
+        let node = Upstream::new(axum::Router::new());
         Listing::new(node, fetch, tokens)
     }
 

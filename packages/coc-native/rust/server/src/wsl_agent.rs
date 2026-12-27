@@ -1,8 +1,7 @@
 //! Agents inside WSL: a chat whose folder belongs to a sandbox in a WSL
 //! distribution has its provider's CLI run there too, as Linux programs on
 //! Linux files. This process stays on Windows and talks to the CLI over stdio.
-//! Ported from coc's `agents/wsl/*.ts`, which still does it for the turns Node
-//! runs; the rules are core's `agent_rules::wsl`.
+//! The rules are core's `agent_rules::wsl`.
 //!
 //! - Claude and Codex keep using this computer's own config folders (through
 //!   `/mnt/c`), so sign-ins and transcripts are shared with chats outside WSL.
@@ -17,9 +16,9 @@
 //!   ([`run_tool_bridge`]), since WSL's network does not reach this computer's
 //!   loopback addresses.
 //!
-//! Node is asked one thing, `wsl-agent`: whether a folder is a sandbox's, and
-//! the version of the CLI to run. In any other WSL folder the provider's
-//! Windows CLI works on the folder's UNC path ([`host_folder`]).
+//! Whether a folder is a sandbox's, and the version of the CLI to run, is asked for
+//! (`wsl-agent`). In any other WSL folder the provider's Windows CLI works on the
+//! folder's UNC path ([`host_folder`]).
 
 use std::collections::HashMap;
 use std::fmt;
@@ -274,11 +273,11 @@ impl WslAgents {
     /// The version to run in WSL for `folder`; `None` when it isn't a sandbox's.
     async fn ask_version(&self, provider: &str, folder: &str) -> Result<Option<String>, String> {
         let node = self.0.node.lock().unwrap_or_else(PoisonError::into_inner).clone();
-        let node = node.ok_or("The Node server is not up yet.")?;
+        let node = node.ok_or("The server is not up yet.")?;
         let asked = json!({ "provider": provider, "folder": folder });
-        let answer = rpc::query(&node, "wsl-agent", &asked).await.map_err(|error| {
-            format!("The Node server did not say how the agent in WSL starts: {error}")
-        })?;
+        let answer = rpc::query(&node, "wsl-agent", &asked)
+            .await
+            .map_err(|error| format!("It is not known how the agent in WSL starts: {error}"))?;
         if let Some(error) = answer["error"].as_str() {
             return Err(error.to_owned());
         }

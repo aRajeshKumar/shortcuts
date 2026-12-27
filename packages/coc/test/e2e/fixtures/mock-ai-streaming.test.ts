@@ -4,14 +4,14 @@
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
-import { createSubAgentToolEvents } from '../../../src/agents/testing';
-import { createE2EMockSDKService, type MockToolEvent } from './mock-ai';
+import { createSubAgentToolEvents } from '../../../../coc-dashboard/test/helpers/sub-agent-events';
+import { createE2EMockAI, type MockToolEvent } from './mock-ai';
 
 describe('MockAI streaming and tool-event helpers', () => {
-    let mockAI: ReturnType<typeof createE2EMockSDKService>;
+    let mockAI: ReturnType<typeof createE2EMockAI>;
 
     beforeEach(() => {
-        mockAI = createE2EMockSDKService();
+        mockAI = createE2EMockAI();
     });
 
     // -----------------------------------------------------------------------
@@ -19,7 +19,7 @@ describe('MockAI streaming and tool-event helpers', () => {
     // -----------------------------------------------------------------------
 
     describe('createStreamingResponse', () => {
-        it('calls onStreamingChunk for each chunk (sendMessage signature)', async () => {
+        it('calls onStreamingChunk for each chunk', async () => {
             const chunks: string[] = [];
             const impl = mockAI.createStreamingResponse(['Hello', ' world']);
 
@@ -34,18 +34,6 @@ describe('MockAI streaming and tool-event helpers', () => {
                 response: 'Hello world',
                 sessionId: 'session-123',
             });
-        });
-
-        it('calls onStreamingChunk for sendFollowUp signature (3 args)', async () => {
-            const chunks: string[] = [];
-            const impl = mockAI.createStreamingResponse(['A', 'B', 'C']);
-
-            // sendFollowUp(sessionId, message, opts)
-            await impl('session-x', 'follow-up msg', {
-                onStreamingChunk: (c: string) => chunks.push(c),
-            });
-
-            expect(chunks).toEqual(['A', 'B', 'C']);
         });
 
         it('uses custom finalResponse and sessionId when provided', async () => {
@@ -133,7 +121,7 @@ describe('MockAI streaming and tool-event helpers', () => {
             { type: 'tool-complete', toolCallId: 'tc-1', toolName: 'grep', result: '3 matches' },
         ];
 
-        it('fires onToolEvent for each event (sendMessage signature)', async () => {
+        it('fires onToolEvent for each event', async () => {
             const fired: Record<string, unknown>[] = [];
             const impl = mockAI.createToolCallResponse(sampleEvents);
 
@@ -150,17 +138,6 @@ describe('MockAI streaming and tool-event helpers', () => {
                 toolName: 'grep',
                 result: '3 matches',
             });
-        });
-
-        it('fires onToolEvent for sendFollowUp signature (3 args)', async () => {
-            const fired: Record<string, unknown>[] = [];
-            const impl = mockAI.createToolCallResponse(sampleEvents);
-
-            await impl('session-x', 'msg', {
-                onToolEvent: (e: Record<string, unknown>) => fired.push(e),
-            });
-
-            expect(fired).toHaveLength(2);
         });
 
         it('strips delayMsBefore from the emitted event payload', async () => {

@@ -75,7 +75,7 @@ async fn start(data: &tempfile::TempDir, answers: Answers) -> Server {
         chats: Some(chats),
         ..Stores::default()
     };
-    let front = Front::start_with("CHAT_SERVICE", stores, answers, None).await;
+    let front = Front::start_with("ChatService", stores, answers, None).await;
     let server =
         Server { front, delivery, database, changes: AtomicU64::default(), got: Mutex::default() };
     server.queue("open", json!([100])).await;
@@ -147,7 +147,8 @@ impl Server {
         assert_eq!(answer, json!({ "result": null }));
     }
 
-    /// The tasks Node was asked to queue.
+    /// The tasks Node was asked to queue. This Node stores none, so the sender
+    /// and the server's start may both ask for the same one.
     fn asked(&self) -> Vec<Value> {
         let mut got = self.got.lock().unwrap();
         got.extend(self.front.node_got());
@@ -158,7 +159,9 @@ impl Server {
             let args: Value = serde_json::from_str(body["args"].as_str().unwrap()).unwrap();
             args[0].clone()
         };
-        changes.map(task).collect()
+        let mut asked: Vec<Value> = changes.map(task).collect();
+        asked.dedup_by_key(|task| task["id"].clone());
+        asked
     }
 
     fn waiting(&self) -> Vec<Value> {
@@ -186,8 +189,6 @@ impl Server {
         self.until("a task", || !self.asked().is_empty()).await;
         self.settle().await;
         let mut asked = self.asked();
-        // This Node stores no task, so the sender and the start both ask for it.
-        asked.dedup_by_key(|task| task["id"].clone());
         assert_eq!(asked.len(), 1, "{asked:?}");
         asked.remove(0)
     }

@@ -94,7 +94,7 @@ async fn start(data: &tempfile::TempDir, answers: Answers) -> Server {
         chats: Some(chats),
         ..Stores::default()
     };
-    let front = Front::start_with("CHAT_SERVICE", stores, answers, None).await;
+    let front = Front::start_with("ChatService", stores, answers, None).await;
     let server = Server { front, database, changes: AtomicU64::default() };
     server.queue("open", json!([100])).await;
     server
@@ -127,7 +127,7 @@ impl Server {
             "context": context,
         });
         let body = json!({ "id": "r", "turn": "t", "tools": [tool] });
-        let made = self.front.store("agent_tools/register", body).await["result"].clone();
+        let made = self.front.store("agent_tools/offer", body).await["result"].clone();
         let client = reqwest::Client::builder().no_proxy().build().unwrap();
         let sent = client
             .post(format!("{}/call", made["endpoint"].as_str().unwrap()))

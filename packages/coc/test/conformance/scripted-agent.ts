@@ -8,6 +8,9 @@ import type { AddressInfo } from 'net';
 /** A step of a turn, as `askServer` of `fake-cli.cjs` takes it. */
 type Tool = { type: 'tool-start' | 'tool-complete' | 'tool-failed'; toolCallId: string; toolName?: string; parentToolCallId?: string; parameters?: object; result?: string; error?: string };
 
+/** Part of a tool's answer: words, or a picture. */
+interface ToolContent { type: string; text?: string; mimeType?: string; data?: string }
+
 /** An MCP server of a session. */
 interface McpServer { type?: string; url: string; headers?: Record<string, string> }
 
@@ -15,17 +18,17 @@ interface McpServer { type?: string; url: string; headers?: Record<string, strin
 export class ScriptedTurn {
     constructor(readonly prompt: string, private readonly response: http.ServerResponse, private readonly servers: Record<string, McpServer> = {}) {}
     /** Call one of CoC's tools; `signal` gives the call up. */
-    async call(name: string, args: object, signal?: AbortSignal): Promise<{ text: string; isError: boolean }> {
-        const { url, headers } = Object.values(this.servers).find(({ type }) => type === 'http')!;
+    async call(name: string, args: object, signal?: AbortSignal): Promise<{ text: string; isError: boolean; content: ToolContent[] }> {
+        const { url, headers } = this.servers.coc_llm_tools;
         const answer = await fetch(url, {
             method: 'POST', signal,
             headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...headers },
             body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
         });
         // An event stream names the event before the message.
-        const { result, error } = JSON.parse((await answer.text()).replace(/^[^{]*/, '')) as { result?: { isError?: boolean; content: { text: string }[] }; error?: { message: string } };
+        const { result, error } = JSON.parse((await answer.text()).replace(/^[^{]*/, '')) as { result?: { isError?: boolean; content: ToolContent[] }; error?: { message: string } };
         if (!result) {throw new Error(error?.message);}
-        return { text: result.content.map(part => part.text).join(''), isError: result.isError === true };
+        return { content: result.content, text: result.content.map(part => part.text ?? '').join(''), isError: result.isError === true };
     }
     say(chunk: string): void { this.tell({ chunk }); this.said += chunk; }
     tool(tool: Tool): void { this.tell({ tool }); }

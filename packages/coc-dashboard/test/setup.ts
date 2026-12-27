@@ -128,27 +128,6 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
         },
     };
 });
-vi.mock('@plusplusoneplusplus/coc/agents', async (importOriginal) => {
-    const original = await importOriginal<typeof import('@plusplusoneplusplus/coc/agents')>();
-    const throwingStub = {
-        sendMessage: () => { throw new Error('Real SDK call leaked in test — inject a mock aiService'); },
-        isAvailable: () => { throw new Error('Real SDK call leaked in test — inject a mock aiService'); },
-        sendFollowUp: () => { throw new Error('Real SDK call leaked in test — inject a mock aiService'); },
-        hasKeptAliveSession: () => { throw new Error('Real SDK call leaked in test — inject a mock aiService'); },
-        canResumeSession: () => { throw new Error('Real SDK call leaked in test — inject a mock aiService'); },
-    };
-    return {
-        ...original,
-        sdkServiceRegistry: {
-            getOrThrow: (_name: string) => throwingStub,
-        },
-        loadConfigFile: (filePath?: string) => {
-            // Return undefined to allow tests to handle missing config gracefully
-            return undefined;
-        },
-    };
-});
-
 // Module shims that route a moved API back onto the fakes tests already use
 // live one file per area in test/shims/, loaded after this file by
 // vitest.config.ts, so changes to different areas never edit the same file.

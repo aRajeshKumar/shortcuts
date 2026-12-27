@@ -14,8 +14,6 @@ import { shutdownServer } from '../src/lifecycle';
 import {
     DATABASE_MOVE_LIMIT_MS,
     frontArgs,
-    listenAddress,
-    readControlLines,
     rustFrontBinary,
     shutdownLine,
 } from '../src/server-front';
@@ -60,58 +58,16 @@ describe('rustFrontBinary', () => {
 
 describe('frontArgs', () => {
     it('binds host:port, runs the entry with the node binary, and forwards stdin', () => {
-        expect(frontArgs({ host: '127.0.0.1', port: 4000, node: '/app/CoC', entry: '/app/server-entry.js', readyTimeoutMs: 120_000 })).toEqual([
-            '--port', '4000', '--host', '127.0.0.1', '--node', '/app/CoC', '--entry', '/app/server-entry.js',
-            '--ready-timeout', '120', '--forward-stdin',
+        expect(frontArgs({ host: '127.0.0.1', port: 4000, node: '/app/CoC', entry: '/app/main.js' })).toEqual([
+            '--port', '4000', '--host', '127.0.0.1', '--node', '/app/CoC', '--entry', '/app/main.js',
+            '--forward-stdin',
         ]);
     });
-
-    it('never asks for a zero-second readiness timeout', () => {
-        const args = frontArgs({ host: 'h', port: 1, node: 'n', entry: 'e', readyTimeoutMs: 10 });
-        expect(args[args.indexOf('--ready-timeout') + 1]).toBe('1');
-    });
 });
 
-describe('listenAddress', () => {
-    it('takes the front\'s serve arguments over the environment', () => {
-        expect(listenAddress(['serve', '-p', '41234', '-H', '127.0.0.1', '--no-open'], { COC_DESKTOP_PORT: '4000', COC_DESKTOP_HOST: '0.0.0.0' }))
-            .toEqual({ host: '127.0.0.1', port: 41234 });
-    });
-
-    it('falls back to the environment', () => {
-        expect(listenAddress([], { COC_DESKTOP_PORT: '4000', COC_DESKTOP_HOST: '::1' })).toEqual({ host: '::1', port: 4000 });
-        expect(listenAddress([], {})).toEqual({ host: '127.0.0.1', port: 0 });
-    });
-});
-
-describe('readControlLines', () => {
-    it('parses one JSON message per line, across chunks, and ignores junk', () => {
-        const input = new PassThrough();
-        const messages: unknown[] = [];
-        const onEnd = vi.fn();
-        readControlLines(input, (m) => messages.push(m), onEnd);
-        input.write('{"type":"shu');
-        input.write('tdown","drain":true}\nnot json\n\n{"type":"x"}\n');
-        input.end();
-        return new Promise<void>((resolve) => setImmediate(() => {
-            expect(messages).toEqual([{ type: 'shutdown', drain: true }, { type: 'x' }]);
-            expect(onEnd).toHaveBeenCalledTimes(1);
-            resolve();
-        }));
-    });
-
-    it('treats an error as the end, once', () => {
-        const input = new PassThrough();
-        const onEnd = vi.fn();
-        readControlLines(input, () => undefined, onEnd);
-        input.emit('error', new Error('EPIPE'));
-        input.emit('end');
-        expect(onEnd).toHaveBeenCalledTimes(1);
-    });
-
-    it('round-trips the shutdown line', () => {
-        expect(JSON.parse(shutdownLine(true))).toEqual({ type: 'shutdown', drain: true });
-        expect(shutdownLine(false).endsWith('\n')).toBe(true);
+describe('shutdownLine', () => {
+    it('is one line of JSON', () => {
+        expect(shutdownLine(false)).toBe('{"type":"shutdown","drain":false}\n');
     });
 });
 
@@ -123,7 +79,7 @@ describe('attachOrStart through the front', () => {
         const spawnFront = vi.fn(() => asChild(front));
         const pending = attachOrStart({
             dataDir: '/data/.coc',
-            serverEntryPath: '/app/server-entry.js',
+            appEntryPath: '/app/main.js',
             tunnelProfileFile: '/profiles/a.json',
             frontBinary: '/app/coc-server',
             deps: {
@@ -144,13 +100,10 @@ describe('attachOrStart through the front', () => {
         expect(spawnFront).toHaveBeenCalledTimes(1);
         const [binary, args, env] = spawnFront.mock.calls[0] as unknown as [string, string[], NodeJS.ProcessEnv];
         expect(binary).toBe('/app/coc-server');
-        expect(args).toEqual(frontArgs({ host: DEFAULT_HOST, port: 4000, node: process.execPath, entry: '/app/server-entry.js', readyTimeoutMs: 120_000 }));
+        expect(args).toEqual(frontArgs({ host: DEFAULT_HOST, port: 4000, node: process.execPath, entry: '/app/main.js' }));
         expect(env).toMatchObject({
             ELECTRON_RUN_AS_NODE: '1',
-            COC_DESKTOP_HOST: DEFAULT_HOST,
-            COC_DESKTOP_PORT: '4000',
             COC_DESKTOP_DATA_DIR: '/data/.coc',
-            COC_DESKTOP_STDIN_CONTROL: '1',
             SHORTCUTS_PROFILE: '/profiles/a.json',
         });
         expect(probes.slice(1).every(([host, port]) => host === DEFAULT_HOST && port === 4000)).toBe(true);

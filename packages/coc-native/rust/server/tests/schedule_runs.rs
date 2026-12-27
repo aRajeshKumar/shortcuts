@@ -81,7 +81,7 @@ async fn start_in(
     before: impl FnOnce(&Database, &RepoSchedules),
 ) -> Server {
     let data_dir = data.path().to_str().unwrap();
-    let (chats, files) = (ChatDatabase::default(), FileStore::schedules());
+    let (chats, files) = (ChatDatabase::default(), FileStore::default());
     chats.open(data_dir).unwrap();
     assert!(files.open(data_dir));
     // The clocks of the tests are set in this zone.
@@ -99,7 +99,7 @@ async fn start_in(
         schedule_runs: Some(runs.clone()),
         ..Stores::default()
     };
-    let front = Front::start_with("AUTOMATION_SERVICE", stores, answers, None).await;
+    let front = Front::start_with("AutomationService", stores, answers, None).await;
     let server = Server {
         front,
         chats,
@@ -109,7 +109,7 @@ async fn start_in(
         changes: Mutex::default(),
         data,
     };
-    server.call("schedule_runs/repos", Value::Null).await;
+    server.schedules.follow_registered().await.unwrap();
     server.queue("open", json!([100])).await;
     server.queue("startProcessing", json!([0, 2, 1])).await;
     server
@@ -240,7 +240,7 @@ impl Server {
 
     /// Stop this server and start another on its data, at `now`.
     async fn restart(self, now: fn() -> f64) -> Server {
-        self.call("schedule_runs/stop", Value::Null).await;
+        self.schedules.stop();
         let Server { data, .. } = self;
         start_in(data, answers(), now, |_, _| {}).await
     }
@@ -555,8 +555,7 @@ async fn a_ralph_run_ends_with_its_session() {
     let done = iteration(&first["sessionId"], "loop");
     server.end(&done, "markCompleted", json!(["loop", null])).await;
     assert_eq!(server.settled(), [] as [&str; 0]);
-    let ended = json!({ "sessionId": first["sessionId"], "reason": "complete" });
-    server.call("schedule_runs/ralph_ended", ended).await;
+    server.schedules.ralph_ended(first["sessionId"].as_str().unwrap(), "complete".into());
     server.until("the end", || server.settled() == ["a"]).await;
     assert_eq!(server.runs(&id)[0].status, "completed");
 
@@ -568,8 +567,7 @@ async fn a_ralph_run_ends_with_its_session() {
 
     server.by_hand(&id, "c");
     let session = asked(2).await["sessionId"].clone();
-    let ended = json!({ "sessionId": session, "reason": "no-signal" });
-    server.call("schedule_runs/ralph_ended", ended).await;
+    server.schedules.ralph_ended(session.as_str().unwrap(), "no-signal".into());
     server.until("the last", || server.told().len() == 6).await;
     let told = server.told();
     assert_eq!(told[3], "schedule-run-complete failed no luck");
@@ -646,29 +644,28 @@ async fn a_person_runs_a_schedule_and_reads_its_events() {
 }
 
 #[tokio::test]
-async fn node_hands_on_the_fires_of_other_computers() {
+async fn a_caller_outside_fires_a_schedule_with_its_token() {
     let server = start(answers(), now_ms).await;
     let api = |hash: &str| json!({ "tokenHash": hash, "createdAt": "2026-01-01T00:00:00.000Z" });
     let (token, hash) = ("coc_at_x", coc_native_core::schedules::fire::hash_api_token("coc_at_x"));
     let id = server.schedule(json!({ "api": api(&hash) })).await;
     let fire = async |schedule: &str, token: &str, body: &str| {
-        let fire = json!({
-            "path": format!("/api/workspaces/ws/schedules/{schedule}/fire"),
-            "authorization": format!("Bearer {token}"), "body": body,
-        });
-        let answer = server.call("schedule_runs/fire", fire).await;
-        let body: Value = serde_json::from_str(answer["body"].as_str().unwrap()).unwrap();
-        (answer["status"].clone(), body)
+        let url = format!("{}/api/workspaces/ws/schedules/{schedule}/fire", server.front.url());
+        let ask = reqwest::Client::new().post(url).bearer_auth(token).body(body.to_owned());
+        let answer = ask.send().await.unwrap();
+        let status = answer.status().as_u16();
+        let body = answer.bytes().await.unwrap();
+        (status, serde_json::from_slice::<Value>(&body).unwrap())
     };
     let (status, started) = fire(&id, token, r#"{"text":"built"}"#).await;
-    assert_eq!((status, &started["status"]), (json!(202), &json!("started")));
+    assert_eq!((status, &started["status"]), (202, &json!("started")));
     let run = server.runs(&id).remove(0);
     assert_eq!((json!(run.id), run.summary.as_deref()), (started["runId"].clone(), Some("built")));
     assert_eq!(fire(&id, token, "").await.1, json!({ "status": "queued", "position": 1 }));
     for (schedule, token) in [(&*id, "wrong"), ("sch_none", token)] {
         assert_eq!(fire(schedule, token, "").await.0, 401);
     }
-    assert_eq!(fire(&id, token, "{").await, (json!(400), json!({ "error": "Invalid JSON" })));
+    assert_eq!(fire(&id, token, "{").await, (400, json!({ "error": "Invalid JSON" })));
 }
 
 /// 2026-01-01 10:00 UTC.

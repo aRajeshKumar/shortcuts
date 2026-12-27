@@ -1,29 +1,27 @@
-//! The server's own messages to chats, which only this process sends (it needs
-//! the chat database and the task queues here too): what a due cron or wake-up
-//! says, and what a pull request watch, a canvas extension, a chat of another
-//! project or a project thread (`thread_results`) does.
+//! The server's own messages to chats (it needs the chat database and the task
+//! queues): what a due cron or wake-up says, and what a pull request watch, a
+//! canvas extension, a chat of another project or a project thread
+//! (`thread_results`) does.
 //!
 //! A message has a receipt, a name that is the same whenever the same message
 //! is sent again. [`ChatDelivery::send`] stores the message in its chat
 //! (`pendingMessages`) and the receipt, in one transaction, and then queues
 //! the task that gives it its turn. When the task starts, the message becomes
 //! the turn, again in one transaction. So a sender that can't tell how far it
-//! got, because either process went away, sends again with the same receipt,
+//! got, because the server stopped, sends again with the same receipt,
 //! and the message arrives once.
 //!
 //! A task's end is read from the stored queue, so [`ChatDelivery::outcome`]
 //! can be asked after a restart too.
 //!
 //! A pull request fix or a reply is only handed over
-//! ([`ChatDelivery::hand_over`]): its sender hears of its end elsewhere. Node
-//! drops a fix that is out of date by its turn.
+//! ([`ChatDelivery::hand_over`]): its sender hears of its end elsewhere.
 //! [`ChatDelivery::post`] adds a line that no agent answers.
 //!
 //! What an agent says to a chat is accepted once it is stored
-//! ([`ChatDelivery::accept`]): nobody sends it again, so this process sees to
+//! ([`ChatDelivery::accept`]): nobody sends it again, so this module sees to
 //! its task. So is what a project on another server says
-//! ([`ChatDelivery::receive`]); Node takes it from the channel between servers
-//! and answers that server, which sends it again until then.
+//! ([`ChatDelivery::receive`]); that server sends it again until it is answered.
 //!
 //! A task that was cut off right after its start, before the message became
 //! the turn, does not run again. So each start gives every message that still
@@ -34,17 +32,11 @@
 //! chat the same way for a moment, until its task is queued.
 //!
 //! What changes a chat's messages or its work does so with the chat's lock
-//! ([`ChatLocks`]). Both processes take it: Node's `ProcessOperationAdmission`
-//! holds `chat_delivery/lock`, a stream whose first line says that the lock is
-//! held and whether it had to wait. It is free again once the stream ends,
-//! however Node's side of it ended. Whoever holds the lock of a chat must not
-//! call anything in the other process that takes it.
+//! ([`ChatLocks`]). Whoever holds the lock of a chat must not call anything that
+//! takes it.
 //!
 //! A message can also join a turn that runs ([`ChatDelivery::join`], in
 //! `steer`).
-//!
-//! Node still queues the task (`queue-change`), as it makes every change of a
-//! queue first, and gives messages to the turns it runs itself.
 
 mod person;
 mod steer;
@@ -52,10 +44,10 @@ mod steer;
 pub use steer::Joining;
 
 use std::collections::{HashMap, HashSet};
+use std::future::Future;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
-use coc_base::store_owner::StoreId;
 use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::processes::waiting_message::{self, peer_refusal, task_id, Kind, Note};
 use coc_native_core::ralph::json::Js;
@@ -73,10 +65,9 @@ use coc_native_core::store::queue_persistence::INTERRUPTED_BY_RESTART;
 use coc_native_core::store::relay::{has_relay_receipt_turn, has_relay_user_turn};
 use serde::Deserialize;
 use serde_json::json;
-use tokio::sync::{mpsc, OwnedMutexGuard};
+use tokio::sync::OwnedMutexGuard;
 
 use crate::chat_database::ChatDatabase;
-use crate::internal::{argument, ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, Upstream};
 use crate::task_queues::TaskQueues;
 
@@ -203,43 +194,9 @@ impl ChatDelivery {
         self.locks.clone()
     }
 
-    /// The lock Node takes, and what it brings from other servers.
-    pub fn register(&self, registry: &mut Registry) {
-        let locks = self.locks.clone();
-        registry.register_stream(StoreId::ChatDelivery.as_str(), "lock", move |body| {
-            let locks = locks.clone();
-            async move {
-                #[derive(Deserialize)]
-                struct Lock {
-                    chat: String,
-                }
-                let Lock { chat } = argument(body)?;
-                // Node going away while this waits drops it.
-                let (held, contended) = locks.hold(&chat).await;
-                let (lines, answer) = mpsc::channel(1);
-                let _ = lines.try_send(json!({ "contended": contended }));
-                tokio::spawn(async move {
-                    lines.closed().await;
-                    drop(held);
-                });
-                Ok(answer)
-            }
-        });
-        let this = self.clone();
-        registry.register(StoreId::ChatDelivery.as_str(), "receive", move |body| {
-            let this = this.clone();
-            async move {
-                let received = this.receive(argument(body)?).await;
-                let received =
-                    received.map_err(|error| ChannelError::new(ErrorCode::Internal, error))?;
-                Ok(json!({ "refused": received.err() }))
-            }
-        });
-    }
-
     /// [`Self::receive`] for a message that came over the event channel, in
     /// this process (`own_peers`).
-    pub(crate) async fn receive_from_peer(
+    pub async fn receive_from_peer(
         &self,
         workspace: &str,
         chat: &str,
@@ -271,7 +228,7 @@ impl ChatDelivery {
     /// running turn if that can take it, and gets a turn of its own otherwise. The inner error is why the chat never takes it. An
     /// error leaves open how far it got: receive it again.
     async fn receive(&self, message: FromPeer) -> Result<Result<(), String>, String> {
-        let node = self.node.get().ok_or("the Node server is not connected yet")?;
+        let node = self.node.get().ok_or("the server is not ready")?;
         let FromPeer { workspace_id, chat_id, receipt, content } = &message;
         if receipt.trim().is_empty() || content.trim().is_empty() {
             return Ok(Err("Invalid tracked follow-up".to_owned()));
@@ -308,13 +265,6 @@ impl ChatDelivery {
             }
         }
         self.accept(node, &Message { chat: chat_id, note, name: None }).await
-    }
-
-    /// Give `message` to its chat, unless its receipt says that this was done,
-    /// and answer how its turn ended. An error leaves open how far it got:
-    /// send it again.
-    pub async fn send(&self, node: &Upstream, message: &Message<'_>) -> Result<Outcome, String> {
-        self.send_then(node, message, || {}).await
     }
 
     /// [`ChatDelivery::send`], calling `handed_over` once the chat has the
@@ -406,8 +356,14 @@ impl ChatDelivery {
     }
 
     /// See to the messages a restart left without a task.
-    pub async fn start(self, node: Upstream) {
+    pub fn start(self, node: Upstream) -> impl Future<Output = ()> {
+        // Before the first message can come.
         let _ = self.node.set(node.clone());
+        self.pay_left(node)
+    }
+
+    /// Give the messages that a restart left without a task their task.
+    async fn pay_left(self, node: Upstream) {
         let left = |database: &Database| {
             let left = left_waiting(database)?;
             left.iter().try_for_each(|message| person::finish(database, message))?;
@@ -848,6 +804,8 @@ fn place(database: &Database, chat: &str, receipt: &str) -> Result<Place, Error>
 
 #[cfg(test)]
 mod tests {
+    use tokio::sync::mpsc;
+
     use super::*;
 
     #[tokio::test]

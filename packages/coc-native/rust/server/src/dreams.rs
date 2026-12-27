@@ -1,17 +1,11 @@
-//! Dreams, which need the chat database and the queue here: when one is due,
-//! and running it.
+//! Dreams, which need the chat database and the queue: when one is due, and
+//! running it.
 //!
 //! - **When**: [`Dreams::watch`] looks at each repo with dreams on, at the start
-//!   and then every `dreams.idleCheckIntervalMs`. The chats and the queue are
-//!   here; Node says what the settings are (`dreams-idle`) and queues a run for
-//!   a repo that is idle (`dreams-enqueue`), as it does for one a person asked for.
-//!   Without Node, [`crate::own_dreams`] answers these, and `turn_start` runs the
-//!   task's side.
-//! - **Running**: the task goes to Node's `run-task` stream, as a chat's turn
-//!   does ([`crate::chat_runner`]). Node makes and ends the task's own chat, and
-//!   sends the dream back when its provider runs here. A dream that came here is
-//!   never given back. [`run::run`] decides what happens in it, and Node hears of
-//!   each change of its record (`dream-run-changed`) for its task group.
+//!   and then every `dreams.idleCheckIntervalMs`, and queues a run for a repo that
+//!   is idle. [`crate::own_dreams`] has the settings and the queueing.
+//! - **Running**: [`run::run`] decides what happens in a dream; `turn_start` makes
+//!   and ends the task's own chat.
 //!
 //! The analyzer and the critic are each a chat of their own, whose model gets
 //! the bundled `dream` skill in place of its system prompt and may do nothing
@@ -102,7 +96,7 @@ impl Dreams {
                 }
                 Err(error) => {
                     crate::startup_retry::say(format_args!(
-                        "[coc-server] cannot ask Node which repos may dream: {error}"
+                        "[coc-server] cannot find out which repos may dream: {error}"
                     ));
                     None
                 }

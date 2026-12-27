@@ -5,23 +5,21 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use coc_base::store_owner::StoreOwners;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::store::process_ops::{
     insert_process_json, register_workspace_json, update_process_json,
 };
+use coc_server::inner_calls::answered_by;
 use coc_server::own_answers::OwnAnswers;
 use coc_server::rpc::{self, Lines, Upstream};
 use coc_server::stores::Stores;
-use coc_server::without_node::stand_in;
-use hyper::header::HeaderValue;
 use serde_json::{json, Value};
 
 struct Setup {
     dir: tempfile::TempDir,
     stores: Stores,
     own: Arc<OwnAnswers>,
-    /// Where this process answers in Node's place.
+    /// Whom the parts of this server ask.
     node: Upstream,
 }
 
@@ -34,7 +32,7 @@ async fn setup() -> Setup {
     let config = dir.path().join("config.yaml");
     let on = json!({ "canvasExtensions": { "enabled": true } });
     std::fs::write(&config, on.to_string()).unwrap();
-    let stores = Stores::for_owners(&StoreOwners::from_env(|_| Some("server".to_owned())).unwrap());
+    let stores = Stores::new();
     stores.settings.as_ref().unwrap().open(config.to_str().unwrap(), None).unwrap();
     let chats = stores.chats.as_ref().unwrap();
     chats.open(&data).unwrap();
@@ -64,8 +62,7 @@ async fn setup() -> Setup {
     let own =
         OwnAnswers::new(stores.clone(), Arc::default(), place, host, dir.path(), build).unwrap();
     let own = Arc::new(own);
-    let addr = stand_in(Arc::clone(&own)).await.unwrap();
-    let node = Upstream { addr, secret: HeaderValue::from_static("s") };
+    let node = answered_by(Arc::clone(&own));
     stores.canvas_extensions.as_ref().unwrap().connect(&node);
     Setup { dir, stores, own, node }
 }

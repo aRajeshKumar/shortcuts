@@ -1,6 +1,5 @@
 //! `coc.v1.ReviewTestingService`: past bugs of a repo, to test AI reviewers on.
-//! The rules are `coc_native_core::review_testing`. Only answered here; Node
-//! has no such service.
+//! The rules are `coc_native_core::review_testing`.
 
 use std::path::Path;
 use std::sync::Arc;

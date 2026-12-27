@@ -5,10 +5,8 @@
  * into the addon here; coc keeps the token store and the sign-ins.
  */
 
-import { internalChannel } from './internal-channel';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
-import { storeOwner } from './store-owner';
 import type { AccountBinding, AccountRule, AccountsFile, AzureCliAccount, ConnectedAccount } from './providers';
 
 /** The slice of the addon this capability needs. */
@@ -72,22 +70,14 @@ export interface AccountsChanges {
     setNeedsSignIn: { input: { id: string; value: boolean }; result: null };
 }
 
-/** Tell coc-server where the account list is, when it owns the `accounts` store. */
-export async function openAccounts(dataDir: string): Promise<void> {
-    if (storeOwner('accounts') === 'server') await internalChannel().call('accounts', 'open', { dataDir });
-}
-
-/** Run one change on `dataDir`'s account list and write it, in the `accounts` store's owner. */
+/** Run one change on `dataDir`'s account list and write it. */
 export async function changeAccounts<K extends keyof AccountsChanges>(
     dataDir: string, op: K, input: AccountsChanges[K]['input'],
 ): Promise<AccountsChanges[K]['result']> {
     // JSON drops these, but a refresh must clear what the account no longer has.
     const cleared = 'account' in input ? Object.entries(input.account).filter(([, value]) => value === undefined).map(([key]) => key) : undefined;
     const change = JSON.stringify({ ...input, op, cleared });
-    const answer = storeOwner('accounts') === 'server'
-        ? await internalChannel().call<string>('accounts', 'change', { dataDir, args: change })
-        : loadNativeAccountRules().accountsChange(dataDir, change);
-    return JSON.parse(answer) as AccountsChanges[K]['result'];
+    return JSON.parse(loadNativeAccountRules().accountsChange(dataDir, change)) as AccountsChanges[K]['result'];
 }
 
 /** The connected GitHub account with exactly this login on this host. */

@@ -4,8 +4,8 @@
 //! The chats bound to notes (`note_chats`, `note_chat`) are in the chat
 //! database; a move or a delete takes them along.
 //!
-//! Node needs no event after a write: its own notes index and the pages'
-//! notes view follow the files.
+//! A write tells nobody: the notes index and the pages' notes view follow the
+//! files.
 
 use std::path::{Path, PathBuf};
 

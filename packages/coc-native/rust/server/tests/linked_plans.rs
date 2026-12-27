@@ -395,14 +395,13 @@ async fn carries_a_plan_with_real_sandboxes_and_git() {
         ("queue-context", context.into()),
         ("queue-change", json!({ "results": ["id"] }).into()),
     ]);
-    let front = Front::start_with("PROJECT_SERVICE", stores, answers, None).await;
+    let front = Front::start_with("ProjectService", stores, answers, None).await;
     let open = json!({
         "queue": 1, "seq": 1, "repoId": "sandbox-a", "rootPath": "/repo", "op": "open",
         "args": "[100]", "made": "made", "now": 0,
     });
     front.store("queue/apply", json!({ "ops": [open] })).await;
-    let ready = json!({ "dataDir": data, "op": "ensureReady", "args": "{\"id\":\"none\"}" });
-    front.store("sandboxes/call", ready).await;
+    front.store("sandboxes/open", json!({ "dataDir": data })).await;
 
     tokio::time::sleep(EVERY * 3).await;
     assert!(f.told("a").is_empty() && f.calls().is_empty(), "it is off");
@@ -453,7 +452,7 @@ async fn carries_a_plan_with_real_sandboxes_and_git() {
         "context": context,
     });
     let turn = json!({ "id": "r", "turn": "t", "tools": [tool] });
-    let agent = front.store("agent_tools/register", turn).await["result"].clone();
+    let agent = front.store("agent_tools/offer", turn).await["result"].clone();
     let parts = json!([
         { "title": "One", "brief": "Do one" }, { "title": "Two", "brief": "Do two", "builds_on": 1 },
     ]);

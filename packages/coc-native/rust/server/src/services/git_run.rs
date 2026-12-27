@@ -1,8 +1,9 @@
 //! `coc.v1.GitService/Run`: the working tree, commits, branches, merge, stash,
 //! reset, cherry-pick, fetch, push, pull and the background history rewrites.
 //!
-//! The operations are `coc_native_core::forge_git`'s. After a change Node is told
-//! `git-changed`, so it drops what it cached of the repo and tells the open pages.
+//! The operations are `coc_native_core::forge_git`'s. Every change is told
+//! (`git-changed`), so that what was kept of the repo is dropped and the open
+//! pages hear of it.
 //!
 //! Fetch, pull and push use the repo's connected account (`credentials`). When
 //! that account can't be used the operation fails: Git never runs with other

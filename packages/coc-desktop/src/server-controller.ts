@@ -8,11 +8,9 @@
  *      ATTACH to it — record that we did not start it so we never shut it down.
  *   2. Otherwise reuse that well-known port when it is free, falling back to a
  *      free ephemeral port only when another process already occupies it, then
- *      start coc-server (see server-front.ts) there. It runs `server-entry.js`
- *      as Electron's Node via `ELECTRON_RUN_AS_NODE`, which boots
- *      `createExecutionServer()` against the shared `~/.coc` data dir. It is
- *      ready when `GET /api/health` answers. If coc-server cannot start or
- *      exits before that, the start fails with a {@link FrontStartError} the
+ *      start coc-server (see server-front.ts) there on the shared `~/.coc`
+ *      data dir. It is ready when `GET /api/health` answers. If it cannot start
+ *      or exits before that, the start fails with a {@link FrontStartError} the
  *      app shows.
  *
  * A server we started that exits with {@link RESTART_EXIT_CODE} asked to be
@@ -81,8 +79,8 @@ export interface AttachOrStartOptions {
     attachPort?: number;
     /** Start on exactly this port: no attach, no other port when it is taken. */
     port?: number;
-    /** Path to the compiled `server-entry.js` (default next to this file). */
-    serverEntryPath?: string;
+    /** The app's compiled `main.js` (default next to this file): coc-server finds the app's files from it. */
+    appEntryPath?: string;
     /** How long to wait for the server we start to be ready (default {@link DEFAULT_START_TIMEOUT_MS}). */
     startTimeoutMs?: number;
     /**
@@ -300,7 +298,7 @@ export async function attachOrStart(options: AttachOrStartOptions): Promise<Serv
     const dataDir = options.dataDir ?? defaultDataDir();
     const attachPort = options.attachPort ?? CLI_DEFAULT_PORT;
     const startTimeoutMs = options.startTimeoutMs ?? DEFAULT_START_TIMEOUT_MS;
-    const serverEntryPath = options.serverEntryPath ?? path.join(__dirname, 'server-entry.js');
+    const appEntryPath = options.appEntryPath ?? path.join(__dirname, 'main.js');
 
     const deps = options.deps ?? {};
     const probe = deps.probeHealth ?? probeHealth;
@@ -319,7 +317,6 @@ export async function attachOrStart(options: AttachOrStartOptions): Promise<Serv
     const serverEnv: NodeJS.ProcessEnv = {
         ...options.env,
         ELECTRON_RUN_AS_NODE: '1',
-        COC_DESKTOP_HOST: host,
         COC_DESKTOP_DATA_DIR: dataDir,
         ...(options.tunnelProfileFile !== undefined ? { SHORTCUTS_PROFILE: options.tunnelProfileFile } : {}),
     };
@@ -330,10 +327,10 @@ export async function attachOrStart(options: AttachOrStartOptions): Promise<Serv
     const port = options.port ?? await findPort(host, attachPort);
     const spawnFront = deps.spawnFront
         ?? ((binary, args, env) => defaultSpawnFront(binary, args, env, capture, options.executableSearchPaths ?? []));
-    const args = frontArgs({ host, port, node: process.execPath, entry: serverEntryPath, readyTimeoutMs: startTimeoutMs });
+    const args = frontArgs({ host, port, node: process.execPath, entry: appEntryPath });
     let front: ChildProcess;
     try {
-        front = spawnFront(options.frontBinary, args, { ...serverEnv, COC_DESKTOP_PORT: String(port), COC_DESKTOP_STDIN_CONTROL: '1' });
+        front = spawnFront(options.frontBinary, args, serverEnv);
     } catch (err) {
         throw new FrontStartError(`it could not be started (${err instanceof Error ? err.message : String(err)})`);
     }
@@ -344,7 +341,7 @@ export async function attachOrStart(options: AttachOrStartOptions): Promise<Serv
     // The control pipe closing under a dead front must not crash the app.
     front.stdin?.on('error', () => { /* the front is gone; its exit is handled */ });
     try {
-        // The front stops by itself after startTimeoutMs; this limit is for a front that hangs.
+        // It ends by itself when it can't start; this limit is for one that hangs.
         await waitForHealthy(front, probe, host, port, startTimeoutMs + DATABASE_MOVE_LIMIT_MS, deps.probeIntervalMs ?? 250, reasonItStopped);
     } catch (err) {
         try { front.kill(); } catch { /* best-effort */ }

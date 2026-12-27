@@ -1,12 +1,15 @@
-//! The connected account of a repo and its token, read by the front itself. A
-//! stand-in Node server answers which repo a folder is; the token store is the
+//! The connected account of a repo and its token, read by the server itself. A
+//! stand-in answers which repo a folder is; the token store is the
 //! file one in a temporary folder.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+use crate::common::{self, Seen};
 use auth::github::{GitHubToken, GitHubTokenStore, GitHubTokenStoreOptions};
 use auth::Secret;
+use axum::http::{StatusCode, Uri};
+use axum::Router;
 use base64::Engine;
 use coc_native_core::github::{GitHubClient, GitHubClientOptions, Json};
 use coc_native_core::providers::accounts::AccountContext;
@@ -14,37 +17,19 @@ use coc_native_core::providers::token::{AccessToken, AdoCliAccount};
 use coc_native_core::providers::ProviderError;
 use coc_server::credentials::{read_accounts, AccountScope, CredentialError, Credentials};
 use coc_server::rpc::Upstream;
-use hyper::header::HeaderValue;
 use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
-/// Answers every request with `result`; keeps the requests' text.
-async fn node(status: &str, answer: Value) -> (Upstream, Arc<Mutex<Vec<String>>>) {
-    let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
-    let addr = listener.local_addr().unwrap();
-    let seen = Arc::new(Mutex::new(Vec::new()));
-    let (record, body) = (seen.clone(), answer.to_string());
-    let reply = format!(
-        "HTTP/1.1 {status}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
-        body.len()
-    );
-    tokio::spawn(async move {
-        while let Ok((mut stream, _)) = listener.accept().await {
-            let mut text = Vec::new();
-            let mut chunk = [0; 4096];
-            // The body is one small JSON object, the last thing sent.
-            while !text.ends_with(b"}") {
-                match stream.read(&mut chunk).await {
-                    Ok(n) if n > 0 => text.extend_from_slice(&chunk[..n]),
-                    _ => break,
-                }
-            }
-            record.lock().unwrap().push(String::from_utf8_lossy(&text).into_owned());
-            let _ = stream.write_all(reply.as_bytes()).await;
-        }
+/// Answers every question with `answer`; keeps the questions' path and body.
+fn node(status: StatusCode, answer: Value) -> (Upstream, Seen) {
+    let seen = Seen::default();
+    let record = Arc::clone(&seen);
+    let app = Router::new().fallback(move |uri: Uri, body: String| async move {
+        record.lock().unwrap().push((uri.path().to_owned(), body));
+        (status, answer.to_string())
     });
-    (Upstream { addr, secret: HeaderValue::from_static("front-secret") }, seen)
+    (Upstream::new(app), seen)
 }
 
 struct Fixture {
@@ -67,7 +52,7 @@ impl Fixture {
         self.dir.path()
     }
 
-    /// Saves a token as the Node server does.
+    /// Saves a token as a sign-in does.
     async fn save(&self, id: &str, token: &str) {
         let store = GitHubTokenStore::new(GitHubTokenStoreOptions {
             namespace: "test".into(),
@@ -94,7 +79,7 @@ impl Fixture {
     }
 
     async fn env(&self, tokens: &Credentials, context: Value) -> Outcome {
-        let (node, _) = node("200 OK", self.answer(context)).await;
+        let (node, _) = node(StatusCode::OK, self.answer(context));
         tokens.git_env_for_root(&node, "/repo").await
     }
 }
@@ -130,16 +115,12 @@ async fn picks_the_account_and_reads_its_token_from_the_shared_store() {
     fixture.save("github:github.com:work", "gho_work").await;
     let tokens = Credentials::default();
 
-    let (server, seen) = node("200 OK", fixture.answer(github(Some("ws-1")))).await;
+    let (server, seen) = node(StatusCode::OK, fixture.answer(github(Some("ws-1"))));
     let env = tokens.git_env_for_root(&server, "/repo \"x\"").await;
     assert_eq!(env.as_ref().unwrap()[1].1, "http.https://github.com/.extraheader");
     assert_eq!(header(env), basic("gho_work"));
-    // Node was asked for the folder, with the front's secret and naming no client.
-    let request = seen.lock().unwrap().join("");
-    assert!(request.starts_with("POST /__coc_internal/v1/query/account-context "), "{request}");
-    assert!(request.contains("x-coc-front: front-secret"), "{request}");
-    assert!(!request.to_lowercase().contains("x-forwarded-for"), "{request}");
-    assert!(request.ends_with(r#"{"root":"/repo \"x\""}"#), "{request}");
+    let asked = ("/query/account-context".to_owned(), r#"{"root":"/repo \"x\""}"#.to_owned());
+    assert_eq!(*seen.lock().unwrap(), [asked]);
 
     assert_eq!(header(fixture.env(&tokens, github(None)).await), basic("ghp_mine"));
     // A token saved again is used at once.
@@ -238,26 +219,25 @@ async fn azure_devops_asks_for_exactly_the_chosen_account() {
 }
 
 #[tokio::test]
-async fn fails_when_node_does_not_say_which_account() {
+async fn fails_when_nobody_says_which_account() {
     let tokens = Credentials::default();
     let refused = json!({ "error": { "code": "internal", "message": "the call failed" } });
-    let (server, _) = node("500 Internal Server Error", refused).await;
+    let (server, _) = node(StatusCode::INTERNAL_SERVER_ERROR, refused);
     let error = tokens.git_env_for_root(&server, "/repo").await.unwrap_err();
     assert!(matches!(error, CredentialError::Failed(_)), "{error}");
 
-    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
-    let addr = listener.local_addr().unwrap();
-    drop(listener);
-    let gone = Upstream { addr, secret: HeaderValue::from_static("front-secret") };
-    assert_eq!(tokens.git_env_for_root(&gone, "/repo").await, Err(CredentialError::Unavailable));
+    assert_eq!(
+        tokens.git_env_for_root(&common::gone(), "/repo").await,
+        Err(CredentialError::Unavailable)
+    );
 }
 
-/// The host, login and token for API requests about `remote_url`.
+/// The token for API requests about `remote_url`.
 async fn api(
     fixture: &Fixture,
     remote_url: &str,
     repo_id: Option<&str>,
-) -> Result<Option<(String, Option<String>, String)>, CredentialError> {
+) -> Result<Option<String>, CredentialError> {
     let scope: AccountScope =
         serde_json::from_value(fixture.answer(Value::Null)["result"].take()).unwrap();
     let context = AccountContext {
@@ -266,7 +246,7 @@ async fn api(
         ..Default::default()
     };
     let found = Credentials::default().github(&scope, &context).await?;
-    Ok(found.map(|found| (found.host, found.login, found.token.expose().to_owned())))
+    Ok(found.map(|found| found.token.expose().to_owned()))
 }
 
 const APP: &str = "https://github.com/acme/app.git";
@@ -278,13 +258,11 @@ async fn the_old_token_stands_in_only_when_no_account_is_picked() {
         std::fs::write(fixture.path().join("providers.json"), text).unwrap();
         fixture
     };
-    let found = |login: Option<&str>, token: &str| {
-        Ok(Some(("github.com".to_owned(), login.map(str::to_owned), token.to_owned())))
-    };
+    let found = |token: &str| Ok(Some(token.to_owned()));
 
     let none = old(Fixture::new("{}"), "ghp_old");
     for remote in [APP, "git@GitHub.com:acme/app.git"] {
-        assert_eq!(api(&none, remote, None).await, found(None, "ghp_old"), "{remote}");
+        assert_eq!(api(&none, remote, None).await, found("ghp_old"), "{remote}");
     }
     for remote in
         ["https://ghe.example.test/a/b", "https://dev.azure.com/contoso/p/_git/r", "", "/srv/repo"]
@@ -293,7 +271,7 @@ async fn the_old_token_stands_in_only_when_no_account_is_picked() {
     }
     // It is read again each time, and Git commands never get it.
     let none = old(none, "ghp_newer");
-    assert_eq!(api(&none, APP, None).await, found(None, "ghp_newer"));
+    assert_eq!(api(&none, APP, None).await, found("ghp_newer"));
     assert_eq!(none.env(&Credentials::default(), github(None)).await, Ok(vec![]));
     std::fs::remove_file(none.path().join("providers.json")).unwrap();
     assert_eq!(api(&none, APP, None).await, Ok(None));
@@ -301,7 +279,7 @@ async fn the_old_token_stands_in_only_when_no_account_is_picked() {
     // A picked account comes first, and without a token it is an error.
     let connected = old(Fixture::new(GITHUB), "ghp_old");
     connected.save("github:github.com:me", "ghp_mine").await;
-    assert_eq!(api(&connected, APP, None).await, found(Some("me"), "ghp_mine"));
+    assert_eq!(api(&connected, APP, None).await, found("ghp_mine"));
     let error = api(&connected, APP, Some("ws-1")).await.unwrap_err();
     assert!(matches!(error, CredentialError::NotSignedIn { ref login, .. } if login == "work"));
 
@@ -379,13 +357,12 @@ async fn the_old_token_reads_a_private_repo_and_git_gets_none() {
 
     let fixture = Fixture::new("{}");
     save(&fixture, "ghp_old");
-    let (_, login, token) = api(&fixture, APP, None).await.unwrap().unwrap();
-    assert_eq!(login, None);
+    let token = api(&fixture, APP, None).await.unwrap().unwrap();
     assert_eq!(read(Some(token)).await, Ok(200));
     // Git runs with nothing added, though the token would work.
     assert_eq!(fixture.env(&Credentials::default(), github(None)).await, Ok(vec![]));
 
     save(&fixture, "ghp_revoked");
-    let (_, _, token) = api(&fixture, APP, None).await.unwrap().unwrap();
+    let token = api(&fixture, APP, None).await.unwrap().unwrap();
     assert_eq!(read(Some(token)).await, Err(404));
 }

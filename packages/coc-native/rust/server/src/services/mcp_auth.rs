@@ -4,11 +4,10 @@
 //! A request of a chat is only shown to, finished for or removed for that chat
 //! when the caller names one.
 //!
-//! The Microsoft Teams server is signed in to with the account connected to it
-//! in CoC, never through Copilot (`crate::mcp_sign_ins::teams`). The
-//! Teams channel's own sign-in is in the list too (`crate::chat_apps`). Node
-//! tells the chat that a sign-in is done and sends its message again
-//! (`mcp-sign-in-completed`), since it has the queue.
+//! The Microsoft Teams server is signed in to with the account connected to it in
+//! CoC, never through Copilot (`crate::mcp_sign_ins::teams`). The Teams channel's
+//! own sign-in is in the list too (`crate::chat_apps`). The chat is told that a
+//! sign-in is done, and its message is sent again (`mcp-sign-in-completed`).
 
 use std::path::PathBuf;
 
@@ -26,7 +25,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::mcp_servers::McpServers;
-use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry};
+use super::{failed, query_failed, Answer, Code, ConnectError, Registry};
 use crate::agent_catalog::Launch;
 use crate::chat_apps::ChatApps;
 use crate::chat_database::ChatDatabase;
@@ -164,10 +163,10 @@ impl Calls {
     }
 
     async fn setup(&self, launch: bool) -> Result<Setup, Answer> {
-        const ASKING: &str = "asking Node how MCP servers are signed in to";
+        const ASKING: &str = "finding out how MCP servers are signed in to";
         // Looking for the CLI can take Node a while.
         let answer = rpc::slow_query(&self.node, "mcp-sign-in", &json!({ "launch": launch })).await;
-        let answer = answer.map_err(|error| node_query_failed(ASKING, error))?;
+        let answer = answer.map_err(|error| query_failed(ASKING, error))?;
         serde_json::from_value(answer).map_err(|error| failed(ASKING, error))
     }
 
@@ -352,7 +351,7 @@ impl Calls {
             Some(_) => {
                 rpc::query_and_wait(&self.node, "mcp-sign-in-completed", &json!(entry))
                     .await
-                    .map_err(|error| node_query_failed("sending the chat's message again", error))?
+                    .map_err(|error| query_failed("sending the chat's message again", error))?
                     == true
             }
             None => false,

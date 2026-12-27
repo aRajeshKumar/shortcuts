@@ -1,19 +1,15 @@
 //! `ServerService`: the usage aggregates (`ListTokenUsage`,
 //! `ListTurnPerformance`) from the chat database, and the phone pairing
-//! methods while the front owns the pairings, with when a phone was last seen.
-//! `RestartServer` without a serve loop is asked of Node, and `WipeData`
-//! deletes only once Node has closed the canvases.
-//! That the answers equal Node's is checked by coc's
+//! methods, with when a phone was last seen, `RestartServer` and `WipeData`.
+//! The answers in full are checked by coc's
 //! `test/conformance/rust-front-server.conformance.test.ts`.
 
-use crate::common::{Answers, Front};
+use crate::common::{self, Answers, Front};
 use auth::pairing::gate::Door;
 use base64::prelude::{Engine, BASE64_URL_SAFE_NO_PAD};
 use bytes::Bytes;
 use coc_api::v1::{ListTokenUsageResponse, ListTurnPerformanceResponse};
 use coc_api::Message;
-use coc_base::service_owner::ServiceOwners;
-use coc_base::store_owner::StoreOwners;
 use coc_native_core::sqlite::{Database, Parameters, Value as SqliteValue};
 use coc_native_core::store::process_ops::insert_process_json;
 use coc_native_core::store::turn_performance::{
@@ -24,8 +20,7 @@ use coc_server::pairings::{Files, PhonePairings};
 use coc_server::phone_ports::{PhonePorts, PhoneUse};
 use coc_server::phones::WaysIn;
 use coc_server::proxy::{Front as PublicPort, Readiness};
-use coc_server::rpc::Upstream;
-use coc_server::services::{self, Answer, Code, Codec, Registry};
+use coc_server::services::{Answer, Code, Codec, Registry};
 use coc_server::stores::Stores;
 use hyper::header::{HeaderMap, HeaderValue};
 use serde_json::{json, Value};
@@ -39,22 +34,7 @@ const PERFORMANCE: &str = "coc.v1.ServerService/ListTurnPerformance";
 const RESTART: &str = "coc.v1.ServerService/RestartServer";
 
 fn registry(stores: &Stores) -> Registry {
-    registry_of(stores, &["COC_SERVICE_OWNER_SERVER_SERVICE"])
-}
-
-/// The registry with only `services` switched on.
-fn registry_of(stores: &Stores, services: &[&str]) -> Registry {
-    let owners = services.iter().map(|&service| (service.to_owned(), "server".to_owned()));
-    let owners = ServiceOwners::from_vars(services::SERVED, owners).unwrap();
-    // Nothing here asks the Node server.
-    let node =
-        Upstream { addr: "127.0.0.1:1".parse().unwrap(), secret: HeaderValue::from_static("s") };
-    Registry::for_owners(&owners, &node, stores)
-}
-
-fn chat_stores() -> Stores {
-    let owned = |key: &str| (key == "COC_STORE_OWNER_SQLITE").then(|| "server".to_owned());
-    Stores::for_owners(&StoreOwners::from_env(owned).unwrap())
+    Registry::serving(&["ServerService"], &common::nobody(), stores)
 }
 
 async fn call(registry: &Registry, method: &str, codec: Codec, body: Vec<u8>) -> Answer {
@@ -92,12 +72,10 @@ fn error(answer: Answer) -> (Code, String) {
     }
 }
 
-/// An open chat database and a second connection to it, as Node has.
-async fn open(stores: &Stores) -> (tempfile::TempDir, Database) {
+/// An open chat database and a second connection to it.
+fn open(stores: &Stores) -> (tempfile::TempDir, Database) {
     let data = tempfile::tempdir().unwrap();
-    stores.channel().get("sqlite", "open").unwrap()(json!({ "dataDir": data.path() }))
-        .await
-        .unwrap();
+    stores.chats.as_ref().unwrap().open(data.path().to_str().unwrap()).unwrap();
     let node_side = Database::open(data.path().join("processes.db"), false).unwrap();
     (data, node_side)
 }
@@ -157,22 +135,12 @@ fn turn(id: &str, over: impl FnOnce(&mut TurnPerformanceRecord)) -> TurnPerforma
     record
 }
 
-#[test]
-fn its_own_methods_need_stores_but_no_switch() {
-    let stores = ["COC_STORE_OWNER_SQLITE", "COC_STORE_OWNER_SETTINGS"];
-    let owned = |key: &str| stores.contains(&key).then(|| "server".to_owned());
-    let stores = Stores::for_owners(&StoreOwners::from_env(owned).unwrap());
-    assert_eq!(registry_of(&stores, &[]).methods(), services::ONLY_HERE);
-}
-
 #[tokio::test]
 async fn needs_the_chat_database_and_that_it_is_open() {
-    let stores = chat_stores();
+    let stores = Stores::new();
     assert!(registry(&Stores::default()).handler(USAGE).is_none());
     let registry = registry(&stores);
-    let mut switched = registry.methods();
-    switched.retain(|method| !services::ONLY_HERE.contains(method));
-    assert_eq!(switched, [USAGE, PERFORMANCE, RESTART]);
+    assert!(registry.handler(RESTART).is_some());
     for method in [USAGE, PERFORMANCE] {
         assert_eq!(error(ask(&registry, method, json!({})).await).0, Code::Unavailable);
     }
@@ -180,9 +148,9 @@ async fn needs_the_chat_database_and_that_it_is_open() {
 
 #[tokio::test]
 async fn adds_up_token_usage_per_day_and_model_in_node_s_order() {
-    let stores = chat_stores();
+    let stores = Stores::new();
     let registry = registry(&stores);
-    let (_data, node) = open(&stores).await;
+    let (_data, node) = open(&stores);
     assert_eq!(timeless(ask(&registry, USAGE, json!({})).await), "{}");
 
     let usage = |input: f64| {
@@ -248,9 +216,9 @@ async fn adds_up_token_usage_per_day_and_model_in_node_s_order() {
 
 #[tokio::test]
 async fn attributes_usage_by_turn_date_and_model_and_keeps_chat_total_remainder() {
-    let stores = chat_stores();
+    let stores = Stores::new();
     let registry = registry(&stores);
-    let (_data, node) = open(&stores).await;
+    let (_data, node) = open(&stores);
     let usage = |input: i64, output: i64| {
         json!({
             "inputTokens": input, "outputTokens": output, "cacheReadTokens": 0, "cacheWriteTokens": 0,
@@ -305,9 +273,9 @@ async fn attributes_usage_by_turn_date_and_model_and_keeps_chat_total_remainder(
 
 #[tokio::test]
 async fn damaged_chats_are_errors_named_by_what_failed() {
-    let stores = chat_stores();
+    let stores = Stores::new();
     let registry = registry(&stores);
-    let (_data, node) = open(&stores).await;
+    let (_data, node) = open(&stores);
     let usage = json!({ "inputTokens": 1 });
     add_chat(&node, "bad-time", json!("not a time"), json!({}), usage);
     let (code, message) = error(ask(&registry, USAGE, json!({})).await);
@@ -347,11 +315,11 @@ async fn damaged_chats_are_errors_named_by_what_failed() {
 }
 
 #[tokio::test]
-async fn groups_turn_performance_as_node_does() {
-    let stores = chat_stores();
+async fn groups_turn_performance() {
+    let stores = Stores::new();
     let registry = registry(&stores);
-    let (_data, node) = open(&stores).await;
-    // Node creates the table when it starts; without it the read fails.
+    let (_data, node) = open(&stores);
+    // Without its table the read fails.
     let (code, message) = error(ask(&registry, PERFORMANCE, json!({})).await);
     assert_eq!(code, Code::Internal);
     assert!(message.starts_with("reading the turn performance failed: "), "{message}");
@@ -435,11 +403,11 @@ async fn groups_turn_performance_as_node_does() {
 
 #[tokio::test]
 async fn answers_through_the_front_and_in_batches() {
-    let front = Front::start("SERVER_SERVICE").await;
+    let front = Front::start("ServerService").await;
     let early = front.rpc("ServerService/ListTokenUsage", json!({})).await;
     assert_eq!(early["code"], "unavailable", "not open yet");
     let data = tempfile::tempdir().unwrap();
-    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+    front.open(data.path()).await;
     front.node_got();
     let answer = front.rpc("ServerService/ListTokenUsage", json!({})).await;
     assert!(answer["generatedAt"].is_string(), "{answer}");
@@ -496,8 +464,7 @@ impl Pairing {
         std::fs::write(&keys, "ssh-ed25519 AAAA coc-pairing-pair-old\nmine\n").unwrap();
         let (ready, starting) = watch::channel(Readiness::Starting);
         let ports = PhonePorts::with_address(address);
-        let secret = HeaderValue::from_static("s");
-        ports.connect(&PublicPort::new(secret, starting, Arc::default(), Some(ports.gate())));
+        ports.connect(&PublicPort::new(starting, Arc::default(), ports.gate(), None));
         let data = dir.path().join("data");
         ports.open(data.clone(), "0.0.0.0", MAIN, true).await.unwrap();
         let open = |data_dir| {
@@ -507,7 +474,7 @@ impl Pairing {
             pairings.open(ways, Files { data_dir, authorized_keys, host_key_dir, window_ms })
         };
         open(data.clone()).unwrap();
-        // Node restarted within the same front, and another data directory.
+        // The same data directory again, and another one.
         open(data).unwrap();
         open("/elsewhere".into()).unwrap_err();
         ports.note_use(&pairings);
@@ -616,7 +583,7 @@ async fn pairs_over_ssh_with_a_key_that_reaches_only_the_pairing_port() {
     assert!(!is_open(way_in).await);
     let late = json!({ "pairingSecret": secret, "name": "p", "publicKey": "ssh-rsa AAAA" });
     assert_eq!(pairing.call("CreateDevice", late).await["code"], "permission_denied");
-    assert!(pairing.front.node_got().is_empty(), "nothing here needs Node");
+    assert!(pairing.front.node_got().is_empty(), "nobody else is asked");
 }
 
 #[tokio::test]
@@ -680,33 +647,27 @@ async fn refuses_what_it_cannot_pair() {
 }
 
 #[tokio::test]
-async fn a_restart_without_a_serve_loop_is_node_s_to_do() {
+async fn a_restart_is_asked_for() {
     let answers = Answers::from([("restart", json!({}).into())]);
-    let front = Front::start_with("SERVER_SERVICE", Stores::default(), answers, None).await;
+    let front = Front::start_with("ServerService", Stores::default(), answers, None).await;
     assert_eq!(front.rpc("ServerService/RestartServer", json!({})).await, json!({}));
     let asked: Vec<String> = front.node_got().into_iter().map(|(path, _)| path).collect();
     assert!(asked.iter().any(|path| path.ends_with("/query/restart")), "{asked:?}");
 }
 
 #[tokio::test]
-async fn a_wipe_waits_for_node_and_deletes_nothing_without_it() {
+async fn a_wipe_deletes_nothing_before_the_chats_are_open() {
     const WIPE: &str = "ServerService/WipeData";
     let outer = tempfile::tempdir().unwrap();
     let dir = outer.path().join("data");
     std::fs::create_dir(&dir).unwrap();
     let live = LiveConfig::default();
     live.open(dir.join("config.yaml").to_str().unwrap(), None).unwrap();
-    let owned = |key: &str| {
-        ["COC_STORE_OWNER_SQLITE", "COC_STORE_OWNER_SCHEDULES"]
-            .contains(&key)
-            .then(|| "server".to_owned())
-    };
-    let owned = Stores::for_owners(&StoreOwners::from_env(owned).unwrap());
-    let stores = Stores { settings: Some(live), ..owned };
+    let stores = Stores { settings: Some(live), ..Stores::default() };
     let answers = Answers::from([("wipe-end", json!({}).into())]);
-    let front = Front::start_with("SERVER_SERVICE", stores, answers, None).await;
+    let front = Front::start_with("ServerService", stores, answers, None).await;
     assert_eq!(front.rpc(WIPE, json!({})).await["code"], "internal", "the chats are not open");
-    front.store("sqlite/open", json!({ "dataDir": dir })).await;
+    front.open(&dir).await;
 
     let [backup, kept, outside] =
         [dir.join("processes.db.before-rust"), dir.join("config.yaml"), outer.path().join("a")];

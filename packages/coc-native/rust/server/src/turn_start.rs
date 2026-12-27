@@ -1,8 +1,5 @@
-//! What is around a chat's turn when no Node server runs
-//! (`without_node`): the stream `run-task` and the queries `turn-event` and
-//! `turn-ended` that [`crate::turns`] and [`crate::chat_runner`] have for Node.
-//! Its rules are those of coc's `server/executors/process-lifecycle-runner.ts`
-//! and `server/executors/server-turns.ts`.
+//! What is around a chat's turn: the stream `run-task` and the queries `turn-event`
+//! and `turn-ended` that [`crate::turns`] and [`crate::chat_runner`] ask.
 //!
 //! [`TurnStarts::run`] finishes the record of the chat that
 //! [`crate::own_queues`] stored with its task, adds the user's message and hands
@@ -152,8 +149,8 @@ impl Drop for Handed<'_> {
     }
 }
 
-fn needs_node(what: &str) -> String {
-    format!("this CoC server runs without Node, which {what} still need")
+fn impossible(what: &str) -> String {
+    format!("{what} is not possible on this CoC server")
 }
 
 fn failed(message: &str) -> Value {
@@ -247,7 +244,7 @@ impl Inner {
     }
 
     fn database(&self) -> Result<Database, String> {
-        turn_writes::TurnWrites::database(&self.chats)
+        turn_writes::database(&self.chats)
     }
 
     /// The task, while it runs.
@@ -287,7 +284,7 @@ impl Inner {
             return self.run_script(started, changed).await;
         }
         if kind != "chat" {
-            return failed(&needs_node(&format!("tasks of the kind '{kind}'")));
+            return failed(&impossible(&format!("running a task of the kind '{kind}'")));
         }
         let later = started.later();
         let picked = if later { Ok(None) } else { self.pick_provider(started).await };

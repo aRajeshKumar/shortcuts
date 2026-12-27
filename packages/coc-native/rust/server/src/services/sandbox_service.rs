@@ -1,12 +1,10 @@
 //! `coc.v1.SandboxService`: the sandboxes of this machine and the project
-//! threads in them. Only coc-server has it (`COC_SERVICE_OWNER_SANDBOX_SERVICE`);
-//! the start refuses it without the stores in [`STORES`].
+//! threads in them.
 //!
 //! - `ListSandboxes` without `origin`: the Admin overview of every sandbox
-//!   on this machine. The records (`documents` collection `sandboxes`, written
-//!   through at once by whoever changes one), their chats and the projects'
-//!   names are read here; the rows are built by coc-native core's
-//!   `host.overview`, as for Node's own tools.
+//!   on this machine. The records (`documents` collection `sandboxes`), their
+//!   chats and the projects' names are read here; the rows are built by
+//!   coc-native core's `host.overview`.
 //! - `ListSandboxes` with `origin`, `GetSandbox` and `GetSandboxCapacity`:
 //!   `sandbox_reads`.
 //! - `CreateSandbox`, `UpdateSandbox` and `DeleteSandbox`: `sandbox_writes`.
@@ -14,17 +12,13 @@
 //! - `CreateSandboxThread` and `RestartSandboxThread`: `sandbox_thread_starts`.
 //! - `ListSandboxThreads` and `DeleteSandboxThread`: `sandbox_threads`.
 //!
-//! What only Node knows is asked for on every call, with the `sandbox-context`
-//! query (coc's `createSandboxContextQuery` in `server/rpc/sandbox-service.ts`):
-//! whether it has a sandbox host and hosts for other servers, the labels of
-//! the servers that use them, the last disk scan and when each streaming chat
-//! last wrote.
+//! The labels of the servers that use sandboxes here, the last disk scan and when
+//! each streaming chat last wrote are asked for on every call (`sandbox-context`).
 //!
-//! Until the chat database is open, and Node has opened the sandboxes, a call
+//! Until the chat database is open and the sandboxes are recovered, a call
 //! that needs them is `unavailable`. Any other failure (the database, a damaged
-//! record, the query to Node) is an error too.
+//! record) is an error too.
 
-use coc_base::store_owner::StoreId;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use coc_api::v1::{
@@ -51,21 +45,13 @@ use serde_json::{json, Value};
 use super::sandbox_messages::{bytes, chat_message, items, startup, state, text, time};
 use super::sandbox_reads::Reads;
 use super::{
-    failed, node_query_failed, thread_moves, Answer, Code, ConnectError, Registry, ServiceContext,
+    failed, query_failed, thread_moves, Answer, Code, ConnectError, Registry, ServiceContext,
 };
 use crate::rpc::{query, Upstream};
 use crate::sandboxes::{COLLECTION, RECORDS_KEY};
 
 pub const SERVICE: &str = "SandboxService";
 
-/// The start refuses this service without them: threads are started here, also on other servers.
-pub const STORES: &[StoreId] = &[
-    StoreId::Sqlite,
-    StoreId::Sandboxes,
-    StoreId::Queue,
-    StoreId::RemoteServers,
-    StoreId::PeerChannel,
-];
 pub const LIST_SANDBOXES: &str = "coc.v1.SandboxService/ListSandboxes";
 pub const GET_SANDBOX: &str = "coc.v1.SandboxService/GetSandbox";
 pub const CREATE_SANDBOX: &str = "coc.v1.SandboxService/CreateSandbox";
@@ -84,7 +70,6 @@ const CONTEXT_QUERY: &str = "sandbox-context";
 pub const NO_HOST: &str = "This server does not host sandboxes";
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
-    // The start refuses this service without the stores in `STORES`.
     let stores = &context.stores;
     let parts = stores.chats.clone().zip(stores.sandboxes.clone()).zip(stores.thread_starts.clone());
     let Some(((chats, sandboxes), starts)) = parts else { return };
@@ -211,7 +196,7 @@ pub struct Checks {
 impl Context {
     pub fn checks(&self) -> Result<&Checks, Answer> {
         self.checks.as_ref().ok_or_else(|| {
-            failed("reading Node's sandbox context", "the settings of the checks are missing")
+            failed("reading the sandbox context", "the settings of the checks are missing")
         })
     }
 
@@ -219,9 +204,9 @@ impl Context {
     pub async fn ask(node: &Upstream, servers: &BTreeSet<String>) -> Result<Self, Answer> {
         let answer = query(node, CONTEXT_QUERY, &json!({ "servers": servers }))
             .await
-            .map_err(|error| node_query_failed("asking Node for the sandboxes' context", error))?;
+            .map_err(|error| query_failed("looking up the sandboxes' context", error))?;
         let context: Self = serde_json::from_value(answer)
-            .map_err(|error| failed("reading Node's sandbox context", error))?;
+            .map_err(|error| failed("reading the sandbox context", error))?;
         if !context.host {
             return Err(ConnectError::new(Code::Unavailable, NO_HOST).into());
         }

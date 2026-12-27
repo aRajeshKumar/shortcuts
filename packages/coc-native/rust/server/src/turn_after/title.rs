@@ -1,16 +1,11 @@
-//! A chat's title after a turn that ran here, when this process does what
-//! follows a turn (`COC_STORE_OWNER_TURN_AFTER=server`): coc's
-//! `TitleGenerationService` (`server/executors/title-generator.ts`), which
-//! Node's `process-lifecycle-runner.ts` starts after each chat turn, also one
-//! that failed or was stopped.
+//! A chat's title after a turn, also one that failed or was stopped.
 //!
 //! A chat that has a title keeps it; its task in the queue is named after it
 //! again (the custom title first). Otherwise the chat's own provider names it
 //! with its cheapest model (`title_generation_policy`), from the first message
 //! and the first reply, if any: the same question in a new session that the
-//! /goal checker asks ([`Provider::answer`]). A provider that doesn't run here
-//! leaves the chat untitled and says why in the log, as a title that failed in
-//! Node does; nothing asks Node instead. One chat is named once at a time.
+//! /goal checker asks ([`Provider::answer`]). A title that can't be made leaves the
+//! chat untitled and says why in the log. One chat is named once at a time.
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, PoisonError};

@@ -1,14 +1,11 @@
 //! Live changes: which lists changed, for `EventService.Watch`.
 //!
-//! [`ChangeFeed`] is the Rust side of coc's `ServerChangeFeed`. Node's stores
-//! and watchers still see most changes first, so this process keeps one stream
-//! open to Node (`stream/changes`, coc's `rpc/changes-front.ts`) that carries
-//! every signal of Node's feed in order. Code here that changes something
-//! itself calls [`ChangeFeed::changed`]; subscribers get both.
+//! Whoever changes something calls [`ChangeFeed::changed`]; the signals of the
+//! watched folders and of the notices are in [`crate::own_changes`].
 //!
-//! No signal is lost quietly: when the stream to Node breaks, every
-//! subscription ends with an error, and the client that comes back starts
-//! with a fresh read, as after a server restart.
+//! No signal is lost quietly: when a stream breaks, every subscription ends with
+//! an error, and the client that comes back starts with a fresh read, as after a
+//! server restart.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -148,8 +145,9 @@ impl ChangeFeed {
         self.0.subscribers.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// Signal one change that this process made.
-    pub fn changed(&self, topic: &str, workspace_id: Option<&str>, ids: Option<Vec<String>>) {
+    /// One change (tests).
+    #[cfg(test)]
+    fn changed(&self, topic: &str, workspace_id: Option<&str>, ids: Option<Vec<String>>) {
         let workspace_id = workspace_id.map(str::to_owned);
         self.record(&[Signal { topic: topic.to_owned(), workspace_id, ids }]);
     }

@@ -156,10 +156,10 @@ async fn installs_and_deletes_models() {
 }
 
 #[tokio::test]
-async fn says_so_when_node_is_gone() {
+async fn says_so_when_the_settings_cannot_be_read() {
     let dir = tempfile::tempdir().unwrap();
     let front = Front::with_voice(offline(), context(&dir, json!({})), "").await;
     front.set_node_down(true);
     let answer = front.rpc("ServerService/FixDictation", json!({ "text": "x" })).await;
-    assert_eq!(answer["code"], "unavailable");
+    assert_eq!(answer["code"], "internal");
 }

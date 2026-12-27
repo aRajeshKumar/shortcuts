@@ -1,19 +1,11 @@
-//! The server's own headless Chromium: its process, every chat's pages, the frames and input of whoever watches
-//! them (`/ws/browser`), comments on pages, the agent's `browser` tool
-//! commands, and the app each chat previews ([`apps`]). What needs no process is decided by
+//! The server's own headless Chromium: its process, every chat's pages, the frames
+//! and input of whoever watches them (`/ws/browser`), comments on pages, the
+//! agent's `browser` tool commands (`agent_tools/browser.rs`), and the app each
+//! chat previews ([`apps`]). What needs no process is decided by
 //! `coc_native_core::server_browser`.
-//!
-//! The agents' commands come from `agent_tools/browser.rs`, or from Node, which
-//! calls `execute`: a stream of one line that
-//! stays open while the command runs, since a caller that goes away stops it.
-//! It tells whether the browser may run over its `browser-updates` stream.
-//! When that breaks the setting is unknown, so the browser stops and every
-//! viewer is disconnected, as after a server restart.
 //!
 //! What runs inside a page is JavaScript, in `scripts/`: made from coc's
 //! `browser-control/`, which the desktop app shares.
-//!
-//! Node's side is coc's `server/server-browser/front-server-browser.ts`.
 
 mod agent;
 mod annotation;
@@ -30,16 +22,13 @@ mod simulator;
 mod tab;
 mod viewers;
 
-use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
-use coc_base::store_owner::StoreId;
 use coc_native_core::ralph::json::Js;
-use serde_json::{json, Value};
+use serde_json::json;
 use tokio::sync::{mpsc, oneshot};
 
-use crate::internal::{self, ChannelError, ErrorCode};
 use crate::rpc::{self, RpcError, Upstream};
 use crate::services::Registry;
 
@@ -167,32 +156,6 @@ fn chat_key(workspace: &str, process: &str) -> String {
     json_text(&vec![workspace, process].to_js())
 }
 
-/// Does what a call asks, and answers with a stream of one line.
-async fn answer_line<Work>(
-    body: Value,
-    work: impl FnOnce(Js, mpsc::Sender<Value>) -> Work,
-) -> Result<mpsc::Receiver<Value>, ChannelError>
-where
-    Work: Future<Output = Result<Js, String>> + Send + 'static,
-{
-    // JSON text, so a command keeps its exact fields.
-    let request = body["request"]
-        .as_str()
-        .and_then(Js::parse)
-        .ok_or_else(|| ChannelError::new(ErrorCode::InvalidArgument, "request is required"))?;
-    let (send, lines) = mpsc::channel(1);
-    let work = work(request, send.clone());
-    // Its own task: what Chromium was asked is always waited for.
-    tokio::spawn(async move {
-        let line = match work.await {
-            Ok(answer) => json!({ "answer": json_text(&answer) }),
-            Err(error) => json!({ "error": error }),
-        };
-        let _ = send.send(line).await;
-    });
-    Ok(lines)
-}
-
 /// The server's browser and whoever watches its pages.
 #[derive(Clone)]
 pub struct ServerBrowser {
@@ -293,36 +256,6 @@ impl ServerBrowser {
     pub async fn stop(&self) {
         self.apps.stop_all().await;
         self.browser.stop().await;
-    }
-
-    /// Serve Node's calls.
-    pub fn register(&self, registry: &mut internal::Registry) {
-        let store = StoreId::ServerBrowser.as_str();
-        let this = self.clone();
-        registry.register_stream(store, "execute", move |body| {
-            let this = this.clone();
-            answer_line(body, move |request, caller| async move {
-                this.touch_app(&request);
-                agent::execute(&this.browser, &request, &caller).await
-            })
-        });
-        let this = self.clone();
-        registry.register_stream(store, "app", move |body| {
-            let this = this.clone();
-            answer_line(body, move |request, _| async move {
-                this.app(&request, &request.prop("args")).await
-            })
-        });
-        let this = self.clone();
-        registry.register(store, "close-chat", move |body| {
-            let this = this.clone();
-            async move {
-                let field = |key: &str| body[key].as_str().unwrap_or_default().to_owned();
-                let closed = this.close_chat(&field("workspaceId"), &field("processId")).await;
-                closed.map_err(|error| ChannelError::new(ErrorCode::Internal, error))?;
-                Ok(Value::Null)
-            }
-        });
     }
 
     /// Answer the viewers' connections here.

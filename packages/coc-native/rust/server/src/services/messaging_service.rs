@@ -18,7 +18,6 @@ use coc_api::v1::{
     SendTypingRequest, SendTypingResponse, SetReactionRequest, SetReactionResponse, TextRange,
     Typing, UpdateConversationRequest, UpdateConversationResponse,
 };
-use coc_base::store_owner::StoreId;
 use coc_native_core::messaging::teams_chats::{
     chat_id_from_store, store_conversation_id, ChatSettings, GroupAlerts as Alerts,
 };
@@ -43,15 +42,6 @@ use crate::teams_chats::client::{Failure, Writer, LONG_TIMEOUT, REQUEST_TIMEOUT}
 use crate::teams_chats::TeamsChats;
 
 pub const SERVICE: &str = "MessagingService";
-
-/// The start refuses this service unless this process owns the Teams chats.
-pub const STORES: &[StoreId] = &[
-    StoreId::TeamsChats,
-    StoreId::TeamsConnection,
-    StoreId::Whatsapp,
-    StoreId::AccountChats,
-    StoreId::Sqlite,
-];
 
 /// Messages per page read from the local store.
 const STORE_PAGE: usize = 50;

@@ -11,9 +11,9 @@ import * as path from 'path';
 import { fromJson, type JsonValue } from '@bufbuild/protobuf';
 import { ValueSchema } from '@bufbuild/protobuf/wkt';
 import { GitService, SettingScopeKind, SettingService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { getRepoDataPath } from '@plusplusoneplusplus/forge';
 import { createExecutionServer, workspaceRequest, type RustServer } from '../helpers/rust-server';
 import { safeRm } from '../helpers/safe-rm';
-import { getNotesRoot } from '../../src/server/notes/notes-paths';
 
 const DEFAULT_AUTOCOMMIT_INTERVAL_MS = 30 * 60 * 1_000;
 
@@ -72,7 +72,7 @@ describe('notes auto-commit over RPC', () => {
     it('commits on the interval once the setting turns it on, and reports the last commit', async () => {
         const rpc = await start();
         await rpc.init();
-        fs.writeFileSync(path.join(getNotesRoot(dataDir, wsId), 'a.md'), '# A\n');
+        fs.writeFileSync(path.join(getRepoDataPath(dataDir, wsId, 'notes'), 'a.md'), '# A\n');
         await rpc.write({ enabled: true, autoCommit: { enabled: true, intervalMs: 50 } });
         expect(await rpc.status()).toMatchObject({ enabled: true, intervalMs: 50n, gitInitialized: true });
         await expect.poll(async () => (await rpc.status())?.lastCommittedAt, { timeout: 10_000 }).toBeDefined();
@@ -87,7 +87,7 @@ describe('notes auto-commit over RPC', () => {
     it('stops committing when the setting turns it off', async () => {
         const rpc = await start();
         await rpc.init();
-        const notesDir = getNotesRoot(dataDir, wsId);
+        const notesDir = getRepoDataPath(dataDir, wsId, 'notes');
         await rpc.write({ enabled: true, autoCommit: { enabled: true, intervalMs: 50 } });
         await rpc.write({ enabled: true, autoCommit: { enabled: false } });
         expect((await rpc.status())?.enabled).toBe(false);

@@ -1,11 +1,10 @@
-//! The connected account a repo uses and its token, read in this process.
+//! The connected account a repo uses and its token.
 //!
-//! No token crosses the internal channel. The Node server says which repo a
-//! folder is and where its token store is ([`account_scope`], asked on every
-//! call and never kept); this module reads `accounts.json`, applies the
-//! resolver's rules and gets the token itself: a GitHub token from auth-sdk's
-//! store, which locks each record across processes, an Azure DevOps one from
-//! the Azure CLI for exactly the chosen account, or for its active one when no
+//! [`account_scope`] says which repo a folder is and where the token store is; it
+//! is asked on every call and never kept. This module reads `accounts.json`,
+//! applies the resolver's rules and gets the token itself: a GitHub token from
+//! auth-sdk's store, which locks each record across processes, an Azure DevOps one
+//! from the Azure CLI for exactly the chosen account, or for its active one when no
 //! account is connected for the remote ([`Credentials::ado_token`]).
 //!
 //! A chosen account that has no token here is an error, and so is an

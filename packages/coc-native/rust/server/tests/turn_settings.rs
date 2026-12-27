@@ -64,7 +64,7 @@ async fn setup(context: Value, models: Value) -> Setup {
     };
     let answers =
         [("turn-context", NodeAnswer::reply(answer)), ("turn-model", NodeAnswer::reply(model))];
-    let (node, seen) = node_answering(answers).await;
+    let (node, seen) = node_answering(answers);
     Setup { dir, chats, node, seen }
 }
 

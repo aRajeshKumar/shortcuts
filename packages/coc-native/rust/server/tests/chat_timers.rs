@@ -15,7 +15,7 @@ use coc_native_core::store::cron::{self, CronRecord, WakeupRecord};
 use coc_native_core::thread_moves::sides::Sides;
 use coc_server::chat_database::ChatDatabase;
 use coc_server::chat_delivery::ChatDelivery;
-use coc_server::chat_timers::ChatTimers;
+use coc_server::chat_timers::{ChatTimers, Timer};
 use coc_server::services::pull_request_cache::now_ms;
 use coc_server::stores::Stores;
 use coc_server::task_queues::TaskQueues;
@@ -119,17 +119,17 @@ async fn start_timers(
     }
     let queues = TaskQueues::new(chats.clone());
     let queue = Queue::new(&queues);
-    queue.change("open", json!([100])).await;
+    queue.change("open", json!([100]));
     let runs = move |body: &str| {
         let body: Value = serde_json::from_str(body).unwrap();
         assert_eq!(body["op"], "enqueue");
         let task: Value = serde_json::from_str(body["args"].as_str().unwrap()).unwrap();
         let (id, ends) = (json!([task[0]["id"], null]), task[0]["processId"] != "chat-both");
-        queue.change_now("enqueue", task);
+        queue.change("enqueue", task);
         queued.fetch_add(1, Ordering::SeqCst);
-        queue.change_now("markStarted", id.clone());
+        queue.change("markStarted", id.clone());
         if ends {
-            queue.change_now("markCompleted", id);
+            queue.change("markCompleted", id);
         }
         json!({ "result": { "results": ["made"] } }).to_string()
     };
@@ -146,7 +146,7 @@ async fn start_timers(
         chats: Some(chats),
         ..Stores::default()
     };
-    let front = Front::start_with("CHAT_SERVICE", stores, answers, None).await;
+    let front = Front::start_with("ChatService", stores, answers, None).await;
     Server { front, database, got: Mutex::default(), _data: data }
 }
 
@@ -211,11 +211,18 @@ impl Server {
         cron::get_wakeup(&self.database, id).unwrap().unwrap()
     }
 
-    async fn call(&self, op: &str, body: Value) {
-        assert_eq!(
-            self.front.store(&format!("chat_timers/{op}"), body).await,
-            json!({ "result": null })
-        );
+    fn timers(&self) -> &ChatTimers {
+        self.front.stores.chat_timers.as_ref().unwrap()
+    }
+
+    /// A row was changed by somebody else.
+    async fn changed(&self, timer: Timer) {
+        self.timers().changed(timer).await.unwrap();
+    }
+
+    async fn settled(&self, chat: &str) {
+        let (status, number) = ("merged".to_owned(), "7".to_owned());
+        self.timers().pull_request_settled(chat.to_owned(), status, number).await.unwrap();
     }
 }
 
@@ -379,13 +386,15 @@ async fn a_wakeup_fires_once_and_says_how_it_went() {
     assert!(cron::get_wakeup(&server.database, "done").unwrap().is_none());
 
     // What it was waiting for happened.
-    server.call("fire_now", json!({ "id": "old", "note": "It merged." })).await;
+    server.settled("chat-old").await;
     server.until_told("wakeup-fired old").await;
-    server.call("fire_now", json!({ "id": "old", "note": null })).await;
+    server.settled("chat-old").await;
     tokio::time::sleep(Duration::from_millis(200)).await;
     let fired = server.fired();
     assert_eq!(fired.len(), 2, "{fired:?}");
-    assert_eq!(fired[1], ("old".to_owned(), "It merged.\n\nGo on".to_owned()));
+    let (id, said) = &fired[1];
+    assert_eq!(id, "old");
+    assert!(said.starts_with("PR #7 was merged") && said.ends_with("\n\nGo on"), "{said}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -413,7 +422,7 @@ async fn only_the_current_restart_resume_fires() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn rows_node_changes_set_and_stop_the_clocks() {
+async fn changed_rows_set_and_stop_the_clocks() {
     let server = start(|database| {
         cron::insert_wakeup(database, &wakeup("cancelled", 700.0)).unwrap();
         cron::insert_cron(database, &cron("paused", 700.0)).unwrap();
@@ -425,29 +434,29 @@ async fn rows_node_changes_set_and_stop_the_clocks() {
     let paused =
         CronRecord { status: "paused".to_owned(), next_tick_at: None, ..cron("paused", 0.0) };
     cron::update_cron(&server.database, &paused).unwrap();
-    server.call("changed", json!({ "kind": "cron", "id": "paused" })).await;
+    server.changed(Timer::Cron("paused".into())).await;
     for id in ["new", "closing"] {
         chat(&server.database, &format!("chat-{id}"), "completed", json!({ "workspaceId": "ws" }));
     }
     cron::insert_wakeup(&server.database, &wakeup("new", 100.0)).unwrap();
-    server.call("changed", json!({ "kind": "wakeup", "id": "new" })).await;
+    server.changed(Timer::Wakeup("new".into())).await;
     server.until_told("wakeup-fired new").await;
 
     cron::insert_wakeup(&server.database, &wakeup("closing", 300.0)).unwrap();
-    server.call("changed", json!({ "kind": "wakeup", "id": "closing" })).await;
-    server.call("stop", json!({})).await;
+    server.changed(Timer::Wakeup("closing".into())).await;
+    server.timers().stop();
     tokio::time::sleep(Duration::from_millis(900)).await;
     assert_eq!(server.fired_ids(), ["new"]);
     assert_eq!(server.wakeup("closing").status, "pending");
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn nothing_fires_while_node_has_crons_off() {
+async fn nothing_fires_while_crons_are_off() {
     let server = start_with(false, |database| {
         cron::insert_wakeup(database, &wakeup("late", -1.0)).unwrap();
     })
     .await;
-    server.call("changed", json!({ "kind": "wakeup", "id": "late" })).await;
+    server.changed(Timer::Wakeup("late".into())).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(server.fired().is_empty());
 }

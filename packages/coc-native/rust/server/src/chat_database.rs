@@ -1,28 +1,20 @@
-//! The chat database (`processes.db`) when this front owns it
-//! (`COC_STORE_OWNER_SQLITE=server`).
+//! The chat database (`processes.db`): opened, its schema upgraded and its WAL
+//! checkpoints made here. The first time, the database moves here from what the
+//! Node server of older releases left; that and every later upgrade makes a
+//! checked backup first (`taking_over`).
 //!
-//! The front opens it, upgrades its schema and does its WAL checkpoints. Node
-//! calls `sqlite/open` on the internal channel with its data directory before
-//! it opens the file itself: as a second writer that never migrates or
-//! checkpoints (`store::schema::join`). The first time, the database moves
-//! here from Node; that and every later upgrade makes a checked backup first
-//! (`taking_over`).
-//!
-//! The chats can also be on a Postgres server (`hosted`). Node can't open them
-//! there, so CoC has to run without it.
+//! The chats can also be on a Postgres server (`hosted`).
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Duration;
 
-use coc_base::store_owner::StoreId;
 use coc_native_core::sqlite::{Database, Error, Value as SqlValue};
 use coc_native_core::store::schema;
-use serde_json::Value;
 use tokio::sync::broadcast;
 
-use crate::internal::{ChannelError, ErrorCode, Registry};
+use crate::internal::{ChannelError, ErrorCode};
 use crate::turn_writes::LiveTurns;
 use crate::warmth::Warmth;
 
@@ -31,9 +23,6 @@ mod taking_over;
 pub(crate) use taking_over::{moved, open as open_backed_up};
 
 const FILE: &str = "processes.db";
-const NODE_CANNOT: &str =
-    "the chats are in a Postgres database, which only a CoC that runs without \
-     Node can open. Remove COC_SERVER_WITHOUT_NODE=0, or run `coc admin move-db --back`";
 const WATCH: Duration = Duration::from_secs(5 * 60);
 
 /// The open database and its path, once Node has asked for it.
@@ -66,12 +55,6 @@ struct Opening {
 }
 
 impl ChatDatabase {
-    /// Whether it is being opened, which takes minutes for a large one that has
-    /// to be backed up or upgraded.
-    pub fn is_opening(&self) -> bool {
-        self.opening.busy.load(Ordering::SeqCst)
-    }
-
     /// Why it could not be opened, as the user reads it.
     pub fn failure(&self) -> Option<String> {
         self.opening.failure.lock().unwrap_or_else(PoisonError::into_inner).clone()
@@ -151,28 +134,6 @@ impl ChatDatabase {
             .await
             .map_err(|error| error.to_string())?
             .map_err(|error| error.to_string())
-    }
-
-    /// Serve `open` on the internal channel.
-    pub fn register(&self, registry: &mut Registry) {
-        let store = self.clone();
-        registry.register(StoreId::Sqlite.as_str(), "open", move |body| {
-            let store = store.clone();
-            async move {
-                let data_dir = body["dataDir"].as_str().filter(|dir| !dir.is_empty());
-                let data_dir = data_dir.map(str::to_owned).ok_or_else(|| {
-                    ChannelError::new(ErrorCode::InvalidArgument, "dataDir is required")
-                })?;
-                if hosted::address(Path::new(&data_dir)).map_or(true, |found| found.is_some()) {
-                    return Err(ChannelError::new(ErrorCode::Internal, NODE_CANNOT));
-                }
-                // An upgrade can take minutes.
-                match tokio::task::spawn_blocking(move || store.open(&data_dir)).await {
-                    Ok(opened) => opened.map(|()| Value::Null),
-                    Err(_) => Err(ChannelError::new(ErrorCode::Internal, "open failed")),
-                }
-            }
-        });
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Option<(PathBuf, Database)>> {
@@ -268,9 +229,7 @@ mod tests {
         assert!(store.get().is_none());
         store.open(data_dir).unwrap();
         store.open(data_dir).unwrap();
-        // What Node does next.
-        let node = Database::open(directory.path().join(FILE), false).unwrap();
-        schema::join(&node).unwrap();
+        assert_eq!(store.get().unwrap().schema_version().unwrap(), schema::SCHEMA_VERSION);
         assert_eq!(store.open("/other").unwrap_err().code, ErrorCode::InvalidArgument);
     }
 

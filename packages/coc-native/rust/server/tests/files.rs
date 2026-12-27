@@ -5,26 +5,24 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use crate::common;
 use axum::http::header::{CONTENT_LENGTH, CONTENT_TYPE};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri};
 use axum::Router;
 use bytes::Bytes;
 use coc_api::v1::{ListReposRequest, ListReposResponse, Repo};
 use coc_api::Message;
-use coc_base::service_owner::ServiceOwners;
 use coc_native_core::canvas::{js, CanvasStore};
 use coc_native_core::transcripts::json::Json;
 use coc_server::chat_database::ChatDatabase;
 use coc_server::rpc::Upstream;
-use coc_server::services::{self, Answer, Code, Registry, Route};
+use coc_server::services::{Answer, Code, Registry, Route};
 use coc_server::stores::Stores;
 use serde_json::{json, Value};
 
-/// The internal calls the fake Node server got: name and body.
+/// What the other parts of the server were asked: name and body.
 type Seen = Arc<Mutex<Vec<(String, Value)>>>;
 
-/// A Node server that knows repo `r` at `repo` and the virtual workspace `v`;
+/// A server that has the repo `r` at `repo` and the virtual workspace `v`;
 /// `broken` makes its `ListRepos` fail.
 async fn front(data_dir: &Path, repo: &Path, settings: bool, broken: bool) -> (Registry, Seen) {
     front_with(
@@ -113,11 +111,7 @@ async fn front_with(
         };
         Ok(json!({ "result": result }).to_string().into_bytes())
     });
-    let addr = common::serve(app).await;
-    let owners = [("COC_SERVICE_OWNER_FILE_SERVICE".to_owned(), "server".to_owned())];
-    let owners = ServiceOwners::from_vars(services::SERVED, owners).unwrap();
-    let node = Upstream { addr, secret: HeaderValue::from_static("s") };
-    (Registry::for_owners(&owners, &node, &stores), seen)
+    (Registry::serving(&["FileService"], &Upstream::new(app), &stores), seen)
 }
 
 async fn call(registry: &Registry, method: &str, body: Value) -> Result<Value, Answer> {
@@ -126,9 +120,7 @@ async fn call(registry: &Registry, method: &str, body: Value) -> Result<Value, A
     headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
     headers.insert(CONTENT_LENGTH, HeaderValue::from(body.len()));
     let uri = format!("/rpc/coc.v1.FileService/{method}").parse().unwrap();
-    let peer = "127.0.0.1:5000".parse().unwrap();
-    let caller = coc_server::services::Caller { peer, gated: false };
-    let route = registry.route(&Method::POST, &uri, &headers, caller);
+    let route = registry.route(&Method::POST, &uri, &headers);
     let Some(Route::Call(handler, codec)) = route else { panic!("not answered here") };
     match handler(codec, Bytes::from(body)).await {
         Answer::Message(bytes) => Ok(serde_json::from_slice(&bytes).unwrap()),
@@ -161,18 +153,6 @@ fn dirs() -> Dirs {
     std::fs::create_dir(repo.path().join("src")).unwrap();
     std::fs::write(repo.path().join("src/b.ts"), "const foo = 1;\n").unwrap();
     Dirs { data: tempfile::tempdir().unwrap(), repo }
-}
-
-#[tokio::test]
-async fn by_default_node_answers_every_method_it_has() {
-    let owners =
-        ServiceOwners::from_vars(services::SERVED, Vec::<(String, String)>::new()).unwrap();
-    let node =
-        Upstream { addr: "127.0.0.1:1".parse().unwrap(), secret: HeaderValue::from_static("s") };
-    let registry = Registry::for_owners(&owners, &node, &Stores::default());
-    let mut switched = registry.methods();
-    switched.retain(|method| !services::ONLY_HERE.contains(method));
-    assert!(switched.is_empty(), "{switched:?}");
 }
 
 #[tokio::test]
@@ -449,7 +429,6 @@ async fn what_is_in_the_chat_database_fails_without_it() {
     let (registry, seen) = front(dirs.data.path(), dirs.repo.path(), true, false).await;
     let notes = json!({ "kind": "ROOT_KIND_NOTES", "id": "r" });
     let chat = json!({ "kind": "ROOT_KIND_ARTIFACTS", "name": "c1" });
-    let artifacts = json!({ "kind": "ROOT_KIND_ARTIFACTS", "id": "r" });
     for (method, body) in [
         ("ListFiles", json!({ "root": chat })),
         ("GetFile", json!({ "root": chat, "path": "note-1" })),
@@ -467,9 +446,6 @@ async fn what_is_in_the_chat_database_fails_without_it() {
     ] {
         assert_eq!(refused(&registry, method, body.clone()).await.0, Code::Internal, "{body}");
     }
-    // Copilot extensions start in Node.
-    let open = json!({ "root": artifacts, "openExtension": {} });
-    assert_eq!(call(&registry, "RunCanvas", open).await, Err(Answer::Decline));
     let asked = ["data-dir", "settings-context"];
     let changes = events(&seen).into_iter().filter(|(name, _)| !asked.contains(&name.as_str()));
     assert_eq!(changes.collect::<Vec<_>>(), []);
@@ -607,7 +583,7 @@ async fn a_failed_question_to_node_is_an_error_not_a_fallback() {
     ] {
         let (code, message) = refused(&registry, method, body).await;
         assert_eq!(code, Code::Internal, "{method}");
-        assert!(message.starts_with("asking Node for the"), "{method}: {message}");
+        assert!(message.starts_with("looking up the"), "{method}: {message}");
     }
     assert!(!dirs.repo.path().join("x").exists());
 }

@@ -11,10 +11,9 @@
 //! The policy is in two places: the servers that are on in the repo's record in
 //! the chat database, the tools in its preferences.
 //!
-//! Node is asked for each server's state (`mcp-server-state`), because the
-//! sign-ins, the last connection attempts and the probes that list tools live
-//! there. It reads the files again for that, so its chats use what a list
-//! shows, and it hears of each edit (`mcp-config-changed`).
+//! [`crate::own_mcp_servers`] says each server's state (`mcp-server-state`): it
+//! has the last connection attempts and lists the tools. Each edit is told
+//! (`mcp-config-changed`).
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -43,7 +42,7 @@ use serde_json::json;
 
 use super::opened_pull_requests::reason;
 use super::project_service::{text, with_database, Known};
-use super::{failed, node_query_failed, Answer, Code, ConnectError};
+use super::{failed, query_failed, Answer, Code, ConnectError};
 use crate::chat_database::ChatDatabase;
 use crate::json::{json_struct, json_value};
 use crate::rpc::{self, Upstream};
@@ -733,7 +732,7 @@ impl McpServers {
         let query = json!({ "repoId": req.repo_id, "discoverTools": req.discover_tools });
         let live = rpc::slow_query(&self.node, "mcp-server-state", &query).await;
         let live = live
-            .map_err(|error| node_query_failed("asking Node for the MCP servers' state", error))?;
+            .map_err(|error| query_failed("looking up the MCP servers' state", error))?;
         let live: Live = serde_json::from_value(live)
             .map_err(|error| failed("reading the MCP servers' state", error))?;
         self.with_repo(&req.repo_id, home, move |known, repo| {

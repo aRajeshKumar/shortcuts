@@ -7,9 +7,8 @@
 //! another one: when it fails, it has failed, and only the task's own retry
 //! setting makes a new attempt.
 //!
-//! [`crate::chat_runner`] runs chat turns and [`crate::dreams`] dreams; [`NodeRunner`] takes every turn no
-//! other runner does. Node runs those in its
-//! executors, and keeps their time limit.
+//! [`crate::chat_runner`] runs chat turns and [`crate::dreams`] dreams;
+//! [`TaskRunner`] takes every task that no other runner does.
 
 use std::future::Future;
 
@@ -86,7 +85,7 @@ where
 {
     let providers: Vec<&str> = providers.iter().map(|(name, _)| *name).collect();
     let body = json!({ "queue": turn.queue, "task": turn.task_id, "providers": providers });
-    let failed = |error| Outcome::Failed(format!("The Node server did not run the task: {error}"));
+    let failed = |error| Outcome::Failed(format!("the task was not run: {error}"));
     let mut lines = match rpc::stream_and_wait(node, "run-task", &body).await {
         Ok(lines) => lines,
         Err(error) => return failed(error),
@@ -105,10 +104,10 @@ where
     }
 }
 
-/// Node's executors, over the stream `run-task` (coc's
-/// `server/queue/queue-link.ts`). A stop starts in Node, which has ended the
-/// turn there by the time `cancel` fires.
-pub struct NodeRunner {
+/// The tasks without a turn, over the stream `run-task`
+/// ([`crate::turn_start`]). A stop starts there, which has ended the task by the
+/// time `cancel` fires.
+pub struct TaskRunner {
     pub node: Upstream,
 }
 
@@ -132,7 +131,7 @@ impl From<Ended> for Outcome {
 }
 
 #[async_trait]
-impl Runner for NodeRunner {
+impl Runner for TaskRunner {
     fn takes(&self, _turn: &Turn) -> bool {
         true
     }
@@ -145,7 +144,7 @@ impl Runner for NodeRunner {
         };
         match ended {
             Ok(ended) => ended.into(),
-            Err(error) => Outcome::Failed(format!("The Node server did not run the task: {error}")),
+            Err(error) => Outcome::Failed(format!("the task was not run: {error}")),
         }
     }
 }

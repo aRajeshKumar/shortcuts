@@ -1,9 +1,8 @@
 //! What the project tools (`update_project_instructions`, `add_project_repo`,
 //! `set_thread_reminder`, `set_thread_resolved`, `project_threads`,
-//! `list_projects`, `propose_linked_pull_requests`, `move_thread`) read and change in a project's file, under the
-//! lock Node's changes take too, and the request of a project thread to be resolved. The
-//! threads in sandboxes are Node's to list, and it posts the card that asks the
-//! user for a repo.
+//! `list_projects`, `propose_linked_pull_requests`, `move_thread`) read and
+//! change in a project's file, under the project's lock, and the request of a
+//! project thread to be resolved.
 
 use coc_native_core::chat_tools::thread_resolve::ThreadResolveRequests;
 use coc_native_core::dreams::{iso_from_millis, now_millis};

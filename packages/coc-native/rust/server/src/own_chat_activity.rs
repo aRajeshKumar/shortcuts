@@ -1,6 +1,5 @@
-//! A running chat's activity without Node: the streams `chat-activity` and
-//! `chat-reply` that `WatchChat` and `WatchMessages` ask the Node server for
-//! (coc's `streaming/front-chat-activity.ts`).
+//! A running chat's activity: the streams `chat-activity` and `chat-reply` that
+//! `WatchChat` and `WatchMessages` ask for.
 
 use serde_json::{json, Value};
 use tokio::sync::{broadcast, mpsc};

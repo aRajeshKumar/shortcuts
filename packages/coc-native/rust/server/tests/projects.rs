@@ -28,13 +28,13 @@ const CONTEXT: &str = "ProjectService/ListContextItems";
 
 #[tokio::test]
 async fn reads_projects_and_repos_once_the_chat_database_is_open() {
-    let front = Front::start("PROJECT_SERVICE").await;
+    let front = Front::start("ProjectService").await;
     let project = json!({ "id": "group-a" });
     assert_eq!(front.rpc(GET, project.clone()).await["code"], "unavailable");
     assert_eq!(front.rpc(LIST, json!({})).await["code"], "unavailable");
 
     let data = tempfile::tempdir().unwrap();
-    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+    front.open(data.path()).await;
     front.node_got();
     assert_eq!(front.rpc(GET, project.clone()).await["code"], "not_found");
     assert_eq!(front.rpc(LIST, json!({})).await, json!({}));
@@ -68,9 +68,9 @@ async fn reads_projects_and_repos_once_the_chat_database_is_open() {
 
 #[tokio::test]
 async fn node_answers_what_only_it_knows() {
-    let front = Front::start("PROJECT_SERVICE").await;
+    let front = Front::start("ProjectService").await;
     let data = tempfile::tempdir().unwrap();
-    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+    front.open(data.path()).await;
     let project = json!({ "projectId": "group-a" });
     let note = json!({ "projectId": "group-a", "item": { "id": "x" }, "updateMask": "note" });
     for (method, body) in [
@@ -88,7 +88,7 @@ async fn node_answers_what_only_it_knows() {
     let failed = front.rpc(CONTEXT, json!({ "projectId": "group-a" })).await;
     assert_eq!(failed["code"], "internal");
     let paths: Vec<_> = front.node_got().into_iter().map(|(path, _)| path).collect();
-    assert_eq!(paths, ["/__coc_internal/v1/query/project-clones"]);
+    assert_eq!(paths, ["/query/project-clones"]);
     // Nor does it start one, which only a project that is there asks for.
     let start = |project: &str| {
         let item = json!({ "id": "repo:x", "checkout": "CHECKOUT_STATE_CLONING" });
@@ -101,22 +101,22 @@ async fn node_answers_what_only_it_knows() {
     std::fs::write(folder.join("group.json"), r#"{"name":"B","members":[]}"#).unwrap();
     assert_eq!(front.rpc(update, start("group-b")).await["code"], "internal");
     let asked = json!({ "projectId": "group-b", "itemId": "repo:x" }).to_string();
-    assert_eq!(front.node_got(), [("/__coc_internal/v1/query/project-clone".to_owned(), asked)]);
+    assert_eq!(front.node_got(), [("/query/project-clone".to_owned(), asked)]);
     // Nor does it answer what a change is checked against.
     let change = json!({ "project": { "id": "group-a", "name": "B" }, "updateMask": "name" });
     assert_eq!(front.rpc(UPDATE, change).await["code"], "internal");
     let paths: Vec<_> = front.node_got().into_iter().map(|(path, _)| path).collect();
-    assert_eq!(paths, ["/__coc_internal/v1/query/project-rules"]);
+    assert_eq!(paths, ["/query/project-rules"]);
     // Nor whether one writer per repo is on.
     assert_eq!(front.rpc(LIST, json!({ "access": true })).await["code"], "internal");
     let paths: Vec<_> = front.node_got().into_iter().map(|(path, _)| path).collect();
-    assert_eq!(paths, ["/__coc_internal/v1/query/project-rules"]);
+    assert_eq!(paths, ["/query/project-rules"]);
     // It only hears of a new repo.
     let create = json!({ "rootPath": data.path() });
     let created = front.rpc("ProjectService/CreateRepo", create).await;
     assert_eq!(created["repo"]["rootPath"], json!(data.path()), "{created}");
     let paths: Vec<_> = front.node_got().into_iter().map(|(path, _)| path).collect();
-    assert_eq!(paths, ["/__coc_internal/v1/event/repo-changed"]);
+    assert_eq!(paths, ["/event/repo-changed"]);
 }
 
 #[tokio::test]
@@ -142,9 +142,9 @@ async fn counts_the_usage_of_a_project_s_threads_here_and_on_other_servers() {
     let merged = json!({ "t1": [{ "merged": true, "additions": 4, "deletions": 1 }] });
     let answers =
         [("project-usage-threads", threads.into()), ("chat-pull-request-states", merged.into())];
-    let front = Front::start_answering("PROJECT_SERVICE", answers).await;
+    let front = Front::start_answering("ProjectService", answers).await;
     let data = tempfile::tempdir().unwrap();
-    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+    front.open(data.path()).await;
     let folder = data.path().join("repos").join("group-a");
     std::fs::create_dir_all(&folder).unwrap();
     let file = json!({ "name": "A", "members": [], "orchestratorProcessId": "main" });
@@ -181,17 +181,17 @@ async fn counts_the_usage_of_a_project_s_threads_here_and_on_other_servers() {
     // Only the asked chats of this server, whatever project they are in.
     let usage = front.rpc(USAGE, json!({ "chatIds": ["x", "none"] })).await;
     assert_eq!(usage["total"]["totalTokens"], "9");
-    // Node not saying which threads there are is an error, not fewer threads.
+    // Not knowing which threads there are is an error, not fewer threads.
     front.set_node_down(true);
     let failed = front.rpc(USAGE, json!({ "projectId": "group-a" })).await;
-    assert_eq!(failed["code"], "unavailable", "{failed}");
+    assert_eq!(failed["code"], "internal", "{failed}");
 }
 
 #[tokio::test]
 async fn keeps_saved_environments_without_showing_a_secret() {
-    let front = Front::start("PROJECT_SERVICE").await;
+    let front = Front::start("ProjectService").await;
     let data = tempfile::tempdir().unwrap();
-    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+    front.open(data.path()).await;
     front.node_got();
     let input = json!({ "environment": { "name": "Web" }, "secrets": { "TOKEN": "s3cret" } });
     let made = front.rpc("ProjectService/CreateSavedEnvironment", input).await;
@@ -228,8 +228,7 @@ async fn upkeep_with(
     let (node, seen) = node_answering([
         ("thread-archive-settings", archive.into()),
         ("active-chats", queued.into()),
-    ])
-    .await;
+    ]);
     let upkeep = ProjectUpkeep::new(chats);
     upkeep.start(&node);
     let node_side = Database::open(data.join("processes.db"), false).unwrap();
@@ -478,7 +477,7 @@ async fn a_sandbox_thread_waits_for_the_pull_request_of_an_unregistered_repo() {
         let records = Documents::new(node_side.clone(), "sandboxes").unwrap();
         records.put("_server", "s1", &record.to_string(), 0).unwrap();
     };
-    let (node, _) = node_answering([]).await;
+    let (node, _) = node_answering([]);
     let chats = ChatDatabase::default();
     chats.open(data.path().to_str().unwrap()).unwrap();
     let read: ReadState = Arc::new(|_| panic!("its record says it"));
@@ -568,7 +567,7 @@ async fn a_thread_that_asked_is_resolved_once_nothing_waits() {
         let resolved = chats.iter().filter(|chat| !chat.ends_with(" null"));
         resolved.cloned().collect::<Vec<_>>()
     };
-    let (node, told) = node_answering([]).await;
+    let (node, told) = node_answering([]);
     let chats = ChatDatabase::default();
     chats.open(data.path().to_str().unwrap()).unwrap();
     let resolves = ThreadResolves::new(chats, read);
@@ -666,9 +665,9 @@ async fn a_pause_holds_every_queue_before_it_stops_the_running_chats() {
         ("project-queue", json!({ "failed": null }).into()),
         ("project-chat", refuse_b),
     ];
-    let front = Front::start_answering("PROJECT_SERVICE", answers).await;
+    let front = Front::start_answering("ProjectService", answers).await;
     let data = tempfile::tempdir().unwrap();
-    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+    front.open(data.path()).await;
     let running = [("main", "group-a", "running"), ("b", "box", "running")];
     let _database =
         project_with_chats(data.path(), &[&running[..], &[("c", "box", "completed")]].concat());
@@ -704,9 +703,9 @@ async fn a_pause_holds_every_queue_before_it_stops_the_running_chats() {
     assert_eq!((&got[4].1["chatId"], &got[4].1["action"]), (&json!("main"), &json!("continue")));
     assert_eq!(got[5].0, "project-changed");
 
-    // Node out of reach is an error: nothing says the project is paused.
+    // What cannot be asked is an error: nothing says the project is paused.
     front.set_node_down(true);
-    assert_eq!(front.rpc(UPDATE, pause(json!(NOW))).await["code"], "unavailable");
+    assert_eq!(front.rpc(UPDATE, pause(json!(NOW))).await["code"], "internal");
     front.set_node_down(false);
     let project = front.rpc(GET, json!({ "id": "group-a" })).await;
     assert_eq!(project["project"]["pausedAt"], Value::Null);
@@ -715,9 +714,9 @@ async fn a_pause_holds_every_queue_before_it_stops_the_running_chats() {
 #[tokio::test]
 async fn a_restart_stops_the_running_project_chat_and_closes_its_process() {
     let answers = [("project-chat", json!({ "failed": null }).into())];
-    let front = Front::start_answering("PROJECT_SERVICE", answers).await;
+    let front = Front::start_answering("ProjectService", answers).await;
     let data = tempfile::tempdir().unwrap();
-    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+    front.open(data.path()).await;
     let database = project_with_chats(data.path(), &[("main", "group-a", "running")]);
     front.node_got();
     let restart =
@@ -741,9 +740,9 @@ async fn a_reset_waits_for_node_to_hold_the_chat_and_refuses_one_that_is_not_idl
         NodeAnswer::reply(move |_| format!("{}\n", json!({ "active": busy.load(Relaxed) })))
     };
     let answers = [("chat-hold", hold), ("project-chat", json!({ "failed": null }).into())];
-    let front = Front::start_answering("PROJECT_SERVICE", answers).await;
+    let front = Front::start_answering("ProjectService", answers).await;
     let data = tempfile::tempdir().unwrap();
-    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+    front.open(data.path()).await;
     let database = project_with_chats(data.path(), &[("main", "group-a", "completed")]);
     front.node_got();
     let reset = || front.rpc("ProjectService/ResetProjectChat", json!({ "projectId": "group-a" }));
@@ -765,10 +764,10 @@ async fn a_reset_waits_for_node_to_hold_the_chat_and_refuses_one_that_is_not_idl
 
 #[tokio::test]
 async fn moves_a_projects_artifacts_and_names_a_missing_folder() {
-    let front = Front::start("PROJECT_SERVICE").await;
+    let front = Front::start("ProjectService").await;
     let data = tempfile::tempdir().unwrap();
     let place = tempfile::tempdir().unwrap();
-    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+    front.open(data.path()).await;
     let database = project_with_chats(data.path(), &[]);
     front.node_got();
     // A thread's sandbox on this server saves with its project.

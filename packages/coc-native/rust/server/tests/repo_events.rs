@@ -111,7 +111,7 @@ async fn start() -> Server {
     });
     let task = json!({ "id": "queued" }).into();
     let answers = Answers::from([("account-context", scope), ("schedule-task", task)]);
-    let (chats, files) = (ChatDatabase::default(), FileStore::schedules());
+    let (chats, files) = (ChatDatabase::default(), FileStore::default());
     chats.open(&dir).unwrap();
     assert!(files.open(&dir));
     let queue = TaskQueues::new(chats.clone());
@@ -123,7 +123,7 @@ async fn start() -> Server {
         schedule_runs: Some(runs.clone()),
         ..Stores::default()
     };
-    let front = Front::start_with("CHAT_SERVICE", stores, answers, None).await;
+    let front = Front::start_with("ChatService", stores, answers, None).await;
     Server { front, chats, runs, github, remote, got: Mutex::default(), data }
 }
 
@@ -153,8 +153,7 @@ impl Server {
              ON CONFLICT (id) DO UPDATE SET root_path = excluded.root_path"
         );
         self.chats.get().unwrap().exec(&repo).unwrap();
-        let answer = self.front.store("schedule_runs/repos", Value::Null).await;
-        assert!(answer.get("result").is_some(), "{answer}");
+        self.runs.follow_registered().await.unwrap();
         self.runs.changed("ws", "").await;
     }
 

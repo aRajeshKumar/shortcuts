@@ -56,7 +56,7 @@ async fn follow(chats: ChatDatabase, lines: &[Value]) -> (Subscription, Arc<Mute
     let answer = NodeAnswer::reply(move |_| {
         sent.lock().unwrap().drain(..).map(|line| format!("{line}\n")).collect()
     });
-    let (node, _) = node_answering([("project-chat-changes", answer)]).await;
+    let (node, _) = node_answering([("project-chat-changes", answer)]);
     (ProjectNotifications::follow(chats, node).subscribe(), lines)
 }
 

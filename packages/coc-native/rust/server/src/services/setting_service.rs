@@ -9,7 +9,6 @@ use coc_api::v1::{
     UpdateSettingsRequest, UpdateSettingsResponse,
 };
 use coc_base::claude_proxy::{is_valid_base_url, INVALID_BASE_URL};
-use coc_base::store_owner::StoreId;
 
 use crate::accounts::{self, Providers};
 use crate::live_config::LiveConfig;
@@ -21,7 +20,6 @@ use super::{failed, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::rpc::Upstream;
 
 pub const SERVICE: &str = "SettingService";
-pub const STORES: &[StoreId] = &[StoreId::Settings, StoreId::Accounts];
 pub const CHECK_CLAUDE_PROXY: &str = "coc.v1.SettingService/CheckClaudeProxy";
 pub const GET_SETTINGS: &str = "coc.v1.SettingService/GetSettings";
 const UPDATE_SETTINGS: &str = "coc.v1.SettingService/UpdateSettings";

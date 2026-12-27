@@ -17,7 +17,6 @@ use coc_api::v1::{
     ListBranchesResponse, ListCommitsRequest, ListCommitsResponse, Operation,
 };
 use coc_api_core::paging;
-use coc_base::store_owner::StoreId;
 use coc_native_core::forge_git::repo::RepoGit;
 use coc_native_core::forge_git::safe_directory;
 use coc_native_core::forge_utils::js_trim;
@@ -40,20 +39,8 @@ use crate::rpc::Upstream;
 use crate::stores::GitOps;
 
 pub const SERVICE: &str = "GitService";
-/// The start refuses this service without them.
-pub const STORES: &[StoreId] = &[
-    StoreId::Sqlite,
-    StoreId::GitOps,
-    StoreId::NotesSync,
-    // `NotesSync` needs these two.
-    StoreId::Settings,
-    StoreId::AgentCatalog,
-    StoreId::Queue,
-];
-
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let (stores, upstream) = (&context.stores, &context.node);
-    // The start refuses this service without the stores in `STORES`.
     let Some(sync) = stores.notes_sync.clone() else { return };
     let Some(git_ops) = stores.git_ops.clone() else { return };
     let Some(chats) = stores.chats.clone() else { return };

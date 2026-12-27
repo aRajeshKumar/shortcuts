@@ -1,8 +1,6 @@
-//! Reads the pull requests of sandboxes with this server's own GitHub and
-//! Azure DevOps sign-ins: the state of one by its URL, and whether one from a
-//! branch was merged. Was coc's `server/sandboxes/sandbox-pr-state.ts` and
-//! `triggers/pr-status-fetcher.ts`, which Node still uses for its own
-//! sandboxes. Who signs in is as in [`crate::pull_request_lookup`].
+//! Reads the pull requests of sandboxes with this server's own GitHub and Azure
+//! DevOps sign-ins: the state of one by its URL, and whether one from a branch
+//! was merged. Who signs in is as in [`crate::pull_request_lookup`].
 
 use coc_native_core::providers::accounts::AccountContext;
 use coc_native_core::providers::dispatch::Service;

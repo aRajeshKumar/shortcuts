@@ -399,7 +399,7 @@ impl Bridge {
                     origin: some(&origin.prop("connector"))
                         .map(|platform| Origin { platform, place }),
                 };
-                let asked = self.questions.ask(request, list(&value.prop("questions")), None);
+                let asked = self.questions.ask(request, list(&value.prop("questions")));
                 return Js::Bool(asked.is_some());
             }
             "message" => {

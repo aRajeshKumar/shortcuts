@@ -291,7 +291,7 @@ async fn front(dir: &tempfile::TempDir, apps: Vec<Arc<dyn StorageApp>>) -> Front
     let stores = Stores { storage_apps: apps, ..Stores::default() };
     let data_dir = json!({ "dataDir": dir.path() });
     let answers = Answers::from([("data-dir", data_dir.into())]);
-    Front::start_with("COMMENT_SERVICE", stores, answers, None).await
+    Front::start_with("CommentService", stores, answers, None).await
 }
 
 fn document_id(workspace: &str, artifact: &str) -> String {
@@ -605,7 +605,11 @@ async fn a_web_page_is_shared_as_the_pdf_of_what_it_shows() {
 async fn without_a_provider_there_is_no_such_service() {
     assert_eq!(MOCK_ENV, mock_onedrive::ENV);
     let front = front(&tempfile::tempdir().unwrap(), Vec::new()).await;
-    assert_eq!(front.rpc("ShareService/ListStorageAccounts", json!({})).await, "node");
+    let list = json!({ "method": "coc.v1.ShareService/ListStorageAccounts", "requestJson": "{}" });
+    let message = json!({ "reads": [list] }).to_string().into_bytes();
+    let size = (message.len() as u32).to_be_bytes();
+    let answer = front.batch([&[0], &size[..], &message].concat()).await;
+    assert!(answer.contains("is not served here"), "{answer}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

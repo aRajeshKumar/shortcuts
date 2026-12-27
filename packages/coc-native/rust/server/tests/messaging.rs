@@ -17,9 +17,9 @@ use coc_native_core::store::process_ops::{
 };
 use coc_server::agent_catalog::AgentCatalog;
 use coc_server::chat_database::ChatDatabase;
-use coc_server::internal::Registry;
 use coc_server::live_config::LiveConfig;
 use coc_server::messaging::{Apps, Messaging};
+use coc_server::question_relay::Request;
 use coc_server::stores::Stores;
 use coc_server::task_queues::TaskQueues;
 use coc_server::teams_connection::{Pace, TeamsConnection};
@@ -63,7 +63,6 @@ fn request(body: &str) -> Value {
 fn node(queue: &Queue, admitting: Option<Value>) -> Answers {
     let mut answers = queue.answers(move |_| admitting.clone());
     answers.insert("messaging-answers", json!(true).into());
-    answers.insert("messaging-held-answer", json!(true).into());
     answers
 }
 
@@ -111,7 +110,7 @@ async fn start(admitting: Option<Value>) -> Server {
         messaging: Some(messaging.clone()),
         ..Stores::default()
     };
-    let front = Front::start_with("CHAT_SERVICE", stores, node(&queue, admitting), None).await;
+    let front = Front::start_with("ChatService", stores, node(&queue, admitting), None).await;
     let got = Mutex::default();
     let server = Server {
         front,
@@ -126,20 +125,23 @@ async fn start(admitting: Option<Value>) -> Server {
         got,
         data,
     };
-    server.queue.change("open", json!([100])).await;
+    server.queue.change("open", json!([100]));
     server.whatsapp.configure(server.data.path()).unwrap();
     // As the start does: first what an earlier run left, then the connection.
-    assert_eq!(server.call("restore", json!({})).await, Value::Null);
+    server.messaging.restore().await.unwrap();
     server.whatsapp.connect(false).await.unwrap();
     server
 }
 
 impl Server {
-    async fn call(&self, op: &str, body: Value) -> Value {
-        let body = json!({ "input": body.to_string() });
-        let mut answer = self.front.store(&format!("messaging/{op}"), body).await;
-        assert!(answer.get("error").is_none(), "{answer}");
-        answer["result"].take()
+    /// Where the turn of a request came from.
+    fn origin(&self, chat: &str, request: &str) -> Option<Value> {
+        let origin = self.messaging.origin(chat, request)?;
+        Some(serde_json::from_str(&origin.to_json()).unwrap())
+    }
+
+    async fn track(&self, job: Value) {
+        self.messaging.track(&Js::from_value(&job)).await.unwrap();
     }
 
     /// Somebody writes in the group.
@@ -186,7 +188,7 @@ impl Server {
         got.extend(self.front.node_got().into_iter().map(|(path, body)| {
             let input = match path.rsplit('/').next().unwrap() {
                 "queue-add" => request(&body),
-                "messaging-answers" | "messaging-held-answer" => input(&body),
+                "messaging-answers" => input(&body),
                 _ => Value::Null,
             };
             (path, input)
@@ -258,8 +260,8 @@ impl Server {
         panic!("no {what}: {:#?}", self.graph.got(request));
     }
 
-    async fn ends(&self, task: &str) {
-        self.queue.ends(task).await;
+    fn ends(&self, task: &str) {
+        self.queue.ends(task);
     }
 
     /// Starts a chat from the group, and answers its request.
@@ -292,9 +294,7 @@ async fn the_channel_talks_to_its_chat() {
         (&json!("Run the tests"), &json!("c"), &json!(true))
     );
     let task = request["taskId"].as_str().unwrap();
-    let turn = json!({ "processId": "c", "requestId": task });
-    let origin = server.call("origin", turn).await;
-    let origin: Value = serde_json::from_str(origin.as_str().unwrap()).unwrap();
+    let origin = server.origin("c", task).unwrap();
     assert_eq!((&origin["connector"], &origin["threadId"]), (&json!("teams"), &json!("1")));
 
     let turns = json!([
@@ -304,7 +304,7 @@ async fn the_channel_talks_to_its_chat() {
     for turn in turns.as_array().unwrap() {
         insert_turn_json(&server.database, "c", &turn.to_string()).unwrap();
     }
-    server.ends(task).await;
+    server.ends(task);
     server.sent(&reply("1"), "All green.").await;
 
     // A reply there goes on with the chat; CoC's own answer does not.
@@ -319,11 +319,11 @@ async fn the_channel_talks_to_its_chat() {
         "id": "j1", "type": "chat", "priority": "normal", "repoId": "w1", "processId": "queue_j1",
         "payload": { "kind": "chat", "workspaceId": "w1", "prompt": "p" }, "config": {},
     }]);
-    server.queue.change("enqueue", task).await;
+    server.queue.change("enqueue", task);
     let origin = json!({ "connector": "teams", "chatKey": origin["chatKey"] });
     let job = json!({ "workspaceId": "w1", "processId": "queue_j1", "origin": origin });
-    server.call("track", job).await;
-    server.ends("j1").await;
+    server.track(job).await;
+    server.ends("j1");
     server.sent(SEND, "Alpha").await;
 
     assert_eq!(server.asked("queue-add", 2).await.len(), 2);
@@ -362,7 +362,7 @@ async fn a_message_starts_a_chat_and_its_answer_comes_back() {
     assert_eq!(chat, format!("queue_{task}"));
 
     server.chat(chat, task, "All **green**.");
-    server.ends(task).await;
+    server.ends(task);
     let answer = server.seen("All **green**.").await;
     assert!(answer.starts_with("send 1@g.us Alpha · Tests") && answer.ends_with(" M1"), "{answer}");
 
@@ -378,16 +378,14 @@ async fn a_message_starts_a_chat_and_its_answer_comes_back() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn questions_go_to_the_group_and_answers_to_node() {
+async fn questions_go_to_the_group_and_answers_to_the_chat() {
     let server = start(None).await;
     let request = server.request().await;
-    let (task, chat) = (&request["taskId"], &request["processId"]);
-    let turn = json!({ "processId": chat, "requestId": task });
-    let origin = server.call("origin", turn.clone()).await;
-    let origin: Value = serde_json::from_str(origin.as_str().unwrap()).unwrap();
-    assert_eq!(origin, json!({ "connector": "whatsapp", "chatKey": GROUP }));
-    let other = json!({ "processId": chat, "requestId": "other" });
-    assert_eq!(server.call("origin", other.clone()).await, Value::Null);
+    let (task, chat) =
+        (request["taskId"].as_str().unwrap(), request["processId"].as_str().unwrap());
+    let origin = json!({ "connector": "whatsapp", "chatKey": GROUP });
+    assert_eq!(server.origin(chat, task), Some(origin));
+    assert_eq!(server.origin(chat, "other"), None);
 
     let question = |id: &str| {
         json!({
@@ -395,51 +393,28 @@ async fn questions_go_to_the_group_and_answers_to_node() {
             "options": [{ "label": "Postgres", "value": "pg" }, { "label": "SQLite", "value": "lite" }],
         })
     };
-    let ask = |questions: Value, held: Value| {
-        let mut ask = turn.clone();
-        ask["questions"] = questions;
-        if !held.is_null() {
-            ask["held"] = held;
-        }
-        ask
+    let ask = |request_id: &str, question: Value| {
+        let request = Request { chat_id: chat.into(), request_id: request_id.into(), origin: None };
+        server.messaging.ask(request, vec![Js::from_value(&question)])
     };
-    // One that waits in its chat.
-    let mut elsewhere = other;
-    elsewhere["questions"] = json!([question("q0")]);
-    assert_eq!(server.call("ask", elsewhere).await, false);
+    // One of a turn that the group did not start.
+    ask("other", question("q0")).await.unwrap();
     let posted = json!({
         "id": chat, "type": "chat", "status": "running", "promptPreview": "p", "startTime": NOW,
         "metadata": { "type": "chat", "workspaceId": "w1" }, "pendingAskUser": [question("q1")],
     });
     insert_process_json(&server.database, &posted.to_string(), "[]").unwrap();
-    assert_eq!(server.call("ask", ask(json!([question("q1")]), Value::Null)).await, true);
+    ask(task, question("q1")).await.unwrap();
     server.question("Which q1?").await;
     server.say("M2", "2", None).await;
     let answers = server.asked("messaging-answers", 1).await;
-    assert_eq!(answers[0]["processId"], *chat);
+    assert_eq!(answers[0]["processId"], chat);
     assert_eq!(
         (&answers[0]["batchId"], &answers[0]["answers"]),
         (&json!("b"), &json!([{ "questionId": "q1", "answer": "lite" }]),)
     );
     server.seen("react 1@g.us M2").await;
-
-    // Two a turn waits for: one answered here, one in the dashboard.
-    let both = ask(json!([question("q2"), question("q3")]), json!("held"));
-    assert_eq!(server.call("ask", both).await, true);
-    server.question("Which q2?").await;
-    server.say("M3", "1", None).await;
-    let held = server.asked("messaging-held-answer", 1).await;
-    let expected = json!({ "held": "held", "questionId": "q2", "outcome": { "answer": "pg" } });
-    assert_eq!(held, [expected]);
-    server.question("Which q3?").await;
-    let sent = format!("S{}", server.count("send "));
-    server.call("question-settled", json!({ "held": "held", "questionId": "q3" })).await;
-    server.say("M4", "1", Some(&sent)).await;
-    server.seen("This question was already answered. M4").await;
-    server.call("turn-ended", json!({ "held": "held" })).await;
-    server.say("M5", "1", Some(&sent)).await;
-    server.seen("This question is no longer active. M5").await;
-    assert_eq!(server.asked("messaging-held-answer", 1).await.len(), 1);
+    assert_eq!(server.count("Which q0?"), 0);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -453,31 +428,21 @@ async fn the_group_hears_how_its_jobs_ended() {
             "payload": { "kind": "chat", "workspaceId": "w1", "prompt": "p" }, "config": {},
         }])
     };
-    server.queue.change("enqueue", task("j1")).await;
+    server.queue.change("enqueue", task("j1"));
     let job = json!({ "workspaceId": "w1", "processId": "queue_j1", "origin": origin });
-    server.call("track", job).await;
-    server.ends("j1").await;
+    server.track(job).await;
+    server.ends("j1");
     server.seen("Alpha · Tests · ✅").await;
 
     // One that was over before it was tracked.
     server.chat("queue_j2", "j2", "Done.");
-    server.queue.change("enqueue", task("j2")).await;
-    server.ends("j2").await;
+    server.queue.change("enqueue", task("j2"));
+    server.ends("j2");
     let job =
         json!({ "workspaceId": "w1", "processId": "queue_j2", "origin": origin, "taskId": "j2" });
-    server.call("track", job).await;
+    server.track(job).await;
     // A job of one task is a compaction.
     server.seen("Alpha · Tests · Compaction · ✅").await;
-
-    let result = json!({
-        "workspaceId": "w1", "processId": "queue_j1", "origin": origin, "receiptId": "r1",
-        "repo": "Alpha", "title": "Tests", "body": "They pass.", "status": "completed",
-    });
-    server.call("queue-result", result.clone()).await;
-    server.seen("They pass.").await;
-    server.call("queue-result", result).await;
-    server.call("reconcile", json!({})).await;
-    assert_eq!(server.count("They pass."), 1);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -492,40 +457,4 @@ async fn a_request_nobody_knows_of_is_not_sent_again() {
     server.say("M1", "Run the tests", None).await;
     server.seen("Could not queue the request. Please try again. M1").await;
     assert_eq!(server.count("react"), 0);
-}
-
-/// Node's start waits for the results it recovers, so they must be saved
-/// before Node is up.
-#[tokio::test]
-async fn a_result_is_saved_while_node_still_starts() {
-    let data = tempfile::tempdir().unwrap();
-    let chats = ChatDatabase::default();
-    let messaging = Messaging::new(
-        Apps {
-            whatsapp: connection(&Arc::default()),
-            teams: TeamsConnection::new(chats.clone(), None, Pace::default()),
-            settings: LiveConfig::default(),
-            transforms: Default::default(),
-            locks: Default::default(),
-            remotes: remotes(&chats),
-        },
-        chats.clone(),
-        TaskQueues::new(chats.clone()),
-        AgentCatalog::default(),
-    );
-    let mut registry = Registry::default();
-    messaging.register(&mut registry);
-    let call = |op: &str, body: Value| {
-        registry.get("messaging", op).unwrap()(json!({ "input": body.to_string() }))
-    };
-    chats.open(data.path().to_str().unwrap()).unwrap();
-    call("restore", json!({})).await.map_err(|error| error.message).unwrap();
-    let result = json!({
-        "workspaceId": "w1", "processId": "c", "receiptId": "r1", "repo": "Alpha", "title": "Tests",
-        "origin": { "connector": "teams", "chatKey": "T" }, "body": "They pass.", "status": "completed",
-    });
-    call("queue-result", result).await.map_err(|error| error.message).unwrap();
-    let file = data.path().join("repos/w1/messaging-job-notices-native.json");
-    let saved = Js::parse(&std::fs::read_to_string(file).unwrap()).unwrap();
-    assert!(saved.to_json().contains("They pass."));
 }

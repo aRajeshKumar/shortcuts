@@ -1,20 +1,17 @@
-//! `coc.v1.ExtensionService`, which only this front has: a repo's LLM tool
+//! `coc.v1.ExtensionService`: a repo's LLM tool
 //! settings, plugins and marketplaces, the list of canvas extensions, the
 //! built-in prompts (`built_in_prompts`), a repo's language servers
 //! (`language_servers`), skills with the folders they are read from (`skills`),
 //! a repo's MCP servers (`mcp_servers`) and the sign-ins to them (`mcp_auth`),
 //! and the agent providers (`agent_providers`).
 //!
-//! The rules are `coc_native_core`'s. Node says on every call which data
-//! directory and which live settings apply ([`Context`]).
+//! The rules are `coc_native_core`'s. Which data directory and which live settings
+//! apply is asked for on every call ([`Context`]).
 //!
-//! The plugin store has no owner: this process, Node and the `coc plugin`
-//! command change it under one file lock (`plugins::store`). GitHub is read
-//! with the account the accounts resolver picks for the repo. An account that
-//! can't be used fails the request; with no account it is read anonymously.
-//!
-//! Canvas extensions are found by scanning the folders that Node names, which
-//! knows the repos of a group. Opening one runs in Node.
+//! This process and the `coc plugin` command change the plugin store under one file
+//! lock (`plugins::store`). GitHub is read with the account the accounts resolver
+//! picks for the repo. An account that can't be used fails the request; with no
+//! account it is read anonymously.
 //!
 //! A sandbox of another server has the plugins it came with, not this
 //! server's (`forwarded`).
@@ -25,7 +22,6 @@ use coc_api::v1::{
     ListExtensionsRequest, ListExtensionsResponse, LlmTool, LlmToolParam, LlmToolPolicy,
     UpdateExtensionRequest, UpdateExtensionResponse,
 };
-use coc_base::store_owner::StoreId;
 use coc_native_core::canvas_extensions::discovery::{discover_directory, DiscoveredExtension};
 use coc_native_core::canvas_extensions::{paths::Flavor, Failure};
 use coc_native_core::forge_skills::node_path;
@@ -46,7 +42,7 @@ use super::git_service::{flag, invalid, items, string, text, time};
 use super::mcp_servers::McpServers;
 use super::plugin_store::Plugins;
 use super::skills::{self, Skills};
-use super::{agent_providers, built_in_prompts, failed, language_servers, mcp_auth, node_query_failed, Answer, Code, ConnectError, Registry, ServiceContext};
+use super::{agent_providers, built_in_prompts, failed, language_servers, mcp_auth, query_failed, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::agent_catalog::AgentCatalog;
 use crate::chat_apps::ChatApps;
 use crate::one_shot::OneShots;
@@ -56,14 +52,7 @@ use crate::sandbox_plugins::SandboxPlugins;
 
 pub const SERVICE: &str = "ExtensionService";
 
-/// The settings of a repo, its skills and MCP servers are in the chat database
-/// and the settings files; the sign-ins to those servers and the agents' models
-/// have stores of their own.
-pub const STORES: &[StoreId] =
-    &[StoreId::Sqlite, StoreId::Settings, StoreId::McpSignIns, StoreId::AgentCatalog];
-
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
-    // The start refuses this service without the stores in `STORES`.
     let (stores, node) = (&context.stores, &context.node);
     let parts = stores.chats.clone().zip(stores.mcp_sign_ins.clone());
     let Some(((chats, sign_ins), catalog)) = parts.zip(stores.agent_catalog.clone()) else {
@@ -124,9 +113,9 @@ impl Context {
         match rpc::query(node, "extension-context", &json!({ "repoId": repo_id })).await {
             Ok(answer) => match answer["dataDir"].as_str().map(str::to_owned) {
                 Some(data_dir) => Ok(Self { answer, data_dir }),
-                None => Err(failed("reading Node's live settings", "no data directory")),
+                None => Err(failed("reading the live settings", "no data directory")),
             },
-            Err(error) => Err(node_query_failed("asking Node for the live settings", error)),
+            Err(error) => Err(query_failed("looking up the live settings", error)),
         }
     }
 
@@ -155,7 +144,7 @@ impl Context {
         let text = |key: &str| self.answer[key].as_str().map(str::to_owned);
         let scope = serde_json::from_value(self.answer.clone());
         let (Ok(scope), Some(cwd), Some(home)) = (scope, text("cwd"), text("home")) else {
-            return Err(failed("reading Node's live settings", "no token store or folders"));
+            return Err(failed("reading the live settings", "no token store or folders"));
         };
         let root = node_path::join(&[&self.data_dir, "plugins"]);
         Ok(Plugins { root, scope, cwd, home })
@@ -173,7 +162,7 @@ impl Context {
     /// The home directory, which has the global MCP config file.
     fn home(&self) -> Result<String, Answer> {
         let home = self.answer["home"].as_str().map(str::to_owned);
-        home.ok_or_else(|| failed("reading Node's live settings", "no home directory"))
+        home.ok_or_else(|| failed("reading the live settings", "no home directory"))
     }
 
     fn require_repo(&self, repo_id: &str) -> Result<(), Answer> {
@@ -352,7 +341,7 @@ async fn list_canvas_extensions(
     let query = json!({ "repoId": repo_id });
     let folders: Vec<CanvasFolder> = rpc::query_as(node, "canvas-extension-folders", &query)
         .await
-        .map_err(|error| node_query_failed("asking Node for the extension folders", error))?;
+        .map_err(|error| query_failed("looking up the extension folders", error))?;
     let scan = tokio::task::spawn_blocking(move || {
         let mut found = Vec::new();
         for folder in &folders {

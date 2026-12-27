@@ -1,38 +1,11 @@
-/**
- * Tests for the `task-generation` queue task type:
- * - CLITaskExecutor routing for task-generation tasks
- * - ChatService.CreateChat with task_generation (the old queue/generate endpoint)
- *
- * Uses mock CopilotSDKService to avoid real AI calls.
- * Uses port 0 (OS-assigned) for test isolation.
- */
+/** ChatService.CreateChat with a task generation (the Generate Task dialog). */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-// ============================================================================
-// Mock CopilotSDKService
-// ============================================================================
-
-import { createMockSDKService } from '../helpers/mock-sdk-service';
-import { createMockProcessStore } from '../helpers/mock-process-store';
-
-const sdkMocks = createMockSDKService();
-const { mockSendMessage } = sdkMocks;
-
-vi.mock('../../src/agents', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('../../src/agents')>();
-    return {
-        ...actual,
-        sdkServiceRegistry: { getOrThrow: () => sdkMocks.service },
-    };
-});
-
-import type { QueuedTask } from '@plusplusoneplusplus/forge';
-import { CLITaskExecutor } from '../../src/server/queue/queue-executor-bridge';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest, type RustServer } from '../helpers/rust-server';
@@ -100,135 +73,6 @@ function removeDirSafe(dir: string): void {
 }
 
 // ============================================================================
-// CLITaskExecutor — task-generation routing
-// ============================================================================
-
-describe('CLITaskExecutor — task-generation', () => {
-    let store: ReturnType<typeof createMockProcessStore>;
-
-    beforeEach(() => {
-        store = createMockProcessStore();
-        sdkMocks.resetAll();
-    });
-
-    function makeTaskGenerationTask(overrides: Record<string, any> = {}): QueuedTask {
-        const workDir = overrides.workingDirectory || os.tmpdir();
-        const wsId = overrides.workspaceId || 'test-ws';
-        return {
-            id: 'tg-1',
-            type: 'chat',
-            priority: 'normal',
-            status: 'running',
-            createdAt: Date.now(),
-            payload: {
-                kind: 'chat',
-                mode: 'ask',
-                prompt: overrides.prompt || 'Build a user auth module',
-                workingDirectory: workDir,
-                workspaceId: wsId,
-                context: {
-                    taskGeneration: {
-                        targetFolder: overrides.targetFolder,
-                        name: overrides.name,
-                        depth: overrides.depth,
-                        mode: overrides.mode,
-                    },
-                },
-                ...(overrides.model && { model: overrides.model }),
-            } as unknown as Record<string, unknown>,
-            config: { timeoutMs: 30000 },
-            displayName: 'Generate auth task',
-        };
-    }
-
-    it('should execute a basic task-generation task via AI', async () => {
-        const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service as any });
-        const task = makeTaskGenerationTask();
-
-        const result = await executor.execute(task);
-
-        expect(result.success).toBe(true);
-        expect(mockSendMessage).toHaveBeenCalledTimes(1);
-        // Verify the prompt contains the user's feature description
-        const callArgs = mockSendMessage.mock.calls[0][0];
-        expect(callArgs.prompt).toContain('Build a user auth module');
-    });
-
-    it('should use buildCreateTaskPromptWithName when name is provided', async () => {
-        const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service as any });
-        const task = makeTaskGenerationTask({ name: 'auth-module' });
-
-        const result = await executor.execute(task);
-
-        expect(result.success).toBe(true);
-        const callArgs = mockSendMessage.mock.calls[0][0];
-        // buildCreateTaskPromptWithName includes the name in the prompt
-        expect(callArgs.prompt).toContain('auth-module');
-        expect(callArgs.prompt).toContain('Build a user auth module');
-    });
-
-    it('should handle from-feature mode with simple depth', async () => {
-        const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tg-feature-'));
-        // Create minimal tasks structure for gatherFeatureContext
-        const tasksDir = path.join(workDir, '.vscode', 'tasks');
-        fs.mkdirSync(tasksDir, { recursive: true });
-
-        try {
-            const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service as any });
-            const task = makeTaskGenerationTask({
-                workingDirectory: workDir,
-                mode: 'from-feature',
-                targetFolder: undefined,
-            });
-
-            const result = await executor.execute(task);
-
-            expect(result.success).toBe(true);
-            expect(mockSendMessage).toHaveBeenCalledTimes(1);
-        } finally {
-            removeDirSafe(workDir);
-        }
-    });
-
-    it('should handle from-feature mode with deep depth', async () => {
-        const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tg-deep-'));
-        const tasksDir = path.join(workDir, '.vscode', 'tasks');
-        fs.mkdirSync(tasksDir, { recursive: true });
-
-        try {
-            const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service as any });
-            const task = makeTaskGenerationTask({
-                workingDirectory: workDir,
-                mode: 'from-feature',
-                depth: 'deep',
-            });
-
-            const result = await executor.execute(task);
-
-            expect(result.success).toBe(true);
-            expect(mockSendMessage).toHaveBeenCalledTimes(1);
-        } finally {
-            removeDirSafe(workDir);
-        }
-    });
-
-    it('should use workingDirectory from payload', async () => {
-        const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tg-wd-'));
-        try {
-            const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service as any });
-            const task = makeTaskGenerationTask({ workingDirectory: workDir });
-
-            await executor.execute(task);
-
-            const callArgs = mockSendMessage.mock.calls[0][0];
-            expect(callArgs.workingDirectory).toBe(workDir);
-        } finally {
-            removeDirSafe(workDir);
-        }
-    });
-});
-
-// ============================================================================
 // Queue Endpoint Tests
 // ============================================================================
 
@@ -259,7 +103,6 @@ describe('ChatService.CreateChat task (Generate Task dialog)', () => {
     beforeEach(() => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tg-queue-test-'));
         workspaceDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tg-queue-ws-'));
-        sdkMocks.resetAll();
     });
 
     afterEach(async () => {

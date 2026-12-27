@@ -1,8 +1,7 @@
-//! Calls to another CoC server's own API over the event channel (`rpc.call`),
-//! as coc's `peers/peer-rpc.ts` makes them for Node. The other server is
-//! addressed by its identity, so no other one at the same address can answer,
-//! and it decides which methods it takes. There is no other way to it: a server
-//! that does not take the call fails it.
+//! Calls to another CoC server's own API over the event channel (`rpc.call`). The
+//! other server is addressed by its identity, so no other one at the same address
+//! can answer, and it decides which methods it takes. There is no other way to
+//! it: a server that does not take the call fails it.
 
 use std::collections::HashMap;
 use std::time::Duration;

@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use coc_base::store_owner::is_rust_switch;
+use coc_base::rust_switches::is_rust_switch;
 
 use crate::forge_skills::node_path;
 

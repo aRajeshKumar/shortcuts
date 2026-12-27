@@ -1,7 +1,5 @@
-//! The `messages` target of `EventService.Watch`: what happens in the Teams
-//! chats and in the connected accounts, as one stream whose unread totals add
-//! up. The Node implementation is `createMessagingWatchHandler` in coc's
-//! `server/rpc/messaging-service.ts` with `withAccountEvents` around it.
+//! The `messages` target of `EventService.Watch`: what happens in the Teams chats
+//! and in the connected accounts, as one stream whose unread totals add up.
 
 use coc_api::v1::WatchMessagesResponse;
 

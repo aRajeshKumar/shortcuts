@@ -17,7 +17,7 @@ The dashboard runs Watch over a WebSocket (`/ws/rpc`) so that open tabs do not u
 
 ## WebSocket events
 
-`ProcessWebSocketServer` (`streaming/websocket.ts`) broadcasts lightweight events such as process, queue, Git, notes, tasks, config and topology changes. Payloads say what changed; clients refetch details. File changes come from one native watch service shared by the whole server.
+The server (`page_sockets.rs`) broadcasts lightweight events such as process, queue, Git, notes, tasks, config and topology changes. Payloads say what changed; clients refetch details. File changes come from one native watch service shared by the whole server.
 
 The dashboard opens `/ws` to its own server and to each online remote server. Feature listeners use Watch `changes` subscriptions (`hooks/useServerChanges.ts`) instead of opening sockets.
 

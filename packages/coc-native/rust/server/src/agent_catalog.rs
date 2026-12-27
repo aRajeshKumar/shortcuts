@@ -1,22 +1,10 @@
-//! What the agents' command line tools say about their account
-//! (`COC_STORE_OWNER_AGENT_CATALOG=server`): the models it can use and its
-//! plan usage, for Copilot, Codex and Claude. `ExtensionService` answers its
-//! provider list from here (`services::agent_providers`), and Node asks here
-//! instead of starting the tools itself (coc's `agents/server-agent-catalog.ts`).
+//! What the agents' command line tools say about their account: the models it can
+//! use and its plan usage, for Copilot, Codex and Claude. `ExtensionService`
+//! answers its provider list from here (`services::agent_providers`).
 //!
-//! Node still finds the tools, since the desktop app's are inside its own
-//! package, and says how each one starts ([`Launch`]). No token crosses the
-//! channel: a tool gets this process's environment, and the sign-ins that
-//! Copilot and Claude Code saved are read here.
-//!
-//! Operations, on the internal channel as `store/agent_catalog/<op>`:
-//!
-//! - `models` `{provider, launch}` → `{"json": text}` or `{"error"}`: asks the
-//!   tool now, or joins a read that runs.
-//! - `forget` `{provider?}`: drops what is known of the provider's models, or
-//!   of everyone's, after an install or a sign-in.
-//! - `quota` `{providers: [{id, enabled, launch}]}` → [`Quota`]: asks every
-//!   enabled provider now, or joins a read that runs.
+//! How each tool starts is a [`Launch`]. A tool gets this process's environment,
+//! and the sign-ins that Copilot and Claude Code saved are read here. A read that
+//! runs is joined by whoever asks meanwhile.
 
 use std::collections::HashMap;
 use std::process::Stdio;
@@ -25,7 +13,6 @@ use std::time::Duration;
 
 use auth::claude::{self, ClaudeCredentialSources, ClaudeRefreshOptions, ClaudeTokenOptions};
 use auth::oauth::ReqwestTransport;
-use coc_base::store_owner::StoreId;
 use coc_base::CancellationToken;
 use coc_native_core::agent_rules::{claude as claude_rules, copilot as copilot_rules};
 use coc_native_core::child_process::inherited_env;
@@ -37,14 +24,13 @@ use coc_native_core::providers::util::iso_from_millis;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::transcripts::json::Json;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::Value;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::watch;
 use tokio::time::Instant;
 
 use crate::codex_turns::{exec_file, MODELS_TIMEOUT as CODEX_MODELS_TIMEOUT};
 use crate::copilot_cli::CopilotCli;
-use crate::internal::{ChannelError, ErrorCode, Registry};
 
 /// How long a model list is used before it is read again in the background.
 const MODELS_FRESH: Duration = Duration::from_secs(5 * 60);
@@ -187,56 +173,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn body<T: serde::de::DeserializeOwned>(body: Value) -> Result<T, ChannelError> {
-    serde_json::from_value(body)
-        .map_err(|error| ChannelError::new(ErrorCode::InvalidArgument, error.to_string()))
-}
-
 impl AgentCatalog {
-    /// Serve the operations on `registry`.
-    pub fn register(&self, registry: &mut Registry) {
-        let area = StoreId::AgentCatalog.as_str();
-        let catalog = self.clone();
-        registry.register(area, "models", move |request| {
-            let catalog = catalog.clone();
-            async move {
-                #[derive(Deserialize)]
-                struct Request {
-                    provider: String,
-                    launch: Launch,
-                }
-                let Request { provider, launch } = body(request)?;
-                Ok(match catalog.fresh_models(&provider, &launch).await {
-                    Ok(models) => json!({ "json": Js::Arr(models.to_vec()).to_json() }),
-                    Err(error) => json!({ "error": error }),
-                })
-            }
-        });
-        let catalog = self.clone();
-        registry.register(area, "forget", move |request| {
-            let catalog = catalog.clone();
-            async move {
-                catalog.forget_models(request["provider"].as_str());
-                Ok(json!({}))
-            }
-        });
-        let catalog = self.clone();
-        registry.register(area, "quota", move |request| {
-            let catalog = catalog.clone();
-            async move {
-                #[derive(Deserialize)]
-                struct Request {
-                    providers: Vec<Asked>,
-                }
-                let Request { providers } = body(request)?;
-                let quota = catalog.fresh_quota(providers).await;
-                let quota = quota.map_err(|error| ChannelError::new(ErrorCode::Internal, error))?;
-                serde_json::to_value(quota)
-                    .map_err(|error| ChannelError::new(ErrorCode::Internal, error.to_string()))
-            }
-        });
-    }
-
     /// Forget `provider`'s models, or everyone's. A read that runs is not kept.
     pub fn forget_models(&self, provider: Option<&str>) {
         let mut models = lock(&self.0.models);

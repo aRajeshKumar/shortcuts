@@ -10,7 +10,7 @@ description: >-
 
 # CoC Codebase Knowledge
 
-CoC is a Node.js CLI and server for AI chats and queued agent work, with a web dashboard and a desktop app. These pages describe how the parts fit together and the rules that are easy to break. For details, read the code.
+CoC is a Rust server and command line (`coc-server`) for AI chats and queued agent work, with a web dashboard and a desktop app. These pages describe how the parts fit together and the rules that are easy to break. For details, read the code.
 
 ## Pages
 

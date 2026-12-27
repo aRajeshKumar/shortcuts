@@ -6,21 +6,17 @@
 //! the first read of a repo and an asked-for refresh make a list wait. A read
 //! that fails keeps the last status and is tried again later. Repos a page has
 //! open are read every five minutes.
-//!
-//! Node says when a repo changed (`git_status/invalidate`), since it hears of
-//! every change.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
 use coc_api::v1::RepoGit;
-use coc_base::store_owner::StoreId;
 use coc_native_core::forge_git::repo::RepoGit as Checkout;
 use coc_native_core::forge_git::safe_directory;
 use coc_native_core::workspaces::server_fs::has_git_directory;
 use futures_util::future::{join_all, BoxFuture};
-use serde_json::{json, Value};
+use serde_json::json;
 use tokio::sync::{oneshot, watch};
 use tokio::time::Instant;
 
@@ -29,7 +25,6 @@ use super::git_service::{count, flag, string};
 use super::open_repos::OpenRepos;
 use super::project_service::{text, with_database, Known};
 use crate::chat_database::ChatDatabase;
-use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::rpc::{send_event, Upstream};
 
 const REFRESH_EVERY: Duration = Duration::from_secs(5 * 60);
@@ -123,17 +118,6 @@ impl RepoStatus {
                 // Also when a page fell silent.
                 status.0.open.tell(&node).await;
             }
-        });
-    }
-
-    /// The call Node makes.
-    pub fn register(&self, registry: &mut Registry) {
-        let invalid = |message| ChannelError::new(ErrorCode::InvalidArgument, message);
-        let status = self.clone();
-        registry.register(StoreId::GitStatus.as_str(), "invalidate", move |body| {
-            let repo = body["repoId"].as_str().ok_or_else(|| invalid("repoId is missing"));
-            let done = repo.map(|id| status.invalidate(id));
-            async move { done.map(|()| Value::Null) }
         });
     }
 

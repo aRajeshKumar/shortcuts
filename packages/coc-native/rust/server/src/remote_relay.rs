@@ -45,6 +45,9 @@ const KEPT_BACK: [&str; 3] =
 
 /// How long the other server may be silent before it answers.
 const SILENCE: Duration = Duration::from_secs(120);
+/// How long an unused connection is kept: another server leaves closing them to
+/// this side, as one it closed itself could hold a request.
+const POOL_IDLE: Duration = Duration::from_secs(4);
 /// How often a silent connection is checked, so that an answer from a computer
 /// that is gone ends.
 const ALIVE: Duration = Duration::from_secs(30);
@@ -73,9 +76,8 @@ impl RemoteRelay {
             .https_or_http()
             .enable_http1()
             .wrap_connector(tcp);
-        let client = Client::builder(TokioExecutor::new())
-            .pool_idle_timeout(proxy::POOL_IDLE)
-            .build(connector);
+        let client =
+            Client::builder(TokioExecutor::new()).pool_idle_timeout(POOL_IDLE).build(connector);
         Self { addresses: Arc::new(addresses), client }
     }
 

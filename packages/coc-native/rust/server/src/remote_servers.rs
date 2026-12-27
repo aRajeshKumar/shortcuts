@@ -1,19 +1,13 @@
-//! The remote CoC servers this machine connects to
-//! (`COC_STORE_OWNER_REMOTE_SERVERS=server`, with `COC_STORE_OWNER_SQLITE=server`
-//! since the records are in the chat database): the saved list, the `ssh -N`
-//! and `devtunnel connect` children behind it, and the health probes. The rules
-//! are `coc_native_core::{remote_servers, remote_connectors}`.
+//! The remote CoC servers this machine connects to: the saved list in the chat
+//! database, the `ssh -N` and `devtunnel connect` children behind it, and the
+//! health probes. The rules are
+//! `coc_native_core::{remote_servers, remote_connectors}`.
 //!
-//! Many places in Node read the list synchronously, so this process sends Node
-//! the whole list after every change, and before it answers the call that made
-//! the change. The pages are told about a `remote-servers-changed`; a
-//! `remote-servers-listed` only keeps Node's copy current.
+//! The pages are told about a `remote-servers-changed`.
 //!
 //! `register` answers the remote server methods of `ServerService`, with
 //! `TransferCommits` (`transfer`), whose Git calls go to the servers' own
 //! `GitService`.
-//!
-//! Node's side is coc's `server/servers/front-remote-servers.ts`.
 
 mod devtunnel;
 mod probe;
@@ -32,7 +26,6 @@ use coc_api::v1::{
     RemoteServerHealth, RemoteServerKind, RemoteServerStatus, RunRemoteServerRequest,
     RunRemoteServerResponse, UpdateRemoteServerRequest, UpdateRemoteServerResponse,
 };
-use coc_base::store_owner::StoreId;
 use coc_native_core::child_process::{Supervised, SIGTERM};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::remote_servers::runtime::RemoteServerRuntime;
@@ -43,7 +36,6 @@ use tokio::sync::{watch, Notify};
 use tokio::task::AbortHandle;
 
 use crate::chat_database::ChatDatabase;
-use crate::internal;
 use crate::rpc::{self, Upstream};
 use crate::services::{Answer, Code, ConnectError, Registry};
 
@@ -140,7 +132,8 @@ async fn ended(done: Option<watch::Receiver<()>>) {
 }
 
 /// Why an operation was refused or failed, as Node's side names it.
-enum Refusal {
+#[derive(Debug)]
+pub enum Refusal {
     Invalid(String),
     NotFound(String),
     Unavailable(String),
@@ -367,7 +360,7 @@ impl RemoteServers {
     /// The servers with their connections. Checks those online that were not
     /// checked lately, whose news follows as an event. It connects nothing: one
     /// that was lost meanwhile waits for its connector's retry.
-    pub(crate) fn list(&self) -> Vec<Js> {
+    pub fn list(&self) -> Vec<Js> {
         let servers = self.records().clone();
         let listed = servers.iter().map(|server| self.decorate(server)).collect();
         for server in servers {
@@ -530,13 +523,13 @@ impl RemoteServers {
         });
     }
 
-    async fn create(&self, input: Js) -> Result<Js, Refusal> {
+    pub async fn create(&self, input: Js) -> Result<Js, Refusal> {
         let id = uuid::Uuid::new_v4().to_string();
         let server = self.with_store(move |store| store.create(&input, &id, now())).await?;
         Ok(self.saved(server, "added").await)
     }
 
-    async fn update(&self, id: &str, patch: Js) -> Result<Js, Refusal> {
+    pub async fn update(&self, id: &str, patch: Js) -> Result<Js, Refusal> {
         let before = self.get(id).ok_or_else(|| not_found(id))?;
         let of = id.to_owned();
         let updated = self.with_store(move |store| store.update(&of, &patch, now())).await?;
@@ -632,51 +625,9 @@ impl RemoteServers {
         restarted.map(|_| self.decorate(&server))
     }
 
-    async fn health(&self, id: &str) -> Result<Js, Refusal> {
+    pub async fn health(&self, id: &str) -> Result<Js, Refusal> {
         let server = self.get(id).ok_or_else(|| not_found(id))?;
         Ok(self.probe(&server, true).await)
-    }
-
-    /// Serve the operations on the internal channel. A refusal is an answer:
-    /// `{ error: { kind, message } }`.
-    pub fn register(&self, registry: &mut internal::Registry) {
-        for op in
-            ["open", "list", "create", "update", "remove", "test", "reconnect", "restart", "health"]
-        {
-            let servers = self.clone();
-            registry.register(StoreId::RemoteServers.as_str(), op, move |body| {
-                let servers = servers.clone();
-                async move {
-                    Ok(match servers.call(op, &body).await {
-                        Ok(value) => json!({ "value": value }),
-                        Err(refusal) => {
-                            let (kind, _, message) = refusal.describe();
-                            json!({ "error": { "kind": kind, "message": message } })
-                        }
-                    })
-                }
-            });
-        }
-    }
-
-    async fn call(&self, op: &str, body: &Value) -> Result<Value, Refusal> {
-        let id = body["id"].as_str().unwrap_or_default();
-        let input = || Js::from_value(&body["input"]);
-        let server = match op {
-            "open" => {
-                self.open().await?;
-                return Ok(self.listed());
-            }
-            "list" => return Ok(self.list().iter().map(to_value).collect()),
-            "create" => self.create(input()).await?,
-            "update" => self.update(id, input()).await?,
-            "remove" => return self.remove(id).await.map(|()| Value::Null),
-            "test" => self.test(&input()).await?,
-            "reconnect" => self.reconnect(id).await?,
-            "restart" => self.restart(id).await?,
-            _ => self.health(id).await?,
-        };
-        Ok(to_value(&server))
     }
 }
 

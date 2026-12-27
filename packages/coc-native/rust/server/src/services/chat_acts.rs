@@ -1,9 +1,8 @@
 //! `StopChat`, `AnswerQuestion`, `CompactChat` and `RetryNow`, for
 //! `chat_queue`.
 //!
-//! What is asked is checked here, and in `chat_edits`; Node does it (`chat-act`, coc's
-//! `processes/front-chat-acts.ts`), next to the running turn and under the
-//! lock per chat that its own services share.
+//! What is asked is checked here, and in `chat_edits`, and done as a `chat-act`,
+//! under the chat's lock.
 
 use std::sync::Arc;
 
@@ -20,7 +19,7 @@ use super::chat_queue::{head, refuse, ChatQueue};
 use super::chat_reads::blocking;
 use super::chat_send::no_chat;
 use super::queue_rows::QUEUE_PREFIX;
-use super::{failed, node_query_failed, Answer, Code, ConnectError};
+use super::{failed, query_failed, Answer, Code, ConnectError};
 use crate::chat_messages::values::{int32, items, rounded, string, text, Read};
 use crate::rpc::{query_and_wait, query_as};
 
@@ -216,11 +215,11 @@ impl ChatQueue {
         args: Value,
         refused: fn(u16, String, Option<String>) -> Answer,
     ) -> Result<Value, Answer> {
-        let what = "asking Node to change the chat's work";
+        let what = "changing the chat's work";
         let body = json!({ "chatId": chat, "act": act, "args": args });
         let acted = query_and_wait(&self.reads.node, "chat-act", &body)
             .await
-            .map_err(|error| node_query_failed(what, error))?;
+            .map_err(|error| query_failed(what, error))?;
         match serde_json::from_value(acted).map_err(|error| failed(what, error))? {
             Acted::Done(done) => Ok(done),
             Acted::Refused { status, message, code } => Err(refused(status, message, code)),
@@ -272,7 +271,7 @@ impl ChatQueue {
         let done: Cancelled =
             query_as(&self.reads.node, "queue-cancel", &json!({ "task": task }))
                 .await
-                .map_err(|error| node_query_failed("cancelling the task", error))?;
+                .map_err(|error| query_failed("cancelling the task", error))?;
         if !done.cancelled {
             return Err(refuse(Code::NotFound, "Task not found or not cancellable"));
         }
@@ -367,7 +366,7 @@ impl ChatQueue {
         })?;
         let args = json!({ "decision": decision, "chosen": chosen });
         let Value::String(message) = self.act(&chat_id, "decide", args).await? else {
-            return Err(failed("recording the decision", "Node answered no message"));
+            return Err(failed("recording the decision", "there is no message"));
         };
         let mut request = SendMessageRequest { chat_id, text: message, ..Default::default() };
         request.set_delivery(DeliveryMode::Steer);

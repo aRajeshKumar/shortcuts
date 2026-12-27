@@ -1,7 +1,4 @@
-//! The cards that calls wait for when no Node server runs, for
-//! [`crate::own_turn_tools`]: what coc's `askApproval` and `emitAndWait`
-//! (`server/llm-tools/ask-user-tool.ts`) and the wiring in its
-//! `chat-base-executor.ts` do.
+//! The cards that calls wait for, for [`crate::own_turn_tools`].
 //!
 //! A card is kept with the chat (`pendingAskUser`) beside the questions that
 //! `ask_user` posted, and shown on the live turn. A call goes on only when the

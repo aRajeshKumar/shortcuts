@@ -229,10 +229,7 @@ impl CanvasExtensions {
 
     /// The key and name of each extension of the chat, with the tools it brings
     /// to a turn.
-    pub(crate) async fn brought(
-        &self,
-        owner: &Owner,
-    ) -> Result<Vec<(String, String, Vec<Js>)>, String> {
+    pub async fn brought(&self, owner: &Owner) -> Result<Vec<(String, String, Vec<Js>)>, String> {
         let session = self.session(owner, super::SESSION_WAIT).await;
         let session = session.map_err(|error| error.message)?.into_iter();
         Ok(session.map(|(found, brought)| (found.key, found.name, brought.tools)).collect())

@@ -5,9 +5,6 @@
 //! stream per socket: the client
 //! names its call once, `{"method":"coc.v1.EventService/Watch","request":{…}}`,
 //! and gets `m<response JSON>` per message, then `e<end JSON>` and a close.
-//!
-//! This front takes the socket when it answers any stream itself; a call of
-//! another method runs on the Node server and is passed on.
 
 use std::future::Future;
 use std::sync::Arc;
@@ -29,8 +26,7 @@ use tokio_tungstenite::tungstenite::{Message, Utf8Bytes};
 use tokio_tungstenite::WebSocketStream;
 
 use crate::proxy::ProxyBody;
-use crate::rpc::{self, Upstream};
-use crate::services::{from_phone, Caller, Code, Codec, Registry};
+use crate::services::{Code, Codec, Registry};
 use crate::streams::{self, Item, Items};
 
 const PATH: &str = "/ws/rpc";
@@ -98,18 +94,16 @@ pub fn query(uri: &hyper::Uri, name: &str) -> Option<String> {
 }
 
 /// Whether an upgrade request opens this socket.
-pub fn is_ours<B>(local: &Registry, req: &Request<B>, caller: Caller, allowed: &[String]) -> bool {
+pub fn is_ours<B>(req: &Request<B>) -> bool {
     let headers = req.headers();
     let is = |name: HeaderName, wanted: &str| {
         headers
             .get(name)
             .is_some_and(|value| value.as_bytes().eq_ignore_ascii_case(wanted.as_bytes()))
     };
-    local.has_streams()
-        && req.method() == hyper::Method::GET
+    req.method() == hyper::Method::GET
         && req.uri().path() == PATH
         && req.uri().query().is_none()
-        && caller.may_open_with_origins(headers, allowed)
         && is(header::UPGRADE, "websocket")
         && is(header::SEC_WEBSOCKET_VERSION, "13")
         && headers.contains_key(header::SEC_WEBSOCKET_KEY)
@@ -117,19 +111,18 @@ pub fn is_ours<B>(local: &Registry, req: &Request<B>, caller: Caller, allowed: &
 }
 
 /// Open the socket and serve its one call.
-pub fn accept(local: Registry, node: Upstream, req: Request<()>) -> Response<ProxyBody> {
-    let phone = from_phone(req.headers());
-    open(req, move |socket| async move { serve(socket, &local, node, phone).await })
+pub fn accept(local: Registry, req: Request<()>) -> Response<ProxyBody> {
+    open(req, move |socket| async move { serve(socket, &local).await })
         .map(|body| body.map_err(|never| match never {}).boxed())
 }
 
-async fn serve(mut socket: Socket, local: &Registry, node: Upstream, from_phone: bool) {
+async fn serve(mut socket: Socket, local: &Registry) {
     let first = match tokio::time::timeout(FIRST_MESSAGE_TIMEOUT, message(&mut socket)).await {
         Ok(Some(first)) => first,
         Ok(None) => return,
         Err(_) => return close(&mut socket, CloseCode::Policy, "no call named").await,
     };
-    let mut items = match call(&first, local, node, from_phone) {
+    let mut items = match call(&first, local) {
         Ok(items) => items,
         Err(refusal) => return finish(&mut socket, &refusal).await,
     };
@@ -163,24 +156,28 @@ async fn message(socket: &mut Socket) -> Option<Bytes> {
 }
 
 /// Start the call that a socket's first message names, or say why not.
-fn call(first: &[u8], local: &Registry, node: Upstream, from_phone: bool) -> Result<Items, Bytes> {
+fn call(first: &[u8], local: &Registry) -> Result<Items, Bytes> {
     let Ok(call) = serde_json::from_slice::<Value>(first) else {
         return Err(streams::end(Code::InvalidArgument, "the first message must be JSON"));
     };
     let method = call["method"].as_str().unwrap_or_default().trim_start_matches('/');
     let is_path = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '/' | '_');
+    let unserved = |name| streams::end(Code::Unimplemented, &format!("{name} is not served here"));
     if method.is_empty() || !method.chars().all(is_path) {
-        let name = if method.is_empty() { "the method" } else { method };
-        return Err(streams::end(Code::Unimplemented, &format!("{name} is not served here")));
+        return Err(unserved(if method.is_empty() { "the method" } else { method }));
     }
+    let Some(handler) = local.stream(method) else {
+        let answers_once = || {
+            let why = format!("{method} is not a server stream");
+            streams::end(Code::InvalidArgument, &why)
+        };
+        return Err(local.handler(method).map_or_else(|| unserved(method), |_| answers_once()));
+    };
     let request: Bytes = match &call["request"] {
         Value::Null => Bytes::from_static(b"{}"),
         request => request.to_string().into(),
     };
-    Ok(match local.stream(method) {
-        Some(handler) => handler(Codec::Json, request),
-        None => rpc::server_stream(node, method, Codec::Json, request, from_phone),
-    })
+    Ok(handler(Codec::Json, request))
 }
 
 fn text(kind: char, json: &[u8]) -> Message {

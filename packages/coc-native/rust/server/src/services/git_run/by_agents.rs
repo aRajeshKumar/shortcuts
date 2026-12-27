@@ -11,7 +11,7 @@ use serde_json::json;
 use super::*;
 use crate::rpc::query_and_wait;
 use crate::services::chat_side_notes::{ask_text, quick_model};
-use crate::services::node_query_failed;
+use crate::services::query_failed;
 use crate::task_queues::TaskQueues;
 use crate::transforms::{Failure, Transforms};
 
@@ -102,7 +102,7 @@ impl Repo {
         });
         let task = json!({ "task": task.to_string() });
         let added = query_and_wait(&self.node, "queue-add", &task).await;
-        let added = added.map_err(|error| node_query_failed("queueing the reorder", error));
+        let added = added.map_err(|error| query_failed("queueing the reorder", error));
         let task = added.and_then(|added| match added["id"].as_str() {
             Some(id) => Ok(id.to_owned()),
             None => Err(invalid(added["refused"].as_str().unwrap_or("the queue took no task"))),

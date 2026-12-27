@@ -1,13 +1,10 @@
-//! The other CoC servers' side of the workspace directory, when this process
-//! keeps both the registered servers (`COC_STORE_OWNER_REMOTE_SERVERS=server`)
-//! and the event channel (`COC_STORE_OWNER_PEER_CHANNEL=server`): the repos
-//! and projects each one holds, the last ones a server listed while it can't be
-//! reached, a repo's Git status as its own server reads it, whether a server
-//! runs Auto chats and a provider, and stopping a chat there.
+//! The other CoC servers' side of the workspace directory: the repos and projects
+//! each one holds, the last ones a server listed while it can't be reached, a
+//! repo's Git status as its own server reads it, whether a server runs Auto chats
+//! and a provider, and stopping a chat there.
 //!
-//! The rules are coc's `servers/workspace-directory.ts`, which does this while
-//! Node keeps either: change both. Every call goes over the event channel
-//! ([`PeerClient`]); there is no other way to another server.
+//! Every call goes over the event channel ([`PeerClient`]); there is no other way
+//! to another server.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};

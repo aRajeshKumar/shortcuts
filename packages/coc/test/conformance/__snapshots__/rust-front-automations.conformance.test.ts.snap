@@ -1,6 +1,170 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`Rust front automations > writes the same schedules > json 1`] = `
+exports[`Rust front automations > reads them > json 1`] = `
+[
+  "getAutomation {"id":"["ws-automations","#0"]"}
+200 application/json
+{"automation":{"id":"["ws-automations","#0"]","name":"Weekly report","repoId":"ws-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}},{"api":{"createdAt":"TIME"}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"opus","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","nextRunAt":"NEXT"}}",
+  "getAutomation {"id":"["group-automations","#0"]"}
+200 application/json
+{"automation":{"id":"["group-automations","#0"]","name":"Of the project","projectId":"group-automations","action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"opus","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"}}",
+  "getAutomation {"id":"["ws-automations","#0"]"}
+200 application/json
+{"automation":{"id":"["ws-automations","#0"]","name":"Third","repoId":"ws-automations","triggers":[{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"p","mode":"autopilot","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN"},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","lastRun":{"id":"RUN","status":"AUTOMATION_RUN_STATUS_FAILED","trigger":"manual","startedAt":"TIME","finishedAt":"TIME","chatId":"queue_TASK","error":"WHY","durationMs":"MS","taskId":"TASK"}}}",
+  "getAutomation {"id":"["ws-automations","#0"]","includeEvents":true}
+200 application/json
+{"automation":{"id":"["ws-automations","#0"]","name":"Weekly report","repoId":"ws-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}},{"api":{"createdAt":"TIME"}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"opus","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","nextRunAt":"NEXT"},"eventSource":{"state":"idle"}}",
+  "getAutomation {"id":"["ws-automations","sch_none"]"}
+404 application/json
+{"code":"not_found","message":"automation ["ws-automations","sch_none"] not found"}",
+  "getAutomation {"id":"["ws-automations","repo:broken"]"}
+404 application/json
+{"code":"not_found","message":"automation ["ws-automations","repo:broken"] not found"}",
+  "getAutomation {"id":"["ws-automations","chat-cron:x"]"}
+404 application/json
+{"code":"not_found","message":"automation ["ws-automations","chat-cron:x"] not found"}",
+  "getAutomation {"id":"["ws-none","x"]"}
+404 application/json
+{"code":"not_found","message":"automation ["ws-none","x"] not found"}",
+  "getAutomation {"id":"%"}
+404 application/json
+{"code":"not_found","message":"automation % not found"}",
+  "getAutomation {}
+404 application/json
+{"code":"not_found","message":"automation  not found"}",
+  "listAutomationRuns {"id":"["ws-automations","#0"]"}
+200 application/json
+{"runs":[{"id":"RUN","status":"AUTOMATION_RUN_STATUS_FAILED","trigger":"manual","startedAt":"TIME","finishedAt":"TIME","chatId":"queue_TASK","error":"WHY","durationMs":"MS","taskId":"TASK"}]}",
+  "listAutomationRuns {"id":"["ws-automations","#0"]"}
+200 application/json
+{}",
+  "listAutomationRuns {"id":"["ws-automations","chat-cron:x"]"}
+200 application/json
+{}",
+  "listAutomationRuns {"id":"["ws-automations","sch_none"]"}
+404 application/json
+{"code":"not_found","message":"automation ["ws-automations","sch_none"] not found"}",
+  "listAutomationRuns {"id":"%"}
+404 application/json
+{"code":"not_found","message":"automation % not found"}",
+  "listAutomationRuns {}
+404 application/json
+{"code":"not_found","message":"automation  not found"}",
+  "listAutomations {"projectId":"group-automations","projectOnly":true}
+200 application/json
+{"automations":[{"id":"["group-automations","#0"]","name":"Of the project","projectId":"group-automations","action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"opus","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"}]}",
+  "listAutomations {"repoId":"ws-none"}
+200 application/json
+{}",
+  "checkCronExpression {"expression":"0 9 * * 1-5"}
+200 application/json
+{"text":"Weekdays at 09:00","nextRunAt":"NEXT","timeZone":"ZONE"}",
+  "checkCronExpression {"expression":"0 25 * * *"}
+200 application/json
+{"error":"Hour must be 0 to 23","timeZone":"ZONE"}",
+  "checkCronExpression {"expression":"0 9 31 2 *"}
+200 application/json
+{"error":"That day of month never exists in those months (for example 31 February)","timeZone":"ZONE"}",
+  "checkCronExpression {"expression":"0/15 * * * *"}
+200 application/json
+{"error":"Minute \\"0/15\\" needs a range: write 0-59/15 or */15","timeZone":"ZONE"}",
+  "checkCronExpression {"expression":" "}
+200 application/json
+{"error":"Enter five fields: minute hour day month weekday","timeZone":"ZONE"}",
+  "checkCronExpression {"expression":"é"}
+200 application/json
+{"error":"Expected five fields (minute hour day month weekday), got 1","timeZone":"ZONE"}",
+  "{"automations":[{"id":"["ws-automations","#0"]","name":"Weekly report","repoId":"ws-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}},{"api":{"createdAt":"TIME"}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"opus","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","nextRunAt":"NEXT"},{"id":"["ws-automations","#1"]","name":"Third","repoId":"ws-automations","triggers":[{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"p","mode":"autopilot","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN"},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","lastRun":{"id":"RUN","status":"AUTOMATION_RUN_STATUS_FAILED","trigger":"manual","startedAt":"TIME","finishedAt":"TIME","chatId":"queue_TASK","error":"WHY","durationMs":"MS","taskId":"TASK"}},{"id":"["group-automations","#2"]","name":"Of the project","projectId":"group-automations","action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"opus","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"}]}",
+  "{"automations":[{"id":"["ws-automations","#0"]","name":"Weekly report","repoId":"ws-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}},{"api":{"createdAt":"TIME"}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"opus","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","nextRunAt":"NEXT"},{"id":"["ws-automations","#1"]","name":"Third","repoId":"ws-automations","triggers":[{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"p","mode":"autopilot","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN"},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","lastRun":{"id":"RUN","status":"AUTOMATION_RUN_STATUS_FAILED","trigger":"manual","startedAt":"TIME","finishedAt":"TIME","chatId":"queue_TASK","error":"WHY","durationMs":"MS","taskId":"TASK"}}]}",
+  "{"automations":[{"id":"["group-automations","#0"]","name":"Of the project","projectId":"group-automations","action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"opus","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"},{"id":"["ws-automations","#1"]","name":"Weekly report","repoId":"ws-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}},{"api":{"createdAt":"TIME"}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"opus","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","nextRunAt":"NEXT"},{"id":"["ws-automations","#2"]","name":"Third","repoId":"ws-automations","triggers":[{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"p","mode":"autopilot","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN"},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","lastRun":{"id":"RUN","status":"AUTOMATION_RUN_STATUS_FAILED","trigger":"manual","startedAt":"TIME","finishedAt":"TIME","chatId":"queue_TASK","error":"WHY","durationMs":"MS","taskId":"TASK"}}]}",
+  "{"automations":[{"id":"["group-automations","#0"]","name":"Of the project","projectId":"group-automations","action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"opus","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"},{"id":"["ws-automations","#1"]","name":"Weekly report","repoId":"ws-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}},{"api":{"createdAt":"TIME"}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"opus","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","nextRunAt":"NEXT"},{"id":"["ws-automations","#2"]","name":"Third","repoId":"ws-automations","triggers":[{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"p","mode":"autopilot","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN"},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"}]}",
+  "{"automations":[{"id":"["ws-automations","#0"]","name":"Weekly report","repoId":"ws-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}},{"api":{"createdAt":"TIME"}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"opus","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","nextRunAt":"NEXT"},{"id":"["ws-automations","#1"]","name":"Third","repoId":"ws-automations","triggers":[{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"p","mode":"autopilot","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN"},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","lastRun":{"id":"RUN","status":"AUTOMATION_RUN_STATUS_FAILED","trigger":"manual","startedAt":"TIME","finishedAt":"TIME","chatId":"queue_TASK","error":"WHY","durationMs":"MS","taskId":"TASK"}}]}",
+]
+`;
+
+exports[`Rust front automations > reads them > proto 1`] = `
+[
+  "getAutomation {"id":"["ws-automations","#0"]"}
+200 application/proto
+{"automation":{"id":"["ws-automations","#0"]","name":"Weekly report","repoId":"ws-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}},{"api":{"createdAt":"TIME"}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"opus","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","nextRunAt":"NEXT"}}",
+  "getAutomation {"id":"["group-automations","#0"]"}
+200 application/proto
+{"automation":{"id":"["group-automations","#0"]","name":"Of the project","projectId":"group-automations","action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"opus","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"}}",
+  "getAutomation {"id":"["ws-automations","#0"]"}
+200 application/proto
+{"automation":{"id":"["ws-automations","#0"]","name":"Third","repoId":"ws-automations","triggers":[{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"p","mode":"autopilot","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN"},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","lastRun":{"id":"RUN","status":"AUTOMATION_RUN_STATUS_FAILED","trigger":"manual","startedAt":"TIME","finishedAt":"TIME","chatId":"queue_TASK","error":"WHY","durationMs":"MS","taskId":"TASK"}}}",
+  "getAutomation {"id":"["ws-automations","#0"]","includeEvents":true}
+200 application/proto
+{"automation":{"id":"["ws-automations","#0"]","name":"Weekly report","repoId":"ws-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}},{"api":{"createdAt":"TIME"}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"opus","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","nextRunAt":"NEXT"},"eventSource":{"state":"idle"}}",
+  "getAutomation {"id":"["ws-automations","sch_none"]"}
+404 application/json
+{"code":"not_found","message":"automation ["ws-automations","sch_none"] not found"}",
+  "getAutomation {"id":"["ws-automations","repo:broken"]"}
+404 application/json
+{"code":"not_found","message":"automation ["ws-automations","repo:broken"] not found"}",
+  "getAutomation {"id":"["ws-automations","chat-cron:x"]"}
+404 application/json
+{"code":"not_found","message":"automation ["ws-automations","chat-cron:x"] not found"}",
+  "getAutomation {"id":"["ws-none","x"]"}
+404 application/json
+{"code":"not_found","message":"automation ["ws-none","x"] not found"}",
+  "getAutomation {"id":"%"}
+404 application/json
+{"code":"not_found","message":"automation % not found"}",
+  "getAutomation {}
+404 application/json
+{"code":"not_found","message":"automation  not found"}",
+  "listAutomationRuns {"id":"["ws-automations","#0"]"}
+200 application/proto
+{"runs":[{"id":"RUN","status":"AUTOMATION_RUN_STATUS_FAILED","trigger":"manual","startedAt":"TIME","finishedAt":"TIME","chatId":"queue_TASK","error":"WHY","durationMs":"MS","taskId":"TASK"}]}",
+  "listAutomationRuns {"id":"["ws-automations","#0"]"}
+200 application/proto
+{}",
+  "listAutomationRuns {"id":"["ws-automations","chat-cron:x"]"}
+200 application/proto
+{}",
+  "listAutomationRuns {"id":"["ws-automations","sch_none"]"}
+404 application/json
+{"code":"not_found","message":"automation ["ws-automations","sch_none"] not found"}",
+  "listAutomationRuns {"id":"%"}
+404 application/json
+{"code":"not_found","message":"automation % not found"}",
+  "listAutomationRuns {}
+404 application/json
+{"code":"not_found","message":"automation  not found"}",
+  "listAutomations {"projectId":"group-automations","projectOnly":true}
+200 application/proto
+{"automations":[{"id":"["group-automations","#0"]","name":"Of the project","projectId":"group-automations","action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"opus","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"}]}",
+  "listAutomations {"repoId":"ws-none"}
+200 application/proto
+{}",
+  "checkCronExpression {"expression":"0 9 * * 1-5"}
+200 application/proto
+{"text":"Weekdays at 09:00","nextRunAt":"NEXT","timeZone":"ZONE"}",
+  "checkCronExpression {"expression":"0 25 * * *"}
+200 application/proto
+{"error":"Hour must be 0 to 23","timeZone":"ZONE"}",
+  "checkCronExpression {"expression":"0 9 31 2 *"}
+200 application/proto
+{"error":"That day of month never exists in those months (for example 31 February)","timeZone":"ZONE"}",
+  "checkCronExpression {"expression":"0/15 * * * *"}
+200 application/proto
+{"error":"Minute \\"0/15\\" needs a range: write 0-59/15 or */15","timeZone":"ZONE"}",
+  "checkCronExpression {"expression":" "}
+200 application/proto
+{"error":"Enter five fields: minute hour day month weekday","timeZone":"ZONE"}",
+  "checkCronExpression {"expression":"é"}
+200 application/proto
+{"error":"Expected five fields (minute hour day month weekday), got 1","timeZone":"ZONE"}",
+  "{"automations":[{"id":"["ws-automations","#0"]","name":"Weekly report","repoId":"ws-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}},{"api":{"createdAt":"TIME"}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"opus","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","nextRunAt":"NEXT"},{"id":"["ws-automations","#1"]","name":"Third","repoId":"ws-automations","triggers":[{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"p","mode":"autopilot","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN"},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","lastRun":{"id":"RUN","status":"AUTOMATION_RUN_STATUS_FAILED","trigger":"manual","startedAt":"TIME","finishedAt":"TIME","chatId":"queue_TASK","error":"WHY","durationMs":"MS","taskId":"TASK"}},{"id":"["group-automations","#2"]","name":"Of the project","projectId":"group-automations","action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"opus","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"}]}",
+  "{"automations":[{"id":"["ws-automations","#0"]","name":"Weekly report","repoId":"ws-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}},{"api":{"createdAt":"TIME"}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"opus","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","nextRunAt":"NEXT"},{"id":"["ws-automations","#1"]","name":"Third","repoId":"ws-automations","triggers":[{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"p","mode":"autopilot","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN"},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","lastRun":{"id":"RUN","status":"AUTOMATION_RUN_STATUS_FAILED","trigger":"manual","startedAt":"TIME","finishedAt":"TIME","chatId":"queue_TASK","error":"WHY","durationMs":"MS","taskId":"TASK"}}]}",
+  "{"automations":[{"id":"["group-automations","#0"]","name":"Of the project","projectId":"group-automations","action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"opus","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"},{"id":"["ws-automations","#1"]","name":"Weekly report","repoId":"ws-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}},{"api":{"createdAt":"TIME"}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"opus","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","nextRunAt":"NEXT"},{"id":"["ws-automations","#2"]","name":"Third","repoId":"ws-automations","triggers":[{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"p","mode":"autopilot","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN"},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","lastRun":{"id":"RUN","status":"AUTOMATION_RUN_STATUS_FAILED","trigger":"manual","startedAt":"TIME","finishedAt":"TIME","chatId":"queue_TASK","error":"WHY","durationMs":"MS","taskId":"TASK"}}]}",
+  "{"automations":[{"id":"["group-automations","#0"]","name":"Of the project","projectId":"group-automations","action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"opus","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"},{"id":"["ws-automations","#1"]","name":"Weekly report","repoId":"ws-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}},{"api":{"createdAt":"TIME"}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"opus","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","nextRunAt":"NEXT"},{"id":"["ws-automations","#2"]","name":"Third","repoId":"ws-automations","triggers":[{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"p","mode":"autopilot","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN"},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"}]}",
+  "{"automations":[{"id":"["ws-automations","#0"]","name":"Weekly report","repoId":"ws-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}},{"api":{"createdAt":"TIME"}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"opus","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","nextRunAt":"NEXT"},{"id":"["ws-automations","#1"]","name":"Third","repoId":"ws-automations","triggers":[{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"p","mode":"autopilot","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN"},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","lastRun":{"id":"RUN","status":"AUTOMATION_RUN_STATUS_FAILED","trigger":"manual","startedAt":"TIME","finishedAt":"TIME","chatId":"queue_TASK","error":"WHY","durationMs":"MS","taskId":"TASK"}}]}",
+]
+`;
+
+exports[`Rust front automations > writes schedules > json 1`] = `
 [
   "createAutomation 200 application/json
 {"automation":{"id":"["ws-automations","#0"]","name":"Weekly report","repoId":"ws-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"opus","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","nextRunAt":"NEXT"}}
@@ -2312,7 +2476,7 @@ repo-schedule-overrides.json
 ]
 `;
 
-exports[`Rust front automations > writes the same schedules > proto 1`] = `
+exports[`Rust front automations > writes schedules > proto 1`] = `
 [
   "createAutomation 200 application/proto
 {"automation":{"id":"["ws-automations","#0"]","name":"Weekly report","repoId":"ws-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"opus","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","nextRunAt":"NEXT"}}

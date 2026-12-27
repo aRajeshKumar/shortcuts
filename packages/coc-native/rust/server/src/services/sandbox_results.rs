@@ -1,12 +1,9 @@
-//! What becomes of a sandbox's work, for `sandbox_service` when this process
-//! owns the sandboxes: `CreateSandboxPullRequests` and `ApplySandboxThread`.
-//! Was `createPullRequests` and `applyToFolders` of coc's
-//! `server/sandboxes/sandbox-service.ts` and `apply` of its
-//! `remote-project-chats.ts`.
+//! What becomes of a sandbox's work, for `sandbox_service`:
+//! `CreateSandboxPullRequests` and `ApplySandboxThread`.
 //!
-//! The rules and Git are here. Node writes a pull request's text with AI, and
-//! pushes and opens it with the connected account (`pullRequestText` and
-//! `createPr`, asked like the rest the engine needs of Node).
+//! The rules and Git are here. A pull request's text is written with AI
+//! (`pullRequestText`), and it is pushed and opened with the connected account
+//! (`createPr`).
 
 use coc_api::v1::{
     ApplySandboxThreadRequest, ApplySandboxThreadResponse, CreateSandboxPullRequestsRequest,

@@ -1,5 +1,5 @@
-//! What the parts of a chat turn that runs here hand each other. Every
-//! provider's turn is the same four steps around its [`Provider`]:
+//! What the parts of a chat turn hand each other. Every provider's turn is the same
+//! four steps around its [`Provider`]:
 //!
 //! 1. `turn_settings` picks where and on what the turn runs: [`Ask`] to
 //!    [`Settings`]. It comes first, since the prompt depends on the provider,
@@ -13,8 +13,7 @@
 //!    state, and gives the queue its [`crate::turns::Outcome`].
 //!
 //! A step that fails ends the turn with its message, which the user reads;
-//! nothing is tried again in Node. [`crate::chat_runner`] takes the turns of the
-//! providers whose `COC_TURN_OWNER_…` switch is on through these steps.
+//! nothing is tried again. [`crate::chat_runner`] takes turns through these steps.
 
 use std::sync::Arc;
 
@@ -101,9 +100,6 @@ pub struct Settings {
     /// The model is the repo's default, not one picked for this chat.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub model_is_default: bool,
-    /// The model's entry in the provider's list, when it is known.
-    #[serde(skip)]
-    pub model_info: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reasoning_effort: Option<String>,
     /// What the chat's own effort becomes (`Some(None)`: it has none);

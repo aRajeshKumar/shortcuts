@@ -78,10 +78,10 @@ async fn saved_repo_settings_are_reported_to_node() {
 }
 
 #[tokio::test]
-async fn node_out_of_reach_is_an_error() {
+async fn a_failed_question_is_an_error() {
     let dir = tempfile::tempdir().unwrap();
     let front = Front::with_settings(context(dir.path())).await;
     front.set_node_down(true);
     let read = json!({ "scope": { "kind": "SETTING_SCOPE_KIND_USER" } });
-    assert_eq!(front.rpc(GET, read).await["code"], "unavailable");
+    assert_eq!(front.rpc(GET, read).await["code"], "internal");
 }

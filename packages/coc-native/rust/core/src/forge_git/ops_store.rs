@@ -7,9 +7,7 @@
 //! `.tmp` file and a rename, retried on transient errors. Writes of one store
 //! are serialized; a file that is missing or does not parse reads as no jobs.
 //!
-//! One process owns the store (`git_ops` in `coc_base::store_owner`). Node's
-//! wrapper runs every operation through [`GitOpsStore::call`], in the addon or
-//! in `coc-server` over the internal channel.
+//! Every operation goes through [`GitOpsStore::call`].
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};

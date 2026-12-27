@@ -1,21 +1,16 @@
 //! Hands the finished runs of project threads to the chats that started them.
-//! Only this process does.
 //!
 //! What the chat reads, when results are held and posted together, and their
-//! receipts are core's `sandboxes::run_reports`. This reads the chat and puts
-//! the results into it through [`ChatDelivery`]. Node still finds the runs and
-//! keeps them until the chat has them (`remote-project-chats.ts`): it offers
-//! each one again (`chat_delivery/thread-result`) until this says so, and ends
-//! each round with `chat_delivery/thread-results-end`. So held results are lost
-//! by a restart, and come again.
+//! receipts are core's `sandboxes::run_reports`. This reads the chat and puts the
+//! results into it through [`ChatDelivery`]. `services::sandbox_thread_reports`
+//! finds the runs and offers each one again until the chat has it. So held
+//! results are lost by a restart, and come again.
 //!
 //! A result that joins a running turn goes in with [`ChatDelivery::join`],
 //! which knows the turn; one that no turn takes waits in the chat as usual.
 
 use std::sync::{Arc, OnceLock};
 
-use coc_base::store_owner::StoreId;
-use coc_native_core::dreams::now_millis;
 use coc_native_core::llm_tools::{Host, HostFuture, ToolError, ToolResult};
 use coc_native_core::processes::waiting_message::{Kind, Note};
 use coc_native_core::ralph::json::Js;
@@ -24,14 +19,11 @@ use coc_native_core::sqlite::Error;
 use coc_native_core::store::process_ops::get_process_head_json;
 use coc_native_core::store::queue::get_open_task_row;
 use coc_native_core::store::relay::user_turns;
-use serde::Deserialize;
-use serde_json::Value;
 
 use crate::chat_database::ChatDatabase;
 use crate::chat_delivery::{ChatDelivery, Joining, Message, CANCELLED, STOPPED};
-use crate::internal::{argument, ChannelError, ErrorCode, Registry};
+use crate::internal::{ChannelError, ErrorCode};
 use crate::rpc::Upstream;
-use crate::turn_end::to_value;
 
 #[derive(Clone)]
 pub struct ThreadResults(Arc<Inner>);
@@ -43,19 +35,8 @@ struct Inner {
     node: OnceLock<Upstream>,
 }
 
-/// JSON text, which keeps the order of its fields: receipts are made from it.
-fn parse(text: &str) -> Result<Js, ChannelError> {
-    let invalid = || ChannelError::new(ErrorCode::InvalidArgument, "invalid JSON");
-    Js::parse(text).ok_or_else(invalid)
-}
-
 fn failed(error: ToolError) -> ChannelError {
     ChannelError::new(ErrorCode::Internal, error.message)
-}
-
-/// `settings` with the time of the call.
-fn context(settings: &str) -> Result<Js, ChannelError> {
-    Ok(parse(settings)?.spread(vec![("nowMs", Js::Num(now_millis() as f64))]))
 }
 
 impl ThreadResults {
@@ -69,49 +50,15 @@ impl ThreadResults {
         let _ = self.0.node.set(node);
     }
 
-    /// The calls Node makes.
-    pub fn register(&self, registry: &mut Registry) {
-        /// The parts are JSON text; `settings` holds the live `batching`.
-        #[derive(Deserialize)]
-        struct Offer {
-            report: String,
-            settings: String,
-        }
-        /// `settings` also lists the `running` chats.
-        #[derive(Deserialize)]
-        struct End {
-            settings: String,
-        }
-        let store = StoreId::ChatDelivery.as_str();
-        let own = self.clone();
-        registry.register(store, "thread-result", move |body| {
-            let own = own.clone();
-            async move {
-                let Offer { report, settings } = argument(body)?;
-                let (report, context) = (parse(&report)?, context(&settings)?);
-                Ok(to_value(&own.offer(&report, &context).await?))
-            }
-        });
-        let own = self.clone();
-        registry.register(store, "thread-results-end", move |body| {
-            let own = own.clone();
-            async move {
-                let context = context(&argument::<End>(body)?.settings)?;
-                own.end_round(&context).await?;
-                Ok(Value::Null)
-            }
-        });
-    }
-
     /// The outcome of offering the finished run `report` to the chat that
     /// started its thread. `context` is the live `batching` and `nowMs`.
-    pub(crate) async fn offer(&self, report: &Js, context: &Js) -> Result<Js, ChannelError> {
+    pub async fn offer(&self, report: &Js, context: &Js) -> Result<Js, ChannelError> {
         self.0.reporter.report(report, context, &self.host()?).await.map_err(failed)
     }
 
     /// Every run of this round was offered; `context` also lists the
     /// `running` chats, as pairs of their project and id.
-    pub(crate) async fn end_round(&self, context: &Js) -> Result<(), ChannelError> {
+    pub async fn end_round(&self, context: &Js) -> Result<(), ChannelError> {
         self.0.reporter.end_pass(context, &self.host()?).await.map_err(failed)
     }
 

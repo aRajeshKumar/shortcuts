@@ -153,36 +153,15 @@ describe('electron-builder packaging config', () => {
         });
     });
 
-    describe('esbuild ships with the packaged server', () => {
-        // The v3.4.x-alpha.16 release refused to start on every platform:
-        // `canvas-jsx` → `canvas-tools` → `prompt-builder` is a static chain the
-        // server walks at boot, so requiring esbuild there while it sat in
-        // devDependencies meant electron-builder pruned it out of the asar and
-        // the forked server died with MODULE_NOT_FOUND.
-        function cocPackage(): { dependencies?: Record<string, string>; devDependencies?: Record<string, string> } {
-            const file = path.resolve(__dirname, '../../coc/package.json');
-            return JSON.parse(fs.readFileSync(file, 'utf8'));
-        }
-
-        it('declares esbuild as a production dependency of @plusplusoneplusplus/coc', () => {
-            const pkg = cocPackage();
-            expect(pkg.dependencies?.esbuild).toBeTruthy();
-            expect(pkg.devDependencies?.esbuild).toBeUndefined();
-        });
-
-        it('leaves the libraries the dashboard bundles out of the server package', () => {
-            // electron-builder packs every production dependency, so one listed
-            // here ships twice: once in the bundle and once in node_modules.
-            const names = Object.keys(cocPackage().dependencies ?? {});
-            expect(names.filter(name => /^(react(-dom)?|monaco-editor|pdfjs-dist|katex|recharts)$|^@(tiptap|excalidraw|xterm|tanstack)\//.test(name))).toEqual([]);
-        });
-
-        it('unpacks the @esbuild native binaries from the asar', () => {
-            // esbuild spawns its platform binary (`@esbuild/win32-x64/esbuild.exe`,
-            // `@esbuild/darwin-arm64/bin/esbuild`) as a child process, and you
-            // cannot exec a file that lives inside an asar archive.
-            expect(buildConfig().asarUnpack ?? []).toContain('**/@esbuild/**');
-        });
+    it('leaves the libraries the dashboard bundles out of the server package', () => {
+        // electron-builder packs every production dependency, so one listed
+        // here ships twice: once in the bundle and once in node_modules.
+        const coc = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../coc/package.json'), 'utf8')) as {
+            dependencies?: Record<string, string>;
+        };
+        const names = Object.keys(coc.dependencies ?? {});
+        expect(names.filter(name => /^(react(-dom)?|monaco-editor|pdfjs-dist|katex|recharts)$|^@(tiptap|excalidraw|xterm|tanstack)\//.test(name))).toEqual([]);
+    });
 
     describe('native file index ships with the packaged server', () => {
         it('packs the loader and the prebuilt N-API binaries', () => {
@@ -230,6 +209,5 @@ describe('electron-builder packaging config', () => {
             );
             expect(cocPkg.dependencies['@plusplusoneplusplus/coc-native']).toBeTruthy();
         });
-    });
     });
 });

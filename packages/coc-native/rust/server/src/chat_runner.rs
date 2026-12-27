@@ -1,30 +1,14 @@
-//! The [`Runner`] of chat turns, one for every provider whose turns run here
-//! (`COC_TURN_OWNER_<PROVIDER>=server`, with the queue and the chat database
-//! this process's too).
+//! The [`Runner`] of chat turns, one for every provider.
 //!
-//! What is around a turn is still Node's, with the code its own turns use
-//! (coc's `server/executors/server-turns.ts`): it creates the chat or marks it
-//! running, stores the user's message, and afterwards names the chat, sends on
-//! waiting messages and tells schedules. So the task runs on Node's `run-task`
-//! stream, which is told the providers that run here. When it comes to the
-//! turn, Node either sends it back, or runs it itself: the turns of another
-//! provider and the few kinds this process cannot run yet. That is settled
-//! before the turn starts, and a turn that came here is never given back.
+//! Around a turn the chat is created or marked running, the user's message is
+//! stored, and afterwards the chat is named, waiting messages are sent on and
+//! schedules are told. The turn itself is prepared, run and stored by the steps of
+//! [`crate::chat_turns`], and hands on the events that concern others: the system
+//! prompt and effort used, background tasks, the session's tools and sign-ins.
 //!
-//! A turn is prepared, run and stored by the steps of [`crate::chat_turns`],
-//! then Node hears how it ended (`turn-ended`). On the way it gets the events
-//! that concern only what it keeps (`turn-event`): the system prompt and effort
-//! used, background tasks, the session's tools and sign-ins.
-//!
-//! Operations Node calls, as `chat_turns/<op>`:
-//!
-//! - `stop` `{processId}`: stop the chat's turn.
-//! - `steer` `{processId, steeringId?, text, attachments}`: a message into the
-//!   running turn. Answers `false` when it was not taken; else `true`, or with
-//!   a `steeringId` its `SteeringBoundary`.
-//! - `leave` `{processId}` or `{processIds}`: end what providers keep for the chats.
-//! - `compact` `{processId, priorStatus, instructions?}`: shorten the history of
-//!   the chat's session ([`crate::compaction`]).
+//! [`ChatTurns`] is also how others reach a running turn: to stop it, steer it,
+//! end what providers keep for a chat, or shorten the history of its session
+//! ([`crate::compaction`]).
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -44,7 +28,6 @@ use crate::chat_database::ChatDatabase;
 use crate::chat_scripts::{self, ChatScripts};
 use crate::chat_turns::{Ask, Event, Links, Prepared, Prompt, Provider, Reply, Settings, Steer};
 use crate::copilot_request::configured_servers;
-use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::one_shot::{OneShots, Question};
 use crate::rpc::{self, Upstream};
 use crate::shell_scripts::ShellScripts;
@@ -57,8 +40,6 @@ use crate::turn_prompt::TurnPrompt;
 use crate::turn_tools::{self, TurnTools};
 use crate::turns::{run_task, Outcome, Runner, Turn};
 use crate::{compaction, turn_settings, turn_writes};
-
-const AREA: &str = "chat_turns";
 
 /// The chat turns that run here.
 #[derive(Clone)]
@@ -109,9 +90,8 @@ struct Running {
 struct Steers {
     to_provider: mpsc::UnboundedSender<Steer>,
     end_tasks: mpsc::UnboundedSender<oneshot::Sender<bool>>,
-    /// Read for as long as a message is on its way. Whether Node stores one that
-    /// was taken.
-    taking: Arc<RwLock<AtomicBool>>,
+    /// Read for as long as a message is on its way.
+    taking: Arc<RwLock<()>>,
     provider: String,
     /// Whether the agent can ask the user (`ask_user`).
     asks: bool,
@@ -119,10 +99,10 @@ struct Steers {
 
 /// A message that a running turn took. The turn does not end before this is
 /// dropped, so what is stored until then comes before its reply.
-pub(crate) struct Taken {
+pub struct Taken {
     /// coc's `SteeringBoundary`, when the message had an id.
     pub boundary: Option<Value>,
-    on_its_way: OwnedRwLockReadGuard<AtomicBool>,
+    _on_its_way: OwnedRwLockReadGuard<()>,
 }
 
 /// What a message for a running turn depends on.
@@ -194,7 +174,7 @@ impl Inner {
     }
 
     async fn chat(&self, id: &str) -> Result<Value, String> {
-        let (database, id) = (turn_writes::TurnWrites::database(&self.chats)?, id.to_owned());
+        let (database, id) = (turn_writes::database(&self.chats)?, id.to_owned());
         let read = tokio::task::spawn_blocking(move || get_process_json(&database, &id)).await;
         let chat = read.map_err(|error| error.to_string())?.map_err(|error| error.to_string())?;
         let chat = chat.ok_or("The chat of this turn is gone.")?;
@@ -216,11 +196,6 @@ struct Begun {
     /// The task's, as they are now.
     payload: String,
     config: String,
-}
-
-fn field<'a>(body: &'a Value, name: &str) -> Result<&'a str, ChannelError> {
-    let missing = || ChannelError::new(ErrorCode::InvalidArgument, format!("`{name}` is required"));
-    body[name].as_str().filter(|value| !value.is_empty()).ok_or_else(missing)
 }
 
 impl ChatTurns {
@@ -286,7 +261,7 @@ impl ChatTurns {
 
     /// Stop the turn of `chat`. Its end is stored by then, unless that takes
     /// long: what the user sends next comes after the stopped reply.
-    pub(crate) async fn stop_turn(&self, chat: &str) {
+    pub async fn stop_turn(&self, chat: &str) {
         let stored = self.0.running().get(chat).and_then(|running| {
             running.cancel.cancel();
             running.provided.then(|| running.stored.clone())
@@ -296,71 +271,10 @@ impl ChatTurns {
         }
     }
 
-    pub fn register(&self, registry: &mut Registry) {
-        let turns = self.clone();
-        registry.register(AREA, "stop", move |body| {
-            let turns = turns.clone();
-            async move {
-                turns.stop_turn(field(&body, "processId")?).await;
-                Ok(Value::Null)
-            }
-        });
-        let turns = self.clone();
-        registry.register(AREA, "steer", move |body| {
-            let turns = turns.clone();
-            async move { turns.steer_for_node(&body).await }
-        });
-        let turns = self.clone();
-        registry.register(AREA, "leave", move |body| {
-            let turns = turns.clone();
-            async move {
-                let chats: Vec<&str> = match body.get("processIds") {
-                    Some(Value::Array(ids)) => ids
-                        .iter()
-                        .map(|id| {
-                            id.as_str().filter(|id| !id.is_empty()).ok_or_else(|| {
-                                ChannelError::new(
-                                    ErrorCode::InvalidArgument,
-                                    "`processIds` must contain chat ids",
-                                )
-                            })
-                        })
-                        .collect::<Result<_, _>>()?,
-                    Some(_) => {
-                        return Err(ChannelError::new(
-                            ErrorCode::InvalidArgument,
-                            "`processIds` must be an array",
-                        ))
-                    }
-                    None => vec![field(&body, "processId")?],
-                };
-                for (_, provider) in turns.0.providers() {
-                    provider.leave_many(&chats).await;
-                }
-                for chat in chats {
-                    turns.0.agent_tools.unregister(chat);
-                }
-                Ok(Value::Null)
-            }
-        });
-        let turns = self.clone();
-        registry.register(AREA, "compact", move |body| {
-            let turns = turns.clone();
-            async move { turns.compact(body).await }
-        });
-    }
-
-    async fn compact(&self, body: Value) -> Result<Value, ChannelError> {
-        let request = serde_json::from_value(body)
-            .map_err(|error| ChannelError::new(ErrorCode::InvalidArgument, error.to_string()))?;
-        let compacted = self.compact_chat(request).await;
-        compacted.map_err(|error| ChannelError::new(ErrorCode::Internal, error))
-    }
-
     /// Compact a chat that does nothing; see [`compaction::run`].
     pub(crate) async fn compact_chat(&self, request: compaction::Request) -> Result<Value, String> {
-        let (node, _) = self.0.node.get().ok_or("the Node server is not there yet")?;
-        let database = turn_writes::TurnWrites::database(&self.0.chats)?;
+        let (node, _) = self.0.node.get().ok_or("the server is not ready")?;
+        let database = turn_writes::database(&self.0.chats)?;
         compaction::run(&database, node, |name| self.provider(name), request).await
     }
 
@@ -422,7 +336,7 @@ impl ChatTurns {
 
     /// Give the running turn of `chat` a message; `None` when it does not take
     /// it. With an `id` the reply shows where it came.
-    pub(crate) async fn steer(
+    pub async fn steer(
         &self,
         chat: &str,
         id: Option<&str>,
@@ -433,7 +347,7 @@ impl ChatTurns {
         let live = self.0.chats.live_turns().get(chat)?;
         // Where the message goes in the reply is noted before the provider has
         // it: text can follow at once.
-        let on_its_way = steers.taking.read_owned().await;
+        let _on_its_way = steers.taking.read_owned().await;
         let place = match id {
             Some(id) => Some(live.steer(id)?),
             None => None,
@@ -442,27 +356,13 @@ impl ChatTurns {
         let sent = steers.to_provider.send(Steer { text, attachments, taken });
         let taken = sent.is_ok() && answer.await.unwrap_or(false);
         let Some(place) = place else {
-            return taken.then_some(Taken { boundary: None, on_its_way });
+            return taken.then_some(Taken { boundary: None, _on_its_way });
         };
         let boundary = place.settle(taken)?;
-        if let Ok(database) = turn_writes::TurnWrites::database(&self.0.chats) {
+        if let Ok(database) = turn_writes::database(&self.0.chats) {
             let _ = live.flush(database, true).await;
         }
-        Some(Taken { boundary: Some(boundary), on_its_way })
-    }
-
-    /// [`Self::steer`] for Node, which stores the message.
-    async fn steer_for_node(&self, body: &Value) -> Result<Value, ChannelError> {
-        let (chat, text) = (field(body, "processId")?, field(body, "text")?);
-        let attachments = body["attachments"].as_array().cloned().unwrap_or_default();
-        let taken = self.steer(chat, body["steeringId"].as_str(), text.to_owned(), attachments);
-        Ok(match taken.await {
-            Some(taken) => {
-                taken.on_its_way.store(true, Ordering::Relaxed);
-                taken.boundary.unwrap_or(Value::Bool(true))
-            }
-            None => false.into(),
-        })
+        Some(Taken { boundary: Some(boundary), _on_its_way })
     }
 }
 
@@ -679,7 +579,7 @@ impl ChatRunner {
         let (events, mut reported) = mpsc::unbounded_channel();
         let (to_provider, steers) = mpsc::unbounded_channel();
         let (end_tasks, tasks_to_end) = mpsc::unbounded_channel();
-        let taking = Arc::<RwLock<AtomicBool>>::default();
+        let taking = Arc::<RwLock<()>>::default();
         if let Some(running) = self.turns.running().get_mut(chat) {
             running.steers = Some(Steers {
                 to_provider,
@@ -719,11 +619,8 @@ impl ChatRunner {
         while let Ok(event) = reported.try_recv() {
             self.report(end, turn, event).await;
         }
-        // A message the turn took comes before the reply in the chat: Node
-        // answers once it has stored it.
-        if taking.write().await.load(Ordering::Relaxed) {
-            self.tell(&turn.ask.turn, json!({ "kind": "steered" })).await;
-        }
+        // A message the turn took comes before the reply in the chat.
+        drop(taking.write().await);
         reply
     }
 
@@ -746,7 +643,7 @@ impl ChatRunner {
     async fn tell(&self, task: &Turn, event: Value) {
         let body = json!({ "task": task.task_id, "event": event });
         if let Err(error) = rpc::query(&self.node, "turn-event", &body).await {
-            eprintln!("[coc-server] the Node server did not take an event of a turn: {error}");
+            eprintln!("[coc-server] an event of a turn was not taken: {error}");
         }
     }
 

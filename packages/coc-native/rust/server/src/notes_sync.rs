@@ -1,7 +1,4 @@
-//! The notes folders' automatic commits and My Work's copy on a Git remote,
-//! when this front owns them (`COC_STORE_OWNER_NOTES_SYNC=server`, which needs
-//! the settings and the agent catalog). For `node` they are coc's
-//! `server/notes/git/` and `server/sync/`.
+//! The notes folders' automatic commits and My Work's copy on a Git remote.
 //!
 //! - **Automatic commits**: one timer per repo whose `notesGit.autoCommit`
 //!   preference is on. It stops while the notes are synced with or reset from
@@ -13,10 +10,8 @@
 //!   sides; when it can't be asked, the texts are combined line by line, which
 //!   the report of the sync says.
 //!
-//! Both start once the repos can be listed ([`NotesSync::start`]). Node says
-//! when a repo's preferences changed (`notes_sync/changed`), and passes on what
-//! its own clients ask. Without Node, this process hears of its own changes
-//! (`own_answers`).
+//! Both start once the repos can be listed ([`NotesSync::start`]), and follow a
+//! repo's preferences ([`NotesSync::changed`]).
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -25,7 +20,6 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use coc_base::logging::hostname;
-use coc_base::store_owner::StoreId;
 use coc_native_core::dreams::now_millis;
 use coc_native_core::forge_git::repo::RepoGit;
 use coc_native_core::forge_git::safe_directory;
@@ -50,7 +44,6 @@ use tokio::runtime::Handle;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
-use crate::internal::{argument, ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, Upstream};
 use crate::services::work_item_service::MY_WORK;
 use crate::startup_retry;
@@ -136,22 +129,6 @@ struct Repo {
     id: String,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Changed {
-    repo_id: String,
-    /// The `sync` preference was saved: sync again now.
-    #[serde(default)]
-    sync: bool,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Run {
-    repo_id: String,
-    op: String,
-}
-
 impl Default for Mirror {
     fn default() -> Self {
         let status = json!({
@@ -219,70 +196,6 @@ impl NotesSync {
             commits: Mutex::default(),
             mirror: Mutex::default(),
         }))
-    }
-
-    /// The calls Node makes.
-    pub fn register(&self, registry: &mut Registry) {
-        let store = StoreId::NotesSync.as_str();
-        let notes = self.clone();
-        registry.register(store, "changed", move |body| {
-            let (notes, changed) = (notes.clone(), argument::<Changed>(body));
-            async move {
-                let Changed { repo_id, sync } = changed?;
-                notes.changed(&repo_id, sync).await;
-                Ok(Value::Null)
-            }
-        });
-        let notes = self.clone();
-        registry.register(store, "last_commit", move |body| {
-            let changed = argument::<Changed>(body);
-            let last = changed.map(|changed| json!(notes.last_commit(&changed.repo_id)));
-            async move { last }
-        });
-        let notes = self.clone();
-        registry.register(store, "run", move |body| {
-            let (notes, run) = (notes.clone(), argument::<Run>(body));
-            async move {
-                let Run { repo_id, op } = run?;
-                let done = match op.as_str() {
-                    "deinit" => notes.deinit(&repo_id).await.map(|()| Value::Null),
-                    "sync" => notes.sync(&repo_id).await.map(|done| {
-                        json!({
-                            "branch": done.branch,
-                            "committed": done.committed,
-                            "pulled": done.pulled,
-                            "pushed": done.pushed,
-                        })
-                    }),
-                    "resetFromOrigin" => {
-                        notes.reset(&repo_id).await.map(|branch| json!({ "branch": branch }))
-                    }
-                    _ => {
-                        let message = format!("unknown notes operation: {op}");
-                        return Err(ChannelError::new(ErrorCode::InvalidArgument, message));
-                    }
-                };
-                Ok(match done {
-                    Ok(done) => json!({ "done": done }),
-                    Err(NotesGitError { status, message }) => {
-                        json!({ "refused": { "status": status, "message": message } })
-                    }
-                })
-            }
-        });
-        let notes = self.clone();
-        registry.register(store, "mirror", move |_| {
-            let status = notes.mirror();
-            async move { Ok(status) }
-        });
-        let notes = self.clone();
-        registry.register(store, "sync_mirror", move |_| {
-            let notes = notes.clone();
-            async move {
-                let synced = notes.sync_mirror().await;
-                synced.map_err(|error| ChannelError::new(ErrorCode::InvalidArgument, error))
-            }
-        });
     }
 
     /// Start the timers of the repos that want one, and the mirror.
@@ -675,26 +588,22 @@ impl SyncHost for Host {
 
 #[cfg(test)]
 mod tests {
-    use std::future::IntoFuture;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use axum::http::{HeaderValue, StatusCode, Uri};
+    use axum::http::{StatusCode, Uri};
     use axum::Router;
-    use tokio::net::TcpListener;
     use tokio::sync::{mpsc, Notify};
 
     use super::*;
 
     async fn node(data_dir: PathBuf) -> (Upstream, mpsc::UnboundedReceiver<usize>, Arc<Notify>) {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let addr = listener.local_addr().unwrap();
         let (asked, received) = mpsc::unbounded_channel();
         let release = Arc::new(Notify::new());
         let gate = Arc::clone(&release);
         let attempts = Arc::new(AtomicUsize::new(0));
         let app = Router::new().fallback(move |uri: Uri| async move {
             let path = uri.path().to_owned();
-            if path != "/__coc_internal/v1/query/auto-pull-repos" {
+            if path != "/query/auto-pull-repos" {
                 return Err(StatusCode::NOT_FOUND);
             }
             let attempt = attempts.fetch_add(1, Ordering::SeqCst) + 1;
@@ -711,8 +620,7 @@ mod tests {
             });
             Ok(result.to_string())
         });
-        tokio::spawn(axum::serve(listener, app).into_future());
-        (Upstream { addr, secret: HeaderValue::from_static("s") }, received, release)
+        (Upstream::new(app), received, release)
     }
 
     fn write_preferences(data: &std::path::Path, repo: &str, preferences: Value) {

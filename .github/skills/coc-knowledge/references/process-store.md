@@ -1,6 +1,6 @@
 # Process Store
 
-`ProcessStore` (`packages/forge/src/process-store.ts`) is the durable record of chats. The only production implementation is `SqliteProcessStore` over `~/.coc/processes.db`, running on native SQLite from `coc-native`. Tests use in-memory fixtures.
+The process store (`packages/coc-native/rust/core/src/store/`) is the durable record of chats, in the SQLite database `~/.coc/processes.db`. `ProcessStore` in `forge` is the same store for TypeScript tests.
 
 ## What it holds
 
@@ -14,7 +14,7 @@
 | Chat bindings | One chat per commit, pull request, work item or note |
 | `documents` table | Small JSON records, such as sandboxes, remote servers, comments and delegated jobs |
 
-The schema and migrations belong to Rust: `packages/coc-native/rust/core/src/store/schema.rs`. Databases older than the supported floor refuse to open with an upgrade message.
+The schema and migrations belong to Rust: `schema.rs` there. Databases older than the supported floor refuse to open with an upgrade message.
 
 ## Rules
 

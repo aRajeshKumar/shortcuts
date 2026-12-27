@@ -3,8 +3,8 @@
 //! opened ones. They are rows of the chat database.
 //!
 //! The rows belong to the repo's origin, which every clone shares. A repo
-//! registered without a remote gets the one its checkout has. Node hears of an
-//! archived chat (`chat-changed`).
+//! registered without a remote gets the one its checkout has. An archived chat is
+//! told (`chat-changed`).
 
 use std::collections::HashMap;
 use std::path::PathBuf;

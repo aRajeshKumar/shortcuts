@@ -7,16 +7,14 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::common;
 use coc_api::v1::peer_service_stream_response::Item;
 use coc_api::v1::PeerServiceStreamRequest;
-use coc_base::store_owner::StoreOwners;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::documents::Documents;
 use coc_native_core::store::process_ops::{get_process_head_json, insert_process_json};
 use coc_server::own_answers::OwnAnswers;
-use coc_server::rpc::Upstream;
 use coc_server::stores::Stores;
-use hyper::header::HeaderValue;
 use serde_json::{json, Value};
 
 const AT: &str = "2026-01-01T00:00:00.000Z";
@@ -34,7 +32,7 @@ fn setup(config: Value) -> Setup {
     let config_file = dir.path().join("config.yaml");
     std::fs::write(&config_file, config.to_string()).unwrap();
     let config_file = config_file.to_str().unwrap().to_owned();
-    let stores = Stores::for_owners(&StoreOwners::from_env(|_| Some("server".to_owned())).unwrap());
+    let stores = Stores::new();
     stores.settings.as_ref().unwrap().open(&config_file, None).unwrap();
     stores.chats.as_ref().unwrap().open(&data).unwrap();
     let own = OwnAnswers::new(
@@ -114,9 +112,7 @@ impl Setup {
 #[tokio::test]
 async fn recovery_can_be_asked_again_without_changing_a_ready_sandbox() {
     let server = setup(json!({}));
-    let nobody = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
-    let node = Upstream { addr: nobody, secret: HeaderValue::from_static("s") };
-    server.stores.sandboxes.as_ref().unwrap().connect(node);
+    server.stores.sandboxes.as_ref().unwrap().connect(common::nobody());
     for _ in 0..2 {
         assert_eq!(
             server.ask("sandbox-recovered", json!({})).await.unwrap(),
@@ -160,7 +156,7 @@ async fn a_sandbox_in_use_is_busy_and_one_that_cannot_be_read_is_an_error() {
     }
     let unknown = server.engine("somethingNew", json!([])).await;
     let message = unknown["error"]["message"].as_str().unwrap();
-    assert!(message.contains("somethingNew of a sandbox still needs"), "{message}");
+    assert!(message.contains("somethingNew of a sandbox is not possible"), "{message}");
 }
 
 #[tokio::test]
@@ -213,10 +209,8 @@ async fn setup_commands_run_in_the_checkout() {
 #[tokio::test]
 async fn an_ended_turn_leaves_its_pull_request_on_the_sandbox() {
     let server = setup(json!({}));
-    // The engine asks nothing here, and no Node server is there to hear of it.
-    let nobody = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
-    let node = Upstream { addr: nobody, secret: HeaderValue::from_static("s") };
-    server.stores.sandboxes.as_ref().unwrap().connect(node);
+    // The engine asks nothing here, and nobody is there to hear of it.
+    server.stores.sandboxes.as_ref().unwrap().connect(common::nobody());
     let recovered = server.ask("sandbox-recovered", json!({})).await.unwrap();
     assert_eq!(recovered, json!({ "host": true }));
     server.own.begin().await;

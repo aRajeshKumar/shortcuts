@@ -1,17 +1,13 @@
 //! ExtensionService's skills and the folders they are read from
-//! (`EXTENSION_KIND_SKILL`, `EXTENSION_KIND_SKILL_FOLDER`), as coc's
-//! `server/skills/skill-ops.ts` answers them. Without a repo id a call is about
-//! this server's Global skills.
+//! (`EXTENSION_KIND_SKILL`, `EXTENSION_KIND_SKILL_FOLDER`). Without a repo id a
+//! call is about this server's Global skills.
 //!
-//! Node says on every call which folders and settings apply (`skill-context`,
-//! coc's `server/skills/front-registration.ts`). The folders are read here
-//! each time, where Node keeps a repo's list for up to a minute. Node hears of
-//! every installed or deleted skill and of changed folders (`skills-changed`),
-//! since its chats go by that list.
+//! Which folders and settings apply is asked for on every call (`skill-context`),
+//! and the folders are read each time. Every installed or deleted skill and every
+//! change of the folders is told (`skills-changed`).
 //!
-//! Skill folders have no owner, like the plugin store. A repo's own settings
-//! are in the chat database and the Global ones in the settings files, so the
-//! changes to them are Node's while it owns those stores.
+//! A repo's own settings are in the chat database and the Global ones in the
+//! settings files.
 
 use std::collections::HashSet;
 use std::fs;
@@ -67,13 +63,13 @@ use serde_json::{json, Value};
 use super::extension_service::{not_found, setting};
 use super::git_service::{invalid, items, string, text};
 use super::project_service::{string_list, with_database, Known};
-use super::{failed, node_query_failed, Answer, Code, ConnectError};
+use super::{failed, query_failed, Answer, Code, ConnectError};
 use crate::chat_database::ChatDatabase;
 use crate::chat_skills::{Picked, Place};
 use crate::rpc::{self, Upstream};
 
 const CONTEXT_QUERY: &str = "skill-context";
-const ASKING: &str = "asking Node for the skill folders";
+const ASKING: &str = "looking up the skill folders";
 /// Shown only in repos the EnDev tool works for.
 const EN_DEV_SKILL: &str = "EnDev-xDpu";
 /// The largest file of a skill that is read.
@@ -308,7 +304,7 @@ impl Context {
         let query = json!({ "repoId": repo_id, "project": project });
         let context: Self = rpc::query_as(node, CONTEXT_QUERY, &query)
             .await
-            .map_err(|error| node_query_failed(ASKING, error))?;
+            .map_err(|error| query_failed(ASKING, error))?;
         if !repo_id.is_empty() && context.repo.is_none() {
             return Err(not_found(format!("repo {repo_id} not found")));
         }
@@ -928,7 +924,7 @@ pub async fn for_chat(node: &Upstream, place: Place) -> Result<Picked, Answer> {
     let query = json!({ "repoId": place.repo_id, "project": true, "chatId": place.chat_id });
     // A sandbox's plugins may have to be downloaded first.
     let context = rpc::slow_query(node, CONTEXT_QUERY, &query).await;
-    let context = context.map_err(|error| node_query_failed(ASKING, error))?;
+    let context = context.map_err(|error| query_failed(ASKING, error))?;
     let context: Context =
         serde_json::from_value(context).map_err(|error| failed(ASKING, error))?;
     blocking(move || context.pick(&place)).await

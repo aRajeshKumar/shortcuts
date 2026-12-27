@@ -1,10 +1,6 @@
 //! `coc.v1.EventService`: the one live-update stream (`Watch`), over HTTP and
 //! over the dashboard's WebSocket.
 //!
-//! Only coc-server has it (`COC_SERVICE_OWNER_EVENT_SERVICE`); a `Watch` that
-//! reaches Node first is passed on to here (`relayed_calls`). The start refuses
-//! it without the stores in [`STORES`].
-//!
 //! The `changes` subscriptions come from [`ChangeFeed`], the `files` ones from
 //! `watch_files`, the `chats` ones from `watch_chats`, the `projects` ones from
 //! `watch_projects`, a chat's `activity` from `watch_chat`, its messages from
@@ -21,7 +17,6 @@ use coc_api::v1::{
     WatchChatRequest, WatchChatsRequest, WatchFilesRequest, WatchProjectsRequest, WatchRequest,
     WatchResponse,
 };
-use coc_base::store_owner::StoreId;
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 use tokio::time::Instant;
@@ -46,9 +41,6 @@ use super::watch_projects::WatchedProjects;
 use super::{encode, Answer, Code, Codec, ConnectError, Registry, ServiceContext};
 
 pub const SERVICE: &str = "EventService";
-/// The start refuses this service without them.
-pub const STORES: &[StoreId] = 
-    &[StoreId::Sqlite, StoreId::Queue, StoreId::TeamsChats, StoreId::AccountChats];
 pub const WATCH: &str = "coc.v1.EventService/Watch";
 
 const MAX_SUBSCRIPTIONS: usize = 32;
@@ -57,7 +49,6 @@ const HEARTBEAT: Duration = Duration::from_secs(15);
 const CHANGES_INTERVAL: Duration = Duration::from_secs(1);
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
-    // The start refuses this service without the stores in `STORES`.
     let stores = &context.stores;
     let (Some(database), Some(queues)) = (stores.chats.clone(), stores.queue.clone()) else { return };
     let node = context.node.clone();
@@ -310,7 +301,7 @@ async fn watch_projects(sources: Sources, request: WatchProjectsRequest, events:
 
 /// The files of a repo: `synced` once they are watched, then each change.
 async fn watch_files(sources: &Sources, request: WatchFilesRequest, events: Tagged) {
-    let mut watched = match sources.files.open(sources.node.addr, request.repo_id).await {
+    let mut watched = match sources.files.open(&sources.node, request.repo_id).await {
         Ok(watched) => watched,
         Err(error) => return events.fail(&error).await,
     };

@@ -1,7 +1,5 @@
-//! The rows of `chat_queue`: a task of the queue and a finished chat's record
-//! as `QueueTask`s, whose `details` are the row itself. Was `serializeTaskSummary`
-//! of coc's `server/routes/queue-shared.ts` and `processToHistorySummary` of
-//! `server/shared/process-history-mapper.ts`, which Node still uses.
+//! The rows of `chat_queue`: a task of the queue and a finished chat's record as
+//! `QueueTask`s, whose `details` are the row itself.
 
 use coc_api::v1::queue_item::Kind;
 use coc_api::v1::{PauseMarker, QueueItem, QueueScope, QueueTask};

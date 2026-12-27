@@ -16,11 +16,11 @@ async fn keeps_the_definitions_here_and_asks_node_for_their_state() {
     let context = json!({ "dataDir": data.path(), "home": data.path().join("home") });
     let state = json!({ "servers": { "docs": { "status": "ok", "authStatus": "not-required" } } });
     let answers = [("extension-context", context.into()), ("mcp-server-state", state.into())];
-    let front = Front::start_answering("EXTENSION_SERVICE", answers).await;
+    let front = Front::start_answering("ExtensionService", answers).await;
     let list = json!({ "kinds": [KIND], "repoId": "r" });
     // The repos are in the chat database, which is not open yet.
     assert_eq!(front.rpc(LIST, list.clone()).await["code"], "unavailable");
-    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+    front.open(data.path()).await;
     assert_eq!(front.rpc(LIST, list.clone()).await["code"], "not_found");
 
     let repo = data.path().join("repo");

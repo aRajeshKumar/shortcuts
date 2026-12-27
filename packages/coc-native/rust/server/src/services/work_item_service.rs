@@ -1,11 +1,8 @@
-//! `coc.v1.WorkItemService`, which only this front has, over the My Work notes
-//! (`Action Items.md`, `Follow Ups.md`).
+//! `coc.v1.WorkItemService`, over the My Work notes (`Action Items.md`,
+//! `Follow Ups.md`).
 //!
 //! The notes are read and changed by `coc_native_core::workspaces::my_work`.
-//! The files are read again on every call,
-//! since Node writes them too, for the note editor. The `data-dir` query's
-//! answer is the one thing kept between calls, because the data folder can't
-//! change while Node runs.
+//! The files are read again on every call, since the note editor writes them too.
 
 use std::sync::{Arc, OnceLock};
 
@@ -21,7 +18,7 @@ use coc_native_core::workspaces::my_work;
 use serde_json::json;
 
 use super::chat_list::checked;
-use super::{failed, node_query_failed, page_offset, Answer, Code, ConnectError, Registry, ServiceContext};
+use super::{failed, query_failed, page_offset, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::rpc::{query, Upstream};
 
 pub const SERVICE: &str = "WorkItemService";
@@ -72,9 +69,9 @@ impl Service {
             return Ok(data_dir.clone());
         }
         let answer = query(&self.node, DATA_DIR_QUERY, &json!({})).await;
-        let answer = answer.map_err(|error| node_query_failed("asking Node for the data folder", error))?;
+        let answer = answer.map_err(|error| query_failed("looking up the data folder", error))?;
         let data_dir = answer["dataDir"].as_str().filter(|dir| !dir.is_empty());
-        let data_dir = data_dir.ok_or_else(|| failed("My Work", "Node named no data folder"))?;
+        let data_dir = data_dir.ok_or_else(|| failed("My Work", "there is no data folder"))?;
         Ok(self.data_dir.get_or_init(|| data_dir.to_owned()).clone())
     }
 

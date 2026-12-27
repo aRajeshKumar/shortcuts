@@ -3,7 +3,7 @@
 //! building the chat are `coc_native_core::cli_sessions`; the checks and
 //! which sessions already are chats are here.
 //!
-//! Node hears of an imported chat after it is stored (`chat-changed`).
+//! An imported chat is told after it is stored (`chat-changed`).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};

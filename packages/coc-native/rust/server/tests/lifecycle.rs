@@ -1,38 +1,20 @@
-//! The binary end to end, with `tests/fixtures/fake-coc.cjs` as the Node
-//! child: argument passing, waiting for /api/health, exit-code propagation
-//! and signal forwarding. Skipped when no `node` is on PATH (or in
-//! COC_SERVER_NODE).
+//! The binary end to end: its options, how it starts and stops, its exit codes
+//! and the data folder it opens.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, TcpStream, UdpSocket};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use coc_base::{service_owner, store_owner};
+use coc_native_core::plugins::tar::gunzip;
 use coc_native_core::sqlite::{Database, Parameters, Row, Value};
 use coc_native_core::store::process::insert_process;
 use coc_native_core::store::schema;
-use coc_server::services::ONLY_HERE;
 
 const BIN: &str = env!("CARGO_BIN_EXE_coc-server");
 const WAIT: Duration = Duration::from_secs(30);
-
-fn node() -> Option<String> {
-    let node = std::env::var("COC_SERVER_NODE").unwrap_or_else(|_| "node".into());
-    let ok = Command::new(&node).arg("--version").stdout(Stdio::null()).status();
-    if matches!(ok, Ok(status) if status.success()) {
-        Some(node)
-    } else {
-        eprintln!("skipped: no node executable for the fake CoC server");
-        None
-    }
-}
-
-fn fixture() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake-coc.cjs")
-}
 
 struct Front {
     child: Child,
@@ -40,42 +22,17 @@ struct Front {
 }
 
 impl Front {
-    fn start(node: &str, extra: &[&str], flags: &[&str]) -> Self {
-        Self::start_with_env(node, extra, flags, &[])
-    }
-
-    fn start_with_env(node: &str, extra: &[&str], flags: &[&str], env: &[(&str, &str)]) -> Self {
-        // The fake child opens no part, so all stay with it that can.
-        let mut kept = coc_server::owner_defaults::switches(false);
-        let stores = store_owner::ONLY_IN_SERVER.iter().map(|store| store.env_var());
-        let services =
-            service_owner::ONLY_IN_SERVER.iter().map(|name| service_owner::env_var(name));
-        let ours: Vec<String> = stores.chain(services).collect();
-        // What those need.
-        let needed = [
-            "SQLITE",
-            "SETTINGS",
-            "ACCOUNTS",
-            "QUEUE",
-            "AGENT_CATALOG",
-            "SANDBOXES",
-            "PEER_CHANNEL",
-        ]
-        .map(|store| format!("COC_STORE_OWNER_{store}"));
-        kept.retain(|switch| {
-            node != "no-such-node" && !needed.contains(switch) && !ours.contains(switch)
-        });
-        // Without Node every part is here, also those that read the user's own files.
-        let home: &[&str] = if node == "no-such-node" { &["HOME", "USERPROFILE"] } else { &[] };
+    /// `flags` are the program's own options, `extra` those of `coc serve`. The
+    /// Node program it is given does not exist: a start never needs one.
+    fn start(extra: &[&str], flags: &[&str], env: &[(&str, &str)]) -> Self {
+        // The user's own files stay out of it.
+        let home = concat!(env!("CARGO_TARGET_TMPDIR"), "/home");
+        let entry = concat!(env!("CARGO_TARGET_TMPDIR"), "/no-coc/dist/index.js");
         let mut child = Command::new(BIN)
-            .envs(home.iter().map(|name| (name, concat!(env!("CARGO_TARGET_TMPDIR"), "/home"))))
-            .envs(kept.iter().map(|switch| (switch, "node")))
-            .env("COC_SERVER_WITHOUT_NODE", "0")
+            .envs(["HOME", "USERPROFILE"].map(|name| (name, home)))
             .envs(env.iter().copied())
-            .args(["--node", node])
-            .args(if flags.contains(&"--host") { &[][..] } else { &["--port", "0"][..] })
-            .arg("--entry")
-            .arg(fixture())
+            .args(["--node", "no-such-node", "--entry", entry])
+            .args(if flags.contains(&"--port") { &[][..] } else { &["--port", "0"][..] })
             .args(flags)
             .arg("--")
             .args(extra)
@@ -94,11 +51,15 @@ impl Front {
         Self { child, lines }
     }
 
-    /// Without a Node server; `node` names no program, so starting one would fail.
-    fn without_node(flags: &[&str], env: &[(&str, &str)]) -> Self {
-        let data = concat!(env!("CARGO_TARGET_TMPDIR"), "/without-node");
-        let flags: Vec<&str> = ["--without-node"].iter().chain(flags).copied().collect();
-        Self::start_with_env("no-such-node", &["--data-dir", data], &flags, env)
+    /// With the data folder `data`.
+    fn with_data(data: &Path) -> Self {
+        Self::start(&["--data-dir", data.to_str().unwrap()], &[], &[])
+    }
+
+    /// With a data folder that these tests share.
+    fn shared(flags: &[&str], env: &[(&str, &str)]) -> Self {
+        let data = concat!(env!("CARGO_TARGET_TMPDIR"), "/shared-data");
+        Self::start(&["--data-dir", data], flags, env)
     }
 
     /// Waits for the stderr line starting with `prefix` and answers the rest.
@@ -117,6 +78,18 @@ impl Front {
     fn port(&self) -> u16 {
         let url = self.line("[coc-server] listening on http://");
         url.rsplit(':').next().unwrap().parse().unwrap()
+    }
+
+    #[cfg(unix)]
+    fn signal(&self, signal: libc::c_int) {
+        // SAFETY: kill(2) on our own unreaped child.
+        assert_eq!(unsafe { libc::kill(self.child.id() as libc::pid_t, signal) }, 0);
+    }
+
+    /// Asks it to stop, through the parent's control channel.
+    fn stop(&mut self) {
+        drop(self.child.stdin.take());
+        assert_eq!(self.wait().code(), Some(0));
     }
 
     fn wait(&mut self) -> ExitStatus {
@@ -218,205 +191,53 @@ fn post_json(ip: IpAddr, port: u16, path: &str, body: &str) -> (u16, String) {
 
 const CHECK_CLAUDE_PROXY: &str = "/rpc/coc.v1.SettingService/CheckClaudeProxy";
 
-/// `COC_SERVICE_OWNER_SETTING_SERVICE=server`: the front answers
-/// CheckClaudeProxy for loopback clients (the fake child would 404) and
-/// proxies everything else, including that method from other addresses.
-#[test]
-fn a_server_owned_service_is_answered_by_the_front() {
-    let Some(node) = node() else { return };
-    let mut front = Front::start_with_env(
-        &node,
-        &[],
-        &["--host", "0.0.0.0", "--port", "0"],
-        &[("COC_SERVICE_OWNER_SETTING_SERVICE", "server")],
-    );
-    let port = front.port();
-    let line = front.line("[coc-server] answering here: ");
-    // These are answered here whatever is switched on.
-    let always = |method: &&str| {
-        ONLY_HERE.contains(method)
-            || [
-                "Chat",
-                "Comment",
-                "Automation",
-                "Event",
-                "Extension",
-                "File",
-                "Git",
-                "Messaging",
-                "Peer",
-                "Project",
-                "PullRequest",
-                "Sandbox",
-                "Server",
-                "WorkItem",
-            ]
-            .iter()
-            .any(|service| method.starts_with(&format!("coc.v1.{service}Service/")))
-            || method.contains("/schedules/")
-            || method.contains("/api/admin/")
-            || ["GET /*", "GET /api/raw"].contains(method)
-    };
-    let switched: Vec<_> = line.split(", ").filter(|method| !always(method)).collect();
-    assert_eq!(
-        switched,
-        [
-            "CheckAccountAccess",
-            "CheckClaudeProxy",
-            "CreateAccount",
-            "DeleteAccount",
-            "DeleteAccountSignIn",
-            "GetAccountSignIn",
-            "GetSettings",
-            "ListAccounts",
-            "UpdateAccount",
-            "UpdateSettings"
-        ]
-        .map(|method| format!("coc.v1.SettingService/{method}"))
-    );
-    front.line("[coc-server] ready");
-    let loopback = IpAddr::from([127, 0, 0, 1]);
-    let (status, body) = post_json(loopback, port, CHECK_CLAUDE_PROXY, "{}");
-    assert_eq!(status, 400, "{body}");
-    assert_eq!(body, r#"{"code":"invalid_argument","message":"Enter the proxy address first."}"#);
-    assert_eq!(post_json(loopback, port, "/rpc/coc.v1.SettingService/ListAccounts", "{}").0, 503);
-    assert_eq!(get(port, "/api/argv").0, 200);
-    if let Some(ip) = non_loopback_ip() {
-        assert_eq!(post_json(ip, port, CHECK_CLAUDE_PROXY, "{}").0, 400, "the gate is here");
-    }
-    assert_eq!(get(port, "/api/exit?code=0").0, 200);
-    assert_eq!(front.wait().code(), Some(0));
+/// This machine's address on its default route, if it has one (no packet is
+/// sent: connecting a UDP socket only picks the source address).
+fn non_loopback_ip() -> Option<IpAddr> {
+    let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("192.0.2.1:9").ok()?;
+    let ip = socket.local_addr().ok()?.ip();
+    (!ip.is_loopback() && !ip.is_unspecified()).then_some(ip)
 }
 
-/// With the service kept in Node the same call reaches the child.
+/// A wildcard bind serves clients on other addresses, too.
 #[test]
-fn a_service_kept_in_node_is_answered_by_the_child() {
-    let Some(node) = node() else { return };
-    let kept = [("COC_SERVICE_OWNER_PEER_SERVICE", "node")];
-    let mut front = Front::start_with_env(&node, &[], &[], &kept);
+fn answers_on_every_address_it_binds() {
+    let front = Front::shared(&["--host", "0.0.0.0", "--port", "0"], &[]);
     let port = front.port();
     front.line("[coc-server] ready");
-    let peer = "/rpc/coc.v1.PeerService/Exchange";
-    assert_eq!(post_json(IpAddr::from([127, 0, 0, 1]), port, peer, "{}").0, 404);
-    assert_eq!(get(port, "/api/exit?code=0").0, 200);
-    assert_eq!(front.wait().code(), Some(0));
-}
-
-/// Turns taken from this queue get their tools here, or nowhere.
-#[test]
-fn queue_turns_need_the_agents_tools_here() {
-    let Some(node) = node() else { return };
-    for turns in ["COC_TURN_OWNER_COPILOT", "COC_TURN_OWNER_CLAUDE"] {
-        let owners = ["COC_STORE_OWNER_SQLITE", "COC_STORE_OWNER_QUEUE", turns];
-        let mut front =
-            Front::start_with_env(&node, &[], &[], &owners.map(|owner| (owner, "server")));
-        assert!(front.line("[coc-server] ").contains("needs COC_STORE_OWNER_AGENT_TOOLS=server"));
-        assert_eq!(front.wait().code(), Some(2), "{turns}");
+    for ip in [Some(IpAddr::from([127, 0, 0, 1])), non_loopback_ip()].into_iter().flatten() {
+        let (status, body) = post_json(ip, port, CHECK_CLAUDE_PROXY, "{}");
+        assert_eq!(status, 400, "{ip}: {body}");
+        assert!(body.contains("Enter the proxy address first."), "{ip}: {body}");
     }
 }
 
-/// A bad service owner stops the start before anything listens.
+/// A setting of a Node server stops the start before anything listens.
 #[test]
-fn a_bad_service_owner_stops_the_start() {
-    let Some(node) = node() else { return };
-    for (value, message) in [
-        (("COC_SERVICE_OWNER_SETTING_SERVICE", "rust"), "is not a service owner"),
-        (("COC_SERVICE_OWNER_PEER_SERVICE", "server"), "has no handler for that service"),
-        (("COC_SERVICE_OWNER_COMMENT_SERVICE", "node"), "only coc-server has this service"),
-        (("COC_STORE_OWNER_COMMENTS", "rust"), "is not a store owner"),
-    ] {
-        let mut front = Front::start_with_env(&node, &[], &[], &[value]);
-        assert!(front.line("[coc-server] ").contains(message), "{value:?}");
-        assert_eq!(front.wait().code(), Some(2), "{value:?}");
+fn a_part_left_to_node_stops_the_start() {
+    for switch in ["COC_STORE_OWNER_QUEUE", "COC_TURN_OWNER_CLAUDE"] {
+        let mut front = Front::shared(&[], &[(switch, "node")]);
+        let error = front.line("[coc-server] CoC can't start: ");
+        assert!(error.contains(&format!("{switch}=node")), "{error}");
+        assert_eq!(front.wait().code(), Some(78));
     }
 }
 
+/// Requests sent as soon as it listens wait for the start.
 #[test]
-fn proxies_to_the_child_and_exits_with_its_code() {
-    let Some(node) = node() else { return };
-    let mut front = Front::start(&node, &["-d", "some dir", "--mcp"], &[]);
-    let port = front.port();
-    front.line("[coc-server] ready");
-    let (status, body) = get(port, "/api/argv");
-    assert_eq!(status, 200);
-    assert!(body.contains(r#""args":["serve","-p","#), "{body}");
-    assert!(body.contains(r#""-H","127.0.0.1","--no-open","-d","some dir","--mcp"]"#), "{body}");
-    assert!(body.contains(&format!(r#""host":"localhost:{port}""#)), "Host is kept: {body}");
-    assert!(body.contains(r#""forwardedFor":"127.0.0.1""#), "{body}");
-    assert!(body.contains(r#""secretLength":64,"marked":true"#), "{body}");
-    assert!(body.contains(&format!(r#""host":"127.0.0.1","port":"{port}""#)), "{body}");
-    assert_eq!(get(port, "/api/exit?code=7").0, 200);
-    assert_eq!(front.wait().code(), Some(7));
-}
-
-#[test]
-fn requests_during_start_up_wait_for_health() {
-    let Some(node) = node() else { return };
-    let mut front = Front::start(&node, &["--health-delay-ms", "1500"], &[]);
-    let port = front.port();
-    let started = Instant::now();
-    let (status, body) = get(port, "/api/health");
-    assert_eq!(status, 200, "{body}");
-    assert!(started.elapsed() >= Duration::from_millis(500), "held until the child was healthy");
-    // Stop the child through the proxy: on Windows, killing coc-server would
-    // leave it running.
-    assert_eq!(get(port, "/api/exit?code=0").0, 200);
-    assert_eq!(front.wait().code(), Some(0));
-}
-
-#[test]
-fn a_child_that_dies_at_start_ends_the_front_with_its_code() {
-    let Some(node) = node() else { return };
-    let mut front = Front::start(&node, &["--exit-now", "3"], &[]);
-    assert_eq!(front.wait().code(), Some(3));
-}
-
-#[test]
-fn a_child_that_never_gets_healthy_is_stopped() {
-    let Some(node) = node() else { return };
-    // The timeout counts from the child's spawn: give Node, on a busy runner,
-    // time to start and set its SIGTERM handler, so 43 proves a clean stop.
-    let mut front =
-        Front::start(&node, &["--health-delay-ms", "600000"], &["--ready-timeout", "5"]);
-    front.line("[coc-server] the Node server did not answer /api/health");
-    let status = front.wait();
-    assert!(!status.success());
-    #[cfg(unix)]
-    assert_eq!(status.code(), Some(43), "the child got SIGTERM");
-}
-
-/// The front proxies only to a server that knows its secret, never to
-/// whichever one answers on a loopback port.
-#[test]
-fn a_server_without_the_secret_never_counts_as_the_child() {
-    let Some(node) = node() else { return };
-    let mut front = Front::start(&node, &["--secret", "other"], &["--ready-timeout", "2"]);
-    let next = || front.line("[coc-server] ");
-    assert!(next().starts_with("listening on"));
-    let line = next();
-    assert!(line.starts_with("the Node server did not answer /api/health"), "{line}");
-    assert!(!front.wait().success());
-}
-
-#[cfg(unix)]
-#[test]
-fn sigterm_and_sigint_are_forwarded_to_the_child() {
-    let Some(node) = node() else { return };
-    for (signal, code) in [(libc::SIGTERM, 43), (libc::SIGINT, 42)] {
-        let mut front = Front::start(&node, &[], &[]);
-        front.port();
-        front.line("[coc-server] ready");
-        // SAFETY: kill(2) on our own unreaped child.
-        assert_eq!(unsafe { libc::kill(front.child.id() as libc::pid_t, signal) }, 0);
-        assert_eq!(front.wait().code(), Some(code), "signal {signal}");
-    }
+fn a_request_during_the_start_is_answered_after_it() {
+    let front = Front::shared(&[], &[]);
+    let localhost = IpAddr::from([127, 0, 0, 1]);
+    let (status, body) = post_json(localhost, front.port(), CHECK_CLAUDE_PROXY, "{}");
+    assert!(status == 400 && body.contains("Enter the proxy address first."), "{status} {body}");
 }
 
 #[test]
 fn runs_without_node() {
-    let front = Front::without_node(&[], &[]);
+    let front = Front::shared(&[], &[]);
     let port = front.port();
-    front.line("[coc-server] ready, without Node");
+    front.line("[coc-server] ready");
 
     let (status, body) = get(port, "/api/repos/no-such-address");
     assert_eq!(status, 404);
@@ -434,26 +255,16 @@ fn runs_without_node() {
     // A batch of reads answers as a stream, so it is asked as one.
     let batch = post_json(localhost, port, "/rpc/coc.v1.ServerService/BatchReads", "{}");
     assert_eq!(batch, (415, String::new()));
-
-    let method = "coc.v1.ServerService/ListDevices";
-    let (status, body) = post_json(localhost, port, &format!("/rpc/{method}?node"), "{}");
-    assert_eq!(status, 501);
-    assert!(body.contains(r#""code":"unimplemented""#), "{body}");
-    assert!(body.contains(&format!("some kind of request to {method} still needs")), "{body}");
 }
 
-/// Other CoC servers reach this one without Node: the event channel opens at
+/// Other CoC servers reach this one: the event channel opens at
 /// the start, and what they send is handled here.
 #[test]
-fn takes_other_servers_events_without_node() {
+fn takes_other_servers_events() {
     let dir = tempfile::tempdir().unwrap();
-    let data = dir.path().to_str().unwrap();
-    let env =
-        [("COC_STORE_OWNER_PEER_CHANNEL", "server"), ("COC_STORE_OWNER_REMOTE_SERVERS", "server")];
-    let front =
-        Front::start_with_env("no-such-node", &["--data-dir", data], &["--without-node"], &env);
+    let front = Front::with_data(dir.path());
     let port = front.port();
-    front.line("[coc-server] ready, without Node");
+    front.line("[coc-server] ready");
     assert!(dir.path().join("peer-channel.db").is_file());
 
     let event = |id: &str, kind: &str, payload: &str, seq: u32| serde_json::json!({ "id": id, "type": kind, "payloadJson": payload, "seq": seq.to_string(), "epoch": "e" });
@@ -473,39 +284,27 @@ fn takes_other_servers_events_without_node() {
     assert_eq!(body.matches(r#""accepted":true"#).count(), 3, "{body}");
     assert!(body.contains("The project has no project chat that can take messages."), "{body}");
     assert!(body.contains("malformed project message"), "{body}");
-    assert!(!body.contains("without Node"), "{body}");
-}
-
-#[test]
-fn a_part_left_to_node_stops_a_start_without_node() {
-    for switch in ["COC_STORE_OWNER_TURN_AFTER", "COC_STORE_OWNER_WHATSAPP"] {
-        let mut front = Front::without_node(&[], &[(switch, "node")]);
-        let error = front.line("[coc-server] CoC can't start: this CoC server runs without Node");
-        assert!(error.ends_with(&format!("Remove {switch}")), "{error}");
-        assert_eq!(front.wait().code(), Some(78));
-    }
 }
 
 /// The settings say whether `/mcp` is on, and `--mcp` has it on whatever they say.
 #[test]
-fn serves_mcp_without_node() {
+fn serves_mcp() {
     let data = tempfile::tempdir().unwrap();
     std::fs::write(data.path().join("config.yaml"), "features:\n  mcpServer: false\n").unwrap();
     let data = data.path().to_str().unwrap();
     for (option, status) in [(None, 404), (Some("--mcp"), 405)] {
         let options: Vec<&str> = ["--data-dir", data].into_iter().chain(option).collect();
-        let front = Front::start_with_env("no-such-node", &options, &["--without-node"], &[]);
+        let front = Front::start(&options, &[], &[]);
         let port = front.port();
-        front.line("[coc-server] ready, without Node");
+        front.line("[coc-server] ready");
         let (given, body) = get(port, "/mcp");
         assert_eq!(given, status, "{option:?}: {body}");
     }
 }
 
-/// The settings, the chats and the dashboard come from the data folder with no
-/// first call of Node's.
+/// The settings, the chats and the dashboard come from the data folder.
 #[test]
-fn opens_its_data_folder_without_node() {
+fn opens_its_data_folder() {
     let dir = tempfile::tempdir().unwrap();
     let lib = dir.path().join("lib");
     let dist = lib.join("coc").join("dist");
@@ -561,29 +360,11 @@ fn opens_its_data_folder_without_node() {
     };
     #[cfg(not(unix))]
     let entry = script;
-    let front = Front::start_with_env(
-        "no-such-node",
-        &["--data-dir", data.to_str().unwrap()],
-        &["--without-node", "--entry", entry.to_str().unwrap()],
-        &[
-            ("COC_STORE_OWNER_SETTINGS", "server"),
-            ("COC_STORE_OWNER_SQLITE", "server"),
-            ("COC_STORE_OWNER_SCHEDULES", "server"),
-            ("COC_SERVICE_OWNER_SERVER_SERVICE", "server"),
-            ("COC_SERVICE_OWNER_SETTING_SERVICE", "server"),
-            ("COC_SERVICE_OWNER_PROJECT_SERVICE", "server"),
-            ("COC_SERVICE_OWNER_FILE_SERVICE", "server"),
-            ("COC_STORE_OWNER_GIT_OPS", "server"),
-            ("COC_STORE_OWNER_NOTES_SYNC", "server"),
-            ("COC_STORE_OWNER_AGENT_CATALOG", "server"),
-            ("COC_STORE_OWNER_QUEUE", "server"),
-            ("COC_SERVICE_OWNER_GIT_SERVICE", "server"),
-            ("COC_SERVICE_OWNER_EVENT_SERVICE", "server"),
-        ],
-    );
+    let data_option = ["--data-dir", data.to_str().unwrap()];
+    let front = Front::start(&data_option, &["--entry", entry.to_str().unwrap()], &[]);
     let port = front.port();
     assert_eq!(front.line("[coc-server] data folder: "), data.display().to_string());
-    front.line("[coc-server] ready, without Node");
+    front.line("[coc-server] ready");
     let (status, page) = get(port, "/");
     assert_eq!(status, 200, "{page}");
     assert!(page.contains("Lab"), "{page}");
@@ -676,17 +457,11 @@ fn opens_its_data_folder_without_node() {
     assert_eq!((&health["status"], &health["processCount"]), (&"ok".into(), &1.into()));
     assert_eq!(health["serverIdentity"], server["identity"]);
 
-    // A call for Node says so.
-    let method = "coc.v1.ServerService/ListDevices";
-    let (status, body) = post_json(localhost, port, &format!("/rpc/{method}?node"), "{}");
-    assert_eq!(status, 501, "{body}");
-    assert!(body.contains(&format!("{method} still needs")), "{body}");
-
     // What this server asks itself is not for its clients.
     for path in ["query/data-dir", "stream/changes"] {
-        let path = format!("/__coc_internal/v1/{path}");
+        let path = format!("/{path}");
         let (status, body) = post_json(localhost, port, &path, "{}");
-        assert_eq!(status, 501, "{body}");
+        assert_eq!(status, 404, "{body}");
     }
 
     // A wipe deletes the chats and repos, and open pages hear of it.
@@ -703,9 +478,7 @@ fn opens_its_data_folder_without_node() {
 #[test]
 fn a_data_folder_has_one_server_at_a_time() {
     let dir = tempfile::tempdir().unwrap();
-    let data = dir.path().to_str().unwrap();
-    let start =
-        || Front::start_with_env("no-such-node", &["--data-dir", data], &["--without-node"], &[]);
+    let start = || Front::with_data(dir.path());
     let mut first = start();
     first.line("[coc-server] ready");
     let mut second = start();
@@ -720,19 +493,17 @@ fn a_data_folder_has_one_server_at_a_time() {
 }
 
 #[test]
-fn a_config_file_it_cannot_read_stops_a_start_without_node() {
+fn a_config_file_it_cannot_read_stops_the_start() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("config.yaml"), "serve: [").unwrap();
-    let data = dir.path().to_str().unwrap();
-    let mut front =
-        Front::start_with_env("no-such-node", &["--data-dir", data], &["--without-node"], &[]);
+    let mut front = Front::with_data(dir.path());
     front.line("[coc-server] CoC can't start: ");
     assert_eq!(front.wait().code(), Some(78));
 }
 
 #[test]
-fn a_control_channel_that_ends_stops_a_server_without_node() {
-    let mut front = Front::without_node(&["--forward-stdin"], &[]);
+fn a_control_channel_that_ends_stops_the_server() {
+    let mut front = Front::shared(&["--forward-stdin"], &[]);
     front.line("[coc-server] ready");
     drop(front.child.stdin.take());
     assert_eq!(front.wait().code(), Some(0));
@@ -740,170 +511,48 @@ fn a_control_channel_that_ends_stops_a_server_without_node() {
 
 #[cfg(unix)]
 #[test]
-fn a_signal_stops_a_server_without_node() {
-    let mut front = Front::without_node(&[], &[]);
-    front.line("[coc-server] ready");
-    // SAFETY: signals this test's own child.
-    unsafe { libc::kill(front.child.id() as libc::pid_t, libc::SIGTERM) };
-    assert_eq!(front.wait().code(), Some(0));
-}
-
-/// This machine's address on its default route, if it has one (no packet is
-/// sent: connecting a UDP socket only picks the source address).
-fn non_loopback_ip() -> Option<IpAddr> {
-    let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
-    socket.connect("192.0.2.1:9").ok()?;
-    let ip = socket.local_addr().ok()?.ip();
-    (!ip.is_loopback() && !ip.is_unspecified()).then_some(ip)
-}
-
-/// A wildcard bind serves clients on other addresses, and the child learns
-/// their real address from the front.
-#[test]
-fn serves_non_loopback_clients_with_their_address() {
-    let Some(node) = node() else { return };
-    let Some(ip) = non_loopback_ip() else {
-        eprintln!("skipped: no non-loopback address on this machine");
-        return;
-    };
-    let mut front = Front::start(&node, &[], &["--host", "0.0.0.0", "--port", "0"]);
-    let port = front.port();
-    front.line("[coc-server] ready");
-    let (status, body) = get_from(ip, port, "/api/argv");
-    assert_eq!(status, 200, "{body}");
-    assert!(body.contains(&format!(r#""forwardedFor":"{ip}""#)), "{body}");
-    assert!(body.contains(r#""marked":true"#), "{body}");
-    assert!(body.contains(&format!(r#""host":"0.0.0.0","port":"{port}""#)), "{body}");
-    assert_eq!(get(port, "/api/exit?code=0").0, 200);
-    assert_eq!(front.wait().code(), Some(0));
-}
-
-/// The child reaches the internal channel on `COC_FRONT_INTERNAL_PORT` with
-/// its `COC_FRONT_SECRET`, and with nothing else; the channel is not on the
-/// public port.
-#[test]
-fn the_child_reaches_the_internal_channel_with_its_secret_only() {
-    let Some(node) = node() else { return };
-    let mut front = Front::start(&node, &[], &[]);
-    let port = front.port();
-    front.line("[coc-server] ready");
-    let (_, argv) = get(port, "/api/argv");
-    let internal: u16 = argv
-        .split(r#""internalPort":""#)
-        .nth(1)
-        .and_then(|rest| rest.split('"').next())
-        .and_then(|n| n.parse().ok())
-        .unwrap_or_else(|| panic!("no internal port in {argv}"));
-    assert_ne!(internal, port);
-
-    let (status, body) = get(port, "/api/internal?path=/__coc_internal/v1/ping&auth=good");
-    assert_eq!(status, 200, "{body}");
-    assert!(body.contains(r#""status":200,"version":"1""#), "{body}");
-    assert!(body.contains(r#"\"protocol\":1"#), "{body}");
-    for auth in ["bad", "none"] {
-        let (_, body) =
-            get(port, &format!("/api/internal?path=/__coc_internal/v1/ping&auth={auth}"));
-        assert!(body.contains(r#""status":401"#), "{auth}: {body}");
-        assert!(body.contains("unauthenticated"), "{auth}: {body}");
+fn a_signal_stops_the_server() {
+    for signal in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] {
+        let mut front = Front::shared(&[], &[]);
+        front.line("[coc-server] ready");
+        front.signal(signal);
+        assert_eq!(front.wait().code(), Some(0), "signal {signal}");
     }
-    let (_, body) =
-        get(port, "/api/internal?path=/__coc_internal/v1/store/notes_index/search&auth=good");
-    assert!(body.contains(r#""status":404"#), "no store is served yet: {body}");
-    // The test process has no secret either.
-    let (status, body) = get(internal, "/__coc_internal/v1/ping");
-    assert_eq!(status, 401, "{body}");
-    // On the public port the path is the Node server's, as any other.
-    assert_eq!(get(port, "/__coc_internal/v1/ping").0, 404);
-
-    assert_eq!(get(port, "/api/exit?code=0").0, 200);
-    assert_eq!(front.wait().code(), Some(0));
 }
 
-/// `--forward-stdin`: the parent's lines reach the child, and the end of the
-/// parent's stdin ends the child's.
-#[test]
-fn forwards_stdin_to_the_child() {
-    let Some(node) = node() else { return };
-    let mut front = Front::start(&node, &["--stdin-commands"], &["--forward-stdin"]);
-    front.port();
-    front.line("[coc-server] ready");
-    let mut stdin = front.child.stdin.take().unwrap();
-    stdin.write_all(b"hello\nexit 9\n").unwrap();
-    stdin.flush().unwrap();
-    assert_eq!(front.wait().code(), Some(9));
-
-    let mut front = Front::start(&node, &["--stdin-commands"], &["--forward-stdin"]);
-    front.port();
-    front.line("[coc-server] ready");
-    drop(front.child.stdin.take());
-    assert_eq!(front.wait().code(), Some(45), "stdin's end reaches the child");
-}
-
-/// `RestartServer` under the serve loop: the loop is asked to build, and both
-/// servers keep running until it stops them.
+/// `RestartServer` under the serve loop: the loop is asked to build, and the
+/// server keeps running until it stops it.
 #[cfg(unix)]
 #[test]
 fn a_restart_asks_the_serve_loop_to_build_first() {
-    let Some(node) = node() else { return };
     let script = "trap 'exit 7' USR1; echo ready; while :; do sleep 0.05; done";
     let mut serve_loop =
         Command::new("sh").args(["-c", script]).stdout(Stdio::piped()).spawn().unwrap();
     let mut ready = String::new();
     BufReader::new(serve_loop.stdout.as_mut().unwrap()).read_line(&mut ready).unwrap();
     let pid = serve_loop.id().to_string();
-    let env = [
-        ("COC_SERVICE_OWNER_SERVER_SERVICE", "server"),
-        ("COC_SERVE_LOOP_PID_VIA_FRONT", pid.as_str()),
-    ];
-    let mut front = Front::start_with_env(&node, &[], &[], &env);
+    let front = Front::shared(&[], &[("COC_SERVE_LOOP_PID_VIA_FRONT", pid.as_str())]);
     let port = front.port();
     front.line("[coc-server] ready");
-    let (_, argv) = get(port, "/api/argv");
-    assert!(argv.contains(&format!("\"serveLoop\":\"{pid}\"")), "{argv}");
 
     let restart = "/rpc/coc.v1.ServerService/RestartServer";
     let localhost = IpAddr::from([127, 0, 0, 1]);
     assert_eq!(post_json(localhost, port, restart, "{}"), (200, "{}".to_owned()));
     assert_eq!(serve_loop.wait().unwrap().code(), Some(7), "the loop got the signal");
-    assert_eq!(get(port, "/api/argv").0, 200, "the server still runs");
-    assert_eq!(get(port, "/api/exit?code=0").0, 200);
-    assert_eq!(front.wait().code(), Some(0));
-}
-
-/// A parent that kills coc-server (the desktop app's force quit; on Windows
-/// a kill is all there is) takes the child with it: its stdin ends.
-#[cfg(unix)]
-#[test]
-fn a_killed_front_does_not_leave_the_child_running() {
-    let Some(node) = node() else { return };
-    let mut front = Front::start(&node, &["--stdin-commands"], &["--forward-stdin"]);
-    let port = front.port();
-    front.line("[coc-server] ready");
-    let (_, body) = get(port, "/api/argv");
-    let pid: libc::pid_t = body
-        .split("\"pid\":")
-        .nth(1)
-        .and_then(|rest| rest.split(',').next())
-        .and_then(|n| n.parse().ok())
-        .unwrap_or_else(|| panic!("no pid in {body}"));
-    front.child.kill().unwrap();
-    front.child.wait().unwrap();
-    let deadline = Instant::now() + WAIT;
-    while alive(pid) {
-        assert!(Instant::now() < deadline, "the child outlived coc-server");
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    assert_eq!(
+        post_json(localhost, port, CHECK_CLAUDE_PROXY, "{}").0,
+        400,
+        "the server still runs"
+    );
 }
 
 #[test]
 fn a_chat_database_it_cannot_move_stops_the_start_with_the_reason_last() {
-    let Some(node) = node() else { return };
     let folder = tempfile::tempdir().unwrap();
     let chats = folder.path().join("processes.db");
     let damaged = "not a database. ".repeat(1024);
     std::fs::write(&chats, &damaged).unwrap();
-    let mut front =
-        Front::start_with_env(&node, &["--open-chats", folder.path().to_str().unwrap()], &[], &[]);
+    let mut front = Front::with_data(folder.path());
     let reason = front.line("[coc-server] CoC can't start: ");
     assert!(reason.contains("Your chats are unchanged"), "{reason}");
     assert_eq!(front.wait().code(), Some(78));
@@ -915,16 +564,19 @@ fn a_chat_database_it_cannot_move_stops_the_start_with_the_reason_last() {
 /// The chat database that the desktop app 3.5.91, the last release that kept it
 /// in Node, wrote: chats and queued tasks made through its API, and 40 older
 /// chats with tool calls put into its tables.
-fn release_database(node: &str) -> tempfile::TempDir {
+fn release_database() -> tempfile::TempDir {
     let folder = tempfile::tempdir().unwrap();
-    let packed =
-        concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/release-3.5.91.db.gz").to_owned();
-    let unpack = "const [, from, to] = process.argv; const fs = require('fs');\
-                  fs.writeFileSync(to, require('zlib').gunzipSync(fs.readFileSync(from)))";
-    let to = folder.path().join("processes.db");
-    let unpacked = Command::new(node).args(["-e", unpack, &packed]).arg(to).status().unwrap();
-    assert!(unpacked.success());
+    let chats = gunzip(include_bytes!("fixtures/release-3.5.91.db.gz")).unwrap();
+    std::fs::write(folder.path().join("processes.db"), chats).unwrap();
     folder
+}
+
+/// What a start leaves as it was: all but the finished tasks, which it drops
+/// from the queue, and the folders of CoC's own two repos.
+fn chats_of(database: &Path) -> Vec<String> {
+    let mut rows = rows(database);
+    rows.retain(|row| !row.starts_with("queue_tasks: ") && !row.starts_with("workspaces: "));
+    rows
 }
 
 /// Every row of every table, the search index's own ones too.
@@ -942,22 +594,20 @@ fn rows(database: &Path) -> Vec<String> {
     rows
 }
 
-fn open_chats(node: &str, folder: &Path, env: &[(&str, &str)]) -> Front {
-    Front::start_with_env(node, &["--open-chats", folder.to_str().unwrap()], &[], env)
+fn open_chats(folder: &Path) -> Front {
+    Front::start(&["--data-dir", folder.to_str().unwrap()], &["--forward-stdin"], &[])
 }
 
 const MOVING: &str = "[coc-server] moving the chat database: ";
 
 #[test]
-fn the_last_release_s_chats_move_without_a_switch() {
-    let Some(node) = node() else { return };
-    let folder = release_database(&node);
+fn the_last_release_s_chats_move() {
+    let folder = release_database();
     let chats = folder.path().join("processes.db");
-    let before = rows(&chats);
+    let (before, all) = (chats_of(&chats), rows(&chats));
     assert!(before.len() > 700, "{}", before.len());
     let start = || {
-        let mut front = open_chats(&node, folder.path(), &[]);
-        let port = front.port();
+        let mut front = open_chats(folder.path());
         let mut said = Vec::new();
         loop {
             let line = front.lines.recv_timeout(WAIT).unwrap();
@@ -966,74 +616,37 @@ fn the_last_release_s_chats_move_without_a_switch() {
             }
             said.push(line);
         }
-        // The child opens the chats while it gets ready.
-        while !folder.path().join("chat-database-move.json").exists() {
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        assert_eq!(get(port, "/api/exit?code=0").0, 200);
-        assert_eq!(front.wait().code(), Some(0));
-        said.extend(front.lines.iter());
+        assert!(folder.path().join("chat-database-move.json").exists());
+        front.stop();
         said.iter().any(|line| line.starts_with(MOVING))
     };
     assert!(start(), "the first start moves them");
-    assert_eq!(rows(&chats), before);
+    assert_eq!(chats_of(&chats), before);
     let backup = folder.path().join("processes.db.before-rust");
-    assert_eq!(rows(&backup), before);
+    assert_eq!(rows(&backup), all);
     assert!(!start(), "a later start does not");
-    assert_eq!(rows(&chats), before);
-}
-
-#[test]
-fn chats_kept_in_node_do_not_move() {
-    let Some(node) = node() else { return };
-    let folder = release_database(&node);
-    let mut front = open_chats(&node, folder.path(), &[("COC_STORE_OWNER_SQLITE", "node")]);
-    // Schedules and more are only here and need them, so the start refuses.
-    assert!(front.line("[coc-server] ").contains("needs COC_STORE_OWNER_SQLITE=server"));
-    assert_eq!(front.wait().code(), Some(2));
-    let files: Vec<_> = std::fs::read_dir(folder.path()).unwrap().collect();
-    assert_eq!(files.len(), 1, "{files:?}");
+    assert_eq!(chats_of(&chats), before);
 }
 
 /// A power cut at any moment of the move: the next start does it again.
 #[test]
 fn a_killed_move_loses_nothing() {
-    let Some(node) = node() else { return };
-    let before = rows(&release_database(&node).path().join("processes.db"));
+    let release = release_database();
+    let chats = release.path().join("processes.db");
+    let (before, all) = (chats_of(&chats), rows(&chats));
     for wait in [0, 1, 2, 4, 8, 16, 32] {
-        let folder = release_database(&node);
-        let mut front = open_chats(&node, folder.path(), &[]);
+        let folder = release_database();
+        let mut front = open_chats(folder.path());
         front.line(MOVING);
         std::thread::sleep(Duration::from_millis(wait));
         front.child.kill().unwrap();
         front.child.wait().unwrap();
-        let moved = folder.path().join("chat-database-move.json");
-        let mut front = open_chats(&node, folder.path(), &[]);
-        let port = front.port();
+        let mut front = open_chats(folder.path());
         front.line("[coc-server] ready");
-        let deadline = Instant::now() + WAIT;
-        while !moved.exists() {
-            assert!(Instant::now() < deadline, "the move was not finished ({wait} ms)");
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        assert_eq!(get(port, "/api/exit?code=0").0, 200);
-        assert_eq!(front.wait().code(), Some(0));
-        assert_eq!(rows(&folder.path().join("processes.db")), before, "{wait} ms");
-        assert_eq!(rows(&folder.path().join("processes.db.before-rust")), before, "{wait} ms");
+        assert!(folder.path().join("chat-database-move.json").exists(), "{wait} ms");
+        front.stop();
+        assert_eq!(chats_of(&folder.path().join("processes.db")), before, "{wait} ms");
+        assert_eq!(rows(&folder.path().join("processes.db.before-rust")), all, "{wait} ms");
         assert!(!folder.path().join("processes.db.before-rust.part").exists(), "{wait} ms");
-    }
-}
-
-/// Whether `pid` runs. A dead child of a parent that never reaps it (a
-/// container's PID 1) stays a zombie, which counts as dead.
-#[cfg(unix)]
-fn alive(pid: libc::pid_t) -> bool {
-    // SAFETY: kill(2) with signal 0 only checks that the process exists.
-    if unsafe { libc::kill(pid, 0) } != 0 {
-        return false;
-    }
-    match std::fs::read_to_string(format!("/proc/{pid}/stat")) {
-        Ok(stat) => stat.rsplit(')').next().is_some_and(|rest| !rest.trim_start().starts_with('Z')),
-        Err(_) => !cfg!(target_os = "linux"),
     }
 }

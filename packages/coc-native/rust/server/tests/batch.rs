@@ -1,4 +1,4 @@
-//! `BatchReads` through a front that owns one of the services in it.
+//! `BatchReads` through a front that has one of the services in it.
 
 use crate::common::Front;
 use serde_json::{json, Value};
@@ -22,19 +22,8 @@ fn batch(methods: &[&str]) -> Vec<u8> {
 }
 
 #[tokio::test]
-async fn a_batch_without_an_owned_read_reaches_node_as_it_came() {
-    let front = Front::start("COMMENT_SERVICE").await;
-    let body = batch(&[PROJECT, "coc.v1.CommentService/NoSuchCall"]);
-    front.batch(body.clone()).await;
-    let got = front.node_got();
-    assert_eq!(got.len(), 1);
-    assert_eq!(got[0].0, "/rpc/coc.v1.ServerService/BatchReads");
-    assert_eq!(got[0].1, String::from_utf8_lossy(&body));
-}
-
-#[tokio::test]
 async fn a_batch_that_cannot_run_is_refused_here() {
-    let front = Front::start("COMMENT_SERVICE").await;
+    let front = Front::start("CommentService").await;
     let two = [batch(&[LIST]), batch(&[LIST])].concat();
     for (body, error) in [
         (batch(&[LIST; 65]), "a batch carries at most 64 reads (got 65)"),
@@ -56,8 +45,8 @@ async fn a_batch_that_cannot_run_is_refused_here() {
 }
 
 #[tokio::test]
-async fn owned_reads_are_answered_here_and_the_rest_goes_to_node() {
-    let front = Front::start("FILE_SERVICE").await;
+async fn each_read_of_a_batch_is_answered_by_itself() {
+    let front = Front::start("FileService").await;
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir(dir.path().join("only-here")).unwrap();
     let picker = json!({ "root": { "kind": "ROOT_KIND_SERVER" }, "path": dir.path() });
@@ -78,15 +67,9 @@ async fn owned_reads_are_answered_here_and_the_rest_goes_to_node() {
     );
     assert!(answer.contains(&refused), "{answer}");
 
-    // Node got only what is its own.
-    let got = front.node_got();
-    let mut got = got.iter().filter(|(path, _)| path.ends_with("/BatchReads"));
-    let body = &got.next().unwrap().1;
-    assert!(body.contains(PROJECT) && !body.contains(list), "{body}");
-    assert_eq!(got.next(), None);
-
-    // This Node server answers no stream, so the batch ends as failed: the
-    // dashboard then sends the reads without an answer one by one.
-    let end = r#"{"error":{"code":"unavailable","message":"the CoC server is not reachable"}}"#;
-    assert!(answer.ends_with(end), "{answer}");
+    // The project list is not served here: that read fails alone.
+    let missing =
+        format!(r#"{{"errorCode":"unimplemented","errorMessage":"{PROJECT} is not served here"}}"#);
+    assert!(answer.contains(&missing), "{answer}");
+    assert!(answer.ends_with("{}"), "{answer}");
 }

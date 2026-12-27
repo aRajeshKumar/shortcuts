@@ -7,7 +7,6 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use coc_base::store_owner::StoreId;
 use coc_base::workspace::Host;
 use coc_native_core::forge_git::ops_store::GitOpsStore;
 use coc_native_core::forge_git::pull_request::PullRequestGit;
@@ -218,11 +217,9 @@ pub struct ForgeGitOpsStore {
 
 #[napi]
 impl ForgeGitOpsStore {
-    /// Throws when `coc-server` owns the store.
     #[napi(constructor)]
-    pub fn new(data_dir: String, max_jobs: u32) -> Result<Self> {
-        crate::store_owner::node_may_open(StoreId::GitOps)?;
-        Ok(ForgeGitOpsStore { store: Arc::new(GitOpsStore::new(data_dir, max_jobs as usize)) })
+    pub fn new(data_dir: String, max_jobs: u32) -> Self {
+        ForgeGitOpsStore { store: Arc::new(GitOpsStore::new(data_dir, max_jobs as usize)) }
     }
 
     /// Run one operation on its JSON input; resolves with

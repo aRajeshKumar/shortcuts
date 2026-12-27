@@ -1,7 +1,5 @@
-//! What a sandbox needs of this computer when no Node server runs
-//! ([`crate::own_sandboxes`]): a repo's setup command and how busy the machine
-//! is. Was `defaultRunSetup` and `readMachineLoad` in coc's
-//! `server/sandboxes/sandbox-manager.ts`.
+//! What a sandbox needs of this computer: a repo's setup command and how busy the
+//! machine is.
 
 use std::io::Read;
 use std::process::{Command, Stdio};

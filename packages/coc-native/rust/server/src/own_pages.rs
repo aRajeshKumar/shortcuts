@@ -1,15 +1,10 @@
 //! What the services behind the settings, pull request, terminal and editor
-//! pages ask when no Node server runs ([`crate::own_answers`]): the settings
-//! that hold now, where a repo is and which account and cache it uses, and what
-//! this computer has. Node's words for them are in coc's
-//! `server/rpc/extension-context.ts`, `server/repos/front-registration.ts`,
-//! `server/git/front-registration.ts`, `server/terminal/front-terminals.ts`,
-//! `server/voice/front-voice.ts` and
-//! `server/language-servers/front-language-servers.ts`. The agent providers are
-//! in [`crate::own_providers`].
+//! pages ask ([`crate::own_answers`]): the settings that hold now, where a repo is
+//! and which account and cache it uses, and what this computer has. The agent
+//! providers are in [`crate::own_providers`].
 //!
-//! On purpose unlike Node: whether terminals and timers are on is read for each
-//! question, so a changed setting needs no restart.
+//! Whether terminals and timers are on is read for each question, so a changed
+//! setting needs no restart.
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};

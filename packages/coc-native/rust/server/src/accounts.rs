@@ -2,10 +2,10 @@
 //! messages; `connect` talks to the providers, `access` checks what a token can
 //! do and `sign_ins` holds the device sign-ins in progress.
 //!
-//! After a change Node is told (`accounts-changed`): it points agents' Git at the
-//! accounts. It is told too when a read here finds the file damaged or whole
-//! again. Every method that needs the list reads it first, so a damaged file is
-//! an error before anything is changed.
+//! Every change is told (`accounts-changed`), so that agents' Git goes by the
+//! accounts, and so is it when a read here finds the file damaged or whole again.
+//! Every method that needs the list reads it first, so a damaged file is an error
+//! before anything is changed.
 //!
 //! Each request runs in its own task, so a client that goes away never leaves a
 //! token without its account. `tests/account_sign_in.rs` covers the methods with

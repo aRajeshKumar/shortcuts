@@ -2,8 +2,12 @@
 //! the tools do is tested in core; that both owners answer the same is coc's
 //! `test/conformance/rust-front-agent-tools.conformance.test.ts`.
 
-use crate::common;
-use crate::common::{copilot_saying, Answers, Front, NodeAnswer};
+use std::future::IntoFuture;
+use std::sync::Arc;
+
+use crate::common::{copilot_saying, Answers, Front, NodeAnswer, Seen};
+use axum::http::Uri;
+use axum::Router;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::chat_pads::ChatPads;
 use coc_native_core::store::process_ops::insert_process_json;
@@ -76,7 +80,7 @@ impl Server {
     async fn beside(node: Answers) -> Server {
         let data = tempfile::tempdir().unwrap();
         let front = Front::with_agent_tools(node).await;
-        front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+        front.open(data.path()).await;
         let database = Database::open(data.path().join("processes.db"), false).unwrap();
         let chat = json!({
             "id": "chat", "type": "chat", "status": "completed", "promptPreview": "Fix it",
@@ -89,7 +93,7 @@ impl Server {
 
     async fn register(&self, turn: &str, tools: Value) -> Agent {
         let body = json!({ "id": "r", "turn": turn, "tools": tools });
-        Agent(self.front.store("agent_tools/register", body).await["result"].clone())
+        Agent(self.front.store("agent_tools/offer", body).await["result"].clone())
     }
 
     /// The queries and events Node got, by name.
@@ -144,9 +148,6 @@ async fn each_tool_runs_where_its_turn_registered_it() {
     let forget = json!({ "tool": "browser.forget", "args": {}, "context": { "browserKey": "k" } });
     let forgotten = server.front.store("agent_tools/run", forget).await;
     assert!(forgotten["result"]["error"].is_null(), "{forgotten}");
-    let other = json!({ "tool": "send_message", "args": {}, "context": {} });
-    let other = server.front.store("agent_tools/run", other).await;
-    assert_eq!(other["error"]["code"], "invalid_argument");
 }
 
 #[tokio::test]
@@ -217,23 +218,31 @@ async fn tools_belong_to_the_running_turn() {
 
     // The next turn keeps the address and token; the last turn's end comes late.
     let next = json!({ "id": "r", "turn": "two", "tools": [tool("react", json!({}))] });
-    server.front.store("agent_tools/replace", next.clone()).await;
+    server.front.store("agent_tools/offer", next).await;
     server.front.store("agent_tools/end", json!({ "id": "r", "turn": "one" })).await;
     assert!(!agent.call("react", thumb()).await.starts_with("error"));
 
     let stranger = Agent(json!({ "endpoint": agent.0["endpoint"], "token": "guess" }));
     assert_eq!(stranger.post("/list", json!({})).await.0, 401);
-    server.front.store("agent_tools/unregister", json!({ "id": "r" })).await;
+    let tools = server.front.stores.agent_tools.as_ref().unwrap();
+    tools.close("r", "one");
+    assert_eq!(agent.post("/list", json!({})).await.0, 200);
+    tools.close("r", "two");
     assert_ne!(agent.post("/list", json!({})).await.0, 200);
-    let gone = server.front.store("agent_tools/replace", next).await;
-    assert_eq!(gone["error"]["code"], "not_found");
 }
 
 #[tokio::test]
 async fn the_web_is_searched_here_with_the_saved_key() {
     let server = Server::start().await;
-    let (tavily, asked) = common::node_answering([]).await;
-    let base = format!("http://{}/", tavily.addr);
+    let asked = Seen::default();
+    let record = Arc::clone(&asked);
+    let app = Router::new().fallback(move |uri: Uri, body: String| async move {
+        record.lock().unwrap().push((uri.path().to_owned(), body));
+        "{}"
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}/", listener.local_addr().unwrap());
+    tokio::spawn(axum::serve(listener, app).into_future());
     let context = |base: &str| json!({ "timeoutMs": 5000, "baseUrl": base });
     let search = |base: &str| tool("tavily_web_search", context(base));
     let agent = server.register("one", json!([search(&base)])).await;
@@ -251,7 +260,7 @@ async fn the_web_is_searched_here_with_the_saved_key() {
 
     // Nobody listens there.
     let gone = json!({ "id": "r", "turn": "two", "tools": [search("http://127.0.0.1:1")] });
-    server.front.store("agent_tools/replace", gone).await;
+    server.front.store("agent_tools/offer", gone).await;
     let answer = agent.call("tavily_web_search", query()).await;
     assert!(answer.contains("Tavily request error: fetch failed"), "{answer}");
     assert_eq!(server.node_got(), [] as [&str; 0], "Node is never asked, nor told the key");

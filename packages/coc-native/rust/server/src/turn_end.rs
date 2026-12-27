@@ -1,9 +1,4 @@
-//! How a chat turn that runs here ends: step 4 of `chat_turns`. Node's
-//! executors end it today (`ChatBaseExecutor.execute` with the lifecycle
-//! runner for a chat's first turn, `FollowUpExecutor` for a later one,
-//! `BaseExecutor`'s steering, stop and goal-check handlers, the turn
-//! performance tracker and the `/goal` loop); this is the same in Rust, for a
-//! [`crate::turns::Runner`] that runs the turn in this process.
+//! How a chat turn ends: step 4 of `chat_turns`, for a [`crate::turns::Runner`].
 //!
 //! A runner drives a turn this way:
 //!
@@ -14,38 +9,30 @@
 //!    there is.
 //! 3. [`Provider::run`] with the [`Prepared`] turn, its events handed one by
 //!    one, in order, to [`TurnEnd::event`] (session, usage, compaction, guard
-//!    decisions; the runner hands background tasks, the tool inventory and
-//!    sign-ins to Node). A message the user steers in takes its place in the
+//!    decisions). A message the user steers in takes its place in the
 //!    reply with [`LiveTurn::steer`] before the provider is asked, and
-//!    [`crate::turn_writes::Place::settle`] with the provider's answer gives
-//!    Node's `SteeringBoundary`.
+//!    [`crate::turn_writes::Place::settle`] with the provider's answer says
+//!    where it landed.
 //! 4. For a `/goal` message (`turn_goal::parse_command`), step 3 runs in
 //!    rounds inside [`TurnEnd::goal`], which judges each with the checker.
-//! 5. [`TurnEnd::end`], exactly once: it writes what Node writes when a turn
-//!    ends: the final turn (through [`LiveTurn::finish`], its process updates
-//!    made again when the chat's head changed), the chat's status, result,
-//!    session, token totals and metadata (its style, once the model
-//!    answered), the `turn_performance` row, and the live `token-usage` and
-//!    `complete` events; removes the turn's saved attachments and pasted
-//!    message; and answers the queue's [`Outcome`]: `Done` with the result
-//!    JSON the queue stores (a first turn's `ChatModeExecutionResult`, none
-//!    for a follow-up), `Failed` with Node's message, `Cancelled` once
-//!    stopped. Node's pages hear of each write of the chat (`chat-changed`).
+//! 5. [`TurnEnd::end`], exactly once: it writes the final turn (through
+//!    [`LiveTurn::finish`], its process updates made again when the chat's head
+//!    changed), the chat's status, result, session, token totals and metadata
+//!    (its style, once the model answered), the `turn_performance` row, and the
+//!    live `token-usage` and `complete` events; removes the turn's saved
+//!    attachments and pasted message; and answers the queue's [`Outcome`]: `Done`
+//!    with the result JSON the queue stores (none for a follow-up), `Failed` with
+//!    the message, `Cancelled` once stopped. The pages hear of each write of the
+//!    chat (`chat-changed`).
 //!
-//! No fallback: every failed write ends the attempt as `Failed`, naming
-//! `COC_STORE_OWNER_SQLITE=server` (Node never writes the turn instead). Node
-//! swallows some of these (the performance row, the guard audit, the session
-//! binding); here they fail the turn. The chat's style is the exception, as
-//! in Node: a failure to record it is logged, since the turn has its reply.
+//! Every failed write ends the attempt as `Failed`. The chat's style is the
+//! exception: a failure to record it is logged, since the turn has its reply.
 //!
-//! Left to the runner or to Node, as in the executors' surroundings: creating
-//! the chat of a first turn (the lifecycle runner's `addProcess`), the user
-//! turn of an automation follow-up that has none yet, background tasks
-//! ([`Event::BackgroundTasks`], and clearing them when the turn ends), the
-//! tool inventory ([`Event::Tools`]), the OAuth sign-in of an MCP server
-//! ([`Event::SignIn`]), live status lines, and the work after a turn (title,
-//! pull request bindings, plan file, draining queued messages, cron and
-//! trigger notices). What follows a Ralph task is `services::ralph_follow`'s.
+//! Left to the runner: creating the chat of a first turn, background tasks
+//! ([`Event::BackgroundTasks`]), the tool inventory ([`Event::Tools`]), the OAuth
+//! sign-in of an MCP server ([`Event::SignIn`]) and live status lines. The work
+//! after a turn is `turn_after`'s, what follows a Ralph task
+//! `services::ralph_follow`'s.
 
 use std::future::Future;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -75,7 +62,7 @@ use crate::chat_turns::Provider;
 use crate::chat_turns::{Ask, Event, Prepared, Prompt, Reply, Settings, Start, Style};
 use crate::rpc::{send_event, Upstream};
 use crate::turn_goal::{self, GoalChecker, Verdict};
-use crate::turn_writes::{write_failed, Finish, Finished, LiveTurn, LiveTurns, TurnWrites};
+use crate::turn_writes::{self, write_failed, Finish, Finished, LiveTurn, LiveTurns};
 use crate::turns::Outcome;
 
 /// forge's `USER_STOP_INTERRUPTION_REASON`.
@@ -825,7 +812,7 @@ impl Ending {
         enqueued_at: Option<f64>,
         live: &Arc<LiveTurn>,
     ) -> Result<Self, String> {
-        let database = TurnWrites::database(chats)?;
+        let database = turn_writes::database(chats)?;
         let started_at = now_millis();
         let process = ask.turn.process_id.clone();
         let first = ask.start == Start::First;

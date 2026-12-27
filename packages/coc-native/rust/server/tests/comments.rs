@@ -33,44 +33,13 @@ fn target() -> Value {
 }
 
 #[tokio::test]
-async fn node_uses_the_store_over_the_internal_channel() {
-    let dir = tempfile::tempdir().unwrap();
-    let data_dir = dir.path().to_str().unwrap();
-    let front = Front::start("COMMENT_SERVICE").await;
-    assert_eq!(
-        front.store("comments/open", json!({ "dataDir": data_dir })).await,
-        json!({ "result": null })
-    );
-    let other = front.store("comments/open", json!({ "dataDir": "/elsewhere" })).await;
-    assert_eq!(other["error"]["code"], "invalid_argument");
-
-    let args = json!({ "ws": "ws", "chat": "chat", "id": "a", "now": "n", "body": draft("hi") });
-    let call = |args: &Value| json!({ "dataDir": data_dir, "args": args.to_string() });
-    let created = front.store("comments/create", call(&args)).await;
-    // JSON text, in the record's own key order.
-    let text = created["result"].as_str().unwrap();
-    assert!(text.starts_with(r#"{"comment":{"id":"a","number":1,"comment":"hi","#), "{text}");
-    let listed = front.store("comments/list", call(&json!({ "ws": "ws", "chat": "chat" }))).await;
-    assert!(listed["result"].as_str().unwrap().starts_with(r#"[{"id":"a","number":1,"#));
-    assert!(dir.path().join("repos/ws/page-comments/chat.json").exists());
-
-    for body in
-        [json!({}), json!({ "dataDir": data_dir }), json!({ "dataDir": data_dir, "args": "{" })]
-    {
-        assert_eq!(front.store("comments/list", body).await["error"]["code"], "invalid_argument");
-    }
-    assert_eq!(front.store("comments/list", call(&json!({}))).await["error"]["code"], "internal");
-    assert!(front.node_got().is_empty());
-}
-
-#[tokio::test]
 async fn page_comments_are_answered_here_once_the_store_is_open() {
-    let front = Front::start("COMMENT_SERVICE").await;
+    let front = Front::start("CommentService").await;
     let list = json!({ "target": target() });
     assert_eq!(front.rpc("CommentService/ListComments", list.clone()).await, not_open());
 
     let dir = tempfile::tempdir().unwrap();
-    front.store("comments/open", json!({ "dataDir": dir.path().to_str().unwrap() })).await;
+    front.open_files("comments", dir.path().to_str().unwrap());
     assert_eq!(front.rpc("CommentService/ListComments", list.clone()).await, json!({}));
 
     let created = front
@@ -78,7 +47,7 @@ async fn page_comments_are_answered_here_once_the_store_is_open() {
         .await;
     let id = created["comment"]["id"].as_str().unwrap().to_owned();
     let changed = (
-        "/__coc_internal/v1/event/page-comments-changed".to_owned(),
+        "/event/page-comments-changed".to_owned(),
         r#"{"processId":"chat","workspaceId":"ws"}"#.to_owned(),
     );
     assert_eq!(front.node_got(), vec![changed.clone()]);
@@ -113,7 +82,7 @@ async fn page_comments_are_answered_here_once_the_store_is_open() {
 
 #[tokio::test]
 async fn task_and_diff_comments_are_answered_here_once_the_database_is_open() {
-    let front = Front::start("COMMENT_SERVICE").await;
+    let front = Front::start("CommentService").await;
     let file = json!({ "repoId": "ws", "kind": "file", "key": "a.md" });
     let diff = json!({ "repoId": "ws", "kind": "diff" });
     for target in [&file, &diff] {
@@ -121,7 +90,7 @@ async fn task_and_diff_comments_are_answered_here_once_the_database_is_open() {
         assert_eq!(front.rpc("CommentService/ListComments", list).await, not_open());
     }
     let data = tempfile::tempdir().unwrap();
-    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+    front.open(data.path()).await;
     front.node_got();
 
     let create = async |target: &Value, data: Value| {
@@ -155,7 +124,7 @@ async fn task_and_diff_comments_are_answered_here_once_the_database_is_open() {
     };
     let changed = |action: &str| {
         let body = json!({ "action": action, "commentId": comment_id(id), "storageKey": key, "workspaceId": "ws" });
-        vec![("/__coc_internal/v1/event/diff-comment-changed".to_owned(), body.to_string())]
+        vec![("/event/diff-comment-changed".to_owned(), body.to_string())]
     };
     assert_eq!(front.node_got(), changed("added"));
     let reply = json!({ "parentId": id, "data": { "text": "and?" } });
@@ -166,18 +135,15 @@ async fn task_and_diff_comments_are_answered_here_once_the_database_is_open() {
 }
 
 #[tokio::test]
-async fn note_comments_need_the_workspace_node_knows() {
+async fn note_comments_need_the_known_workspaces() {
     let dir = tempfile::tempdir().unwrap();
-    let front = Front::start("COMMENT_SERVICE").await;
+    let front = Front::start("CommentService").await;
     let list = json!({ "target": { "repoId": "ws", "kind": "note", "key": "a.md" } });
     assert_eq!(front.rpc("CommentService/ListComments", list.clone()).await, not_open());
-    front.store("comments/open", json!({ "dataDir": dir.path().to_str().unwrap() })).await;
+    front.open_files("comments", dir.path().to_str().unwrap());
     front.set_node_down(true);
     let answer = front.rpc("CommentService/ListComments", list).await;
-    assert_eq!(
-        answer,
-        json!({ "code": "unavailable", "message": "the CoC server is not reachable" })
-    );
+    assert_eq!(answer["code"], "internal", "{answer}");
     // Artifacts are read here alone.
     let list = json!({ "target": { "repoId": "ws", "kind": "artifact", "key": "a" } });
     let answer = front.rpc("CommentService/ListComments", list).await;
@@ -187,8 +153,8 @@ async fn note_comments_need_the_workspace_node_knows() {
 #[tokio::test]
 async fn a_target_or_id_without_comments_is_refused_here() {
     let dir = tempfile::tempdir().unwrap();
-    let front = Front::start("COMMENT_SERVICE").await;
-    front.store("comments/open", json!({ "dataDir": dir.path().to_str().unwrap() })).await;
+    let front = Front::start("CommentService").await;
+    front.open_files("comments", dir.path().to_str().unwrap());
     let id =
         |parts: Value| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(parts.to_string());
     let page = id(json!(["ws", "page", "chat", {}, "a"]));
@@ -226,8 +192,8 @@ async fn a_target_or_id_without_comments_is_refused_here() {
 #[tokio::test]
 async fn a_damaged_comments_file_is_an_error_here_never_left_to_node() {
     let dir = tempfile::tempdir().unwrap();
-    let front = Front::start("COMMENT_SERVICE").await;
-    front.store("comments/open", json!({ "dataDir": dir.path().to_str().unwrap() })).await;
+    let front = Front::start("CommentService").await;
+    front.open_files("comments", dir.path().to_str().unwrap());
     let file = dir.path().join("repos/ws/page-comments/chat.json");
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(&file, "{ not json").unwrap();
@@ -249,7 +215,7 @@ async fn a_damaged_comments_file_is_an_error_here_never_left_to_node() {
 
 /// The `query` requests among what Node got, as JSON.
 fn queries(front: &Front, name: &str) -> Vec<Value> {
-    let path = format!("/__coc_internal/v1/query/{name}");
+    let path = format!("/query/{name}");
     let got = front.node_got().into_iter().filter(|(at, _)| *at == path);
     got.map(|(_, body)| serde_json::from_str(&body).unwrap()).collect()
 }
@@ -264,8 +230,8 @@ async fn page_comments_are_sent_once_and_stay_open_when_the_chat_refuses() {
         let refusal = json!({ "error": "Chat not found", "status": 404 });
         json!({ "result": if refused { refusal } else { json!({}) } }).to_string()
     });
-    let front = Front::start_answering("COMMENT_SERVICE", [("page-comments-send", send)]).await;
-    front.store("comments/open", json!({ "dataDir": dir.path().to_str().unwrap() })).await;
+    let front = Front::start_answering("CommentService", [("page-comments-send", send)]).await;
+    front.open_files("comments", dir.path().to_str().unwrap());
     let resolve =
         async || front.rpc("CommentService/ResolveComments", json!({ "target": target() })).await;
     let create = async |text: &str| {
@@ -306,8 +272,8 @@ async fn the_ai_answers_a_comment_and_takes_open_ones_to_a_chat() {
     });
     let answers =
         [("comments-ask-ai", ask), ("comments-resolve-chat", json!({ "taskId": "t1" }).into())];
-    let front = Front::start_answering("COMMENT_SERVICE", answers).await;
-    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+    let front = Front::start_answering("CommentService", answers).await;
+    front.open(data.path()).await;
     let file = json!({ "repoId": "ws", "kind": "file", "key": "a.md" });
     let place = json!({ "startLine": 1, "startColumn": 1, "endLine": 1, "endColumn": 2 });
     let comment =

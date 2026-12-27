@@ -639,13 +639,6 @@ export interface ProcessStore {
      * newer than the stored streaming turn. Undefined when no turn is streaming.
      */
     getLiveStreamingTurn?(id: string): LiveStreamingTurn | undefined;
-    /**
-     * How the approval gate settled a gated tool call, for a turn another
-     * writer keeps the live rows of (see `SqliteProcessStore.writeTurnsWith`).
-     */
-    noteToolApproval?(id: string, record: { toolName: string; toolCallId?: string; outcome: string }): void;
-    /** A call a tool script made (a `ToolEvent`), for such a turn. */
-    noteNestedToolEvent?(id: string, event: object): void;
     /** When each process still producing output last did, as ISO times by id. */
     lastOutputTimes?(): Record<string, string>;
 

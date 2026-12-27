@@ -1,7 +1,6 @@
-//! `turn_end` against a real chat database: scripted providers write their
-//! text and tools into the live turn and report events, and the stored turn,
-//! the chat row, the performance row and the live events are what Node's
-//! executors write for the same turn.
+//! `turn_end` against a real chat database: scripted providers write their text
+//! and tools into the live turn and report events, and the stored turn, the chat
+//! row, the performance row and the live events are what they must be.
 
 use std::sync::Mutex as StdMutex;
 
@@ -164,20 +163,16 @@ fn settings(resume: bool) -> Settings {
     }
 }
 
-/// A Node server that takes every event and keeps what it was told.
+/// A server that takes every event and keeps what it was told.
 #[derive(Clone, Default)]
 struct Node(Arc<StdMutex<Vec<(String, Value)>>>);
 
 impl Node {
     async fn serve(&self) -> Upstream {
-        use std::future::IntoFuture;
-
         use axum::http::Uri;
         use axum::Router;
         use bytes::Bytes;
 
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let addr = listener.local_addr().unwrap();
         let told = Arc::clone(&self.0);
         let app = Router::new().fallback(move |uri: Uri, body: Bytes| async move {
             let path = uri.path();
@@ -186,8 +181,7 @@ impl Node {
             told.lock().unwrap().push((name, body));
             json!({ "result": null }).to_string()
         });
-        tokio::spawn(axum::serve(listener, app).into_future());
-        Upstream { addr, secret: hyper::header::HeaderValue::from_static("secret") }
+        Upstream::new(app)
     }
 
     fn told(&self) -> Vec<(String, Value)> {
@@ -1089,7 +1083,7 @@ async fn a_failed_write_fails_the_turn_naming_the_switch() {
     )
     .await;
     let Outcome::Failed(message) = ran.outcome else { panic!("failed") };
-    assert!(message.contains("COC_STORE_OWNER_SQLITE=server"), "{message}");
+    assert!(message.starts_with("coc-server could not "), "{message}");
 }
 
 /// The follow-up turns Node's executor writes for scripted providers

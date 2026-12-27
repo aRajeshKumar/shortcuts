@@ -29,6 +29,9 @@ pub enum Kind {
     Initialized,
 }
 
+/// How long a server gets to hear that a request is given up.
+pub const LAST_WORDS: Duration = Duration::from_secs(5);
+
 #[derive(Default)]
 struct Negotiated {
     session: Option<String>,
@@ -96,6 +99,16 @@ impl Http {
             sent = self.post(message, kind) => sent,
             () = self.stop.cancelled() => Err(McpError::cancelled()),
         }
+    }
+
+    /// Says that a request is given up, also after [`Self::close`]: a turn that
+    /// is stopped ends its requests and its connections together.
+    pub async fn give_up(self: &Arc<Self>, notice: String) {
+        let _ = tokio::time::timeout(LAST_WORDS, self.post(notice, Kind::Notification)).await;
+    }
+
+    pub fn is_closed(&self) -> bool {
+        self.stop.is_cancelled()
     }
 
     async fn post(self: &Arc<Self>, message: String, kind: Kind) -> Result<(), McpError> {

@@ -1,21 +1,16 @@
 //! `coc.v1.FileService` on artifacts roots (`ROOT_KIND_ARTIFACTS`): the
 //! artifact and canvas records a project, repo or chat keeps, as files whose
 //! path is a document id. Answered for `file_service`. The records are
-//! `coc_native_core::canvas::CanvasStore`, whose changes run under a lock this
-//! process shares with Node.
+//! `coc_native_core::canvas::CanvasStore`.
 //!
-//! After a save here Node hears `artifact-saved`, to tell the open pages and
-//! the chat's timeline.
+//! After a save the open pages and the chat's timeline hear `artifact-saved`.
 //!
 //! A Kusto canvas runs here (`crate::kusto`) as its chat's own query tool
-//! would. Node says before the run and again before it is stored whether that
-//! chat may (`kusto-run`); a caller that goes away stores nothing.
+//! would. Whether that chat may is asked before the run and again before it is
+//! stored (`kusto-run`); a caller that goes away stores nothing.
 //!
 //! A bare record id from a chat that runs on another server is read there, over
 //! the event channel.
-//!
-//! Left to Node, decided before any work: opening an extension's canvas while
-//! Node runs the extensions.
 
 use std::time::Duration;
 
@@ -48,7 +43,7 @@ use super::file_roots::Roots;
 use super::file_service::{blocking, chat_database, invalid, required, GET_FILE, LIST_FILES};
 use super::sandbox_messages::{text, time};
 use super::sandbox_threads::chat_elsewhere;
-use super::{failed, node_query_failed, Answer, Code, ConnectError};
+use super::{failed, query_failed, Answer, Code, ConnectError};
 use crate::canvas_extensions::CanvasExtensions;
 use crate::chat_database::ChatDatabase;
 use crate::chats::GLOBAL_WORKSPACE;
@@ -374,7 +369,7 @@ impl Artifacts {
         let chat = json!({
             "repoId": field(record, "workspaceId"), "chatId": field(record, "processId"),
         });
-        rpc::query_as(&self.roots.node, "kusto-run", &chat).await.map_err(|error| node_query_failed("whether the canvas may run", error))
+        rpc::query_as(&self.roots.node, "kusto-run", &chat).await.map_err(|error| query_failed("whether the canvas may run", error))
     }
 
     pub async fn run(self, req: RunCanvasRequest) -> Result<RunCanvasResponse, Answer> {
@@ -384,7 +379,7 @@ impl Artifacts {
         let asked = match req.op {
             Some(Op::Kusto(asked)) => asked,
             Some(Op::OpenExtension(asked)) => {
-                let extensions = self.extensions.clone().ok_or(Answer::Decline)?;
+                let extensions = self.extensions.clone().ok_or_else(extensions_off)?;
                 let chat = req.root.unwrap_or_default().name;
                 return self.open_extension(extensions, chat, req.path, asked).await;
             }
@@ -462,7 +457,6 @@ impl Artifacts {
         path: String,
         asked: ExtensionOpen,
     ) -> Result<RunCanvasResponse, Answer> {
-        let off = || not_found("Canvas extensions are turned off".into());
         let refuse = |message: String| ConnectError::new(Code::FailedPrecondition, message);
         let (owner, canvas) = if path.is_empty() {
             if chat.is_empty() || asked.extension_key.is_empty() {
@@ -471,7 +465,7 @@ impl Artifacts {
                 ));
             }
             if !extensions.enabled() {
-                return Err(off());
+                return Err(extensions_off());
             }
             let root = Root { name: chat, ..Root::default() };
             let scope = self.with(move |records| records.scope(root)).await?;
@@ -483,7 +477,7 @@ impl Artifacts {
                 return Err(invalid("Invalid canvas ID"));
             }
             if !extensions.enabled() {
-                return Err(off());
+                return Err(extensions_off());
             }
             let of = place.clone();
             let found = self.with(move |records| {
@@ -613,6 +607,10 @@ pub(super) fn refused_or(what: &str, error: Failure) -> Answer {
         Some(FOLDER_MISSING) => ConnectError::new(Code::FailedPrecondition, error.message).into(),
         _ => failed(what, error.message),
     }
+}
+
+fn extensions_off() -> Answer {
+    not_found("Canvas extensions are turned off".into())
 }
 
 fn turned_off() -> Answer {

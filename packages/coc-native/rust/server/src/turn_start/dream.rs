@@ -1,8 +1,5 @@
-//! A dream's task when no Node server runs. Its chat is stored as coc's
-//! `ProcessLifecycleRunner` stores that of any task, the dream goes to
-//! [`crate::dreams`] as Node hands it over (`ServerTurns.dream`, with the
-//! options of coc's `DreamTaskExecutor`), and the run's line closes the chat
-//! (`appendFinalConversationTurn`).
+//! A dream's task: its chat is stored as that of any task is, the dream goes to
+//! [`crate::dreams`], and the run's line closes the chat.
 
 use coc_native_core::executors::process_lifecycle::dream_process_ids;
 use coc_native_core::preferences::{read_repo_preferences, ToolPolicy, Val};

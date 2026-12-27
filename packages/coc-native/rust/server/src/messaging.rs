@@ -7,21 +7,16 @@
 //! [`teams_answers`](crate::teams_answers). One [`QuestionRelay`] and one
 //! [`JobNotices`] serve them all, since they share the saved notices.
 //!
-//! What somebody asks for is queued by [`crate::messaging_admission`]. The turn
-//! that Node runs calls here for its questions and the jobs it starts; coc's
-//! `front-messaging.ts` is that side.
+//! What somebody asks for is queued by [`crate::messaging_admission`].
 //!
 //! This starts in two steps, because the start of the queues waits for the
 //! first: `restore` settles what an earlier run left ([`Past`]). The rest needs
-//! Node to be up ([`Parts`]).
+//! the other parts of the server ([`Parts`]).
 
-use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
-use coc_base::store_owner::StoreId;
-use coc_native_core::messaging::job_notices::JobResult;
 use coc_native_core::messaging::teams_receipts::TeamsReceipts;
 use coc_native_core::messaging::whatsapp_receipts::Receipts;
 use coc_native_core::ralph::json::Js;
@@ -34,16 +29,12 @@ use crate::agent_catalog::AgentCatalog;
 use crate::chat_database::ChatDatabase;
 use crate::chat_delivery::ChatLocks;
 use crate::chat_messages::values::text;
-use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::job_notices::{JobChats, JobNotices, NoticeTransport, Owner};
 use crate::live_config::LiveConfig;
 use crate::messaging_admission::{Admission, BOT_MANAGED};
 use crate::messaging_commands::{Commands, OwnSources};
 use crate::project_replies;
-use crate::question_relay::{
-    AskingChats, BatchKey, HeldQuestions, Origin, Outcome, QuestionRelay, QuestionTransport,
-    Request,
-};
+use crate::question_relay::{AskingChats, Origin, QuestionRelay, QuestionTransport, Request};
 use crate::rpc::{self, Upstream};
 use crate::running_work::head;
 use crate::services::queue_rows::QUEUE_PREFIX;
@@ -121,13 +112,6 @@ struct Parts {
     whatsapp: WhatsAppRequests,
     teams: TeamsRequests,
     questions: QuestionRelay,
-    /// The questions that Node's turns wait for, by the name Node gave them.
-    held: Arc<Mutex<HashMap<String, Held>>>,
-}
-
-struct Held {
-    turn: Arc<HeldTurn>,
-    batch: BatchKey,
 }
 
 /// The feature switch for answers in the Teams channel.
@@ -137,31 +121,11 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn invalid(message: &str) -> ChannelError {
-    ChannelError::new(ErrorCode::InvalidArgument, message)
-}
-
-fn internal(message: String) -> ChannelError {
-    ChannelError::new(ErrorCode::Internal, message)
-}
-
 fn log(what: &str, done: Result<(), String>) {
     if let Err(error) = done {
         eprintln!("[messaging] {what}: {error}");
     }
 }
-
-/// The calls Node makes.
-const OPERATIONS: [&str; 8] = [
-    "restore",
-    "track",
-    "queue-result",
-    "reconcile",
-    "origin",
-    "ask",
-    "question-settled",
-    "turn-ended",
-];
 
 impl Messaging {
     pub fn new(apps: Apps, chats: ChatDatabase, queues: TaskQueues, catalog: AgentCatalog) -> Self {
@@ -192,7 +156,7 @@ impl Messaging {
     }
 
     /// Settles what an earlier run left; the first call counts.
-    pub(crate) async fn restore(&self) -> Result<(), String> {
+    pub async fn restore(&self) -> Result<(), String> {
         if self.0.past.borrow().is_none() {
             let past = self.open();
             if let Ok(past) = &past {
@@ -290,7 +254,7 @@ impl Messaging {
             bindings: apps.teams.bindings()?,
             reacts: self.feature("teamsMessageReaction"),
         });
-        Ok(Parts { past, node, whatsapp, teams, questions, held: Arc::default() })
+        Ok(Parts { past, node, whatsapp, teams, questions })
     }
 
     fn own_commands(&self, node: Upstream) -> OwnCommands {
@@ -337,28 +301,8 @@ impl Messaging {
         Compliance { settings: settings.clone(), transforms: transforms.clone(), node }
     }
 
-    /// How many questions wait for a reply in a chat app.
-    pub fn questions_waiting(&self) -> usize {
-        self.0.started.borrow().as_ref().map_or(0, |parts| parts.questions.waiting())
-    }
-
-    pub fn register(&self, registry: &mut Registry) {
-        for op in OPERATIONS {
-            let messaging = self.clone();
-            registry.register(StoreId::Messaging.as_str(), op, move |body| {
-                let messaging = messaging.clone();
-                async move {
-                    // JSON text, because it may hold half a surrogate pair.
-                    let input = body["input"].as_str().and_then(Js::parse);
-                    let input = input.ok_or_else(|| invalid("input is required"))?;
-                    messaging.call(op, &input).await
-                }
-            });
-        }
-    }
-
     /// The chat app that the turn `request` of `chat` came from, if any.
-    pub(crate) fn origin(&self, chat: &str, request: &str) -> Option<Js> {
+    pub fn origin(&self, chat: &str, request: &str) -> Option<Js> {
         let of = Request { chat_id: chat.into(), request_id: request.into(), origin: None };
         let started = self.0.started.borrow();
         Some(started.as_ref()?.questions.origin(&of)?.to_js())
@@ -366,9 +310,16 @@ impl Messaging {
 
     /// Tell the chat app that a job came from when its chat is done
     /// (`{ processId, workspaceId, origin }`).
-    pub(crate) async fn track(&self, job: &Js) -> Result<(), String> {
+    pub async fn track(&self, job: &Js) -> Result<(), String> {
         let past = self.0.past.borrow().clone().ok_or("messaging has not started")?;
-        past?.call("track", job).await.map_err(|error| error.message)
+        let origin = Origin::from_js(&job.prop("origin")).ok_or("origin is required")?;
+        let task = optional(job, "taskId");
+        past?.notices.track_running(&owner(job), &origin, task.as_deref()).await
+    }
+
+    /// How many questions wait for a reply in a chat app.
+    pub fn questions_waiting(&self) -> usize {
+        self.0.started.borrow().as_ref().map_or(0, |parts| parts.questions.waiting())
     }
 
     pub fn own_commands_status(&self) -> Value {
@@ -381,8 +332,8 @@ impl Messaging {
 
     /// Ask the questions of a turn of this process in the chat app it came
     /// from too, if any. They wait in their chat.
-    pub(crate) async fn ask(&self, request: Request, questions: Vec<Js>) -> Result<(), String> {
-        self.parts().await?.questions.ask(request, questions, None);
+    pub async fn ask(&self, request: Request, questions: Vec<Js>) -> Result<(), String> {
+        self.parts().await?.questions.ask(request, questions);
         Ok(())
     }
 
@@ -406,17 +357,6 @@ impl Messaging {
         let parts = started.wait_for(Option::is_some).await.map_err(|error| error.to_string())?;
         parts.clone().ok_or_else(|| "messaging did not start".into())
     }
-
-    async fn call(&self, op: &str, input: &Js) -> Result<Value, ChannelError> {
-        match op {
-            "restore" => self.restore().await.map_err(internal)?,
-            "track" | "queue-result" | "reconcile" => {
-                self.past().await.map_err(internal)?.call(op, input).await?;
-            }
-            _ => return Ok(self.parts().await.map_err(internal)?.call(op, input)),
-        }
-        Ok(Value::Null)
-    }
 }
 
 /// The chat a call is about.
@@ -431,46 +371,7 @@ fn optional(input: &Js, key: &str) -> Option<String> {
     Some(text(input, key).to_owned()).filter(|text| !text.is_empty())
 }
 
-/// The turn that asks.
-fn request(input: &Js) -> Request {
-    Request {
-        chat_id: text(input, "processId").into(),
-        request_id: text(input, "requestId").into(),
-        origin: Origin::from_js(&input.prop("origin")),
-    }
-}
-
 impl Past {
-    async fn call(&self, op: &str, input: &Js) -> Result<(), ChannelError> {
-        match op {
-            "track" => {
-                let origin = Origin::from_js(&input.prop("origin"));
-                let origin = origin.ok_or_else(|| invalid("origin is required"))?;
-                let task = optional(input, "taskId");
-                self.notices
-                    .track_running(&owner(input), &origin, task.as_deref())
-                    .await
-                    .map_err(internal)?;
-            }
-            "queue-result" => {
-                let field = |key: &str| text(input, key).to_owned();
-                let result = JobResult {
-                    workspace_id: field("workspaceId"),
-                    chat_id: field("processId"),
-                    origin: input.prop("origin"),
-                    receipt_id: field("receiptId"),
-                    repo: field("repo"),
-                    title: field("title"),
-                    body: field("body"),
-                    status: field("status"),
-                };
-                self.notices.queue_result(&result).map_err(internal)?;
-            }
-            _ => self.notices.reconcile(None).await.map_err(internal)?,
-        }
-        Ok(())
-    }
-
     /// A notice may wait for the answer it follows.
     async fn follow_answers(self, mut settled: mpsc::UnboundedReceiver<()>) {
         while settled.recv().await.is_some() {
@@ -492,52 +393,6 @@ impl Past {
 }
 
 impl Parts {
-    fn call(&self, op: &str, input: &Js) -> Value {
-        match op {
-            "origin" => {
-                let origin = self.questions.origin(&request(input));
-                return origin.map_or(Value::Null, |origin| json!(origin.to_js().to_json()));
-            }
-            "ask" => return self.ask(input).into(),
-            "question-settled" => {
-                if let Some(held) = lock(&self.held).get(text(input, "held")) {
-                    held.turn.end(text(input, "questionId"));
-                }
-            }
-            _ => {
-                let held = lock(&self.held).remove(text(input, "held"));
-                if let Some(Held { turn, batch }) = held {
-                    self.questions.turn_ended(batch);
-                    turn.end_all();
-                }
-            }
-        }
-        Value::Null
-    }
-
-    /// Whether a bridge started the turn and asks its questions.
-    fn ask(&self, input: &Js) -> bool {
-        let questions = match input.prop("questions") {
-            Js::Arr(questions) => questions,
-            _ => Vec::new(),
-        };
-        let Some(name) = optional(input, "held") else {
-            return self.questions.ask(request(input), questions, None).is_some();
-        };
-        let ids = questions.iter().map(|question| text(question, "questionId").to_owned());
-        let turn = Arc::new(HeldTurn {
-            name: name.clone(),
-            node: self.node.clone(),
-            pending: Mutex::new(ids.collect()),
-            changed: watch::Sender::new(()),
-        });
-        let batch = self.questions.ask(request(input), questions, Some(turn.clone()));
-        if let Some(batch) = batch {
-            lock(&self.held).insert(name, Held { turn, batch });
-        }
-        batch.is_some()
-    }
-
     async fn follow_whatsapp(self, mut inbound: mpsc::UnboundedReceiver<Inbound>) {
         while let Some(event) = inbound.recv().await {
             match event {
@@ -679,60 +534,6 @@ impl ChannelReader for TeamsFeed {
         if let Some(parts) = &*self.messaging.0.started.borrow() {
             parts.teams.reset();
         }
-    }
-}
-
-/// The questions one turn of Node waits for. Node tells when somebody answered
-/// one elsewhere, and hears the answers given here.
-struct HeldTurn {
-    name: String,
-    node: Upstream,
-    pending: Mutex<HashSet<String>>,
-    changed: watch::Sender<()>,
-}
-
-impl HeldTurn {
-    /// Whether the question still waited.
-    fn end(&self, question_id: &str) -> bool {
-        let waited = lock(&self.pending).remove(question_id);
-        self.changed.send_replace(());
-        waited
-    }
-
-    fn end_all(&self) {
-        lock(&self.pending).clear();
-        self.changed.send_replace(());
-    }
-}
-
-#[async_trait]
-impl HeldQuestions for HeldTurn {
-    fn is_pending(&self, question_id: &str) -> bool {
-        lock(&self.pending).contains(question_id)
-    }
-
-    fn settle(&self, question_id: &str, outcome: Outcome) -> bool {
-        if !self.end(question_id) {
-            return false;
-        }
-        let input = Js::obj(vec![
-            ("held", Js::str(&self.name)),
-            ("questionId", Js::str(question_id)),
-            ("outcome", outcome.to_js()),
-        ]);
-        let node = self.node.clone();
-        tokio::spawn(async move {
-            let body = json!({ "input": input.to_json() });
-            if let Err(error) = rpc::query_and_wait(&node, "messaging-held-answer", &body).await {
-                eprintln!("[ask-user-relay] Node did not take an answer: {error}");
-            }
-        });
-        true
-    }
-
-    async fn settled(&self, question_id: &str) {
-        let mut changed = self.changed.subscribe();
-        while self.is_pending(question_id) && changed.changed().await.is_ok() {}
     }
 }
 

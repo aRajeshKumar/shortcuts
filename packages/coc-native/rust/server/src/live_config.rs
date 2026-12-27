@@ -1,14 +1,6 @@
 //! The live config of this server: what the config file resolved to when it was
 //! last taken up, where each setting came from, and a revision that goes up
-//! with every save. This front holds it while it owns the `settings` store.
-//!
-//! Node opens it as it starts (`open-config`), naming the file, and tells the
-//! address it listens on (`set-address`). Both processes save through
-//! [`LiveConfig::update`], Node with `update-config`. Node keeps a copy, since
-//! most of it reads settings without waiting: each answer here, and the
-//! `config-saved` event after a save of this process, carries the whole
-//! snapshot, and Node passes over one older than its own
-//! (coc's `config/front-runtime-config.ts`).
+//! with every save ([`LiveConfig::update`]).
 //!
 //! An edit of the file by hand is taken up with the next save.
 
@@ -18,11 +10,7 @@ use coc_native_core::config_file::{self, Effect};
 use coc_native_core::forge_skills::node_fs::{exists, read_text};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::settings_files;
-use serde_json::Value;
 use tokio::sync::watch;
-
-use crate::internal::{ChannelError, ErrorCode, Registry};
-use crate::stores::blocking;
 
 /// The source of a setting that names what this server really does, not what
 /// the file says: the address it listens on.
@@ -87,7 +75,7 @@ pub enum NotSaved {
     NotOpen,
 }
 
-pub const NOT_OPEN: &str = "the Node server has not opened the config yet";
+pub const NOT_OPEN: &str = "the config is not open yet";
 
 struct Open {
     path: String,
@@ -170,49 +158,6 @@ impl LiveConfig {
         Some(snapshot.clone())
     }
 
-    /// Serve `open-config`, `set-address` and `update-config`.
-    pub fn register(&self, registry: &mut Registry, store: &str) {
-        let live = self.clone();
-        registry.register(store, "open-config", move |body| {
-            let live = live.clone();
-            async move {
-                let path = text(&body, "configPath")?;
-                let config = body.get("config").filter(|config| !config.is_null());
-                let config = config.map(Js::from_value);
-                blocking(move || live.open(&path, config).map(|snapshot| snapshot.text())).await
-            }
-        });
-        let live = self.clone();
-        registry.register(store, "set-address", move |body| {
-            let live = live.clone();
-            async move {
-                let host = text(&body, "host")?;
-                let port = body["port"].as_f64().ok_or_else(|| invalid("port is required"))?;
-                let snapshot = live.set_address(&host, port).ok_or_else(|| invalid(NOT_OPEN))?;
-                Ok(Value::String(snapshot.text()))
-            }
-        });
-        let live = self.clone();
-        registry.register(store, "update-config", move |body| {
-            let live = live.clone();
-            async move {
-                let written = Js::from_value(&body["set"]).spread_entries();
-                let removed = body["remove"].as_array().into_iter().flatten();
-                let removed: Vec<String> =
-                    removed.filter_map(|key| key.as_str().map(str::to_owned)).collect();
-                let work = move || live.update(&written, &removed);
-                let done = tokio::task::spawn_blocking(work).await;
-                let failed = |error: String| ChannelError::new(ErrorCode::Internal, error);
-                match done.map_err(|error| failed(error.to_string()))? {
-                    Ok((snapshot, effects)) => Ok(Value::String(snapshot.with_effects(effects))),
-                    Err(NotSaved::Refused(why)) => Err(invalid(why)),
-                    Err(NotSaved::Failed(error)) => Err(failed(error)),
-                    Err(NotSaved::NotOpen) => Err(invalid(NOT_OPEN)),
-                }
-            }
-        });
-    }
-
     fn lock(&self) -> MutexGuard<'_, Option<Open>> {
         self.open.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -229,15 +174,6 @@ pub fn parse(text: Option<&str>, path: &str) -> Result<Option<Js>, String> {
         );
     }
     Ok(parsed.config)
-}
-
-fn invalid(message: impl Into<String>) -> ChannelError {
-    ChannelError::new(ErrorCode::InvalidArgument, message)
-}
-
-fn text(body: &Value, key: &str) -> Result<String, ChannelError> {
-    let text = body[key].as_str().filter(|text| !text.is_empty());
-    text.map(str::to_owned).ok_or_else(|| invalid(format!("{key} is required")))
 }
 
 #[cfg(test)]

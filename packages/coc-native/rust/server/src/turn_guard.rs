@@ -1,8 +1,7 @@
-//! The dangerous-command guard of a chat turn that runs here: every shell
-//! command a provider asks permission for is checked against the built-in
-//! rules (`coc_native_core::dangerous_command`), and one that matches runs only
-//! when the user allows it. Node's `agents/dangerous-command-guard.ts` and
-//! `executors/dangerous-command-guard-wiring.ts`.
+//! The dangerous-command guard of a chat turn: every shell command a provider
+//! asks permission for is checked against the built-in rules
+//! (`coc_native_core::dangerous_command`), and one that matches runs only when
+//! the user allows it.
 //!
 //! A command is never logged or stored: it can hold secrets. The audit trail
 //! ([`Event::Guarded`]) names the rule and the decision.
@@ -78,11 +77,6 @@ impl Approvals {
             chats.pop_front();
         }
         chats.push_back((chat.to_owned(), HashSet::from([rule.to_owned()])));
-    }
-
-    /// The chat was deleted.
-    pub fn forget(&self, chat: &str) {
-        self.lock().retain(|(id, _)| id != chat);
     }
 }
 
@@ -254,9 +248,6 @@ pub(crate) mod tests {
         guard.chat = "other".into();
         guard.check(DANGEROUS).await.unwrap();
         assert_eq!(count(), 2);
-        guard.approvals.forget("other");
-        guard.check(DANGEROUS).await.unwrap();
-        assert_eq!(count(), 3);
         // Nobody to answer: an approval from before does not count either.
         guard.approver = None;
         let refused = guard.check(DANGEROUS).await.unwrap_err();

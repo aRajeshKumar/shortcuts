@@ -1,6 +1,6 @@
 /**
  * Tests for scriptOutputParser — verifies that we round-trip the output
- * shape produced by `formatScriptResponse` (run-script-strategy.ts) into a
+ * shape produced by `formatScriptResponse` into a
  * structured `ParsedScriptOutput` the SPA can render as a terminal block.
  */
 
@@ -9,7 +9,7 @@ import {
     parseScriptOutput,
     describeScriptExit,
 } from '../../src/react/features/chat/conversation/scriptOutputParser';
-import { formatScriptResponse } from '../../../coc/src/server/task-strategies/run-script-strategy';
+import { formatScriptResponse } from '../helpers/script-response';
 
 describe('parseScriptOutput', () => {
     it('parses a happy-path success body produced by formatScriptResponse', () => {

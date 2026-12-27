@@ -1,87 +1,19 @@
-//! Codex chat turns run here for the Node server (`COC_TURN_OWNER_CODEX=server`,
-//! `coc_base::turn_owner`).
+//! Codex chat turns, on a [`CodexClient`]: the `codex app-server` process and its
+//! protocol, and the translation of its events into reply text, tool events,
+//! `ToolCall` records and usage ([`ExecTurn`], with file diffs from
+//! [`FileDiffTracker`]).
 //!
-//! Node's Codex service (coc's `agents/codex-sdk-service.ts`) still decides
-//! everything about a turn: the prompt and input, thread options, the tool
-//! bridge's `mcp_servers` config, which client (warm, per-turn or shared) runs
-//! it, the idle and wall-clock watchdog, the rollout reads, and what happens
-//! with the result. With the switch on, the turn itself runs here, on the same
-//! core code the addon runs in Node: the `codex app-server` process and its
-//! protocol ([`CodexClient`]) and the translation of its events into reply
-//! text, tool events, `ToolCall` records and usage ([`ExecTurn`], with file
-//! diffs from [`FileDiffTracker`]). Node's side is coc-native's
-//! `src/codex-remote-client.ts`. Every input is a plain field, never a queue
-//! task, so the Rust queue can make the same calls later.
+//! A turn has its own idle window and wall-clock cap ([`TurnTimers`]): any
+//! app-server event is activity, a turn with a running tool or an unanswered
+//! approval is blocked rather than idle, an answered approval is activity. When one
+//! runs out the turn is interrupted, as a stop does, and once it has stopped it
+//! fails with a text that says which. A stopped turn ends `Request aborted`. The
+//! reply goes into the chat's live turn ([`crate::turn_writes`]) as it comes; a
+//! stopped turn fails its open tool calls.
 //!
-//! Operations, on the internal channel as `store/codex_turns/<op>`:
-//!
-//! - `run` (streamed): `{client, idleClose, run, spawn, threadId, options,
-//!   inputJson, threadConfig?, skillRoots?, contextWindow?, diffDirectory?,
-//!   idleTimeoutMs?, timeoutMs?}`.
-//!   `client` names a [`CodexClient`] here, made on first use (one process,
-//!   threads stay loaded: a warm client of Node's warm registry, a per-turn
-//!   client, or the shared one, `idleClose` as Node's); `run` names this turn
-//!   for `cancel` and `approve`. `threadConfig` (JSON text or `null`) and
-//!   `skillRoots`, when present, are set on the client before the turn, as
-//!   Node's `setThreadConfig` / `setSkillRoots` calls were. Lines, in order:
-//!   `{"kind":"event","activeTools":n}` for each app-server event, then the
-//!   turn's outputs as the addon's `CodexExecOutput` (`sessionId`, `inventory`,
-//!   `chunk`, `tool`, with `text`); `{"kind":"approval","request":"<json>"}`
-//!   when Codex asks to run a command (answer with `approve`); `{"kind":"ping"}`
-//!   every [`HEARTBEAT`]; and last, once, `{"kind":"done","response",
-//!   "tokenUsage","toolCalls"}` or `{"kind":"error","message"}` with the
-//!   message Node's in-process turn would throw (a Codex `turn.failed` /
-//!   `error` event, `Request aborted`, the process's exit, a spawn failure).
-//!   `idleTimeoutMs` and `timeoutMs` (milliseconds; absent, zero or negative
-//!   = off) are the turn's own idle window and wall-clock cap, on the core's
-//!   [`TurnTimers`] as Node's watchdog runs them: any app-server event is
-//!   activity, a turn with a running tool or an unanswered `approval` is
-//!   blocked rather than idle, an answered approval is activity. When one
-//!   runs out the turn is interrupted, as `cancel` does, and once it has
-//!   stopped ends `{"kind":"error","message","timeout":"idle"|"wallClock"}`
-//!   with Node's text (`Request idle-timed out after <n>ms with no activity`,
-//!   `Request timed out after <n>ms`). Node still runs its own watchdog (it
-//!   starts first, so it normally fires first, with the same text); these let
-//!   a caller without one (the queue) rely on `run` alone.
-//!   With `writesTurn: true` and the chat's `processId` (both switches on:
-//!   this one and `COC_STORE_OWNER_SQLITE=server`), the turn's reply is also
-//!   written here (`turn_writes`): each `chunk` and `tool` output goes into the
-//!   chat's live turn, which stores its row and publishes its events, and the
-//!   turn ends with the reply's last, empty chunk (a stopped turn fails its
-//!   open tool calls instead).
-//! - `cancel` `{run}`: interrupt the turn (`turn/interrupt`, then
-//!   [`coc_native_core::codex::client::INTERRUPT_GRACE`]); it ends `Request
-//!   aborted`. A client that goes away (its answer stream closes, which the
-//!   heartbeat notices on a quiet turn) cancels the turn too.
-//! - `approve` `{run, approvalId, allow}`: answer an `approval` line.
-//! - `steer` `{client, threadId, inputJson}` → `true` when the running turn
-//!   took the input (`turn/steer`).
-//! - `connect` `{client, idleClose, spawn}` → `{}` or `{"error": reason}` (the
-//!   reason the process did not start, as the addon rejects).
-//! - `close` `{client}`: stop that client's process; its running turns end
-//!   `Codex app-server closed`.
-//!
-//! One-shot calls Node's Codex service makes outside a turn, each on its own
-//! fresh process, as the addon makes them in Node (coc-native's
-//! `readCodexRateLimits` / `compactCodexThread`, and coc's `codex debug
-//! models` run). Each answers `{"error": message}` with the message Node's
-//! call would reject with:
-//!
-//! - `rateLimits` `{spawn}` → `{"json": text | null}`: `account/rateLimits/
-//!   read` ([`rpc::RATE_LIMITS_TIMEOUT`]), the answer's `result` as JSON text.
-//! - `compact` `{spawn, threadId}` → `{"unsupported": bool, "firstTotal"?,
-//!   "latestTotal"?}`: `thread/resume`, then `thread/compact/start`. No
-//!   deadline (Node calls it without a channel time limit).
-//! - `models` `{spawn}` → `{"stdout"}`: `<command> <prefixArgs> debug models`,
-//!   as Node's `execFile` with its 30 s timeout: a failed run answers
-//!   `Command failed: <command line>\n<stderr>`, a spawn failure `spawn
-//!   <command> ENOENT`.
-//!
-//! Lifetimes: a client lives until Node closes it, as the addon's did. Node's
-//! warm registry bounds the idle life of warm clients; per-turn clients are
-//! closed after their turn; `idleClose` clients stop their process whenever
-//! no turn runs. All of them stop with this process, which stops with Node.
-//! No session is cached here and nothing is resent.
+//! A client belongs to a chat, to one turn, or is shared; a shared one stops its
+//! process whenever no turn runs. Nothing is resent, and all of them stop with this
+//! process.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -92,17 +24,15 @@ use coc_native_core::agent_turn::{TimerKind, TurnTimers, TurnTimersConfig};
 use coc_native_core::codex::client::{CodexClient, ThreadOptions, TurnId, TurnOutput, CLOSED};
 use coc_native_core::codex::exec_turn::{ExecAction, ExecTurn};
 use coc_native_core::codex::file_diffs::FileDiffTracker;
-use coc_native_core::codex::{rpc, CodexAppServerSpawnOptions};
+use coc_native_core::codex::CodexAppServerSpawnOptions;
 use coc_native_core::transcripts::json::Json;
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
 
 use crate::chat_database::ChatDatabase;
-use crate::internal::{ChannelError, ErrorCode, Registry};
+use crate::internal::{ChannelError, ErrorCode};
 use crate::turn_writes::Reply;
 
-/// The channel area of these operations.
-pub const AREA: &str = "codex_turns";
 /// How often a running turn's stream gets a `ping` line, so a Node that went
 /// away is noticed on a quiet turn.
 pub const HEARTBEAT: Duration = Duration::from_secs(10);
@@ -354,122 +284,6 @@ pub(crate) async fn start_turn(
 }
 
 impl CodexTurns {
-    /// Turns that can be written to `chats` (`writesTurn`).
-    pub fn writing_to(chats: Option<ChatDatabase>) -> Self {
-        Self { chats, ..Self::default() }
-    }
-
-    /// Serve the operations on `registry`.
-    pub fn register(&self, registry: &mut Registry) {
-        let turns = self.clone();
-        registry.register_stream(AREA, "run", move |body| {
-            let turns = turns.clone();
-            async move { turns.run(body).await }
-        });
-        let turns = self.clone();
-        registry.register(AREA, "cancel", move |body| {
-            let turns = turns.clone();
-            async move {
-                if let Some(running) = turns.running(text_field(&body, "run")?) {
-                    running.stop();
-                }
-                Ok(Value::Null)
-            }
-        });
-        let turns = self.clone();
-        registry.register(AREA, "approve", move |body| {
-            let turns = turns.clone();
-            async move {
-                let approval = body["approvalId"]
-                    .as_u64()
-                    .ok_or_else(|| invalid("`approvalId` must be a number"))?;
-                let allow = body["allow"].as_bool().unwrap_or(false);
-                if let Some(running) = turns.running(text_field(&body, "run")?) {
-                    running.answer(approval, allow);
-                }
-                Ok(Value::Null)
-            }
-        });
-        let turns = self.clone();
-        registry.register(AREA, "steer", move |body| {
-            let turns = turns.clone();
-            async move {
-                let client = turns.existing(text_field(&body, "client")?);
-                let thread = text_field(&body, "threadId")?.to_owned();
-                let input = text_field(&body, "inputJson")?.to_owned();
-                let Some(client) = client else { return Ok(Value::Bool(false)) };
-                Ok(Value::Bool(client.steer(thread, input).await.unwrap_or(false)))
-            }
-        });
-        let turns = self.clone();
-        registry.register(AREA, "connect", move |body| {
-            let turns = turns.clone();
-            async move {
-                let spawn = spawn_options(&body)?;
-                let client = turns.client(&body)?;
-                Ok(match client.connect(spawn).await {
-                    Ok(Ok(())) => json!({}),
-                    Ok(Err(reason)) => json!({ "error": reason }),
-                    Err(_) => json!({ "error": coc_native_core::codex::client::CLIENT_CLOSED }),
-                })
-            }
-        });
-        let turns = self.clone();
-        registry.register(AREA, "close", move |body| {
-            let turns = turns.clone();
-            async move {
-                let id = text_field(&body, "client")?;
-                let removed = turns.clients.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
-                if let Some(client) = removed {
-                    client.close();
-                    // Dropping the last handle joins the client's thread.
-                    let _ = tokio::task::spawn_blocking(move || drop(client)).await;
-                }
-                Ok(Value::Null)
-            }
-        });
-        registry.register(AREA, "rateLimits", |body| async move {
-            let spawn = spawn_options(&body)?;
-            Ok(
-                match blocking(move || rpc::read_rate_limits(&spawn, rpc::RATE_LIMITS_TIMEOUT))
-                    .await?
-                {
-                    Ok(json) => json!({ "json": json }),
-                    Err(message) => json!({ "error": message }),
-                },
-            )
-        });
-        registry.register(AREA, "compact", |body| async move {
-            let spawn = spawn_options(&body)?;
-            let thread = text_field(&body, "threadId")?.to_owned();
-            Ok(match blocking(move || rpc::compact_thread(&spawn, &thread)).await? {
-                Ok(done) => json!({
-                    "unsupported": false,
-                    "firstTotal": done.first_total,
-                    "latestTotal": done.latest_total,
-                }),
-                Err(rpc::CompactError::Unsupported) => json!({ "unsupported": true }),
-                Err(rpc::CompactError::Failed(message)) => json!({ "error": message }),
-            })
-        });
-        registry.register(AREA, "models", |body| async move {
-            let spawn = spawn_options(&body)?;
-            Ok(match exec_file(&spawn, &["debug", "models"], MODELS_TIMEOUT).await {
-                Ok(stdout) => json!({ "stdout": stdout }),
-                Err(message) => json!({ "error": message }),
-            })
-        });
-    }
-
-    /// How many clients are open (tests).
-    pub fn client_count(&self) -> usize {
-        self.clients.lock().unwrap_or_else(|e| e.into_inner()).len()
-    }
-
-    fn existing(&self, id: &str) -> Option<Arc<CodexClient>> {
-        self.clients.lock().unwrap_or_else(|e| e.into_inner()).get(id).cloned()
-    }
-
     /// The client `body` names, made on first use.
     fn client(&self, body: &Value) -> Result<Arc<CodexClient>, ChannelError> {
         let id = text_field(body, "client")?;
@@ -669,15 +483,6 @@ fn optional_ms(body: &Value, key: &str) -> Result<f64, ChannelError> {
         Value::Number(n) => Ok(n.as_f64().unwrap_or(0.0)),
         _ => Err(invalid(format!("`{key}` must be a number"))),
     }
-}
-
-/// Run blocking work off the async threads.
-async fn blocking<T: Send + 'static>(
-    work: impl FnOnce() -> T + Send + 'static,
-) -> Result<T, ChannelError> {
-    tokio::task::spawn_blocking(work)
-        .await
-        .map_err(|error| ChannelError::new(ErrorCode::Internal, error.to_string()))
 }
 
 /// Node's `execFile(command, [...prefixArgs, ...args], {timeout})`: stdout

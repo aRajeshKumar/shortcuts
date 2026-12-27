@@ -1,17 +1,13 @@
 //! A project's sandbox threads for `sandbox_service`:
-//! `ListSandboxThreads` and `DeleteSandboxThread`. Was `list`
-//! and `remove` of coc's `server/sandboxes/remote-project-chats.ts`, which
-//! Node still uses for its own tools.
+//! `ListSandboxThreads` and `DeleteSandboxThread`.
 //!
 //! The threads' links are in the chat database (`documents` collection
-//! `remote-project-chats`). Node writes them too, for its own tools. Each
-//! process therefore reads and changes a link in one write transaction, so
-//! neither undoes the other's change.
+//! `remote-project-chats`). A link is read and changed in one write transaction,
+//! so no change undoes another.
 //!
 //! `sandbox_thread_reports` lists the threads on other servers and follows a
-//! removal up. Node is asked for what follows from a listing: notifications,
-//! and reading the state of pull requests that a sandbox no longer tracks
-//! (`sandbox-threads-listed`).
+//! removal up. What follows from a listing are notifications, and reading the state
+//! of pull requests that a sandbox no longer tracks (`sandbox-threads-listed`).
 
 use std::collections::HashMap;
 
@@ -34,7 +30,7 @@ use super::sandbox_results::THREADS;
 use super::sandbox_service::{blocking, invalid, is_sandbox_id, Context, NoHost};
 use super::sandbox_thread_asks::ThreadStarts;
 use super::sandbox_writes::detached;
-use super::{failed, node_query_failed, Answer, Code, ConnectError};
+use super::{failed, query_failed, Answer, Code, ConnectError};
 use crate::chat_database::ChatDatabase;
 use crate::rpc::query_and_wait;
 
@@ -166,7 +162,7 @@ impl Reads {
 
     pub async fn ask_threads(&self, name: &str, body: Value) -> Result<Value, Answer> {
         let answer = query_and_wait(&self.node, name, &body).await;
-        answer.map_err(|error| node_query_failed("asking Node about the project's threads", error))
+        answer.map_err(|error| query_failed("looking up the project's threads", error))
     }
 }
 

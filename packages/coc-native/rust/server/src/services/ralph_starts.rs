@@ -1,14 +1,11 @@
 //! Starting a Ralph session (`CreateAutomation ralph`): a goal run at once or
 //! after an interview (`launch`), an interview whose goal the user approved
 //! (`interview`, or `approval` when it runs elsewhere), and an Ask chat that
-//! becomes an interview (`promote`). For `node` this is coc's
-//! `server/ralph/ralph-launch-service.ts` and `server/routes/ralph-{start,
-//! grilling-approval,promote}-ops.ts`; checks run in its order and with its
-//! texts.
+//! becomes an interview (`promote`).
 //!
-//! Node says whether Ralph is on (`ralph-capabilities`), puts the first task in
-//! its queue (`ralph-enqueue`), and brings a result that came before its owner
-//! was known (`ralph-admitted`); see coc's `server/ralph/front-ralph.ts`.
+//! [`crate::own_ralph`] says whether Ralph is on (`ralph-capabilities`), queues
+//! the first task (`ralph-enqueue`), and brings a result that came before its
+//! owner was known (`ralph-admitted`).
 
 use coc_base::js_text::js_trim_start;
 use coc_api::v1::ralph_start::Kind;
@@ -43,7 +40,7 @@ use super::git_worktrees;
 use super::ralph_runs::{
     asked_ai, conflict, invalid, is_folder, is_phase, now, units, RalphRuns, Selection, Session,
 };
-use super::{failed, node_query_failed, Answer, Code, ConnectError};
+use super::{failed, query_failed, Answer, Code, ConnectError};
 use crate::chat_messages::values::{number, object, slice, string, text, Read};
 use crate::json::{json_struct, struct_json};
 use crate::rpc::{query_and_wait, query_as, send_event};
@@ -201,7 +198,7 @@ impl RalphRuns {
     async fn capabilities(&self) -> Read<Capabilities> {
         query_as(&self.node, "ralph-capabilities", &json!({}))
             .await
-            .map_err(|error| node_query_failed("asking whether Ralph is on", error))
+            .map_err(|error| query_failed("asking whether Ralph is on", error))
     }
 
     /// The folder of a registered repo.
@@ -915,7 +912,7 @@ impl RalphRuns {
         let body = json!({ "workspaceId": session.repo, "processId": chat });
         query_and_wait(&self.node, "ralph-admitted", &body)
             .await
-            .map_err(|error| node_query_failed("telling Node where the goal runs", error))?;
+            .map_err(|error| query_failed("reporting where the goal runs", error))?;
         Ok(RalphStartResult { admitted: true, ..Default::default() })
     }
 

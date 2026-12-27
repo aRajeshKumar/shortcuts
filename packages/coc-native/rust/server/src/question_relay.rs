@@ -3,10 +3,9 @@
 //! coc's `server/messaging/ask-user-relay.ts`. Each bridge says through a
 //! [`QuestionTransport`] where a request came from and how to ask there.
 //!
-//! Most questions wait in their chat. Their answers are collected here and
+//! The questions wait in their chat. Their answers are collected here and
 //! handed in together, the way the dashboard does it, so the first answer
-//! wins. A turn that waits for its questions ([`HeldQuestions`]) gets each
-//! answer at once. Nothing here is saved, and a question never times out.
+//! wins. Nothing here is saved, and a question never times out.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -107,39 +106,6 @@ pub trait AskingChats: Send + Sync {
         -> Result<bool, String>;
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub enum Outcome {
-    Answer(AnswerValue),
-    Skipped,
-    /// The question could not be asked, or its bridge is gone.
-    Unavailable,
-}
-
-impl Outcome {
-    /// As Node's `messaging-held-answer` has it.
-    pub fn to_js(self) -> Js {
-        match self {
-            Outcome::Answer(answer) => Js::obj(vec![("answer", value(answer))]),
-            Outcome::Skipped => Js::obj(vec![("skipped", Js::Bool(true))]),
-            Outcome::Unavailable => Js::obj(vec![("unavailable", Js::Bool(true))]),
-        }
-    }
-}
-
-/// The questions a turn waits for. The turn keeps its chat's list of open
-/// questions up to date. Called while the relay is locked, so it must not call
-/// the relay back.
-#[async_trait]
-pub trait HeldQuestions: Send + Sync {
-    fn is_pending(&self, question_id: &str) -> bool;
-
-    /// `false` if the question no longer waits.
-    fn settle(&self, question_id: &str, outcome: Outcome) -> bool;
-
-    /// Returns once the question no longer waits, whoever answered it.
-    async fn settled(&self, question_id: &str);
-}
-
 /// A message somebody sent in a chat app.
 #[derive(Clone, Debug, Default)]
 pub struct Reply {
@@ -162,7 +128,7 @@ pub enum Handled {
     Say(String),
 }
 
-/// Questions asked together; [`QuestionRelay::turn_ended`] takes it.
+/// Questions asked together.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct BatchKey(u64);
 
@@ -199,8 +165,6 @@ struct Asked {
     shape: QuestionShape,
     hint: String,
     message_id: String,
-    /// It waits in its chat, not for a turn.
-    in_chat: bool,
     answered: bool,
     /// Not answered by a reply here.
     elsewhere: bool,
@@ -209,9 +173,8 @@ struct Asked {
 struct Batch {
     chat_id: String,
     id: String,
-    held: Option<Arc<dyn HeldQuestions>>,
     questions: Vec<String>,
-    /// The answers of questions that wait in their chat.
+    /// The answers so far.
     answers: HashMap<String, Js>,
     closed: bool,
     /// Told of each answer, and of the end.
@@ -255,10 +218,7 @@ impl State {
         let Some(batch) = self.batches.get(&key).filter(|batch| !batch.closed) else {
             return false;
         };
-        match &batch.held {
-            Some(held) => held.is_pending(question_id),
-            None => !batch.answers.contains_key(question_id),
-        }
+        !batch.answers.contains_key(question_id)
     }
 
     /// Whether the question still waited; the last answer completes its batch.
@@ -266,24 +226,12 @@ impl State {
         &mut self,
         key: BatchKey,
         question_id: &str,
-        outcome: Outcome,
+        given: (&'static str, Js),
     ) -> (bool, Option<Complete>) {
         if !self.is_pending(key, question_id) {
             return (false, None);
         }
         let Some(batch) = self.batches.get_mut(&key) else { return (false, None) };
-        if let Some(held) = &batch.held {
-            return (held.settle(question_id, outcome), None);
-        }
-        let given = match outcome {
-            Outcome::Answer(answer) => ("answer", value(answer)),
-            Outcome::Skipped => ("skipped", Js::Bool(true)),
-            Outcome::Unavailable => {
-                // The batch stays open in the dashboard, with nothing handed in.
-                self.close(key);
-                return (true, None);
-            }
-        };
         let answer = Js::obj(vec![("questionId", Js::str(question_id)), given]);
         batch.answers.insert(question_id.to_owned(), answer);
         batch.changed.send_replace(());
@@ -296,7 +244,8 @@ impl State {
         (true, complete)
     }
 
-    /// Ends a batch, answered or not: a later reply hears that it did.
+    /// Ends a batch, answered or not: a later reply hears that it did. One that
+    /// is not complete stays open in the dashboard, with nothing handed in.
     fn close(&mut self, key: BatchKey) {
         if let Some(batch) = self.batches.get_mut(&key) {
             batch.closed = true;
@@ -353,18 +302,12 @@ impl QuestionRelay {
 
     /// Asks the questions where the request came from; `None` if no bridge
     /// started it.
-    pub fn ask(
-        &self,
-        request: Request,
-        questions: Vec<Js>,
-        held: Option<Arc<dyn HeldQuestions>>,
-    ) -> Option<BatchKey> {
+    pub fn ask(&self, request: Request, questions: Vec<Js>) -> Option<BatchKey> {
         let (transport, place) = self.locate(&request)?;
         let id = |question: &Js| text(question, "questionId").to_owned();
         let batch = Batch {
             chat_id: request.chat_id.clone(),
             id: questions.first().map_or("", |first| text(first, "batchId")).to_owned(),
-            held,
             questions: questions.iter().map(id).collect(),
             answers: HashMap::new(),
             closed: false,
@@ -391,7 +334,6 @@ impl QuestionRelay {
                     shape,
                     hint: shown.hint.clone(),
                     message_id: String::new(),
-                    in_chat: false,
                     answered: false,
                     elsewhere: false,
                 };
@@ -414,16 +356,16 @@ impl QuestionRelay {
             "" => Err("Send returned no message id".into()),
             _ => Ok(message_id),
         });
-        let (held, mut changed) = {
+        let mut changed = {
             let mut state = self.state();
             match sent {
                 Ok(message_id) => asked.message_id = message_id,
                 Err(error) => {
                     eprintln!(
                         "[ask-user-relay] Could not post {platform} question; \
-                         resolving as unavailable: {error}"
+                         it waits in the dashboard: {error}"
                     );
-                    state.settle(key, &id, Outcome::Unavailable);
+                    state.close(key);
                     return;
                 }
             }
@@ -432,16 +374,11 @@ impl QuestionRelay {
                 return;
             }
             let Some(batch) = state.batches.get(&key) else { return };
-            let waits = (batch.held.clone(), batch.changed.subscribe());
-            asked.in_chat = batch.held.is_none();
+            let changed = batch.changed.subscribe();
             state.asked.push(asked.clone());
-            waits
+            changed
         };
-        if let Some(held) = held {
-            held.settled(&id).await;
-        } else {
-            while self.state().is_pending(key, &id) && changed.changed().await.is_ok() {}
-        }
+        while self.state().is_pending(key, &id) && changed.changed().await.is_ok() {}
         if let Some(asked) = self.state().asked(&asked).filter(|asked| !asked.answered) {
             (asked.answered, asked.elsewhere) = (true, true);
         }
@@ -450,11 +387,6 @@ impl QuestionRelay {
     /// How many questions wait for a reply.
     pub fn waiting(&self) -> usize {
         self.state().asked.iter().filter(|asked| !asked.answered).count()
-    }
-
-    /// The turn that asked these ended: its questions wait no longer.
-    pub fn turn_ended(&self, batch: BatchKey) {
-        self.state().close(batch);
     }
 
     /// Reads a message as the answer to a question, if it is one.
@@ -468,22 +400,22 @@ impl QuestionRelay {
             Err(handled) => return handled,
         };
         let already = || Handled::Say(ALREADY_ANSWERED.into());
-        if asked.in_chat && !self.is_still_open(&asked).await {
+        if !self.is_still_open(&asked).await {
             let mut state = self.state();
             state.close(asked.batch);
             return already();
         }
-        let outcome = match parse_reply(&asked.shape, &reply.text) {
+        let given = match parse_reply(&asked.shape, &reply.text) {
             QuestionReply::Invalid(error) => {
                 return Handled::Say(format!("{error}\n{}", asked.hint));
             }
-            QuestionReply::Skip => Outcome::Skipped,
-            QuestionReply::Answer { value, .. } => Outcome::Answer(value),
+            QuestionReply::Skip => ("skipped", Js::Bool(true)),
+            QuestionReply::Answer { value: answer, .. } => ("answer", value(answer)),
         };
         let (accepted, complete) = {
             // One lock, so that the question never looks answered elsewhere.
             let mut state = self.state();
-            let settled = state.settle(asked.batch, &asked.question_id, outcome);
+            let settled = state.settle(asked.batch, &asked.question_id, given);
             if let Some(asked) = state.asked(&asked) {
                 asked.answered = true;
             }
@@ -513,7 +445,7 @@ impl QuestionRelay {
                 |q: &Asked| q.batch == question.batch && q.question_id == question.question_id;
             state.asked.retain(|q| !is_it(q));
             state.cleared.add(question.transport.platform(), &question.message_id);
-            state.settle(question.batch, &question.question_id, Outcome::Unavailable);
+            state.close(question.batch);
         }
     }
 

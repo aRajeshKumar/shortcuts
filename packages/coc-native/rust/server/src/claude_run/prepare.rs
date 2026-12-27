@@ -1,7 +1,6 @@
 //! A queued chat turn as a [`Request`]: the CLI's flags, environment, MCP
-//! servers, plugins and message, as `sendTurn` of coc's
-//! `agents/claude-sdk-service.ts` makes them for a turn Node prepares. The
-//! rules are core's `claude::options` and `agent_rules`.
+//! servers, plugins and message. The rules are core's `claude::options` and
+//! `agent_rules`.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

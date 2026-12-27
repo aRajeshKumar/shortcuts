@@ -6,16 +6,14 @@
 
 use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
-use std::net::SocketAddr;
 use std::path::Path;
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use crate::common;
 use axum::body::Body;
 use axum::extract::State;
-use axum::http::{HeaderValue, Uri};
+use axum::http::Uri;
 use axum::response::{IntoResponse, Response};
 use axum::Router;
 use bytes::Bytes;
@@ -31,7 +29,6 @@ use coc_server::chat_database::ChatDatabase;
 use coc_server::chat_runner::ChatTurns;
 use coc_server::chat_turns::Provider;
 use coc_server::codex_provider::{CodexLaunch, CodexProvider, END_TURN, NOTHING_TO_WAIT_FOR};
-use coc_server::internal::Registry;
 use coc_server::live_config::LiveConfig;
 use coc_server::restart_recovery::RestartRecovery;
 use coc_server::rpc::Upstream;
@@ -131,10 +128,6 @@ async fn serve(State(node): State<Arc<Node>>, uri: Uri, body: Bytes) -> Response
     json!({ "result": node.answer(&name, &body) }).to_string().into_response()
 }
 
-async fn fake_node(node: Arc<Node>) -> SocketAddr {
-    common::serve(Router::new().fallback(serve).with_state(node)).await
-}
-
 /// Node's `ChatPayload` for the chat's message `prompt`.
 fn payload(prompt: &str) -> Value {
     json!({
@@ -151,7 +144,6 @@ struct Setup {
     node: Arc<Node>,
     turns: ChatTurns,
     provider: Arc<dyn Provider>,
-    registry: Registry,
     upstream: Upstream,
 }
 
@@ -217,10 +209,7 @@ impl Setup {
             context,
             ended: Notify::new(),
         });
-        let upstream = Upstream {
-            addr: fake_node(Arc::clone(&node)).await,
-            secret: HeaderValue::from_static("s"),
-        };
+        let upstream = Upstream::new(Router::new().fallback(serve).with_state(Arc::clone(&node)));
 
         let script = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../core/tests/fixtures/codex_client/fake-app-server.mjs");
@@ -255,18 +244,15 @@ impl Setup {
         let prompt = TurnPrompt::new(chats.clone(), None);
         prompt.connect(&upstream);
         let turns = ChatTurns::new(chats.clone(), agent_tools, prompt, Default::default());
-        let mut registry = Registry::default();
-        turns.register(&mut registry);
         let program = node_program;
-        Self { dir, program, decision, chats, node, turns, provider, registry, upstream }
+        Self { dir, program, decision, chats, node, turns, provider, upstream }
     }
 
     /// A new server on the same chats and folders: nothing the last one held
     /// in memory is left.
     async fn restarted(self) -> Self {
-        let Self { dir, program, decision, chats, node, turns, provider, registry, upstream } =
-            self;
-        drop((chats, node, turns, provider, registry, upstream));
+        let Self { dir, program, decision, chats, node, turns, provider, upstream } = self;
+        drop((chats, node, turns, provider, upstream));
         let chats = ChatDatabase::default();
         chats.open(dir.path().join("data").to_str().unwrap()).unwrap();
         Self::start(dir, chats, program, "", decision, None).await
@@ -305,7 +291,7 @@ impl Setup {
     async fn stop_it(&self) {
         self.run(|_| async move {
             self.session().await;
-            self.call("stop", json!({ "processId": "chat" })).await;
+            self.turns.stop_turn("chat").await;
         })
         .await;
         assert_eq!(self.end()["outcome"], "cancelled");
@@ -381,10 +367,6 @@ impl Setup {
             .await
             .expect("the task ends");
         outcome
-    }
-
-    async fn call(&self, op: &str, body: Value) -> Value {
-        self.registry.get("chat_turns", op).unwrap()(body).await.unwrap()
     }
 
     /// The `end` Node was told, Node's `ServerTurnEnd`.
@@ -549,7 +531,7 @@ async fn a_stopped_codex_turn_is_cancelled() {
     setup
         .run(|_| async move {
             setup.session().await;
-            setup.call("stop", json!({ "processId": "chat" })).await;
+            setup.turns.stop_turn("chat").await;
         })
         .await;
     let end = setup.end();
@@ -585,9 +567,7 @@ async fn a_message_steers_the_running_codex_turn() {
         .run(|_| async move {
             setup.session().await;
             loop {
-                let taken =
-                    setup.call("steer", json!({ "processId": "chat", "text": "go left" })).await;
-                if taken == true {
+                if setup.turns.steer("chat", None, "go left".into(), vec![]).await.is_some() {
                     break;
                 }
                 tokio::time::sleep(Duration::from_millis(20)).await;
@@ -597,8 +577,6 @@ async fn a_message_steers_the_running_codex_turn() {
     let end = setup.end();
     assert_eq!(end["outcome"], "done", "{end}");
     assert_eq!(end["response"], "steered: go left");
-    let steered = setup.asked("turn-event").iter().any(|body| body["event"]["kind"] == "steered");
-    assert!(steered);
 }
 
 impl Setup {
@@ -805,7 +783,7 @@ async fn a_wait_for_its_own_running_sub_agent_is_left_alone() {
             setup.in_wait().await;
             setup.server_message("result-1", true);
             tokio::time::sleep(Duration::from_millis(500)).await;
-            setup.call("stop", json!({ "processId": "chat" })).await;
+            setup.turns.stop_turn("chat").await;
         })
         .await;
     assert_eq!(setup.end()["outcome"], "cancelled");
@@ -864,7 +842,7 @@ async fn a_wait_that_nothing_can_end_is_told_so_once() {
             setup.steered(NOTHING_TO_WAIT_FOR).await;
             // The steer did not end the wait: a few delays later, still once.
             tokio::time::sleep(Duration::from_millis(4 * IDLE_WAIT_MS)).await;
-            setup.call("stop", json!({ "processId": "chat" })).await;
+            setup.turns.stop_turn("chat").await;
         })
         .await;
     assert_eq!(setup.end()["outcome"], "cancelled");
@@ -879,7 +857,7 @@ async fn a_wait_beside_its_own_running_sub_agent_is_not_told_after_the_delay() {
         .run(|_| async move {
             setup.in_wait().await;
             tokio::time::sleep(Duration::from_millis(4 * IDLE_WAIT_MS)).await;
-            setup.call("stop", json!({ "processId": "chat" })).await;
+            setup.turns.stop_turn("chat").await;
         })
         .await;
     assert_eq!(setup.end()["outcome"], "cancelled");
@@ -896,7 +874,7 @@ async fn a_wait_for_a_sub_agent_of_an_earlier_turn_that_runs_is_not_told() {
         .run(|_| async move {
             // Looked at after the delay, and again after the next one.
             setup.looked(2).await;
-            setup.call("stop", json!({ "processId": "chat" })).await;
+            setup.turns.stop_turn("chat").await;
         })
         .await;
     assert_eq!(setup.end()["outcome"], "cancelled");
@@ -913,7 +891,7 @@ async fn a_result_before_the_delay_tells_it_to_end_its_turn_and_nothing_more() {
             setup.server_message("result-1", true);
             setup.steered(END_TURN).await;
             tokio::time::sleep(Duration::from_millis(4 * IDLE_WAIT_MS)).await;
-            setup.call("stop", json!({ "processId": "chat" })).await;
+            setup.turns.stop_turn("chat").await;
         })
         .await;
     assert_eq!(setup.end()["outcome"], "cancelled");
@@ -941,7 +919,7 @@ async fn a_wait_naming_a_running_agent_of_an_earlier_turn_is_left_alone() {
         .run(|_| async move {
             // Once for the result when the wait starts, then after two delays.
             setup.looked(3).await;
-            setup.call("stop", json!({ "processId": "chat" })).await;
+            setup.turns.stop_turn("chat").await;
         })
         .await;
     assert_eq!(setup.end()["outcome"], "cancelled");

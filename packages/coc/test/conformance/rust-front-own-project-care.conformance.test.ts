@@ -190,6 +190,6 @@ describe.skipIf(why !== undefined)(`Projects looked after without Node${why ? ` 
             expect(notices()).toContainEqual(expect.objectContaining({ projectId: project, chatId: back, kind: 'needs_input' }));
         }, 90_000);
         expect((await store.getProcess(back))?.archived).not.toBe(true);
-        expect(here.log().split('\n').filter(line => line.includes('missing without Node: the') && !line.includes('dreams-idle'))).toEqual([]);
+        expect(here.log().split('\n').filter(line => line.includes('nobody answers the') && !line.includes('dreams-idle'))).toEqual([]);
     }, 100_000);
 });

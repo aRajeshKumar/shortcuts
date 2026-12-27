@@ -3,24 +3,22 @@
 //! there. That the answers equal Node's is checked by coc's
 //! `test/conformance/rust-front-chat*.conformance.test.ts`.
 
-use crate::common::{Front, NodeAnswer};
+use std::path::Path;
+
+use crate::common::{self, Front, NodeAnswer};
 use base64::prelude::{Engine, BASE64_STANDARD};
 use bytes::Bytes;
 use coc_api::v1::{BackgroundCommand, Chat, ListChatsResponse};
 use coc_api::Message;
-use coc_base::service_owner::ServiceOwners;
-use coc_base::store_owner::StoreOwners;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::process::set_turn_deleted;
 use coc_native_core::store::process_ops::{
     get_process_json, insert_process_json, register_workspace_json,
 };
 use coc_server::chat_database::ChatDatabase;
-use coc_server::rpc::Upstream;
 use coc_server::services::project_upkeep::ProjectUpkeep;
-use coc_server::services::{self, Answer, Code, Codec, Registry};
+use coc_server::services::{Answer, Code, Codec, Registry};
 use coc_server::stores::Stores;
-use hyper::header::HeaderValue;
 use serde_json::{json, Value};
 
 const LIST: &str = "coc.v1.ChatService/ListMessages";
@@ -49,8 +47,7 @@ fn chat_context(body: &str) -> String {
 
 /// A front that answers `ChatService`, with Node's [`chat_context`].
 async fn chat_front() -> Front {
-    Front::start_answering("CHAT_SERVICE", [("chat-context", NodeAnswer::reply(chat_context))])
-        .await
+    Front::start_answering("ChatService", [("chat-context", NodeAnswer::reply(chat_context))]).await
 }
 
 async fn list(registry: &Registry, request: Value) -> Answer {
@@ -71,35 +68,26 @@ async fn messages(registry: &Registry, request: Value) -> Value {
     }
 }
 
-/// The stores `ChatService` can't be without.
-fn chat_stores() -> Stores {
-    let needed = ["COC_STORE_OWNER_SQLITE", "COC_STORE_OWNER_QUEUE"];
-    let owned = |key: &str| needed.contains(&key).then(|| "server".to_owned());
-    Stores::for_owners(&StoreOwners::from_env(owned).unwrap())
+fn front(stores: &Stores) -> Registry {
+    Registry::serving(&["ChatService"], &common::nobody(), stores)
 }
 
-fn front(stores: &Stores) -> Registry {
-    let owners = [("COC_SERVICE_OWNER_CHAT_SERVICE".to_owned(), "server".to_owned())];
-    let owners = ServiceOwners::from_vars(services::SERVED, owners).unwrap();
-    // Nothing here asks the Node server.
-    let node =
-        Upstream { addr: "127.0.0.1:1".parse().unwrap(), secret: HeaderValue::from_static("s") };
-    Registry::for_owners(&owners, &node, stores)
+/// Another connection to the opened database.
+fn open(stores: &Stores, data: &Path) -> Database {
+    stores.chats.as_ref().unwrap().open(data.to_str().unwrap()).unwrap();
+    Database::open(data.join("processes.db"), false).unwrap()
 }
 
 #[tokio::test]
 async fn reads_messages_once_the_chat_database_is_open() {
-    let stores = chat_stores();
+    let stores = Stores::new();
     let registry = front(&stores);
     assert_eq!(refused(&registry, json!({ "chatId": "c" })).await, Code::Unavailable);
 
     let data = tempfile::tempdir().unwrap();
-    let channel = stores.channel();
-    channel.get("sqlite", "open").unwrap()(json!({ "dataDir": data.path() })).await.unwrap();
+    let database = open(&stores, data.path());
     assert_eq!(refused(&registry, json!({ "chatId": "c" })).await, Code::NotFound);
 
-    // As Node does: another connection to the file writes the chat.
-    let node_side = Database::open(data.path().join("processes.db"), false).unwrap();
     let time = |second: u32| format!("2026-01-01T00:00:{second:02}.000Z");
     let call = json!({
         "id": "x", "name": "Bash", "status": "completed", "startTime": time(2),
@@ -118,7 +106,7 @@ async fn reads_messages_once_the_chat_database_is_open() {
         "id": "c", "type": "chat", "promptPreview": "Hi", "fullPrompt": "Hi", "status": "completed",
         "startTime": time(0), "metadata": { "workspaceId": "w" },
     });
-    insert_process_json(&node_side, &chat.to_string(), &turns).unwrap();
+    insert_process_json(&database, &chat.to_string(), &turns).unwrap();
 
     let answer = messages(&registry, json!({ "chatId": "c", "workspaceId": "w" })).await;
     let shown = &answer["messages"];
@@ -135,7 +123,7 @@ async fn reads_messages_once_the_chat_database_is_open() {
     assert!(full.contains(r#""totalTurns":2"#), "{full}");
 
     // A deleted message leaves every client's list.
-    assert_eq!(set_turn_deleted(&node_side, "c", 0, Some("2026-01-02")).unwrap(), 1);
+    assert_eq!(set_turn_deleted(&database, "c", 0, Some("2026-01-02")).unwrap(), 1);
     let left = messages(&registry, json!({ "chatId": "c" })).await;
     assert_eq!(left["messages"].as_array().unwrap().len(), 1);
     assert_eq!(left["messages"][0]["parts"][1]["text"], "Yes");
@@ -150,7 +138,7 @@ async fn reads_messages_once_the_chat_database_is_open() {
     chat["id"] = json!("odd");
     chat["metadata"] = json!({ "workspaceId": "w" });
     chat["pendingAskUser"] = json!([{ "questionId": 5, "turnIndex": 1, "question": "?" }]);
-    insert_process_json(&node_side, &chat.to_string(), &turns).unwrap();
+    insert_process_json(&database, &chat.to_string(), &turns).unwrap();
     let Answer::Error(error) = list(&registry, json!({ "chatId": "odd" })).await else {
         panic!("not an error")
     };
@@ -161,13 +149,10 @@ async fn reads_messages_once_the_chat_database_is_open() {
 /// a kept tool stays whole, and one turn read without the limit gives the whole output back.
 #[tokio::test]
 async fn cuts_tool_output_in_turns_and_parts_when_asked() {
-    let stores = chat_stores();
+    let stores = Stores::new();
     let registry = front(&stores);
     let data = tempfile::tempdir().unwrap();
-    stores.channel().get("sqlite", "open").unwrap()(json!({ "dataDir": data.path() }))
-        .await
-        .unwrap();
-    let node_side = Database::open(data.path().join("processes.db"), false).unwrap();
+    let database = open(&stores, data.path());
     let time = |second: u32| format!("2026-01-01T00:00:{second:02}.000Z");
     let big = "line of shell output\n".repeat(50_000);
     let call = |id: &str, name: &str| {
@@ -188,7 +173,7 @@ async fn cuts_tool_output_in_turns_and_parts_when_asked() {
         "id": "big", "type": "chat", "promptPreview": "Go", "fullPrompt": "Go", "status": "completed",
         "startTime": time(0), "metadata": { "workspaceId": "w" },
     });
-    insert_process_json(&node_side, &chat.to_string(), &turns.to_string()).unwrap();
+    insert_process_json(&database, &chat.to_string(), &turns.to_string()).unwrap();
 
     let read = |extra: Value| {
         let mut request =
@@ -233,15 +218,15 @@ async fn reads_chats_with_the_part_node_knows() {
     assert_eq!(get("idle").await["code"], "unavailable", "the database is not open yet");
     assert_eq!(list(json!({})).await["code"], "unavailable");
 
-    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
-    let node_side = Database::open(data.path().join("processes.db"), false).unwrap();
+    front.open(data.path()).await;
+    let database = Database::open(data.path().join("processes.db"), false).unwrap();
     for (second, id) in ["idle", "busy", "live"].into_iter().enumerate() {
         let chat = json!({
             "id": id, "type": "chat", "promptPreview": id, "fullPrompt": id, "status": "completed",
             "startTime": format!("2026-01-01T00:00:0{second}.000Z"),
             "metadata": { "workspaceId": "global-workspace-00" },
         });
-        insert_process_json(&node_side, &chat.to_string(), "[]").unwrap();
+        insert_process_json(&database, &chat.to_string(), "[]").unwrap();
     }
     let idle = get("idle").await;
     assert_eq!(idle["chat"]["title"], "idle");
@@ -271,8 +256,8 @@ async fn reads_chats_with_the_part_node_knows() {
 async fn reads_whole_records_and_the_lists_the_dashboard_shows() {
     let data = tempfile::tempdir().unwrap();
     let front = chat_front().await;
-    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
-    let node_side = Database::open(data.path().join("processes.db"), false).unwrap();
+    front.open(data.path()).await;
+    let database = Database::open(data.path().join("processes.db"), false).unwrap();
     let ralph =
         |phase: &str| json!({ "workspaceId": "ws", "ralph": { "sessionId": "s", "phase": phase } });
     for (second, (id, over)) in [
@@ -293,7 +278,7 @@ async fn reads_whole_records_and_the_lists_the_dashboard_shows() {
         for (key, value) in over.as_object().unwrap() {
             chat[key] = value.clone();
         }
-        insert_process_json(&node_side, &chat.to_string(), "[]").unwrap();
+        insert_process_json(&database, &chat.to_string(), "[]").unwrap();
     }
     let get = async |request: Value| front.rpc("ChatService/GetChat", request).await;
     let list = async |request: Value| front.rpc("ChatService/ListChats", request).await;
@@ -345,8 +330,8 @@ async fn reads_whole_records_and_the_lists_the_dashboard_shows() {
 async fn changes_a_chat_and_tells_node() {
     let data = tempfile::tempdir().unwrap();
     let front = chat_front().await;
-    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
-    let node_side = Database::open(data.path().join("processes.db"), false).unwrap();
+    front.open(data.path()).await;
+    let database = Database::open(data.path().join("processes.db"), false).unwrap();
     for id in ["idle", "live"] {
         let chat = json!({
             "id": id, "type": "chat", "promptPreview": id, "fullPrompt": id, "status": "completed",
@@ -356,12 +341,12 @@ async fn changes_a_chat_and_tells_node() {
             "role": "user", "content": "Hi", "timestamp": "2026-01-01T00:00:00.000Z",
             "turnIndex": 0, "timeline": [],
         }]);
-        insert_process_json(&node_side, &chat.to_string(), &turn.to_string()).unwrap();
+        insert_process_json(&database, &chat.to_string(), &turn.to_string()).unwrap();
     }
     let events = |front: &Front| -> Vec<(String, Value)> {
         let got = front.node_got().into_iter();
         got.filter_map(|(path, body)| {
-            let name = path.strip_prefix("/__coc_internal/v1/event/")?.to_owned();
+            let name = path.strip_prefix("/event/")?.to_owned();
             Some((name, serde_json::from_str(&body).unwrap()))
         })
         .collect()
@@ -396,7 +381,7 @@ async fn changes_a_chat_and_tells_node() {
     // Node makes this change, and this one has no answer: nothing may be written here.
     let failed = update("idle", "title,metadata", json!({ "title": "x" })).await;
     assert_eq!(failed["code"], "internal", "{failed}");
-    let written = node_side.prepare("SELECT id FROM processes WHERE custom_title = 'x'");
+    let written = database.prepare("SELECT id FROM processes WHERE custom_title = 'x'");
     assert!(written.get(&Default::default()).unwrap().is_none());
 
     let message = json!({ "chatId": "idle", "id": "t0", "pinned": true });
@@ -435,7 +420,7 @@ async fn lists_the_commands_of_a_chats_repo() {
         json!({ "result": context }).to_string()
     };
     let front =
-        Front::start_answering("CHAT_SERVICE", [("skill-context", NodeAnswer::reply(context))])
+        Front::start_answering("ChatService", [("skill-context", NodeAnswer::reply(context))])
             .await;
     let list = async |request: Value| front.rpc("ChatService/ListCommands", request).await;
     let names = |answer: &Value| -> Vec<String> {
@@ -445,14 +430,14 @@ async fn lists_the_commands_of_a_chats_repo() {
     let early = list(json!({ "chatId": "c" })).await;
     assert_eq!(early["code"], "unavailable", "the database is not open yet");
 
-    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
-    let node_side = Database::open(data.path().join("processes.db"), false).unwrap();
+    front.open(data.path()).await;
+    let database = Database::open(data.path().join("processes.db"), false).unwrap();
     for (id, workspace) in [("c", "r"), ("thread", "group-1"), ("free", "global-workspace-00")] {
         let chat = json!({
             "id": id, "type": "chat", "promptPreview": id, "fullPrompt": id, "status": "completed",
             "startTime": "2026-01-01T00:00:00.000Z", "metadata": { "workspaceId": workspace },
         });
-        insert_process_json(&node_side, &chat.to_string(), "[]").unwrap();
+        insert_process_json(&database, &chat.to_string(), "[]").unwrap();
     }
     let of_chat = list(json!({ "chatId": "c", "repoId": "other" })).await;
     assert_eq!(names(&of_chat), ["compact", "model", "alpha", "Beta", "zeta"]);
@@ -480,7 +465,7 @@ async fn lists_the_commands_of_a_chats_repo() {
 async fn a_search_finds_only_what_can_be_listed_and_read() {
     let front = chat_front().await;
     let data = tempfile::tempdir().unwrap();
-    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+    front.open(data.path()).await;
     let database = Database::open(data.path().join("processes.db"), false).unwrap();
     let at = "2026-01-01T00:00:00.000Z";
     let turn = |index: u32, role: &str, more: Value| {
@@ -546,7 +531,7 @@ async fn a_search_finds_only_what_can_be_listed_and_read() {
 async fn a_search_finds_old_chats_by_title_in_repos_projects_and_outside_any() {
     let front = chat_front().await;
     let data = tempfile::tempdir().unwrap();
-    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+    front.open(data.path()).await;
     let database = Database::open(data.path().join("processes.db"), false).unwrap();
     for (id, workspace, title, active, archived, reply) in [
         ("repo-old", "repo-1", "Quarterly ledger cleanup", "2024-01-05", false, "nothing here"),
@@ -662,28 +647,28 @@ fn stored_workspace(database: &Database, id: &str) -> Value {
 async fn a_deleted_projects_chats_are_listed_as_chats_with_no_project() {
     let data = tempfile::tempdir().unwrap();
     let front = chat_front().await;
-    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
-    let projects = Front::start("PROJECT_SERVICE").await;
-    projects.store("sqlite/open", json!({ "dataDir": data.path() })).await;
-    let node_side = Database::open(data.path().join("processes.db"), false).unwrap();
-    register(data.path(), &node_side, "ws", false);
+    front.open(data.path()).await;
+    let projects = Front::start("ProjectService").await;
+    projects.open(data.path()).await;
+    let database = Database::open(data.path().join("processes.db"), false).unwrap();
+    register(data.path(), &database, "ws", false);
     project_file(data.path(), "group-a", json!({ "name": "A", "members": ["ws"] }));
-    register(data.path(), &node_side, "group-a", true);
+    register(data.path(), &database, "group-a", true);
     let next = json!([{ "id": "m1", "content": "Next", "createdAt": "2026-01-01T00:01:00.000Z" }]);
     let of_repo = json!({ "workspaceId": "group-a", "migratedFromWorkspaceId": "ws" });
-    store_chat(&node_side, "outside", GLOBAL, 0, json!({}));
-    store_chat(&node_side, "own-idle", "group-a", 1, json!({}));
+    store_chat(&database, "outside", GLOBAL, 0, json!({}));
+    store_chat(&database, "own-idle", "group-a", 1, json!({}));
     store_chat(
-        &node_side,
+        &database,
         "own-working",
         "group-a",
         2,
         json!({ "status": "running", "pendingMessages": next }),
     );
-    store_chat(&node_side, "own-queued", "group-a", 3, json!({ "status": "queued" }));
-    store_chat(&node_side, "repo-idle", "group-a", 4, json!({ "metadata": of_repo.clone() }));
+    store_chat(&database, "own-queued", "group-a", 3, json!({ "status": "queued" }));
+    store_chat(&database, "repo-idle", "group-a", 4, json!({ "metadata": of_repo.clone() }));
     store_chat(
-        &node_side,
+        &database,
         "repo-working",
         "group-a",
         5,
@@ -733,7 +718,7 @@ async fn a_deleted_projects_chats_are_listed_as_chats_with_no_project() {
     let elsewhere = json!({ "id": "outside", "view": "CHAT_VIEW_FULL", "workspaceId": "group-a" });
     assert_eq!(get(elsewhere).await["code"], "not_found");
     // Nothing stored changed.
-    assert_eq!(stored_workspace(&node_side, "own-working"), "group-a");
+    assert_eq!(stored_workspace(&database, "own-working"), "group-a");
 
     // Chats of the repo go back to it once idle.
     let chats = ChatDatabase::default();
@@ -743,14 +728,14 @@ async fn a_deleted_projects_chats_are_listed_as_chats_with_no_project() {
     assert_eq!(listed(&list(json!({ "repoId": "ws" })).await), ["repo-idle"]);
     let rest = ["repo-working", "own-queued", "own-working", "own-idle", "outside"];
     assert_eq!(listed(&list(json!({})).await), rest);
-    node_side.exec("UPDATE processes SET status = 'completed' WHERE id = 'repo-working'").unwrap();
+    database.exec("UPDATE processes SET status = 'completed' WHERE id = 'repo-working'").unwrap();
     assert_eq!(upkeep.reconcile_chats().await.ok(), Some((0, 1)));
     assert_eq!(listed(&list(json!({ "repoId": "ws" })).await), ["repo-working", "repo-idle"]);
     assert_eq!(
         listed(&list(json!({})).await),
         ["own-queued", "own-working", "own-idle", "outside"]
     );
-    assert_eq!(stored_workspace(&node_side, "repo-working"), "ws");
+    assert_eq!(stored_workspace(&database, "repo-working"), "ws");
 }
 
 /// A project deleted before its chats were listed this way: its stored chats
@@ -759,8 +744,8 @@ async fn a_deleted_projects_chats_are_listed_as_chats_with_no_project() {
 async fn chats_of_a_project_deleted_earlier_are_chats_with_no_project() {
     let data = tempfile::tempdir().unwrap();
     let front = chat_front().await;
-    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
-    let node_side = Database::open(data.path().join("processes.db"), false).unwrap();
+    front.open(data.path()).await;
+    let database = Database::open(data.path().join("processes.db"), false).unwrap();
     // Its folder and file stay; only the registration went.
     project_file(
         data.path(),
@@ -768,11 +753,11 @@ async fn chats_of_a_project_deleted_earlier_are_chats_with_no_project() {
         json!({ "name": "Old", "orchestratorProcessId": "old-main" }),
     );
     project_file(data.path(), "group-kept", json!({ "name": "Kept" }));
-    register(data.path(), &node_side, "group-kept", true);
-    store_chat(&node_side, "outside", GLOBAL, 0, json!({}));
-    store_chat(&node_side, "old-main", "group-old", 1, json!({}));
-    store_chat(&node_side, "old-thread", "group-old", 2, json!({ "parentProcessId": "old-main" }));
-    store_chat(&node_side, "kept-thread", "group-kept", 3, json!({}));
+    register(data.path(), &database, "group-kept", true);
+    store_chat(&database, "outside", GLOBAL, 0, json!({}));
+    store_chat(&database, "old-main", "group-old", 1, json!({}));
+    store_chat(&database, "old-thread", "group-old", 2, json!({ "parentProcessId": "old-main" }));
+    store_chat(&database, "kept-thread", "group-kept", 3, json!({}));
     let list = async |request: Value| front.rpc("ChatService/ListChats", request).await;
 
     let shown = list(json!({})).await;
@@ -792,6 +777,6 @@ async fn chats_of_a_project_deleted_earlier_are_chats_with_no_project() {
     let opened = front.rpc("ChatService/GetChat", get).await;
     assert_eq!(opened["chat"]["kind"], "CHAT_KIND_CHAT", "{opened}");
     for id in ["old-main", "old-thread"] {
-        assert_eq!(stored_workspace(&node_side, id), "group-old");
+        assert_eq!(stored_workspace(&database, id), "group-old");
     }
 }

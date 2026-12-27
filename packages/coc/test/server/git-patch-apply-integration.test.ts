@@ -4,11 +4,9 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as os from 'os';
 import { execFileSync } from 'child_process';
-import { createRouter } from '../../src/server/shared/router';
-import { registerApiTestRoutes } from '../helpers/api-routes-with-messages';
+import { createRouter, type Route } from './helpers/test-routes';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import { closeGitServers } from './helpers/git-server';
-import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 
 function request(
@@ -150,12 +148,6 @@ describe('git patch apply API integration', () => {
             ],
         });
         const routes: Route[] = [];
-        registerApiTestRoutes(
-            routes,
-            store,
-            undefined,
-            repos.dataDir,
-        );
         registerGitRestRoutes(routes, { store, dataDir: repos.dataDir });
         server = http.createServer(createRouter({ routes }));
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));

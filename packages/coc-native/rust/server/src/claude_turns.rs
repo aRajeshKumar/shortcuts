@@ -1,48 +1,14 @@
-//! Claude Code CLI processes run here for the Node server
-//! (`COC_TURN_OWNER_CLAUDE=server`, `coc_base::turn_owner`).
+//! Claude Code CLI processes.
 //!
 //! A [`Query`] is one CLI process with its stream-json protocol
 //! ([`ClaudeConnection`]) and the Agent SDK's end-of-run rule ([`ClaudeRun`],
 //! with its busy-session ceiling and the input that stays open until the run
-//! ends). Two things use one:
+//! ends). Chat turns ([`crate::claude_run`]), the model list and `/compact` use
+//! one.
 //!
-//! - a whole chat turn, run here from its prompt to its result
-//!   ([`crate::claude_run`], ops `run`, `answer`, `steer`, `stopTasks`,
-//!   `stop` and `closeLive`);
-//! - a plain query for Node (model discovery, `/compact`), whose messages and
-//!   requests Node handles itself (coc-native's `src/claude-remote-query.ts`).
-//!
-//! The plain query's operations, on the internal channel as
-//! `store/claude_turns/<op>`:
-//!
-//! - `open` (streamed) `{query, launch: {command, args, cwd?, env?},
-//!   initialize, bidirectional}` starts the CLI (`args` before the
-//!   stream-json flags, `env` the whole environment) and sends `initialize`
-//!   with the JSON text `initialize` as its fields. Lines: `{"kind":"spawned",
-//!   "pid"}` or, when the program can't start, `{"kind":"spawnFailed",
-//!   "message"}` and the end; `{"kind":"initialized","response"}` or
-//!   `{"kind":"initializeFailed","message"}`; `{"kind":"request","requestId",
-//!   "subtype","request"}` for a CLI control request (`can_use_tool`,
-//!   `hook_callback`, …; answer with `respond`) and `{"kind":"cancel",
-//!   "requestId"}` when the CLI takes one back; `{"kind":"frame","line"}` for
-//!   each message the caller gets (the run rule decides), as the CLI wrote
-//!   it; `{"kind":"ping"}` every [`HEARTBEAT`]; and last, once,
-//!   `{"kind":"closed","reason","exitError"}` (the error the query ends with
-//!   unless Node was closing it).
-//! - `input` `{query, message}`: write a user message (JSON text) → `false`
-//!   once the query is closing.
-//! - `endInput` `{query}`: the caller's input ended; the CLI's stdin closes
-//!   once the run ends (at once without callbacks or messages).
-//! - `control` `{query, subtype}` → `{"response"}` or `{"error"}`: a control
-//!   request to the CLI (`get_context_usage`, `interrupt`).
-//! - `respond` `{query, requestId, result?|error?}`: answer a `request` line.
-//! - `close` `{query}`: close stdin, give the CLI [`CLOSE_GRACE`] to exit,
-//!   then kill its tree. `kill` `{query}`: kill it now (an abort).
-//!
-//! Lifetimes: a plain query lives until its CLI exits, Node closes or kills
-//! it, or Node's `open` stream goes away (the heartbeat notices on a quiet
-//! query), which kills the CLI's tree. All of them stop with this process,
-//! which stops with Node.
+//! A query lives until its CLI exits or its owner closes it ([`Query::close`]
+//! gives the CLI [`CLOSE_GRACE`] to exit, [`Query::kill`] does not); its process
+//! tree goes with it, also when this process stops.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -50,7 +16,7 @@ use std::time::Duration;
 
 use coc_native_core::claude::connection::DISPOSED_REASON;
 use coc_native_core::claude::{
-    Ceiling, ClaudeConnection, ClaudeEvent, ClaudeRun, ClaudeSpawnOptions, STREAM_JSON_ARGS,
+    Ceiling, ClaudeConnection, ClaudeEvent, ClaudeRun, ClaudeSpawnOptions,
 };
 use coc_native_core::jsonrpc_stdio::Event;
 use serde_json::{json, Value};
@@ -58,71 +24,21 @@ use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::chat_database::ChatDatabase;
 use crate::claude_run::{ClaudeProvider, Runs};
-use crate::internal::{ChannelError, ErrorCode, Registry};
+use crate::internal::{ChannelError, ErrorCode};
 use crate::rpc::Upstream;
 use crate::wsl_agent::{WslAgent, WslAgents};
 
-/// The channel area of these operations.
-pub const AREA: &str = "claude_turns";
-/// How often an open query's stream gets a `ping` line, so a Node that went
-/// away is noticed on a quiet query.
-pub const HEARTBEAT: Duration = Duration::from_secs(10);
 /// How long a closed query waits for the CLI to exit before killing it (the SDK's).
 pub const CLOSE_GRACE: Duration = Duration::from_millis(2_000);
 /// How long after a `result` the run may stay busy before it counts as ended (the SDK's).
 pub const RUN_END_CEILING: Duration = Duration::from_millis(600_000);
-/// Lines buffered per query before it waits for Node to read them.
-pub(crate) const LINE_QUEUE: usize = 1024;
 
 pub(crate) fn invalid(message: impl Into<String>) -> ChannelError {
     ChannelError::new(ErrorCode::InvalidArgument, message)
 }
 
-pub(crate) fn text_field<'a>(body: &'a Value, key: &str) -> Result<&'a str, ChannelError> {
-    body[key]
-        .as_str()
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| invalid(format!("`{key}` is required")))
-}
-
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
-}
-
-pub(crate) fn launch(body: &Value) -> Result<ClaudeSpawnOptions, ChannelError> {
-    let launch = &body["launch"];
-    let command = text_field(launch, "command")?.to_owned();
-    let mut args = match &launch["args"] {
-        Value::Null => Vec::new(),
-        Value::Array(args) => args
-            .iter()
-            .map(|arg| arg.as_str().map(str::to_owned))
-            .collect::<Option<Vec<_>>>()
-            .ok_or_else(|| invalid("`launch.args` must be strings"))?,
-        _ => return Err(invalid("`launch.args` must be strings")),
-    };
-    args.extend(STREAM_JSON_ARGS.iter().map(|a| (*a).to_owned()));
-    let env = match &launch["env"] {
-        Value::Null => None,
-        Value::Object(env) => Some(
-            env.iter()
-                .map(|(key, value)| value.as_str().map(|value| (key.clone(), value.to_owned())))
-                .collect::<Option<Vec<_>>>()
-                .ok_or_else(|| invalid("`launch.env` values must be strings"))?,
-        ),
-        _ => return Err(invalid("`launch.env` must be an object")),
-    };
-    let cwd = launch["cwd"].as_str().filter(|cwd| !cwd.is_empty()).map(str::to_owned);
-    Ok(ClaudeSpawnOptions { command, args, cwd, env })
-}
-
-/// The `initialize` request's fields, JSON text.
-pub(crate) fn initialize(body: &Value) -> Result<Option<&str>, ChannelError> {
-    match &body["initialize"] {
-        Value::Null => Ok(None),
-        Value::String(text) if serde_json::from_str::<Value>(text).is_ok() => Ok(Some(text)),
-        _ => Err(invalid("`initialize` must be JSON text")),
-    }
 }
 
 /// The line for the CLI's answer to `initialize`.
@@ -429,108 +345,16 @@ impl Query {
     }
 }
 
-/// Pass `lines` on to Node, with a heartbeat, until they end (`false`) or
-/// Node went away (`true`).
-pub(crate) async fn forward(
-    mut lines: mpsc::UnboundedReceiver<Value>,
-    node: mpsc::Sender<Value>,
-) -> bool {
-    let mut heartbeat =
-        tokio::time::interval_at(tokio::time::Instant::now() + HEARTBEAT, HEARTBEAT);
-    loop {
-        tokio::select! {
-            line = lines.recv() => match line {
-                Some(line) => if node.send(line).await.is_err() { return true },
-                None => return false,
-            },
-            _ = node.closed() => return true,
-            _ = heartbeat.tick() => {
-                if node.send(json!({ "kind": "ping" })).await.is_err() { return true }
-            }
-        }
-    }
-}
-
 /// The Claude queries and turns this process runs for Node.
 #[derive(Clone, Default)]
 pub struct ClaudeTurns {
-    queries: Arc<Mutex<HashMap<String, Arc<Query>>>>,
     runs: Runs,
 }
 
 impl ClaudeTurns {
     /// Turns that can be written to `chats` (`writesTurn`).
     pub fn writing_to(chats: Option<ChatDatabase>) -> Self {
-        Self { runs: Runs::writing_to(chats), ..Self::default() }
-    }
-
-    /// Serve the operations on `registry`.
-    pub fn register(&self, registry: &mut Registry) {
-        self.runs.register(registry);
-        let turns = self.clone();
-        registry.register_stream(AREA, "open", move |body| {
-            let turns = turns.clone();
-            async move { turns.open(&body) }
-        });
-        self.op(registry, "input", |turns, body| async move {
-            let sent = turns.query(&body)?.input(text_field(&body, "message")?).map_err(invalid)?;
-            Ok(Value::Bool(sent))
-        });
-        self.op(registry, "endInput", |turns, body| async move {
-            turns.query(&body)?.end_input();
-            Ok(Value::Null)
-        });
-        self.op(registry, "control", |turns, body| async move {
-            let query = turns.query(&body)?;
-            Ok(match query.control(text_field(&body, "subtype")?).await {
-                Ok(response) => json!({
-                    "response": serde_json::from_str::<Value>(&response).unwrap_or(json!({}))
-                }),
-                Err(message) => json!({ "error": message }),
-            })
-        });
-        self.op(registry, "respond", |turns, body| async move {
-            let query = turns.query(&body)?;
-            let id = text_field(&body, "requestId")?;
-            let answer = match (body["result"].as_str(), body["error"].as_str()) {
-                (Some(result), _) => Ok(result),
-                (None, Some(error)) => Err(error),
-                (None, None) => return Err(invalid("`result` or `error` is required")),
-            };
-            query.respond(id, answer).map_err(invalid)?;
-            Ok(Value::Null)
-        });
-        self.op(registry, "close", |turns, body| async move {
-            if let Some(query) = turns.existing(&body)? {
-                query.close().await;
-            }
-            Ok(Value::Null)
-        });
-        self.op(registry, "kill", |turns, body| async move {
-            if let Some(query) = turns.existing(&body)? {
-                query.kill();
-            }
-            Ok(Value::Null)
-        });
-    }
-
-    fn op<F, Fut>(&self, registry: &mut Registry, op: &str, handler: F)
-    where
-        F: Fn(ClaudeTurns, Value) -> Fut + Send + Sync + Clone + 'static,
-        Fut: std::future::Future<Output = Result<Value, ChannelError>> + Send + 'static,
-    {
-        let turns = self.clone();
-        registry.register(AREA, op, move |body| handler.clone()(turns.clone(), body));
-    }
-
-    /// How many plain queries are open (tests).
-    pub fn query_count(&self) -> usize {
-        lock(&self.queries).len()
-    }
-
-    /// The queue's way to run whole turns here, on the same live sessions.
-    pub fn provider(&self, node: Upstream, wsl: WslAgents) -> ClaudeProvider {
-        ClaudeProvider::new(self.runs.clone(), node, wsl)
+        Self { runs: Runs::writing_to(chats) }
     }
 
     /// The whole turns, and the sessions kept open between them.
@@ -538,41 +362,8 @@ impl ClaudeTurns {
         &self.runs
     }
 
-    fn existing(&self, body: &Value) -> Result<Option<Arc<Query>>, ChannelError> {
-        let id = text_field(body, "query")?;
-        Ok(lock(&self.queries).get(id).cloned())
-    }
-
-    fn query(&self, body: &Value) -> Result<Arc<Query>, ChannelError> {
-        let id = text_field(body, "query")?;
-        self.existing(body)?
-            .ok_or_else(|| ChannelError::new(ErrorCode::NotFound, format!("no query `{id}`")))
-    }
-
-    fn open(&self, body: &Value) -> Result<mpsc::Receiver<Value>, ChannelError> {
-        let id = text_field(body, "query")?.to_owned();
-        let options = launch(body)?;
-        let initialize = initialize(body)?;
-        let bidirectional = body["bidirectional"].as_bool().unwrap_or(false);
-        if lock(&self.queries).contains_key(&id) {
-            return Err(invalid(format!("query `{id}` is already open")));
-        }
-        let (node, answer) = mpsc::channel(LINE_QUEUE);
-        let (query, lines) = match Query::start(&options, initialize, bidirectional, None) {
-            Ok(started) => started,
-            Err(message) => {
-                let _ = node.try_send(json!({ "kind": "spawnFailed", "message": message }));
-                return Ok(answer);
-            }
-        };
-        lock(&self.queries).insert(id.clone(), Arc::clone(&query));
-        let queries = Arc::clone(&self.queries);
-        tokio::spawn(async move {
-            if forward(lines, node).await {
-                query.kill();
-            }
-            lock(&queries).remove(&id);
-        });
-        Ok(answer)
+    /// The queue's way to run whole turns here, on the same live sessions.
+    pub fn provider(&self, node: Upstream, wsl: WslAgents) -> ClaudeProvider {
+        ClaudeProvider::new(self.runs.clone(), node, wsl)
     }
 }

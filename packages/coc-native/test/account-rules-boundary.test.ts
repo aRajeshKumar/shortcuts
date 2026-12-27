@@ -33,7 +33,6 @@ describe('account rules', () => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'accounts-change-'));
         try {
             const account = { id: 'a', provider: 'github', host: 'github.com', login: 'me', displayName: 'Me', source: 'pat', addedAt: 'then' } as const;
-            await rules.openAccounts(dir);
             await rules.changeAccounts(dir, 'save', { account });
             // A refresh clears what the account no longer has and keeps when it was added.
             expect(await rules.changeAccounts(dir, 'save', { account: { ...account, displayName: undefined, addedAt: 'now' } }))

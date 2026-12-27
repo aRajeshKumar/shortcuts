@@ -5,9 +5,7 @@
 //! name). Other servers are asked over the event channel only
 //! ([`crate::peer_rpc_client`]).
 //!
-//! An operation is answered here when this process owns all it takes
-//! ([`Machines`]), else by Node: coc's `servers/server-list.ts`,
-//! `server-actions.ts`, `sandbox-actions.ts` and `workspace-directory.ts`.
+//! What an operation takes is in [`Machines`].
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};

@@ -1,7 +1,6 @@
-//! `coc.v1.ShareService`: artifacts shared through a person's cloud storage.
-//! The accounts are [`StorageAccounts`], and what is shared is
-//! `coc_native_core::cloud_storage::shares`. Only answered here; Node has no
-//! such service.
+//! `coc.v1.ShareService`: artifacts shared through a person's cloud storage. The
+//! accounts are [`StorageAccounts`], and what is shared is
+//! `coc_native_core::cloud_storage::shares`.
 
 use std::path::PathBuf;
 use std::sync::Arc;

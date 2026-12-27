@@ -207,14 +207,6 @@ jobs:
       - name: Run coc-shared tests
         run: npm run test:run -w packages/coc-shared
 
-      # The agent providers (packages/coc/src/agents: Copilot, Codex, Claude,
-      # ACP, the CoC tool runtime) have their own vitest project. coc's server
-      # suites mock them, so only this catches their regressions. It runs here
-      # on every OS; coc-test runs only the `node` project.
-      - name: Run agent provider tests
-        working-directory: packages/coc
-        run: npm run test:run -- --project agents
-
       - name: Run forge tests
         working-directory: packages/forge
         run: npm run ${{ matrix.os == 'ubuntu-latest' && 'coverage' || 'test:run' }}
@@ -504,11 +496,9 @@ jobs:
             exit 1
           fi
 
-      # test/internal-channel.test.ts runs the real coc-server, so it runs in
-      # the coc-server jobs, which have it.
       - name: Run N-API boundary and parity tests
         if: steps.native-cache.outputs.cache-hit != 'true' || steps.native-tested.outputs.cache-hit != 'true'
-        run: npm run test:run -w packages/coc-native -- --exclude test/internal-channel.test.ts
+        run: npm run test:run -w packages/coc-native
 
       # After the suite, which runs the real `buildSymbolsLsp` here and could
       # delete a binary; `if-no-files-found` only fires when every pattern misses.
@@ -649,14 +639,6 @@ jobs:
             packages/coc-native/coc-server.*
           key: coc-server-bin-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-key.outputs.rustc }}-${{ hashFiles('packages/coc-native/rust/**', '!packages/coc-native/rust/target/**', 'packages/coc-native/sdks/skiff/**', '!packages/coc-native/sdks/skiff/target/**', 'packages/coc-native/sdks/auth-sdk/**', '!packages/coc-native/sdks/auth-sdk/target/**', '!packages/coc-native/sdks/auth-sdk/node/**', 'packages/coc-native/sdks/messaging-sdk/**', '!packages/coc-native/sdks/messaging-sdk/target/**', '!packages/coc-native/sdks/messaging-sdk/node/**', 'packages/coc-native/sdks/connector/**', '!packages/coc-native/sdks/connector/target/**', 'packages/coc-native/scripts/**', 'packages/coc-native/src/native-bindings.ts', 'packages/coc-native/package.json', 'scripts/stage-native-binaries.mjs') }}
 
-      - name: Look up a passing run of the coc-server tests on the same sources
-        id: server-tested
-        uses: actions/cache/restore@v5
-        with:
-          path: .server-tested
-          lookup-only: true
-          key: coc-server-tested-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-key.outputs.rustc }}-${{ hashFiles('packages/coc-native/rust/**', '!packages/coc-native/rust/target/**', 'packages/coc-native/sdks/**', '!packages/coc-native/sdks/addon/target/**', '!packages/coc-native/sdks/*/target/**', '!packages/coc-native/sdks/*/node/node_modules/**', 'packages/coc-native/scripts/**', 'packages/coc-native/src/**', 'packages/coc-native/test/**', 'packages/coc-native/package.json', 'packages/coc-native/tsconfig.json', 'packages/coc-native/vitest.config.ts') }}
-
       # coc-native's entry from main (saved by its push build), which holds the
       # dependencies of both cargo commands. This job never saves it.
       - name: Reuse compiled Rust dependencies
@@ -687,13 +669,13 @@ jobs:
             echo "SCCACHE_IDLE_TIMEOUT=0"
           } >> "$GITHUB_ENV"
 
-      # The build scripts import TypeScript; the coc-server tests need vitest.
+      # The build scripts import TypeScript.
       - name: Install dependencies
-        if: (steps.server-cache.outputs.cache-hit != 'true' || steps.server-tested.outputs.cache-hit != 'true') && runner.os == 'Linux'
+        if: steps.server-cache.outputs.cache-hit != 'true' && runner.os == 'Linux'
         run: npm ci
 
       - name: Restore dependencies
-        if: (steps.server-cache.outputs.cache-hit != 'true' || steps.server-tested.outputs.cache-hit != 'true') && runner.os != 'Linux'
+        if: steps.server-cache.outputs.cache-hit != 'true' && runner.os != 'Linux'
         uses: ./.github/actions/node-deps
 
       # For the host triple, as napi builds the addon: the dependencies
@@ -706,13 +688,7 @@ jobs:
           export CARGO_BUILD_TARGET
           npm run build:coc-server -w packages/coc-native
 
-      # The N-API suite's file that runs the real coc-server.
-      - name: Run the coc-server tests
-        if: steps.server-cache.outputs.cache-hit != 'true' || steps.server-tested.outputs.cache-hit != 'true'
-        run: npm run test:run -w packages/coc-native -- test/internal-channel.test.ts
-
-      # After the tests, before the upload: an upload of two patterns stays
-      # green with one of them missing.
+      # An upload of two patterns stays green with one of them missing.
       - name: Verify both binaries
         shell: bash
         run: |
@@ -728,18 +704,6 @@ jobs:
             packages/coc-native/coc-server.*
           if-no-files-found: error
           retention-days: 1
-
-      - name: Record the passing coc-server tests
-        if: steps.server-tested.outputs.cache-hit != 'true'
-        shell: bash
-        run: echo "${{ github.sha }}" > .server-tested
-
-      - name: Save the passing coc-server tests
-        if: steps.server-tested.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
-        with:
-          path: .server-tested
-          key: ${{ steps.server-tested.outputs.cache-primary-key }}
 
   # coc-server's Linux leg, in the image coc-native-linux builds in (glibc).
   coc-server-linux:
@@ -1255,23 +1219,6 @@ jobs:
           path: packages/coc/playwright-report/
           retention-days: 7
 
-  # The same browser tests on a coc-server with a Node server. Nightly, or by hand.
-  e2e-with-node:
-    runs-on: ubuntu-latest
-    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && needs.coc-server-linux.result == 'success' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
-    needs: [coc-native-linux, coc-server-linux, build-server]
-    container:
-      image: mcr.microsoft.com/playwright:v1.66.1-noble
-      options: --ipc=host
-    timeout-minutes: 15
-    env:
-      COC_E2E_WITHOUT_NODE: '0'
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4, 5, 6]
-    steps: *e2e-steps
-
   coc-serve-smoke:
     runs-on: ${{ matrix.os }}
     if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && needs.coc-server-linux.result == 'success' && inputs.warm != true && needs.changes.outputs.full == 'true' }}
@@ -1311,7 +1258,7 @@ jobs:
           exit "$status"
 
       # The Connect conformance suite on coc-server (packages/coc-native/rust/server)
-      # as users start it, without a Node server. The coc-server is the one
+      # as users start it. The coc-server is the one
       # coc-native-linux built from the same commit; compiling another copy here
       # took 4 to 5 minutes.
       - name: Run the conformance suite on coc-server
@@ -1399,9 +1346,9 @@ jobs:
         working-directory: packages/coc-desktop
         run: npm run test:run
 
-      # Two coc-servers without Node, one starting threads on the other.
+      # Two coc-servers, one starting threads on the other.
       # coc-serve-smoke runs it on Linux and Windows.
-      - name: Run projects on two servers without Node
+      - name: Run projects on two servers
         if: runner.os == 'macOS'
         working-directory: packages/coc
         env:
@@ -1456,10 +1403,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      # The packaged app with a server that has no Node, on every system.
+      # The packaged app, on every system.
       # Nightly or by hand, as packaging takes minutes. Last, because it moves
       # the native binaries to where a release has them.
-      - name: Package the app and start it with a server without Node
+      - name: Package the app and start it
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         shell: bash
         env:
@@ -1679,7 +1626,6 @@ jobs:
         with:
           os: windows-latest
 
-      # tsc also compiles the tool bridge the agents start.
       - name: Build what the suites use
         run: |
           npm run build -w packages/coc-native
@@ -1691,16 +1637,9 @@ jobs:
 
       - name: Run the WSL suites
         working-directory: packages/coc
-        shell: bash
-        env:
-          COC_LLM_TOOLS_BRIDGE_PATH: ${{ github.workspace }}\packages\coc\dist\agents\llm-tools\bridge.js
-        run: npx vitest run test/server/sandboxes/sandbox-wsl-distro.test.ts test/agents/wsl/wsl-agent-distro.test.ts test/agents/wsl/wsl-agent-turns.test.ts
-      # A sandbox made, parked and deleted through coc-server itself.
-      - name: Run a server with sandboxes in WSL
-        working-directory: packages/coc
         env:
           COC_CONFORMANCE_TARGET: rust-front
-        run: npx vitest run test/conformance/rust-front-wsl-sandboxes.conformance.test.ts
+        run: npx vitest run test/conformance/rust-front-wsl
 
   # The single required check. A manual run without macOS names its gate
   # ci-without-macos: its checks attach to the commit, and a check named `ci`

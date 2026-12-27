@@ -1,9 +1,9 @@
 //! The settings `SettingService` reads and saves: the config file (SERVER),
 //! the preference files (USER, WORKSPACE, PROJECT) and a repo's task folders.
 //!
-//! Both processes read the files. This one writes them, and then tells Node
-//! (`config-saved`, `repo-settings-saved`, `task-settings-saved`), which applies
-//! them. SERVER answers are the live config's ([`LiveConfig`]).
+//! A save is told (`config-saved`, `repo-settings-saved`, `task-settings-saved`),
+//! so that it takes effect. SERVER answers are the live config's
+//! ([`LiveConfig`]).
 
 use std::collections::HashMap;
 
@@ -25,7 +25,7 @@ use coc_native_core::task_files::TaskRepo;
 use serde::Deserialize;
 use serde_json::json;
 
-use super::{failed, node_query_failed, Answer, Code, ConnectError};
+use super::{failed, query_failed, Answer, Code, ConnectError};
 use crate::live_config::{self, LiveConfig, NotSaved, Snapshot, NOT_OPEN};
 use crate::rpc::{self, Upstream};
 
@@ -71,7 +71,7 @@ impl Context {
     pub async fn ask(node: &Upstream, repo_id: &str) -> Result<Self, Answer> {
         rpc::query_as(node, "settings-context", &json!({ "repoId": repo_id }))
             .await
-            .map_err(|error| node_query_failed("asking Node for the live settings", error))
+            .map_err(|error| query_failed("looking up the live settings", error))
     }
 
     /// Reads and saves the config file's settings in `live`, when it is here.

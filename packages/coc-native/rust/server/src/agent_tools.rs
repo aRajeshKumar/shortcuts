@@ -1,34 +1,24 @@
-//! CoC's own agent tools (`coc_llm_tools`), served to the agents from here
-//! (`COC_STORE_OWNER_AGENT_TOOLS=server`; needs the chat database).
+//! CoC's own agent tools (`coc_llm_tools`), served to the agents. Needs the chat
+//! database.
 //!
-//! A chat turn registers its tools ([`AgentTools::register`]) and gets the
-//! address and token of the loopback MCP endpoint its agent calls
-//! ([`McpBridge`]). A turn prepared in this process calls these functions
-//! itself; for the turns Node prepares, coc's
-//! `agents/llm-tools/server-bridge.ts` does it over the internal channel.
+//! A chat turn registers its tools and gets the address and token of the loopback
+//! MCP endpoint its agent calls ([`McpBridge`]).
 //!
 //! Who answers a tool is settled when it is registered ([`Tool::context`]) and
-//! never changes: a call that fails here has failed. A tool answered here runs
-//! `coc_native_core::llm_tools`, and this file is its [`Host`]: what the chat
-//! database holds is read and written here, pull requests are opened and looked
-//! up here, the web is searched here ([`web_search`]), and Kusto is asked here
-//! ([`crate::kusto`]). Projects ([`projects`]), artifacts and comments ([`documents`])
-//! are read and changed here too, the question cards of a chat are kept here
-//! ([`questions`]), and a turn that runs here has its comments
-//! marked resolved here ([`resolved_comments`]). The chat's timers and pull request watches are set here when
-//! this process owns them ([`Timers`]), and so are the sandboxes and other
-//! servers asked and changed ([`machines`]) and the messages chats send each
-//! other ([`Messages`]). The canvas tools and those that canvas extensions bring
-//! run in [`crate::canvas_extensions`], and `browser` drives the browsers this
-//! process has ([`Browsers`]). The few operations
-//! only Node can answer (another server's chats, the dashboard, a chat's pull
-//! request links) are asked of it one by one (`agent-tool-op`). Every other tool runs whole in Node
-//! (`agent-tool-call`). A tool the user has to approve runs here only once Node,
-//! which asks the user, has said so (`agent-tool-approval`). The scripts of a turn that runs here run here
-//! too ([`scripts`]).
+//! never changes: a call that fails has failed. The tools are
+//! `coc_native_core::llm_tools`, and this file is their [`Host`]: the chat
+//! database, pull requests, web search ([`web_search`]), Kusto ([`crate::kusto`]),
+//! projects ([`projects`]), artifacts and comments ([`documents`]), the question
+//! cards of a chat ([`questions`]), comments marked resolved
+//! ([`resolved_comments`]), timers and pull request watches ([`Timers`]), sandboxes
+//! and other servers ([`machines`]), and the messages chats send each other
+//! ([`Messages`]). The canvas tools and those that canvas extensions bring run in
+//! [`crate::canvas_extensions`], `browser` drives the browsers this process has
+//! ([`Browsers`]), and [`scripts`] runs a turn's tool scripts. A tool the user has
+//! to approve runs once they have.
 //!
 //! The rules that keep changes to one chat's decision cards apart hold one lock
-//! per process, so Node runs its own such changes here too (`run`).
+//! per process.
 //!
 //! Nothing here logs what a call carries.
 
@@ -46,7 +36,6 @@ mod web_search;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
-use coc_base::store_owner::StoreId;
 use coc_base::CancellationToken;
 use coc_native_core::agent_rules;
 use coc_native_core::canvas::{js, CanvasStore};
@@ -71,7 +60,6 @@ use serde_json::{json, Value};
 use crate::canvas_extensions::{CanvasExtensions, TOOLS as CANVAS_TOOLS};
 use crate::chat_database::ChatDatabase;
 use crate::decisions;
-use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::kusto::{self, CanvasRun, Kusto, NotSaved, Overrides, Query};
 use crate::mcp_client::McpClients;
 use crate::pull_request_lookup::Lookup;
@@ -88,13 +76,6 @@ pub use messages::Messages;
 use resolved_comments::Resolving;
 pub use timers::Timers;
 
-/// What Node may run here by name (`run`).
-const SHARED: [&str; 4] = [
-    "browser.forget",
-    "decisions.answer",
-    "decisions.postAuthRefusal",
-    "decisions.clearAuthRefusal",
-];
 /// The tools whose work is given up when their turn ends, so that a stopped
 /// turn keeps no late result.
 const END_WITH_TURN: [&str; 5] =
@@ -305,17 +286,6 @@ impl AgentTools {
         let _ = self.0.node.set(node.clone());
     }
 
-    /// Offer a turn's `tools` under a new token. `id` names the registration
-    /// for the calls below; `turn` names the turn to Node.
-    pub fn register(
-        &self,
-        id: &str,
-        turn: &str,
-        tools: Vec<Tool>,
-    ) -> std::io::Result<BridgeRegistration> {
-        self.serve(id, Offered::new(turn, tools, CancellationToken::new()))
-    }
-
     fn serve(&self, id: &str, offered: Offered) -> std::io::Result<BridgeRegistration> {
         let offered = Arc::new(Mutex::new(offered));
         let (this, held) = (self.clone(), Arc::clone(&offered));
@@ -331,15 +301,6 @@ impl AgentTools {
         Ok(registration)
     }
 
-    /// Offer the next turn's tools under the same token; false for an unknown
-    /// registration.
-    pub fn replace(&self, id: &str, turn: &str, tools: Vec<Tool>) -> bool {
-        let registrations = lock(&self.0.registrations);
-        let Some(registration) = registrations.get(id) else { return false };
-        *lock(&registration.offered) = Offered::new(turn, tools, CancellationToken::new());
-        true
-    }
-
     /// The turn has ended: its tools can't be called any more. Does nothing
     /// once the next turn's are offered.
     pub fn end(&self, id: &str, turn: &str) {
@@ -348,12 +309,6 @@ impl AgentTools {
             if offered.turn.as_deref() == Some(turn) {
                 *offered = Offered::default();
             }
-        }
-    }
-
-    pub fn unregister(&self, id: &str) {
-        if let Some(registration) = lock(&self.0.registrations).remove(id) {
-            self.0.bridge.unregister(&registration.bridge.token);
         }
     }
 
@@ -531,78 +486,8 @@ impl AgentTools {
         })
     }
 
-    /// The operations Node calls.
-    pub fn register_channel(&self, registry: &mut Registry) {
-        let store = StoreId::AgentTools.as_str();
-        #[derive(Deserialize)]
-        struct Body {
-            id: String,
-            turn: String,
-            tools: Vec<Tool>,
-        }
-        let offered = |body: Value| {
-            serde_json::from_value::<Body>(body)
-                .map_err(|error| ChannelError::new(ErrorCode::InvalidArgument, error.to_string()))
-        };
-        let text = |body: &Value, key: &str| body[key].as_str().unwrap_or_default().to_owned();
-        let this = self.clone();
-        registry.register(store, "register", move |body| {
-            let (this, body) = (this.clone(), offered(body));
-            async move {
-                let Body { id, turn, tools } = body?;
-                let made = this.register(&id, &turn, tools).map_err(|error| {
-                    let message = format!("the agent tool endpoint can't start: {error}");
-                    ChannelError::new(ErrorCode::Internal, message)
-                })?;
-                Ok(json!({
-                    "token": made.token, "endpoint": made.endpoint, "mcpUrl": made.mcp_url,
-                }))
-            }
-        });
-        let this = self.clone();
-        registry.register(store, "replace", move |body| {
-            let (this, body) = (this.clone(), offered(body));
-            async move {
-                let Body { id, turn, tools } = body?;
-                match this.replace(&id, &turn, tools) {
-                    true => Ok(Value::Null),
-                    false => Err(ChannelError::new(
-                        ErrorCode::NotFound,
-                        "the chat's tools are not registered any more",
-                    )),
-                }
-            }
-        });
-        let this = self.clone();
-        registry.register(store, "end", move |body| {
-            this.end(&text(&body, "id"), &text(&body, "turn"));
-            async { Ok(Value::Null) }
-        });
-        let this = self.clone();
-        registry.register(store, "unregister", move |body| {
-            this.unregister(&text(&body, "id"));
-            async { Ok(Value::Null) }
-        });
-        let this = self.clone();
-        registry.register(store, "run", move |body| {
-            let this = this.clone();
-            async move {
-                let tool =
-                    SHARED.into_iter().find(|tool| body["tool"] == *tool).ok_or_else(|| {
-                        ChannelError::new(ErrorCode::InvalidArgument, "not an operation run here")
-                    })?;
-                let (args, context) =
-                    (Js::from_value(&body["args"]), Js::from_value(&body["context"]));
-                Ok(match this.run_shared(tool, &args, context).await {
-                    Ok(value) => json!({ "ok": value.stringify() }),
-                    Err(error) => json!({ "error": error.message }),
-                })
-            }
-        });
-    }
-
     /// Run the operation `tool`, one of [`SHARED`], for no turn.
-    pub(crate) async fn run_shared(&self, tool: &str, args: &Js, context: Js) -> ToolResult {
+    pub async fn run_shared(&self, tool: &str, args: &Js, context: Js) -> ToolResult {
         ServerHost { tools: self, node_turn: None }.run(tool, args, context).await
     }
 }

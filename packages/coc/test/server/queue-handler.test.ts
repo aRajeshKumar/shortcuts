@@ -8,9 +8,6 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as http from 'http';
-import { buildSummarizePrompt, serializeConversationForSummary } from '../../src/server/queue/queue-handler';
-import type { SummarizeConversation } from '../../src/server/queue/queue-handler';
-import type { ConversationTurn } from '@plusplusoneplusplus/forge';
 import { SqliteProcessStore, SqliteQueueStore } from '@plusplusoneplusplus/forge';
 import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import * as fs from 'fs';
@@ -2358,125 +2355,6 @@ describe('Queue Handler', () => {
                 t.payload?.workingDirectory === repoDir
             );
             expect(repoTasks).toHaveLength(1);
-        });
-    });
-
-    // ========================================================================
-    // buildSummarizePrompt
-    // ========================================================================
-
-    describe('buildSummarizePrompt', () => {
-        function makeConv(id: string, turns: Array<{ role: 'user' | 'assistant'; content: string }> = []): SummarizeConversation {
-            return {
-                id,
-                status: 'completed',
-                turns: turns.map((t, i) => ({ role: t.role, content: t.content, timestamp: new Date(), turnIndex: i, timeline: [] })),
-            };
-        }
-
-        it('should include all conversations with 2 conversations', () => {
-            const convs = [
-                makeConv('proc1', [{ role: 'user', content: 'hello' }]),
-                makeConv('proc2', [{ role: 'user', content: 'world' }]),
-            ];
-            const prompt = buildSummarizePrompt(convs);
-            expect(prompt).toContain('═══ Conversation 1 ═══');
-            expect(prompt).toContain('═══ Conversation 2 ═══');
-            expect(prompt).toContain('hello');
-            expect(prompt).toContain('world');
-            expect(prompt).toContain('Summarize the following conversation logs');
-        });
-
-        it('should not include user prompt section when userPrompt is undefined', () => {
-            const prompt = buildSummarizePrompt([makeConv('proc1')]);
-            expect(prompt).not.toContain('Additional focus');
-        });
-
-        it('should append user prompt section when userPrompt is provided', () => {
-            const prompt = buildSummarizePrompt([makeConv('proc1')], 'Focus on action items');
-            expect(prompt).toContain('Additional focus / question from the user:');
-            expect(prompt).toContain('Focus on action items');
-        });
-    });
-
-    // ========================================================================
-    // serializeConversationForSummary
-    // ========================================================================
-
-    describe('serializeConversationForSummary', () => {
-        const baseTurn = (overrides: Partial<ConversationTurn>): ConversationTurn => ({
-            role: 'user',
-            content: 'hello',
-            timestamp: new Date(),
-            turnIndex: 0,
-            timeline: [],
-            ...overrides,
-        });
-
-        it('should return just header with id and status for empty turns', () => {
-            const result = serializeConversationForSummary({
-                id: 'p1', status: 'completed', turns: [],
-            });
-            expect(result).toBe('## Process p1 [completed]');
-        });
-
-        it('should format a single user turn', () => {
-            const result = serializeConversationForSummary({
-                id: 'p1', status: 'running',
-                turns: [baseTurn({ role: 'user', content: 'hello', turnIndex: 0 })],
-            });
-            expect(result).toContain('[User] (turn 0): hello');
-        });
-
-        it('should format a single assistant turn', () => {
-            const result = serializeConversationForSummary({
-                id: 'p1', status: 'running',
-                turns: [baseTurn({ role: 'assistant', content: 'world', turnIndex: 0 })],
-            });
-            expect(result).toContain('[Assistant] (turn 0): world');
-        });
-
-        it('should truncate long assistant turns with suffix', () => {
-            const longContent = 'x'.repeat(4000);
-            const result = serializeConversationForSummary({
-                id: 'p1', status: 'running',
-                turns: [baseTurn({ role: 'assistant', content: longContent, turnIndex: 1 })],
-            });
-            expect(result).toContain('… (truncated)');
-            expect(result).not.toContain('x'.repeat(4000));
-        });
-
-        it('should include title in header when present', () => {
-            const result = serializeConversationForSummary({
-                id: 'p1', title: 'My Chat', status: 'completed', turns: [],
-            });
-            expect(result).toBe('## Process p1 — My Chat [completed]');
-        });
-
-        it('should not render tool calls', () => {
-            const result = serializeConversationForSummary({
-                id: 'p1', status: 'completed',
-                turns: [baseTurn({
-                    role: 'assistant', content: 'I ran a tool',
-                    turnIndex: 0, toolCalls: [{ name: 'read_file', input: '{}', output: 'data' } as any],
-                })],
-            });
-            expect(result).not.toContain('read_file');
-            expect(result).not.toContain('toolCalls');
-            expect(result).toContain('[Assistant] (turn 0): I ran a tool');
-        });
-
-        it('should respect custom maxTurnLength', () => {
-            const content = 'a'.repeat(100);
-            const result = serializeConversationForSummary(
-                { id: 'p1', status: 'completed', turns: [baseTurn({ role: 'assistant', content, turnIndex: 0 })] },
-                50,
-            );
-            expect(result).toContain('… (truncated)');
-            const turnLine = result.split('\n').find(l => l.startsWith('[Assistant]'))!;
-            // 50 chars of content + '… (truncated)' suffix
-            expect(turnLine).toContain('a'.repeat(50));
-            expect(turnLine).not.toContain('a'.repeat(51));
         });
     });
 

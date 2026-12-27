@@ -1,11 +1,7 @@
 //! A chat turn on a CLI of coc-server's own ([`crate::copilot_clis`]): from the
-//! turn's options (coc's plain `SendMessageOptions` fields, with the `wants…`
-//! and `interceptTools` fields of the `run` operation) to a running turn.
-//!
-//! The part of Node's `RequestRunner.send` that comes before the session
-//! (`agents/request-runner.ts`): the MCP servers from the user's, the folder's
-//! and the turn's own config, CoC's tools, and the turn's time limit. The rest
-//! is [`crate::copilot_run`], as for a turn Node prepares.
+//! turn's options to a running turn. It is the part before the session: the MCP
+//! servers from the user's, the folder's and the turn's own config, CoC's tools,
+//! and the turn's time limit. The rest is [`crate::copilot_run`].
 
 use std::path::Path;
 use std::sync::Arc;

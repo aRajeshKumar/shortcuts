@@ -3,8 +3,8 @@
 //! `coc_native_core::workspaces::project_files`.
 //!
 //! Pins are in the project's `group.json` and follow moves and deletes. They
-//! are changed under the lock Node's changes take too (`repo_groups::lock`);
-//! Node then hears `project-changed`, to refresh the pages.
+//! are changed under `repo_groups::lock`; `project-changed` then refreshes the
+//! pages.
 
 use coc_api::v1::{File, FileSearchResult, FileStorage, GetFileResponse, ListFilesResponse};
 use coc_native_core::comments::page::node_base64_decode;

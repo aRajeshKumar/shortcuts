@@ -113,7 +113,7 @@ test("a pull request runs monaco-kit only when it or the dependencies change, of
 });
 
 test("a pull request runs the WSL suites only when it changes what they cover, and never as a draft", () => {
-    for (const file of ["packages/coc/src/agents/wsl/wsl-agent.ts", "packages/coc/src/agents/codex-sdk-service.ts", "packages/coc/src/server/sandboxes/sandbox-manager.ts",
+    for (const file of ["packages/coc-native/rust/server/src/codex_provider.rs", "packages/coc-native/rust/server/src/copilot_clis/launch.rs", "packages/coc/test/conformance/wsl.ts",
         "packages/coc-native/rust/base/src/workspace.rs", "packages/coc-native/rust/core/src/sandbox_manager.rs", "packages/coc-native/rust/server/src/wsl_agent.rs",
         "packages/coc-native/rust/core/src/sandboxes/engine.rs", "packages/coc-native/rust/server/src/sandbox_setup.rs", "packages/coc/test/conformance/rust-front-wsl-sandboxes.conformance.test.ts", "package-lock.json", ".github/workflows/ci.yml"]) {
         const out = decide("pull_request", ["packages/coc/src/a.ts", file]);
@@ -121,7 +121,7 @@ test("a pull request runs the WSL suites only when it changes what they cover, a
         assert.ok(!JSON.parse(out.skippable).includes("wsl-sandbox-test"), file);
         assert.equal(decide("pull_request", [file], [], { DRAFT: "true" }).wsl, "false", file);
     }
-    const out = decide("pull_request", ["packages/coc/src/agents/types.ts", "packages/coc/src/server/sandboxes/README.md"]);
+    const out = decide("pull_request", ["packages/coc-native/rust/server/src/cli.rs", "packages/coc/test/conformance/git.conformance.test.ts"]);
     assert.equal(out.wsl, "false");
     assert.ok(JSON.parse(out.skippable).includes("wsl-sandbox-test"));
 });

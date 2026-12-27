@@ -1,11 +1,7 @@
-//! What a person sends to a chat (`SendMessage`): the rules of
-//! `ProcessMessageDeliveryService.deliver` in coc's
-//! `processes/process-message-delivery-service.ts`, which Node still uses for
-//! its own senders: change both.
+//! What a person sends to a chat (`SendMessage`).
 //!
-//! A turn that runs in this process takes the message if it can (`steer`). One
-//! that runs in Node is left to Node, which names the message as here
-//! (`messageId`). Otherwise the chat gets it in three steps, all with its lock:
+//! A running turn takes the message if it can (`steer`). Otherwise the chat gets
+//! it in three steps, all with its lock:
 //! 1. the message and its receipt are stored in the chat (`pendingMessages`);
 //! 2. its task is queued, unless something still has to end before it;
 //! 3. it becomes the chat's next turn, so everybody sees it at once.

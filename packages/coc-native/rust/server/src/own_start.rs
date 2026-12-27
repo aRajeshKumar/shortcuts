@@ -1,5 +1,4 @@
-//! A start without Node (`without_node`): find the data folder and the config
-//! file, and open the stores there, which Node's first calls do otherwise.
+//! The start: find the data folder and the config file, and open the stores there.
 //!
 //! Stores that need more than the folder open later; [`OwnAnswers`] answers
 //! the questions that only need the folder.
@@ -253,7 +252,7 @@ fn open_all(
         }
     }
     if let Some(git_ops) = &stores.git_ops {
-        git_ops.open_in(folder).map_err(|error| error.message)?;
+        git_ops.open_in(folder)?;
     }
     if let Some(pages) = &stores.web_pages {
         pages.open(data_dir.clone(), dashboard(entry), host)?;
@@ -316,7 +315,7 @@ mod tests {
 
         let coc = "node_modules/@plusplusoneplusplus/coc/dist";
         let desktop = built(root, &format!("app/app.asar.unpacked/{coc}/{copy}"));
-        let entry = root.join("app").join("app.asar").join("dist").join("server-entry.js");
+        let entry = root.join("app").join("app.asar").join("dist").join("main.js");
         assert_eq!(dashboard(&entry), desktop);
     }
 

@@ -122,8 +122,7 @@ impl Distro {
             json!({ "result": if sandbox { json!({ "version": "1.0.0" }) } else { json!({}) } })
                 .to_string()
         });
-        let (upstream, _) =
-            node_answering([("claude-cli", claude.into()), ("wsl-agent", agent)]).await;
+        let (upstream, _) = node_answering([("claude-cli", claude.into()), ("wsl-agent", agent)]);
         wsl.connect(&upstream);
         let chats = ChatDatabase::default();
         chats.open(root.to_str().unwrap()).unwrap();

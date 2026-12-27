@@ -282,7 +282,7 @@ async fn a_failed_turn_says_why_and_its_process_is_not_kept() {
     let error = reply.error.unwrap();
     assert!(error.contains("model refused"), "{error}");
     assert_eq!(reply.session_id.as_deref(), Some("thread-1"));
-    assert!(!host.provider.clients().is_warm("chat"));
+    assert!(!host.provider.clients.is_warm("chat"));
 
     let mut mixed = host.turn("hello");
     mixed.settings.read_only_directories = vec!["/docs".into()];
@@ -299,7 +299,28 @@ async fn a_stopped_turn_ends_aborted() {
     let (reply, _) = running.end().await;
     assert_eq!(reply.error.as_deref(), Some("Request aborted"));
     assert_eq!(host.logged("turn/interrupt").len(), 1);
-    assert!(!host.provider.clients().is_warm("chat"));
+    assert!(!host.provider.clients.is_warm("chat"));
+}
+
+#[tokio::test]
+async fn a_quiet_or_long_turn_ends_in_time_and_the_next_has_its_own_process() {
+    let limits = [
+        (300.0, 60_000.0, "Request idle-timed out after 300ms with no activity"),
+        (60_000.0, 300.0, "Request timed out after 300ms"),
+    ];
+    for (idle, cap, error) in limits {
+        let host = host!();
+        let mut turn = host.turn("please wait");
+        turn.settings.idle_timeout_ms = idle;
+        turn.settings.timeout_ms = cap;
+        let (reply, _) = host.run(turn).await;
+        assert_eq!(reply.error.as_deref(), Some(error));
+        assert_eq!(host.logged("turn/interrupt").len(), 1);
+        assert!(!host.provider.clients.is_warm("chat"));
+
+        assert_eq!(host.run(host.turn("again")).await.0.text, "echo: again");
+        assert_eq!(host.logged("spawn").len(), 2);
+    }
 }
 
 #[tokio::test]
@@ -400,7 +421,7 @@ async fn a_chats_process_is_kept_for_its_next_turn_until_it_leaves() {
     let mut turn = host.turn("one");
     let (reply, _) = host.run(turn.clone()).await;
     assert_eq!(reply.text, "echo: one");
-    assert!(host.provider.clients().is_warm("chat"));
+    assert!(host.provider.clients.is_warm("chat"));
     turn.settings.session_id = reply.session_id;
     turn.prompt.prompt = "two".into();
     let (reply, _) = host.run(turn.clone()).await;
@@ -409,13 +430,13 @@ async fn a_chats_process_is_kept_for_its_next_turn_until_it_leaves() {
     let ids: Vec<String> = (0..49).map(|id| format!("other-{id}")).chain(["chat".into()]).collect();
     let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
     host.provider.leave_many(&refs).await;
-    assert!(!host.provider.clients().is_warm("chat"));
+    assert!(!host.provider.clients.is_warm("chat"));
 
     // Its own environment: a process of its own, gone with the turn.
     let mut own = host.turn("three");
     own.settings.environment_variables = json!({ "EXTRA": "1" }).as_object().cloned();
     assert_eq!(host.run(own).await.0.text, "echo: three");
-    assert!(!host.provider.clients().is_warm("chat"));
+    assert!(!host.provider.clients.is_warm("chat"));
     assert_eq!(host.logged("spawn").len(), 2);
 }
 
@@ -434,7 +455,7 @@ async fn a_compaction_takes_the_thread_from_the_chats_process() {
     // No rollout here: what the process said, 3000 before and 1200 after.
     assert_eq!(done.prop("tokensRemoved"), Js::Num(1800.0));
     assert_eq!(done.prop("contextUsage").prop("currentTokens"), Js::Num(1200.0));
-    assert!(!host.provider.clients().is_warm("chat"));
+    assert!(!host.provider.clients.is_warm("chat"));
     assert_eq!(host.logged("spawn").len(), 2);
 
     let failed = |done| match done {

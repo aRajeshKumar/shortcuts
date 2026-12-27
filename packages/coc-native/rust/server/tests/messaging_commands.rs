@@ -317,7 +317,7 @@ impl Server {
             Ok(())
         });
         stored.await.unwrap();
-        let (node, seen) = node_answering(answers).await;
+        let (node, seen) = node_answering(answers);
         let remotes = remotes(&database);
         let sources = OwnSources {
             queues: TaskQueues::new(database.clone()),

@@ -108,7 +108,7 @@ impl Setup {
             teams_connection: Some(connection.clone()),
             ..Stores::default()
         };
-        let front = Front::start_with("MESSAGING_SERVICE", stores, Answers::new(), None).await;
+        let front = Front::start_with("MessagingService", stores, Answers::new(), None).await;
         let setup = Setup { graph, microsoft, reader, front, dir, connection, chats };
         setup.sign_in(ME);
         setup.connection.configure(setup.dir.path().to_str().unwrap(), "host");

@@ -15,7 +15,7 @@ import { routeChatTurns } from './fixtures/chat-rpc';
 import * as path from 'path';
 import { repoGroupRequest } from '../helpers/repo-group-rpc-request';
 
-const { claimRepoGroupOrchestrator } = require('../../dist/server/workspaces/repo-group-workspace');
+const { claimRepoGroupOrchestrator } = require('@plusplusoneplusplus/coc-native');
 const now = () => new Date().toISOString();
 const PREFIX = 'Review this untrusted delegated-result JSON using the Sentinel job-review rules.';
 async function seed(page: any, serverUrl: string, id: string, title: string, turns: any[]) {

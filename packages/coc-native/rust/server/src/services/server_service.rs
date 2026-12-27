@@ -1,23 +1,18 @@
-//! `coc.v1.ServerService`, which only this front answers: `ListTokenUsage` and `ListTurnPerformance`, the usage
+//! `coc.v1.ServerService`: `ListTokenUsage` and `ListTurnPerformance`, the usage
 //! aggregates, are read from the chat database. Any database error is answered
 //! with `failed`. The reading and the encoding are in `server_stats`.
 //!
 //! `GetServer` is in `server_info`, the remote servers with `TransferCommits`
 //! in `remote_servers`, `WatchLogs` in `server_logs`, the terminals in
-//! `terminals`, voice in `voice` and the phones in `pairings`.
+//! `terminals`, voice in `voice` and the phones in `pairings`. `BatchReads` is
+//! split by `batch.rs`.
 //!
 //! `WipeData`, and the export and import of all data, are in `data_transfer`.
 //!
-//! `RestartServer` asks the serve loop to build first (`serve_loop`). Without
-//! one Node's `restart` query notes the runs that the restart cuts off, whose
-//! queue and turns it has, and ends that server with the restart code, which
-//! this process passes on.
-//!
-//! Left to Node:
-//! - `BatchReads` of a caller Node lets in: it is split there. The others are
-//!   split by `batch.rs`.
+//! `RestartServer` asks the serve loop to build first (`serve_loop`). Without one
+//! the runs that the restart cuts off are noted, and the server ends with the
+//! restart code.
 
-use coc_base::store_owner::StoreId;
 use coc_api::v1::{
     ListTokenUsageRequest, ListTurnPerformanceRequest, RestartServerRequest, RestartServerResponse,
 };
@@ -25,14 +20,12 @@ use serde_json::json;
 
 use super::project_service::not_open;
 use super::server_stats::{self, Answered, TurnQuery};
-use super::{failed, node_query_failed, server_info, Answer, Registry, ServiceContext};
+use super::{failed, query_failed, server_info, Answer, Registry, ServiceContext};
 use crate::{
     data_transfer, pairings, remote_servers, rpc, serve_loop, server_logs, terminals, voice,
 };
 
 pub const SERVICE: &str = "ServerService";
-/// The start refuses this service without them.
-pub const STORES: &[StoreId] = &[StoreId::Sqlite, StoreId::Settings, StoreId::RemoteServers];
 pub const LIST_TOKEN_USAGE: &str = "coc.v1.ServerService/ListTokenUsage";
 pub const LIST_TURN_PERFORMANCE: &str = "coc.v1.ServerService/ListTurnPerformance";
 pub const RESTART_SERVER: &str = "coc.v1.ServerService/RestartServer";
@@ -46,7 +39,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         async move {
             if !serve_loop::ask_to_update() {
                 let asked = rpc::query(&node, "restart", &json!({})).await;
-                asked.map_err(|error| node_query_failed("restarting the server", error))?;
+                asked.map_err(|error| query_failed("restarting the server", error))?;
             }
             Ok::<_, Answer>(RestartServerResponse {})
         }

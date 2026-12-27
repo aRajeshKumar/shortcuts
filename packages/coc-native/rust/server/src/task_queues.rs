@@ -1,25 +1,11 @@
-//! The task queues when this front owns them (`COC_STORE_OWNER_QUEUE=server`,
-//! which needs the chat database here too).
-//!
-//! Each repository's queue is a [`TaskQueue`]. Node still takes the requests:
-//! it changes its own copy first and sends every change, in order, as
-//! `queue/apply` (coc's `server/queue/queue-link.ts`). This side repeats the
-//! change, stores it, decides what starts next, and follows each task to its
-//! end.
-//!
-//! To start a task it asks Node with the query `queue-start`, naming the last
-//! change it knows. Node starts the task only if it made no change since, so a
-//! decision never acts on an old queue, and a task starts at most once. One
-//! question per queue is open at a time. A queue with changes that are not
-//! stored starts nothing: after a crash the database must say what ran.
+//! The task queues, one [`TaskQueue`] per repository, stored in the chat database.
+//! Every change goes through [`TaskQueues::make`]: it is applied and stored, then
+//! what starts next is decided. A queue with changes that are not stored starts
+//! nothing: after a crash the database must say what ran.
 //!
 //! A started task holds a slot until its [`Runner`] says how it ended. Then
 //! the task is finished here: its result or error, the wait before another
-//! attempt, the pause after a failure. Those are changes too, so Node makes
-//! them first (`queue-change`, coc's `server/queue/front-queue.ts`).
-//!
-//! Without a Node server, [`crate::own_queues`] answers those questions and
-//! makes the changes right here ([`TaskQueues::make`]).
+//! attempt, the pause after a failure.
 //!
 //! Who waits for tasks to end [listens](TaskQueues::listen).
 
@@ -27,7 +13,6 @@ use std::collections::{BTreeMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use coc_base::store_owner::StoreId;
 use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::forge_queue::executor::{
     failure_plan, marker_pause_until, task_timeout_ms, FailurePlan,
@@ -37,13 +22,12 @@ use coc_native_core::store::queue_persistence::QueuePersistence;
 use coc_native_core::task_queue::{default_is_exclusive, Change, Options, TaskQueue};
 use coc_native_core::thread_moves::sides;
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::json;
 use tokio::sync::{mpsc, Notify};
 use tokio_util::sync::CancellationToken;
 
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::values::{string, text};
-use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, Upstream};
 use crate::services::chat_delete::chat_of;
 use crate::services::queue_rows::QUEUE_PREFIX;
@@ -53,23 +37,6 @@ use crate::turns::{Outcome, Runner, Turn};
 const TICK: Duration = Duration::from_millis(100);
 /// Refusals in a row, a tick apart each, that mean the two copies differ.
 const REFUSALS: u32 = 50;
-
-/// One change Node made. `op` is a method of its queue manager
-/// ([`TaskQueue::apply`]) or one of [`Queue::apply`]'s own.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Op {
-    queue: u64,
-    /// Counts the queue's changes from 1. A repeated one was applied already.
-    seq: u64,
-    repo_id: String,
-    root_path: String,
-    op: String,
-    /// The arguments as JSON text, which keeps the key order of what is stored.
-    args: String,
-    made: Option<String>,
-    now: f64,
-}
 
 /// What the scheduler asks Node.
 #[derive(Clone, Debug, PartialEq)]
@@ -173,13 +140,6 @@ struct Queue {
 }
 
 impl Queue {
-    fn apply(&mut self, op: &Op) -> Result<(), String> {
-        let Some(Js::Arr(args)) = Js::parse(&op.args) else {
-            return Err("the arguments are not a list".into());
-        };
-        self.run(&op.op, &args, op.made.as_deref(), op.now).map(drop)
-    }
-
     /// Run an operation; answers what it does in Node's queue manager.
     fn run(&mut self, op: &str, args: &[Js], made: Option<&str>, now: f64) -> Result<Js, String> {
         let number = |at: usize| args.get(at).map(Js::to_number).filter(|n| n.is_finite());
@@ -419,31 +379,6 @@ impl TaskQueues {
         Self { chats, state: Arc::default(), changed: Arc::default() }
     }
 
-    /// Serve `apply` on the internal channel. It answers once the changes are
-    /// stored; a change that can't be applied or stored is an error, and Node
-    /// sends what was not stored again.
-    pub fn register(&self, registry: &mut Registry) {
-        let queues = self.clone();
-        registry.register(StoreId::Queue.as_str(), "apply", move |mut body| {
-            let queues = queues.clone();
-            async move {
-                let ops: Vec<Op> = serde_json::from_value(body["ops"].take()).map_err(|error| {
-                    ChannelError::new(ErrorCode::InvalidArgument, error.to_string())
-                })?;
-                let applied = tokio::task::spawn_blocking({
-                    let queues = queues.clone();
-                    move || queues.apply(&ops)
-                });
-                let applied = applied.await.unwrap_or_else(|error| Err(error.to_string()));
-                queues.changed.notify_one();
-                applied.map(|()| Value::Null).map_err(|error| {
-                    eprintln!("[coc-server] task queue: {error}");
-                    ChannelError::new(ErrorCode::Internal, error)
-                })
-            }
-        });
-    }
-
     /// Decide what starts from now on, and have the first of `runners` that
     /// takes a turn run it.
     pub fn start(&self, node: Upstream, runners: Vec<Arc<dyn Runner>>) {
@@ -637,7 +572,7 @@ impl TaskQueues {
     }
 
     /// Say whose the queue `queue` is from now on, and in which folder it works.
-    pub(crate) fn place(&self, queue: u64, repo_id: &str, root_path: &str) -> Result<(), String> {
+    pub fn place(&self, queue: u64, repo_id: &str, root_path: &str) -> Result<(), String> {
         let mut state = self.lock();
         let State { store, queues, .. } = &mut *state;
         let queue = queues.entry(queue).or_default();
@@ -652,7 +587,7 @@ impl TaskQueues {
 
     /// Make one change of a queue here and store it, where no Node server makes
     /// it first. Answers what the operation does in Node's queue manager.
-    pub(crate) fn make(&self, queue: u64, op: &str, args: &[Js]) -> Result<Js, String> {
+    pub fn make(&self, queue: u64, op: &str, args: &[Js]) -> Result<Js, String> {
         self.own(queue, |queue| match args.first().map(|task| text(task, "id")) {
             // Sent again: it is queued already.
             Some(id) if op == "enqueue" && queue.open.contains(id) => Ok(Js::str(id)),
@@ -723,44 +658,6 @@ impl TaskQueues {
         Ok(changed)
     }
 
-    fn apply(&self, ops: &[Op]) -> Result<(), String> {
-        let mut state = self.lock();
-        let applied = self.apply_to(&mut state, ops);
-        state.announce();
-        applied
-    }
-
-    fn apply_to(&self, state: &mut State, ops: &[Op]) -> Result<(), String> {
-        let State { store, queues, .. } = state;
-        let store = self.store(store)?;
-        let mut failed = Ok(());
-        for op in ops {
-            let queue = queues.entry(op.queue).or_default();
-            if op.seq <= queue.applied {
-                continue;
-            }
-            if op.seq != queue.applied + 1 {
-                return Err(format!("change {} came after {}", op.seq, queue.applied));
-            }
-            if queue.repo_id != op.repo_id || queue.root_path != op.root_path {
-                queue.repo_id.clone_from(&op.repo_id);
-                queue.root_path.clone_from(&op.root_path);
-                let path = store.repo_path_changed(&op.repo_id, &op.root_path);
-                path.map_err(|error| error.to_string())?;
-            }
-            queue.applied = op.seq;
-            // Node did it, so its queue is ahead of this one: say so, and go on.
-            if let Err(error) = queue.apply(op) {
-                failed = Err(format!("{} was refused: {error}", op.op));
-            }
-        }
-        // All of them: a queue can also have an earlier change to store.
-        for queue in queues.values_mut() {
-            queue.save(store)?;
-        }
-        failed
-    }
-
     fn asks(&self, now: f64) -> Vec<Ask> {
         let mut state = self.lock();
         let State { store, queues, .. } = &mut *state;
@@ -793,7 +690,7 @@ impl TaskQueues {
         if queue.refusals == REFUSALS {
             let why = failed.unwrap_or_else(|| "it has newer changes".into());
             eprintln!(
-                "[coc-server] task queue of {}: Node did not start the next task {REFUSALS} times: {why}",
+                "[coc-server] task queue of {}: the next task did not start {REFUSALS} times: {why}",
                 queue.repo_id
             );
         }
@@ -845,6 +742,7 @@ fn epoch_ms() -> f64 {
 #[cfg(test)]
 pub(crate) mod tests {
     use coc_api_core::thread_move::SourceCommand;
+    use serde_json::Value;
 
     use super::*;
 
@@ -854,7 +752,6 @@ pub(crate) mod tests {
         pub queues: TaskQueues,
         /// What was asked of it and told it, a change of a queue by its name.
         pub asked: Vec<(String, Value)>,
-        seq: u64,
         _directory: tempfile::TempDir,
     }
 
@@ -863,24 +760,29 @@ pub(crate) mod tests {
             let directory = tempfile::tempdir().unwrap();
             let chats = ChatDatabase::default();
             chats.open(directory.path().to_str().unwrap()).unwrap();
-            let mut node = Self {
-                queues: TaskQueues::new(chats),
-                asked: Vec::new(),
-                seq: 0,
-                _directory: directory,
-            };
+            let queues = TaskQueues::new(chats);
+            queues.place(1, "repo", "/repo").unwrap();
+            let mut node = Self { queues, asked: Vec::new(), _directory: directory };
             node.send("open", json!([100]));
             node.send("startProcessing", json!([0, 2, 1]));
             node
         }
 
-        fn op(&mut self, op: &str, args: Value) -> Op {
-            self.seq += 1;
-            let body = json!({
-                "queue": 1, "seq": self.seq, "repoId": "repo", "rootPath": "/repo",
-                "op": op, "args": args.to_string(), "made": "made", "now": NOW,
-            });
-            serde_json::from_value(body).unwrap()
+        /// Changes a queue in one step.
+        fn change(&self, queue: u64, ops: &[(&str, Value)]) -> Result<(), String> {
+            self.queues.own(queue, |queue| {
+                for (op, args) in ops {
+                    let Js::Arr(args) = Js::from_value(args) else { panic!("{args}") };
+                    queue.run(op, &args, Some("made"), NOW)?;
+                    queue.applied += 1;
+                }
+                Ok(())
+            })
+        }
+
+        /// How many changes the queue knows.
+        fn seen(&self) -> u64 {
+            self.queues.lock().queues[&1].applied
         }
 
         pub fn chats(&self) -> &ChatDatabase {
@@ -888,8 +790,7 @@ pub(crate) mod tests {
         }
 
         pub fn send(&mut self, op: &str, args: Value) {
-            let op = self.op(op, args);
-            self.queues.apply(&[op]).unwrap();
+            self.change(1, &[(op, args)]).unwrap();
         }
 
         fn enqueue(&mut self, id: &str, mode: &str) {
@@ -910,7 +811,7 @@ pub(crate) mod tests {
         /// What Node does with a question.
         fn start(&mut self) -> String {
             let ask = self.next_ask(NOW).unwrap();
-            assert_eq!(ask.seen, self.seq);
+            assert_eq!(ask.seen, self.seen());
             let id = ask.item.clone().unwrap();
             self.send("markStarted", json!([id]));
             assert!(self.queues.answered(&ask, true, None));
@@ -1003,14 +904,8 @@ pub(crate) mod tests {
             [("open", json!([100])), ("enqueue", json!([task])), ("cancelTask", json!(["a"]))];
         // The chat moved away and back: its first task is in both sandboxes' queues.
         for queue in [0, 2] {
-            let op = |(at, (op, args)): (usize, &(&str, Value))| {
-                let body = json!({
-                    "queue": queue, "seq": at + 1, "repoId": "old", "rootPath": "/old",
-                    "op": op, "args": args.to_string(), "made": "made", "now": NOW,
-                });
-                serde_json::from_value::<Op>(body).unwrap()
-            };
-            node.queues.apply(&ops.iter().enumerate().map(op).collect::<Vec<_>>()).unwrap();
+            node.queues.place(queue, "old", "/old").unwrap();
+            node.change(queue, &ops).unwrap();
         }
         node.enqueue("a", "ask");
         assert!(!node.queues.works_for("queue_a"));
@@ -1058,9 +953,8 @@ pub(crate) mod tests {
             [ended("stopped", "cancelled", false), ended("removed", "removed", false)]
         );
         // One that comes and goes in the same call.
-        let brief = node.op("enqueue", json!([{ "id": "brief", "type": "chat", "priority": "normal", "payload": {}, "config": {} }]));
-        let clear = node.op("clear", json!([]));
-        node.queues.apply(&[brief, clear]).unwrap();
+        let brief = json!([{ "id": "brief", "type": "chat", "priority": "normal", "payload": {}, "config": {} }]);
+        node.change(1, &[("enqueue", brief), ("clear", json!([]))]).unwrap();
         assert_eq!(
             heard(),
             [ended("cleared", "cancelled", false), ended("brief", "cancelled", false)]
@@ -1094,9 +988,8 @@ pub(crate) mod tests {
         node.send("clearHistory", json!([]));
         assert_eq!(heard(), ["started a running", "completed a", "added b", "removed b"]);
         // One that comes and goes in the same call.
-        let brief = node.op("enqueue", json!([{ "id": "brief", "type": "chat", "priority": "normal", "payload": {}, "config": {} }]));
-        let clear = node.op("clear", json!([]));
-        node.queues.apply(&[brief, clear]).unwrap();
+        let brief = json!([{ "id": "brief", "type": "chat", "priority": "normal", "payload": {}, "config": {} }]);
+        node.change(1, &[("enqueue", brief), ("clear", json!([]))]).unwrap();
         assert_eq!(heard(), ["added brief", "cancelled brief"]);
     }
 
@@ -1112,8 +1005,7 @@ pub(crate) mod tests {
              CREATE TRIGGER refuse_new BEFORE INSERT ON queue_tasks
              BEGIN SELECT RAISE(ABORT, 'refused'); END";
         database.exec(refuse).unwrap();
-        let failed = node.op("markFailed", json!(["a", "no luck"]));
-        assert!(node.queues.apply(&[failed]).is_err());
+        assert!(node.change(1, &[("markFailed", json!(["a", "no luck"]))]).is_err());
         assert!(listener.try_recv().is_err());
         database.exec("DROP TRIGGER refuse; DROP TRIGGER refuse_new").unwrap();
         node.next_ask(NOW);
@@ -1150,15 +1042,14 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_repeated_change_is_applied_once_and_a_gap_is_refused() {
-        let mut node = Node::new();
-        node.enqueue("a", "ask");
-        let again = node.op("moveToTop", json!(["a"]));
-        node.queues.apply(std::slice::from_ref(&again)).unwrap();
-        node.queues.apply(&[again]).unwrap();
-        node.op("lost", json!([]));
-        let late = node.op("cancelTask", json!(["a"]));
-        assert!(node.queues.apply(&[late]).unwrap_err().contains("came after"));
+    fn a_task_that_is_sent_again_is_queued_once() {
+        let node = Node::new();
+        let task = Js::from_value(&json!({ "id": "a", "type": "chat", "priority": "normal",
+            "repoId": "repo", "payload": { "kind": "chat", "mode": "ask" }, "config": {} }));
+        for _ in 0..2 {
+            let made = node.queues.make(1, "enqueue", std::slice::from_ref(&task));
+            assert_eq!(made.unwrap(), Js::str("a"));
+        }
         assert_eq!(node.stored(), pairs(&[("a", "queued")]));
     }
 
@@ -1174,14 +1065,12 @@ pub(crate) mod tests {
             .unwrap();
         let task = json!({ "id": "a", "type": "chat", "priority": "normal", "repoId": "repo",
             "payload": { "kind": "chat", "mode": "ask" }, "config": {} });
-        let op = node.op("enqueue", json!([task]));
-        assert!(node.queues.apply(std::slice::from_ref(&op)).unwrap_err().contains("refused"));
+        let refused = node.change(1, &[("enqueue", json!([task]))]);
+        assert!(refused.unwrap_err().contains("refused"));
         assert_eq!(node.next_ask(NOW), None);
         database.exec("DROP TRIGGER refuse").unwrap();
-        // Sent again, it is stored though it was applied before.
-        node.queues.apply(&[op]).unwrap();
-        assert_eq!(node.stored(), pairs(&[("a", "queued")]));
         assert_eq!(node.start(), "a");
+        assert_eq!(node.stored(), pairs(&[("a", "running")]));
     }
 
     #[test]
@@ -1205,9 +1094,7 @@ pub(crate) mod tests {
     fn stores_the_new_folder_of_a_repo_that_moved() {
         let mut node = Node::new();
         node.enqueue("a", "ask");
-        let moved = json!({ "queue": 0, "seq": 1, "repoId": "repo", "rootPath": "/moved",
-            "op": "moved", "args": "[]", "now": NOW });
-        node.queues.apply(&[serde_json::from_value(moved).unwrap()]).unwrap();
+        node.queues.place(1, "repo", "/moved").unwrap();
         let mut state = node.queues.lock();
         let paths = state.store.as_mut().unwrap().load_repo_paths().unwrap();
         assert_eq!(paths, [("repo".to_owned(), "/moved".to_owned())]);
@@ -1256,20 +1143,16 @@ pub(crate) mod tests {
 
     /// Answers the queue's questions as Node does. Any runner of its own refuses.
     pub(crate) async fn serve(node: Arc<Mutex<Node>>) -> Upstream {
-        use std::future::IntoFuture;
-
         use axum::http::{StatusCode, Uri};
         use axum::Router;
         use bytes::Bytes;
 
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let addr = listener.local_addr().unwrap();
         let app = Router::new().fallback(move |uri: Uri, body: Bytes| async move {
             let path = uri.path();
             let body: Value = serde_json::from_slice(&body).unwrap();
             let mut node = node.lock().unwrap();
             let result = match path.rsplit('/').next().unwrap() {
-                "queue-start" if body["seen"] == node.seq => {
+                "queue-start" if body["seen"] == node.seen() => {
                     node.send("markStarted", json!([body["item"]]));
                     json!({ "started": true })
                 }
@@ -1295,8 +1178,7 @@ pub(crate) mod tests {
             let status = if result.is_null() { StatusCode::BAD_REQUEST } else { StatusCode::OK };
             (status, answer.to_string())
         });
-        tokio::spawn(axum::serve(listener, app).into_future());
-        Upstream { addr, secret: hyper::header::HeaderValue::from_static("secret") }
+        Upstream::new(app)
     }
 
     pub(crate) async fn until(check: impl Fn() -> bool) {
@@ -1315,7 +1197,7 @@ pub(crate) mod tests {
         let queues = node.lock().unwrap().queues.clone();
         let runner = Arc::new(Scripted(Mutex::default()));
         let upstream = serve(Arc::clone(&node)).await;
-        let of_node = Arc::new(crate::turns::NodeRunner { node: upstream.clone() });
+        let of_node = Arc::new(crate::turns::TaskRunner { node: upstream.clone() });
         queues.start(upstream, vec![runner.clone(), of_node]);
         let enqueue = |id: &str, provider: &str, script: Value, config: Value| {
             let payload =
@@ -1360,10 +1242,10 @@ pub(crate) mod tests {
         node.lock().unwrap().send("cancelTask", json!(["waiting"]));
         until(|| queues.lock().queues[&1].runs.is_empty()).await;
 
-        // Node takes what no runner does, and here it refuses.
+        // The last runner takes what no other does, and here it cannot.
         enqueue("node", "other", json!([]), json!({}));
         ends("node", "failed").await;
-        assert!(field("node", "error").contains("The Node server did not run the task"));
+        assert!(field("node", "error").contains("the task was not run"));
 
         enqueue("last", "scripted", json!(["no folder"]), json!({ "pauseOnFailure": true }));
         ends("last", "failed").await;

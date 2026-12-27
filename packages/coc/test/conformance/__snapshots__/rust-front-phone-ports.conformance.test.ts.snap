@@ -2085,7 +2085,7 @@ exports[`Rust front phone ports > lets phones in through the Dev Tunnel port 1`]
       "an SSH phone",
       "two credentials",
     ],
-    "404 no type """: [
+    "405 no type """: [
       "a tunnel phone",
       "more after it",
     ],

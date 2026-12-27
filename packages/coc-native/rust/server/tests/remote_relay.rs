@@ -9,7 +9,6 @@ use std::time::Duration;
 use crate::common;
 use axum::body::Body;
 use axum::extract::Request;
-use axum::http::HeaderValue;
 use axum::response::Response;
 use axum::Router;
 use bytes::Bytes;
@@ -99,8 +98,6 @@ struct Setup {
     phones: u16,
     remote: SocketAddr,
     asked: Seen,
-    /// What reached the server behind this one.
-    behind: Seen,
     known: Arc<Mutex<Vec<String>>>,
     left: oneshot::Receiver<()>,
     _kept: (watch::Sender<Readiness>, tempfile::TempDir),
@@ -108,14 +105,9 @@ struct Setup {
 
 impl Setup {
     async fn new() -> Self {
-        Self::with(true).await
-    }
-
-    async fn with(gated: bool) -> Self {
         let (leave, left) = oneshot::channel();
         let (remote, asked) = server("other", leave).await;
-        let (node, behind) = server("this", oneshot::channel().0).await;
-        // Node's list may end an address with slashes; a page never does.
+        // The list may end an address with slashes; a page never does.
         let known = Arc::new(Mutex::new(vec![format!("http://{remote}/")]));
         let addresses = known.clone();
         let mut registry = Registry::default();
@@ -123,10 +115,9 @@ impl Setup {
         let local = Arc::new(OnceLock::new());
         let _ = local.set(registry);
 
-        let (ready, starting) = watch::channel(Readiness::Ready(node));
+        let (ready, starting) = watch::channel(Readiness::Ready);
         let ports = PhonePorts::with_address(|| None);
-        let gate = gated.then(|| ports.gate());
-        let front = Front::new(HeaderValue::from_static("s"), starting, local, gate);
+        let front = Front::new(starting, local, ports.gate(), None);
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         ports.connect(&front);
@@ -142,7 +133,7 @@ impl Setup {
         std::fs::write(data.path().join("devices.json"), devices).unwrap();
         ports.open(data.path().to_owned(), "127.0.0.1", port, true).await.unwrap();
         let phones = ports.tunnel().await.unwrap();
-        Self { port, phones, remote, asked, behind, known, left, _kept: (ready, data) }
+        Self { port, phones, remote, asked, known, left, _kept: (ready, data) }
     }
 
     fn path(&self, path: &str) -> String {
@@ -156,7 +147,6 @@ impl Setup {
     /// Nobody was asked anything.
     fn untouched(&self) {
         assert_eq!(*self.asked.lock().unwrap(), [""; 0]);
-        assert_eq!(*self.behind.lock().unwrap(), [""; 0]);
     }
 }
 
@@ -224,7 +214,6 @@ async fn passes_calls_on_without_credentials() {
     for kept in ["set-cookie", "access-control-"] {
         assert!(!answer.head.contains(kept), "{}", answer.head);
     }
-    assert_eq!(*setup.behind.lock().unwrap(), [""; 0]);
 }
 
 /// The other server's answer to a `HEAD` doesn't get a length it didn't say.
@@ -330,7 +319,7 @@ async fn reaches_only_the_api_of_known_servers() {
         setup.path("/"),
         setup.path("/index.html"),
         setup.path("/mcp"),
-        setup.path("/__coc_internal/v1/query/x"),
+        setup.path("/query/x"),
         setup.path("/api/../mcp"),
         setup.path("/api/%2e%2e/mcp"),
         setup.path("/api/..%5cmcp"),
@@ -367,15 +356,6 @@ async fn phones_pass_the_gate_first() {
     let answer = ask(setup.phones, "GET", &setup.path("/api/health"), PHONE, "").await;
     let headers = &answer.json()["headers"];
     assert_eq!((&headers["x-coc-phone"], &headers["x-coc-device"]), (&json!("1"), &Value::Null));
-}
-
-/// Where Node has the phone gate, it judges who asks.
-#[tokio::test]
-async fn leaves_phones_to_node_without_the_gate() {
-    let setup = Setup::with(false).await;
-    let answer = setup.ask("/api/health", "X-Coc-Phone: 1\r\n").await;
-    assert_eq!(answer.json()["server"], "this");
-    assert_eq!(setup.ask("/api/health", "").await.json()["server"], "other");
 }
 
 #[tokio::test]

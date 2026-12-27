@@ -1,11 +1,9 @@
-//! The canvas extensions ([`crate::canvas_extensions`]) when no Node server
-//! runs (`without_node`): when they start and stop with the settings, the chats
-//! and the repos, where they are, and what one may ask about its chat. For
-//! `node` this is coc's `server/canvas-extensions/` (`front-canvas-extensions.ts`,
-//! `host-callbacks.ts`, `conversation-callbacks.ts`, `discovery.ts`).
+//! When the canvas extensions ([`crate::canvas_extensions`]) start and stop with
+//! the settings, the chats and the repos, where they are, and what one may ask
+//! about its chat.
 //!
-//! Each extension still is a program for Node.js, which coc-server starts. What
-//! it may do with its chat's tools is in [`chat_tools`].
+//! Each extension is a program for Node.js, which coc-server starts. What it may do
+//! with its chat's tools is in [`chat_tools`].
 
 mod chat_tools;
 

@@ -1,7 +1,6 @@
 //! Codex as a chat turn's [`Provider`]: a prepared turn on a `codex
 //! app-server` of coc-server's own ([`clients`]), with the commands Codex asks
-//! about screened here. What Node's `CodexSDKService.sendMessage` /
-//! `runTurn` (coc's `agents/codex-sdk-service.ts`) do around a turn:
+//! about screened here:
 //!
 //! - The thread starts, or resumes the chat's session; its options are
 //!   `planCodexThread`'s (model normalized, effort, folder, no approvals and a
@@ -13,7 +12,7 @@
 //!   top of the chat's own `codexThreadConfig`; the effective skills folder is
 //!   offered as a skill root.
 //! - A chat's process stays warm for its next turn ([`clients`], the bounded
-//!   idle lifetime of Node's warm registry, `COC_WARM_CLIENT_TTL_MS`); a turn
+//!   idle lifetime `COC_WARM_CLIENT_TTL_MS`); a turn
 //!   with its own environment variables gets a process of its own, stopped
 //!   with it.
 //! - With `codex.baseUrl` set, the process sends its requests to that proxy,
@@ -21,7 +20,7 @@
 //!   the chat a new process.
 //! - The turn runs on `codex_turns`' loop ([`start_turn`]): text and tool
 //!   events go into the chat's live turn, the idle and wall-clock timers stop
-//!   it with Node's messages, a stop interrupts it (`Request aborted`), a
+//!   it, a stop interrupts it (`Request aborted`), a
 //!   message steers it (`turn/steer`).
 //! - CoC gives a thread's result, a project's answer or another message of its
 //!   own only after the turn. So while the agent only waits in `wait_agent`
@@ -35,8 +34,7 @@
 //!   (30 s); one hint per wait. Without Codex's word on earlier sub-agents,
 //!   [`END_TURN`] still goes in and the hint does not.
 //! - Every command Codex asks about is screened layer by layer
-//!   ([`Guard::check_wrapped`]); without the guard all are declined, as Node's
-//!   client does without a handler.
+//!   ([`Guard::check_wrapped`]); without the guard all are declined.
 //! - Usage and compactions come from the thread's rollout
 //!   (`~/.codex/sessions`, `COC_CODEX_SESSIONS_DIR`): read every
 //!   [`USAGE_POLL`] during the turn, and once more at its end.
@@ -45,9 +43,9 @@
 //! - A chat of a sandbox in WSL has its process there ([`crate::wsl_agent`]),
 //!   on this computer's Codex config and sessions.
 //!
-//! Not here yet (the turn fails with a message that says so): a Codex found
-//! only as `node codex.js` (the native binary of `@openai/codex` is looked for
-//! from CoC's Node entry up).
+//! Not here yet (the turn fails with a message that says so): a Codex found only
+//! as `node codex.js` (the native binary of `@openai/codex` is looked for from
+//! CoC's own folder up).
 
 pub mod clients;
 
@@ -110,8 +108,6 @@ pub const NOTHING_TO_WAIT_FOR: &str =
 const IDLE_WAIT_MS: f64 = 30_000.0;
 /// How long the look for running sub-agents may take.
 const CHILDREN_TIMEOUT: Duration = Duration::from_secs(10);
-/// The switch, for messages.
-const SWITCH: &str = "COC_TURN_OWNER_CODEX=server";
 /// Variables a provider's process never gets: the owner switches are this
 /// server's and Node's alone.
 const SWITCH_PREFIXES: [&str; 3] = ["COC_STORE_OWNER_", "COC_SERVICE_OWNER_", "COC_TURN_OWNER_"];
@@ -215,7 +211,7 @@ pub(crate) fn find_codex(start: &Path) -> Result<PathBuf, String> {
         ("windows", "aarch64") => ("aarch64-pc-windows-msvc", "codex-win32-arm64"),
         ("linux", "x86_64") => ("x86_64-unknown-linux-musl", "codex-linux-x64"),
         ("linux", "aarch64") => ("aarch64-unknown-linux-musl", "codex-linux-arm64"),
-        _ => return Err(format!("Codex has no native binary for this platform ({SWITCH})")),
+        _ => return Err("Codex has no native binary for this platform".to_string()),
     };
     let exe = if cfg!(windows) { "codex.exe" } else { "codex" };
     let start: PathBuf = start
@@ -232,9 +228,8 @@ pub(crate) fn find_codex(start: &Path) -> Result<PathBuf, String> {
         })
     });
     found.ok_or_else(|| {
-        format!(
-            "Codex CLI not found: install @openai/codex with its native package for this platform ({SWITCH})"
-        )
+        "Codex CLI not found: install @openai/codex with its native package for this platform"
+            .to_string()
     })
 }
 
@@ -706,11 +701,6 @@ impl CodexProvider {
             questions: OneShots::default(),
             wsl,
         }
-    }
-
-    /// The warm processes (tests).
-    pub fn clients(&self) -> &CodexClients {
-        &self.clients
     }
 
     async fn turn(&self, turn: &Prepared, links: Links) -> Reply {

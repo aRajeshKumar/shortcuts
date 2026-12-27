@@ -1,17 +1,14 @@
-//! What the sandboxes need of a Node server, answered here when none runs
-//! (`without_node`): their settings, what their chats do, the setup commands,
-//! this server's Git sign-ins, their hidden repos, their pull requests, and the
-//! chats of one that closes or goes. Node's words for it are in coc's
-//! `sandboxFrontRegistration` (`server/rpc/sandbox-service.ts`), whose answers
-//! come from `server/sandboxes/sandbox-service.ts`.
+//! What the sandboxes ask of the rest of the server: their settings, what their
+//! chats do, the setup commands, this server's Git sign-ins, their hidden repos,
+//! their pull requests, and the chats of one that closes or goes.
 //!
 //! A sandbox closes on its own only when these answers say that nobody uses it.
 //! So one that can't be read is an error here, never a no.
 //!
 //! [`OwnSandboxes::follow_changes`] tells the pages, and the server that a
-//! sandbox was made for (coc's `server/peers/sandbox-changes.ts`), when a chat
-//! in one changes. What the chat did is noted when its turn ends: the pull
-//! requests it opened, and the commits it did not push.
+//! sandbox was made for, when a chat in one changes. What the chat did is noted
+//! when its turn ends: the pull requests it opened, and the commits it did not
+//! push.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
@@ -114,8 +111,8 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn needs_node(what: &str) -> String {
-    format!("this CoC server runs without Node, which {what} still needs")
+fn impossible(what: &str) -> String {
+    format!("{what} is not possible on this CoC server")
 }
 
 /// The id of the sandbox that is behind the hidden repo `workspace`.
@@ -394,7 +391,7 @@ impl Inner {
             }
             "pullRequestText" => self.pull_request_text(next(), next()).await,
             "createPr" => self.open_pull_request(next()).await,
-            _ => Err(needs_node(&format!("{op} of a sandbox"))),
+            _ => Err(impossible(&format!("{op} of a sandbox"))),
         }
     }
 
@@ -444,7 +441,7 @@ impl Inner {
     /// The sandbox's chats that left commands running.
     async fn with_commands(&self, record: &Js) -> Result<Vec<String>, String> {
         let Some(work) = &self.stores.running_work else {
-            return Err(needs_node("knowing which commands chats left running"));
+            return Err(impossible("knowing which commands chats left running"));
         };
         let left: HashSet<String> = work.chats().into_iter().collect();
         if left.is_empty() {
@@ -507,7 +504,7 @@ impl Inner {
             return Err("Only a deleted sandbox's chats can be purged".into());
         }
         let served = self.served.get().and_then(|served| served.handler(DELETE_CHAT));
-        let delete = served.ok_or_else(|| needs_node("deleting a chat"))?;
+        let delete = served.ok_or_else(|| impossible("deleting a chat"))?;
         let chats = self.chats(&record).await?.prop("chats");
         for chat in items(&chats) {
             let asked = json!({ "id": chat.prop("id").js_string() }).to_string();
@@ -879,7 +876,7 @@ impl Inner {
     /// Hands a finished run to the chat that started the thread.
     async fn report(&self, report: &str) -> Result<Value, String> {
         let results = self.stores.thread_results.as_ref();
-        let results = results.ok_or_else(|| needs_node("reporting a thread's results"))?;
+        let results = results.ok_or_else(|| impossible("reporting a thread's results"))?;
         let report = Js::parse(report).ok_or("the report is not JSON")?;
         let outcome = results.offer(&report, &Js::obj(self.batching()?)).await;
         let outcome = outcome.map_err(|error| error.message)?;
@@ -888,7 +885,7 @@ impl Inner {
 
     async fn end_reports(&self, running: &Value) -> Result<Value, String> {
         let results = self.stores.thread_results.as_ref();
-        let results = results.ok_or_else(|| needs_node("reporting a thread's results"))?;
+        let results = results.ok_or_else(|| impossible("reporting a thread's results"))?;
         let keys = running.as_array().into_iter().flatten().filter_map(Value::as_str);
         let running = keys.map(|key| Js::Arr(key.split('\0').map(Js::str).collect())).collect();
         let mut context = self.batching()?;

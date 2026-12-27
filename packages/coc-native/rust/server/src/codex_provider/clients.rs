@@ -1,11 +1,9 @@
-//! The `codex app-server` processes of this process's own Codex turns, and
-//! which one a chat's next turn can use again: Node's warm registry
-//! (`runWithWarmClient`, `buildWarmFactory`) on the core's [`WarmScopes`].
-//! A parked process lives `COC_WARM_CLIENT_TTL_MS` (default five minutes)
-//! after its last turn, or without a limit when pinned (project
-//! orchestrators, at most `COC_PINNED_WARM_MAX`). A turn that failed or was
-//! stopped does not park its process. No session is cached: a parked process
-//! only keeps its threads loaded.
+//! The `codex app-server` processes of this process's own Codex turns, and which
+//! one a chat's next turn can use again, on the core's [`WarmScopes`]. A parked
+//! process lives `COC_WARM_CLIENT_TTL_MS` (default five minutes) after its last
+//! turn, or without a limit when pinned (project orchestrators, at most
+//! `COC_PINNED_WARM_MAX`). A turn that failed or was stopped does not park its
+//! process. No session is cached: a parked process only keeps its threads loaded.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -173,6 +171,7 @@ impl CodexClients {
     }
 
     /// Whether `key` has a process, parked or in a turn (tests).
+    #[cfg(test)]
     pub fn is_warm(&self, key: &str) -> bool {
         lock(&self.0.warm).scopes.is_warm(key)
     }

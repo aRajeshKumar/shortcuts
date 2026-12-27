@@ -2,10 +2,14 @@
 //! the tools of its own turns is tested in coc
 //! (`test/server/executors/front-turn-tools.test.ts`).
 
+use std::time::Duration;
+
+use crate::common;
 use crate::common::{node_answering, NodeAnswer, Seen};
 use coc_base::CancellationToken;
 use coc_native_core::comments::stored::{StoredComments, StoredKind};
 use coc_native_core::comments::JsJson;
+use coc_native_core::mcp_client::{Endpoint, McpScope, ScopeOptions, Server};
 use coc_native_core::ralph::json::Js;
 use coc_server::agent_tools::AgentTools;
 use coc_server::chat_database::ChatDatabase;
@@ -51,8 +55,7 @@ async fn setup(built: Value, decision: Value) -> Setup {
         ("agent-script-call", NodeAnswer::reply(line)),
         ("agent-tool-approval", NodeAnswer::reply(approval)),
         ("agent-tool-op", json!(r#"{"ok":"scope"}"#).into()),
-    ])
-    .await;
+    ]);
     let (chats, mcp) = (ChatDatabase::default(), McpClients::default());
     let agent =
         AgentTools::new(chats.clone(), mcp.clone(), None, Default::default(), Default::default());
@@ -140,7 +143,7 @@ impl Setup {
                 let told = seen.iter().filter(|(path, _)| path.contains("comment"));
                 return told.map(|(_, body)| serde_json::from_str(body).unwrap()).collect();
             }
-            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            tokio::time::sleep(Duration::from_millis(10)).await;
         }
         panic!("the turn's tools never ended");
     }
@@ -160,7 +163,7 @@ impl Setup {
             if bodies.len() >= count {
                 return bodies;
             }
-            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            tokio::time::sleep(Duration::from_millis(10)).await;
         }
         panic!("Node never got {count} {name}");
     }
@@ -256,11 +259,10 @@ async fn only_a_yes_from_the_user_lets_a_command_run() {
         assert_eq!(setup.got("turn-approval", 1).await[0]["request"], command);
     }
 
-    // Node has gone away.
+    // The server is stopping.
     let setup = setup(built(), json!("approve-once")).await;
     let open = setup.open(&settings()).await.unwrap();
-    let gone = Upstream { addr: "127.0.0.1:1".parse().unwrap(), ..setup.node.clone() };
-    let lost = turn_tools::approver(&gone, "turn");
+    let lost = turn_tools::approver(&common::gone(), "turn");
     assert!(lost.ask(&command).await.is_err());
     drop(open);
 
@@ -389,7 +391,7 @@ async fn a_script_ends_with_its_turn_or_when_the_user_stops_it() {
         } else {
             open = None;
         }
-        let answer = tokio::time::timeout(std::time::Duration::from_secs(20), running).await;
+        let answer = tokio::time::timeout(Duration::from_secs(20), running).await;
         let answer = answer.expect("the script ends").unwrap().unwrap();
         assert!(answer.contains("The script was aborted"), "{answer}");
         drop(open);
@@ -425,12 +427,20 @@ async fn a_script_reaches_the_turns_mcp_servers_from_here() {
     }
     let setup = setup(built, Value::Null).await;
     let dir = tempfile::tempdir().unwrap();
-    let scope = setup.mcp.open(json!({
-        "scope": "scope", "connectTimeoutMs": 15000, "completeResults": false,
-        "excluded": ["s-hidden"], "tokenCache": dir.path().join("none"),
-        "servers": [{ "name": "s", "type": "stdio", "command": node, "args": ["-e", MCP_SERVER], "cwd": dir.path() }],
-    }));
-    let scope = scope.unwrap();
+    let endpoint = Endpoint::Stdio {
+        command: node,
+        args: vec!["-e".into(), MCP_SERVER.into()],
+        env: Vec::new(),
+        cwd: Some(dir.path().to_str().unwrap().to_owned()),
+    };
+    let scope = McpScope::new(ScopeOptions {
+        servers: vec![Server { name: "s".into(), endpoint, tools: None }],
+        excluded: vec!["s-hidden".into()],
+        connect_timeout: Duration::from_secs(15),
+        token_cache: dir.path().join("none"),
+        complete_results: false,
+    });
+    setup.mcp.hold("scope", scope);
     let open = setup.open(&settings()).await.unwrap();
     let tools = open.tools.clone().unwrap();
 
@@ -453,13 +463,12 @@ async fn a_script_reaches_the_turns_mcp_servers_from_here() {
     assert!(answer.contains("yes"), "{answer}");
     let cancelled = async {
         while !dir.path().join("cancelled").exists() {
-            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            tokio::time::sleep(Duration::from_millis(20)).await;
         }
     };
-    tokio::time::timeout(std::time::Duration::from_secs(20), cancelled).await.expect("cancelled");
+    tokio::time::timeout(Duration::from_secs(20), cancelled).await.expect("cancelled");
 
     // The turn's scope is over, though its tools are still offered.
-    drop(scope);
     setup.mcp.stop().await;
     let code = "return await tools.mcp_list_tools({ server: 's' });";
     let answer = call_tool(&tools, "run_tool_script", json!({ "code": code })).await.unwrap();

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { Tool } from '../../src/agents';
+import type { MockTool } from './fixtures/mock-ai';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
 import { request, seedWorkspace, seedQueueTask, updateServerSettings } from './fixtures/seed';
 
@@ -13,13 +13,12 @@ test('delegated native questions and goal review survive refresh, with no execut
         const config = await updateServerSettings(serverUrl, { 'ralph.enabled': true });
         expect(config.status).toBe(200);
         let child: { thread: string; sessionId: string } | undefined;
-        mockAI.mockSendMessage.mockImplementation(async (opts: { prompt?: string; tools?: Tool<unknown>[] }) => {
+        mockAI.mockSendMessage.mockImplementation(async (opts: { prompt?: string; tools?: MockTool[] }) => {
             if (opts.prompt?.includes('Delegate this native interview')) {
                 const send = opts.tools?.find(tool => tool.name === 'send_message');
                 if (!send?.handler) throw new Error('Delegation tool missing');
                 child = await send.handler({ content: 'Build a native interview', title: 'Native interview', workspaceId,
-                    mode: 'ralph', entryPoint: 'grill', provider: 'copilot', model: 'gpt-5.4' },
-                { sessionId: 'parent', toolCallId: 'native-delegate', toolName: 'send_message', arguments: {} }) as typeof child;
+                    mode: 'ralph', entryPoint: 'grill', provider: 'copilot', model: 'gpt-5.4' }) as typeof child;
                 return { success: true, response: 'Interview created', sessionId: 'parent' };
             }
             // ask_user posts the question and returns; the answer comes back as the interview's next turn.
@@ -29,8 +28,7 @@ test('delegated native questions and goal review survive refresh, with no execut
             }
             const ask = opts.tools?.find(tool => tool.name === 'ask_user');
             if (!ask?.handler) throw new Error('Native Ask User missing');
-            await ask.handler({ questions: [{ question: 'Which language should the feature use?', type: 'text' }] },
-                { sessionId: 'interview', toolCallId: 'native-question', toolName: 'ask_user', arguments: {} });
+            await ask.handler({ questions: [{ question: 'Which language should the feature use?', type: 'text' }] });
             return { success: true, sessionId: 'interview', response: 'Asked which language to use.' };
         });
         await seedQueueTask(serverUrl, { type: 'chat', repoId: workspaceId,

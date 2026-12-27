@@ -1,7 +1,5 @@
-//! What the Ralph sessions of this process ask for (`services::ralph_runs`,
-//! `ralph_starts` and `ralph_follow`, and the schedules that start one) when no
-//! Node server runs: coc's `server/ralph/front-ralph.ts` and
-//! `startScheduleRalph` of `server/schedule/schedule-executor.ts`.
+//! What the Ralph sessions ask for (`services::ralph_runs`, `ralph_starts` and
+//! `ralph_follow`, and the schedules that start one).
 
 use coc_native_core::queue_ops::create::may_pick_agent;
 use coc_native_core::ralph::json::Js;

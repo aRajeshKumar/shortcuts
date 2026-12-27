@@ -1,13 +1,6 @@
 import tsParser from '@typescript-eslint/parser';
 import tsPlugin from '@typescript-eslint/eslint-plugin';
 
-// Files that were converted to non-blocking request-path handling. Synchronous
-// I/O regressions in them are blocked by the rules below.
-const NON_BLOCKING_REQUEST_IO_FILES = [
-    'packages/coc/src/server/repos/tree-service.ts',
-    'packages/coc/src/server/core/api-handler.ts',
-];
-
 // The dashboard shows its text through src/i18n/locales.
 const DASHBOARD_FILES = ['packages/coc-dashboard/src/**/*.{ts,tsx}'];
 const UI_TEXT_MESSAGE = "Text people read belongs in src/i18n/locales/<language>/<area>.json. Use tr('area.key') or <Tr>.";
@@ -32,30 +25,6 @@ export default [
             eqeqeq: 'warn',
             'no-throw-literal': 'warn',
             semi: 'off',
-        },
-    },
-    {
-        files: NON_BLOCKING_REQUEST_IO_FILES,
-        rules: {
-            'no-restricted-syntax': [
-                'error',
-                {
-                    selector: 'CallExpression[callee.property.name=/Sync$/]',
-                    message:
-                        'Synchronous I/O is banned in this converted RPC request-path file (non-blocking-request-io guard). Use fs.promises.* or execAsync/execFileAsync from packages/coc-core/src/platform/exec-utils.ts.',
-                },
-                {
-                    selector: 'CallExpression[callee.name=/^(exec|execFile|spawn|fork)Sync$/]',
-                    message:
-                        'Synchronous child_process is banned in this converted RPC request-path file (non-blocking-request-io guard). Use execAsync/execFileAsync from packages/coc-core/src/platform/exec-utils.ts.',
-                },
-                {
-                    selector:
-                        'CallExpression[callee.name=/^(readFile|writeFile|appendFile|exists|stat|lstat|readdir|mkdir|rm|rmdir|unlink|readlink|realpath|copyFile|access|open|truncate|chmod|chown|rename|symlink|link)Sync$/]',
-                    message:
-                        'Synchronous fs is banned in this converted RPC request-path file (non-blocking-request-io guard). Use fs.promises.* instead.',
-                },
-            ],
         },
     },
     {

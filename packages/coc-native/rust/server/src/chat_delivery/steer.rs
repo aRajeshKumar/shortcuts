@@ -1,19 +1,11 @@
-//! Messages into a turn that runs: the rules of coc's `steerNoticeOnce`
-//! (`processes/process-message-delivery-service.ts`), `steerProcess`
-//! (`queue/queue-executor-bridge.ts`) and `steerPendingMessagesWhileIdle`
-//! (`processes/idle-pending-delivery.ts`), which Node still uses for its own
-//! senders: change both.
+//! Messages into a turn that runs ([`ChatTurns`]), with the chat's lock. The
+//! message is stored as the chat's turn before the reply it joined can end, so it
+//! comes before that in the chat.
 //!
-//! A turn that this process runs ([`ChatTurns`]) gets them here, with the
-//! chat's lock. The message is stored as the chat's turn before the reply it
-//! joined can end, so it comes before that in the chat. Node is asked for a
-//! turn that it runs (`message-steer`).
-//!
-//! Without Node this process also gives a running turn what waits behind it
-//! ([`ChatDelivery::join_waiting`]), at once when the agent is done and only
-//! background work keeps the turn open, else after [`STEER_AFTER_MS`]. What
-//! still waits once a task is over gets the next turn ([`take_up_left`]), as
-//! Node's `takeUpMessages` does.
+//! A running turn also gets what waits behind it ([`ChatDelivery::join_waiting`]),
+//! at once when the agent is done and only background work keeps the turn open,
+//! else after [`STEER_AFTER_MS`]. What still waits once a task is over gets the
+//! next turn ([`take_up_left`]).
 
 use std::collections::HashSet;
 use std::sync::PoisonError;

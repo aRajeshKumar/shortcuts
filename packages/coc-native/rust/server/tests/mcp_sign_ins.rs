@@ -62,7 +62,7 @@ impl Setup {
         let apps = ChatApps::new(&stores);
         let answers =
             Answers::from([("mcp-sign-in", json!({ "home": home, "copilot": false }).into())]);
-        let front = Front::start_with("EXTENSION_SERVICE", stores, answers, None).await;
+        let front = Front::start_with("ExtensionService", stores, answers, None).await;
         Setup { front, apps, microsoft, dir }
     }
 
@@ -153,9 +153,6 @@ async fn a_cancelled_sign_in_leaves_nothing() {
     assert_eq!(setup.get(&second).await["status"], "MCP_AUTH_STATUS_PENDING");
     assert_eq!(setup.ask("DeleteMcpAuthRequest", json!({ "id": second })).await, json!({}));
 
-    // One that Node forgets with its list does not block the next.
-    setup.start(false).await;
-    setup.front.store("mcp_sign_ins/clear", json!({})).await;
     let (last, page) = setup.start(false).await;
     assert_eq!(setup.stored(), 0);
     setup.microsoft.sign_in(&page, ME).await;

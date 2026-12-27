@@ -1,23 +1,22 @@
 //! `EventService.Watch` through a front that owns it, over HTTP and over the
-//! dashboard's WebSocket, with a Node server that streams its change
+//! dashboard's WebSocket, with a stand-in that streams the change
 //! signals.
 
 use std::convert::Infallible;
 use std::net::SocketAddr;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::common;
-use axum::http::{HeaderValue, Request, Uri};
+use axum::http::{Request, Uri};
 use axum::Router;
 use bytes::{Buf, Bytes, BytesMut};
-use coc_base::service_owner::ServiceOwners;
+use coc_api::v1::WatchLogsRequest;
 use coc_server::chat_database::ChatDatabase;
-use coc_server::proxy::{self, Readiness};
 use coc_server::rpc::Upstream;
-use coc_server::services::{self, Registry};
+use coc_server::services::Registry;
 use coc_server::stores::Stores;
-use coc_server::streams::{envelope, put_envelope};
+use coc_server::streams::{envelope, put_envelope, Item};
 use coc_server::task_queues::TaskQueues;
 use futures_util::{SinkExt, StreamExt};
 use http_body_util::channel::{Channel, Sender};
@@ -25,19 +24,18 @@ use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
 use hyper_util::rt::TokioIo;
 use serde_json::{json, Value};
-use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::watch;
+use tokio::net::TcpStream;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::WebSocketStream;
 
 const WATCH: &str = "/rpc/coc.v1.EventService/Watch";
 
-/// The streams the Node server has open, with each request's path and body.
+/// The streams the stand-in has open, with each request's path and body.
 type Open = Arc<Mutex<Vec<(String, Bytes, Sender<Bytes, Infallible>)>>>;
 
 struct Node {
-    addr: SocketAddr,
+    node: Upstream,
     open: Open,
 }
 
@@ -51,8 +49,7 @@ impl Node {
             streams.lock().unwrap().push((path, body, send));
             axum::body::Body::new(answer)
         });
-        let addr = common::serve(app).await;
-        Node { addr, open }
+        Node { node: Upstream::new(app), open }
     }
 
     /// The request and the answer of the next stream at `path`.
@@ -74,7 +71,7 @@ impl Node {
     }
 
     async fn changes(&self) -> Sender<Bytes, Infallible> {
-        self.stream("/__coc_internal/v1/stream/changes").await.1
+        self.stream("/stream/changes").await.1
     }
 }
 
@@ -82,23 +79,19 @@ async fn signal(changes: &mut Sender<Bytes, Infallible>, signals: Value) {
     changes.send_data(format!("{signals}\n").into()).await.unwrap();
 }
 
+/// Its answers besides `Watch`: the stream `WatchLogs`, which has one line.
 async fn front(node: &Node) -> SocketAddr {
-    let vars = [("COC_SERVICE_OWNER_EVENT_SERVICE".to_owned(), "server".to_owned())];
-    let owners = ServiceOwners::from_vars(services::SERVED, vars).unwrap();
-    let secret = HeaderValue::from_static("s");
-    let node = Upstream { addr: node.addr, secret: secret.clone() };
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
-    let (tx, ready) = watch::channel(Readiness::Ready(node.addr));
-    // Keep the sender alive with the proxy.
-    std::mem::forget(tx);
     // A chat database that is not open yet.
     let chats = ChatDatabase::default();
     let queue = Some(TaskQueues::new(chats.clone()));
     let stores = Stores { chats: Some(chats), queue, ..Default::default() };
-    let registry = Registry::for_owners(&owners, &node, &stores);
-    tokio::spawn(proxy::serve_with(listener, secret, ready, Arc::new(OnceLock::from(registry))));
-    addr
+    let mut registry = Registry::serving(&["EventService"], &node.node, &stores);
+    let logs = "coc.v1.ServerService/WatchLogs";
+    registry.register_stream(logs, |_, _: WatchLogsRequest, out| async move {
+        let _ = out.send(Item::Message(r#"{"line":"l"}"#.into())).await;
+        Ok(())
+    });
+    common::front_of(registry).await
 }
 
 fn framed(flags: u8, message: &str) -> Bytes {
@@ -208,9 +201,8 @@ async fn a_lost_change_stream_ends_the_watch_and_a_new_one_works() {
     assert_eq!(again.next().await, changed);
 }
 
-/// Node would send them back here.
 #[tokio::test]
-async fn what_cannot_be_followed_yet_ends_alone_and_never_goes_to_node() {
+async fn what_cannot_be_followed_yet_ends_alone() {
     let node = Node::start().await;
     let addr = front(&node).await;
     let mut signals = node.changes().await;
@@ -235,7 +227,6 @@ async fn what_cannot_be_followed_yet_ends_alone_and_never_goes_to_node() {
         let changed = json!({ "subscriptionId": "on", "changed": { "topic": "git" } });
         assert_eq!(watch.next().await, changed);
     }
-    assert!(node.take(WATCH).is_none());
 }
 
 #[tokio::test]
@@ -295,16 +286,12 @@ async fn the_dashboards_socket_carries_a_stream() {
 }
 
 #[tokio::test]
-async fn the_socket_passes_other_streams_on_and_refuses_what_is_no_call() {
+async fn the_socket_carries_other_streams_and_refuses_what_is_no_call() {
     let node = Node::start().await;
     let addr = front(&node).await;
     let mut ws = socket(addr, "http://127.0.0.1").await;
-    let call = json!({ "method": "/coc.v1.ServerService/WatchLogs", "request": { "x": 1 } });
+    let call = json!({ "method": "/coc.v1.ServerService/WatchLogs", "request": {} });
     ws.send(Message::text(call.to_string())).await.unwrap();
-    let (asked, mut events) = node.stream("/rpc/coc.v1.ServerService/WatchLogs").await;
-    assert_eq!(asked, framed(0, r#"{"x":1}"#));
-    events.send_data(framed(0, r#"{"line":"l"}"#)).await.unwrap();
-    events.send_data(framed(2, "{}")).await.unwrap();
     assert_eq!(said(&mut ws).await, r#"m{"line":"l"}"#);
     assert_eq!(said(&mut ws).await, "e{}");
 

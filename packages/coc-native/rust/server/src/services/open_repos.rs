@@ -3,8 +3,7 @@
 //!
 //! A page says so again and again; one that has been silent for ten minutes is
 //! gone. Each change is told (`open-repos-changed`), since the pull requests of
-//! these repos are read ahead; Node hands on the reports it gets itself
-//! (`git_status/open`).
+//! these repos are read ahead.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard};
@@ -56,7 +55,7 @@ pub fn register(registry: &mut Registry, status: &RepoStatus, chats: &ChatDataba
 pub struct OpenRepos {
     /// The repo each page shows, and when it last said so.
     pages: Mutex<HashMap<String, (String, Instant)>>,
-    /// What Node knows. Held while it is told, so that it hears the changes in
+    /// What was told last. Held while telling, so that the changes are heard in
     /// their order.
     told: tokio::sync::Mutex<Option<Vec<String>>>,
 }
@@ -80,7 +79,7 @@ impl OpenRepos {
         ids
     }
 
-    /// Tell Node, unless it knows. What it did not take is sent again next time.
+    /// Tell of a change. What was not taken is sent again next time.
     pub async fn tell(&self, node: &Upstream) {
         let mut told = self.told.lock().await;
         let ids = self.ids();

@@ -1,8 +1,6 @@
-//! The plugins and Global skills that a sandbox of another server came with
-//! (coc's `server/sandboxes/sandbox-plugins.ts`), for the settings
-//! (`services::extension_service`) and, when no Node server runs
-//! ([`crate::own_answers`]), for the chats. Such a sandbox's chats have these and
-//! none of this server's own.
+//! The plugins and Global skills that a sandbox of another server came with, for
+//! the settings (`services::extension_service`) and for the chats. Such a
+//! sandbox's chats have these and none of this server's own.
 
 use std::collections::HashMap;
 use std::path::Path;

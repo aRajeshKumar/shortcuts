@@ -1,9 +1,8 @@
 //! `CreateRepo`, `UpdateRepo` and `DeleteRepo`: registering a folder, changing
 //! its fields and forgetting it.
 //!
-//! Node hears of each change (`repo-changed`), since it runs the language
-//! servers, caches git status and tells the open pages. A new repo's id is
-//! made from the computer's name.
+//! Each change is told (`repo-changed`), for the language servers, the kept git
+//! status and the open pages. A new repo's id is made from the computer's name.
 
 use std::path::Path;
 

@@ -110,7 +110,7 @@ impl Fixture {
             ("github-repos", json!(["acme/app"])),
         ]);
         let front = Front::with_accounts(self.providers.clone(), answers).await;
-        front.store("accounts/open", json!({ "dataDir": self.path() })).await;
+        front.open_files("accounts", self.path());
         front
     }
 
@@ -149,7 +149,7 @@ async fn a_pasted_token_is_checked_kept_apart_and_removed() {
     assert_eq!(saved["displayName"], "ME");
     assert!(saved["addedAt"].as_str().unwrap().ends_with('Z'));
     assert!(saved.get("avatarUrl").is_none());
-    let changed = ("/__coc_internal/v1/event/accounts-changed".to_owned(), "{}".to_owned());
+    let changed = ("/event/accounts-changed".to_owned(), "{}".to_owned());
     let mut told = front.node_got();
     told.retain(|(path, _)| !path.contains("/query/"));
     assert_eq!(told, [changed]);

@@ -1,31 +1,24 @@
 //! What starts the user's and the repos' schedules, and their runs.
 //!
-//! This process keeps the clocks, builds each run's task (`schedules::tasks`),
+//! This module keeps the clocks, builds each run's task (`schedules::tasks`),
 //! hears from the task queue how it ended ([`TaskQueues::listen`]) and writes
 //! the run rows. A schedule is read from its file each time it matters; the
-//! clocks follow the files of the repos in the chat database (Node says when
-//! those changed, `schedule_runs/repos`, and passes the fires of other
-//! computers on, `schedule_runs/fire`), whose folders are watched too
-//! (`schedule_folders.rs`). A schedule runs once at a time, except by hand: a
-//! clock that comes due meanwhile is recorded as missed, and a few fires wait
-//! their turn.
+//! clocks follow the files of the repos in the chat database, whose folders are
+//! watched too (`schedule_folders.rs`). A schedule runs once at a time, except by
+//! hand: a clock that comes due meanwhile is recorded as missed, and a few fires
+//! wait their turn.
 //!
 //! What each clock waits for is written down (`schedules::clock_marks`). A
 //! time that passed while no server ran is found when the clocks start, and
 //! one that a sleeping computer slept through when its clock fires late:
 //! within the hour it runs once, late; after that one missed entry says why.
 //!
-//! Node puts the task into its queue (`schedule-task`), starts a Ralph run
-//! (`schedule-ralph`) and says when its session ended
-//! (`schedule_runs/ralph_ended`; without Node, `own_ralph.rs` does both). It
-//! tells the open pages of each run (`schedule-run`) and of changed schedules
-//! (`schedule-changed`). What happens in the repos comes from
-//! [`crate::repo_events`].
+//! `own_ralph.rs` starts a Ralph run and says when its session ended. What happens
+//! in the repos comes from [`crate::repo_events`].
 //!
-//! The clocks start once Node is healthy ([`ScheduleRuns::start`]) and stop
-//! when it closes (`schedule_runs/stop`). A run that an earlier process left
-//! going is followed on when its task is still in the queue; any other failed
-//! with that process, which does not stop its schedule.
+//! A run that an earlier process left going is followed on when its task is still
+//! in the queue; any other failed with that process, which does not stop its
+//! schedule.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::future::Future;
@@ -34,7 +27,6 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 
 use coc_api::v1::Repo;
-use coc_base::store_owner::StoreId;
 use coc_native_core::cron::{next_cron_time, resolve_time_zone};
 use coc_native_core::preferences::{read_repo_preferences, resolve_default_model, ToolPolicy};
 use coc_native_core::ralph::json::Js;
@@ -60,21 +52,18 @@ use coc_native_core::store::schedule_run::{
     load_running_before, trim_runs, upsert_run, ScheduleRunRow, MAX_RUNS_DEFAULT,
 };
 use coc_native_core::transcripts::json::Json;
-use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::oneshot;
 
 use crate::chat_database::ChatDatabase;
 use crate::clocks::Clocks;
 use crate::file_store::FileStore;
-use crate::internal::{argument, ChannelError, ErrorCode, Registry};
 use crate::own_answers::time_zone;
 use crate::repo_events::{RepoEvents, POLL_EVERY};
 use crate::rpc::{self, Upstream};
 use crate::schedule_folders::ScheduleFolders;
 use crate::services::project_service::registered_repos;
 use crate::services::pull_request_cache::now_ms;
-use crate::services::schedule_fires::{answer as answer_fire, named};
 use crate::services::Answer;
 use crate::task_queues::{Ended, TaskQueues};
 
@@ -282,65 +271,9 @@ impl ScheduleRuns {
         }))
     }
 
-    /// The calls Node makes.
-    pub fn register(&self, registry: &mut Registry) {
-        #[derive(Deserialize)]
-        #[serde(rename_all = "camelCase")]
-        struct Fired {
-            path: String,
-            authorization: Option<String>,
-            body: String,
-        }
-        #[derive(Deserialize)]
-        #[serde(rename_all = "camelCase")]
-        struct RalphEnded {
-            session_id: String,
-            reason: String,
-        }
-        let store = StoreId::ScheduleRuns.as_str();
-        let runs = self.clone();
-        registry.register(store, "repos", move |_| {
-            let runs = runs.clone();
-            async move {
-                let followed = runs.follow_registered().await;
-                let failed = |error| ChannelError::new(ErrorCode::Internal, error);
-                followed.map(|()| Value::Null).map_err(failed)
-            }
-        });
-        let runs = self.clone();
-        registry.register(store, "fire", move |body| {
-            let runs = runs.clone();
-            async move {
-                let Fired { path, authorization, body } = argument(body)?;
-                let (status, body) = answer_fire(
-                    &runs,
-                    &runs.0.chats,
-                    named(&path),
-                    authorization.as_deref(),
-                    &body,
-                )
-                .await;
-                Ok(json!({ "status": status.as_u16(), "body": body }))
-            }
-        });
-        let runs = self.clone();
-        registry.register(store, "ralph_ended", move |body| {
-            let ended = argument(body).map(|RalphEnded { session_id, reason }| {
-                runs.ralph_ended(&session_id, reason);
-                Value::Null
-            });
-            std::future::ready(ended)
-        });
-        let runs = self.clone();
-        registry.register(store, "stop", move |_| {
-            runs.0.clocks.stop();
-            async { Ok(Value::Null) }
-        });
-    }
-
     /// The Ralph session `session` ended for `reason`, and with it the run that
     /// started it.
-    pub(crate) fn ralph_ended(&self, session: &str, reason: String) {
+    pub fn ralph_ended(&self, session: &str, reason: String) {
         let waits = self.state().sessions.remove(session);
         let outcome = match ralph_reason_failed(&reason) {
             true => Outcome::Failed(reason),
@@ -381,9 +314,14 @@ impl ScheduleRuns {
         }
     }
 
+    /// Nothing fires any more.
+    pub fn stop(&self) {
+        self.0.clocks.stop();
+    }
+
     /// Keep the clocks and watch the schedule files of the repos and projects in
     /// the chat database, and of no others.
-    pub(crate) async fn follow_registered(&self) -> Result<(), String> {
+    pub async fn follow_registered(&self) -> Result<(), String> {
         // Held over the read and the clocks: an older list must not follow a
         // newer one.
         let mut folders = self.0.folders.lock().await;
@@ -1004,7 +942,7 @@ impl ScheduleRuns {
         run: &mut Run,
         fire: &Js,
     ) -> Result<Option<oneshot::Receiver<Outcome>>, String> {
-        let node = self.0.node.get().ok_or("the Node server is not ready")?;
+        let node = self.0.node.get().ok_or("the server is not ready")?;
         let (ends, ended) = oneshot::channel();
         match self.task(run, fire).await? {
             Task::None => return Ok(None),
@@ -1366,7 +1304,7 @@ fn taken(answer: Value) -> Result<String, String> {
     match (answer["id"].as_str(), answer["error"].as_str()) {
         (Some(id), _) => Ok(id.to_owned()),
         (None, Some(error)) => Err(error.to_owned()),
-        _ => Err("the Node server did not say whether it queued the task".to_owned()),
+        _ => Err("it is not known whether the task was queued".to_owned()),
     }
 }
 

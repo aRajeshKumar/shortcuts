@@ -3,14 +3,10 @@
 //! cache rules are `coc_native_core`'s.
 //!
 //! Every provider read and write of a repo is made here, so a write can drop
-//! the reads it changes. Node says on each call which repo an id is and which
-//! account it uses ([`pull_request_scope`]); tokens come from
-//! [`Credentials`] only when a provider is asked.
-//!
-//! The lists of the repos that pages show are read ahead ([`Actions::read_ahead`],
-//! or Node's list refresher with the channel operation
-//! `pull_requests/refresh-list`), and what waits for a pull request's checks
-//! reads them with `pull_requests/checks`.
+//! the reads it changes. [`pull_request_scope`] says on each call which repo an
+//! id is and which account it uses; tokens come from [`Credentials`] only when a
+//! provider is asked. The lists of the repos that pages show are read ahead
+//! ([`Actions::read_ahead`]).
 
 use std::future::Future;
 use std::sync::atomic::AtomicBool;
@@ -48,7 +44,7 @@ use serde_json::Value;
 use tokio::task::{spawn_blocking, AbortHandle, JoinSet};
 
 use super::pull_request_cache::{now_ms, Cache, Lifetime};
-use super::{node_query_failed, Answer, Code, ConnectError};
+use super::{query_failed, Answer, Code, ConnectError};
 use crate::credentials::{
     configured_ado_org, picked_account, read_accounts, AccountScope, CredentialError, Credentials,
 };
@@ -403,13 +399,23 @@ impl Actions {
         }
     }
 
+    /// Reads the open pull requests of a repo again and keeps them for
+    /// [`Self::list`].
+    async fn refresh_list(&self, repo_id: &str) -> Outcome<()> {
+        let repo = self.repo(repo_id).await?;
+        let (status, scope) = ("open", "mine");
+        let key = list_key(&repo, status, scope);
+        let load = self.clone().load_list(repo, status, scope, false);
+        self.caches.lists.load(&key, None, |_| LIST_LIFE, load).await.map(drop)
+    }
+
     /// The repo that `id` names now.
     async fn repo(&self, id: &str) -> Outcome<Arc<Repo>> {
         let scope = pull_request_scope(&self.node, id).await;
         let scope =
-            scope.map_err(|error| match node_query_failed("asking Node for the repo", error) {
+            scope.map_err(|error| match query_failed("looking up the repo", error) {
                 Answer::Error(error) => Failure::Query(error),
-                _ => Failure::Other("Node could not be asked for the repo".into()),
+                _ => Failure::Other("the repo could not be looked up".into()),
             })?;
         let scope = scope.ok_or_else(|| Failure::status(404, format!("Repo {id} not found")))?;
         Ok(repo_in(id, scope))
@@ -480,23 +486,9 @@ impl Actions {
         Ok((page.collect(), list.fetched_at))
     }
 
-    /// Reads the open pull requests of a repo again and keeps them for
-    /// [`Self::list`].
-    pub async fn refresh_list(&self, repo_id: &str) -> Result<(), ChannelError> {
-        let refresh = async {
-            let repo = self.repo(repo_id).await?;
-            let (status, scope) = ("open", "mine");
-            let key = list_key(&repo, status, scope);
-            let load = self.clone().load_list(repo, status, scope, false);
-            self.caches.lists.load(&key, None, |_| LIST_LIFE, load).await
-        };
-        let refreshed = refresh.await.map(|_| ());
-        refreshed.map_err(|error: Failure| ChannelError::new(ErrorCode::Internal, error.message()))
-    }
-
     /// A pull request with the state of its checks now, past every cache.
-    /// Node gives the scope, since a sandbox's repo
-    /// is not a registered one.
+    /// The caller gives the scope, since a sandbox's repo is not a registered
+    /// one.
     pub async fn current_checks(&self, body: Value) -> Result<Value, ChannelError> {
         let ask: ChecksAsk = serde_json::from_value(body)
             .map_err(|error| ChannelError::new(ErrorCode::InvalidArgument, error.to_string()))?;

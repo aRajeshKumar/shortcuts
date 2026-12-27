@@ -3,10 +3,8 @@
 //! `coc_native_core::language_servers::host`; this module gives it sockets and
 //! callers.
 //!
-//! Where a repo is and how many servers may run come from Node each time
+//! Where a repo is and how many servers may run are asked for each time
 //! (`language-server-context`).
-//!
-//! Node's side is coc's `server/language-servers/front-language-servers.ts`.
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -14,7 +12,6 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
 use bytes::Bytes;
-use coc_base::store_owner::StoreId;
 use coc_native_core::language_servers::host::{
     HostCall, HostEvent, HostFacts, HostOptions, LanguageServerHost, SessionLimits,
 };
@@ -26,7 +23,6 @@ use tokio::sync::mpsc::{self, UnboundedSender};
 use tokio::sync::oneshot;
 use tokio_tungstenite::tungstenite::Message;
 
-use crate::internal::{self, ChannelError, ErrorCode};
 use crate::rpc::{self, RpcError, Upstream};
 use crate::services::Registry;
 use crate::websocket::{self, closing, Socket, SocketHandler, HEARTBEAT};
@@ -182,7 +178,7 @@ impl LanguageServers {
     }
 
     /// Ends a removed repo's language servers.
-    pub(crate) async fn dispose_workspace(&self, repo: &str) -> Result<(), String> {
+    pub async fn dispose_workspace(&self, repo: &str) -> Result<(), String> {
         self.call(HostCall::DisposeWorkspace(repo.to_owned())).await.map(drop)
     }
 
@@ -222,7 +218,7 @@ impl LanguageServers {
                 }
                 Ok(context) => Ok(context),
                 Err(error) => {
-                    eprintln!("[coc-server] asking Node about an editor's repo: {error}");
+                    eprintln!("[coc-server] looking up an editor's repo: {error}");
                     let message = "Failed to validate workspace";
                     Err((4002, message, message))
                 }
@@ -279,7 +275,7 @@ impl LanguageServers {
                             match self.context(&repo).await {
                                 Ok(context) => context.limits(),
                                 Err(error) => {
-                                    eprintln!("[coc-server] asking Node for the language server limits: {error}");
+                                    eprintln!("[coc-server] looking up the language server limits: {error}");
                                     let _ = send.send(closing(1011, "Internal server error"));
                                     break;
                                 }
@@ -306,33 +302,6 @@ impl LanguageServers {
         self.0.state().clients.remove(&id);
         host.client_closed(id);
         // What is still queued goes out; the writer ends with its last sender.
-    }
-
-    /// Serve Node's calls.
-    pub fn register(&self, registry: &mut internal::Registry) {
-        macro_rules! serve {
-            ($op:literal, |$servers:ident, $repo:ident, $session:ident| $work:expr) => {
-                let servers = self.clone();
-                registry.register(StoreId::LanguageServers.as_str(), $op, move |body| {
-                    let $servers = servers.clone();
-                    async move {
-                        let text = |key: &str| body[key].as_str().unwrap_or_default().to_owned();
-                        let ($repo, $session) = (text("repoId"), text("sessionId"));
-                        $work.map_err(|error| ChannelError::new(ErrorCode::Internal, error))
-                    }
-                });
-            };
-        }
-        serve!("states", |servers, repo, _session| servers.states(&repo).await.map(Value::from));
-        serve!("retry", |servers, repo, session| {
-            servers.retry(&repo, &session).await.map(Value::from)
-        });
-        serve!("config-changed", |servers, repo, _session| {
-            servers.config_changed(&repo).await.map(Value::from)
-        });
-        serve!("dispose", |servers, repo, _session| {
-            servers.dispose_workspace(&repo).await.map(Value::from)
-        });
     }
 
     /// Answer the editors' live connections here.

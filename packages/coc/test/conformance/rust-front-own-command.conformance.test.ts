@@ -74,7 +74,7 @@ describe.skipIf(why !== undefined)(`coc without its Node script${why ? ` [skippe
     }
 
     async function address(server: { printed: string }): Promise<string> {
-        await expect.poll(() => server.printed, { timeout: 60_000, interval: 100 }).toContain('ready, without Node');
+        await expect.poll(() => server.printed, { timeout: 60_000, interval: 100 }).toContain('[coc-server] ready');
         return /listening on (http:\/\/\S+)/.exec(server.printed)![1];
     }
 

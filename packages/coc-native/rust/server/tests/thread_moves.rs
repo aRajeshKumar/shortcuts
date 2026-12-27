@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
 use async_trait::async_trait;
+use coc_native_core::peer_channel::Peer;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::documents::Documents;
@@ -323,7 +324,7 @@ impl Server {
             ("sandbox-thread-host", known.into()),
             ("sandbox-thread-extras", json!({ "extras": "{}" }).into()),
         ]);
-        let front = Front::start_with("SANDBOX_SERVICE", stores, answers, None).await;
+        let front = Front::start_with("SandboxService", stores, answers, None).await;
         let front = Arc::new(front);
         let _ = node.front.set(Arc::downgrade(&front));
         let told = Arc::<Mutex<Vec<String>>>::default();
@@ -344,7 +345,7 @@ impl Server {
             "context": { "projectId": PROJECT, "processId": "project-chat" },
         });
         let turn = json!({ "id": "r", "turn": "t", "tools": [tool] });
-        let agent = self.front.store("agent_tools/register", turn).await["result"].clone();
+        let agent = self.front.store("agent_tools/offer", turn).await["result"].clone();
         let client = reqwest::Client::builder().no_proxy().build().unwrap();
         let sent = client
             .post(format!("{}/call", agent["endpoint"].as_str().unwrap()))
@@ -478,9 +479,10 @@ impl Server {
     }
 
     async fn links_to(&self, peers: &[(&str, &str)]) {
-        let peers = peers.iter().map(|(name, url)| json!({ "identity": name, "url": url }));
-        let peers = json!({ "peers": peers.collect::<Vec<_>>() });
-        self.front.store("peer_channel/set-peers", peers).await;
+        let peers = (peers.iter())
+            .map(|(name, url)| Peer { identity: (*name).to_owned(), url: (*url).to_owned() });
+        let links = self.front.stores.peer_channel.as_ref().unwrap();
+        links.set_peers(peers.collect()).unwrap();
     }
 
     async fn moved(&self, id: &str) -> Move {

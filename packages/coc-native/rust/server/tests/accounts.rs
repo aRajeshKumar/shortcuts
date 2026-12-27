@@ -1,6 +1,5 @@
-//! The connected accounts served by the front: the `accounts` store over the
-//! internal channel, and the `SettingService` account methods through the
-//! proxy. The answers are kept in the snapshots of coc's
+//! The connected accounts served by the front: the
+//! `SettingService` account methods. The answers are kept in the snapshots of coc's
 //! `rust-front-accounts.conformance.test.ts`.
 
 use crate::common::Front;
@@ -14,45 +13,17 @@ fn account(login: &str) -> Value {
 }
 
 async fn start(dir: &tempfile::TempDir) -> Front {
-    let front = Front::start("SETTING_SERVICE").await;
-    let opened = front.store("accounts/open", json!({ "dataDir": dir.path() })).await;
-    assert_eq!(opened, json!({ "result": null }));
+    let front = Front::start("SettingService").await;
+    front.open_files("accounts", dir.path());
     front
-}
-
-#[tokio::test]
-async fn node_changes_the_accounts_over_the_internal_channel() {
-    let dir = tempfile::tempdir().unwrap();
-    let front = start(&dir).await;
-    let change = |op: Value| json!({ "dataDir": dir.path(), "args": op.to_string() });
-    let saved = front
-        .store("accounts/change", change(json!({ "op": "save", "account": account("me") })))
-        .await;
-    assert!(saved["result"].as_str().unwrap().contains(r#""login":"me""#), "{saved}");
-    let none =
-        front.store("accounts/change", change(json!({ "op": "remove", "id": "none" }))).await;
-    assert_eq!(none, json!({ "result": "false" }));
-
-    let file = dir.path().join("accounts.json");
-    assert!(std::fs::read_to_string(&file).unwrap().contains(r#""github.com": "me""#));
-    for body in [json!({}), json!({ "dataDir": dir.path(), "args": "{" })] {
-        assert_eq!(front.store("accounts/change", body).await["error"]["code"], "invalid_argument");
-    }
-    std::fs::write(&file, "{").unwrap();
-    let refused =
-        front.store("accounts/change", change(json!({ "op": "remove", "id": "me" }))).await;
-    assert_eq!(refused["error"]["code"], "internal");
-    assert!(refused["error"]["message"].as_str().unwrap().contains("is damaged"), "{refused}");
-    assert_eq!(std::fs::read_to_string(&file).unwrap(), "{");
-    assert!(front.node_got().is_empty());
 }
 
 #[tokio::test]
 async fn the_list_is_answered_here_and_node_hears_of_changes() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("accounts.json");
-    let front = Front::start("SETTING_SERVICE").await;
-    front.store("accounts/open", json!({ "dataDir": dir.path() })).await;
+    let front = Front::start("SettingService").await;
+    front.open_files("accounts", dir.path());
     front.node_got();
     assert_eq!(front.rpc("SettingService/ListAccounts", json!({})).await, json!({}));
 
@@ -72,7 +43,7 @@ async fn the_list_is_answered_here_and_node_hears_of_changes() {
         front.rpc("SettingService/UpdateAccount", update("you")).await["account"]["isDefault"],
         true
     );
-    let changed = ("/__coc_internal/v1/event/accounts-changed".to_owned(), "{}".to_owned());
+    let changed = ("/event/accounts-changed".to_owned(), "{}".to_owned());
     assert_eq!(front.node_got(), [changed]);
     let gone = front.rpc("SettingService/UpdateAccount", update("none")).await;
     assert_eq!(gone, json!({ "code": "not_found", "message": "Unknown account" }));
@@ -94,7 +65,7 @@ async fn a_damaged_file_is_an_error_here_and_node_hears_of_damage_and_repair() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("accounts.json");
     let front = start(&dir).await;
-    let changed = ("/__coc_internal/v1/event/accounts-changed".to_owned(), "{}".to_owned());
+    let changed = ("/event/accounts-changed".to_owned(), "{}".to_owned());
 
     std::fs::write(&file, "{").unwrap();
     let requests = [
@@ -136,7 +107,7 @@ async fn an_entry_that_cannot_be_read_is_an_error() {
 
 #[tokio::test]
 async fn account_methods_say_when_the_store_is_not_open() {
-    let front = Front::start("SETTING_SERVICE").await;
+    let front = Front::start("SettingService").await;
     for (method, request) in [
         ("ListAccounts", json!({})),
         ("CreateAccount", json!({ "githubToken": { "token": "ghp_x" } })),

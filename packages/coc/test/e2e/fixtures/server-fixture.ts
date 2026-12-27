@@ -1,7 +1,7 @@
 /**
- * Wraps createExecutionServer() into a Playwright test fixture that:
+ * A Playwright test fixture that:
  * 1. Creates a temp dataDir
- * 2. Starts server on port 0
+ * 2. Starts a coc-server on port 0
  * 3. Provides `baseURL` and `serverUrl` to the test
  * 4. Tears down server + cleans temp dir in teardown
  *
@@ -17,31 +17,34 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { buildSync } from 'esbuild';
-import { createE2EMockSDKService, type E2EMockAIControls } from './mock-ai';
+import { createE2EMockAI, type E2EMockAIControls } from './mock-ai';
 import { E2E_SERVER_CONFIG_YAML } from './e2e-server-config';
 import { safeRmSync } from '../../helpers/safe-rm';
 import { registerSeedStore } from './seed';
-import { startE2EFront } from './rust-front';
-import { startServerWithoutNode, WITHOUT_NODE } from './without-node';
+import { startCocServer } from './coc-server';
+import type { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 export { safeRmSync } from '../../helpers/safe-rm';
 
-// Import from compiled dist — Playwright doesn't transpile source TS
-const { createExecutionServer } = require('../../../dist/server/index');
-const { SqliteProcessStore } = require('@plusplusoneplusplus/forge');
+const forge: typeof import('@plusplusoneplusplus/forge') = require('@plusplusoneplusplus/forge');
 
-type ExecutionServer = Awaited<ReturnType<typeof createExecutionServer>>;
+export interface E2EServer {
+    url: string;
+    /** Its database, written past it: the server is told of each chat. */
+    store: SqliteProcessStore;
+    close(): Promise<void>;
+}
 
 let highlightScript: string | undefined;
 
 /** Internal context that groups resources with a shared lifecycle. */
 interface ServerContext {
-    server: ExecutionServer;
+    server: E2EServer;
     mockAI: E2EMockAIControls;
     tmpDir: string;
 }
 
 export interface ServerFixture {
-    server: ExecutionServer;
+    server: E2EServer;
     serverUrl: string;
     mockAI: E2EMockAIControls;
     /** Server data directory (e.g. ~/.coc in production, temp dir in tests) */
@@ -137,23 +140,18 @@ function mockAddresses({ slackApiUrl, telegramMockAddress }: Pick<ServerFixture,
     };
 }
 
-/** The fixture's server without Node: the tests seed its database file from here. */
-async function useServerWithoutNode(
-    tmpDir: string,
-    mocks: Record<string, string>,
-    use: (context: ServerContext) => Promise<void>,
-): Promise<void> {
-    const mockAI = createE2EMockSDKService();
-    const running = await startServerWithoutNode(tmpDir, mockAI, mocks);
-    const store = tellingStore(running.url, new SqliteProcessStore({ dbPath: path.join(tmpDir, 'processes.db') }));
-    let closed: Promise<void> | undefined;
-    const server = { url: running.url, store, close: () => closed ??= running.close() } as unknown as ExecutionServer;
+/** Start a server on `dataDir`, whose database file the tests seed from here. */
+export async function startSeededServer(dataDir: string, mockAI: E2EMockAIControls, mocks: Record<string, string> = {}): Promise<E2EServer> {
+    const running = await startCocServer(dataDir, mockAI, mocks);
+    const store = tellingStore(running.url, new forge.SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') }));
     const unregisterSeedStore = registerSeedStore(running.url, store);
-    await use({ server, mockAI, tmpDir });
-    unregisterSeedStore();
-    await server.close();
-    store.close();
-    safeRmSync(tmpDir);
+    let closed: Promise<void> | undefined;
+    const close = async () => {
+        unregisterSeedStore();
+        await running.close();
+        store.close();
+    };
+    return { url: running.url, store, close: () => closed ??= close() };
 }
 
 export const test = base.extend<ServerFixture & { _context: ServerContext }>({
@@ -182,51 +180,13 @@ export const test = base.extend<ServerFixture & { _context: ServerContext }>({
             }),
         );
 
-        const mocks = mockAddresses({ slackApiUrl, telegramMockAddress });
-        if (WITHOUT_NODE) {
-            fs.writeFileSync(path.join(tmpDir, 'config.yaml'), E2E_SERVER_CONFIG_YAML);
-            await useServerWithoutNode(tmpDir, mocks, use);
-            return;
-        }
-
-        const front = await startE2EFront(tmpDir, mocks);
-        const store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'processes.db') });
-        const mockAI = createE2EMockSDKService();
-
-        // Isolate admin-config writes per-test: point `configPath` at a unique
-        // file inside tmpDir so concurrent tests don't clobber each other's
-        // ~/.coc/config.yaml (server-scope settings writes are otherwise global and
-        // racy across parallel workers).
-        const configPath = path.join(tmpDir, 'config.yaml');
-
-        // Admin config the E2E server boots with — enables the deprecated
-        // Plans/Tasks sub-tab and pins the shell-reshaping feature flags off so
-        // the suite runs against the classic layout it targets. See
-        // e2e-server-config.ts for the full rationale; a vitest guard
-        // (test/config/e2e-server-config.test.ts) asserts the resolved flags.
-        fs.writeFileSync(configPath, E2E_SERVER_CONFIG_YAML);
-
-        const server = await createExecutionServer({
-            store,
-            port: 0,
-            host: '127.0.0.1',
-            dataDir: tmpDir,
-            aiService: mockAI.service,
-            configPath,
-        });
-
-        Object.defineProperty(server, 'url', { value: front.url });
-        // The page's server is coc-server, so closing the server closes both. A test may have closed it before the teardown does.
-        const close = server.close;
-        let closed: Promise<void> | undefined;
-        server.close = () => closed ??= close().then(() => front.close());
-        const unregisterSeedStore = registerSeedStore(server.url, store);
+        // Pins the feature flags that the suite's layout needs (test/config/e2e-server-config.test.ts).
+        fs.writeFileSync(path.join(tmpDir, 'config.yaml'), E2E_SERVER_CONFIG_YAML);
+        const mockAI = createE2EMockAI();
+        const server = await startSeededServer(tmpDir, mockAI, mockAddresses({ slackApiUrl, telegramMockAddress }));
         await use({ server, mockAI, tmpDir });
-
-        unregisterSeedStore();
+        // A test may have closed it before.
         await server.close();
-        // Allow Windows to release file handles before cleanup
-        await new Promise(r => setTimeout(r, process.platform === 'win32' ? 500 : 0));
         safeRmSync(tmpDir);
     },
 

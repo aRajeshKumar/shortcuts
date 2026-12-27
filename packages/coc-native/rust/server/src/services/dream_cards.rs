@@ -1,9 +1,6 @@
 //! AutomationService's dream cards: what a repo's dream runs suggest, and the
 //! review of each. The cards are in the chat database
-//! (`coc_native_core::dreams::store`, which Node runs through the addon).
-//!
-//! Node says whether dreams are turned on (`dreams-enabled`), and queues the
-//! run that a person starts ([`run`], `dreams-enqueue`).
+//! (`coc_native_core::dreams::store`). A person starts a run with [`run`].
 
 use coc_api::v1::{
     Automation, AutomationRun, AutomationRunStatus, DreamCard, DreamConversion, DreamSourceRange,
@@ -17,10 +14,10 @@ use coc_native_core::schedules::js_trim;
 use coc_native_core::transcripts::json::Json;
 use serde_json::json;
 
-use super::automation_service::{automation_id, once_open};
+use super::automation_service::automation_id;
 use super::project_service::with_database;
 use super::pull_request_cache::now_ms;
-use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry};
+use super::{failed, query_failed, Answer, Code, ConnectError, Registry};
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::values::{date_if_set, int32, items, text_or_empty, timestamp};
 use crate::chat_messages::Read;
@@ -46,14 +43,14 @@ fn invalid(message: impl Into<String>) -> Answer {
 async fn check_enabled(node: &Upstream) -> Result<(), Answer> {
     let enabled = rpc::query(node, "dreams-enabled", &json!({})).await;
     let enabled =
-        enabled.map_err(|error| node_query_failed("asking Node if dreams are on", error))?;
+        enabled.map_err(|error| query_failed("finding out if dreams are on", error))?;
     match enabled.as_bool() {
         Some(true) => Ok(()),
         Some(false) => {
             let message = "Dreams are turned off (dreams.enabled)";
             Err(ConnectError::new(Code::FailedPrecondition, message).into())
         }
-        None => Err(failed("asking Node if dreams are on", "not a yes or no")),
+        None => Err(failed("finding out if dreams are on", "not a yes or no")),
     }
 }
 
@@ -90,7 +87,7 @@ async fn with_cards<T: Send + 'static>(
         work(&store).map_err(refused)
     })
     .await
-    .map_err(once_open)
+
 }
 
 async fn list(
@@ -128,7 +125,7 @@ pub(super) async fn run(node: &Upstream, repo: String) -> Result<RunAutomationRe
     check_enabled(node).await?;
     let asked = json!({ "repo": repo, "manual": true });
     let queued = rpc::query_and_wait(node, "dreams-enqueue", &asked).await;
-    let queued = queued.map_err(|error| node_query_failed("queueing the dream", error))?;
+    let queued = queued.map_err(|error| query_failed("queueing the dream", error))?;
     if let Some(why) = queued["error"].as_str() {
         return Err(refusal(why.to_owned()));
     }

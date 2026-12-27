@@ -1,5 +1,6 @@
 //! The chats bound to commits: `GitService/Run`'s `bind_chat`, `unbind_chat`,
-//! `rebind_chat` and `fresh_chat`. The bindings are rows of the chat database. Node hears of a chat that changed (`chat-changed`).
+//! `rebind_chat` and `fresh_chat`. The bindings are rows of the chat database. A
+//! chat that changed is told (`chat-changed`).
 
 use coc_api::v1::run_request::Op;
 use coc_api::v1::RunResponse;

@@ -5,21 +5,18 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bytes::Bytes;
-use coc_base::service_owner::ServiceOwners;
-use coc_base::store_owner::StoreOwners;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::store::documents::Documents;
 use coc_native_core::store::process_ops::{get_process_head_json, insert_process_json};
 use coc_native_core::store::queue::has_open_task;
+use coc_server::inner_calls::answered_by;
 use coc_server::own_answers::OwnAnswers;
 use coc_server::rpc::Upstream;
 use coc_server::services::chat_queue::ChatQueue;
 use coc_server::services::chat_reads::ChatReads;
 use coc_server::services::chat_send::Sends;
-use coc_server::services::{self, Answer, Codec, Registry};
+use coc_server::services::{Answer, Codec, Registry};
 use coc_server::stores::Stores;
-use coc_server::without_node::stand_in;
-use hyper::header::HeaderValue;
 use serde_json::{json, Value};
 
 const STOP_CHAT: &str = "coc.v1.ChatService/StopChat";
@@ -42,7 +39,7 @@ fn setup_in(dir: tempfile::TempDir) -> Setup {
     let data = dir.path().to_str().unwrap().to_owned();
     let config = dir.path().join("config.yaml").to_str().unwrap().to_owned();
     std::fs::write(&config, "{}").unwrap();
-    let stores = Stores::for_owners(&StoreOwners::from_env(|_| Some("server".to_owned())).unwrap());
+    let stores = Stores::new();
     stores.settings.as_ref().unwrap().open(&config, None).unwrap();
     stores.chats.as_ref().unwrap().open(&data).unwrap();
     let place = (data, config);
@@ -65,11 +62,9 @@ impl Setup {
         setup_in(dir)
     }
 
-    /// Where this process answers in Node's place, as a server without Node
-    /// has it.
-    async fn node(&self) -> Upstream {
-        let addr = stand_in(Arc::clone(&self.own)).await.unwrap();
-        Upstream { addr, secret: HeaderValue::from_static("s") }
+    /// Whom the parts of this server ask.
+    fn node(&self) -> Upstream {
+        answered_by(Arc::clone(&self.own))
     }
 
     /// ChatService's StopChat, as a client calls it.
@@ -79,9 +74,7 @@ impl Setup {
 
     /// A method of ChatService, as a client calls it.
     async fn call(&self, method: &str, request: Value) -> Value {
-        let owners = [("COC_SERVICE_OWNER_CHAT_SERVICE".to_owned(), "server".to_owned())];
-        let owners = ServiceOwners::from_vars(services::SERVED, owners).unwrap();
-        let registry = Registry::for_owners(&owners, &self.node().await, &self.stores);
+        let registry = Registry::serving(&["ChatService"], &self.node(), &self.stores);
         match registry.handler(method).unwrap()(Codec::Json, Bytes::from(request.to_string())).await
         {
             Answer::Message(bytes) => serde_json::from_slice(&bytes).unwrap(),
@@ -137,7 +130,7 @@ impl Setup {
     /// asks for it; the task's id.
     async fn queue_once(&self, task: &str) -> String {
         let chats = self.stores.chats.clone().unwrap();
-        let reads = ChatReads::new(chats, self.node().await, None);
+        let reads = ChatReads::new(chats, self.node(), None);
         let queues = self.stores.queue.clone().unwrap();
         let queue = ChatQueue { reads, queues, sends: Sends::default(), delivery: None };
         let folder = self.dir.path().to_str().unwrap();
@@ -428,7 +421,7 @@ async fn what_keep_queued_kept_starts_nothing_by_itself_also_after_a_restart() {
     // that they run after it, in order, once).
     let server = server.restart();
     let delivery = server.stores.chat_delivery.clone().unwrap();
-    delivery.start(server.node().await).await;
+    delivery.start(server.node()).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(!server.has_open_task("queue_a"));
     let chat = server.stored("queue_a");
@@ -548,7 +541,7 @@ async fn chats_cleared_after_a_restart_end_and_stay_ended() {
     let server = server.restart();
     server.own.restore().unwrap();
     let delivery = server.stores.chat_delivery.clone().unwrap();
-    delivery.start(server.node().await).await;
+    delivery.start(server.node()).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     for chat in ended {
         assert!(!server.has_open_task(chat), "{chat}");

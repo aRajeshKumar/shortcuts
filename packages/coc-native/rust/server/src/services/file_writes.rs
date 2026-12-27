@@ -8,7 +8,6 @@
 //! A bad `ReplaceText` regular expression is refused in the words of
 //! this matcher, not of JavaScript's.
 
-use std::net::SocketAddr;
 use std::path::Path;
 use std::process::Stdio;
 
@@ -31,8 +30,8 @@ use super::file_service::{
     blocking, clean, file, invalid, note_path, of_artifacts, of_tasks, repo_error, repo_revision,
     repo_root, required, root_of, traverses, unknown_repo, Files, TRAVERSAL,
 };
-use super::{failed, failed_unknown, node_query_failed, Answer, Code, ConnectError, Registry};
-use crate::rpc;
+use super::{failed, failed_unknown, query_failed, Answer, Code, ConnectError, Registry};
+use crate::rpc::{self, Upstream};
 
 pub const CREATE_FILE: &str = "coc.v1.FileService/CreateFile";
 pub const UPDATE_FILE: &str = "coc.v1.FileService/UpdateFile";
@@ -69,8 +68,8 @@ pub fn register(registry: &mut Registry, files: &Files) {
     });
     let of = files.clone();
     registry.register_unary(REPLACE_TEXT, move |req| replace(of.clone(), req));
-    let node = files.node.addr;
-    registry.register_unary(REVEAL_FILE, move |req| reveal(node, req));
+    let node = files.node.clone();
+    registry.register_unary(REVEAL_FILE, move |req| reveal(node.clone(), req));
 }
 
 async fn create(files: Files, req: CreateFileRequest) -> Result<CreateFileResponse, Answer> {
@@ -92,7 +91,7 @@ async fn create(files: Files, req: CreateFileRequest) -> Result<CreateFileRespon
             files.project_files.create(id, path, is_dir, content, binary).await?
         }
         _ if is_dir => return Err(invalid("folders can't be created in a repo root")),
-        _ if exists(files.node.addr, &id, &path).await? => {
+        _ if exists(&files.node, &id, &path).await? => {
             let message = format!("{path} already exists");
             return Err(ConnectError::new(Code::AlreadyExists, message).into());
         }
@@ -103,7 +102,7 @@ async fn create(files: Files, req: CreateFileRequest) -> Result<CreateFileRespon
 
 /// Node's `exists`: a read that finds the file, or a folder (`Not a file`)
 /// or a `..` path, both refused as invalid.
-async fn exists(node: SocketAddr, id: &str, path: &str) -> Result<bool, Answer> {
+async fn exists(node: &Upstream, id: &str, path: &str) -> Result<bool, Answer> {
     if traverses(path) {
         return Ok(true);
     }
@@ -133,7 +132,7 @@ async fn write(
     if traverses(&path) {
         return Err(invalid(TRAVERSAL));
     }
-    let folder = repo_root(files.node.addr, &id).await?.ok_or_else(|| unknown_repo(&id))?;
+    let folder = repo_root(&files.node, &id).await?.ok_or_else(|| unknown_repo(&id))?;
     let size = content.len() as i64;
     let revision = repo_revision(&content, false)?;
     let relative = path.clone();
@@ -267,9 +266,9 @@ async fn delete(files: Files, req: DeleteFileRequest) -> Result<DeleteFileRespon
         _ => {}
     }
     // Node's `resolveDeletionRoot`: a registered folder, never a virtual one.
-    let repo = rpc::registered_repo(files.node.addr, &id, true)
+    let repo = rpc::registered_repo(&files.node, &id, true)
         .await
-        .map_err(|error| node_query_failed("asking Node for the repo folder", error))?;
+        .map_err(|error| query_failed("looking up the repo folder", error))?;
     let Some(folder) = repo.filter(|repo| !repo.r#virtual && !repo.root_path.is_empty()) else {
         let message = "Unknown or non-physical workspace";
         return Err(ConnectError::new(Code::NotFound, message).into());
@@ -306,14 +305,14 @@ async fn delete(files: Files, req: DeleteFileRequest) -> Result<DeleteFileRespon
 
 /// Shows a repo file in the file manager of this machine (Linux: its folder).
 /// Node's `revealRepoFile`: whether a file manager opened is not told.
-async fn reveal(node: SocketAddr, req: RevealFileRequest) -> Result<RevealFileResponse, Answer> {
+async fn reveal(node: Upstream, req: RevealFileRequest) -> Result<RevealFileResponse, Answer> {
     let root = req.root.unwrap_or_default();
     if root.kind != RootKind::Repo as i32 {
         return Err(invalid("files are revealed from repo roots"));
     }
     required(&root.id, "root.id")?;
     required(&req.path, "path")?;
-    let folder = repo_root(node, &root.id).await?.ok_or_else(|| unknown_repo(&root.id))?;
+    let folder = repo_root(&node, &root.id).await?.ok_or_else(|| unknown_repo(&root.id))?;
     let separator = std::path::MAIN_SEPARATOR;
     let folder = node_path_resolve(cfg!(windows), &folder);
     let path = node_path_resolve_from(cfg!(windows), &folder, &req.path);
@@ -391,7 +390,7 @@ async fn replace(files: Files, req: ReplaceTextRequest) -> Result<ReplaceTextRes
     if let Some(problem) = replace_problem(&req.query, &targets) {
         return Err(invalid(problem));
     }
-    let folder = repo_root(files.node.addr, &id).await?.ok_or_else(|| unknown_repo(&id))?;
+    let folder = repo_root(&files.node, &id).await?.ok_or_else(|| unknown_repo(&id))?;
     let (query, replacement) = (req.query, req.replacement);
     detached(async move {
         let replaced = blocking(move || {

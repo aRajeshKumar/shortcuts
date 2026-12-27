@@ -1,9 +1,8 @@
-//! `coc serve`: read its options and the config file's address as
-//! `packages/coc/src/cli.ts` does, and run this binary's own server there with
-//! the Node server behind it, which gets the other options.
+//! `coc serve`: read its options and the config file's address, and run this
+//! binary's own server there with the other options.
 //!
 //! The `coc` script, if there is one, waits for this process and passes signals on
-//! (`commands/serve-front.ts`). A server that ends before it was ready says why
+//! (`commands/serve.ts`). A server that ends before it was ready says why
 //! and answers [`CANNOT_START`], which a service manager does not restart on,
 //! or that another server uses the data folder, which it does.
 
@@ -19,7 +18,7 @@ use super::place::Place;
 use super::{err, Script};
 use crate::cli;
 
-/// `FRONT_CANNOT_START_EXIT` of `serve-front.ts`.
+/// `FRONT_CANNOT_START_EXIT` of `serve.ts`.
 const CANNOT_START: u8 = 78;
 
 /// Where the server listens, as the options, the config file and the defaults
@@ -77,9 +76,6 @@ fn serve(address: Address, words: &[String], script: &Script) -> Result<u8, Stri
     options.port = port as u16;
     options.extra = node_args(words);
     options.ready_file = script.ready_file.clone();
-    // A server archive has no Node server.
-    let entry = cli::entry(options.entry.clone());
-    options.without_node |= entry.is_some_and(|entry| cli::is_without_script(&entry));
     // The script opens the page itself.
     options.open_page = script.alone && !words.iter().any(|word| word == "--no-open");
     if let Some(node) = &script.node {

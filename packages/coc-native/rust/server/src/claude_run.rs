@@ -1,65 +1,19 @@
-//! Whole Claude chat turns, run here (`COC_TURN_OWNER_CLAUDE=server`).
+//! Whole Claude chat turns. A run starts the Claude Code CLI (or goes on with the
+//! live session of a pinned chat), sends the prompt and follows the CLI's frames to
+//! the end of the turn. What a frame means is core's `claude::turn`; [`turn`] runs
+//! its actions and the turn's timers. A pinned chat's CLI stays open between turns
+//! in [`Runs`]: a turn goes on with the idle session when its fingerprint and
+//! session match, and idle sessions are closed to make room.
 //!
-//! Ported from coc's `agents/claude-sdk-service.ts`, which still runs turns
-//! when Node owns them; both must behave the same. A run starts the Claude
-//! Code CLI (or goes on with the live session of a pinned chat), sends the
-//! prompt and follows the CLI's frames to the end of the turn. What a frame
-//! means is core's `claude::turn`; [`turn`] runs its actions and the turn's
-//! timers. A pinned chat's CLI stays open between turns in [`Runs`].
+//! [`provider`] runs it as a [`crate::chat_turns::Provider`], prepared by
+//! [`prepare`], and answers what the CLI asks: permissions behind the
+//! dangerous-command guard, and storing the tool inventory. The reply goes into
+//! the chat's live turn ([`crate::turn_writes`]) as it comes; a stopped turn fails
+//! its open tool calls and always ends as aborted, also when a frame already
+//! waiting could have ended it as a success.
 //!
-//! Node prepares the turn (flags, environment, MCP servers with the tool
-//! bridge's URL, message content, fork options) and answers what only it can:
-//! the permission prompt behind the dangerous-command guard, and storing the
-//! tool inventory. It keeps `ToolCall` records and logging.
-//!
-//! Operations, on the internal channel as `store/claude_turns/<op>`. Fields
-//! that hold JSON are JSON text.
-//!
-//! - `run` (streamed) `{run, launch, initialize, bidirectional, content,
-//!   sessionId, permissions, inventory, usage, textOnly, idleTimeoutMs, drainCapMs,
-//!   contextUsageTimeoutMs, live?: {key, fingerprint, resume, max}, writesTurn?,
-//!   processId?}`.
-//!   `launch`, `initialize` and `bidirectional` are as in
-//!   [`crate::claude_turns`]'s `open`; `content` is the user message's;
-//!   `permissions` asks Node about `can_use_tool`, `inventory` hands it the
-//!   tool inventory; `usage` polls the context
-//!   usage during the turn. With `live` the turn goes on with the idle session
-//!   kept under `key` when its `fingerprint` and session (`resume`) match, and
-//!   leaves its own open under `key`, at most `max` in all.
-//!   With `writesTurn` and the chat's `processId` (this switch and
-//!   `COC_STORE_OWNER_SQLITE=server` both on), the reply is also written here
-//!   ([`crate::turn_writes`]): every `chunk` and `tool` goes into the chat's
-//!   live turn before its line, a finished reply ends with an empty chunk, and
-//!   a stopped one fails its open tool calls.
-//!
-//!   Lines: `started`; `account {info}`; `usage {usage}`; the turn's actions as
-//!   the addon's `ClaudeTurnOutput` (`chunk`, `sessionId`, `tool`,
-//!   `backgroundTasks`, `compaction`, `rateLimit`, `permissionDenied`);
-//!   `resultFailed {json}` (the CLI's frame); `log {level, message, fields}`;
-//!   `ask {id, type, payload}` (`permission` or `inventory`; answer with
-//!   `answer`) and `cancelAsk {id}`; `ping`; last `done {result, thrown,
-//!   retry, killed, live, closed}`: `thrown` marks an error that was not the
-//!   CLI's own result, `retry` a prompt the CLI never took, `killed` a CLI
-//!   that was stopped, `live` a session left open under the key, and `closed`
-//!   the keys of idle sessions closed to make room.
-//! - `answer` `{run, id, result?|error?}`.
-//! - `steer` `{run, content}` → `{"steered"}`: a message into the running turn.
-//! - `stopTasks` `{run}` → `{"stopped"}`: end the background tasks of a
-//!   finished reply; the turn completes.
-//! - `stop` `{run}`: end the turn and the CLI's whole process tree.
-//! - `closeLive` `{key?, sessionId?}` → `{"closed": [key]}`: close idle live
-//!   sessions (all without a filter); one in use closes after its turn.
-//!
-//! A Node that goes away stops its running turns. A turn that failed here has
-//! failed; the one repeat is a live CLI found dead before it answered, which
-//! runs again on a new CLI.
-//!
-//! A turn from the queue here has no Node around it: [`provider`] runs it as a
-//! [`crate::chat_turns::Provider`], prepared by [`prepare`], and answers the
-//! questions itself.
-//!
-//! One deliberate difference from Node: a stopped turn always fails as
-//! aborted. In Node a frame already waiting could still end it as a success.
+//! A turn that failed has failed; the one repeat is a live CLI found dead before it
+//! answered, which runs again on a new CLI.
 
 mod compact;
 mod prepare;
@@ -68,7 +22,7 @@ mod question;
 mod turn;
 
 pub(crate) use prepare::proxy_env;
-pub use provider::{chat_run, ClaudeProvider};
+pub use provider::ClaudeProvider;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -82,10 +36,8 @@ use tokio::task::JoinHandle;
 
 use crate::agents_at_work::at_work;
 use crate::chat_database::ChatDatabase;
-use crate::claude_turns::{
-    forward, initialize, invalid, launch, lock, text_field, Query, AREA, LINE_QUEUE,
-};
-use crate::internal::{ChannelError, Registry};
+use crate::claude_turns::{invalid, lock, Query};
+use crate::internal::ChannelError;
 use crate::turn_writes::Reply;
 use crate::wsl_agent::WslAgent;
 use turn::{Command, Done};
@@ -116,44 +68,6 @@ struct LiveRequest {
     fingerprint: String,
     resume: Option<String>,
     max: usize,
-}
-
-fn json_text(body: &Value, key: &str) -> Result<Value, ChannelError> {
-    serde_json::from_str(text_field(body, key)?)
-        .map_err(|_| invalid(format!("`{key}` must be JSON text")))
-}
-
-impl Request {
-    fn parse(body: &Value, chats: Option<&ChatDatabase>) -> Result<Self, ChannelError> {
-        let flag = |key: &str| body[key].as_bool().unwrap_or(false);
-        let ms = |key: &str| body[key].as_f64().filter(|ms| *ms > 0.0).unwrap_or(0.0);
-        let live = match &body["live"] {
-            Value::Null => None,
-            live => Some(LiveRequest {
-                key: text_field(live, "key")?.to_owned(),
-                fingerprint: text_field(live, "fingerprint")?.to_owned(),
-                resume: live["resume"].as_str().map(str::to_owned),
-                max: live["max"].as_u64().unwrap_or(1) as usize,
-            }),
-        };
-        Ok(Self {
-            launch: launch(body)?,
-            wsl: None,
-            initialize: initialize(body)?.map(str::to_owned),
-            bidirectional: flag("bidirectional"),
-            content: json_text(body, "content")?,
-            session_id: text_field(body, "sessionId")?.to_owned(),
-            permissions: flag("permissions"),
-            inventory: flag("inventory"),
-            usage: flag("usage"),
-            text_only: flag("textOnly"),
-            idle_timeout_ms: ms("idleTimeoutMs"),
-            drain_cap: Duration::from_millis(ms("drainCapMs") as u64),
-            context_usage_timeout: Duration::from_millis(ms("contextUsageTimeoutMs") as u64),
-            live,
-            reply: Reply::asked(body, chats)?,
-        })
-    }
 }
 
 /// Node's answer to a question, or its handler's error.
@@ -219,31 +133,6 @@ impl Out {
 /// The end of a stopped turn's processes, while it is awaited.
 type Ending = Arc<Mutex<Option<JoinHandle<()>>>>;
 
-/// `lines`, its `done` said only once the turn's processes are gone: Node
-/// takes the chat for stopped then.
-fn done_after_processes(
-    mut lines: mpsc::UnboundedReceiver<Value>,
-    ending: Ending,
-) -> mpsc::UnboundedReceiver<Value> {
-    let (passed, answer) = mpsc::unbounded_channel();
-    tokio::spawn(async move {
-        while let Some(line) = lines.recv().await {
-            if line["kind"] == "done" {
-                let ending = lock(&ending).take();
-                if let Some(ending) = ending {
-                    let _ = ending.await;
-                }
-                // `done` is the last line.
-                while let Ok(line) = lines.try_recv() {
-                    let _ = passed.send(line);
-                }
-            }
-            let _ = passed.send(line);
-        }
-    });
-    answer
-}
-
 /// What reaches a running turn.
 #[derive(Clone)]
 struct Handle {
@@ -252,14 +141,6 @@ struct Handle {
     stop: Arc<watch::Sender<bool>>,
     /// Ends the processes of a stopped turn; there once its `done` line is.
     ending: Ending,
-}
-
-impl Handle {
-    /// Send a command that the turn answers; `false` when it is over.
-    async fn command(&self, make: impl FnOnce(oneshot::Sender<bool>) -> Command) -> bool {
-        let (tx, rx) = oneshot::channel();
-        self.commands.send(make(tx)).is_ok() && rx.await.unwrap_or(false)
-    }
 }
 
 /// A CLI process a turn runs on.
@@ -304,59 +185,6 @@ impl Runs {
         Self { chats, ..Self::default() }
     }
 
-    pub(crate) fn register(&self, registry: &mut Registry) {
-        let runs = self.clone();
-        registry.register_stream(AREA, "run", move |body| {
-            let runs = runs.clone();
-            async move { runs.run(&body) }
-        });
-        self.op(registry, "answer", |runs, body| async move {
-            let id = body["id"].as_u64().ok_or_else(|| invalid("`id` is required"))?;
-            let answer = match body["error"].as_str() {
-                Some(error) => Err(error.to_owned()),
-                None => Ok(json_text(&body, "result")?),
-            };
-            if let Some(run) = runs.get(&body)? {
-                run.out.answer(id, answer);
-            }
-            Ok(Value::Null)
-        });
-        self.op(registry, "steer", |runs, body| async move {
-            let content = json_text(&body, "content")?;
-            let steered = match runs.get(&body)? {
-                Some(run) => run.command(|answer| Command::Steer { content, answer }).await,
-                None => false,
-            };
-            Ok(json!({ "steered": steered }))
-        });
-        self.op(registry, "stopTasks", |runs, body| async move {
-            let stopped = match runs.get(&body)? {
-                Some(run) => run.command(|answer| Command::StopTasks { answer }).await,
-                None => false,
-            };
-            Ok(json!({ "stopped": stopped }))
-        });
-        self.op(registry, "stop", |runs, body| async move {
-            if let Some(run) = runs.get(&body)? {
-                run.stop.send_replace(true);
-            }
-            Ok(Value::Null)
-        });
-        self.op(registry, "closeLive", |runs, body| async move {
-            let (key, session) = (body["key"].as_str(), body["sessionId"].as_str());
-            Ok(json!({ "closed": runs.close_live(key, session) }))
-        });
-    }
-
-    fn op<F, Fut>(&self, registry: &mut Registry, op: &str, handler: F)
-    where
-        F: Fn(Runs, Value) -> Fut + Send + Sync + Clone + 'static,
-        Fut: std::future::Future<Output = Result<Value, ChannelError>> + Send + 'static,
-    {
-        let runs = self.clone();
-        registry.register(AREA, op, move |body| handler.clone()(runs.clone(), body));
-    }
-
     /// How many turns are running (tests).
     pub fn run_count(&self) -> usize {
         lock(&self.runs).len()
@@ -365,24 +193,6 @@ impl Runs {
     /// How many live sessions are open (tests).
     pub fn live_count(&self) -> usize {
         lock(&self.live).by_key.len()
-    }
-
-    fn get(&self, body: &Value) -> Result<Option<Handle>, ChannelError> {
-        Ok(lock(&self.runs).get(text_field(body, "run")?).cloned())
-    }
-
-    fn run(&self, body: &Value) -> Result<mpsc::Receiver<Value>, ChannelError> {
-        let id = text_field(body, "run")?.to_owned();
-        let request = Request::parse(body, self.chats.as_ref())?;
-        let (handle, run_lines) = self.start(id, request)?;
-        let (node, answer) = mpsc::channel(LINE_QUEUE);
-        let run_lines = done_after_processes(run_lines, handle.ending.clone());
-        tokio::spawn(async move {
-            if forward(run_lines, node).await {
-                handle.stop.send_replace(true);
-            }
-        });
-        Ok(answer)
     }
 
     /// Start the turn `request` as run `id`; its lines end with `done`, which

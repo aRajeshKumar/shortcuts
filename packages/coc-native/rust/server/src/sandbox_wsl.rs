@@ -1,8 +1,6 @@
 //! Sandboxes inside a WSL distribution of this Windows computer
-//! (`sandboxes.wslEnabled`, off by default): their folder there, and the
-//! setup commands that run in it. The engine's own part is core's
-//! `sandboxes::wsl`. Was coc's `server/sandboxes/sandbox-wsl.ts`, which still
-//! does it when a Node server answers the engine.
+//! (`sandboxes.wslEnabled`, off by default): their folder there, and the setup
+//! commands that run in it. The engine's own part is core's `sandboxes::wsl`.
 
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;

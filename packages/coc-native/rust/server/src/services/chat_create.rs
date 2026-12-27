@@ -1,17 +1,9 @@
 //! `CreateChat`, for `chat_queue`: a new chat is a task put in its repo's
-//! queue. The rules of the task itself are in core `queue_ops::create`, and those of a restart or a summary in
-//! `queue_ops::restart`.
+//! queue. The rules of the task itself are in core `queue_ops::create`, and those
+//! of a restart or a summary in `queue_ops::restart`.
 //!
-//! Node answers what only it knows of the chat's settings (`queue-new-chat`)
-//! and, while its queue goes first, puts the finished task in (`queue-add`).
-//! As in Node's `create`, `queue-add` finds the task's queue itself
-//! (`enqueueViaBridge`), not as the router's `enqueueAdmitted` does: a new
-//! sandbox chat's checkout is made ready when its turn is dispatched. The
-//! chat apps' requests go through the router in Node, and here through
-//! [`crate::queue_place`].
-//!
-//! Node prepares a dream whose provider is chosen from the live quotas, or
-//! that names an effort tier (`queue-new-dream`).
+//! A new sandbox chat's checkout is made ready when its turn is dispatched, not
+//! here. The chat apps' requests go through [`crate::queue_place`].
 
 use std::sync::Arc;
 
@@ -41,7 +33,7 @@ use super::chat_reads::blocking;
 use super::chat_updates::save;
 use super::project_service::items;
 use super::queue_rows::{first_task, queue_task, whole, QUEUE_PREFIX};
-use super::{failed, node_query_failed, Answer, Code};
+use super::{failed, query_failed, Answer, Code};
 use crate::chat_messages::values::{slice, string, text, timestamp, Read};
 use crate::chats::GLOBAL_WORKSPACE;
 use crate::json::struct_json;
@@ -376,11 +368,11 @@ impl ChatQueue {
 
     /// Why no chat can go to `provider`; `None` when one can.
     pub(super) async fn why_unavailable(&self, provider: &str) -> Read<Option<String>> {
-        let what = "asking Node whether the provider is there";
+        let what = "finding out whether the provider is there";
         let body = json!({ "provider": provider });
         let answer = slow_query(&self.reads.node, "queue-provider", &body)
             .await
-            .map_err(|error| node_query_failed(what, error))?;
+            .map_err(|error| query_failed(what, error))?;
         match answer.get("unavailable") {
             Some(Value::Null) => Ok(None),
             Some(Value::String(why)) => Ok(Some(why.clone())),
@@ -541,7 +533,7 @@ impl ChatQueue {
             let text = task.stringify().ok_or_else(|| failed(CREATING, "its task is empty"))?;
             let body = json!({ "task": text });
             let answer = slow_query(&self.reads.node, "queue-new-dream", &body).await.map_err(
-                |error| node_query_failed("asking which provider runs the dream", error),
+                |error| query_failed("asking which provider runs the dream", error),
             )?;
             task = match serde_json::from_value(answer) {
                 Ok(Prepared::Task(task)) => {
@@ -563,7 +555,7 @@ impl ChatQueue {
     async fn queue_new(&self, task: String) -> Read<String> {
         let added = query_and_wait(&self.reads.node, "queue-add", &json!({ "task": task }))
             .await
-            .map_err(|error| node_query_failed("adding the chat to its queue", error))?;
+            .map_err(|error| query_failed("adding the chat to its queue", error))?;
         match serde_json::from_value(added) {
             Ok(Added::Id(id)) => Ok(id),
             Ok(Added::Refused(why)) => Err(invalid(why)),
@@ -572,9 +564,9 @@ impl ChatQueue {
     }
 
     pub(super) async fn settings(&self, task: &Js) -> Read<Settings> {
-        let what = "asking Node for a new chat's settings";
+        let what = "looking up a new chat's settings";
         new_chat_settings(&self.reads.node, task).await.map_err(|error| match error {
-            NoSettings::Query(error) => node_query_failed(what, error),
+            NoSettings::Query(error) => query_failed(what, error),
             NoSettings::Answer(error) => failed(what, error),
         })
     }

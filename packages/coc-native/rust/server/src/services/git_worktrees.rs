@@ -1,8 +1,8 @@
 //! The git worktrees CoC made for a repo's isolated runs: `GitService/ListWorktrees`
 //! and `Run {remove_worktree}`, over `coc_native_core::worktrees`.
 //!
-//! The records are in the chat database. Whether the `gitWorktreeExecution` setting is on is Node's to say:
-//! its config can change while it runs.
+//! The records are in the chat database. Whether the `gitWorktreeExecution`
+//! setting is on is asked each time.
 
 use coc_api::v1::{ListWorktreesRequest, ListWorktreesResponse, RunResponse, Worktree};
 use coc_native_core::forge_git::repo::RepoGit;
@@ -16,7 +16,7 @@ use serde_json::json;
 
 use super::git_run;
 use super::git_service::{invalid, time, Repos};
-use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry};
+use super::{failed, query_failed, Answer, Code, ConnectError, Registry};
 use crate::rpc::{query_as, Upstream};
 
 pub fn register(registry: &mut Registry, repos: &Repos, node: &Upstream) {
@@ -41,7 +41,7 @@ pub(super) async fn open(
 ) -> Result<Option<Worktrees>, Answer> {
     let setting: Setting = query_as(node, "git-worktrees", &json!({}))
         .await
-        .map_err(|error| node_query_failed("asking whether worktrees are on", error))?;
+        .map_err(|error| query_failed("asking whether worktrees are on", error))?;
     if !setting.enabled {
         return Ok(None);
     }

@@ -1,6 +1,4 @@
-//! `coc.v1.FileService`, which only this front has.
-//!
-//! Answered here:
+//! `coc.v1.FileService`:
 //! - `ListFiles` and `GetFile` on repo roots, and `ListFiles` on the server
 //!   root (the repo folder picker);
 //! - `ListFiles` of a whole repo, `SearchFiles` on repo and project roots
@@ -20,15 +18,10 @@
 //! - `ListRoots`, `CreateRoot` and `DeleteRoot` (`file_roots`);
 //! - `GET /api/raw`, a file's bytes by address (`file_raw`).
 //!
-//! `RunCanvas` is Node's while Node runs the canvas extensions; it has that
-//! one method too.
-//!
-//! The file work is `coc_native_core`'s. A repo's folder comes from the Node
-//! server on every call (`rpc::registered_repo_root`, not `rpc::repo_root`:
-//! file reads refuse sandbox checkout ids, which `repo_root` answers). A
-//! failed question to Node is an error (`node_query_failed`).
+//! The file work is `coc_native_core`'s. A repo's folder is asked for on every call
+//! (`rpc::registered_repo_root`, not `rpc::repo_root`: file reads refuse sandbox
+//! checkout ids, which `repo_root` answers).
 
-use std::net::SocketAddr;
 
 use base64::Engine;
 use coc_api::v1::{
@@ -36,7 +29,6 @@ use coc_api::v1::{
     ListFilesRequest, ListFilesResponse, Root, RootKind, SearchFilesRequest, SearchFilesResponse,
     TextRange,
 };
-use coc_base::store_owner::StoreId;
 use coc_native_core::content_search::{ContentMatch, ContentSearchOptions};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::repo_files::{
@@ -53,15 +45,12 @@ use super::file_projects::ProjectFiles;
 use super::file_roots::Roots;
 use super::file_search::RepoSearch;
 use super::file_tasks::{no_search, Tasks};
-use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry};
+use super::{failed, query_failed, Answer, Code, ConnectError, Registry};
 use crate::chat_database::ChatDatabase;
 use crate::rpc::{self, Upstream};
 use crate::services::ServiceContext;
 
 pub const SERVICE: &str = "FileService";
-/// The repos, sandboxes and chats that files are of are in the chat database,
-/// and a repo's added notes folders in its settings.
-pub const STORES: &[StoreId] = &[StoreId::Sqlite, StoreId::Settings];
 pub const LIST_FILES: &str = "coc.v1.FileService/ListFiles";
 pub const GET_FILE: &str = "coc.v1.FileService/GetFile";
 pub const SEARCH_FILES: &str = "coc.v1.FileService/SearchFiles";
@@ -137,7 +126,7 @@ pub struct Search {
 }
 
 async fn list(files: Files, req: ListFilesRequest) -> Result<ListFilesResponse, Answer> {
-    let node = files.node.addr;
+    let node = &files.node;
     let root = req.root.clone().unwrap_or_default();
     match RootKind::try_from(root.kind) {
         Ok(RootKind::Server) => browse(req.path, req.show_hidden).await,
@@ -199,7 +188,7 @@ async fn get(files: Files, req: GetFileRequest) -> Result<GetFileResponse, Answe
         let preview = Some(files.previews.view(req).await?);
         return Ok(GetFileResponse { preview, ..Default::default() });
     }
-    let node = files.node.addr;
+    let node = &files.node;
     if of_tasks(req.root.as_ref()) {
         return files.tasks.get(req).await;
     }
@@ -258,7 +247,7 @@ pub(crate) fn repo_revision(content: &str, binary: bool) -> Result<String, Answe
 
 /// The folder of repo `id`, after Node's `known`: a `..` segment is refused
 /// before the repo is looked up.
-async fn repo_folder(node: SocketAddr, id: &str, path: &str) -> Result<String, Answer> {
+async fn repo_folder(node: &Upstream, id: &str, path: &str) -> Result<String, Answer> {
     required(id, "root.id")?;
     if traverses(path) {
         return Err(invalid(TRAVERSAL));
@@ -303,10 +292,10 @@ pub(crate) fn required<'a>(value: &'a str, name: &str) -> Result<&'a str, Answer
 
 /// The folder of registered repo `id` as Node's `resolveRepoRoot` finds it
 /// now, or `None` when Node's workspace list has no such repo.
-pub(crate) async fn repo_root(node: SocketAddr, id: &str) -> Result<Option<String>, Answer> {
+pub(crate) async fn repo_root(node: &Upstream, id: &str) -> Result<Option<String>, Answer> {
     rpc::registered_repo_root(node, id)
         .await
-        .map_err(|error| node_query_failed("asking Node for the repo folder", error))
+        .map_err(|error| query_failed("looking up the repo folder", error))
 }
 
 /// Whether `root` is a repo's task folders, whose calls have rules of their own.
@@ -359,7 +348,7 @@ pub(crate) fn note_path(path: &str) -> &str {
 
 /// `SearchFiles`.
 async fn search(files: Files, req: SearchFilesRequest) -> Result<SearchFilesResponse, Answer> {
-    let node = files.node.addr;
+    let node = &files.node;
     if of_tasks(req.root.as_ref()) {
         return Err(no_search());
     }

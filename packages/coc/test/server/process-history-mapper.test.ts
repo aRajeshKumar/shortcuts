@@ -1,9 +1,6 @@
 /**
- * Covers:
- * - processToHistorySummary mapping from AIProcess → HistorySummary
- * - processToQueuedTask reconstruction for requeue fallback
- * - Store-backed GET /api/queue/history after server restart
- * - Requeue fallback when in-memory history is empty
+ * Chats that a restarted server finds in the database: the queue's history, one task of it, and
+ * deleting the history.
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -11,7 +8,6 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { processToQueuedTask } from '../../src/server/shared/process-history-mapper';
 import { createExecutionServer, type RustServer } from '../helpers/rust-server';
 import { safeRmSync } from '../helpers/safe-rm';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
@@ -50,34 +46,6 @@ function request(
 
 // ============================================================================
 // Unit tests for processToQueuedTask
-// ============================================================================
-
-describe('processToQueuedTask', () => {
-    it('should reconstruct a minimal QueuedTask from an AIProcess', () => {
-        const proc: AIProcess = {
-            id: 'queue_task-456',
-            type: 'clarification',
-            promptPreview: 'test',
-            fullPrompt: 'test prompt',
-            status: 'completed',
-            startTime: new Date(),
-            workingDirectory: '/repo/my-project',
-            metadata: { type: 'clarification', workspaceId: 'ws-xyz', mode: 'autopilot' },
-            title: 'My Chat',
-        };
-        const task = processToQueuedTask(proc);
-        expect(task.id).toBe('task-456');
-        expect(task.type).toBe('chat');
-        expect(task.processId).toBe('queue_task-456');
-        expect(task.displayName).toBe('My Chat');
-        expect((task.payload as any).prompt).toBe('test prompt');
-        expect((task.payload as any).workingDirectory).toBe('/repo/my-project');
-        expect((task.payload as any).workspaceId).toBe('ws-xyz');
-    });
-});
-
-// ============================================================================
-// Integration: store-backed history survives server restart
 // ============================================================================
 
 describe('Store-backed history across restart', () => {

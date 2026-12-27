@@ -58,8 +58,8 @@ async fn start(fields: Value, turns: Value) -> Setup {
     insert_process_json(&database, &chat.to_string(), &turns.to_string()).unwrap();
     let queues = TaskQueues::new(chats.clone());
     let queue = Queue::new(&queues);
-    queue.change("open", json!([100])).await;
-    let (node, seen) = node_answering([("queue-change", taking(&queue))]).await;
+    queue.change("open", json!([100]));
+    let (node, seen) = node_answering([("queue-change", taking(&queue))]);
     let delivery = ChatDelivery::new(chats.clone(), queues.clone());
     let watches = PrWatches::new(chats.clone(), delivery.clone());
     let after = TurnAfter::new(chats, queues, &delivery, watches);
@@ -91,7 +91,7 @@ fn taking(queue: &Queue) -> NodeAnswer {
         let body: Value = serde_json::from_str(body).unwrap();
         let op = body["op"].as_str().unwrap();
         let args: Value = serde_json::from_str(body["args"].as_str().unwrap()).unwrap();
-        queue.change_now(op, args);
+        queue.change(op, args);
         json!({ "result": { "results": ["made"] } }).to_string()
     })
 }
@@ -288,8 +288,8 @@ async fn what_a_pause_kept_with_cancelled_tasks_runs_after_the_resume_in_order_o
             "payload": { "kind": "chat", "processId": CHAT, "prompt": "x" },
             "config": {}, "displayName": "x",
         });
-        setup.queue.change("enqueue", json!([task])).await;
-        setup.queue.change("cancelTask", json!([id])).await;
+        setup.queue.change("enqueue", json!([task]));
+        setup.queue.change("cancelTask", json!([id]));
     }
     // The resume's turn ends, then each that waited in its turn.
     for _ in 0..4 {
@@ -331,7 +331,7 @@ async fn a_message_whose_task_is_queued_already_is_left_to_it() {
         "priority": "normal", "payload": { "kind": "chat", "processId": CHAT, "prompt": "Next" },
         "config": {}, "displayName": "Next",
     });
-    setup.queue.change("enqueue", json!([task])).await;
+    setup.queue.change("enqueue", json!([task]));
     setup.done(&first()).await;
     assert_eq!(setup.asked(), Vec::new());
     assert_eq!(setup.waiting().len(), 1);
@@ -346,7 +346,7 @@ async fn a_review_receipt_already_queued_only_leaves_the_waiting_list() {
         "payload": { "kind": "chat", "processId": CHAT, "prompt": "Review", "relayRequestId": "r1", "workspaceId": "w1" },
         "config": {}, "displayName": "Review",
     });
-    setup.queue.change("enqueue", json!([task])).await;
+    setup.queue.change("enqueue", json!([task]));
     setup.done(&first()).await;
     assert_eq!(setup.asked(), Vec::new());
     assert_eq!(setup.waiting(), Vec::<Value>::new());
@@ -361,7 +361,7 @@ async fn a_review_receipt_of_another_chat_stays_and_is_an_error() {
         "payload": { "kind": "chat", "processId": "queue_other", "prompt": "Review", "relayRequestId": "r1" },
         "config": {}, "displayName": "Review",
     });
-    setup.queue.change("enqueue", json!([task])).await;
+    setup.queue.change("enqueue", json!([task]));
     setup.done(&first()).await;
     assert_eq!(setup.asked(), Vec::new());
     assert_eq!(setup.waiting().len(), 1);
@@ -612,7 +612,7 @@ async fn a_failed_queue_change_leaves_the_message_waiting() {
     let broken = |_: &str| {
         json!({ "error": { "code": "internal", "message": "the queue is broken" } }).to_string()
     };
-    let (node, seen) = node_answering([("queue-change", NodeAnswer::reply(broken))]).await;
+    let (node, seen) = node_answering([("queue-change", NodeAnswer::reply(broken))]);
     (setup.node, setup.seen) = (node, seen);
     setup.wait(&message("m1", "Next", json!({})));
     setup.done(&first()).await;
@@ -702,9 +702,14 @@ fn queued_task() -> Value {
 impl Setup {
     /// Name the chat, and wait until that is over.
     async fn name(&self, providers: Providers, naming: Naming) {
-        self.after.name_chat(&self.node, CHAT, providers.clone(), naming);
-        // A second call while it names the chat does nothing.
-        self.after.name_chat(&self.node, CHAT, providers, Naming::default());
+        {
+            // The first can't end before the second: it asks for the task's
+            // name last, and what is asked waits for this lock.
+            let _seen = self.seen.lock().unwrap();
+            self.after.name_chat(&self.node, CHAT, providers.clone(), naming);
+            // A second call while it names the chat does nothing.
+            self.after.name_chat(&self.node, CHAT, providers, Naming::default());
+        }
         for _ in 0..200 {
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
             let seen = self.seen.lock().unwrap();
@@ -719,7 +724,7 @@ impl Setup {
 async fn a_chat_is_named_by_its_provider_s_cheapest_model_and_its_task_after_it() {
     let turns = json!([user(0, "Fix the build", json!({})), assistant(1, json!([]))]);
     let setup = start(json!({}), turns).await;
-    setup.queue.change("enqueue", json!([queued_task()])).await;
+    setup.queue.change("enqueue", json!([queued_task()]));
     let (providers, asked) = namer("codex", "\"Fix the build.\"", None);
     setup.name(providers, naming()).await;
     assert_eq!(setup.chat()["title"], "Fix the build");
@@ -741,7 +746,7 @@ async fn a_chat_is_named_by_its_provider_s_cheapest_model_and_its_task_after_it(
 async fn a_titled_chat_is_not_asked_about_and_its_task_takes_the_custom_title() {
     let turns = json!([user(0, "Fix the build", json!({}))]);
     let setup = start(json!({ "title": "Build", "customTitle": "Mine" }), turns).await;
-    setup.queue.change("enqueue", json!([queued_task()])).await;
+    setup.queue.change("enqueue", json!([queued_task()]));
     let (providers, asked) = namer("codex", "Other", None);
     setup.name(providers, naming()).await;
     assert!(asked.lock().unwrap().is_empty());
@@ -753,7 +758,7 @@ async fn a_titled_chat_is_not_asked_about_and_its_task_takes_the_custom_title() 
 async fn a_title_stays_unset_when_its_provider_is_not_here_or_another_model_answers() {
     let turns = json!([user(0, "Fix the build", json!({}))]);
     let setup = start(json!({}), turns).await;
-    setup.queue.change("enqueue", json!([queued_task()])).await;
+    setup.queue.change("enqueue", json!([queued_task()]));
     // Claude does not run here: nobody else is asked.
     let (providers, asked) = namer("claude", "Title", None);
     setup.name(providers, naming()).await;

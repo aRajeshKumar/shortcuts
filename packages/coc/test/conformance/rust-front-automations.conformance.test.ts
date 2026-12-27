@@ -18,8 +18,8 @@ const why = rustFrontUnavailable();
 type Method = keyof typeof AutomationService.method;
 interface Answer { status: number; type?: string; body: Buffer }
 
-/** One raw request; `?node` sends it through Node. */
-function post(baseUrl: string, method: Method, request: object, { proto = false, node = false } = {}): Promise<Answer> {
+/** One raw request. */
+function post(baseUrl: string, method: Method, request: object, { proto = false } = {}): Promise<Answer> {
     const { name, input } = AutomationService.method[method] as { name: string; input: DescMessage };
     const text = JSON.stringify(request);
     const body = proto ? Buffer.from(toBinary(input, fromJsonString(input, text))) : Buffer.from(text);
@@ -44,29 +44,26 @@ const EVENT = { repoEvent: { event: 'pull_request', actions: ['opened'], filters
 const id = (scheduleId: string, workspaceId = REPO) => encodeAutomationId(workspaceId, scheduleId);
 
 describe.skipIf(why !== undefined)(`Rust front automations${why ? ` [skipped: ${why}]` : ''}`, () => {
-    let fronts: RustFront[] = [];
-    const roots = new Map<RustFront, string>();
+    let front: RustFront;
+    let root = '';
     let project = '';
 
     beforeAll(async () => {
-        fronts = await Promise.all([1, 2].map(() => startRustFront()));
-        for (const front of fronts) {
-            const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-automations-')));
-            roots.set(front, root);
-            const dir = path.join(root, '.github', 'schedules');
-            fs.mkdirSync(dir, { recursive: true });
-            fs.writeFileSync(path.join(dir, 'nightly.yml'), 'name: Nightly\non:\n  schedule:\n    - cron: "0 3 1 1 *"\ntarget: Check the night build\nmode: plan\n');
-            fs.writeFileSync(path.join(dir, 'broken.yaml'), 'name: [\n');
-            fs.writeFileSync(path.join(dir, 'old.yaml'), 'name: Old\ncron: "0 3 * * *"\n');
-            const projects = createClient(ProjectService, createConnectTransport({ baseUrl: `${front.url}/rpc`, httpVersion: '1.1' }));
-            await projects.createRepo({ id: REPO, rootPath: root, name: 'automations' });
-            const made = await projects.createProject({ name: 'Automations', repoIds: [REPO] });
-            project = made.project!.id;
-        }
+        front = await startRustFront();
+        root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-automations-')));
+        const dir = path.join(root, '.github', 'schedules');
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, 'nightly.yml'), 'name: Nightly\non:\n  schedule:\n    - cron: "0 3 1 1 *"\ntarget: Check the night build\nmode: plan\n');
+        fs.writeFileSync(path.join(dir, 'broken.yaml'), 'name: [\n');
+        fs.writeFileSync(path.join(dir, 'old.yaml'), 'name: Old\ncron: "0 3 * * *"\n');
+        const projects = createClient(ProjectService, createConnectTransport({ baseUrl: `${front.url}/rpc`, httpVersion: '1.1' }));
+        await projects.createRepo({ id: REPO, rootPath: root, name: 'automations' });
+        const made = await projects.createProject({ name: 'Automations', repoIds: [REPO] });
+        project = made.project!.id;
     }, 180_000);
     afterAll(async () => {
-        await Promise.all(fronts.map(front => front.close()));
-        for (const root of roots.values()) {fs.rmSync(root, { recursive: true, force: true });}
+        await front?.close();
+        fs.rmSync(root, { recursive: true, force: true });
     });
 
     const input = (over: object = {}) => ({
@@ -76,38 +73,41 @@ describe.skipIf(why !== undefined)(`Rust front automations${why ? ` [skipped: ${
     });
 
     /** `text` with ids and times named in order of appearance. */
-    function named(front: RustFront, text: string): string {
+    function named(text: string): string {
         const seen = new Map<string, string>();
         const name = (value: string) => seen.get(value) ?? (seen.set(value, `#${seen.size}`), seen.get(value)!);
         return text
             .replace(/WyJ[A-Za-z0-9_-]+/g, value => Buffer.from(value, 'base64url').toString())
             .replace(/sch_[0-9a-f]{12}/g, name)
+            .replace(/run_[0-9a-f]{12}/g, 'RUN').replace(/(queue_)?\d{13}-[0-9a-z]+/g, '$1TASK').replace(/"durationMs":\s?"\d+"/g, '"durationMs":"MS"')
+            // Why the agent could not start depends on the machine.
+            .replace(/("error":\s?")Copilot (?:[^"\\]|\\.)*/g, '$1WHY')
             // A map crosses protobuf in any order.
             .replace(/"params":\s*\{[^}]*\}/g, params => [...params].sort().join(''))
             .replace(/coc_at_[A-Za-z0-9_-]{43}/g, 'TOKEN')
             .replace(/[0-9a-f]{64}/g, 'HASH')
-            .replaceAll(roots.get(front)!, 'ROOT')
+            .replaceAll(root, 'ROOT')
             .replace(/"timeZone":"[^"]+"/g, '"timeZone":"ZONE"')
             .replace(/20\d\d-\d\d-\d\dT[\d:.]+Z/g, value => new Date(value).getTime() > Date.now() ? 'NEXT' : 'TIME');
     }
 
-    /** Every schedule file the front has. */
-    function files(front: RustFront): string {
+    /** Every schedule file there is. */
+    function files(): string {
         const user = path.join(front.dataDir, 'repos', REPO);
-        const shown = [path.join(user, 'schedules'), path.join(user, 'repo-schedule-overrides.json'), path.join(roots.get(front)!, '.github', 'schedules')]
+        const shown = [path.join(user, 'schedules'), path.join(user, 'repo-schedule-overrides.json'), path.join(root, '.github', 'schedules')]
             .flatMap(at => !fs.existsSync(at) ? [] : fs.statSync(at).isFile() ? [at] : fs.readdirSync(at).map(name => path.join(at, name)));
         // User schedules have random names.
         return shown.map(file => `${path.basename(file)}\n${fs.readFileSync(file, 'utf8')}`).sort((a, b) => a.replace(/sch_\w+/g, '').localeCompare(b.replace(/sch_\w+/g, ''))).join('\n');
     }
 
-    it('writes the same schedules', async () => {
-        const run = async (front: RustFront, node: boolean, proto: boolean): Promise<string[]> => {
+    it('writes schedules', async () => {
+        const run = async (proto: boolean): Promise<string[]> => {
             const log: string[] = [];
             const call = async (method: Method, request: object): Promise<any> => { // eslint-disable-line @typescript-eslint/no-explicit-any
-                const answer = await post(front.url, method, request, { proto, node });
+                const answer = await post(front.url, method, request, { proto });
                 const output = AutomationService.method[method].output as DescMessage;
                 const text = proto && answer.status === 200 ? toJsonString(output, fromBinary(output, answer.body)) : answer.body.toString();
-                log.push(named(front, `${method} ${answer.status} ${answer.type}\n${text}\n${files(front)}`));
+                log.push(named(`${method} ${answer.status} ${answer.type}\n${text}\n${files()}`));
                 return JSON.parse(text);
             };
             const update = (automation: object, updateMask?: string) => call('updateAutomation', { automation, updateMask });
@@ -157,15 +157,13 @@ describe.skipIf(why !== undefined)(`Rust front automations${why ? ` [skipped: ${
             return log;
         };
         for (const proto of [false, true]) {
-            const [direct, throughNode] = await Promise.all(fronts.map((front, index) => run(front, index === 1, proto)));
-            expect(direct[0]).toMatch(/^createAutomation 200/);
-            expect(throughNode).toEqual(direct);
-            expect(direct).toMatchSnapshot(proto ? 'proto' : 'json');
+            const log = await run(proto);
+            expect(log[0]).toMatch(/^createAutomation 200/);
+            expect(log).toMatchSnapshot(proto ? 'proto' : 'json');
         }
     }, 180_000);
 
-    it('reads the same bytes', async () => {
-        const [front] = fronts;
+    it('reads them', async () => {
         const made: string[] = [];
         for (const request of [
             { repoId: REPO, automation: input() },
@@ -192,45 +190,42 @@ describe.skipIf(why !== undefined)(`Rust front automations${why ? ` [skipped: ${
             ...['0 9 * * 1-5', '0 25 * * *', '0 9 31 2 *', '0/15 * * * *', ' ', 'é'].map((expression): [Method, object, number] => ['checkCronExpression', { expression }, 200]),
         ];
         expect(JSON.parse((await post(front.url, 'listAutomationRuns', { id: made[2] })).body.toString()).runs).toHaveLength(1);
-        const compare = async (method: Method, request: object, proto: boolean): Promise<Answer[]> =>
-            [await post(front.url, method, request, { proto }), await post(front.url, method, request, { proto, node: true })];
+        const read = async (method: Method, request: object, proto: boolean): Promise<Answer & { text: string }> => {
+            const answer = await post(front.url, method, request, { proto });
+            const output = AutomationService.method[method].output as DescMessage;
+            return { ...answer, text: named(proto && answer.status === 200 ? toJsonString(output, fromBinary(output, answer.body)) : answer.body.toString()) };
+        };
         for (const proto of [false, true]) {
+            const log: string[] = [];
             for (const [method, request, status] of reads) {
-                const [here, node] = await compare(method, request, proto);
-                expect(here.status, `${method} ${JSON.stringify(request)}`).toBe(status);
-                expect(here, `${method} ${JSON.stringify(request)}`).toEqual(node);
+                const { type, text, ...answer } = await read(method, request, proto);
+                expect(answer.status, `${method} ${JSON.stringify(request)}`).toBe(status);
+                log.push(`${named(`${method} ${JSON.stringify(request)}`)}\n${status} ${type}\n${text}`);
             }
-            // A repo schedule counts as created when it was read.
             for (const request of [{}, { repoId: REPO }, { projectId: project }, { projectId: project, skipLastRun: true }, { repoId: REPO, includeChats: true }]) {
-                const output = AutomationService.method.listAutomations.output;
-                const texts = (await compare('listAutomations', request, proto))
-                    .map(answer => named(front, proto ? toJsonString(output, fromBinary(output, answer.body)) : answer.body.toString()));
-                expect(texts[0], JSON.stringify(request)).toContain('Weekly report');
-                expect(texts[0], JSON.stringify(request)).toEqual(texts[1]);
+                const { text } = await read('listAutomations', request, proto);
+                expect(text, JSON.stringify(request)).toContain('Weekly report');
+                log.push(text);
             }
+            expect(log).toMatchSnapshot(proto ? 'proto' : 'json');
         }
         for (const automation of made) {await post(front.url, 'deleteAutomation', { id: automation });}
     }, 120_000);
 
     it('keeps every one of many changes at once', async () => {
-        for (const front of fronts) {
-            const answers = await Promise.all(Array.from({ length: 12 }, (_, i) => post(front.url, 'createAutomation', { repoId: REPO, automation: input({ name: `n${i}` }) })));
-            const ids = answers.map(answer => JSON.parse(answer.body.toString()).automation.id as string);
-            // One schedule changed both ways: no field is lost.
-            await Promise.all([['name', { name: 'both' }], ['state', { state: 'AUTOMATION_STATE_PAUSED' }], ['onFailureStop', { onFailureStop: true }], ['triggers', { triggers: [] }]]
-                .map(([updateMask, fields], i) => post(front.url, 'updateAutomation', { automation: { id: ids[0], ...fields as object }, updateMask }, { node: i % 2 === 0 })));
-            for (const node of [false, true]) {
-                const got = JSON.parse((await post(front.url, 'getAutomation', { id: ids[0] }, { node })).body.toString()).automation;
-                expect(got).toMatchObject({ name: 'both', state: 'AUTOMATION_STATE_PAUSED', onFailureStop: true });
-                expect(got.triggers).toBeUndefined();
-            }
-            await Promise.all(ids.map((automation, i) => post(front.url, 'deleteAutomation', { id: automation }, { node: i % 2 === 0 })));
-            expect(fs.existsSync(path.join(front.dataDir, 'repos', REPO, 'schedules'))).toBe(false);
-        }
+        const answers = await Promise.all(Array.from({ length: 12 }, (_, i) => post(front.url, 'createAutomation', { repoId: REPO, automation: input({ name: `n${i}` }) })));
+        const ids = answers.map(answer => JSON.parse(answer.body.toString()).automation.id as string);
+        // One schedule changed in several ways: no field is lost.
+        await Promise.all([['name', { name: 'both' }], ['state', { state: 'AUTOMATION_STATE_PAUSED' }], ['onFailureStop', { onFailureStop: true }], ['triggers', { triggers: [] }]]
+            .map(([updateMask, fields]) => post(front.url, 'updateAutomation', { automation: { id: ids[0], ...fields as object }, updateMask })));
+        const got = JSON.parse((await post(front.url, 'getAutomation', { id: ids[0] })).body.toString()).automation;
+        expect(got).toMatchObject({ name: 'both', state: 'AUTOMATION_STATE_PAUSED', onFailureStop: true });
+        expect(got.triggers).toBeUndefined();
+        await Promise.all(ids.map(automation => post(front.url, 'deleteAutomation', { id: automation })));
+        expect(fs.existsSync(path.join(front.dataDir, 'repos', REPO, 'schedules'))).toBe(false);
     }, 60_000);
 
     it('runs a schedule that was changed at its new time', async () => {
-        const [front] = fronts;
         const client = createClient(AutomationService, createConnectTransport({ baseUrl: `${front.url}/rpc`, httpVersion: '1.1' }));
         const make = async (name: string) => (await client.createAutomation({
             repoId: REPO, automation: { name, state: AutomationState.ACTIVE, triggers: [{ kind: { case: 'cron', value: { expression: '30 9 1 1 *' } } }], action: { prompt: 'p' } },

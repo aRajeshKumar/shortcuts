@@ -151,11 +151,4 @@ impl McpSignIns {
     pub fn teams_waits(&self, id: &str) -> bool {
         self.teams.active().as_ref().is_some_and(|active| active.id == id)
     }
-
-    /// Cancels whichever runs.
-    pub(super) fn stop_teams(&self) {
-        if let Some(active) = self.teams.active().take() {
-            active.stop.cancel();
-        }
-    }
 }

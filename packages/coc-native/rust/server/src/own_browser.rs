@@ -1,8 +1,6 @@
-//! What the open pages, the server's own browser and their chats need when no
-//! Node server runs (`without_node`): the streams `page-updates` and
-//! `browser-updates`, the query `browser-chat`, and what goes with a deleted
-//! chat. For `node` these are coc's `streaming/front-page-sockets.ts`,
-//! `server-browser/front-server-browser.ts` and the hooks in `index.ts`.
+//! What the open pages, the server's own browser and their chats need: the
+//! streams `page-updates` and `browser-updates`, the query `browser-chat`, and
+//! what goes with a deleted chat.
 //!
 //! A page's `/ws` hears of each changed chat only for its browser, so an
 //! update here has the three fields that reads: `id`, `workspaceId`, `status`.

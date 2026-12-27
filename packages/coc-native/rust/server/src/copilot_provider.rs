@@ -1,7 +1,6 @@
 //! Copilot as a chat turn's [`Provider`]: a prepared turn on a CLI of
 //! coc-server's own ([`crate::copilot_clis`]), with the questions the CLI asks
-//! answered here. What Node's `RequestRunner`, `runCopilotTurnInServer` and
-//! `registerCopilotCocTools` (`packages/coc/src/agents`) do around a turn.
+//! answered here.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -28,7 +27,7 @@ use crate::copilot_run::{Run, Shared, Writes};
 use crate::copilot_turns::Conn;
 use crate::one_shot::{OneShots, Question, Reply as Answer, STUCK};
 use crate::turn_guard::Guard;
-use crate::turn_writes::TurnWrites;
+use crate::turn_writes;
 use crate::wsl_agent::{copilot_files, host_images, WslAgent, WslAgents};
 
 /// The server of Microsoft Teams, which CoC signs in to itself (Node's
@@ -390,7 +389,7 @@ impl Provider for CopilotProvider {
             model: turn.settings.model.clone(),
             ..Reply::default()
         };
-        let database = match TurnWrites::database(&self.chats) {
+        let database = match turn_writes::database(&self.chats) {
             Ok(database) => database,
             Err(message) => return failed(message),
         };

@@ -19,18 +19,16 @@ use serde_json::{json, Value};
 
 use crate::common::{Answers, Front, NodeAnswer};
 
-const CHANGED: &str = "/__coc_internal/v1/event/schedule-changed";
+const CHANGED: &str = "/event/schedule-changed";
 
 async fn front() -> Front {
-    Front::start("AUTOMATION_SERVICE").await
+    Front::start("AutomationService").await
 }
 
 /// Have the front open the schedules and the chat database in `dir`.
 async fn open(front: &Front, dir: &tempfile::TempDir) {
-    for store in ["schedules/open", "sqlite/open"] {
-        let answer = front.store(store, json!({ "dataDir": dir.path() })).await;
-        assert!(answer.get("result").is_some(), "{store}: {answer}");
-    }
+    front.open_files("schedules", dir.path());
+    front.open(dir.path()).await;
 }
 
 /// The events and calls that Node got since the last time.
@@ -149,7 +147,7 @@ async fn nothing_is_left_to_node() {
     let stores = Stores { chats: Some(chats), ..Stores::default() };
     // Chat crons off: the chats' automations are known to be none at once.
     let answers = Answers::from([("chat-timers-on", json!(false).into())]);
-    let front = Front::start_with("AUTOMATION_SERVICE", stores, answers, None).await;
+    let front = Front::start_with("AutomationService", stores, answers, None).await;
     open(&front, &dir).await;
     let (chat, ralph) = (automation_id("ws", "chat-cron:x"), automation_id("ws", "ralph:s"));
     let of_chat = json!({ "repoId": "ws", "chatId": "c", "automation": wanted() });
@@ -253,10 +251,10 @@ async fn dream_cards_are_answered_here_while_node_says_they_are_on() {
         ("dreams-enabled", json!(true).into()),
         ("dreams-enqueue", json!({ "id": "dream-task" }).into()),
     ];
-    let on = Front::start_answering("AUTOMATION_SERVICE", answers).await;
+    let on = Front::start_answering("AutomationService", answers).await;
     let dir = tempfile::tempdir().unwrap();
     let list = json!({ "repoId": "ws" });
-    on.store("sqlite/open", json!({ "dataDir": dir.path() })).await;
+    on.open(dir.path()).await;
     let run = automation_id("ws", "dreams");
     let none = json!({ "automationId": run });
     assert_eq!(on.rpc("AutomationService/ListDreamCards", list.clone()).await, none);
@@ -266,7 +264,7 @@ async fn dream_cards_are_answered_here_while_node_says_they_are_on() {
 
     // Without a clear answer from Node it is an error, not a guess.
     let silent = front().await;
-    silent.store("sqlite/open", json!({ "dataDir": dir.path() })).await;
+    silent.open(dir.path()).await;
     let refused = silent.rpc("AutomationService/ListDreamCards", list).await;
     assert_eq!(refused["code"], "internal");
 }
@@ -354,8 +352,8 @@ async fn a_chats_own_automations_are_answered_here_with_their_timers() {
         ..Stores::default()
     };
     let answers = Answers::from([("chat-timers-on", json!(true).into())]);
-    let front = Front::start_with("AUTOMATION_SERVICE", stores, answers, None).await;
-    front.store("schedules/open", json!({ "dataDir": data.path().to_str().unwrap() })).await;
+    let front = Front::start_with("AutomationService", stores, answers, None).await;
+    front.open_files("schedules", data.path().to_str().unwrap());
     let call = async |method: &str, request: Value| {
         front.rpc(&format!("AutomationService/{method}"), request).await
     };
@@ -444,8 +442,8 @@ async fn timers_answering(on: NodeAnswer) -> (Front, tempfile::TempDir) {
         ..Stores::default()
     };
     let answers = Answers::from([("chat-timers-on", on)]);
-    let front = Front::start_with("AUTOMATION_SERVICE", stores, answers, None).await;
-    front.store("schedules/open", json!({ "dataDir": data.path().to_str().unwrap() })).await;
+    let front = Front::start_with("AutomationService", stores, answers, None).await;
+    front.open_files("schedules", data.path().to_str().unwrap());
     (front, data)
 }
 
@@ -519,7 +517,7 @@ async fn only_the_chat_that_owns_a_pull_request_can_watch_it() {
         ..Stores::default()
     };
     let answers = Answers::from([("chat-timers-on", json!(true).into())]);
-    let front = Front::start_with("AUTOMATION_SERVICE", stores, answers, None).await;
+    let front = Front::start_with("AutomationService", stores, answers, None).await;
     let create = async |chat: &str, pr: &str, over: Value| {
         let kind = json!({ "originId": "o", "prId": pr, "fixConflicts": over["wide"] == true });
         let request = json!({

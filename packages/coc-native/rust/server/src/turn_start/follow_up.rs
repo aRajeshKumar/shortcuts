@@ -394,7 +394,7 @@ fn ready(database: &Database, id: &str, mut payload: Js) -> Stored<Result<Ready,
     let provider = known_provider(&asked).or(known_provider(&binding));
     let Some(provider) = provider else {
         let what = format!("chats of the provider '{}'", binding.js_string());
-        return Ok(Err(needs_node(&what)));
+        return Ok(Err(format!("answering {what} is not possible on this CoC server")));
     };
     let choices = match answers {
         true => {

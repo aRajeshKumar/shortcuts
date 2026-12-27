@@ -113,7 +113,7 @@ async fn start() -> Server {
     let rules = json!({ "exclusiveWriter": true, "serverIds": [] });
     let answers = Answers::from([("project-rules", rules.into())]);
     let servers = stores.remote_servers.clone().unwrap();
-    let front = Front::start_with("CHAT_SERVICE", stores, answers, None).await;
+    let front = Front::start_with("ChatService", stores, answers, None).await;
     Server { front, chats, data, links, servers }
 }
 
@@ -124,7 +124,7 @@ impl Server {
             "context": context,
         });
         let body = json!({ "id": "c", "turn": "t", "tools": [tool] });
-        let made = self.front.store("agent_tools/register", body).await["result"].clone();
+        let made = self.front.store("agent_tools/offer", body).await["result"].clone();
         let client = reqwest::Client::builder().no_proxy().build().unwrap();
         let sent = client
             .post(format!("{}/call", made["endpoint"].as_str().unwrap()))
@@ -675,7 +675,7 @@ async fn messaging_lists_the_other_servers_and_their_chats_over_the_channel() {
     let id = added["result"]["value"]["id"].as_str().unwrap().to_owned();
     let directory =
         Directory::new(server.servers.clone(), server.links.clone(), Default::default());
-    let (node, seen) = common::node_answering([]).await;
+    let (node, seen) = common::node_answering([]);
     let sources = OwnSources {
         queues: TaskQueues::new(server.chats.clone()),
         chats: server.chats.clone(),

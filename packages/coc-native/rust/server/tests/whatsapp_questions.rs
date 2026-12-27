@@ -6,17 +6,15 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use async_trait::async_trait;
-use coc_native_core::messaging::questions::AnswerValue;
 use coc_native_core::messaging::teams::Question;
 use coc_native_core::messaging::whatsapp_receipts::{Receipt, Receipts};
 use coc_native_core::ralph::json::Js;
 use coc_server::messaging_channel::{MessagingChannel, SendFailure};
 use coc_server::question_relay::{
-    AskingChats, BatchKey, Handled, HeldQuestions, Origin, Outcome, Place, QuestionRelay,
-    QuestionTransport, Reply, Request,
+    AskingChats, Handled, Origin, Place, QuestionRelay, QuestionTransport, Reply, Request,
 };
 use coc_server::whatsapp_answers::{Chats, WhatsAppAnswers};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::mpsc;
 
 /// The made-up WhatsApp, Teams and chats.
 #[derive(Default)]
@@ -27,7 +25,6 @@ struct World {
     count: u32,
     sent: Vec<Js>,
     submitted: Vec<Js>,
-    told: Vec<Js>,
 }
 
 fn list(value: &Js) -> Vec<Js> {
@@ -183,56 +180,11 @@ impl QuestionTransport for Teams {
     }
 }
 
-/// A turn that waits for its questions.
-struct HeldTurn {
-    waiting: watch::Sender<Vec<String>>,
-    world: Shared,
-}
-
-impl HeldTurn {
-    fn end(&self, id: &str, outcome: Js) -> bool {
-        let waited = self.waiting.send_if_modified(|waiting| {
-            let before = waiting.len();
-            waiting.retain(|other| other != id);
-            waiting.len() < before
-        });
-        if waited {
-            self.world.world().told.push(Js::Arr(vec![Js::str(id), outcome]));
-        }
-        waited
-    }
-}
-
-#[async_trait]
-impl HeldQuestions for HeldTurn {
-    fn is_pending(&self, id: &str) -> bool {
-        self.waiting.borrow().iter().any(|other| other == id)
-    }
-
-    fn settle(&self, id: &str, outcome: Outcome) -> bool {
-        let outcome = match outcome {
-            Outcome::Answer(AnswerValue::Text(text)) => Js::obj(vec![("answer", Js::Str(text))]),
-            Outcome::Answer(AnswerValue::Flag(flag)) => Js::obj(vec![("answer", Js::Bool(flag))]),
-            Outcome::Answer(AnswerValue::List(_)) => unreachable!("no such question"),
-            Outcome::Skipped => Js::str("skipped"),
-            Outcome::Unavailable => Js::str("unavailable"),
-        };
-        self.end(id, outcome)
-    }
-
-    async fn settled(&self, id: &str) {
-        let mut waiting = self.waiting.subscribe();
-        let ended = waiting.wait_for(|waiting| !waiting.iter().any(|other| other == id)).await;
-        ended.unwrap();
-    }
-}
-
 struct Bridge {
     world: Shared,
     data_dir: String,
     answers: WhatsAppAnswers,
     relay: QuestionRelay,
-    turns: HashMap<String, (Arc<HeldTurn>, Option<BatchKey>)>,
 }
 
 impl Bridge {
@@ -244,16 +196,10 @@ impl Bridge {
         let transports: Vec<Arc<dyn QuestionTransport>> =
             vec![Arc::new(answers.clone()), Arc::new(Teams(world.clone()))];
         let relay = QuestionRelay::new(transports, shared);
-        Self {
-            world: world.clone(),
-            data_dir: data_dir.into(),
-            answers,
-            relay,
-            turns: HashMap::new(),
-        }
+        Self { world: world.clone(), data_dir: data_dir.into(), answers, relay }
     }
 
-    fn ask(&mut self, step: &Js) -> Js {
+    fn ask(&self, step: &Js) -> Js {
         let origin = step.prop("origin");
         let request = Request {
             chat_id: string(&step.prop("chat")),
@@ -265,18 +211,8 @@ impl Bridge {
             }),
         };
         let questions = list(&step.prop("questions"));
-        let held = some(&step.prop("held")).map(|name| {
-            let ids = questions.iter().map(|question| string(&question.prop("questionId")));
-            let waiting = watch::Sender::new(ids.collect());
-            (name, Arc::new(HeldTurn { waiting, world: self.world.clone() }))
-        });
         let from = self.relay.origin(&request);
-        let turn = held.clone().map(|(_, turn)| turn as Arc<dyn HeldQuestions>);
-        let batch = self.relay.ask(request, questions, turn);
-        if let Some((name, turn)) = held {
-            self.turns.insert(name, (turn, batch));
-        }
-        assert_eq!(batch.is_some(), from.is_some());
+        assert_eq!(self.relay.ask(request, questions).is_some(), from.is_some());
         let Some(Origin { platform, place }) = from else { return Js::Bool(false) };
         let mut from = vec![("connector", Js::Str(platform)), ("chatKey", Js::Str(place.chat_key))];
         from.extend(place.thread_id.map(|thread| ("threadId", Js::Str(thread))));
@@ -301,18 +237,6 @@ impl Bridge {
                 receipts.change(key, |row| row.set("releaseState", "released")).unwrap();
             }
             "ask" => return self.ask(&value),
-            "settle" => {
-                let (turn, _) = &self.turns[&string(&step.prop("of"))];
-                return Js::Bool(turn.end(&string(&value), Js::str("dashboard")));
-            }
-            "ended" => {
-                let (turn, batch) = &self.turns[&string(&value)];
-                let waiting = turn.waiting.borrow().clone();
-                for id in waiting {
-                    turn.end(&id, Js::str("cancelled"));
-                }
-                self.relay.turn_ended(batch.unwrap());
-            }
             "pending" => return Js::Num(self.relay.waiting() as f64),
             "reply" => {
                 let to = some(&value.prop("to"));
@@ -337,7 +261,7 @@ impl Bridge {
 }
 
 #[tokio::test]
-async fn questions_and_replies_are_those_of_node() {
+async fn questions_and_replies_follow_the_script() {
     let script = include_str!("fixtures/whatsapp-questions.json");
     let steps = list(&Js::parse(script).unwrap().prop("steps"));
     let directory = tempfile::tempdir().unwrap();
@@ -357,7 +281,6 @@ async fn questions_and_replies_are_those_of_node() {
             ("answer", answer),
             ("sent", Js::Arr(std::mem::take(&mut world.sent))),
             ("submitted", Js::Arr(std::mem::take(&mut world.submitted))),
-            ("told", Js::Arr(std::mem::take(&mut world.told))),
         ]);
         assert_eq!(outcome.to_json(), entry.prop("outcome").to_json(), "{}", step.to_json());
     }

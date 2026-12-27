@@ -77,7 +77,7 @@ fn queue_answers(queue: &Queue, taking: &Arc<Mutex<Taking>>, data: &Path) -> Ans
             }
             Taking::Fails(added) => {
                 if added {
-                    add_queue.change_now("enqueue", json!([task]));
+                    add_queue.change("enqueue", json!([task]));
                 }
                 Some(json!({ "error": { "code": "internal", "message": "gone" } }))
             }
@@ -101,7 +101,7 @@ async fn setup_with(controlled: bool, more: impl FnOnce(&Path) -> Answers) -> Se
     register_workspace_json(&database, &workspace.to_string()).unwrap();
     let queues = TaskQueues::new(chats.clone());
     let queue = Queue::new(&queues);
-    queue.change("open", json!([100])).await;
+    queue.change("open", json!([100]));
     let settings = LiveConfig::default();
     let config = data.path().join("config.yaml");
     std::fs::write(&config, format!("features:\n  botManagedConversations: {controlled}\n"))
@@ -110,7 +110,7 @@ async fn setup_with(controlled: bool, more: impl FnOnce(&Path) -> Answers) -> Se
     let taking = Arc::new(Mutex::new(Taking::Yes));
     let mut answers = queue_answers(&queue, &taking, data.path());
     answers.extend(more(data.path()));
-    let (node, seen) = node_answering(answers).await;
+    let (node, seen) = node_answering(answers);
     let locks = ChatLocks::default();
     let admission = Admission { chats, queues, locks, settings, node };
     Setup { admission, database, queue, seen, taking, _data: data }
@@ -346,7 +346,7 @@ async fn a_chat_whose_first_task_waits_keeps_its_mode() {
         "id": "q1", "type": "chat", "priority": "normal", "repoId": "w1", "processId": "queue_q1",
         "payload": { "kind": "chat", "mode": "ralph", "prompt": "p", "workspaceId": "w1" }, "config": {},
     });
-    setup.queue.change("enqueue", json!([task])).await;
+    setup.queue.change("enqueue", json!([task]));
     setup.admission.admit("whatsapp", &request("r1", Some("queue_q1"), None)).await.unwrap();
     let task = Js::parse(&setup.added()[0]).unwrap();
     assert_eq!(task.prop("payload").prop("mode"), Js::str("ralph"));
@@ -399,8 +399,8 @@ async fn the_bridges_queue_what_somebody_asks_for() {
     };
     let taking = Arc::new(Mutex::new(Taking::Yes));
     let answers = queue_answers(&queue, &taking, data.path());
-    let front = Front::start_with("CHAT_SERVICE", stores, answers, None).await;
-    queue.change("open", json!([100])).await;
+    let front = Front::start_with("ChatService", stores, answers, None).await;
+    queue.change("open", json!([100]));
     whatsapp.configure(data.path()).unwrap();
     let restore = front.store("messaging/restore", json!({ "input": "{}" })).await;
     assert!(restore.get("error").is_none(), "{restore}");
@@ -594,7 +594,7 @@ async fn node_and_this_process_place_tasks_alike() {
             }
             sandbox => json!({ "cwd": cwd, "sandbox": sandbox.unwrap_or(Value::Null) }),
         };
-        let (node, seen) = node_answering([(queue_place::QUERY, prepared.into())]).await;
+        let (node, seen) = node_answering([(queue_place::QUERY, prepared.into())]);
         let mut task = Js::parse(&fill(&scenario["task"]).to_string()).unwrap();
         let got = match queue_place::place(&chats, &node, &mut task).await {
             Ok(root) => json!({

@@ -1,138 +1,60 @@
-//! The proxy against an in-process fake upstream: methods, bodies, query
-//! strings, forwarded headers, streaming, WebSocket upgrades, keep-alive,
-//! readiness and a dead upstream.
+//! The way of a request through the front: bodies, streams, keep-alive,
+//! lengths, refused upgrades and the wait for the server's start.
 
 use std::convert::Infallible;
 use std::net::SocketAddr;
-use std::pin::Pin;
 use std::sync::Arc;
-use std::task::{Context, Poll};
 use std::time::Duration;
 
-use crate::common;
+use crate::common::{self, front_of, front_when};
 use axum::body::Body;
-use axum::extract::Request;
-use axum::http::StatusCode;
-use axum::response::Response;
-use axum::Router;
+use axum::extract::{Request, State};
+use axum::http::{header, Method, StatusCode, Uri};
+use axum::response::{IntoResponse, Response};
 use bytes::Bytes;
-use coc_server::proxy::{self, Readiness};
+use coc_server::proxy::{Readiness, Whole};
+use coc_server::services::Registry;
+use futures_util::stream;
 use http_body_util::BodyExt;
-use hyper::body::{Frame, Incoming};
+use hyper::body::Incoming;
 use hyper_util::rt::TokioIo;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::TcpStream;
 use tokio::sync::{mpsc, watch, Notify};
 
 const STEP: Duration = Duration::from_secs(10);
 
-/// The fake upstream. `/stream` sends one chunk, waits for `release`, then
-/// sends the last one; `/ws` upgrades and echoes; anything else echoes the
-/// request line, selected headers and the body.
-async fn upstream(release: Arc<Notify>) -> SocketAddr {
-    common::serve(Router::new().fallback(move |req| respond(req, release))).await
-}
-
-async fn respond(mut req: Request, release: Arc<Notify>) -> Response {
-    match req.uri().path() {
-        "/stream" => {
-            let (tx, rx) = mpsc::channel::<Bytes>(4);
-            tokio::spawn(async move {
-                tx.send(Bytes::from_static(b"first;")).await.unwrap();
-                release.notified().await;
-                tx.send(Bytes::from_static(b"last")).await.unwrap();
-            });
-            Response::builder()
-                .header("content-type", "application/connect+json")
-                .body(Body::new(ChannelBody(rx)))
-                .unwrap()
-        }
-        "/ws" => {
-            let key = req.headers()["sec-websocket-key"].to_str().unwrap().to_owned();
-            let front: Vec<String> = req
-                .headers()
-                .get_all(proxy::FRONT_HEADER)
-                .iter()
-                .map(|v| v.to_str().unwrap().to_owned())
-                .collect();
-            let forwarded_for = req.headers()["x-forwarded-for"].to_str().unwrap().to_owned();
-            let upgraded = hyper::upgrade::on(&mut req);
-            tokio::spawn(async move {
-                let mut io = TokioIo::new(upgraded.await.unwrap());
-                let mut buf = [0u8; 1024];
-                loop {
-                    let n = io.read(&mut buf).await.unwrap_or(0);
-                    if n == 0 || io.write_all(&buf[..n]).await.is_err() {
-                        break;
+/// `/api/echo` answers a body with itself, and `/api/stream` sends one chunk,
+/// waits for `release`, then sends the last one.
+fn registry(release: Arc<Notify>) -> Registry {
+    let mut registry = Registry::default();
+    registry.serve(Method::POST, "/api/echo", |Whole(body): Whole| async move { body }, ());
+    let two_chunks = |State(release): State<Arc<Notify>>| async move {
+        chunks(stream::unfold(0, move |sent| {
+            let release = Arc::clone(&release);
+            async move {
+                match sent {
+                    0 => Some((Bytes::from_static(b"first;"), 1)),
+                    1 => {
+                        release.notified().await;
+                        Some((Bytes::from_static(b"last"), 2))
                     }
-                }
-            });
-            Response::builder()
-                .status(StatusCode::SWITCHING_PROTOCOLS)
-                .header("connection", "Upgrade")
-                .header("upgrade", "websocket")
-                .header("sec-websocket-accept", format!("accept-{key}"))
-                .header("x-seen-front", front.join("|"))
-                .header("x-seen-forwarded-for", forwarded_for)
-                .body(Body::empty())
-                .unwrap()
-        }
-        "/not-ws" => Response::builder().status(400).body(Body::from("no upgrade here")).unwrap(),
-        _ => {
-            let mut text = format!("{} {}\n", req.method(), req.uri());
-            for name in [
-                "host",
-                "x-forwarded-for",
-                "x-forwarded-proto",
-                "x-forwarded-host",
-                "x-custom",
-                "x-coc-front",
-                "connection",
-                "keep-alive",
-            ] {
-                if let Some(value) = req.headers().get(name) {
-                    text.push_str(&format!("{name}: {}\n", value.to_str().unwrap()));
+                    _ => None,
                 }
             }
-            let body = req.into_body().collect().await.unwrap().to_bytes();
-            text.push('\n');
-            text.push_str(std::str::from_utf8(&body).unwrap());
-            Response::builder().header("x-upstream", "yes").body(Body::from(text)).unwrap()
-        }
-    }
+        }))
+    };
+    registry.serve(Method::GET, "/api/stream", two_chunks, release);
+    registry
 }
 
-/// A body fed chunk by chunk from a channel.
-struct ChannelBody(mpsc::Receiver<Bytes>);
-
-impl hyper::body::Body for ChannelBody {
-    type Data = Bytes;
-    type Error = Infallible;
-
-    fn poll_frame(
-        mut self: Pin<&mut Self>,
-        cx: &mut Context<'_>,
-    ) -> Poll<Option<Result<Frame<Bytes>, Infallible>>> {
-        self.0.poll_recv(cx).map(|chunk| chunk.map(|bytes| Ok(Frame::data(bytes))))
-    }
+fn chunks(chunks: impl stream::Stream<Item = Bytes> + Send + 'static) -> Body {
+    use futures_util::StreamExt;
+    Body::from_stream(chunks.map(Ok::<_, Infallible>))
 }
 
-const SECRET: &str = "front-secret-for-tests";
-
-async fn start_proxy(ready: watch::Receiver<Readiness>) -> SocketAddr {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
-    let secret = hyper::header::HeaderValue::from_static(SECRET);
-    tokio::spawn(proxy::serve(listener, secret, ready));
-    addr
-}
-
-async fn ready_proxy() -> (SocketAddr, Arc<Notify>) {
-    let release = Arc::new(Notify::new());
-    let upstream = upstream(Arc::clone(&release)).await;
-    let (tx, rx) = watch::channel(Readiness::Ready(upstream));
-    std::mem::forget(tx);
-    (start_proxy(rx).await, release)
+async fn front() -> SocketAddr {
+    front_of(registry(Arc::default())).await
 }
 
 type Sender = hyper::client::conn::http1::SendRequest<Body>;
@@ -144,127 +66,51 @@ async fn connect(addr: SocketAddr) -> Sender {
     sender
 }
 
-async fn text(res: Response<Incoming>) -> String {
+async fn text(res: hyper::Response<Incoming>) -> String {
     String::from_utf8(res.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap()
 }
 
-fn get(path: &str) -> Request<Body> {
-    Request::get(path).header("host", "front.example:4000").body(Body::empty()).unwrap()
+fn post(path: &str, body: Body) -> Request<Body> {
+    Request::post(path).header("host", "front.example:4000").body(body).unwrap()
 }
 
 #[tokio::test]
-async fn get_with_query_and_forwarded_headers() {
-    let (proxy, _) = ready_proxy().await;
-    let mut sender = connect(proxy).await;
-    let req = Request::get("/api/things?a=1&b=two%20words")
-        .header("host", "front.example:4000")
-        .header("x-custom", "kept")
-        .header("x-forwarded-for", "10.1.2.3")
-        .header("connection", "keep-alive")
-        .header("keep-alive", "timeout=5")
-        .body(Body::empty())
-        .unwrap();
-    let res = sender.send_request(req).await.unwrap();
-    assert_eq!(res.status(), 200);
-    assert_eq!(res.headers()["x-upstream"], "yes");
-    let body = text(res).await;
-    assert!(body.starts_with("GET /api/things?a=1&b=two%20words\n"), "{body}");
-    assert!(body.contains("host: front.example:4000\n"), "Host is kept: {body}");
-    assert!(body.contains("x-forwarded-for: 10.1.2.3, 127.0.0.1\n"), "{body}");
-    assert!(body.contains("x-forwarded-proto: http\n"), "{body}");
-    assert!(body.contains("x-forwarded-host: front.example:4000\n"), "{body}");
-    assert!(body.contains("x-custom: kept\n"), "{body}");
-    assert!(body.contains(&format!("x-coc-front: {SECRET}\n")), "marked as the front's: {body}");
-    assert!(!body.contains("keep-alive: timeout"), "hop-by-hop dropped: {body}");
-}
-
-/// A client cannot pass as the front: its own `X-Coc-Front` never reaches the
-/// upstream, only the front's secret does, once, beside the real peer.
-#[tokio::test]
-async fn client_front_header_is_replaced() {
-    let (proxy, _) = ready_proxy().await;
-    let mut sender = connect(proxy).await;
-    let req = Request::get("/api/who")
-        .header("host", "front.example")
-        .header("x-coc-front", "guessed")
-        .header("x-coc-front", SECRET)
-        .header("x-forwarded-for", "127.0.0.1")
-        .body(Body::empty())
-        .unwrap();
-    let body = text(sender.send_request(req).await.unwrap()).await;
-    assert_eq!(body.matches("x-coc-front: ").count(), 1, "{body}");
-    assert!(body.contains(&format!("x-coc-front: {SECRET}\n")), "{body}");
-    assert!(!body.contains("guessed"), "{body}");
-    // The peer the front saw is last; the client's claim stays to its left.
-    assert!(body.contains("x-forwarded-for: 127.0.0.1, 127.0.0.1\n"), "{body}");
-}
-
-#[tokio::test]
-async fn post_bodies_and_keep_alive() {
-    let (proxy, _) = ready_proxy().await;
-    let mut sender = connect(proxy).await;
+async fn bodies_and_keep_alive() {
+    let mut sender = connect(front().await).await;
     for i in 0..3 {
         let payload = format!("{{\"n\":{i}}}").repeat(1000);
-        let req = Request::post("/rpc/coc.v1.Svc/Method")
-            .header("host", "front.example")
-            .header("content-type", "application/json")
-            .body(Body::from(payload.clone()))
-            .unwrap();
         sender.ready().await.unwrap();
-        let res = sender.send_request(req).await.unwrap();
+        let sent = post("/api/echo", Body::from(payload.clone()));
+        let res = sender.send_request(sent).await.unwrap();
         assert_eq!(res.status(), 200);
-        let body = text(res).await;
-        assert!(body.starts_with("POST /rpc/coc.v1.Svc/Method\n"), "{body}");
-        assert!(body.ends_with(&format!("\n\n{payload}")), "request {i} body round-trips");
+        assert_eq!(text(res).await, payload, "request {i}");
     }
-}
-
-/// Node never closes them.
-#[tokio::test]
-async fn closes_an_upstream_connection_that_no_request_needs() {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let (_tx, rx) = watch::channel(Readiness::Ready(listener.local_addr().unwrap()));
-    let proxy = start_proxy(rx).await;
-    let upstream = tokio::spawn(async move {
-        let (mut stream, _) = listener.accept().await.unwrap();
-        let mut request = [0; 4096];
-        assert!(stream.read(&mut request).await.unwrap() > 0);
-        stream.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n").await.unwrap();
-        tokio::time::timeout(2 * STEP, stream.read(&mut request)).await
-    });
-    let mut sender = connect(proxy).await;
-    assert_eq!(sender.send_request(get("/")).await.unwrap().status(), 200);
-    assert_eq!(upstream.await.unwrap().expect("it is still open").unwrap(), 0);
 }
 
 #[tokio::test]
 async fn streamed_request_body() {
-    let (proxy, _) = ready_proxy().await;
-    let mut sender = connect(proxy).await;
+    let mut sender = connect(front().await).await;
     let (tx, rx) = mpsc::channel::<Bytes>(4);
-    let req = Request::post("/upload")
-        .header("host", "front.example")
-        .body(Body::new(ChannelBody(rx)))
-        .unwrap();
-    let pending = tokio::spawn(async move { sender.send_request(req).await });
+    let parts = stream::unfold(rx, |mut rx| async move { Some((rx.recv().await?, rx)) });
+    let sent = post("/api/echo", chunks(parts));
+    let pending = tokio::spawn(async move { sender.send_request(sent).await });
     for part in ["one,", "two,", "three"] {
         tx.send(Bytes::from(part)).await.unwrap();
     }
     drop(tx);
     let res = tokio::time::timeout(STEP, pending).await.unwrap().unwrap().unwrap();
-    assert!(text(res).await.ends_with("\n\none,two,three"));
+    assert_eq!(text(res).await, "one,two,three");
 }
 
 #[tokio::test]
 async fn streaming_response_arrives_chunk_by_chunk() {
-    let (proxy, release) = ready_proxy().await;
-    let mut sender = connect(proxy).await;
-    let res =
-        tokio::time::timeout(STEP, sender.send_request(get("/stream"))).await.unwrap().unwrap();
-    assert_eq!(res.headers()["content-type"], "application/connect+json");
+    let release = Arc::new(Notify::new());
+    let mut sender = connect(front_of(registry(Arc::clone(&release))).await).await;
+    let asked = Request::get("/api/stream").header("host", "h").body(Body::empty()).unwrap();
+    let res = tokio::time::timeout(STEP, sender.send_request(asked)).await.unwrap().unwrap();
     let mut body = res.into_body();
-    // The upstream holds its last chunk until this one has been seen, so a
-    // buffering proxy times out here.
+    // The last chunk is held until this one has been seen, so a front that
+    // buffers times out here.
     let first = tokio::time::timeout(STEP, body.frame()).await.expect("first chunk before the end");
     assert_eq!(first.unwrap().unwrap().into_data().unwrap(), "first;");
     release.notify_one();
@@ -283,12 +129,11 @@ async fn read_head(stream: &mut TcpStream) -> String {
     String::from_utf8(head).unwrap().to_ascii_lowercase()
 }
 
-/// Every socket is opened here, so an unknown one never reaches Node.
 #[tokio::test]
-async fn an_unknown_upgrade_is_refused_here() {
-    let (proxy, _) = ready_proxy().await;
+async fn an_unknown_upgrade_is_refused() {
+    let addr = front().await;
     for (origin, status) in [("", "404"), ("Origin: https://other.example\r\n", "403")] {
-        let mut stream = TcpStream::connect(proxy).await.unwrap();
+        let mut stream = TcpStream::connect(addr).await.unwrap();
         let ask = format!(
             "GET /ws HTTP/1.1\r\nHost: x\r\n{origin}Connection: Upgrade\r\n\
              Upgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: k\r\n\r\n"
@@ -299,74 +144,51 @@ async fn an_unknown_upgrade_is_refused_here() {
     }
 }
 
-/// `HEAD` answers without a length must not claim that the page is empty.
 #[tokio::test]
-async fn head_answers_pass_with_the_length_they_have() {
-    for (head, length) in [
-        ("200 OK\r\nTransfer-Encoding: chunked", None),
-        ("200 OK\r\nContent-Length: 5", Some("5")),
-        ("304 Not Modified\r\nETag: x", None),
-        ("204 No Content", None),
-    ] {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let addr = listener.local_addr().unwrap();
-        tokio::spawn(async move {
-            let (mut stream, _) = listener.accept().await.unwrap();
-            read_head(&mut stream).await;
-            stream.write_all(format!("HTTP/1.1 {head}\r\n\r\n").as_bytes()).await.unwrap();
-        });
-        let (_ready, rx) = watch::channel(Readiness::Ready(addr));
-        let mut sender = connect(start_proxy(rx).await).await;
-        let req = Request::head("/page").header("host", "h").body(Body::empty()).unwrap();
-        let res = sender.send_request(req).await.unwrap();
-        let passed = res.headers().get("content-length").map(|v| v.to_str().unwrap());
-        assert_eq!(passed, length, "{head}");
+async fn head_answers_have_the_length_they_say() {
+    let mut registry = Registry::default();
+    let page = |uri: Uri| async move {
+        let answer: Response = match uri.path() {
+            "/long" => [(header::CONTENT_LENGTH, "5")].into_response(),
+            "/same" => (StatusCode::NOT_MODIFIED, [(header::ETAG, "x")]).into_response(),
+            "/none" => StatusCode::NO_CONTENT.into_response(),
+            _ => ().into_response(),
+        };
+        answer
+    };
+    registry.serve_pages(page, ());
+    let addr = front_of(registry).await;
+    for (path, length) in
+        [("/unsaid", None), ("/long", Some("5")), ("/same", None), ("/none", None)]
+    {
+        let mut sender = connect(addr).await;
+        let asked = Request::head(path).header("host", "h").body(Body::empty()).unwrap();
+        let res = sender.send_request(asked).await.unwrap();
+        let said = res.headers().get("content-length").map(|v| v.to_str().unwrap());
+        assert_eq!(said, length, "{path}");
     }
 }
 
 #[tokio::test]
-async fn dead_upstream_is_502() {
-    // An upstream that hangs up on every connection without answering: the
-    // port stays held (no parallel test can take it), unlike a closed port,
-    // and it fails the same way on every OS (a bound socket that never
-    // listens hung the connect on macOS).
-    let dead = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let free = dead.local_addr().unwrap();
-    tokio::spawn(async move {
-        while let Ok((stream, _)) = dead.accept().await {
-            drop(stream);
-        }
-    });
-    let (tx, rx) = watch::channel(Readiness::Ready(free));
-    let proxy = start_proxy(rx).await;
-    let mut sender = connect(proxy).await;
-    let res = sender.send_request(get("/api/health")).await.unwrap();
-    assert_eq!(res.status(), StatusCode::BAD_GATEWAY);
-    assert_eq!(res.headers()["content-type"], "application/json");
-    drop(tx);
-}
-
-#[tokio::test]
 async fn requests_wait_for_readiness() {
-    let upstream = upstream(Arc::new(Notify::new())).await;
-    let (tx, rx) = watch::channel(Readiness::Starting);
-    let proxy = start_proxy(rx).await;
-    let mut sender = connect(proxy).await;
-    let pending = tokio::spawn(async move { sender.send_request(get("/early")).await });
+    let (tx, ready) = watch::channel(Readiness::Starting);
+    let addr = front_when(ready, registry(Arc::default()), None).await;
+    let mut sender = connect(addr).await;
+    let pending =
+        tokio::spawn(async move { sender.send_request(post("/api/echo", "early".into())).await });
     tokio::time::sleep(Duration::from_millis(200)).await;
-    assert!(!pending.is_finished(), "held while the upstream starts");
-    tx.send(Readiness::Ready(upstream)).unwrap();
+    assert!(!pending.is_finished(), "held while the server starts");
+    tx.send(Readiness::Ready).unwrap();
     let res = tokio::time::timeout(STEP, pending).await.unwrap().unwrap().unwrap();
-    assert_eq!(res.status(), 200);
-    assert!(text(res).await.starts_with("GET /early\n"));
+    assert_eq!((res.status(), text(res).await.as_str()), (StatusCode::OK, "early"));
 }
 
 #[tokio::test]
 async fn failed_start_is_503() {
-    let (tx, rx) = watch::channel(Readiness::Starting);
-    let proxy = start_proxy(rx).await;
+    let (tx, ready) = watch::channel(Readiness::Starting);
+    let addr = common::front_when(ready, Registry::default(), None).await;
     tx.send(Readiness::Failed).unwrap();
-    let mut sender = connect(proxy).await;
-    let res = sender.send_request(get("/api/health")).await.unwrap();
+    let mut sender = connect(addr).await;
+    let res = sender.send_request(post("/api/echo", Body::empty())).await.unwrap();
     assert_eq!(res.status(), StatusCode::SERVICE_UNAVAILABLE);
 }

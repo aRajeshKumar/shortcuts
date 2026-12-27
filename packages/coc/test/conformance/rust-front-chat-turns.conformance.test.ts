@@ -26,8 +26,7 @@ import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import { GITHUB_TOKEN, startFakeGitHub, type FakeGitHub } from '../helpers/fake-github';
 import { writeFakeProgram } from '../helpers/fake-program';
 import { expectLogged, lines } from './answer-log';
-import { defaultsInNode, turnsInNode } from '../helpers/rust-switches';
-import { COC_ENTRY, rustFrontUnavailable, startRustFront, type RustFront } from './targets';
+import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 import { installFakeCodex } from './without-node';
 
 const FAKE = path.resolve(__dirname, '../../../coc-native/rust/core/tests/fixtures/copilot/fake-cli.cjs');
@@ -53,8 +52,8 @@ class Host {
     dir!: string;
     front!: RustFront;
 
-    /** `extra` is added to the environment, and `config` to the settings; with `node` a Node server runs beside it. */
-    constructor(private readonly extra: Record<string, string> = {}, private readonly config = '', private readonly node = false) {}
+    /** `extra` is added to the environment, and `config` to the settings. */
+    constructor(private readonly extra: Record<string, string> = {}, private readonly config = '') {}
 
     async restart(down = () => {}): Promise<void> {
         await this.front.kill();
@@ -71,7 +70,7 @@ class Host {
         const logs = `process.env.FAKE_CODEX_LOG = ${JSON.stringify(path.join(this.dir, 'codex') + path.sep)} + Math.round(performance.timeOrigin * 1000) + '-' + process.pid + '.log';`;
         installFakeCodex(this.dir, [{ slug: 'gpt-5', display_name: 'GPT 5', visibility: 'list', default_reasoning_level: 'medium', supported_reasoning_levels: [{ effort: 'low' }, { effort: 'medium' }, { effort: 'high' }] }], logs);
         // coc-server finds the CLIs, and what CoC ships, from the entry up.
-        fs.writeFileSync(path.join(this.dir, 'entry.cjs'), this.node ? `require(${JSON.stringify(COC_ENTRY)});\n` : '');
+        fs.writeFileSync(path.join(this.dir, 'entry.cjs'), '');
         writeFakeProgram(path.join(this.dir, 'node_modules/@anthropic-ai', `claude-agent-sdk-${platform}`, 'claude'), FAKE_CLAUDE);
         const ours = path.join(this.dir, 'node_modules/@plusplusoneplusplus');
         fs.mkdirSync(ours);
@@ -1159,8 +1158,12 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
                 context: { resolveComments: { documentUri: 'plan.md', documentContent: 'a', filePath: 'plan.md', wsId: REPO, commentIds: ids } },
             });
             await host.settled(id, 'completed', 2);
-            const { comments: after } = await comments.listComments({ target });
-            return after.map(({ data }) => [data!.comment, data!.status]);
+            // They are marked right after the turn is over.
+            return until(async () => {
+                const { comments: after } = await comments.listComments({ target });
+                expect(after[0].data!.status).toBe('resolved');
+                return after.map(({ data }) => [data!.comment, data!.status]);
+            });
         });
         expect(seen).toEqual([['first', 'resolved'], ['second', 'open']]);
     }, 60_000);
@@ -1179,8 +1182,12 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
                 context: { resolveDiffCommentsMulti: { files: [{ storageKey, commentIds: [commentId], filePath: 'a.ts' }], wsId: REPO, oldRef: 'a', newRef: 'b' } },
             });
             await host.settled(id, 'completed', 2);
-            const { comments: after } = await comments.listComments({ target: { ...target, key: storageKey } });
-            return after.map(({ data }) => [data!.comment, data!.status]);
+            // They are marked right after the turn is over.
+            return until(async () => {
+                const { comments: after } = await comments.listComments({ target: { ...target, key: storageKey } });
+                expect(after[0].data!.status).toBe('resolved');
+                return after.map(({ data }) => [data!.comment, data!.status]);
+            });
         });
         expect(seen).toEqual([['why?', 'resolved']]);
     }, 60_000);
@@ -1523,18 +1530,11 @@ describe.skipIf(why !== undefined)(`a paused project${why ? ` [skipped: ${why}]`
     }, 120_000);
 });
 
-describe.skipIf(why !== undefined).each([
-    ['no Node server', false],
-    ['a Node server beside it', true],
-] as const)(`a chat moved out of a paused project, with %s${why ? ` [skipped: ${why}]` : ''}`, (_, node) => {
+describe.skipIf(why !== undefined)(`a chat moved out of a paused project${why ? ` [skipped: ${why}]` : ''}`, () => {
     const ID = 'group-moved';
     let host: Host;
     beforeAll(async () => {
-        // The chats' turns stay with coc-server, which finds the scripted agents;
-        // there they get CoC's tools, so those stay there too.
-        const turnsHere = Object.fromEntries(Object.keys(turnsInNode()).map(name => [name, 'server']));
-        const here = { ...turnsHere, COC_STORE_OWNER_AGENT_TOOLS: 'server' };
-        host = new Host(node ? { COC_SERVER_WITHOUT_NODE: '0', ...defaultsInNode(), ...here } : {}, '', node);
+        host = new Host();
         await host.start();
         const rootPath = path.join(host.dir, 'data/repos', ID, 'workspace');
         fs.mkdirSync(rootPath, { recursive: true });
@@ -1781,13 +1781,14 @@ describe.skipIf(why !== undefined)(`messages a person sends${why ? ` [skipped: $
         await server.settled(id, 'completed', 2);
         const texts: string[] = [];
         const steps = new Set<string>();
-        // The last one is answered before its kill, however slow the machine is.
-        for (const ms of [0, 5, 10, 20, 40, 80, 160, 400, 'answered'] as const) {
+        // However fast the machine is, the first one comes after its kill, and the last one is answered before.
+        for (const ms of ['killed', 0, 5, 10, 20, 40, 80, 160, 400, 'answered'] as const) {
             const text = `message after ${ms}`;
             texts.push(text);
             const send = () => server.client(ChatService).sendMessage({ chatId: id, workspaceId: REPO, text, idempotencyKey: text });
+            if (ms === 'killed') {await server.front.kill();}
             const first = send().then(() => 'answered', () => 'cut off');
-            await (ms === 'answered' ? first : new Promise(resolve => setTimeout(resolve, ms)));
+            await (typeof ms === 'string' ? first : new Promise(resolve => setTimeout(resolve, ms)));
             await server.front.kill();
             steps.add(`${await first}, ${server.turns(id).some(({ content }) => String(content).endsWith(text)) ? 'a turn' : 'no turn'}`);
             await server.serve();

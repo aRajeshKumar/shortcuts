@@ -1,6 +1,6 @@
 # LLM Tools
 
-CoC gives chats its own tools, in `packages/coc/src/server/llm-tools/`. `llm-tool-registry.ts` lists the ones users can turn off per repo. `executors/chat-tool-builder.ts` assembles the bundle for each turn, and every provider receives the same bundle.
+CoC gives chats its own tools, in `packages/coc-native/rust/server/src/agent_tools*`. Users can turn some off per repo. Every provider receives the same bundle.
 
 ## Tools
 
@@ -28,7 +28,7 @@ Some appear only for certain chats (orchestrator, sandbox, desktop) or when thei
 - Tools that write outside CoC never retry when the outcome is unknown.
 - `create_pull_request` targets an exact registered repo and uses that repo's connected account.
 - `browser` drives the desktop window, or the server's own headless browser when `browserControl.serverBrowserEnabled` is on for the server that owns the chat. Unless `browserControl.openPagesEnabled` is off, agents are told to open the local page they are building.
-- `app_preview` starts, stops and reads the output of the chat's own app, whose page then opens in the server browser for `browser` to use. It needs `browserControl.appPreviewEnabled` and the server browser in `coc-server`.
+- `app_preview` starts, stops and reads the output of the chat's own app, whose page then opens in the server browser for `browser` to use. It needs `browserControl.appPreviewEnabled` and the server browser.
 - `run_tool_script` runs in a limited worker with call, time and depth caps. Its inner calls go through the same approval rules.
 - Unattended runs have no `ask_user` and deny approval requests.
 

@@ -1,20 +1,15 @@
-//! What follows a Ralph task when the queue is this process's: the next
-//! iteration, the final check and its repair, a loop for its gaps, the
-//! questions for the user, the result of a pull request, or the end of the
-//! session. For `node` this is `enqueueRalphNextIteration` and
-//! `settleInterruptedRalphTask` of coc's `server/queue/queue-executor-bridge.ts`;
-//! what to do is decided in core's `ralph::run`.
+//! What follows a Ralph task: the next iteration, the final check and its repair, a
+//! loop for its gaps, the questions for the user, the result of a pull request, or
+//! the end of the session. What to do is decided in core's `ralph::run`.
 //!
 //! [`RalphFollow`] is the queue's runner of Ralph tasks. It has another runner
 //! do the work and then, before the task ends, does what follows. So the next
 //! task waits by the time this one is over, and one that a crash cut off is
 //! still a running task, which the next start takes up.
 //!
-//! It asks Node for the limit of loops first (`ralph-policy`): when Node is
-//! gone, this process ends too, and nothing may be written that nobody hears
-//! of. Node puts tasks in its queue first (`ralph-enqueue`) and tells whatever
-//! waits for a session that it ended (`ralph-ended`) or asks
-//! (`ralph-awaiting-input`); see coc's `server/ralph/front-ralph.ts`.
+//! The limit of loops is asked for first (`ralph-policy`), before anything is
+//! written. Whatever waits for a session is told that it ended (`ralph-ended`) or
+//! asks (`ralph-awaiting-input`).
 
 use std::sync::Arc;
 
@@ -108,7 +103,7 @@ impl RalphFollow {
         let Some(task) = task.into_iter().flatten().next() else { return Ok(()) };
         let policy = query_and_wait(&self.node, "ralph-policy", &json!({})).await;
         let policy = policy.map_err(|error| error.to_string())?;
-        let gap_loops = policy["maxGapFixLoops"].as_f64().ok_or("Node named no limit of loops")?;
+        let gap_loops = policy["maxGapFixLoops"].as_f64().ok_or("there is no limit of loops")?;
         let database = self.chats.get().ok_or("the chat database is not open")?;
         let data_dir = self.chats.data_dir().ok_or("the data folder is not known")?;
         let work = Work {
@@ -267,7 +262,7 @@ impl Work {
         let now = host.now.clone();
         run::run(host, &job, &now).map_err(|error| match error {
             RunError::Store(error) => error.message,
-            RunError::Host => "Node did not hear that the session ended".into(),
+            RunError::Host => "nobody heard that the session ended".into(),
         })
     }
 
@@ -335,7 +330,7 @@ impl Work {
             ("totalIterations", completion.prop("totalIterations")),
             ("reason", completion.prop("reason")),
         ]);
-        host.publish_complete(ended).map_err(|_| "Node did not hear that the session ended".into())
+        host.publish_complete(ended).map_err(|_| "nobody heard that the session ended".into())
     }
 }
 
@@ -459,7 +454,7 @@ impl RunHost for Host {
         if let Some(why) = queued["refused"].as_str() {
             return Err(why.to_owned());
         }
-        queued["id"].as_str().map(Js::str).ok_or_else(|| "Node named no task".into())
+        queued["id"].as_str().map(Js::str).ok_or_else(|| "there is no task".into())
     }
 
     fn publish_complete(&mut self, event: Js) -> Result<(), RunError> {
@@ -467,7 +462,7 @@ impl RunHost for Host {
             return Ok(());
         }
         self.ask("ralph-ended", &plain(&event)).map(drop).map_err(|error| {
-            eprintln!("[Ralph] Failed to tell Node that a session ended: {error}");
+            eprintln!("[Ralph] Failed to tell that a session ended: {error}");
             RunError::Host
         })
     }

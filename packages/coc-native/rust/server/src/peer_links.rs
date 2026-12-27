@@ -1,20 +1,9 @@
-//! The server-to-server event channel when `coc-server` owns it
-//! (`COC_STORE_OWNER_PEER_CHANNEL=server`): the channel's database, its links
-//! to the peers this server dials (`coc_native_core::peer_channel`) and
-//! `PeerService`, which other CoC servers call, are here. The features that
-//! use the channel stay in Node for now: each received event is handed to
-//! Node's handler with the `peer-event` query, and Node queues, asks and
-//! shares through the operations below (coc's `peers/front-peer-channel.ts`).
+//! The server-to-server event channel: its database, its links to the peers this
+//! server dials (`coc_native_core::peer_channel`) and `PeerService`, which other
+//! CoC servers call.
 //!
-//! `PeerService` is answered here for callers on this machine (a Dev Tunnel
-//! or SSH forward arrives on loopback). A caller from another address reaches
-//! Node first, which checks it as it checks every client and hands the call
-//! on with `rpc` / `rpc-stream`: there is one implementation, this one.
-//!
-//! The rules are those of coc's `peers/peer-channel.ts` and
-//! `rpc/peer-service.ts`, which run while Node owns the channel: events run
-//! once per sender in order, a failure stops the rest of a `Deliver`, and a
-//! request to a peer this server can't dial goes down the stream that peer
+//! Events run once per sender in order, a failure stops the rest of a `Deliver`,
+//! and a request to a peer this server can't dial goes down the stream that peer
 //! holds open here.
 
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -29,16 +18,12 @@ use coc_api::v1::{
     PeerServiceFetchRequest, PeerServiceFetchResponse, PeerServicePutRequest,
     PeerServicePutResponse, PeerServiceStreamRequest, PeerServiceStreamResponse,
 };
-use coc_api::{Message, Name};
-use coc_base::store_owner::StoreId;
 use coc_native_core::peer_channel::{
     DeadEvent, HandleFuture, Inbound, LinkStatus, Options, Peer, PeerChannel,
 };
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, oneshot, Notify};
 
-use crate::internal::{self, ChannelError, ErrorCode};
-use crate::json;
 use crate::peer_rpc;
 use crate::rpc::{self, RpcError, Upstream};
 use crate::services::sandbox_thread_asks::{ThreadStarts, THREAD_START};
@@ -53,8 +38,6 @@ const HEARTBEAT: Duration = Duration::from_secs(15);
 const STREAM_BATCH: u32 = 100;
 /// A handler that never answers is treated as failed after this long.
 const HANDLER_TIMEOUT: Duration = Duration::from_secs(600);
-
-const SERVICE: &str = "coc.v1.PeerService";
 
 /// Open streams of one peer: how many, how many take requests, and the
 /// requests waiting to go out on them.
@@ -127,7 +110,7 @@ fn node_error(error: RpcError) -> String {
             return message.to_owned();
         }
     }
-    format!("the Node server did not run the handler: {error}")
+    format!("the handler did not run: {error}")
 }
 
 /// Runs an `rpc.call` here, once `peer_rpc` has checked it.
@@ -201,7 +184,7 @@ impl Inbound for ToNode {
         let (node, runtime) = (inner.node.get().cloned(), inner.runtime.get().cloned());
         Box::pin(async move {
             let (Some(node), Some(runtime)) = (node, runtime) else {
-                return Err("the Node server is not connected yet".into());
+                return Err("the server is not ready".into());
             };
             let asked = runtime.spawn(async move {
                 rpc::query_within(&node, "peer-event", &body, HANDLER_TIMEOUT).await
@@ -673,153 +656,6 @@ impl PeerLinks {
         let mut streams = lock(&self.inner.streams);
         streams.get_mut(peer).filter(|_| answering).and_then(|entry| entry.requests.pop_front())
     }
-
-    /// The operations Node calls.
-    pub fn register(&self, registry: &mut internal::Registry) {
-        let store = StoreId::PeerChannel.as_str();
-        for op in ["open", "send", "request", "share", "set-peers", "status", "dead", "rpc"] {
-            let links = self.clone();
-            registry.register(store, op, move |body| {
-                let links = links.clone();
-                async move { links.call(op, body).await }
-            });
-        }
-        let links = self.clone();
-        registry.register_stream(store, "rpc-stream", move |body| {
-            let links = links.clone();
-            async move {
-                let request =
-                    body["request"].as_str().and_then(|text| json::decode(text.as_bytes()).ok());
-                let request: PeerServiceStreamRequest = request.ok_or_else(|| {
-                    ChannelError::new(
-                        ErrorCode::InvalidArgument,
-                        "`request` is not a PeerServiceStreamRequest",
-                    )
-                })?;
-                let (out, lines) = mpsc::channel(16);
-                tokio::spawn(async move {
-                    let (items, mut answers) = mpsc::channel(16);
-                    let to_node = out.clone();
-                    let forward = async move {
-                        while let Some(answer) = answers.recv().await {
-                            let line = json!({ "message": json::encode(&answer) });
-                            if to_node.send(line).await.is_err() {
-                                break;
-                            }
-                        }
-                    };
-                    let (ended, ()) = tokio::join!(links.stream(request, items), forward);
-                    if let Err(error) = ended {
-                        let _ = out.send(error_line(&error)).await;
-                    }
-                });
-                Ok(lines)
-            }
-        });
-    }
-
-    async fn call(&self, op: &str, body: Value) -> Result<Value, ChannelError> {
-        let text = |key: &str| body[key].as_str().unwrap_or_default().to_owned();
-        let optional = |key: &str| body[key].as_str().filter(|v| !v.is_empty()).map(str::to_owned);
-        let failed = |why: String| ChannelError::new(ErrorCode::Internal, why);
-        let answer = match op {
-            "open" => {
-                self.open(&text("identity"), &text("dataDir")).map_err(failed)?;
-                Value::Null
-            }
-            "send" => {
-                let (key, id) = (optional("coalesceKey"), optional("id"));
-                let id = self
-                    .send(
-                        &text("peer"),
-                        &text("type"),
-                        &text("payloadJson"),
-                        key.as_deref(),
-                        id.as_deref(),
-                    )
-                    .map_err(failed)?;
-                Value::String(id)
-            }
-            "request" => {
-                let timeout = Duration::from_millis(body["timeoutMs"].as_u64().unwrap_or(30_000));
-                let asked =
-                    self.request(&text("peer"), &text("type"), &text("payloadJson"), timeout).await;
-                match asked {
-                    Ok(result) => json!({ "result": result }),
-                    Err(error) => json!({ "error": error }),
-                }
-            }
-            "share" => {
-                let (peer, path) = (text("peer"), text("path"));
-                let (data_type, meta) = (text("type"), text("metaJson"));
-                Value::String(self.share(&peer, &path, &data_type, &meta).await.map_err(failed)?)
-            }
-            "set-peers" => {
-                let peers = body["peers"].as_array().cloned().unwrap_or_default();
-                let peers = peers
-                    .iter()
-                    .map(|peer| Peer {
-                        identity: peer["identity"].as_str().unwrap_or_default().to_owned(),
-                        url: peer["url"].as_str().unwrap_or_default().to_owned(),
-                    })
-                    .collect();
-                self.channel().map_err(failed)?.set_peers(peers);
-                Value::Null
-            }
-            "status" => {
-                self.channel().map_err(failed)?;
-                self.status_json()
-            }
-            "dead" => {
-                let limit = body["limit"].as_u64().unwrap_or(50) as u32;
-                let dead = self.channel().map_err(failed)?.dead(limit).map_err(failed)?;
-                Value::Array(dead.iter().map(dead_json).collect())
-            }
-            _ => self.rpc(&text("method"), &text("request")).await,
-        };
-        Ok(answer)
-    }
-
-    /// A unary `PeerService` call Node hands on: `{response}` as JSON text,
-    /// or `{error: {code, message}}`.
-    async fn rpc(&self, method: &str, request: &str) -> Value {
-        fn answer<Res: Message + Name>(answered: Result<Res, ConnectError>) -> Value {
-            match answered {
-                Ok(response) => json!({ "response": json::encode(&response) }),
-                Err(error) => error_line(&error),
-            }
-        }
-        fn decoded<Req: Message + Name + Default>(text: &str) -> Result<Req, ConnectError> {
-            json::decode(text.as_bytes()).map_err(|_| {
-                refused(Code::InvalidArgument, format!("the request is not a {}", Req::full_name()))
-            })
-        }
-        let request = request.to_owned();
-        match method {
-            "Deliver" => answer(match decoded(&request) {
-                Ok(req) => self.deliver(req).await,
-                Err(error) => Err(error),
-            }),
-            "Ack" => answer(decoded(&request).and_then(|req| self.ack(req))),
-            "Answer" => answer(decoded(&request).and_then(|req| self.answer(req))),
-            "Fetch" => answer(match decoded(&request) {
-                Ok(req) => self.fetch(req).await,
-                Err(error) => Err(error),
-            }),
-            "Put" => answer(match decoded(&request) {
-                Ok(req) => self.put(req).await,
-                Err(error) => Err(error),
-            }),
-            _ => error_line(&refused(Code::Unimplemented, format!("no method {SERVICE}/{method}"))),
-        }
-    }
-}
-
-fn error_line(error: &ConnectError) -> Value {
-    serde_json::from_str(&error.json()).map_or_else(
-        |_| json!({ "error": { "code": "internal", "message": "an undescribed error" } }),
-        |error: Value| json!({ "error": error }),
-    )
 }
 
 /// Serve `PeerService` to callers on this machine.

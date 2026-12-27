@@ -13,19 +13,14 @@
 //!   as every new task is (core `queue_ops::create`); a new chat in a project
 //!   asks to be its orchestrator. A Teams request goes on with its channel's
 //!   chat as it is. Either keeps the chat's mode unless it names one.
-//! - The task goes where Node's queue router puts it (`enqueueAdmitted`,
-//!   [`queue_place`]): a sandbox chat's checkout is made ready first (by Node,
-//!   which may refuse) and the task runs there; any other task's queue is its
-//!   workspace's folder, else Node's working directory.
+//! - The task goes where [`queue_place`] puts it: a sandbox chat's checkout is
+//!   made ready first, which may refuse, and the task runs there.
 //! - The messages that wait in the chat get their tasks first, and then the
-//!   request gets its own, with the request's id, through Node's queue
-//!   (`queue-add`, with the queue's `root`), which goes first while it makes
-//!   every change of a queue.
+//!   request gets its own, with the request's id.
 //!
 //! The answer is admitted, refused with why (it is surely not queued), or
-//! [`NotAdded::Unknown`] when nobody can say: a failed call to Node leaves
-//! open whether the task got there. A claim stays then, since the request may
-//! be queued. Nothing is retried through Node.
+//! [`NotAdded::Unknown`] when nobody can say. A claim stays then, since the request
+//! may be queued. Nothing is retried.
 
 use coc_native_core::messaging::control::{self, Claim, Controller};
 use coc_native_core::processes::waiting_message;

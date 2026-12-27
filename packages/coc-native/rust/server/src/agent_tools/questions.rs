@@ -1,9 +1,9 @@
 //! The cards `ask_user` posts: kept with the chat (`pendingAskUser`) and taken
 //! off it here, in one transaction with the answers given in chat
-//! (`metadata.askUserAnswers`). Node shows a change to the pages and to the
+//! (`metadata.askUserAnswers`). A change is shown to the pages and to the
 //! messaging app the chat came from.
 //!
-//! Left to Node (`agent-tool-op`): what it knows of the running turn
+//! Asked for (`agent-tool-op`) are what is known of the running turn
 //! (`askUser.turn`), and a card with a secret, which holds the call until the
 //! user answers (`askUser.wait`).
 

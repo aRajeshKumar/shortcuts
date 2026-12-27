@@ -33,11 +33,6 @@ export default defineConfig({
             // ERR_IMPORT_ATTRIBUTE_MISSING error on Node ≥ 24.
             // open-color.js uses module.exports; Vite handles CJS→ESM interop.
             'open-color': path.resolve(__dirname, 'node_modules/open-color/open-color.js'),
-
-            // Source aliases for the coc workspace packages so that test
-            // imports resolve to TypeScript sources (same as packages/coc/vitest.config.ts).
-            '@plusplusoneplusplus/coc-server': path.resolve(__dirname, 'packages/coc/src/server/index.ts'),
-            '@plusplusoneplusplus/coc/agents/testing': path.resolve(__dirname, 'packages/coc/src/agents/testing/index.ts'),
         },
     },
     test: {

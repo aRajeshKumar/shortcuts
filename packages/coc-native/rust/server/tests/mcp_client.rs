@@ -1,21 +1,15 @@
-//! The MCP scopes of `mcp_client.rs` on the internal channel, with a plain
-//! `node` process for the server (skipped when `node` is missing). What a
-//! scope does with real servers is checked by coc's
-//! `rust-front-mcp-client.conformance.test.ts`.
+//! The MCP scopes of `mcp_client.rs`, with a plain `node` process for the
+//! server (skipped when `node` is missing). What a scope does with real
+//! servers is checked by coc's `rust-front-mcp-client.conformance.test.ts`.
 
 use std::process::Command;
+use std::sync::Arc;
 use std::time::Duration;
 
-use bytes::Bytes;
-use coc_server::internal::{self, Registry, Secret};
+use coc_native_core::mcp_client::{Endpoint, McpScope, ScopeOptions, Server};
+use coc_native_core::transcripts::json::Json;
 use coc_server::mcp_client::McpClients;
-use http_body_util::{BodyExt, Full};
-use hyper::body::Incoming;
-use hyper::{Request, Response};
-use hyper_util::rt::TokioIo;
-use serde_json::{json, Value};
-use tokio::net::TcpStream;
-use tokio::sync::watch;
+use tokio_util::sync::CancellationToken;
 
 const WAIT: Duration = Duration::from_secs(20);
 
@@ -36,25 +30,6 @@ lines.on('line', line => {
 });
 "#;
 
-async fn send(addr: std::net::SocketAddr, op: &str, body: Value) -> Response<Incoming> {
-    let stream = TcpStream::connect(addr).await.unwrap();
-    let (mut sender, conn) =
-        hyper::client::conn::http1::handshake(TokioIo::new(stream)).await.unwrap();
-    tokio::spawn(conn);
-    let req = Request::post(format!("/__coc_internal/v1/store/mcp_client/{op}"))
-        .header("host", addr.to_string())
-        .header("content-type", "application/json")
-        .header("x-coc-front", "s")
-        .body(Full::new(Bytes::from(body.to_string())))
-        .unwrap();
-    sender.send_request(req).await.unwrap()
-}
-
-async fn answer(addr: std::net::SocketAddr, op: &str, body: Value) -> Value {
-    let body = send(addr, op, body).await.into_body().collect().await.unwrap().to_bytes();
-    serde_json::from_slice(&body).unwrap()
-}
-
 async fn written(file: std::path::PathBuf) -> String {
     let read = async {
         loop {
@@ -68,68 +43,58 @@ async fn written(file: std::path::PathBuf) -> String {
 }
 
 #[tokio::test]
-async fn requests_and_servers_end_with_their_streams() {
+async fn calls_and_servers_end_with_what_asked_for_them() {
     if !Command::new("node").arg("--version").output().is_ok_and(|o| o.status.success()) {
         eprintln!("skipped: node not found");
         return;
     }
-    let mut registry = Registry::default();
-    let clients = McpClients::default();
-    clients.register(&mut registry);
-    let listener = internal::bind_loopback().await.unwrap();
-    let addr = listener.local_addr().unwrap();
-    let (listening, _) = watch::channel(None);
-    tokio::spawn(internal::serve(listener, Secret::new("s"), registry, listening));
-
     let dir = tempfile::tempdir().unwrap();
-    let open = |scope: &str| {
-        json!({
-            "scope": scope, "connectTimeoutMs": 15000, "completeResults": false,
-            "excluded": ["s/hidden"],
-            "tokenCache": dir.path().join("none"),
-            "servers": [{
-                "name": "s", "type": "stdio", "command": "node", "args": ["-e", SERVER],
-                "env": { "MCP_TEST": scope }, "cwd": dir.path(),
+    let open = |name: &str| {
+        McpScope::new(ScopeOptions {
+            servers: vec![Server {
+                name: "s".into(),
+                endpoint: Endpoint::Stdio {
+                    command: "node".into(),
+                    args: vec!["-e".into(), SERVER.into()],
+                    env: vec![("MCP_TEST".into(), name.into())],
+                    cwd: dir.path().to_str().map(str::to_owned),
+                },
+                tools: None,
             }],
+            excluded: vec!["s/hidden".into()],
+            connect_timeout: Duration::from_secs(15),
+            token_cache: dir.path().join("none"),
+            complete_results: false,
         })
     };
-    let call = |scope: &str, tool: &str| json!({ "scope": scope, "server": "s", "tool": tool, "args": r#"{"b":1,"a":2}"# });
-    let mut lines = send(addr, "open", open("one")).await;
-    lines.body_mut().frame().await.unwrap().unwrap();
-    assert_eq!(
-        answer(addr, "call", call("one", "fast")).await,
-        json!({ "text": r#"{"b":1,"a":2}"# })
-    );
-    assert_eq!(
-        answer(addr, "call", call("one", "no")).await,
-        json!({ "error": "unknown-tool: s/no" })
-    );
+    let args = || Json::parse(r#"{"b":1,"a":2}"#);
+    let going = CancellationToken::new();
+    let scope = Arc::new(open("one"));
+    let fast = scope.call_tool("s", "fast", args(), &going).await;
+    assert_eq!(fast.unwrap(), r#"{"b":1,"a":2}"#);
+    let missing = scope.call_tool("s", "no", args(), &going).await;
+    assert_eq!(missing.unwrap_err(), "unknown-tool: s/no");
+    let hidden = scope.call_tool("s", "hidden", args(), &going).await;
+    assert_eq!(hidden.unwrap_err(), "tool-not-allowed: s/hidden");
 
-    let slow = send(addr, "call", call("one", "slow")).await;
+    let stop = CancellationToken::new();
+    let (slow, cancel) = (scope.clone(), stop.clone());
+    let slow = tokio::spawn(async move { slow.call_tool("s", "slow", None, &cancel).await });
     written(dir.path().join("called")).await;
-    drop(slow);
+    stop.cancel();
     let reason = written(dir.path().join("cancelled")).await;
     assert_eq!(reason, "AbortError: This operation was aborted");
+    slow.await.unwrap().unwrap_err();
 
-    drop(lines);
-    assert_eq!(written(dir.path().join("ended")).await, "one");
-    assert_eq!(send(addr, "call", call("one", "fast")).await.status(), 400);
-
-    // `close` and this process stopping end the servers before they return.
-    for stop in [false, true] {
-        std::fs::remove_file(dir.path().join("ended")).unwrap();
-        let mut lines = send(addr, "open", open("two")).await;
-        lines.body_mut().frame().await.unwrap().unwrap();
-        answer(addr, "call", call("two", "fast")).await;
-        if stop {
-            clients.stop().await;
-        } else {
-            assert_eq!(
-                answer(addr, "close", json!({ "scope": "two" })).await,
-                json!({ "text": "" })
-            );
-        }
-        assert_eq!(std::fs::read_to_string(dir.path().join("ended")).unwrap(), "two");
-        drop(lines);
-    }
+    // Its end, and this process stopping, end the servers before they return.
+    scope.close().await;
+    assert_eq!(std::fs::read_to_string(dir.path().join("ended")).unwrap(), "one");
+    let closed = scope.call_tool("s", "fast", args(), &going).await;
+    assert_eq!(closed.unwrap_err(), "MCP scope is closed");
+    let two = open("two");
+    two.call_tool("s", "fast", args(), &going).await.unwrap();
+    let clients = McpClients::default();
+    clients.hold("two", two);
+    clients.stop().await;
+    assert_eq!(std::fs::read_to_string(dir.path().join("ended")).unwrap(), "two");
 }

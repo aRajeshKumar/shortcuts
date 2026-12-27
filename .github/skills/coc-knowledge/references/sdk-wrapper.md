@@ -1,6 +1,6 @@
 # Agent Providers
 
-`packages/coc/src/agents` runs AI sessions behind one interface, `ISDKService`. `SDKServiceRegistry` holds the providers.
+`coc-server` runs AI sessions: `*_turns.rs` in `packages/coc-native/rust/server/src` run a provider's turns, and `rust/core/src/{copilot,claude,codex,acp}` speak the protocols.
 
 | Provider | How it runs |
 |----------|-------------|
@@ -9,11 +9,11 @@
 | Codex | `codex app-server` over stdio |
 | Freehand | Any Agent Client Protocol agent, through the generic ACP client |
 
-Copilot is the default. The others are optional and enabled in Admin. Process handling, protocols and turn state are native (`coc-native`); TypeScript owns policy and options.
+Copilot is the default. The others are optional and enabled in Admin.
 
 ## Agents in WSL
 
-For a chat in a WSL sandbox, Claude, Codex and Copilot run their Linux builds inside the distribution (`agents/wsl/`), started with `wsl.exe` over the same stdio. `WslAgent` is the one place that maps paths, environment and MCP servers, so a new option that carries a path must go through it. CoC's tools use the stdio bridge there, because WSL normally can't reach this computer's loopback addresses. ACP agents stay on Windows. Turns that coc-server runs do the same in `coc-native/rust/server/src/wsl_agent.rs`; change both.
+For a chat in a WSL sandbox, Claude, Codex and Copilot run their Linux builds inside the distribution, started with `wsl.exe` over the same stdio. `WslAgent` (`wsl_agent.rs`) is the one place that maps paths, environment and MCP servers, so a new option that carries a path must go through it. CoC's tools use the stdio bridge there, because WSL normally can't reach this computer's loopback addresses. ACP agents stay on Windows.
 
 ## Session rules
 
@@ -41,7 +41,7 @@ Check an option against the installed SDK or CLI before relying on it, and test 
 
 Model ids are validated against the selected provider and never cross providers. Effort tiers (`very-low` to `high`) expand to a model and reasoning effort per provider. Catalogs come from the provider at run time; static metadata is only a fallback.
 
-Typing suggestions choose by advertised cost, then small/fast catalog labels and a selectable low effort; automatic calls use `low` when the catalog supports it. An explicit model is never replaced. Fenced JSON and JSON after a short lead-in are accepted, but plain prose is not. Only malformed response forms count as unusable and appear as failures in settings, never as pop-ups in the composer. Valid null/empty answers and suggestions filtered by the composer count as working and clear failures. Three consecutive malformed replies exclude a model from automatic selection until a valid explicit retry or server restart; cache hits and startup warm-up do not count. Node and coc-server use the same rules.
+Typing suggestions choose by advertised cost, then small/fast catalog labels and a selectable low effort; automatic calls use `low` when the catalog supports it. An explicit model is never replaced. Fenced JSON and JSON after a short lead-in are accepted, but plain prose is not. Only malformed response forms count as unusable and appear as failures in settings, never as pop-ups in the composer. Valid null/empty answers and suggestions filtered by the composer count as working and clear failures. Three consecutive malformed replies exclude a model from automatic selection until a valid explicit retry or server restart; cache hits and startup warm-up do not count.
 
 ## Tools and MCP
 

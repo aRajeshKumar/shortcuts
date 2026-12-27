@@ -56,7 +56,7 @@ async fn a_record_of_a_chat_on_another_server_is_read_there() {
         ..Stores::default()
     };
     let answers = Answers::from([("data-dir", json!({ "dataDir": folder }).into())]);
-    let front = Front::start_with("FILE_SERVICE", stores, answers, None).await;
+    let front = Front::start_with("FileService", stores, answers, None).await;
 
     let remote = Remote::start("there").await;
     front.store("remote_servers/open", json!({})).await;

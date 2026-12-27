@@ -1,23 +1,16 @@
-//! The sandboxes (`COC_STORE_OWNER_SANDBOXES=server`, which needs
-//! `COC_STORE_OWNER_SQLITE=server`): their folders, the shared clones and the
-//! spare checkouts. The logic is `coc_native_core::sandboxes::engine`. One
-//! process must have it, because its locks are in memory.
+//! The sandboxes: their folders, the shared clones and the spare checkouts. The
+//! logic is `coc_native_core::sandboxes::engine`, whose locks are in memory.
 //!
-//! Node's `NativeSandboxManager` runs every operation with
-//! `sandboxes/call`. Here the engine reaches the records in the chat database
-//! and runs Git itself. Everything else it needs, such as the settings, what
-//! the chats do and the setup commands, it asks Node for (`sandbox-host`,
-//! answered by `sandboxFrontRegistration` in coc's `server/rpc/sandbox-service.ts`,
-//! or by `own_sandboxes` when no Node server runs).
+//! The engine reaches the records in the chat database and runs Git itself. The
+//! settings, what the chats do and the setup commands are asked for
+//! (`sandbox-host`, answered by `own_sandboxes`).
 //!
-//! No token crosses the channel: the sign-in for a clone or fetch is found
-//! here ([`Credentials`]), as coc's `sandbox-git-credentials.ts` does in Node.
-//! A connected account that has no token fails the clone.
+//! The sign-in for a clone or fetch is found by [`Credentials`]. A connected
+//! account that has no token fails the clone.
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use coc_base::store_owner::StoreId;
 use coc_native_core::forge_git::repo::{ExecOptions, RepoGit};
 use coc_native_core::llm_tools::{
     host_answer, host_request, Host, HostFuture, ToolError, ToolResult,
@@ -26,19 +19,17 @@ use coc_native_core::providers::accounts::AccountContext;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sandboxes::engine::Engine;
 use coc_native_core::store::documents::Documents;
-use serde_json::{json, Value};
+use serde_json::json;
 use tokio::sync::watch;
 
 use crate::chat_database::ChatDatabase;
 use crate::credentials::{AccountScope, CredentialError, Credentials};
-use crate::internal::{ChannelError, ErrorCode, Registry};
+use crate::internal::{ChannelError, ErrorCode};
 use crate::rpc::{self, Upstream};
 use crate::sandbox_checks::{self, DiskState};
 pub use crate::sandbox_pull_requests::RepoPullRequests;
 use crate::sandbox_pull_requests::{branch_merged, state};
 use crate::services::sandbox_reads::Reads;
-use crate::services::sandbox_service::Context;
-use crate::services::Answer;
 
 /// The `documents` collection and workspace of the sandbox records.
 pub const COLLECTION: &str = "sandboxes";
@@ -97,40 +88,7 @@ impl Sandboxes {
         &self.disk
     }
 
-    /// Serve the internal channel. `call` is `{ dataDir, op, args }`, with the
-    /// arguments as JSON text; answers `{ ok? }` or `{ error: { message, status? } }` as text.
-    /// `disk-warnings` (`{ freeBytes? }`) and `release-finished` do for Node
-    /// what [`crate::sandbox_checks`] does here.
-    pub fn register(&self, registry: &mut Registry) {
-        let area = StoreId::Sandboxes.as_str();
-        let sandboxes = self.clone();
-        registry.register(area, "disk-warnings", move |body| {
-            let sandboxes = sandboxes.clone();
-            async move {
-                let reads = sandboxes.reads().await?;
-                let context = Context::ask(&reads.node, &Default::default()).await.map_err(told)?;
-                let free = body.get("freeBytes").map_or(Js::Undef, Js::from_value);
-                let warnings = reads.disk_warnings(&context, &free).await.map_err(told)?;
-                let warnings = warnings.stringify().unwrap_or_default();
-                Ok(serde_json::from_str(&warnings).unwrap_or_default())
-            }
-        });
-        let sandboxes = self.clone();
-        registry.register(area, "release-finished", move |_| {
-            let sandboxes = sandboxes.clone();
-            async move {
-                let released = sandboxes.reads().await?.release_finished().await;
-                released.map(|ids| json!(ids)).map_err(told)
-            }
-        });
-        let sandboxes = self.clone();
-        registry.register(StoreId::Sandboxes.as_str(), "call", move |body| {
-            let sandboxes = sandboxes.clone();
-            async move { sandboxes.call(&body).await.map(Value::String) }
-        });
-    }
-
-    pub(crate) async fn reads(&self) -> Result<Reads, ChannelError> {
+    pub async fn reads(&self) -> Result<Reads, ChannelError> {
         let node = connected(&self.node.subscribe()).await;
         let node = node.map_err(|error| ChannelError::new(ErrorCode::Internal, error.message))?;
         Ok(Reads::new(self.chats.clone(), node, self.clone()))
@@ -138,7 +96,7 @@ impl Sandboxes {
 
     /// Opens the engine and recovers the sandboxes, as Node's first call does
     /// when there is a Node server.
-    pub(crate) async fn recover(&self, data_dir: &str) -> Result<(), String> {
+    pub async fn recover(&self, data_dir: &str) -> Result<(), String> {
         let engine = self.engine(data_dir).map_err(|error| error.message)?;
         let recovered = engine.call("recover", Js::obj(vec![])).await;
         recovered.map(drop).map_err(|refusal| refusal.message)
@@ -160,22 +118,8 @@ impl Sandboxes {
         Js::obj(vec![("host", Js::str(host)), ("ok", Js::Bool(ok)), ("how", Js::str(how))])
     }
 
-    async fn call(&self, body: &Value) -> Result<String, ChannelError> {
-        let invalid = |message| ChannelError::new(ErrorCode::InvalidArgument, message);
-        let text = |key: &str| body[key].as_str();
-        let (Some(data_dir), Some(op), Some(args)) = (text("dataDir"), text("op"), text("args"))
-        else {
-            return Err(invalid("dataDir, op and args are required"));
-        };
-        let args = Js::parse(args).ok_or_else(|| invalid("args is not JSON"))?;
-        let answer = match self.engine(data_dir)?.call(op, args).await {
-            Ok(value) => Js::obj(vec![("ok", value)]),
-            Err(refusal) => Js::obj(vec![("error", refusal.to_js())]),
-        };
-        Ok(answer.stringify().unwrap_or_default())
-    }
-
-    fn engine(&self, data_dir: &str) -> Result<SandboxEngine, ChannelError> {
+    /// The engine of the sandboxes in `data_dir`.
+    pub fn engine(&self, data_dir: &str) -> Result<SandboxEngine, ChannelError> {
         let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(opened) = open.as_ref() {
             // Two folders would mean two writers behind one owner.
@@ -207,14 +151,6 @@ impl Sandboxes {
         let open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
         open.as_ref().map(|opened| (opened.engine.clone(), opened.host.clone()))
     }
-}
-
-fn told(answer: Answer) -> ChannelError {
-    let message = match answer {
-        Answer::Error(error) => error.message,
-        _ => "the chat database is not open".to_owned(),
-    };
-    ChannelError::new(ErrorCode::Internal, message)
 }
 
 /// Node, once it is there.

@@ -3,11 +3,13 @@
 //! `test/server/executors/front-turn-tools-golden.test.ts`), and what becomes of
 //! the calls that ask first.
 
+use std::convert::Infallible;
 use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 
-use coc_base::store_owner::StoreOwners;
+use axum::body::Body;
+use axum::Router;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::remote_servers::identity::get_or_create;
 use coc_native_core::store::documents::Documents;
@@ -16,16 +18,15 @@ use coc_native_core::store::process_ops::{
     edit_pending_messages, get_process_head_json, insert_process_json, update_process_json,
     PendingMessageEdit,
 };
+use coc_server::inner_calls::answered_by;
 use coc_server::own_answers::OwnAnswers;
 use coc_server::rpc::Upstream;
 use coc_server::stores::Stores;
 use coc_server::turn_writes::{Line, LiveTurn};
-use coc_server::without_node::stand_in;
-use hyper::header::HeaderValue;
+use futures_util::{stream, StreamExt};
 use serde_json::{json, Value};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpListener;
 use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
 
 const CHAT: &str = "queue_task";
 
@@ -53,7 +54,7 @@ async fn setup(case: &Value) -> Setup {
         std::fs::create_dir(&settings).unwrap();
         std::fs::write(settings.join("mcp.json"), case["mcp"].to_string()).unwrap();
     }
-    let stores = Stores::for_owners(&StoreOwners::from_env(|_| Some("server".to_owned())).unwrap());
+    let stores = Stores::new();
     let live = stores.settings.as_ref().unwrap();
     live.open(config.to_str().unwrap(), None).unwrap();
     let chats = stores.chats.as_ref().unwrap();
@@ -78,7 +79,7 @@ async fn setup(case: &Value) -> Setup {
     }
     if case["browser"] == true {
         let pages = stores.page_sockets.clone().unwrap();
-        pages.connect(&allowing_browsers().await);
+        pages.connect(&allowing_browsers());
         while pages.enabled() != Some(true) {
             tokio::task::yield_now().await;
         }
@@ -96,30 +97,20 @@ async fn setup(case: &Value) -> Setup {
     .unwrap();
     let own = Arc::new(own);
     if case["config"]["canvasExtensions"]["enabled"] == true {
-        let addr = stand_in(Arc::clone(&own)).await.unwrap();
-        let node = Upstream { addr, secret: HeaderValue::from_static("s") };
+        let node = answered_by(Arc::clone(&own));
         stores.canvas_extensions.as_ref().unwrap().connect(&node);
     }
     own.start_extensions("node".as_ref(), case["archive"] == true).await;
     Setup { own, dir, stores }
 }
 
-/// A server that says agents may use the browser, and then keeps quiet.
-async fn allowing_browsers() -> Upstream {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
-    tokio::spawn(async move {
-        let (mut stream, _) = listener.accept().await.unwrap();
-        // An answer before the question would be an error.
-        let _ = stream.read(&mut [0; 4096]).await.unwrap();
-        let line = json!({ "policy": { "enabled": true, "approval": true } }).to_string() + "\n";
-        let head = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked";
-        let answer = format!("{head}\r\n\r\n{:x}\r\n{line}\r\n", line.len());
-        stream.write_all(answer.as_bytes()).await.unwrap();
-        // Until the client goes.
-        let _ = stream.read_to_end(&mut Vec::new()).await;
-    });
-    Upstream { addr, secret: HeaderValue::from_static("s") }
+/// Says that agents may use the browser, and then keeps quiet.
+fn allowing_browsers() -> Upstream {
+    let line = json!({ "policy": { "enabled": true, "approval": true } }).to_string() + "\n";
+    let first = stream::iter([Ok::<_, Infallible>(line)]);
+    let app = Router::new()
+        .fallback(move || async move { Body::from_stream(first.chain(stream::pending())) });
+    Upstream::new(app)
 }
 
 impl Setup {
@@ -483,7 +474,7 @@ async fn questions_are_shown_on_the_turn() {
 
     let waits = server.operation("t", "askUser.wait", json!([[]])).await;
     let message = waits["error"]["message"].as_str().unwrap();
-    assert_eq!(message, "this CoC server runs without Node, which askUser.wait of ask_user needs");
+    assert_eq!(message, "askUser.wait of ask_user is not possible on this CoC server");
     let ended = server.operation("gone", "askUser.turn", json!([])).await;
     assert_eq!(ended["error"]["message"], "The turn has ended");
 }
@@ -748,9 +739,9 @@ fn canvas_updates(lines: &mut mpsc::UnboundedReceiver<Line>) -> Vec<Value> {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_artifact_saved_without_node_is_a_success_that_the_chat_hears_of_once() {
     let server = setup(&json!({ "config": {} })).await;
-    let addr = stand_in(Arc::clone(&server.own)).await.unwrap();
+    let node = answered_by(Arc::clone(&server.own));
     let tools = server.stores.agent_tools.clone().unwrap();
-    tools.connect(&Upstream { addr, secret: HeaderValue::from_static("s") });
+    tools.connect(&node);
     let opened = server.open("t", &request(json!({}))).await;
     let names = ["write_artifact", "save_artifact_file"];
     let offered: Vec<Value> = (opened["tools"].as_array().unwrap().iter())
@@ -758,7 +749,8 @@ async fn an_artifact_saved_without_node_is_a_success_that_the_chat_hears_of_once
         .cloned()
         .collect();
     assert_eq!(offered.len(), names.len(), "{opened}");
-    let made = tools.register("c", "t", serde_json::from_value(json!(offered)).unwrap()).unwrap();
+    let offered = serde_json::from_value(json!(offered)).unwrap();
+    let made = tools.offer("c", "t", offered, &CancellationToken::new()).unwrap();
     let client = reqwest::Client::builder().no_proxy().build().unwrap();
     let call = |name: &'static str, arguments: Value| {
         let sent = client

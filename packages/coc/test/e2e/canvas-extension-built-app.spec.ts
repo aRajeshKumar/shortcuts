@@ -5,13 +5,15 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { once } from 'node:events';
 import { connect } from 'node:net';
-import { CanvasExtensionHost } from '../helpers/canvas-extension-host';
+import { CanvasExtensionHost } from '@plusplusoneplusplus/coc-native';
 import { startServer, stopServer } from '../fixtures/canvas-extensions/built-app/src/server';
 
 // The npm-built sample in a real browser: a localhost canvas URL, a code-split chunk loaded with
 // import(), a module Worker, streamed WASM and bundled CSS, with results posted back to the
 // extension and read through an agent action.
 const formats = ['mjs', 'cjs'] as const;
+/** CoC's copy of the Copilot SDK, as coc-server gives it to an extension (`own_canvases.rs`). */
+const sdk = { sdkResolverUrl: pathToFileURL(path.resolve(__dirname, '../../src/server/canvas-extensions/coc-sdk-resolver.mjs')).href, protocolVersion: 3 };
 
 test('built app shutdown closes an accepted browser preconnect without HTTP headers', async () => {
     const server = await startServer(os.tmpdir(), () => {});
@@ -43,9 +45,9 @@ for (const format of formats) {
                 extensionPath, cwd: path.join(root, 'repo'), contentHash: 'e2e',
             },
             workspaceId: 'ws', processId: `conversation-${format}`, dataDir: path.join(root, 'data'), log: () => undefined,
-            send: async () => ({ messageId: 'message-1' }), ephemeralQuery: async () => ({ answer: '' }),
+            send: async () => ({ messageId: 'message-1', turnIndex: 0, content: '' }), ephemeralQuery: async () => ({ answer: '' }),
             timeoutMs: 20_000,
-        });
+        }, sdk);
         try {
             const instance = { canvasId: 'built-app', instanceId: 'instance-1' };
             const opened = await host.open(instance);

@@ -1,10 +1,8 @@
-//! `CreateSandboxThread` and `RestartSandboxThread` for `sandbox_service`.
-//! Was `start` and `restart` of coc's
-//! `server/sandboxes/remote-project-chats.ts`, which Node still uses for its
-//! own tools. The rules are core's `sandboxes::project_threads`.
+//! `CreateSandboxThread` and `RestartSandboxThread` for `sandbox_service`. The
+//! rules are core's `sandboxes::project_threads`.
 //!
-//! A thread is worked out and its link stored here. Node is asked for
-//! - what it knows of the server the thread runs on (`sandbox-thread-host`);
+//! A thread is worked out and its link stored here. Asked for are
+//! - what is known of the server the thread runs on (`sandbox-thread-host`);
 //! - what another server gets along: plugins, Global skills and the project's
 //!   own MCP servers and skills (`sandbox-thread-extras`).
 //!
@@ -63,7 +61,7 @@ fn allowed(answer: Result<Js, String>) -> Result<Js, Answer> {
 
 fn from_node(value: &Value) -> Result<Js, Answer> {
     let parsed = value.as_str().and_then(Js::parse);
-    parsed.ok_or_else(|| failed(STARTING, "Node's answer is not JSON"))
+    parsed.ok_or_else(|| failed(STARTING, "the answer is not JSON"))
 }
 
 /// `value` when it holds something, else no key at all.

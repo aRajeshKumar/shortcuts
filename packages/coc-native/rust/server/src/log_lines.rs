@@ -1,10 +1,9 @@
-//! Where this process's log lines go: to stderr, and to the recent lines that
-//! `WatchLogs` shows ([`ServerLogs`]) when this process keeps those. Without a
-//! Node server (`without_node`) also to `coc-service.ndjson` in the log folder.
+//! Where this process's log lines go: to stderr, to the recent lines that
+//! `WatchLogs` shows ([`ServerLogs`]), and to `coc-service.ndjson` in the log
+//! folder.
 //!
-//! The file is the one Node writes (coc's `pino-setup.ts`), in the same form.
-//! A line is plain text here, so its `[tag]` becomes the component, and one
-//! that tells of a failure is a warning. `coc-native-core`'s lines come here
+//! A line is plain text here, so its `[tag]` becomes the component in the file, and
+//! one that tells of a failure is a warning. `coc-native-core`'s lines come here
 //! too ([`coc_base::lines`]).
 
 use std::fs::OpenOptions;

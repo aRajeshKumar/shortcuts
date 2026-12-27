@@ -86,7 +86,7 @@ async fn setup(cli: Value) -> Setup {
     });
     insert_process_json(&chats.get().unwrap(), &chat.to_string(), "[]").unwrap();
     let turns = ClaudeTurns::writing_to(Some(chats.clone()));
-    let (node, _) = node_answering([("claude-cli", NodeAnswer::from(cli))]).await;
+    let (node, _) = node_answering([("claude-cli", NodeAnswer::from(cli))]);
     let provider = turns.provider(node, WslAgents::for_process().unwrap());
     Setup { turns, chats, provider, folder }
 }

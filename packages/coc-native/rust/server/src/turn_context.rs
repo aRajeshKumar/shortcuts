@@ -1,8 +1,7 @@
-//! What a turn's settings start from when no Node server runs
-//! (`without_node`): the answer to the query `turn-context` of
-//! [`crate::turn_settings`], as coc's `server/executors/front-turns.ts` gives it.
-//! Before it answers, the chat's sandbox is back ([`crate::turn_folder`]) and
-//! its project's repos are cloned ([`crate::project_clones`]).
+//! What a turn's settings start from: the answer to the query `turn-context` of
+//! [`crate::turn_settings`]. Before it answers, the chat's sandbox is back
+//! ([`crate::turn_folder`]) and its project's repos are cloned
+//! ([`crate::project_clones`]).
 
 use std::sync::Arc;
 

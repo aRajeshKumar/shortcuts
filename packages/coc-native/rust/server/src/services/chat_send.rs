@@ -1,13 +1,8 @@
 //! `SendMessage`, for `chat_queue`: a message to a chat that is there already.
-//! The rules of the message itself are in core `queue_ops::message`.
-//!
-//! The chat gets it from
-//! [`ChatDelivery::deliver`](crate::chat_delivery::ChatDelivery::deliver), when
-//! this process delivers messages (`COC_STORE_OWNER_CHAT_DELIVERY=server`) and
-//! no turn of the chat runs in Node.
-//! Otherwise Node does (`message-deliver`, coc's `processes/chat-message-ops.ts`):
-//! whether the message joins the running turn or waits behind it is decided
-//! under a lock per chat that all senders share, next to the turn itself.
+//! The rules of the message itself are in core `queue_ops::message`. The chat gets
+//! it from [`ChatDelivery::deliver`](crate::chat_delivery::ChatDelivery::deliver),
+//! which decides under the chat's lock whether it joins the running turn or waits
+//! behind it.
 
 use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -28,7 +23,7 @@ use super::chat_create::{attachments, text_parts};
 use super::chat_queue::{head, refuse, workspace_of, ChatQueue};
 use super::chat_reads::blocking;
 use super::chat_service::{owner_asked, resolve_with};
-use super::{failed, node_query_failed, watch_messages, Answer, Code, ConnectError};
+use super::{failed, query_failed, watch_messages, Answer, Code, ConnectError};
 use crate::chat_delivery::Delivered;
 use crate::chat_messages::values::{number, string, text, Read};
 use crate::queue_place::SANDBOX_PREFIX;
@@ -230,7 +225,7 @@ impl ChatQueue {
         let known: Known =
             query_as(&self.reads.node, "message-settings", &json!({ "workspaceId": workspace }))
                 .await
-                .map_err(|error| node_query_failed("asking Node for the message's settings", error))?;
+                .map_err(|error| query_failed("looking up the message's settings", error))?;
         let input = blocking(move || {
             let settings = Settings { style: known.chat_style, browser: known.browser };
             prepare(&chat, &body, &settings, &std::env::temp_dir())
@@ -270,7 +265,7 @@ impl ChatQueue {
         let request = json!({ "chatId": id, "workspaceId": workspace, "message": message.to_json() });
         let answer = query_and_wait(&self.reads.node, "message-deliver", &request)
             .await
-            .map_err(|error| node_query_failed(what, error))?;
+            .map_err(|error| query_failed(what, error))?;
         match serde_json::from_value(answer).map_err(|error| failed(what, error))? {
             FromNode::Delivery(delivery) => Ok(Js::from_value(&delivery)),
             FromNode::Refused(refused) => Err(self.refuse_message(input, refused).await),
@@ -293,7 +288,7 @@ impl ChatQueue {
         let what = "preparing the chat's sandbox";
         let prepared = query_and_wait(&self.reads.node, "message-prepare", &asked)
             .await
-            .map_err(|error| node_query_failed(what, error))?;
+            .map_err(|error| query_failed(what, error))?;
         let Prepared { refused, status, code } =
             serde_json::from_value(prepared).map_err(|error| failed(what, error))?;
         Ok(refused.map(|message| Refused { status: status.unwrap_or(500), message, code }))

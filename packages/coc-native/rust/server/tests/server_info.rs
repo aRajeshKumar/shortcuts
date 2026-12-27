@@ -18,7 +18,7 @@ async fn front(live: LiveConfig) -> Front {
     let stores = Stores { settings: Some(live), ..Stores::default() };
     let known = json!({ "version": "1.2.3", "methods": ["a/B"], "name": "x" });
     let answers = Answers::from([("server-info", known.into())]);
-    Front::start_with("SERVER_SERVICE", stores, answers, None).await
+    Front::start_with("ServerService", stores, answers, None).await
 }
 
 fn asked(front: &Front) -> Vec<Value> {
@@ -42,7 +42,7 @@ async fn the_live_config_and_node_make_one_answer() {
     let live = config(dir.path(), "serve:\n  serverName: Lab\n");
     let front = front(live.clone()).await;
     assert_eq!(front.rpc(GET, json!({})).await["code"], "unavailable", "the chats are not open");
-    front.store("sqlite/open", json!({ "dataDir": dir.path() })).await;
+    front.open(dir.path()).await;
     asked(&front);
 
     let server = front.rpc(GET, json!({})).await["server"].take();
@@ -71,7 +71,7 @@ async fn a_wipe_is_counted_here() {
     let dir = tempfile::tempdir().unwrap();
     let data = dir.path();
     let front = front(config(data, "")).await;
-    front.store("sqlite/open", json!({ "dataDir": data })).await;
+    front.open(data).await;
     let node_side = Database::open(data.join("processes.db"), false).unwrap();
     for id in ["c1", "c2"] {
         let chat = json!({ "id": id, "type": "chat", "promptPreview": id, "fullPrompt": id,
@@ -129,7 +129,7 @@ async fn an_error_names_what_is_missing() {
     let front = front(LiveConfig::default()).await;
     let answer = front.rpc(GET, json!({})).await;
     assert_eq!(answer["code"], "unavailable");
-    assert_eq!(answer["message"], "the Node server has not opened the config yet");
+    assert_eq!(answer["message"], "the config is not open yet");
     front.set_node_down(true);
-    assert_eq!(front.rpc(GET, json!({})).await["code"], "unavailable");
+    assert_eq!(front.rpc(GET, json!({})).await["code"], "internal");
 }

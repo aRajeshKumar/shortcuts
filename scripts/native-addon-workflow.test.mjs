@@ -103,8 +103,6 @@ test("Windows consumers are separate jobs gated on the Windows addon alone, and 
     assert.match(jobOf("coc-test-windows").if, /needs\.changes\.outputs\.coc_test_windows == 'true'/);
     assert.deepEqual(jobOf("coc-test-windows").strategy.matrix.shard, jobOf("coc-test").strategy.matrix.shard);
     assert.deepEqual(needsOf("wsl-sandbox-test"), ["coc-native", "coc-server", "changes"]);
-    assert.deepEqual(needsOf("e2e-with-node"), ["coc-native-linux", "coc-server-linux", "build-server"]);
-    assert.deepEqual(jobOf("e2e-with-node").steps, jobOf("e2e").steps);
 });
 
 // Each consumer that runs on macOS has a macOS twin that waits only for
@@ -177,7 +175,7 @@ test("every job that downloads coc-server can run it", () => {
 // and a version of it removed the server afterwards — the artifact uploaded
 // fine and the e2e suite failed four jobs later on a peek that never opened.
 // The check belongs between the suite and the upload, or it proves nothing.
-test("the coc-native and coc-server jobs verify their binaries after their tests and before the upload", () => {
+test("the coc-native job verifies its binaries after its tests, and coc-server's too before the upload", () => {
     const job = jobBlock(ci, "coc-native");
     const tests = job.indexOf("npm run test:run -w packages/coc-native");
     const verify = job.indexOf("ls packages/coc-native/coc-native.*.node");
@@ -187,11 +185,10 @@ test("the coc-native and coc-server jobs verify their binaries after their tests
     assert.ok(tests < verify, "the verification must run after the suite that can delete a binary");
     assert.ok(verify < upload, "the verification must run before the upload");
     const server = jobBlock(ci, "coc-server");
-    const serverTests = server.indexOf("npm run test:run -w packages/coc-native");
     const lsp = server.indexOf("ls packages/coc-native/coc-symbols-lsp.*");
     const front = server.indexOf("ls packages/coc-native/coc-server.*");
     const serverUpload = server.indexOf("uses: actions/upload-artifact@v4");
-    assert.ok(serverTests !== -1 && serverTests < lsp && serverTests < front, "coc-server verifies both binaries after its tests");
+    assert.ok(lsp !== -1 && front !== -1, "coc-server verifies both binaries");
     assert.ok(lsp < serverUpload && front < serverUpload, "and before the upload");
 });
 
@@ -1222,26 +1219,6 @@ test('messaging consumer builds and tests follow the matching addon and dependen
     }
 });
 
-// coc's server suites mock the agent providers, so the `agents` vitest project
-// is the only place their regressions show. It needs the addon (Copilot direct
-// HTTP, credentials) and runs in forge-test on every OS; coc-test runs only the
-// `node` project so the agent suites do not run twice.
-test('agent provider tests run on all three platforms after the addon arrives', () => {
-    const steps = stepsOf('forge-test');
-    const download = steps.findIndex((step) => step.uses === 'actions/download-artifact@v4' || step.uses === './.github/actions/native-artifact');
-    const run = steps.findIndex((step) => step.run === 'npm run test:run -- --project agents');
-    assert.notEqual(run, -1, 'forge-test must run the agents vitest project');
-    assert.equal(steps[run]['working-directory'], 'packages/coc');
-    assert.ok(download !== -1 && download < run, 'the suite runs after the addon download');
-    assert.equal(steps[run].if, undefined);
-    assert.equal(steps[run]['continue-on-error'], undefined);
-    for (const step of stepsOf('coc-test')) {
-        if (step['working-directory'] === 'packages/coc' && typeof step.run === 'string' && step.run.includes('npm run test:run --')) {
-            assert.match(step.run, /--project node/, 'coc-test runs only the node project');
-        }
-    }
-});
-
 test('messaging workflow guard stays in required checks', () => {
     assert.match(jobBlock(ci, 'lint'), /node --test [^\n]*scripts\/native-addon-workflow\.test\.mjs/);
 });
@@ -1781,11 +1758,6 @@ test("coc-server builds beside coc-native on every OS, and every server-booting 
     const build = steps.find((step) => step.name === "Build coc-server and the symbols language server");
     assert.match(build.run, /CARGO_BUILD_TARGET=\$\(rustc -vV \| sed -n 's\/\^host: \/\/p'\)/, "the host triple, where napi's build put the dependencies");
     assert.match(build.run, /npm run build:coc-server -w packages\/coc-native/);
-    // The N-API suite's real-coc-server file runs here, and only here.
-    const own = steps.find((step) => step.name === "Run the coc-server tests");
-    assert.equal(own.run, "npm run test:run -w packages/coc-native -- test/internal-channel.test.ts");
-    assert.equal(native.find((step) => step.name === "Run N-API boundary and parity tests").run,
-        "npm run test:run -w packages/coc-native -- --exclude test/internal-channel.test.ts");
     for (const name of BOOTS_THE_SERVER) {
         const server = addonOf(name).replace("coc-native", "coc-server");
         assert.ok(needsOf(name).includes(server), `${name} must wait for ${server}`);

@@ -1,4 +1,4 @@
-//! Retry read-only startup queries until Node answers or the server stops,
+//! Retry read-only startup queries until they are answered or the server stops,
 //! and keep what background tasks say from coming after the reason a start
 //! failed.
 

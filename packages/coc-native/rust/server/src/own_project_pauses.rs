@@ -1,8 +1,6 @@
 //! What the project calls (`services/project_changes.rs`, `project_pause.rs`)
-//! ask of Node, when no Node server runs (`own_answers`): the rules a change
-//! keeps to, and pausing a project and resetting its chat. The queues of the
-//! paused projects are held again at a start. Coc's
-//! `workspaces/front-projects.ts` and `workspaces/project-pause.ts`.
+//! ask: the rules a change keeps to, and pausing a project and resetting its
+//! chat. The queues of the paused projects are held again at a start.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -95,7 +93,6 @@ impl OwnAnswers {
         match send(Codec::Json, Bytes::from(ask.to_string())).await {
             Answer::Message(_) => Ok(()),
             Answer::Error(error) => Err(error.message),
-            Answer::Decline => Err("this server can't send this message".to_owned()),
         }
     }
 

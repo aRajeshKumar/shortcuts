@@ -56,7 +56,7 @@ exports[`the dashboard's pages and files > answers every address 1`] = `
     "type": "text/html; charset=utf-8",
   },
   "GET /%61pi/none {}": {
-    "body": "{"error":"Not Found"}",
+    "body": "{"error":"API route not found: /api/none"}",
     "headers": "Authorization, Content-Type",
     "methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
     "status": 404,

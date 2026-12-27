@@ -3,8 +3,8 @@
 //!
 //! [`encode`] writes fields in proto number order under their JSON names and
 //! leaves out what is unset or, without presence, at its default. A `Struct`
-//! keeps the order of its fields. The entries of a `map` field come out sorted
-//! by key: Rust keeps no insertion order, so theirs can differ from Node's.
+//! keeps the order of its fields. The entries of a `map` field come out sorted by
+//! key: Rust keeps no insertion order, so theirs can differ from connect-es'.
 //!
 //! [`decode`] reads what connect-es reads and refuses the rest in its words,
 //! except for a text that is no JSON at all: V8's words for that are its own.

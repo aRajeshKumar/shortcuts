@@ -44,8 +44,6 @@ import {
     peekNewChatSeedContext,
     resetNewChatSeedContext,
 } from '../../../src/react/features/chat/newChatSeedContext';
-import { serializeTaskSummary } from '../../../../coc/src/server/routes/queue-shared';
-import type { QueuedTask } from '@plusplusoneplusplus/forge';
 
 // Pause markers are ChatService.UpdateQueue add_pause_marker; this reads a
 // captured call back as { afterIndex, repoId, durationHours?, scope? } with
@@ -246,7 +244,7 @@ function makeCanonicalDelegatedTitleTask(status: 'queued' | 'running' | 'complet
         };
     }
 
-    return serializeTaskSummary({
+    return {
         id: 'delegated-title',
         repoId: 'ws-1',
         type: 'chat',
@@ -255,13 +253,9 @@ function makeCanonicalDelegatedTitleTask(status: 'queued' | 'running' | 'complet
         createdAt: Date.parse('2026-01-01T00:00:00Z'),
         ...(status === 'running' ? { startedAt: Date.parse('2026-01-01T00:00:30Z') } : {}),
         displayName: 'Delegated investigation',
-        payload: {
-            mode: 'ask',
-            prompt: 'Investigate the delegated task',
-            customTitle: 'Delegated investigation',
-        },
-        config: { retryOnFailure: false },
-    } satisfies QueuedTask);
+        customTitle: 'Delegated investigation',
+        payload: { mode: 'ask', prompt: 'Investigate the delegated task', imagesCount: 0, hasImages: false },
+    };
 }
 
 // ── Default props ──────────────────────────────────────────────────────

@@ -3,33 +3,20 @@
 //! outside. Needs the chat database and the queue.
 //!
 //! - **Commands** are known by the PID their provider gave, from the end of the
-//!   turn until the process exits; one without a PID can't be followed. Only
-//!   this process has them, so after a restart there are none (which normally
-//!   ends them too). While some run, an idle chat's status line names them.
-//!   Node, which still shows and counts them, hears of a chat's when they
-//!   change (`background-commands`). Without Node nobody else needs to: the
-//!   status line is written here and [`RunningWork::total`] counts them.
+//!   turn until the process exits; one without a PID can't be followed. After a
+//!   restart there are none (which normally ends them too). While some run, an
+//!   idle chat's status line names them, and [`RunningWork::total`] counts them.
 //! - **Tasks that hang**: one that ran past its time limit and
 //!   [`GRACE_MS`] more is marked failed.
 //! - **Tasks marked failed**, by that or by a person: the work is stopped and
 //!   the chat shows the failure. The task keeps its slot until its work has
 //!   really ended, so the repo's next task never runs beside it.
-//!
-//! Operations, on the internal channel as `store/running_work/<op>`:
-//!
-//! - `set` `{processId, commands: [{id, description?, pid}]}`: what a chat's
-//!   turn left running, in place of what it had.
-//! - `stop` `{processId}` → `{stopped, error?}`: end a chat's commands. False
-//!   when it has none; `error` says why one still runs.
-//! - `failed` `{task, reason}`: the task was marked failed. Answers once its
-//!   work has ended or its chat says that it goes on.
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
-use coc_base::store_owner::StoreId;
 use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::forge_queue::executor::DEFAULT_TASK_TIMEOUT_MS;
 use coc_native_core::process_tree::SystemHost;
@@ -47,7 +34,6 @@ use serde_json::{json, Value};
 use tokio::sync::OnceCell;
 
 use crate::chat_database::ChatDatabase;
-use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, send_event, Upstream};
 use crate::services::chat_delete::chat_of;
 use crate::services::queue_rows::QUEUE_PREFIX;
@@ -116,11 +102,6 @@ struct Inner {
     showing: tokio::sync::Mutex<()>,
 }
 
-fn text(body: &Value, name: &str) -> Result<String, ChannelError> {
-    let missing = || ChannelError::new(ErrorCode::InvalidArgument, format!("`{name}` is required"));
-    body[name].as_str().filter(|text| !text.is_empty()).map(str::to_owned).ok_or_else(missing)
-}
-
 impl RunningWork {
     pub fn new(chats: ChatDatabase, queues: TaskQueues) -> Self {
         Self(Arc::new(Inner {
@@ -130,40 +111,6 @@ impl RunningWork {
             commands: Mutex::default(),
             showing: tokio::sync::Mutex::default(),
         }))
-    }
-
-    pub fn register(&self, registry: &mut Registry) {
-        let store = StoreId::RunningWork.as_str();
-        let work = self.clone();
-        registry.register(store, "set", move |mut body| {
-            let work = work.clone();
-            async move {
-                let chat = text(&body, "processId")?;
-                let commands =
-                    serde_json::from_value(body["commands"].take()).map_err(|error| {
-                        ChannelError::new(ErrorCode::InvalidArgument, error.to_string())
-                    })?;
-                work.set(&chat, commands);
-                Ok(Value::Null)
-            }
-        });
-        let work = self.clone();
-        registry.register(store, "stop", move |body| {
-            let work = work.clone();
-            async move {
-                let stopped = work.stop(&text(&body, "processId")?).await;
-                Ok(json!({ "stopped": stopped == Ok(true), "error": stopped.err() }))
-            }
-        });
-        let work = self.clone();
-        registry.register(store, "failed", move |body| {
-            let work = work.clone();
-            async move {
-                let (task, reason) = (text(&body, "task")?, text(&body, "reason")?);
-                work.failed(&task, &reason).await;
-                Ok(Value::Null)
-            }
-        });
     }
 
     /// Follow the commands and the running tasks from now on.
@@ -328,7 +275,7 @@ impl RunningWork {
     /// running. What waits in the chat stays. An error when that can't be done
     /// now.
     pub(crate) async fn halt(&self, chat: &str, reason: &str) -> Result<(), String> {
-        let node = self.0.node.get().ok_or("the Node server is not connected yet")?;
+        let node = self.0.node.get().ok_or("the server is not ready")?;
         for (queue, task) in self.tasks_of(chat, true) {
             if self.0.queues.work_of(&task).is_some_and(|work| !work.stoppable) {
                 return Err("This running operation cannot be stopped".into());
@@ -348,7 +295,7 @@ impl RunningWork {
 
     /// Take the tasks of `chat` that wait out of the queue.
     pub(crate) async fn drop_waiting(&self, chat: &str) -> Result<(), String> {
-        let node = self.0.node.get().ok_or("the Node server is not connected yet")?;
+        let node = self.0.node.get().ok_or("the server is not ready")?;
         for (queue, task) in self.tasks_of(chat, false) {
             let dropped = task_queues::change(node, queue, "cancelTask", vec![Js::str(task)]).await;
             dropped.map_err(|error| error.to_string())?;
@@ -433,7 +380,7 @@ impl RunningWork {
             if let Some(node) = self.0.node.get() {
                 let body = json!({ "task": task });
                 if let Err(error) = rpc::query_and_wait(node, "queue-stop-work", &body).await {
-                    eprintln!("[coc-server] Node did not stop the work of task {task}: {error}");
+                    eprintln!("[coc-server] the work of task {task} was not stopped: {error}");
                 }
             }
             cancel.cancel();

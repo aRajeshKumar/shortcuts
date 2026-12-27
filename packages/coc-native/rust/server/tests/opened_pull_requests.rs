@@ -1,4 +1,4 @@
-//! What follows a chat's turn (`pr_watches/turn_ended`): the pull requests the
+//! What follows a chat's turn (`PrWatches::turn_ended`): the pull requests the
 //! chat opened are bound to it, and a project's thread gets a watch on each,
 //! once. That Node's owner does the same is coc's
 //! `test/conformance/rust-front-opened-pull-requests.conformance.test.ts`.
@@ -53,7 +53,7 @@ async fn start() -> Server {
         .unwrap();
     let watches = PrWatches::new(chats.clone(), common::delivery(&chats));
     let stores = Stores { chats: Some(chats), pr_watches: Some(watches), ..Stores::default() };
-    let front = Front::start_with("CHAT_SERVICE", stores, Answers::default(), None).await;
+    let front = Front::start_with("ChatService", stores, Answers::default(), None).await;
     Server { front, database, data }
 }
 
@@ -94,9 +94,9 @@ impl Server {
         records.put(RECORDS_KEY, "box", &record.to_string(), 0).unwrap();
     }
 
-    async fn turn_ended(&self, chat: &str, auto_fix: bool) -> Value {
-        let body = json!({ "chatId": chat, "autoFix": auto_fix });
-        self.front.store("pr_watches/turn_ended", body).await
+    async fn turn_ended(&self, chat: &str, auto_fix: bool) -> Result<(), String> {
+        let watches = self.front.stores.pr_watches.as_ref().unwrap();
+        watches.turn_ended(chat.to_owned(), auto_fix).await
     }
 
     fn owner(&self, origin: &str, pr: &str) -> Option<String> {
@@ -145,8 +145,7 @@ async fn a_threads_pull_requests_are_bound_and_watched_once() {
     let both = [row("queue_a", APP, "7"), row("queue_a", LIB, "8")];
     // The next turn finds the same ones.
     for _ in 0..2 {
-        let ended = server.turn_ended("queue_a", true).await;
-        assert!(ended.get("error").is_none(), "{ended}");
+        server.turn_ended("queue_a", true).await.unwrap();
         assert_eq!(server.watched(), both);
     }
     assert_eq!(
@@ -162,7 +161,7 @@ async fn a_threads_pull_requests_are_bound_and_watched_once() {
     for watch in all {
         trigger::delete(&server.database, &watch.id).unwrap();
     }
-    server.turn_ended("queue_a", true).await;
+    server.turn_ended("queue_a", true).await.unwrap();
     assert_eq!(server.watched(), []);
 }
 
@@ -173,8 +172,8 @@ async fn only_a_projects_threads_get_a_watch_and_only_while_the_setting_is_on() 
     let eight = [(CREATE, "https://github.com/acme/lib/pull/8")];
     server.chat("plain", "app", json!({}), &seven);
     server.chat("lead", "group-p", json!({ "orchestrator": true }), &eight);
-    server.turn_ended("plain", true).await;
-    server.turn_ended("lead", true).await;
+    server.turn_ended("plain", true).await.unwrap();
+    server.turn_ended("lead", true).await.unwrap();
     assert_eq!(
         (server.owner(APP, "7"), server.owner(LIB, "8")),
         (Some("plain".into()), Some("lead".into()))
@@ -183,10 +182,10 @@ async fn only_a_projects_threads_get_a_watch_and_only_while_the_setting_is_on() 
 
     let nine = [(CREATE, "https://github.com/acme/app/pull/9")];
     server.chat("thread", "group-p", json!({}), &nine);
-    server.turn_ended("thread", false).await;
+    server.turn_ended("thread", false).await.unwrap();
     assert_eq!((server.owner(APP, "9"), server.watched()), (Some("thread".into()), vec![]));
     // Off is not "once": the next turn after it was turned on watches it.
-    server.turn_ended("thread", true).await;
+    server.turn_ended("thread", true).await.unwrap();
     assert_eq!(server.watched(), [row("thread", APP, "9")]);
 }
 
@@ -200,8 +199,7 @@ async fn a_sandboxs_pull_request_keeps_its_first_chat() {
     ];
     for chat in ["first", "second"] {
         server.chat(chat, "sandbox-box", json!({}), &ran);
-        let ended = server.turn_ended(chat, true).await;
-        assert!(ended.get("error").is_none(), "{ended}");
+        server.turn_ended(chat, true).await.unwrap();
         assert_eq!(server.watched(), [row("first", APP, "7")]);
     }
     assert_eq!((server.owner(APP, "7"), server.owner(LIB, "8")), (Some("first".into()), None));
@@ -236,12 +234,11 @@ async fn a_linked_plans_thread_gets_no_watch_until_the_plan_is_stopped() {
     let ran = [(CREATE, "https://github.com/acme/app/pull/7")];
     server.chat("thread", "sandbox-box", json!({}), &ran);
 
-    let ended = server.turn_ended("thread", true).await;
-    assert!(ended.get("error").is_none(), "{ended}");
+    server.turn_ended("thread", true).await.unwrap();
     assert_eq!((server.owner(APP, "7"), server.watched()), (Some("thread".into()), vec![]));
 
     plans.remove("group-p", "plan").unwrap();
-    server.turn_ended("thread", true).await;
+    server.turn_ended("thread", true).await.unwrap();
     assert_eq!(server.watched(), [row("thread", APP, "7")]);
 }
 
@@ -251,6 +248,6 @@ async fn says_why_it_could_not_look() {
     server.chat("a", "group-p", json!({}), &[(CREATE, "https://github.com/acme/app/pull/7")]);
     std::fs::remove_file(server.data.path().join("repos/group-p/group.json")).unwrap();
     let ended = server.turn_ended("a", true).await;
-    assert!(ended["error"].to_string().contains("membership"), "{ended}");
+    assert!(ended.as_ref().unwrap_err().contains("membership"), "{ended:?}");
     assert_eq!((server.owner(APP, "7"), server.watched()), (None, vec![]));
 }

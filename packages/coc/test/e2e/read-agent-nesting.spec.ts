@@ -12,7 +12,7 @@ import * as path from 'path';
 import {
     createSubAgentToolEvents,
     readAgentToolCallId,
-} from '../../src/agents/testing';
+} from '../../../coc-dashboard/test/helpers/sub-agent-events';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
 import { seedQueueTask, seedWorkspace, request, updateServerSettings } from './fixtures/seed';
 import type { Page } from '@playwright/test';

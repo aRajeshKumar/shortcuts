@@ -18,8 +18,6 @@ type Loose = Record<string, any>;
 
 const why = rustFrontUnavailable();
 const [REPO, TREE, OTHER] = ['ws-ralph', 'ws-tree', 'ws-elsewhere'];
-/** The first session of a pair is asked directly, the second through Node. */
-const SIDES = ['ours', 'node'];
 const AT = '2026-12-01T10:00:00.000Z';
 
 const iteration = (n: number, id: string, over: Loose = {}): Loose => ({
@@ -44,19 +42,11 @@ describe.skipIf(why !== undefined)(`Rust front Ralph runs${why ? ` [skipped: ${w
     /** The sessions the pages were told of. */
     const told = new Set<string>();
 
-    /** `?node` sends a request through Node. */
-    async function call(method: string, request: object, node = false): Promise<string> {
+    async function call(method: string, request: object): Promise<string> {
         const answer = await fetch(`${front.url}/rpc/coc.v1.AutomationService/${method}`, {
             method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request),
         });
         return `${answer.status} ${await answer.text()}`;
-    }
-
-    /** What both answer. */
-    async function same(method: string, request: object): Promise<string> {
-        const ours = await call(method, request);
-        expect(ours).toBe(await call(method, request, true));
-        return ours;
     }
 
     const idOf = (session: string, repo = REPO) => encodeAutomationId(repo, `ralph:${session}`);
@@ -94,31 +84,34 @@ describe.skipIf(why !== undefined)(`Rust front Ralph runs${why ? ` [skipped: ${w
         };
     }
 
-    /** Without what differs between the two of a pair: the session, other ids and times. */
+    /** Without what differs between runs: the session, folders, other ids and times. */
     const alike = (session: string, value: unknown) => {
-        const text = (typeof value === 'string' ? value : JSON.stringify(value, null, 1)).replaceAll(idOf(session), 'AUTOMATION').replaceAll(session, 'SESSION');
+        let text = (typeof value === 'string' ? value : JSON.stringify(value, null, 1)).replaceAll(idOf(session), 'AUTOMATION').replaceAll(session, 'SESSION');
+        for (const [folder, name] of [[root, 'ROOT'], [front.dataDir, 'DATA']]) {text = text.replaceAll(JSON.stringify(folder).slice(1, -1), name);}
         return text.replaceAll(/20\d\d-\d\d-\d\dT[\d:.]+Z/g, at => at === AT ? 'then' : 'now').replaceAll(/\b1[789]\d{11}(-\w+)?\b/g, 'made').replaceAll(/"queue_position": \d+/g, 'place');
     };
 
-    /** Do the same on both sessions of a new pair; answers what the direct call did. */
-    async function act(action: Loose, over: Loose | ((id: string) => Loose), metadata: Loose = {}, name = 's'): Promise<Loose> {
-        const pair = `${name}-${Math.random().toString(36).slice(2, 10)}`;
-        const ids = SIDES.map(side => `${pair}-${side}`);
-        for (const id of ids) {await addSession(id, typeof over === 'function' ? over(id) : over, metadata);}
-        return again(ids, action);
+    /** Do it on a new session; what it answers and leaves is in the snapshot too. */
+    async function act(action: Loose, over: Loose | ((id: string) => Loose), metadata: Loose = {}): Promise<Loose> {
+        const id = `s-${Math.random().toString(36).slice(2, 10)}`;
+        await addSession(id, typeof over === 'function' ? over(id) : over, metadata);
+        return again(id, action);
     }
 
-    async function again(ids: string[], action: Loose): Promise<Loose> {
-        const seen: string[][] = [];
-        for (const [index, id] of ids.entries()) {
-            const before = saved(id);
-            const answer = await call('RunAutomation', { id: idOf(id), ...action }, index === 1);
-            if (saved(id) !== before) {await vi.waitFor(() => expect(told).toContain(id), 10_000);}
-            seen.push([alike(id, answer), alike(id, await left(id))]);
-        }
-        for (const part of [0, 1]) {expect(seen[0][part]).toBe(seen[1][part]);}
-        const answer = seen[0][0];
-        return { ids, status: Number(answer.slice(0, 3)), body: JSON.parse(answer.slice(4)), left: seen[0][1] };
+    async function again(id: string, action: Loose): Promise<Loose> {
+        const before = saved(id);
+        const answer = alike(id, await call('RunAutomation', { id: idOf(id), ...action }));
+        if (saved(id) !== before) {await vi.waitFor(() => expect(told).toContain(id), 10_000);}
+        const now = alike(id, await left(id));
+        expect(`${answer}\n${now}`).toMatchSnapshot();
+        return { id, status: Number(answer.slice(0, 3)), body: JSON.parse(answer.slice(4)), left: now };
+    }
+
+    /** The answer, which is in the snapshot too. */
+    async function read(method: string, request: object, session = 'no session'): Promise<string> {
+        const answer = await call(method, request);
+        expect(alike(session, answer), `${method} ${JSON.stringify(request)}`).toMatchSnapshot();
+        return answer;
     }
 
     beforeAll(async () => {
@@ -156,7 +149,7 @@ describe.skipIf(why !== undefined)(`Rust front Ralph runs${why ? ` [skipped: ${w
     });
 
     it('lists and reads sessions', async () => {
-        const list = (request: object) => same('ListAutomations', { ralph: true, ...request });
+        const list = (request: object) => read('ListAutomations', { ralph: true, ...request });
         expect(await list({ repoId: REPO })).toBe('200 {}');
         await addSession('read-done', ended('CAP_REACHED', { worktree: { id: 'w', path: '/tmp/w', status: 'active' }, submits: [{ submitIndex: 1, status: 'completed' }], unknown: { b: 1, a: null } }));
         await addSession('read-long', { originalGoal: `  ${'é😀x'.repeat(40)}\nmore`, phase: 'executing' }, { provider: undefined, model: undefined, reasoningEffort: 'extreme' });
@@ -169,20 +162,20 @@ describe.skipIf(why !== undefined)(`Rust front Ralph runs${why ? ` [skipped: ${w
         await list({ repoIds: [REPO, 'none', REPO] });
         await list({ repoIds: [REPO, ''] });
         await list({});
-        for (const session of ['read-done', 'read-long', 'read-asks', 'empty', 'none']) {await same('GetAutomation', { id: idOf(session) });}
-        expect(await same('GetAutomation', { id: idOf('read-done') })).toMatch(/"resumeDefaults":\{"provider":"claude","model":"opus","reasoningEffort":"high"\}/);
+        for (const session of ['read-done', 'read-long', 'read-asks', 'empty', 'none']) {await read('GetAutomation', { id: idOf(session) });}
+        expect(await read('GetAutomation', { id: idOf('read-done') })).toMatch(/"resumeDefaults":\{"provider":"claude","model":"opus","reasoningEffort":"high"\}/);
     }, 60_000);
 
     it('refuses what a session does not take', async () => {
         const id = idOf('read-done');
-        await same('UpdateAutomation', { automation: { id, name: 'x' }, updateMask: 'name' });
-        await same('DeleteAutomation', { id });
-        expect(await same('ListAutomationRuns', { id })).toBe('200 {}');
-        await same('RunAutomation', { id });
-        await same('RunAutomation', { id: encodeAutomationId(REPO, 'sch_1'), ralphStop: {} });
-        await same('RunAutomation', { id: idOf('none'), ralphStop: {} });
-        await same('RunAutomation', { id: idOf('none'), ralphSetMaxIterations: {} });
-        await same('GetAutomation', { id: idOf('../../x') });
+        await read('UpdateAutomation', { automation: { id, name: 'x' }, updateMask: 'name' });
+        await read('DeleteAutomation', { id });
+        expect(await read('ListAutomationRuns', { id })).toBe('200 {}');
+        await read('RunAutomation', { id });
+        await read('RunAutomation', { id: encodeAutomationId(REPO, 'sch_1'), ralphStop: {} });
+        await read('RunAutomation', { id: idOf('none'), ralphStop: {} });
+        await read('RunAutomation', { id: idOf('none'), ralphSetMaxIterations: {} });
+        await read('GetAutomation', { id: idOf('../../x') });
     }, 60_000);
 
     it('continues a session that stopped short', async () => {
@@ -191,8 +184,8 @@ describe.skipIf(why !== undefined)(`Rust front Ralph runs${why ? ` [skipped: ${w
         expect(done.left).toContain('Loop continued at');
         expect(done.left).toContain('"provider": "claude"');
         // Its task waits in the queue now.
-        expect((await again(done.ids, { ralphResume: {} })).body.message).toBe('A Ralph task for this session is still queued');
-        expect((await same('GetAutomation', { id: idOf(done.ids[0]) }))).toContain('"running":true');
+        expect((await again(done.id, { ralphResume: {} })).body.message).toBe('A Ralph task for this session is still queued');
+        expect((await read('GetAutomation', { id: idOf(done.id) }, done.id))).toContain('"running":true');
         const own = await act({ ralphContinue: { ai: { provider: 'codex', model: ' gpt ', reasoningEffort: 'low' } } }, ended('NO_SIGNAL', { loops: undefined }));
         expect(own).toMatchObject({ status: 200, body: { ralph: { maxIterations: 25 } } });
         await act({ ralphContinue: { ai: { effortTier: 'high' } } }, ended('CAP_REACHED'), { autoProviderRouting: { requested: true }, afterEffortTier: 'low' });
@@ -234,7 +227,7 @@ describe.skipIf(why !== undefined)(`Rust front Ralph runs${why ? ` [skipped: ${w
         expect(done.status).toBe(200);
         expect(done.left).toContain('Which color?');
         expect(done.left).not.toContain('awaiting-input');
-        expect((await again(done.ids, { ralphInput: { answers } })).body.message).toContain('input is only accepted while awaiting input');
+        expect((await again(done.id, { ralphInput: { answers } })).body.message).toContain('input is only accepted while awaiting input');
         // At the limit there is room for the answer.
         await act({ ralphInput: { answers, ai: { model: 'sonnet' } } }, id => asking(id, { maxIterations: 2 }));
         for (const ralphInput of [{}, { answers: [{}] }, { answers, note: 'x'.repeat(10_001) }, { answers: [{ values: ['x'.repeat(10_001)] }, {}] }]) {
@@ -254,7 +247,7 @@ describe.skipIf(why !== undefined)(`Rust front Ralph runs${why ? ` [skipped: ${w
         const done = await act({ ralphStop: {} }, asking);
         expect(done.status).toBe(200);
         expect(done.left).toContain('USER_STOPPED');
-        expect((await again(done.ids, { ralphStop: {} })).status).not.toBe(200);
+        expect((await again(done.id, { ralphStop: {} })).status).not.toBe(200);
         expect((await act({ ralphStop: {} }, { phase: 'executing' })).status).not.toBe(200);
     }, 60_000);
 
@@ -262,7 +255,7 @@ describe.skipIf(why !== undefined)(`Rust front Ralph runs${why ? ` [skipped: ${w
         const submits = [{ submitIndex: 1, status: 'completed', commitShas: ['a', 'b'] }];
         const done = await act({ ralphSubmitPr: {} }, ended('USER_STOPPED', { submits, baselineSha: 'base' }));
         expect(done).toMatchObject({ status: 200, body: { ralph: { submitIndex: 2 } } });
-        expect((await again(done.ids, { ralphSubmitPr: {} })).body.message).toBe('A Ralph task for this session is still queued');
+        expect((await again(done.id, { ralphSubmitPr: {} })).body.message).toBe('A Ralph task for this session is still queued');
         for (const over of [{ phase: 'executing' }, ended('RALPH_COMPLETE', { submits: [{ submitIndex: 1, status: 'running' }] })]) {
             expect((await act({ ralphSubmitPr: {} }, over)).status).not.toBe(200);
         }

@@ -41,7 +41,7 @@ vi.mock('../../../src/react/contexts/ToastContext', () => ({
     useGlobalToast: () => ({ addToast: mocks.addToast }),
 }));
 
-import { DEFAULT_APPROVAL_REQUIRED_LLM_TOOLS, LLM_TOOL_REGISTRY } from '../../../../coc/src/server/llm-tools/llm-tool-registry';
+import { llmToolGroups, llmToolRegistry } from '@plusplusoneplusplus/coc-native';
 import serverText from '../../../src/i18n/locales/zh-Hans/serverText.json';
 import { LlmToolsPanel } from '../../../src/react/features/repo-settings/LlmToolsPanel';
 import { getSpaCocClient } from '../../../src/react/api/cocClient';
@@ -300,13 +300,13 @@ describe('LlmToolsPanel', () => {
 
     describe('Require approval toggle', () => {
         it.each([
-            ['default', [...DEFAULT_APPROVAL_REQUIRED_LLM_TOOLS], false],
+            ['default', llmToolGroups().defaultApprovalRequired, false],
             ['unset', undefined, false],
             ['explicitly off', [], false],
             ['explicitly on', ['mcp_call'], true],
         ] as const)('shows mcp_call approval %s without disabling the tool', async (label, approvalRequiredLlmTools, checked) => {
             mocks.preferences.getLlmToolsConfig.mockResolvedValue({
-                tools: [{ ...LLM_TOOL_REGISTRY.find(t => t.name === 'mcp_call')!, approvalGateable: true }],
+                tools: [{ ...llmToolRegistry().find(t => t.name === 'mcp_call')!, approvalGateable: true }],
                 disabledLlmTools: [],
                 approvalRequiredLlmTools,
             });
@@ -377,7 +377,7 @@ describe('LlmToolsPanel', () => {
 
     it('has a Chinese text for every tool the server lists', () => {
         const texts: Record<string, string> = serverText;
-        const listed = LLM_TOOL_REGISTRY.flatMap(tool => [tool.label, tool.description]);
+        const listed = llmToolRegistry().flatMap(tool => [tool.label, tool.description]);
         expect(listed.filter(text => !texts[text]), 'add these to zh-Hans/serverText.json').toEqual([]);
     });
 });

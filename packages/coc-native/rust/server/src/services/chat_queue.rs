@@ -1,16 +1,9 @@
 //! The queue calls of `chat_service`: `GetQueue`, `UpdateQueue` and the
-//! `queue.*` fields of `UpdateChat`, while this process owns the task queues
-//! (`crate::task_queues`).
+//! `queue.*` fields of `UpdateChat`, on the queues of `crate::task_queues`. A change
+//! is checked here and answered once it is stored.
 //!
-//! Reads use the queues here. A change is checked here and then made by Node,
-//! whose copy goes first until this process runs the tasks too: `queue-change`
-//! answers once the change is stored here. `queue-context` answers what only
-//! Node knows (coc's `server/queue/front-queue.ts`), and waits for the same.
-//!
-//! Left to Node: failing the running tasks, which ends their turns, and a
-//! queued chat's provider. `chat_delete` has the call that takes a chat out,
-//! `chat_create` the one that puts a new one in, `chat_send` the one that sends
-//! a message to one.
+//! `chat_delete` has the call that takes a chat out, `chat_create` the one that
+//! puts a new one in, `chat_send` the one that sends a message to one.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -41,7 +34,7 @@ use super::chat_send::Sends;
 use super::queue_rows::{
     bot_control, finished, queue_item, queue_task, BotClaim, Row, QUEUE_PREFIX,
 };
-use super::{failed, node_query_failed, Answer, Code, ConnectError};
+use super::{failed, query_failed, Answer, Code, ConnectError};
 use crate::json::json_struct;
 use crate::chat_delivery::ChatDelivery;
 use crate::chat_messages::values::{number, object, string, text, timestamp, Read};
@@ -584,7 +577,7 @@ impl ChatQueue {
         let body = json!({ "repoId": repo, "create": create });
         query_as(&self.reads.node, "queue-context", &body)
             .await
-            .map_err(|error| node_query_failed("asking Node for the queue's context", error))
+            .map_err(|error| query_failed("looking up the queue's context", error))
     }
 
     /// Make a change in one queue, or in all; answers what each returned.
@@ -603,7 +596,7 @@ impl ChatQueue {
         let body = json!({ "queue": queue, "op": op, "args": args, "global": global });
         let changed: Changed = query_as(&self.reads.node, "queue-change", &body)
             .await
-            .map_err(|error| node_query_failed("changing the task queue", error))?;
+            .map_err(|error| query_failed("changing the task queue", error))?;
         let of = queue.map_or("all queues".into(), |queue| format!("queue {queue}"));
         eprintln!("[Queue] {op} in {of}");
         Ok(changed.results)

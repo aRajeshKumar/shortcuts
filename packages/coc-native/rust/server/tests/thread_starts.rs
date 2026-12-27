@@ -74,7 +74,7 @@ async fn start() -> Server {
     };
     let off = json!({ "host": true, "enabled": false });
     let answers = Answers::from([("sandbox-context", off.into())]);
-    let front = Front::start_with("SANDBOX_SERVICE", stores, answers, None).await;
+    let front = Front::start_with("SandboxService", stores, answers, None).await;
 
     let remote = Remote::start("there").await;
     front.store("remote_servers/open", json!({})).await;

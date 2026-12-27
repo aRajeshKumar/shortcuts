@@ -184,6 +184,24 @@ impl Transport {
             Transport::Sse(sse) => sse.send(line).await,
         }
     }
+
+    /// Says that a request is given up, also once the connection is closed.
+    async fn give_up(&self, notice: String) {
+        match self {
+            Transport::Stdio(stdio) => stdio.send(notice),
+            Transport::Http(http) => http.give_up(notice).await,
+            Transport::Sse(sse) => sse.give_up(notice).await,
+        }
+    }
+
+    /// Whether this side closed it. (A stdio server hears that itself.)
+    fn is_closed(&self) -> bool {
+        match self {
+            Transport::Stdio(_) => false,
+            Transport::Http(http) => http.is_closed(),
+            Transport::Sse(sse) => sse.is_closed(),
+        }
+    }
 }
 
 struct Inner {
@@ -298,10 +316,13 @@ impl Session {
             answer.await.unwrap_or_else(|_| Err(McpError::closed()))
         };
         let (gave_up, reason) = tokio::select! {
-            answer = exchange => {
-                self.0.inbox.forget(id);
-                return answer;
-            }
+            answer = exchange => match answer {
+                Err(error) if self.0.transport.is_closed() => (error, ABORTED.to_owned()),
+                answer => {
+                    self.0.inbox.forget(id);
+                    return answer;
+                }
+            },
             () = tokio::time::sleep(timeout) => {
                 let error = McpError::timed_out();
                 let reason = format!("McpError: {}", error.text());
@@ -314,9 +335,8 @@ impl Session {
         let params = format!(r#"{{"requestId":{id},"reason":{reason}}}"#);
         let inner = Arc::clone(&self.0);
         tokio::spawn(async move {
-            let method = "notifications/cancelled";
-            let line = wire::notification_line(method, Some(&params));
-            let _ = inner.transport.send(line, method).await;
+            let notice = wire::notification_line("notifications/cancelled", Some(&params));
+            inner.transport.give_up(notice).await;
         });
         Err(gave_up)
     }

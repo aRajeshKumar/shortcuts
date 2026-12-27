@@ -59,7 +59,7 @@ async function serve(coc, env, cwd) {
     const ended = new Promise(resolve => { server.once('exit', resolve); });
     try {
         const deadline = Date.now() + 120_000;
-        while (!output.includes('[coc-server] ready, without Node')) {
+        while (!output.includes('[coc-server] ready')) {
             if (server.exitCode !== null || Date.now() > deadline) {throw new Error('coc serve never got ready');}
             await new Promise(resolve => { setTimeout(resolve, 200); });
         }

@@ -1,9 +1,8 @@
-//! How this server ends when no Node server runs (`without_node`; coc's
-//! `commands/serve.ts` and `buildCloseHandler`). It first writes down the runs
-//! that its end may cut off, which `restart_recovery` continues at the next
-//! start. Then the queues take nothing new and get time to finish what runs
-//! and what can still start (not the tasks of a paused queue), unless
-//! `--no-drain` was given or a second request to stop comes.
+//! How this server ends. It first writes down the runs that its end may cut off,
+//! which `restart_recovery` continues at the next start. Then the queues take
+//! nothing new and get time to finish what runs and what can still start (not the
+//! tasks of a paused queue), unless `--no-drain` was given or a second request to
+//! stop comes.
 
 use std::time::Duration;
 

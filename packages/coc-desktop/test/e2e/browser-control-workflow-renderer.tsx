@@ -12,9 +12,13 @@ import { getBrowserControlActivity } from '../../../coc-dashboard/src/react/shar
 import { applyRuntimeConfigPatch } from '../../../coc-dashboard/src/react/utils/config';
 
 const workspaceId = new URLSearchParams(location.search).get('workspace')!;
-const socket = new WebSocket(location.origin.replace('http:', 'ws:') + '/ws');
-const relay = createBrowserSocketRelay({ send(message) { socket.send(JSON.stringify(message)); } });
+const socket = new WebSocket((window as any).cocServerUrl.replace('http:', 'ws:') + '/ws');
+const relay = createBrowserSocketRelay({ send(message) {
+    if (message.type === 'browser-command-result' && message.reply.ok) lastResult = message.reply.result;
+    socket.send(JSON.stringify(message));
+} });
 const messages: string[] = [];
+let lastResult: unknown;
 const reveals: unknown[] = [];
 const states: BrowserViewState[] = [];
 desktopBrowserBridge()!.control!.onReveal(event => reveals.push(event));
@@ -43,6 +47,7 @@ function Fixture() {
     (window as any).workflow = {
         get ready() { return ready; },
         get messages() { return messages; },
+        get lastResult() { return lastResult; },
         get reveals() { return reveals; },
         get states() { return states; },
         get activity() {

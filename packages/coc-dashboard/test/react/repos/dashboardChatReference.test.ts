@@ -8,10 +8,7 @@ import { buildRemoteCloneKey } from '../../../src/react/repos/cloneIdentity';
 import { repoHashBase } from '../../../src/react/layout/routePath';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { getOrCreateServerIdentity, WorkspacePreviews } from '@plusplusoneplusplus/coc-native';
-import { createWorkspaceDirectory } from '../../../../coc/test/helpers/fetch-directory';
-import { createSendToConversationTool } from '../../../../coc/src/server/llm-tools/send-to-conversation-tool';
+import { WorkspacePreviews } from '@plusplusoneplusplus/coc-native';
 import { buildDashboardArtifactReference } from '@plusplusoneplusplus/coc-shared/coc';
 
 const reference = { serverIdentity: 'destination', workspaceId: 'same', processId: 'chat' };
@@ -169,60 +166,30 @@ describe('durable chat reference parser', () => {
 });
 
 describe('application-generated job links through the shared resolver', () => {
-    const invocation = { sessionId: 'parent-session', toolCallId: 'delegate', toolName: 'send_to_conversation', arguments: {} };
-    const store = { getWorkspaces: async () => [{ id: 'parent' }, { id: 'same' }] } as unknown as ProcessStore;
+    const identity = 'creating-installation';
+    const processId = 'queue_child/a ?#%';
+    // What an agent's send_to_conversation answers.
+    const openLink = `#chat-references/${identity}/same/${encodeURIComponent(processId)}`;
 
-    async function launch(remote: boolean) {
-        const scratch = path.resolve('.test-scratch');
-        fs.mkdirSync(scratch, { recursive: true });
-        const directory = fs.mkdtempSync(path.join(scratch, 'job-links-'));
-        try {
-            const identity = getOrCreateServerIdentity(directory);
-            // Reopening this installation uses the same identity, independently of ports/workspaces.
-            expect(getOrCreateServerIdentity(directory)).toBe(identity);
-            const fetchImpl = vi.fn(async (url: string) => json(url.endsWith('/health') ? { serverIdentity: identity } : url.endsWith('/GetServer')
-                ? { server: { identity } } : { chat: { id: 'queue_child/a ?#%', queue: { id: 'child/a ?#%' } } }));
-            const workspaceDirectory = createWorkspaceDirectory({ store,
-                remoteServers: { list: () => [{ id: 'ssh-alias-port-22', kind: 'ssh',
-                    effectiveUrl: 'http://localhost:5555', serverIdentity: identity } as never] },
-                fetchImpl: fetchImpl as typeof fetch });
-            const enqueueChat = vi.fn(async () => 'child/a ?#%');
-            const { tool } = createSendToConversationTool({ store, workspaceId: 'parent', enqueueChat,
-                runtime: { serverIdentity: remote ? 'invoking-installation' : identity, workspaceDirectory } });
-            const result = await tool.handler({ content: 'Authorized work', provider: 'copilot',
-                workspaceId: remote ? 'remote:ssh-alias-port-22:same' : 'same' }, invocation);
-            if ('error' in result) throw new Error(result.error);
-            expect(result.openLink).toBe(`#chat-references/${identity}/same/${encodeURIComponent(result.processId)}`);
-            expect(enqueueChat).toHaveBeenCalledTimes(remote ? 0 : 1);
-            // One call, CreateChat, over the event channel: the server is addressed by identity, with no health check first.
-            expect(fetchImpl).toHaveBeenCalledTimes(remote ? 1 : 0);
-            return { identity, result };
-        } finally {
-            fs.rmSync(directory, { recursive: true, force: true });
-        }
-    }
-
-    it.each([false, true])('resolves a generated link on a remote viewer (remote dispatch: %s)', async remote => {
-        const { identity, result } = await launch(remote);
-        const selector = parseDashboardChatReference(result.openLink!)!;
+    it('resolves a generated link on a remote viewer', async () => {
+        const selector = parseDashboardChatReference(openLink)!;
         // The creator's local job is remote from this viewer; a local ID collision cannot win.
         publishDashboardTopology('viewer', [local, ...rows('ssh', 7000, identity, false, 'reconnected-alias')], 'viewer-installation');
         const fetcher = serve(url => url.pathname.endsWith('/GetServer') ? { server: { identity: identity } }
-            : { process: { id: result.processId, metadata: { workspaceId: 'same' }, type: 'chat' } });
+            : { process: { id: processId, metadata: { workspaceId: 'same' }, type: 'chat' } });
         await expect(resolve(selector)).resolves.toMatchObject({
-            selectionId: buildRemoteCloneKey('reconnected-alias', 'same'), processId: result.processId,
+            selectionId: buildRemoteCloneKey('reconnected-alias', 'same'), processId,
         });
         expect(fetcher.mock.calls.every(([url]) => new URL(String(url)).port === '7000')).toBe(true);
         expect(new URL(String(fetcher.mock.calls[1][0])).searchParams.get('workspace')).toBe('same');
     });
 
     it.each(['offline', 'unknown', 'replaced'] as const)('keeps generated links unavailable for %s owners', async state => {
-        const { identity, result } = await launch(false);
         const remotes = rows('ssh', 7000, state === 'replaced' ? 'replacement' : identity, state === 'offline');
         if (state === 'unknown') remotes[0].remote.serverIdentity = undefined;
         publishDashboardTopology('viewer', [local, ...remotes], 'viewer-installation');
         const fetcher = serve();
-        await expect(resolve(parseDashboardChatReference(result.openLink!)!)).rejects.toThrow('Referenced chat unavailable');
+        await expect(resolve(parseDashboardChatReference(openLink)!)).rejects.toThrow('Referenced chat unavailable');
         expect(fetcher).not.toHaveBeenCalled();
     });
 });

@@ -22,7 +22,6 @@ use coc_api::v1::{
     UpdateMessageResponse,
 };
 use coc_api::Name;
-use coc_base::store_owner::StoreId;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::{Database, Error as SqliteError};
 use coc_native_core::store::process_ops::{
@@ -49,8 +48,6 @@ use crate::chats::GLOBAL_WORKSPACE;
 use crate::services::ServiceContext;
 
 pub const SERVICE: &str = "ChatService";
-/// Works only while this process owns these stores; the start checks.
-pub const STORES: &[StoreId] = &[StoreId::Sqlite, StoreId::Queue];
 pub const LIST_MESSAGES: &str = "coc.v1.ChatService/ListMessages";
 pub const GET_CHAT: &str = "coc.v1.ChatService/GetChat";
 pub const LIST_CHATS: &str = "coc.v1.ChatService/ListChats";
@@ -85,7 +82,6 @@ const MAX_PAGE_SIZE: i64 = 200;
 const STEER_LOOKBACK: i64 = 64;
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
-    // The start refuses this service without the stores in `STORES`.
     let stores = &context.stores;
     let (Some(chats), Some(queues)) = (stores.chats.clone(), stores.queue.clone()) else { return };
     let reads = ChatReads::new(

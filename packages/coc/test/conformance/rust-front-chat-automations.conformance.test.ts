@@ -35,23 +35,23 @@ const watch = (id: string, over: Partial<Trigger> = {}, event: object = {}): Tri
 
 const ORIGIN = resolveCanonicalOriginId({ remoteUrl: 'https://github.com/acme/app.git', workspaceId: REPO });
 /** Chats with the pull request they own; those of the sandbox own none yet. */
-const OWNERS = [['maker', REPO, '21'], ['maker2', REPO, '22'], ['guest', 'sandbox-s1', ''], ['guest2', 'sandbox-s1', '']];
+const OWNERS = [['maker', REPO, '21'], ['guest', 'sandbox-s1', '']];
 
 const CRONS = [
     cron('plain'), cron('ran', { lastTickAt: NOW, tickCount: 3, consecutiveFailures: 1, model: 'opus' }),
     cron('off', { status: 'paused', pausedReason: 'auto-paused: process failed', nextTickAt: null }), cron('paused', { status: 'paused', nextTickAt: null }),
     cron('over', { status: 'expired', nextTickAt: null }), cron('elsewhere', { workspaceId: 'ws-other' }),
-    cron('old-paused', { status: 'paused', expiresAt: at(-1), nextTickAt: null }), cron('old-paused2', { status: 'paused', expiresAt: at(-1), nextTickAt: null }),
-    cron('twin'), cron('twin2'),
+    cron('old-paused', { status: 'paused', expiresAt: at(-1_000), nextTickAt: null }),
+    cron('twin'),
 ];
 const WAKEUPS = [
     wakeup('plain'), wakeup('long', { prompt: `\n  ${'é😀x'.repeat(40)}\nmore` }), wakeup('blank', { prompt: ' \n ' }), wakeup('fired', { status: 'fired', firedAt: NOW, model: 'm' }),
     wakeup('failed', { status: 'failed', firedAt: NOW, failureReason: 'no such chat' }), wakeup('usage-retry_x'), wakeup('elsewhere', { workspaceId: 'ws-other' }),
-    wakeup('twin'), wakeup('twin2'),
+    wakeup('twin'),
 ];
 const WATCHES = [
     watch('plain'), watch('off', { status: 'paused' }), watch('conflicts', {}, { repairScope: 'ci-and-conflicts', repairStatus: 'Human action required: rebase' }),
-    watch('done', { status: 'disarmed', outcome: 'merged' } as Partial<Trigger>), watch('twin'), watch('twin2'),
+    watch('done', { status: 'disarmed', outcome: 'merged' } as Partial<Trigger>), watch('twin'),
 ];
 
 describe.skipIf(why !== undefined)(`Rust front chat automations${why ? ` [skipped: ${why}]` : ''}`, () => {
@@ -66,14 +66,13 @@ describe.skipIf(why !== undefined)(`Rust front chat automations${why ? ` [skippe
         }
     }
 
-    /** `?node` sends a request through Node. */
-    async function post(service: string, method: string, request: object, node = false): Promise<string> {
+    async function post(service: string, method: string, request: object): Promise<string> {
         const answer = await fetch(`${front.url}/rpc/coc.v1.${service}/${method}`, {
             method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request),
         });
         return `${answer.status} ${await answer.text()}`;
     }
-    const call = (method: string, request: object, node = false) => post('AutomationService', method, request, node);
+    const call = (method: string, request: object) => post('AutomationService', method, request);
 
     beforeAll(async () => {
         const start = (dataDir?: string) => startRustFront('127.0.0.1', {
@@ -102,67 +101,64 @@ describe.skipIf(why !== undefined)(`Rust front chat automations${why ? ` [skippe
     }, 180_000);
     afterAll(() => front?.close());
 
-    it('reads them, directly and through Node', async () => {
+    it('reads them', async () => {
         const reads: [string, object][] = [
             ['ListAutomations', { repoId: REPO, includeChats: true }], ['ListAutomations', { includeChats: true }], ['ListAutomations', { repoId: REPO }],
             ...['chat-a', 'chat-b', 'nobody'].flatMap((chatId): [string, object][] => [['ListAutomations', { chatId }], ['ListAutomations', { repoId: REPO, chatId }]]),
             ...[...CRONS.map(({ id }) => `chat-cron:${id}`), ...WAKEUPS.map(({ id }) => `chat-wakeup:${id}`), ...WATCHES.map(({ id }) => `chat-watch:${id}`), 'chat-cron:none', 'chat-watch:']
                 .flatMap((key): [string, object][] => ['GetAutomation', 'ListAutomationRuns'].map(method => [method, { id: encodeAutomationId(REPO, key) }])),
         ];
-        for (const [method, request] of reads) {
-            expect(await call(method, request), `${method} ${JSON.stringify(request)}`).toBe(await call(method, request, true));
-        }
+        const shown = (text: string) => text.replace(/WyJ[A-Za-z0-9_-]+/g, value => Buffer.from(value, 'base64url').toString())
+            .replace(/sch_[0-9a-f]{12}/g, 'SCHEDULE').replaceAll(JSON.stringify(front.dataDir).slice(1, -1), 'DATA').replace(/"timeZone":"[^"]+"/g, '"timeZone":"ZONE"')
+            .replace(/20\d\d-\d\d-\d\dT[\d:.]+Z/g, value => value === FAR ? 'FAR' : value === NOW ? 'NOW' : 'TIME');
+        const log: string[] = [];
+        for (const [method, request] of reads) {log.push(shown(`${method} ${JSON.stringify(request)}\n${await call(method, request)}`));}
+        expect(log).toMatchSnapshot();
         const { automations } = JSON.parse((await call('ListAutomations', { repoId: REPO, includeChats: true })).slice(4));
         // The schedule, every cron and watch of the repo, and the wake-ups that wait.
-        expect(automations).toHaveLength(1 + 9 + 5 + WATCHES.length);
+        expect(automations).toHaveLength(1 + 7 + 4 + WATCHES.length);
     }, 60_000);
 
     it('changes them', async () => {
         /** What a change answers and leaves, with ids and times named. */
-        const change = async (kind: string, id: string, method: string, over: object, node: boolean) => {
+        const change = async (kind: string, id: string, method: string, over: object) => {
             const key = encodeAutomationId(REPO, `chat-${kind}:${id}`);
-            const answer = await call(method, method === 'UpdateAutomation' ? { automation: { id: key, ...over }, updateMask: Object.keys(over).join() } : { id: key }, node);
+            const answer = await call(method, method === 'UpdateAutomation' ? { automation: { id: key, ...over }, updateMask: Object.keys(over).join() } : { id: key });
             const row = rows((crons, wakeups, watches) => (kind === 'cron' ? crons : kind === 'wakeup' ? wakeups : watches).getById(id));
             return `${answer}\n${JSON.stringify(row)}`.replaceAll(key, 'KEY').replaceAll(`"${id}"`, '"ID"')
                 .replace(/20\d\d-\d\d-\d\dT[\d:.]+Z/g, value => value === FAR ? 'FAR' : Math.abs(Date.parse(value) - Date.now() - HOUR) < 60_000 ? 'NEXT' : 'TIME');
         };
         const state = (name: string) => ['UpdateAutomation', { state: `AUTOMATION_STATE_${name}` }] as const;
         const steps = [state('PAUSED'), state('PAUSED'), state('ACTIVE'), state('ACTIVE'), state('STOPPED'), ['UpdateAutomation', { name: 'x' }], ['RunAutomation', {}], ['DeleteAutomation', {}], state('ACTIVE'), ['DeleteAutomation', {}]] as const;
+        const log: string[] = [];
         for (const [kind, id] of [['cron', 'twin'], ['cron', 'old-paused'], ['wakeup', 'twin'], ['watch', 'twin']]) {
-            for (const [index, [method, over]] of steps.entries()) {
-                const server = await change(kind, id, method, over, false);
-                expect(server, `${kind} ${index} ${method}`).toBe(await change(kind, `${id}2`, method, over, true));
-            }
+            for (const [method, over] of steps) {log.push(`${kind} ${id} ${method} ${JSON.stringify(over)}\n${await change(kind, id, method, over)}`);}
         }
+        expect(log).toMatchSnapshot();
         expect(rows((crons, wakeups, watches) => [crons.getById('twin')?.status, wakeups.getById('twin')?.status, watches.getById('twin') ?? null])).toEqual(['cancelled', 'cancelled', null]);
     }, 60_000);
 
     it('creates pull request watches', async () => {
-        /** What a request for a chat answers and leaves; the call through Node is for the chat's twin. */
-        const create = async (chat: string, pr: string, over: object, node: boolean) => {
-            const [name, number] = node ? [`${chat}2`, String(Number(pr) + 1)] : [chat, pr];
-            const pullRequest = { originId: ORIGIN, prId: pr && number, fixConflicts: 'wide' in over };
+        /** What a request for a chat answers and leaves. */
+        const create = async (chat: string, pr: string, over: object) => {
+            const pullRequest = { originId: ORIGIN, prId: pr, fixConflicts: 'wide' in over };
             const answer = await call('CreateAutomation', {
-                repoId: REPO, chatId: `queue_${name}`, automation: { triggers: [{ pullRequest }] }, ...over, wide: undefined,
-            }, node);
-            const left = rows((crons, wakeups, watches) => watches.getAll().filter(({ processId }) => processId === `queue_${name}`));
+                repoId: REPO, chatId: `queue_${chat}`, automation: { triggers: [{ pullRequest }] }, ...over, wide: undefined,
+            });
+            const left = rows((crons, wakeups, watches) => watches.getAll().filter(({ processId }) => processId === `queue_${chat}`));
             const id = left[0]?.id ?? 'none';
             return `${answer}\n${JSON.stringify(left)}`.replaceAll(encodeAutomationId(left[0]?.workspaceId ?? REPO, `chat-watch:${id}`), 'KEY').replaceAll(id, 'ID')
-                .replaceAll(`queue_${name}"`, 'queue_CHAT"')
-                // Before the numbers: a time can hold one that looks like a pull request's.
-                .replace(/20\d\d-\d\d-\d\dT[\d:.]+Z/g, value => `+${Math.round((Date.parse(value) - Date.now()) / 60_000)}min`)
-                .replace(/\b([234])[12]\b/g, 'PR$1');
+                .replace(/20\d\d-\d\d-\d\dT[\d:.]+Z/g, value => `+${Math.round((Date.parse(value) - Date.now()) / 60_000)}min`);
         };
         const cases: [string, string, object][] = [
             ['maker', '21', {}], ['maker', '21', {}], ['maker', '21', { wide: true }], ['maker', '21', { runOnce: true }], ['maker', '', {}], ['maker', '31', {}],
             ['maker', '21', { repoId: 'ws-other' }], ['maker', '21', { automation: { triggers: [] } }], ['maker', '21', { automation: undefined }], ['maker', '21', { validateOnly: true }],
             ['nobody', '21', {}], ['guest', '41', { repoId: 'sandbox-s1' }], ['guest', '41', { repoId: 'sandbox-s1', runOnce: true }], ['guest', '21', { repoId: 'sandbox-s1' }],
         ];
-        for (const [chat, pr, over] of cases) {
-            const server = await create(chat, pr, over, false);
-            expect(server, `${chat} ${pr} ${JSON.stringify(over)}`).toBe(await create(chat, pr, over, true));
-        }
+        const log: string[] = [];
+        for (const [chat, pr, over] of cases) {log.push(`${chat} ${pr} ${JSON.stringify(over)}\n${await create(chat, pr, over)}`);}
+        expect(log).toMatchSnapshot();
         const made = rows((crons, wakeups, watches) => watches.getAll().filter(({ event }) => event.type === 'condition-monitor' && event.originId === ORIGIN));
-        expect(made.map(({ processId }) => processId).sort()).toEqual(['queue_guest', 'queue_guest2', 'queue_maker', 'queue_maker2']);
+        expect(made.map(({ processId }) => processId).sort()).toEqual(['queue_guest', 'queue_maker']);
     }, 60_000);
 });

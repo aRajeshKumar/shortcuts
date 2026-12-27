@@ -1,16 +1,11 @@
-//! The dashboard (store `web_pages`): its page, its scripts and other files,
-//! and the icon. Every address that is not an API's gets the page, which
-//! reads the address itself.
+//! The dashboard: its page, its scripts and other files, and the icon. Every
+//! address that is not an API's gets the page, which reads the address itself.
 //!
 //! The script and the style are at `/assets/bundle.<hash>.<ext>` and kept by
 //! browsers for good, since another build has another address. Files of text
-//! go out compressed, each compressed once. Node names the folder of the built
-//! dashboard with `open` before it takes requests.
+//! go out compressed, each compressed once.
 //!
 //! What browsers may send to this server (preflights) is answered here too.
-//!
-//! `/api/health` stays Node's while there is a Node server: it says that both
-//! are up.
 
 use std::collections::HashMap;
 use std::io::{self, Write};
@@ -21,18 +16,16 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use axum::extract::State;
 use bytes::Bytes;
 use coc_base::logging::hostname;
-use coc_base::store_owner::StoreId;
 use coc_native_core::preferences::read_global_preferences;
 use http_body_util::{BodyExt, Full};
 use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
 use hyper::{Method, Response, StatusCode, Uri};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::json;
 use sha2::{Digest, Sha256};
 use tokio::sync::OnceCell;
 
 use crate::calls::Compression;
-use crate::internal::{self, ChannelError, ErrorCode};
 use crate::live_config::{LiveConfig, NOT_OPEN};
 use crate::phone_ports::{decoded_path, invalid_address};
 use crate::proxy::{self, ProxyBody};
@@ -42,7 +35,7 @@ use crate::services::{server_info, Registry};
 pub const EVERY_PAGE: &str = "/*";
 const ICON: &str = "/icon.svg";
 /// What other parts of the server answer.
-const APIS: [&str; 4] = ["/api/", "/rpc/", "/remote/", "/__coc_internal/"];
+const APIS: [&str; 3] = ["/api/", "/rpc/", "/remote/"];
 pub const MCP: &str = "/mcp";
 
 const FOR_GOOD: &str = "public, max-age=31536000, immutable";
@@ -138,23 +131,8 @@ impl WebPages {
         }
     }
 
-    /// Serve `open`.
-    pub fn register(&self, registry: &mut internal::Registry) {
-        let pages = self.clone();
-        registry.register(StoreId::WebPages.as_str(), "open", move |body| {
-            let pages = pages.clone();
-            async move {
-                let Options { data_dir, dist, host } = internal::argument(body)?;
-                let opened = pages.open(data_dir, dist, &host);
-                let failed = |message| ChannelError::new(ErrorCode::Internal, message);
-                opened.map(|()| Value::Null).map_err(failed)
-            }
-        });
-    }
-
-    /// Answer the requests for the dashboard, and the preflights.
+    /// Answer the requests for the dashboard.
     pub fn serve(&self, registry: &mut Registry) {
-        registry.answer_preflights();
         registry.serve_pages(page, self.clone());
     }
 
@@ -162,7 +140,7 @@ impl WebPages {
         let Some(path) = decoded_path(&uri.path().replace('\\', "/")) else {
             return Ok(invalid_address(false));
         };
-        let options = self.options.get().ok_or("the Node server has not opened it yet")?;
+        let options = self.options.get().ok_or("it is not open yet")?;
         if path == ICON {
             let mut res = Response::new(full(icon(&hostname()).into()));
             set(&mut res, header::CONTENT_TYPE, "image/svg+xml");
@@ -579,7 +557,6 @@ mod tests {
         for path in ["/api/x", "/%61pi/x", "/api%2fx", "/rpc/x", "/remote/x", "/mcp", "/mcp?x"] {
             assert!(!page(Method::GET, path), "{path}");
         }
-        assert!(!page(Method::GET, "/__coc_internal/v1/event/x"));
     }
 
     #[test]

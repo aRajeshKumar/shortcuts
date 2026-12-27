@@ -1,8 +1,7 @@
 //! Forking and moving a chat with `ChatService` (`services/chat_edits.rs`):
 //! what waits in it runs once, and a move takes the pins of its messages, its
-//! side notes and its stop along. Node's `chat-act` is stood in for by what
-//! Node does (`chat-actions.ts`, `chat-updates.ts`): the same store functions
-//! on the same database.
+//! side notes and its stop along. `chat-act` is stood in for by what
+//! `own_chat_edits` does: the same store functions on the same database.
 
 use std::path::{Path, PathBuf};
 
@@ -24,7 +23,7 @@ const AT: &str = "2026-01-01T00:00:00.000Z";
 const AT_PIN: &str = "2026-01-02T00:00:00.000Z";
 const PROJECT: &str = "group-a";
 
-/// Node's `chat-context`: nothing of the asked chats is live.
+/// `chat-context`: nothing of the asked chats is live.
 fn chat_context(body: &str) -> String {
     let body: Value = serde_json::from_str(body).unwrap();
     let ids = body["chats"].as_array().unwrap().iter().map(|chat| chat["id"].as_str().unwrap());
@@ -38,8 +37,8 @@ fn open(data: &Path) -> Database {
     Database::open(data.join("processes.db"), false).unwrap()
 }
 
-/// Node's `chat-act` "fork" and "move": a copy named after the act, and for a
-/// move the old chat archived, with what Node writes of it.
+/// `chat-act` "fork" and "move": a copy named after the act, and for a
+/// move the old chat archived, with what is written of it.
 fn chat_act(data: PathBuf) -> NodeAnswer {
     NodeAnswer::reply(move |body| {
         let body: Value = serde_json::from_str(body).unwrap();
@@ -53,7 +52,7 @@ fn chat_act(data: PathBuf) -> NodeAnswer {
                 working_directory: Some(data.to_str().unwrap().to_owned()),
                 keep_title: true,
             },
-            other => panic!("Node was asked to {other}"),
+            other => panic!("asked to {other}"),
         };
         fork_process(&database, chat, &copy, None, &options, AT).unwrap();
         if act == "move" {
@@ -141,12 +140,12 @@ async fn front(data: &Path) -> Front {
         ("chat-context", NodeAnswer::reply(chat_context)),
         ("chat-act", chat_act(data.to_owned())),
     ];
-    let front = Front::start_answering("CHAT_SERVICE", answers).await;
-    front.store("sqlite/open", json!({ "dataDir": data })).await;
+    let front = Front::start_answering("ChatService", answers).await;
+    front.open(data).await;
     front
 }
 
-/// The queries and events Node got, by name.
+/// The queries and events sent, by name.
 fn asked(front: &Front) -> Vec<(String, Value)> {
     let got = front.node_got().into_iter();
     let name = |path: String| path.rsplit_once('/').unwrap().1.to_owned();

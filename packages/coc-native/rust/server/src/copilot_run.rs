@@ -1,29 +1,22 @@
-//! One whole Copilot chat turn, run here (`COC_TURN_OWNER_COPILOT=server`).
+//! One whole Copilot chat turn.
 //!
-//! Ported from coc's agent `RequestRunner` and `StreamingSession`
-//! (`request-runner.ts`, `streaming-session.ts`), which still run turns when
-//! Node owns them; both must behave the same. A run works on a CLI connection
-//! that Node opened ([`crate::copilot_turns`]). It creates or resumes the
-//! session, applies the directory policy, plugins, model and mode, sends the
-//! prompt, follows the session's events to the end of the turn (retrying a
-//! default model the account lost on Auto) and detaches. What the CLI's
+//! A run works on an open CLI connection ([`crate::copilot_turns`]). It creates or
+//! resumes the session, applies the directory policy, plugins, model and mode,
+//! sends the prompt, follows the session's events to the end of the turn (retrying
+//! a default model the account lost on Auto) and detaches. What the CLI's
 //! events mean is core's `copilot::turn`; how the session is set up is core's
 //! `copilot::request` and `copilot::session_config`.
 //!
-//! Node keeps what only it can do: starting the CLI, reading the MCP config,
-//! the CoC tool bridge, and answering the user-facing questions a run asks
-//! (permission prompts behind the dangerous-command guard, ask_user, MCP
-//! sign-in, the tool inventory). It reaches a run through its lines and the
-//! operations documented in [`crate::copilot_turns`]. Every line goes out
-//! through [`Run::emit`]; a chat's reply that is written here ([`Writes`])
-//! goes into its live turn at the same moment.
+//! Its provider starts the CLI, reads the MCP config, and answers the questions a
+//! run asks (permission prompts behind the dangerous-command guard, ask_user, MCP
+//! sign-in, the tool inventory). Every line goes out through [`Run::emit`]; the
+//! chat's reply ([`Writes`]) goes into its live turn at the same moment.
 //!
 //! - `turn`: the session's events, the timers and the todos.
 //! - `auth`: MCP servers that need a sign-in.
 //! - `shells`: Stop, and the shell commands a turn leaves behind.
 //!
-//! One deliberate difference from Node: a CLI that exits during a turn, or a
-//! hard abort, fails the turn at once. In Node it waits for its time limit.
+//! A CLI that exits during a turn, or a hard abort, fails the turn at once.
 
 mod auth;
 mod shells;
@@ -313,18 +306,6 @@ impl Run {
             let _ = run.detach().await;
             run.fail_turn(ABORTED);
         })
-    }
-
-    /// Stop the work but keep the session: the turn ends with what it has.
-    pub(crate) async fn soft_abort(self: &Arc<Self>) -> Result<(), String> {
-        self.abort_with_shells(self.call("session.abort", Vec::new())).await.map(drop)
-    }
-
-    /// Leave the session at once; the turn fails.
-    pub(crate) async fn hard_abort(self: &Arc<Self>) -> Result<(), String> {
-        let result = self.abort_with_shells(self.detach()).await;
-        self.fail_turn(ABORTED);
-        result
     }
 
     /// The CLI is gone.

@@ -1,16 +1,15 @@
-//! Moving the chat database here from the Node server, by itself at the first
-//! start that owns it. The file and its format stay the same, so the move is:
-//! back it up to [`BACKUP`], check the copy, upgrade the schema while counting
-//! that no chat is lost, and write [`RECORD`], which later starts go by. When a
-//! step fails, the start stops with the reason; the chats are as they were, and
-//! the backup is gone.
+//! Taking over the chat database that the Node server of older releases left, by
+//! itself at the first start. The file and its format stay the same, so the move
+//! is: back it up to [`BACKUP`], check the copy, upgrade the schema while
+//! counting that no chat is lost, and write [`RECORD`], which later starts go by.
+//! When a step fails, the start stops with the reason; the chats are as they
+//! were, and the backup is gone.
 //!
 //! A later schema upgrade goes the same way, and its backup takes the place of
 //! the one before; that one stays when the upgrade fails. A backup is deleted
 //! [`KEPT`] after it was made, if the database is sound.
 //!
-//! Going back needs nothing: with Node as the owner again, Node opens the same
-//! file.
+//! Going back needs nothing: an older release opens the same file.
 
 use std::fs;
 use std::io;

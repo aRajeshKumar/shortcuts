@@ -1,12 +1,8 @@
-//! The task queues when no Node server runs (`without_node`): which queue a
-//! repo has, the settings of all queues together, what a new chat's model
-//! depends on, and every change of a queue, which [`TaskQueues`] makes and
-//! stores right away. Node's words for them are in coc's
-//! `server/queue/front-queue.ts`, `server/queue/multi-repo-queue-router.ts` and
-//! `server/routes/queue-shared.ts`.
+//! Which queue a repo has, the settings of all queues together, what a new chat's
+//! model depends on, and every change of a queue, which [`TaskQueues`] makes and
+//! stores right away.
 //!
-//! A new chat is stored before its task is queued (coc's
-//! `server/routes/queue-enqueue.ts`), so that its first turn finds it.
+//! A new chat is stored before its task is queued, so that its first turn finds it.
 //!
 //! These answers never wait for a chat's lock: who asks may hold it.
 
@@ -133,11 +129,6 @@ impl OwnQueues {
             options,
             state: Mutex::default(),
         })))
-    }
-
-    /// Whether the task `id` is known here: waiting, running or over.
-    pub fn has_task(&self, id: &str) -> bool {
-        self.0.queue_of(id).is_some()
     }
 
     /// The answer to the query `name`; `None` for one that isn't about queues.

@@ -76,7 +76,7 @@ describe.skipIf(why !== undefined)(`Chat apps without Node${why ? ` [skipped: ${
         await until(() => expect(texts).toEqual(['ping']));
         await client().sendChatMessage({ conversationId: DM, text: 'pong' });
         expect(slack.messages('D0ANA').at(-1)?.text).toBe('pong');
-        expect(front!.log()).not.toMatch(/missing without Node: the (event|query) (messaging|teams|whatsapp|account)/);
+        expect(front!.log()).not.toMatch(/nobody answers the (event|query) (messaging|teams|whatsapp|account)/);
     }, 120_000);
 
     it('answers Admin about WhatsApp and the Teams channel', async () => {
@@ -89,7 +89,7 @@ describe.skipIf(why !== undefined)(`Chat apps without Node${why ? ` [skipped: ${
         await expect(client().updateMessagingConnection({ provider: TEAMS, reconnect: true })).rejects.toThrow('Teams integration is disabled');
         await expect(client().startMessagingSignIn({ provider: TEAMS })).rejects.toThrow('Configure the Teams messaging tenant ID and sign in');
         expect((await client().listMessagingConnectionAttempts({ provider: TEAMS })).attempts).toMatchObject([{ result: 'failed', failureCategory: 'configuration' }]);
-        expect(front!.log()).not.toMatch(/missing without Node: the (event|query) (messaging|teams|whatsapp|account)/);
+        expect(front!.log()).not.toMatch(/nobody answers the (event|query) (messaging|teams|whatsapp|account)/);
     }, 60_000);
 
     it('has the chat apps when nobody sets a switch', async () => {
@@ -103,6 +103,6 @@ describe.skipIf(why !== undefined)(`Chat apps without Node${why ? ` [skipped: ${
         const chats = createCocClient(ChatService, transport());
         const { chat } = await chats.createChat({ repoId: 'ws-apps', text: 'Hello', model: { provider: 'copilot' } });
         await until(async () => expect((await chats.getChat({ id: chat!.id })).chat?.state).toBe(ChatState.IDLE));
-        expect(front!.log()).not.toMatch(/missing without Node/);
+        expect(front!.log()).not.toMatch(/nobody answers/);
     }, 60_000);
 });

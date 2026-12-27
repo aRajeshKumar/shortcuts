@@ -3,10 +3,10 @@
 //! project's home server asks the server its thread runs on).
 //!
 //! The chats, their pull request bindings, artifacts and the files folder are
-//! read here, and `coc_native_core::project_activity` does the sums. Node is
-//! asked for what only it knows: the project's threads, with the answers of
-//! the other servers they run on (`project-usage-threads`), and the last read
-//! state of the chats' pull requests (`chat-pull-request-states`).
+//! read here, and `coc_native_core::project_activity` does the sums. Asked for
+//! are the project's threads, with the answers of the other servers they run on
+//! (`project-usage-threads`), and the last read state of the chats' pull requests
+//! (`chat-pull-request-states`).
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -32,7 +32,7 @@ use serde_json::{json, Value};
 use super::project_changes::invalid;
 use super::project_service::{items, not_found, string_list, text, with_database};
 use super::server_stats::{token_usage_message, token_usage_of};
-use super::{failed, node_query_failed, Registry};
+use super::{failed, query_failed, Registry};
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::values::{date_if_set, int32, number};
 use crate::chat_messages::{timestamp, Read};
@@ -130,7 +130,7 @@ fn run(op: Vec<(&str, Js)>) -> Read<Js> {
 
 async fn ask_node(node: &Upstream, query: &str, ask: &Value) -> Read<Js> {
     let answer = slow_query(node, query, ask).await;
-    let answer = answer.map_err(|error| node_query_failed(WHAT, error))?;
+    let answer = answer.map_err(|error| query_failed(WHAT, error))?;
     Js::parse(&answer.to_string()).ok_or_else(|| failed(WHAT, "not JSON"))
 }
 

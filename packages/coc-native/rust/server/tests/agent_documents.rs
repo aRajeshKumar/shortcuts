@@ -34,7 +34,7 @@ async fn start() -> Server {
         Stores { chats: Some(chats.clone()), agent_tools: Some(tools), ..Stores::default() };
     let node = json!(json!({ "ok": "from Node" }).to_string());
     let answers = Answers::from([("agent-tool-op", node.into())]);
-    let front = Front::start_with("CHAT_SERVICE", stores, answers, None).await;
+    let front = Front::start_with("ChatService", stores, answers, None).await;
     front.node_got();
     Server { front, chats, data }
 }
@@ -46,7 +46,7 @@ impl Server {
             "context": context,
         });
         let body = json!({ "id": "c", "turn": "t", "tools": [tool] });
-        let made = self.front.store("agent_tools/register", body).await["result"].clone();
+        let made = self.front.store("agent_tools/offer", body).await["result"].clone();
         let client = reqwest::Client::builder().no_proxy().build().unwrap();
         let sent = client
             .post(format!("{}/call", made["endpoint"].as_str().unwrap()))

@@ -305,7 +305,7 @@ impl ChatReads {
                 ChatView::Record => Some(Whole::Record),
                 _ => None,
             };
-            let part = parts.next().ok_or_else(|| failed("reading the chat", "Node left it out"))?;
+            let part = parts.next().ok_or_else(|| failed("reading the chat", "it is left out"))?;
             let mut chat = record_chat(&mut workspaces, &record, whole, part, shows_bot)?;
             if let Some(detail) = chat.detail.as_mut() {
                 detail.job_preview = preview;

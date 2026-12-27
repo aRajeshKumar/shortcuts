@@ -17,8 +17,6 @@ import * as path from 'path';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
 import { gitNetworkEnv, logGitService } from './branch-service';
-import { internalChannel } from './internal-channel';
-import { storeOwner } from './store-owner';
 
 const FUNCTIONS = [
     'forgeGitExec',
@@ -375,8 +373,6 @@ type GitOpsStoreCall = (op: string, inputJson: string) => Promise<string>;
  * Git operation jobs per workspace in `<dataDir>/repos/<id>/git-ops.json`
  * (at most `maxJobsPerWorkspace`, running jobs always kept). Writes of one
  * store are serialized and atomic; a missing or unreadable file is no jobs.
- * When `coc-server` owns `git_ops` (`store-owner.ts`), every operation goes to
- * it over the internal channel.
  */
 export class GitOpsStore {
     private readonly dataDir: string;
@@ -402,10 +398,6 @@ export class GitOpsStore {
 
     private connect(): GitOpsStoreCall {
         const { dataDir, maxJobs } = this;
-        if (storeOwner('git_ops') === 'server') {
-            // The input travels as text, so a job's keys keep their order.
-            return (op, input) => internalChannel().call('git_ops', op, { dataDir, maxJobs, input });
-        }
         const store = new (loadNativeForgeGitRepo().ForgeGitOpsStore)(dataDir, maxJobs);
         return (op, input) => store.call(op, input);
     }

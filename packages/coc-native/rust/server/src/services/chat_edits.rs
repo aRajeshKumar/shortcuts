@@ -1,7 +1,8 @@
 //! `ForkChat`, `DeleteMessage`, `UpdateMessage` of a message's text and every
-//! field of `UpdateChat` that `chat_updates` and `chat_queue` do not write
-//! alone, for `chat_queue`. Node does what changes a chat (`chat-act`, see
-//! `chat_acts`); a move's copy then gets here what the old chat leaves to it.
+//! field of `UpdateChat` that `chat_updates` and `chat_queue` do not write alone,
+//! for `chat_queue`. What changes a chat is done by [`crate::own_chat_edits`]
+//! (`chat-act`, see `chat_acts`); a move's copy then gets here what the old
+//! chat leaves to it.
 
 use std::sync::Arc;
 

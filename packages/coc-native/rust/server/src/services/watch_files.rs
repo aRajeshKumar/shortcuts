@@ -2,12 +2,10 @@
 //! a repo, for as long as someone looks at them.
 //!
 //! A repo is watched once however many subscriptions it has, and for
-//! [`KEEP_ALIVE`] after its last one: adding a watch walks the whole tree, and
-//! a page drops its subscription and makes it again whenever its stream
-//! reopens. The folder of a repo comes from Node's workspace list.
+//! [`KEEP_ALIVE`] after its last one: adding a watch walks the whole tree, and a
+//! page drops its subscription and makes it again whenever its stream reopens.
 
 use std::collections::HashMap;
-use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
@@ -19,7 +17,7 @@ use tokio::sync::broadcast::{self, error::RecvError};
 use tokio::sync::OnceCell;
 
 use super::{Code, ConnectError};
-use crate::rpc::registered_repo_root;
+use crate::rpc::{registered_repo_root, Upstream};
 
 const KEEP_ALIVE: Duration = Duration::from_secs(30);
 const DEBOUNCE_MS: u32 = 150;
@@ -37,7 +35,7 @@ pub struct FileWatches(Arc<Mutex<HashMap<String, Weak<RepoWatch>>>>);
 
 impl FileWatches {
     /// Watches a repo's files; once this answers, every change is reported.
-    pub async fn open(&self, node: SocketAddr, repo: String) -> Result<WatchedFiles, ConnectError> {
+    pub async fn open(&self, node: &Upstream, repo: String) -> Result<WatchedFiles, ConnectError> {
         if repo.is_empty() {
             return Err(ConnectError::new(Code::InvalidArgument, "repo_id is required"));
         }
@@ -52,8 +50,8 @@ impl FileWatches {
         };
         // On a task of its own: when the client leaves meanwhile, the watch is
         // still kept track of, and ends with `RepoWatch`.
-        let (starting, id) = (watch.clone(), repo.clone());
-        let started = tokio::spawn(async move { starting.start(node, id).await }).await;
+        let (starting, node, id) = (watch.clone(), node.clone(), repo.clone());
+        let started = tokio::spawn(async move { starting.start(&node, id).await }).await;
         if let Err(error) = started.unwrap_or_else(|error| Err(error.to_string())) {
             eprintln!("[coc-server] watching the files of {repo} failed: {error}");
             let message = format!("cannot watch the files of {repo}");
@@ -108,7 +106,7 @@ impl Default for RepoWatch {
 }
 
 impl RepoWatch {
-    async fn start(&self, node: SocketAddr, repo: String) -> Result<(), String> {
+    async fn start(&self, node: &Upstream, repo: String) -> Result<(), String> {
         let start = || async {
             let root = registered_repo_root(node, &repo).await.map_err(|error| error.to_string())?;
             let root = root.ok_or("the repo is not registered")?;

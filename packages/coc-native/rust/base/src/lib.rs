@@ -11,9 +11,7 @@
 //!
 //! - [`workspace`]: Windows/WSL execution contexts and `isWithinDirectory`.
 //! - [`exec`]: async `exec` / `exec_file` with `exec-utils.ts` defaults.
-//! - [`store_owner`]: which process (Node or `coc-server`) opens each store.
-//! - [`service_owner`]: which process answers each Connect service's RPCs.
-//! - [`turn_owner`]: which process runs each agent provider's chat turns.
+//! - [`rust_switches`]: older releases' `COC_*_OWNER_*` environment switches.
 //! - [`claude_proxy`]: the `claude.baseUrl` and `codex.baseUrl` address rules.
 //! - [`programs`]: writing a program that is started at once (no ETXTBSY).
 //!
@@ -29,9 +27,7 @@ pub mod lines;
 pub mod logging;
 pub mod paths;
 pub mod programs;
-pub mod service_owner;
-pub mod store_owner;
-pub mod turn_owner;
+pub mod rust_switches;
 pub mod workspace;
 
 pub use cancellation::{throw_if_cancelled, CancellationToken};

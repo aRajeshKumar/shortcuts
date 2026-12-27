@@ -22,8 +22,6 @@ const resolveAlias = [
     // ERR_IMPORT_ATTRIBUTE_MISSING error (@excalidraw/excalidraw imports the
     // package's JSON main without an import attribute).
     { find: 'open-color', replacement: path.resolve(__dirname, '../../node_modules/open-color/open-color.js') },
-    { find: '@plusplusoneplusplus/coc/agents/testing', replacement: path.resolve(__dirname, '../coc/src/agents/testing/index.ts') },
-    { find: /^@plusplusoneplusplus\/coc\/agents$/, replacement: path.resolve(__dirname, '../coc/src/agents/index.ts') },
     { find: '@plusplusoneplusplus/coc-api/mock', replacement: path.resolve(__dirname, '../coc-api/src/mock/index.ts') },
     { find: '@plusplusoneplusplus/coc-api', replacement: path.resolve(__dirname, '../coc-api/src/index.ts') },
     { find: '@plusplusoneplusplus/tiptap-kit/mermaid', replacement: path.resolve(__dirname, 'src/shared/mermaidLoader.ts') },

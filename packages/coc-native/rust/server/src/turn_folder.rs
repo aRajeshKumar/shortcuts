@@ -1,9 +1,7 @@
-//! The folder a chat works in, there and ready, when no Node server runs
-//! ([`crate::own_answers`]): a sandbox that was put aside comes back before a
-//! message is sent to its chat, before a task of it is queued and before its
-//! turn starts, or why it can't is the answer. As coc's
-//! `ensureReadyForWorkspace` in `server/sandboxes/sandbox-service.ts`, asked by
-//! the queries `message-prepare` and `queue-workspace` and by
+//! The folder a chat works in, there and ready: a sandbox that was put aside
+//! comes back before a message is sent to its chat, before a task of it is queued
+//! and before its turn starts, or why it can't is the answer. Asked by the
+//! queries `message-prepare` and `queue-workspace` and by
 //! [`crate::turn_context`].
 
 use std::path::Path;

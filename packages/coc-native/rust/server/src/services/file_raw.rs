@@ -124,7 +124,7 @@ impl From<Answer> for Refused {
                 Self { code: Some("NOT_FOUND"), ..Self::new(404, error.message) }
             }
             Answer::Error(error) => Self::new(error.code.status().as_u16(), error.message),
-            Answer::Message(_) | Answer::Decline => Self::new(500, "the file was not found out"),
+            Answer::Message(_) => Self::new(500, "the file was not found out"),
         }
     }
 }

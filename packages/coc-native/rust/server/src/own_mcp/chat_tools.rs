@@ -72,7 +72,7 @@ impl Server<'_> {
         let handler = tools.served.get().and_then(|served| served.handler(method));
         let answer = match handler {
             Some(handler) => handler(Codec::Json, Bytes::from(encode(request))).await,
-            None => Answer::Decline,
+            None => return Err(CallError::from(format!("this CoC server has no {method}"))),
         };
         match answer {
             Answer::Message(body) => decode(&body).map_err(|_| {
@@ -84,9 +84,6 @@ impl Server<'_> {
                 message: error.message,
                 http: None,
             }),
-            Answer::Decline => Err(CallError::from(format!(
-                "this CoC server runs without Node, which {method} still needs"
-            ))),
         }
     }
 }

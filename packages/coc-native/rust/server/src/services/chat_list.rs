@@ -1,7 +1,7 @@
-//! `ProjectService`'s chat list of one repo or project: folders, pinned and
-//! filed chat groups, the pin order and what was read. The rules and the tables
-//! are `store::chat_layout`'s. Node hears of each change
-//! (`chat-list-changed`), so that the open pages read the list again.
+//! `ProjectService`'s chat list of one repo or project: folders, pinned and filed
+//! chat groups, the pin order and what was read. The rules and the tables are
+//! `store::chat_layout`'s. Each change is told (`chat-list-changed`), so that the
+//! open pages read the list again.
 
 use std::collections::HashMap;
 

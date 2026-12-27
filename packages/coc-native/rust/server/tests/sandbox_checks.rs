@@ -117,10 +117,8 @@ async fn once_recovered_merged_pull_requests_are_stored_and_sandboxes_measured()
         ("sandbox-recovered", NodeAnswer::from(json!({ "host": true }))),
         ("sandbox-host", host(data.to_string_lossy().into_owned())),
     ]);
-    let front = Front::start_with("SANDBOX_SERVICE", stores, answers, None).await;
-    // Node opens the engine before it recovers the sandboxes.
-    let open = json!({ "dataDir": data, "op": "ensureReady", "args": r#"{"id":"none"}"# });
-    front.store("sandboxes/call", open).await;
+    let front = Front::start_with("SandboxService", stores, answers, None).await;
+    front.store("sandboxes/open", json!({ "dataDir": data })).await;
     tokio::spawn(sandboxes.check_regularly(tokio_util::sync::CancellationToken::new()));
 
     let done = tokio::time::timeout(Duration::from_secs(20), async {

@@ -66,13 +66,6 @@ pub enum ImagesFailure {
 }
 
 impl ImagesFailure {
-    pub fn code(self) -> &'static str {
-        match self {
-            ImagesFailure::Download(failure) => failure.code(),
-            ImagesFailure::Refused(refusal) => refusal.code(),
-        }
-    }
-
     /// What the sender is told.
     pub fn message(self) -> String {
         match self {

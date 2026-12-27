@@ -1,10 +1,6 @@
-//! The questions of this process that it answers itself when no Node server
-//! runs (`without_node`): where the data and the repos are, what the settings
-//! page needs to know, which connected account a repo uses, and what this server
-//! is. Node's words for them are in
-//! coc's `server/preferences/front-registration.ts`, `server/accounts/front-registration.ts`,
-//! `server/rpc/work-item-front.ts`, `server/rpc/server-info-front.ts` and
-//! `server/git/front-registration.ts`. The tools of a chat turn are in
+//! What the parts of this server ask each other: where the data and the repos are,
+//! what the settings page needs to know, which connected account a repo uses, and
+//! what this server is. The tools of a chat turn are in
 //! [`crate::own_turn_tools`], what ends a chat's work in
 //! [`crate::own_chat_ends`], what shortens its history in
 //! [`crate::own_chat_histories`], the user's answers to posted questions in
@@ -23,12 +19,8 @@ use std::time::{Duration, Instant};
 
 use axum::extract::State;
 use axum::response::IntoResponse;
-use bytes::Bytes;
 use chrono::{SecondsFormat, Utc};
-use coc_api::v1::{
-    GetChatRequest, ListMessagesRequest, ListReposRequest, ListReposResponse, Repo,
-    UpdateChatRequest,
-};
+use coc_api::v1::{ListReposResponse, Repo};
 use coc_base::logging::hostname;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::remote_servers::identity;
@@ -68,25 +60,20 @@ use crate::own_sandboxes::OwnSandboxes;
 use crate::own_skills::OwnSkills;
 use crate::own_turn_tools::OwnTurnTools;
 use crate::phones::{Phones, Place};
+use crate::proxy::json_answer;
 use crate::restart_recovery::RestartRecovery;
 use crate::rpc::Upstream;
 use crate::running_work::{head, RunningWork};
 use crate::services::chat_context::ChatContext;
-use crate::services::chat_reads::blocking;
-use crate::services::chat_service::{
-    owner_asked, resolve_with, stored_ids, GET_CHAT, LIST_MESSAGES, UPDATE_CHAT,
-};
-use crate::services::project_service::{registered_repos, LIST_REPOS};
+use crate::services::project_service::registered_repos;
 use crate::services::queue_rows::QUEUE_PREFIX;
-use crate::services::watch_chat::not_found;
-use crate::services::{decode, Answer, Codec, Handler, Registry};
+use crate::services::{failed, Answer, Registry};
 use crate::stores::Stores;
 use crate::turn_after::known_provider;
 use crate::turn_context::TurnPlaces;
 use crate::turn_end::to_value;
 use crate::turn_start::TurnStarts;
 use crate::usage_limits::UsageLimits;
-use crate::without_node::json_answer;
 
 /// `API_VERSION` of coc-api's `src/api-version.ts`.
 const API_VERSION: i32 = 55;
@@ -107,11 +94,9 @@ const FLUSH: Duration = Duration::from_millis(200);
 /// What this server is, fixed at its start.
 pub struct OwnAnswers {
     pub(crate) stores: Stores,
-    /// The API calls answered here.
-    calls: Registry,
     /// The calls this process serves, known once it does.
     pub(crate) served: Arc<OnceLock<Registry>>,
-    /// Where this process answers for the Node server, known once it does.
+    /// Where the other parts ask, known once they can.
     pub(crate) here: OnceLock<Upstream>,
     pub(crate) data_dir: String,
     config_file: String,
@@ -204,7 +189,6 @@ impl OwnAnswers {
             program: std::env::current_exe().unwrap_or_default().to_string_lossy().into_owned(),
             started_at: Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
             build: Build::read(dist)?,
-            calls: calls(&stores),
             git_roots: (stores.chats.clone())
                 .map(|chats| GitRoots::new(chats, data_dir.clone().into())),
             histories: ChatHistories::new(&stores, queues.clone(), providers.clone()),
@@ -1151,56 +1135,19 @@ impl OwnAnswers {
         }
     }
 
-    /// The handler of the API call `method`, when it is answered here.
-    pub fn call(&self, method: &str) -> Option<Handler> {
-        self.calls.handler(method)
-    }
-
-    /// The answer to a call that its service left to Node because the chat it
-    /// is about is not stored: Node would look in its queue. `None` for another
-    /// call, or a chat that is there.
-    pub async fn no_such_chat(&self, method: &str, codec: Codec, body: Bytes) -> Option<Answer> {
-        let (id, workspace) = match method {
-            GET_CHAT => {
-                let asked: GetChatRequest = decode(codec, body).ok()?;
-                (asked.id, asked.workspace_id)
-            }
-            LIST_MESSAGES => {
-                let asked: ListMessagesRequest = decode(codec, body).ok()?;
-                (asked.chat_id, asked.workspace_id)
-            }
-            UPDATE_CHAT => {
-                let asked: UpdateChatRequest = decode(codec, body).ok()?;
-                (asked.chat?.id, String::new())
-            }
-            _ => return None,
+    /// The workspaces of `ids`, or `all` of them.
+    pub(crate) async fn list_repos(
+        &self,
+        ids: Vec<String>,
+        all: bool,
+    ) -> Result<ListReposResponse, Answer> {
+        let chats = self.stores.chats.as_ref();
+        let chats = chats.ok_or_else(|| failed("listing the repos", "there is no database"))?;
+        let repos = match ids.is_empty() && !all {
+            true => Vec::new(),
+            false => registered_repos(chats, ids).await?,
         };
-        let queued = |id| self.queues.as_ref().is_some_and(|queues| queues.has_task(id));
-        if stored_ids(&id).any(queued) {
-            return None;
-        }
-        let (database, asked) = (self.stores.chats.as_ref()?.get()?, id.clone());
-        let found = blocking(move || {
-            let workspace = owner_asked(&database, &asked, &workspace)?;
-            let read = |id: &str| get_process_head_json(&database, id, true);
-            resolve_with(&asked, &workspace, read).map(|found| found.is_some())
-        });
-        match found.await {
-            Ok(false) => Some(not_found(&id)),
-            _ => None,
-        }
-    }
-
-    /// Whether coc-server answers the API call `method` for its clients.
-    pub fn serves(&self, method: &str) -> bool {
-        let served = self.served.get();
-        served
-            .is_some_and(|calls| calls.handler(method).is_some() || calls.stream(method).is_some())
-    }
-
-    /// Whether `method` and `uri` name an address of the plain HTTP API.
-    pub fn has_route(&self, method: &Method, uri: &hyper::Uri) -> bool {
-        self.served.get().is_some_and(|calls| calls.has_route(method, uri))
+        Ok(ListReposResponse { repos, exclusive_writer: false })
     }
 
     async fn settings(&self, repo_id: &str) -> Result<Value, String> {
@@ -1237,7 +1184,7 @@ impl OwnAnswers {
             ("chatCount", "the number of chats"),
         ] {
             if wants[part] == true {
-                return Err(format!("this CoC server runs without Node, which {what} still needs"));
+                return Err(format!("reading {what} is not possible on this CoC server"));
             }
         }
         let served = self.served.get();
@@ -1261,30 +1208,6 @@ impl OwnAnswers {
             "runningBackgroundCommands": self.stores.running_work.as_ref().map_or(0, RunningWork::total),
         }))
     }
-}
-
-fn calls(stores: &Stores) -> Registry {
-    let mut calls = Registry::default();
-    let Some(chats) = stores.chats.clone() else { return calls };
-    calls.register_unary(LIST_REPOS, move |request: ListReposRequest| {
-        let chats = chats.clone();
-        async move { list_repos(&chats, request).await }
-    });
-    calls
-}
-
-/// Which repos there are, with none of the parts a page asks for.
-async fn list_repos(
-    chats: &ChatDatabase,
-    request: ListReposRequest,
-) -> Result<ListReposResponse, Answer> {
-    let ListReposRequest { ids, all, .. } = request.clone();
-    if (ids.is_empty() && !all) || request != (ListReposRequest { ids, all, ..Default::default() })
-    {
-        return Err(Answer::Decline);
-    }
-    let repos = registered_repos(chats, request.ids).await?;
-    Ok(ListReposResponse { repos, exclusive_writer: false })
 }
 
 /// Which build of coc this is: its `server/core/build-info.js`, written by the

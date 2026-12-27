@@ -1,16 +1,14 @@
 //! The scripts and actions a task has around a new chat's first turn
-//! (`beforeScript`, `afterScript` and `postActions` of its payload), for turns
-//! that run here. Coc's `executors/wrapped-task-executor.ts` does the same
-//! around the turns Node runs: change both.
+//! (`beforeScript`, `afterScript` and `postActions` of its payload).
 //!
 //! The script before runs first; when it fails, the chat does too, without a
 //! turn. The one after always runs, and the actions run after a turn however
 //! it went. What those come to changes nothing about the chat. Each step is
 //! told to who watches the chat (`hook-step` events), and is not stored.
 //!
-//! Unlike in Node, stopping the chat ends the script or skill that runs then,
-//! with the actions after it. The script after a turn that was stopped still
-//! runs, and so do the actions.
+//! Stopping the chat ends the script or skill that runs then, with the actions
+//! after it. The script after a turn that was stopped still runs, and so do the
+//! actions.
 
 use std::time::{Duration, Instant};
 

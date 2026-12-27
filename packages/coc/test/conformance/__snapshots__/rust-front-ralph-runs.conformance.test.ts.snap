@@ -1,0 +1,2044 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Rust front Ralph runs > changes the limit 1`] = `
+"200 {"automation":{"id":"AUTOMATION","name":"Make it work é 😀 for SESSION","repoId":"ws-ralph","ralph":{"id":"SESSION","repoId":"ws-ralph","phase":"executing","currentIteration":2,"maxIterations":1,"originalGoal":"Make it work é 😀 for SESSION\\nand more"}},"ralph":{"maxIterations":1,"session":{"id":"SESSION","repoId":"ws-ralph","phase":"executing","currentIteration":2,"maxIterations":1,"originalGoal":"Make it work é 😀 for SESSION\\nand more"}}}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n\\n_Max iterations changed at now — 5 -> 1_\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 1,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"executing\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ]\\n}"
+ },
+ "tasks": [],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > changes the limit 2`] = `
+"200 {"automation":{"id":"AUTOMATION","name":"Make it work é 😀 for SESSION","repoId":"ws-ralph","ralph":{"id":"SESSION","repoId":"ws-ralph","phase":"awaiting-input","currentIteration":2,"maxIterations":500,"originalGoal":"Make it work é 😀 for SESSION\\nand more"}},"ralph":{"maxIterations":500,"session":{"id":"SESSION","repoId":"ws-ralph","phase":"awaiting-input","currentIteration":2,"maxIterations":500,"originalGoal":"Make it work é 😀 for SESSION\\nand more"}}}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n\\n_Max iterations changed at now — 5 -> 500_\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 500,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"awaiting-input\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ],\\n  \\"humanInputs\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"answeredAt\\": \\"then\\",\\n      \\"answers\\": [\\n        {\\n          \\"question\\": \\"Old?\\",\\n          \\"answer\\": \\"Yes\\"\\n        }\\n      ]\\n    }\\n  ],\\n  \\"pendingInput\\": {\\n    \\"iteration\\": 2,\\n    \\"processId\\": \\"chat-SESSION\\",\\n    \\"requestedAt\\": \\"then\\",\\n    \\"request\\": {\\n      \\"context\\": \\"Some context\\",\\n      \\"questions\\": [\\n        {\\n          \\"question\\": \\"Which color?\\",\\n          \\"options\\": [\\n            \\"red\\",\\n            \\"blue\\"\\n          ]\\n        },\\n        {\\n          \\"question\\": \\"Which parts?\\",\\n          \\"multiSelect\\": true\\n        }\\n      ]\\n    }\\n  }\\n}"
+ },
+ "tasks": [],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > changes the limit 3`] = `
+"400 {"code":"invalid_argument","message":"maxIterations must be an integer between 1 and 500"}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"complete\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ]\\n}"
+ },
+ "tasks": [],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > changes the limit 4`] = `
+"400 {"code":"invalid_argument","message":"maxIterations must be an integer between 1 and 500"}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"executing\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ]\\n}"
+ },
+ "tasks": [],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > changes the limit 5`] = `
+"400 {"code":"failed_precondition","message":"Session is already complete; use the continue action to add iterations"}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"complete\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ],\\n  \\"terminalReason\\": \\"CAP_REACHED\\",\\n  \\"completedAt\\": \\"then\\"\\n}"
+ },
+ "tasks": [],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > continues a session that stopped short 1`] = `
+"200 {"automation":{"id":"AUTOMATION","name":"Make it work é 😀 for SESSION","repoId":"ws-ralph","ralph":{"id":"SESSION","repoId":"ws-ralph","phase":"executing","currentIteration":2,"maxIterations":8,"originalGoal":"Make it work é 😀 for SESSION\\nand more"}},"ralph":{"taskId":"made","nextIteration":3,"maxIterations":8,"session":{"id":"SESSION","repoId":"ws-ralph","phase":"executing","currentIteration":2,"maxIterations":8,"originalGoal":"Make it work é 😀 for SESSION\\nand more"}}}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n\\n---\\n## Loop continued at now — extending to 8\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 8,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"executing\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ]\\n}"
+ },
+ "tasks": [
+  {
+   "admitted": 0,
+   "bot_control": null,
+   "completed_at": null,
+   "concurrency_mode": null,
+   "created_at": made,
+   "display_name": "Ralph iteration 3 (SESSION)",
+   "duration_hours": null,
+   "error": null,
+   "folder_path": null,
+   "frozen": 0,
+   "frozen_until": null,
+   "id": "made",
+   "kind": "task",
+   "priority": "normal",
+   "process_id": null,
+   place,
+   "repo_id": "ws-ralph",
+   "result": null,
+   "retry_count": 0,
+   "scope": null,
+   "started_at": null,
+   "status": "queued",
+   "type": "chat",
+   "payload": {
+    "kind": "chat",
+    "mode": "ralph",
+    "prompt": "<coc-ralph-instructions>\\nLoad and follow the \`ultra-ralph\` skill, \`execution\` section. The skill file is at ~/.coc/skills/ultra-ralph/SKILL.md.\\n\\nProgress journal: DATA/repos/ws-ralph/ralph-sessions/SESSION/progress.md\\nIteration 3 of 8.\\n\\nHuman input is a last resort. Emit RALPH_NEEDS_INPUT only for a critical blocker that is:\\n- a conflict with a [decision] item;\\n- a destructive or irreversible action;\\n- missing credentials or external access; or\\n- a product choice that cannot be inferred and would be costly to redo.\\n\\nFor every other uncertainty, choose a reasonable value, tag it [assumption], and record it in progress.md. Keep interruptions to a minimum.\\n\\nWhen input is essential, append the normal iteration journal section with RALPH_NEEDS_INPUT as <SIGNAL>, then end the response with exactly one RALPH_NEEDS_INPUT question batch. The signal must be followed by one JSON block with this shape (at most 5 questions):\\n\`\`\`json\\n{\\n  \\"context\\": \\"What you found and why work cannot continue safely\\",\\n  \\"questions\\": [\\n    {\\n      \\"question\\": \\"The concrete question\\",\\n      \\"type\\": \\"select\\",\\n      \\"options\\": [{ \\"value\\": \\"value\\", \\"label\\": \\"Label\\", \\"description\\": \\"Optional description\\" }],\\n      \\"defaultValue\\": \\"optional value or array of values\\",\\n      \\"recommendation\\": \\"required recommended answer or array of answers\\"\\n    }\\n  ]\\n}\\n\`\`\`\\nQuestion type must be one of select, multi-select, yes-no, confirm, or text. Include options for select and multi-select; omit options when they do not apply. defaultValue is optional.\\nDo not emit RALPH_NEEDS_INPUT without a valid block or emit more than one question batch.\\n</coc-ralph-instructions>\\n\\n<goal>\\nMake it work é 😀 for SESSION\\nand more\\n</goal>",
+    "workspaceId": "ws-ralph",
+    "provider": "claude",
+    "context": {
+     "ralph": {
+      "loopIndex": 1,
+      "phase": "executing",
+      "sessionId": "SESSION",
+      "originalGoal": "Make it work é 😀 for SESSION\\nand more",
+      "currentIteration": 3,
+      "maxIterations": 8
+     },
+     "taskGroup": {
+      "groupId": "SESSION",
+      "groupType": "ralph",
+      "role": "iteration",
+      "itemKey": "3",
+      "workspaceId": "ws-ralph"
+     }
+    },
+    "workingDirectory": "ROOT/ws-ralph"
+   },
+   "config": {
+    "model": "opus",
+    "reasoningEffort": "high"
+   }
+  }
+ ],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > continues a session that stopped short 2`] = `
+"400 {"code":"failed_precondition","message":"A Ralph task for this session is still queued"}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n\\n---\\n## Loop continued at now — extending to 8\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 8,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"executing\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ]\\n}"
+ },
+ "tasks": [
+  {
+   "admitted": 0,
+   "bot_control": null,
+   "completed_at": null,
+   "concurrency_mode": null,
+   "created_at": made,
+   "display_name": "Ralph iteration 3 (SESSION)",
+   "duration_hours": null,
+   "error": null,
+   "folder_path": null,
+   "frozen": 0,
+   "frozen_until": null,
+   "id": "made",
+   "kind": "task",
+   "priority": "normal",
+   "process_id": null,
+   place,
+   "repo_id": "ws-ralph",
+   "result": null,
+   "retry_count": 0,
+   "scope": null,
+   "started_at": null,
+   "status": "queued",
+   "type": "chat",
+   "payload": {
+    "kind": "chat",
+    "mode": "ralph",
+    "prompt": "<coc-ralph-instructions>\\nLoad and follow the \`ultra-ralph\` skill, \`execution\` section. The skill file is at ~/.coc/skills/ultra-ralph/SKILL.md.\\n\\nProgress journal: DATA/repos/ws-ralph/ralph-sessions/SESSION/progress.md\\nIteration 3 of 8.\\n\\nHuman input is a last resort. Emit RALPH_NEEDS_INPUT only for a critical blocker that is:\\n- a conflict with a [decision] item;\\n- a destructive or irreversible action;\\n- missing credentials or external access; or\\n- a product choice that cannot be inferred and would be costly to redo.\\n\\nFor every other uncertainty, choose a reasonable value, tag it [assumption], and record it in progress.md. Keep interruptions to a minimum.\\n\\nWhen input is essential, append the normal iteration journal section with RALPH_NEEDS_INPUT as <SIGNAL>, then end the response with exactly one RALPH_NEEDS_INPUT question batch. The signal must be followed by one JSON block with this shape (at most 5 questions):\\n\`\`\`json\\n{\\n  \\"context\\": \\"What you found and why work cannot continue safely\\",\\n  \\"questions\\": [\\n    {\\n      \\"question\\": \\"The concrete question\\",\\n      \\"type\\": \\"select\\",\\n      \\"options\\": [{ \\"value\\": \\"value\\", \\"label\\": \\"Label\\", \\"description\\": \\"Optional description\\" }],\\n      \\"defaultValue\\": \\"optional value or array of values\\",\\n      \\"recommendation\\": \\"required recommended answer or array of answers\\"\\n    }\\n  ]\\n}\\n\`\`\`\\nQuestion type must be one of select, multi-select, yes-no, confirm, or text. Include options for select and multi-select; omit options when they do not apply. defaultValue is optional.\\nDo not emit RALPH_NEEDS_INPUT without a valid block or emit more than one question batch.\\n</coc-ralph-instructions>\\n\\n<goal>\\nMake it work é 😀 for SESSION\\nand more\\n</goal>",
+    "workspaceId": "ws-ralph",
+    "provider": "claude",
+    "context": {
+     "ralph": {
+      "loopIndex": 1,
+      "phase": "executing",
+      "sessionId": "SESSION",
+      "originalGoal": "Make it work é 😀 for SESSION\\nand more",
+      "currentIteration": 3,
+      "maxIterations": 8
+     },
+     "taskGroup": {
+      "groupId": "SESSION",
+      "groupType": "ralph",
+      "role": "iteration",
+      "itemKey": "3",
+      "workspaceId": "ws-ralph"
+     }
+    },
+    "workingDirectory": "ROOT/ws-ralph"
+   },
+   "config": {
+    "model": "opus",
+    "reasoningEffort": "high"
+   }
+  }
+ ],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > continues a session that stopped short 3`] = `"200 {"automation":{"id":"AUTOMATION","name":"Make it work é 😀 for SESSION","repoId":"ws-ralph","running":true,"ralph":{"id":"SESSION","repoId":"ws-ralph","phase":"executing","currentIteration":2,"maxIterations":8,"originalGoal":"Make it work é 😀 for SESSION\\nand more","hasInFlightTask":true,"record":{"sessionId":"SESSION","workspaceId":"ws-ralph","originalGoal":"Make it work é 😀 for SESSION\\nand more","maxIterations":8,"currentIteration":2,"phase":"executing","startedAt":"then","iterations":[{"iteration":1,"loopIndex":1,"taskId":"t1-SESSION","processId":"gone-SESSION","startedAt":"then","endedAt":"then","status":"completed","exitSignal":"RALPH_NEXT","headSha":"sha1"},{"iteration":2,"loopIndex":1,"taskId":"t2-SESSION","processId":"chat-SESSION","startedAt":"then","endedAt":"then","status":"completed","exitSignal":"RALPH_NEXT","headSha":"sha2"}],"loops":[{"loopIndex":1,"goal":"g","startIteration":1,"startedAt":"then"}]},"sections":[{"iteration":1,"signal":"RALPH_NEXT","timestamp":"then","body":"Did the first part."},{"iteration":2,"signal":"NONE","timestamp":"then","body":"And the second.\\n- é 😀\\n\\n---\\n## Loop continued at now — extending to 8"}],"files":[{"name":"progress.md","content":"\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n\\n---\\n## Loop continued at now — extending to 8\\n"},{"name":"session.json","content":"{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 8,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"executing\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ]\\n}"}],"resumeDefaults":{"provider":"claude","model":"opus","reasoningEffort":"high"}}}}"`;
+
+exports[`Rust front Ralph runs > continues a session that stopped short 4`] = `
+"200 {"automation":{"id":"AUTOMATION","name":"Make it work é 😀 for SESSION","repoId":"ws-ralph","ralph":{"id":"SESSION","repoId":"ws-ralph","phase":"executing","currentIteration":2,"maxIterations":25,"originalGoal":"Make it work é 😀 for SESSION\\nand more"}},"ralph":{"taskId":"made","nextIteration":3,"maxIterations":25,"session":{"id":"SESSION","repoId":"ws-ralph","phase":"executing","currentIteration":2,"maxIterations":25,"originalGoal":"Make it work é 😀 for SESSION\\nand more"}}}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n\\n---\\n## Loop continued at now — extending to 25\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 25,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"executing\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ]\\n}"
+ },
+ "tasks": [
+  {
+   "admitted": 0,
+   "bot_control": null,
+   "completed_at": null,
+   "concurrency_mode": null,
+   "created_at": made,
+   "display_name": "Ralph iteration 3 (SESSION)",
+   "duration_hours": null,
+   "error": null,
+   "folder_path": null,
+   "frozen": 0,
+   "frozen_until": null,
+   "id": "made",
+   "kind": "task",
+   "priority": "normal",
+   "process_id": null,
+   place,
+   "repo_id": "ws-ralph",
+   "result": null,
+   "retry_count": 0,
+   "scope": null,
+   "started_at": null,
+   "status": "queued",
+   "type": "chat",
+   "payload": {
+    "kind": "chat",
+    "mode": "ralph",
+    "prompt": "<coc-ralph-instructions>\\nLoad and follow the \`ultra-ralph\` skill, \`execution\` section. The skill file is at ~/.coc/skills/ultra-ralph/SKILL.md.\\n\\nProgress journal: DATA/repos/ws-ralph/ralph-sessions/SESSION/progress.md\\nIteration 3 of 25.\\n\\nHuman input is a last resort. Emit RALPH_NEEDS_INPUT only for a critical blocker that is:\\n- a conflict with a [decision] item;\\n- a destructive or irreversible action;\\n- missing credentials or external access; or\\n- a product choice that cannot be inferred and would be costly to redo.\\n\\nFor every other uncertainty, choose a reasonable value, tag it [assumption], and record it in progress.md. Keep interruptions to a minimum.\\n\\nWhen input is essential, append the normal iteration journal section with RALPH_NEEDS_INPUT as <SIGNAL>, then end the response with exactly one RALPH_NEEDS_INPUT question batch. The signal must be followed by one JSON block with this shape (at most 5 questions):\\n\`\`\`json\\n{\\n  \\"context\\": \\"What you found and why work cannot continue safely\\",\\n  \\"questions\\": [\\n    {\\n      \\"question\\": \\"The concrete question\\",\\n      \\"type\\": \\"select\\",\\n      \\"options\\": [{ \\"value\\": \\"value\\", \\"label\\": \\"Label\\", \\"description\\": \\"Optional description\\" }],\\n      \\"defaultValue\\": \\"optional value or array of values\\",\\n      \\"recommendation\\": \\"required recommended answer or array of answers\\"\\n    }\\n  ]\\n}\\n\`\`\`\\nQuestion type must be one of select, multi-select, yes-no, confirm, or text. Include options for select and multi-select; omit options when they do not apply. defaultValue is optional.\\nDo not emit RALPH_NEEDS_INPUT without a valid block or emit more than one question batch.\\n</coc-ralph-instructions>\\n\\n<goal>\\nMake it work é 😀 for SESSION\\nand more\\n</goal>",
+    "workspaceId": "ws-ralph",
+    "provider": "codex",
+    "context": {
+     "ralph": {
+      "loopIndex": 1,
+      "phase": "executing",
+      "sessionId": "SESSION",
+      "originalGoal": "Make it work é 😀 for SESSION\\nand more",
+      "currentIteration": 3,
+      "maxIterations": 25
+     },
+     "taskGroup": {
+      "groupId": "SESSION",
+      "groupType": "ralph",
+      "role": "iteration",
+      "itemKey": "3",
+      "workspaceId": "ws-ralph"
+     }
+    },
+    "workingDirectory": "ROOT/ws-ralph"
+   },
+   "config": {
+    "model": "gpt",
+    "reasoningEffort": "low"
+   }
+  }
+ ],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > continues a session that stopped short 5`] = `
+"500 {"code":"internal","message":"Failed to enqueue next iteration"}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n\\n---\\n## Loop continued at now — extending to 25\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 25,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"executing\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ]\\n}"
+ },
+ "tasks": [],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  },
+  "autoProviderRouting": {
+   "requested": true
+  },
+  "afterEffortTier": "low"
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > continues a session that stopped short 6`] = `
+"200 {"automation":{"id":"AUTOMATION","name":"Make it work é 😀 for SESSION","repoId":"ws-ralph","ralph":{"id":"SESSION","repoId":"ws-ralph","phase":"executing","currentIteration":2,"maxIterations":25,"originalGoal":"Make it work é 😀 for SESSION\\nand more"}},"ralph":{"taskId":"made","nextIteration":3,"maxIterations":25,"session":{"id":"SESSION","repoId":"ws-ralph","phase":"executing","currentIteration":2,"maxIterations":25,"originalGoal":"Make it work é 😀 for SESSION\\nand more"}}}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n\\n---\\n## Loop continued at now — extending to 25\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 25,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"executing\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ]\\n}"
+ },
+ "tasks": [
+  {
+   "admitted": 0,
+   "bot_control": null,
+   "completed_at": null,
+   "concurrency_mode": null,
+   "created_at": made,
+   "display_name": "Ralph iteration 3 (SESSION)",
+   "duration_hours": null,
+   "error": null,
+   "folder_path": null,
+   "frozen": 0,
+   "frozen_until": null,
+   "id": "made",
+   "kind": "task",
+   "priority": "normal",
+   "process_id": null,
+   place,
+   "repo_id": "ws-ralph",
+   "result": null,
+   "retry_count": 0,
+   "scope": null,
+   "started_at": null,
+   "status": "queued",
+   "type": "chat",
+   "payload": {
+    "kind": "chat",
+    "mode": "ralph",
+    "prompt": "<coc-ralph-instructions>\\nLoad and follow the \`ultra-ralph\` skill, \`execution\` section. The skill file is at ~/.coc/skills/ultra-ralph/SKILL.md.\\n\\nProgress journal: DATA/repos/ws-ralph/ralph-sessions/SESSION/progress.md\\nIteration 3 of 25.\\n\\nHuman input is a last resort. Emit RALPH_NEEDS_INPUT only for a critical blocker that is:\\n- a conflict with a [decision] item;\\n- a destructive or irreversible action;\\n- missing credentials or external access; or\\n- a product choice that cannot be inferred and would be costly to redo.\\n\\nFor every other uncertainty, choose a reasonable value, tag it [assumption], and record it in progress.md. Keep interruptions to a minimum.\\n\\nWhen input is essential, append the normal iteration journal section with RALPH_NEEDS_INPUT as <SIGNAL>, then end the response with exactly one RALPH_NEEDS_INPUT question batch. The signal must be followed by one JSON block with this shape (at most 5 questions):\\n\`\`\`json\\n{\\n  \\"context\\": \\"What you found and why work cannot continue safely\\",\\n  \\"questions\\": [\\n    {\\n      \\"question\\": \\"The concrete question\\",\\n      \\"type\\": \\"select\\",\\n      \\"options\\": [{ \\"value\\": \\"value\\", \\"label\\": \\"Label\\", \\"description\\": \\"Optional description\\" }],\\n      \\"defaultValue\\": \\"optional value or array of values\\",\\n      \\"recommendation\\": \\"required recommended answer or array of answers\\"\\n    }\\n  ]\\n}\\n\`\`\`\\nQuestion type must be one of select, multi-select, yes-no, confirm, or text. Include options for select and multi-select; omit options when they do not apply. defaultValue is optional.\\nDo not emit RALPH_NEEDS_INPUT without a valid block or emit more than one question batch.\\n</coc-ralph-instructions>\\n\\n<goal>\\nMake it work é 😀 for SESSION\\nand more\\n</goal>",
+    "workspaceId": "ws-ralph",
+    "context": {
+     "ralph": {
+      "loopIndex": 1,
+      "phase": "executing",
+      "sessionId": "SESSION",
+      "originalGoal": "Make it work é 😀 for SESSION\\nand more",
+      "currentIteration": 3,
+      "maxIterations": 25
+     },
+     "taskGroup": {
+      "groupId": "SESSION",
+      "groupType": "ralph",
+      "role": "iteration",
+      "itemKey": "3",
+      "workspaceId": "ws-ralph"
+     }
+    },
+    "workingDirectory": "ROOT/ws-ralph"
+   },
+   "config": {}
+  }
+ ],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  },
+  "autoProviderRouting": {
+   "requested": true
+  },
+  "afterEffortTier": "low"
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > continues a session that stopped short 7`] = `
+"200 {"automation":{"id":"AUTOMATION","name":"Make it work é 😀 for SESSION","repoId":"ws-ralph","ralph":{"id":"SESSION","repoId":"ws-ralph","phase":"executing","currentIteration":2,"maxIterations":25,"originalGoal":"Make it work é 😀 for SESSION\\nand more"}},"ralph":{"taskId":"made","nextIteration":3,"maxIterations":25,"session":{"id":"SESSION","repoId":"ws-ralph","phase":"executing","currentIteration":2,"maxIterations":25,"originalGoal":"Make it work é 😀 for SESSION\\nand more"}}}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n\\n---\\n## Loop continued at now — extending to 25\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 25,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"executing\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ],\\n  \\"worktree\\": {\\n    \\"path\\": \\"ROOT/ws-tree\\",\\n    \\"status\\": \\"active\\"\\n  }\\n}"
+ },
+ "tasks": [
+  {
+   "admitted": 0,
+   "bot_control": null,
+   "completed_at": null,
+   "concurrency_mode": null,
+   "created_at": made,
+   "display_name": "Ralph iteration 3 (SESSION)",
+   "duration_hours": null,
+   "error": null,
+   "folder_path": null,
+   "frozen": 0,
+   "frozen_until": null,
+   "id": "made",
+   "kind": "task",
+   "priority": "normal",
+   "process_id": null,
+   place,
+   "repo_id": "ws-ralph",
+   "result": null,
+   "retry_count": 0,
+   "scope": null,
+   "started_at": null,
+   "status": "queued",
+   "type": "chat",
+   "payload": {
+    "kind": "chat",
+    "mode": "ralph",
+    "prompt": "<coc-ralph-instructions>\\nLoad and follow the \`ultra-ralph\` skill, \`execution\` section. The skill file is at ~/.coc/skills/ultra-ralph/SKILL.md.\\n\\nProgress journal: DATA/repos/ws-ralph/ralph-sessions/SESSION/progress.md\\nIteration 3 of 25.\\n\\nHuman input is a last resort. Emit RALPH_NEEDS_INPUT only for a critical blocker that is:\\n- a conflict with a [decision] item;\\n- a destructive or irreversible action;\\n- missing credentials or external access; or\\n- a product choice that cannot be inferred and would be costly to redo.\\n\\nFor every other uncertainty, choose a reasonable value, tag it [assumption], and record it in progress.md. Keep interruptions to a minimum.\\n\\nWhen input is essential, append the normal iteration journal section with RALPH_NEEDS_INPUT as <SIGNAL>, then end the response with exactly one RALPH_NEEDS_INPUT question batch. The signal must be followed by one JSON block with this shape (at most 5 questions):\\n\`\`\`json\\n{\\n  \\"context\\": \\"What you found and why work cannot continue safely\\",\\n  \\"questions\\": [\\n    {\\n      \\"question\\": \\"The concrete question\\",\\n      \\"type\\": \\"select\\",\\n      \\"options\\": [{ \\"value\\": \\"value\\", \\"label\\": \\"Label\\", \\"description\\": \\"Optional description\\" }],\\n      \\"defaultValue\\": \\"optional value or array of values\\",\\n      \\"recommendation\\": \\"required recommended answer or array of answers\\"\\n    }\\n  ]\\n}\\n\`\`\`\\nQuestion type must be one of select, multi-select, yes-no, confirm, or text. Include options for select and multi-select; omit options when they do not apply. defaultValue is optional.\\nDo not emit RALPH_NEEDS_INPUT without a valid block or emit more than one question batch.\\n</coc-ralph-instructions>\\n\\n<goal>\\nMake it work é 😀 for SESSION\\nand more\\n</goal>",
+    "workspaceId": "ws-ralph",
+    "context": {
+     "ralph": {
+      "loopIndex": 1,
+      "phase": "executing",
+      "sessionId": "SESSION",
+      "originalGoal": "Make it work é 😀 for SESSION\\nand more",
+      "currentIteration": 3,
+      "maxIterations": 25
+     },
+     "taskGroup": {
+      "groupId": "SESSION",
+      "groupType": "ralph",
+      "role": "iteration",
+      "itemKey": "3",
+      "workspaceId": "ws-ralph"
+     }
+    },
+    "workingDirectory": "ROOT/ws-tree"
+   },
+   "config": {}
+  }
+ ],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-elsewhere",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > continues a session that stopped short 8`] = `
+"500 {"code":"internal","message":"Failed to enqueue next iteration"}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n\\n---\\n## Loop continued at now — extending to 25\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 25,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"executing\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ]\\n}"
+ },
+ "tasks": [],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  },
+  "autoProviderRouting": {
+   "requested": true
+  },
+  "afterEffortTier": "low"
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > does not continue a cancelled one 1`] = `
+"400 {"code":"failed_precondition","message":"Session was cancelled; start a new loop instead"}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"complete\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ],\\n  \\"terminalReason\\": \\"CANCELLED\\",\\n  \\"completedAt\\": \\"then\\"\\n}"
+ },
+ "tasks": [],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > does not continue a finished goal 1`] = `
+"400 {"code":"failed_precondition","message":"Session was marked RALPH_COMPLETE; start a new loop instead"}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"complete\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ],\\n  \\"terminalReason\\": \\"RALPH_COMPLETE\\",\\n  \\"completedAt\\": \\"then\\"\\n}"
+ },
+ "tasks": [],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > does not continue a running one 1`] = `
+"400 {"code":"failed_precondition","message":"Session phase is \\"executing\\"; can only continue completed sessions"}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"executing\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ]\\n}"
+ },
+ "tasks": [],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > does not continue a stopped one 1`] = `
+"400 {"code":"failed_precondition","message":"Session is not in a resumable terminal state"}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"complete\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ],\\n  \\"terminalReason\\": \\"USER_STOPPED\\",\\n  \\"completedAt\\": \\"then\\"\\n}"
+ },
+ "tasks": [],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > does not continue an unknown effort 1`] = `
+"400 {"code":"invalid_argument","message":"Invalid reasoningEffort: 'max'. Valid reasoningEffort values: low, medium, high, xhigh"}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"complete\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ],\\n  \\"terminalReason\\": \\"CAP_REACHED\\",\\n  \\"completedAt\\": \\"then\\"\\n}"
+ },
+ "tasks": [],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > does not continue an unknown provider 1`] = `
+"400 {"code":"invalid_argument","message":"Invalid provider: 'x'. Valid providers: copilot, codex, claude, freehand"}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"complete\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ],\\n  \\"terminalReason\\": \\"CAP_REACHED\\",\\n  \\"completedAt\\": \\"then\\"\\n}"
+ },
+ "tasks": [],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > does not continue an unknown tier 1`] = `
+"400 {"code":"invalid_argument","message":"Invalid effortTier: 'max'. Valid effortTier values: very-low, low, medium, high"}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"complete\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ],\\n  \\"terminalReason\\": \\"CAP_REACHED\\",\\n  \\"completedAt\\": \\"then\\"\\n}"
+ },
+ "tasks": [],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > does not continue more than any may have 1`] = `
+"400 {"code":"invalid_argument","message":"Resulting maxIterations (505) exceeds hard cap of 500"}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 495,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"complete\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ],\\n  \\"terminalReason\\": \\"CAP_REACHED\\",\\n  \\"completedAt\\": \\"then\\"\\n}"
+ },
+ "tasks": [],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > does not continue one to check by hand 1`] = `
+"400 {"code":"failed_precondition","message":"Session has only manual verification remaining; start a new session if more autonomous work is needed"}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"complete\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ],\\n  \\"terminalReason\\": \\"MANUAL_VERIFICATION_ONLY\\",\\n  \\"completedAt\\": \\"then\\"\\n}"
+ },
+ "tasks": [],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > does not continue too much 1`] = `
+"400 {"code":"invalid_argument","message":"additionalIterations must be an integer between 1 and 200"}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"complete\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ],\\n  \\"terminalReason\\": \\"CAP_REACHED\\",\\n  \\"completedAt\\": \\"then\\"\\n}"
+ },
+ "tasks": [],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > lists and reads sessions 1`] = `"200 {}"`;
+
+exports[`Rust front Ralph runs > lists and reads sessions 2`] = `"200 {"automations":[{"id":"WyJ3cy1yYWxwaCIsInJhbHBoOnJlYWQtYXNrcyJd","name":"Make it work é 😀 for read-asks","repoId":"ws-ralph","ralph":{"id":"read-asks","repoId":"ws-ralph","phase":"awaiting-input","currentIteration":2,"maxIterations":5,"originalGoal":"Make it work é 😀 for read-asks\\nand more"}},{"id":"WyJ3cy1yYWxwaCIsInJhbHBoOnJlYWQtZG9uZSJd","name":"Make it work é 😀 for read-done","repoId":"ws-ralph","ralph":{"id":"read-done","repoId":"ws-ralph","phase":"complete","currentIteration":2,"maxIterations":5,"originalGoal":"Make it work é 😀 for read-done\\nand more","terminalReason":"CAP_REACHED"}},{"id":"WyJ3cy1yYWxwaCIsInJhbHBoOnJlYWQtbG9uZyJd","name":"é😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀…","repoId":"ws-ralph","ralph":{"id":"read-long","repoId":"ws-ralph","phase":"executing","currentIteration":2,"maxIterations":5,"originalGoal":"  é😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀x\\nmore"}}]}"`;
+
+exports[`Rust front Ralph runs > lists and reads sessions 3`] = `"200 {"automations":[{"id":"WyJ3cy1yYWxwaCIsInJhbHBoOnJlYWQtYXNrcyJd","name":"Make it work é 😀 for read-asks","repoId":"ws-ralph","ralph":{"id":"read-asks","repoId":"ws-ralph","phase":"awaiting-input","currentIteration":2,"maxIterations":5,"originalGoal":"Make it work é 😀 for read-asks\\nand more"}}]}"`;
+
+exports[`Rust front Ralph runs > lists and reads sessions 4`] = `"200 {"automations":[{"id":"WyJ3cy1yYWxwaCIsInJhbHBoOnJlYWQtYXNrcyJd","name":"Make it work é 😀 for read-asks","repoId":"ws-ralph","ralph":{"id":"read-asks","repoId":"ws-ralph","phase":"awaiting-input","currentIteration":2,"maxIterations":5,"originalGoal":"Make it work é 😀 for read-asks\\nand more"}},{"id":"WyJ3cy1yYWxwaCIsInJhbHBoOnJlYWQtZG9uZSJd","name":"Make it work é 😀 for read-done","repoId":"ws-ralph","ralph":{"id":"read-done","repoId":"ws-ralph","phase":"complete","currentIteration":2,"maxIterations":5,"originalGoal":"Make it work é 😀 for read-done\\nand more","terminalReason":"CAP_REACHED"}},{"id":"WyJ3cy1yYWxwaCIsInJhbHBoOnJlYWQtbG9uZyJd","name":"é😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀…","repoId":"ws-ralph","ralph":{"id":"read-long","repoId":"ws-ralph","phase":"executing","currentIteration":2,"maxIterations":5,"originalGoal":"  é😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀x\\nmore"}}]}"`;
+
+exports[`Rust front Ralph runs > lists and reads sessions 5`] = `"400 {"code":"invalid_argument","message":"repo_id is required"}"`;
+
+exports[`Rust front Ralph runs > lists and reads sessions 6`] = `"400 {"code":"invalid_argument","message":"repo_id is required"}"`;
+
+exports[`Rust front Ralph runs > lists and reads sessions 7`] = `"200 {"automation":{"id":"WyJ3cy1yYWxwaCIsInJhbHBoOnJlYWQtZG9uZSJd","name":"Make it work é 😀 for read-done","repoId":"ws-ralph","ralph":{"id":"read-done","repoId":"ws-ralph","phase":"complete","currentIteration":2,"maxIterations":5,"originalGoal":"Make it work é 😀 for read-done\\nand more","terminalReason":"CAP_REACHED","record":{"sessionId":"read-done","workspaceId":"ws-ralph","originalGoal":"Make it work é 😀 for read-done\\nand more","maxIterations":5,"currentIteration":2,"phase":"complete","startedAt":"then","iterations":[{"iteration":1,"loopIndex":1,"taskId":"t1-read-done","processId":"gone-read-done","startedAt":"then","endedAt":"then","status":"completed","exitSignal":"RALPH_NEXT","headSha":"sha1"},{"iteration":2,"loopIndex":1,"taskId":"t2-read-done","processId":"chat-read-done","startedAt":"then","endedAt":"then","status":"completed","exitSignal":"RALPH_NEXT","headSha":"sha2"}],"loops":[{"loopIndex":1,"goal":"g","startIteration":1,"startedAt":"then"}],"terminalReason":"CAP_REACHED","completedAt":"then","worktree":{"id":"w","path":"/tmp/w","status":"active"},"submits":[{"submitIndex":1,"status":"completed"}],"unknown":{"b":1,"a":null}},"sections":[{"iteration":1,"signal":"RALPH_NEXT","timestamp":"then","body":"Did the first part."},{"iteration":2,"signal":"NONE","timestamp":"then","body":"And the second.\\n- é 😀"}],"files":[{"name":"progress.md","content":"\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n"},{"name":"session.json","content":"{\\n  \\"sessionId\\": \\"read-done\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for read-done\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"complete\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-read-done\\",\\n      \\"processId\\": \\"gone-read-done\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-read-done\\",\\n      \\"processId\\": \\"chat-read-done\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ],\\n  \\"terminalReason\\": \\"CAP_REACHED\\",\\n  \\"completedAt\\": \\"then\\",\\n  \\"worktree\\": {\\n    \\"id\\": \\"w\\",\\n    \\"path\\": \\"/tmp/w\\",\\n    \\"status\\": \\"active\\"\\n  },\\n  \\"submits\\": [\\n    {\\n      \\"submitIndex\\": 1,\\n      \\"status\\": \\"completed\\"\\n    }\\n  ],\\n  \\"unknown\\": {\\n    \\"b\\": 1,\\n    \\"a\\": null\\n  }\\n}"}],"resumeDefaults":{"provider":"claude","model":"opus","reasoningEffort":"high"}}}}"`;
+
+exports[`Rust front Ralph runs > lists and reads sessions 8`] = `"200 {"automation":{"id":"WyJ3cy1yYWxwaCIsInJhbHBoOnJlYWQtbG9uZyJd","name":"é😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀…","repoId":"ws-ralph","ralph":{"id":"read-long","repoId":"ws-ralph","phase":"executing","currentIteration":2,"maxIterations":5,"originalGoal":"  é😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀x\\nmore","record":{"sessionId":"read-long","workspaceId":"ws-ralph","originalGoal":"  é😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀x\\nmore","maxIterations":5,"currentIteration":2,"phase":"executing","startedAt":"then","iterations":[{"iteration":1,"loopIndex":1,"taskId":"t1-read-long","processId":"gone-read-long","startedAt":"then","endedAt":"then","status":"completed","exitSignal":"RALPH_NEXT","headSha":"sha1"},{"iteration":2,"loopIndex":1,"taskId":"t2-read-long","processId":"chat-read-long","startedAt":"then","endedAt":"then","status":"completed","exitSignal":"RALPH_NEXT","headSha":"sha2"}],"loops":[{"loopIndex":1,"goal":"g","startIteration":1,"startedAt":"then"}]},"sections":[{"iteration":1,"signal":"RALPH_NEXT","timestamp":"then","body":"Did the first part."},{"iteration":2,"signal":"NONE","timestamp":"then","body":"And the second.\\n- é 😀"}],"files":[{"name":"progress.md","content":"\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n"},{"name":"session.json","content":"{\\n  \\"sessionId\\": \\"read-long\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"  é😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀xé😀x\\\\nmore\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"executing\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-read-long\\",\\n      \\"processId\\": \\"gone-read-long\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-read-long\\",\\n      \\"processId\\": \\"chat-read-long\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ]\\n}"}]}}}"`;
+
+exports[`Rust front Ralph runs > lists and reads sessions 9`] = `"200 {"automation":{"id":"WyJ3cy1yYWxwaCIsInJhbHBoOnJlYWQtYXNrcyJd","name":"Make it work é 😀 for read-asks","repoId":"ws-ralph","ralph":{"id":"read-asks","repoId":"ws-ralph","phase":"awaiting-input","currentIteration":2,"maxIterations":5,"originalGoal":"Make it work é 😀 for read-asks\\nand more","record":{"sessionId":"read-asks","workspaceId":"ws-ralph","originalGoal":"Make it work é 😀 for read-asks\\nand more","maxIterations":5,"currentIteration":2,"phase":"awaiting-input","startedAt":"then","iterations":[{"iteration":1,"loopIndex":1,"taskId":"t1-read-asks","processId":"gone-read-asks","startedAt":"then","endedAt":"then","status":"completed","exitSignal":"RALPH_NEXT","headSha":"sha1"},{"iteration":2,"loopIndex":1,"taskId":"t2-read-asks","processId":"chat-read-asks","startedAt":"then","endedAt":"then","status":"completed","exitSignal":"RALPH_NEXT","headSha":"sha2"}],"loops":[{"loopIndex":1,"goal":"g","startIteration":1,"startedAt":"then"}],"humanInputs":[{"iteration":1,"answeredAt":"then","answers":[{"question":"Old?","answer":"Yes"}]}],"pendingInput":{"iteration":2,"processId":"chat-read-asks","requestedAt":"then","request":{"context":"Some context","questions":[{"question":"Which color?","options":["red","blue"]},{"question":"Which parts?","multiSelect":true}]}}},"sections":[{"iteration":1,"signal":"RALPH_NEXT","timestamp":"then","body":"Did the first part."},{"iteration":2,"signal":"NONE","timestamp":"then","body":"And the second.\\n- é 😀"}],"files":[{"name":"progress.md","content":"\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n"},{"name":"session.json","content":"{\\n  \\"sessionId\\": \\"read-asks\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for read-asks\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"awaiting-input\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-read-asks\\",\\n      \\"processId\\": \\"gone-read-asks\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-read-asks\\",\\n      \\"processId\\": \\"chat-read-asks\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ],\\n  \\"humanInputs\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"answeredAt\\": \\"then\\",\\n      \\"answers\\": [\\n        {\\n          \\"question\\": \\"Old?\\",\\n          \\"answer\\": \\"Yes\\"\\n        }\\n      ]\\n    }\\n  ],\\n  \\"pendingInput\\": {\\n    \\"iteration\\": 2,\\n    \\"processId\\": \\"chat-read-asks\\",\\n    \\"requestedAt\\": \\"then\\",\\n    \\"request\\": {\\n      \\"context\\": \\"Some context\\",\\n      \\"questions\\": [\\n        {\\n          \\"question\\": \\"Which color?\\",\\n          \\"options\\": [\\n            \\"red\\",\\n            \\"blue\\"\\n          ]\\n        },\\n        {\\n          \\"question\\": \\"Which parts?\\",\\n          \\"multiSelect\\": true\\n        }\\n      ]\\n    }\\n  }\\n}"}]}}}"`;
+
+exports[`Rust front Ralph runs > lists and reads sessions 10`] = `"404 {"code":"not_found","message":"Ralph session not found"}"`;
+
+exports[`Rust front Ralph runs > lists and reads sessions 11`] = `"404 {"code":"not_found","message":"Ralph session not found"}"`;
+
+exports[`Rust front Ralph runs > lists and reads sessions 12`] = `"200 {"automation":{"id":"WyJ3cy1yYWxwaCIsInJhbHBoOnJlYWQtZG9uZSJd","name":"Make it work é 😀 for read-done","repoId":"ws-ralph","ralph":{"id":"read-done","repoId":"ws-ralph","phase":"complete","currentIteration":2,"maxIterations":5,"originalGoal":"Make it work é 😀 for read-done\\nand more","terminalReason":"CAP_REACHED","record":{"sessionId":"read-done","workspaceId":"ws-ralph","originalGoal":"Make it work é 😀 for read-done\\nand more","maxIterations":5,"currentIteration":2,"phase":"complete","startedAt":"then","iterations":[{"iteration":1,"loopIndex":1,"taskId":"t1-read-done","processId":"gone-read-done","startedAt":"then","endedAt":"then","status":"completed","exitSignal":"RALPH_NEXT","headSha":"sha1"},{"iteration":2,"loopIndex":1,"taskId":"t2-read-done","processId":"chat-read-done","startedAt":"then","endedAt":"then","status":"completed","exitSignal":"RALPH_NEXT","headSha":"sha2"}],"loops":[{"loopIndex":1,"goal":"g","startIteration":1,"startedAt":"then"}],"terminalReason":"CAP_REACHED","completedAt":"then","worktree":{"id":"w","path":"/tmp/w","status":"active"},"submits":[{"submitIndex":1,"status":"completed"}],"unknown":{"b":1,"a":null}},"sections":[{"iteration":1,"signal":"RALPH_NEXT","timestamp":"then","body":"Did the first part."},{"iteration":2,"signal":"NONE","timestamp":"then","body":"And the second.\\n- é 😀"}],"files":[{"name":"progress.md","content":"\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n"},{"name":"session.json","content":"{\\n  \\"sessionId\\": \\"read-done\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for read-done\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"complete\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-read-done\\",\\n      \\"processId\\": \\"gone-read-done\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-read-done\\",\\n      \\"processId\\": \\"chat-read-done\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ],\\n  \\"terminalReason\\": \\"CAP_REACHED\\",\\n  \\"completedAt\\": \\"then\\",\\n  \\"worktree\\": {\\n    \\"id\\": \\"w\\",\\n    \\"path\\": \\"/tmp/w\\",\\n    \\"status\\": \\"active\\"\\n  },\\n  \\"submits\\": [\\n    {\\n      \\"submitIndex\\": 1,\\n      \\"status\\": \\"completed\\"\\n    }\\n  ],\\n  \\"unknown\\": {\\n    \\"b\\": 1,\\n    \\"a\\": null\\n  }\\n}"}],"resumeDefaults":{"provider":"claude","model":"opus","reasoningEffort":"high"}}}}"`;
+
+exports[`Rust front Ralph runs > opens a pull request for a finished session 1`] = `
+"200 {"automation":{"id":"AUTOMATION","name":"Make it work é 😀 for SESSION","repoId":"ws-ralph","ralph":{"id":"SESSION","repoId":"ws-ralph","phase":"complete","currentIteration":2,"maxIterations":5,"originalGoal":"Make it work é 😀 for SESSION\\nand more","terminalReason":"USER_STOPPED"}},"ralph":{"taskId":"made","submitIndex":2,"session":{"id":"SESSION","repoId":"ws-ralph","phase":"complete","currentIteration":2,"maxIterations":5,"originalGoal":"Make it work é 😀 for SESSION\\nand more","terminalReason":"USER_STOPPED"}}}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"complete\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ],\\n  \\"terminalReason\\": \\"USER_STOPPED\\",\\n  \\"completedAt\\": \\"then\\",\\n  \\"submits\\": [\\n    {\\n      \\"submitIndex\\": 1,\\n      \\"status\\": \\"completed\\",\\n      \\"commitShas\\": [\\n        \\"a\\",\\n        \\"b\\"\\n      ]\\n    },\\n    {\\n      \\"startedAt\\": \\"now\\",\\n      \\"status\\": \\"queued\\",\\n      \\"taskId\\": \\"made\\",\\n      \\"submitIndex\\": 2\\n    }\\n  ],\\n  \\"baselineSha\\": \\"base\\"\\n}"
+ },
+ "tasks": [
+  {
+   "admitted": 0,
+   "bot_control": null,
+   "completed_at": null,
+   "concurrency_mode": null,
+   "created_at": made,
+   "display_name": "Ralph PR submit 2 (SESSION)",
+   "duration_hours": null,
+   "error": null,
+   "folder_path": null,
+   "frozen": 0,
+   "frozen_until": null,
+   "id": "made",
+   "kind": "task",
+   "priority": "normal",
+   "process_id": null,
+   place,
+   "repo_id": "ws-ralph",
+   "result": null,
+   "retry_count": 0,
+   "scope": null,
+   "started_at": null,
+   "status": "queued",
+   "type": "chat",
+   "payload": {
+    "kind": "chat",
+    "mode": "ralph",
+    "prompt": "Submit the commits produced by Ralph session SESSION as a pull request. This is PR submit 2 for the session.\\n\\n## Goal Reference\\nOriginal goal:\\nMake it work é 😀 for SESSION\\nand more\\n\\n## Progress Journal\\nRead the Ralph progress journal from: DATA/repos/ws-ralph/ralph-sessions/SESSION/progress.md\\n\\n## Determine the Session Commits\\nThis session recorded baseline SHA base at creation and end SHA sha2 after its last completed iteration. The session's commits are exactly the closed range base..sha2 on the current branch (run: git --no-pager log --format=%H base..sha2). Do NOT use HEAD as the upper bound — commits made after the session ended must not be included. Earlier submits of this session already submitted these commits — OMIT them from this PR: a, b.\\n\\nScope: include the commits from ALL loops of this session — including gap-fix loops — not just the latest loop.\\n\\n## Submit the Pull Request\\nPrefer the \`create_pull_request\` tool: call it once with \`commits\` set to the explicit list of commit SHAs you determined above, oldest first.\\nDerive the PR title and body from the Ralph goal plus a short summary of what was accomplished per the progress journal.\\nPass \`autoMerge: true\` and \`draft: false\`. The tool cherry-picks the commits in a temporary linked worktree, pushes, opens the PR (GitHub or Azure DevOps), and links it to this chat — the active worktree is never touched, and a dirty worktree is fine.\\nIf the tool is unavailable or fails, verify no PR already exists before using an authorized CLI or provider API in the same writable repository. Use an isolated temporary worktree from the requested base, cherry-pick only the selected SHAs oldest first, abort on conflict, and preserve the original checkout. Do not bypass permissions or silently switch accounts. Report the actual PR URL and any binding or auto-merge limitations.\\nIf the tool reports a cherry-pick or rebase conflict, it has already aborted and cleaned up. Do NOT attempt to resolve conflicts — report a failed result with the conflicting SHA from the tool error.\\nIf the tool result includes an auto-merge warning, still report the PR as submitted and mention the warning.\\n\\n## Result Contract\\n\\nEnd your response with EXACTLY ONE RALPH_SUBMIT_RESULT JSON block using this structure (no trailing text after the block):\\n\\nRALPH_SUBMIT_RESULT\\n\`\`\`json\\n{\\n  \\"status\\": \\"submitted\\" | \\"failed\\",\\n  \\"prUrl\\": \\"<pull request URL - required when status is submitted>\\",\\n  \\"prNumber\\": <pull request number when known>,\\n  \\"commitShas\\": [\\"<sha>\\", \\"...\\"],\\n  \\"error\\": \\"<failure or abort reason - required when status is failed>\\"\\n}\\n\`\`\`\\n\\nRules:\\n- \\"status\\" must be \\"submitted\\" when the pull request was created, \\"failed\\" otherwise.\\n- When submitted, include \\"prUrl\\" (and \\"prNumber\\" when known) and list the submitted commit SHAs oldest first in \\"commitShas\\".\\n- When failed, include a clear \\"error\\" explaining what went wrong (the create_pull_request tool error, cherry-pick conflict with the conflicting SHA, no commits found).",
+    "workspaceId": "ws-ralph",
+    "context": {
+     "ralph": {
+      "phase": "executing",
+      "sessionId": "SESSION",
+      "originalGoal": "Make it work é 😀 for SESSION\\nand more",
+      "submit": {
+       "kind": "submit-pr",
+       "submitIndex": 2
+      }
+     },
+     "taskGroup": {
+      "groupId": "SESSION",
+      "groupType": "ralph",
+      "role": "submit-pr",
+      "itemKey": "submit-2",
+      "workspaceId": "ws-ralph"
+     }
+    },
+    "workingDirectory": "ROOT/ws-ralph"
+   },
+   "config": {}
+  }
+ ],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > opens a pull request for a finished session 2`] = `
+"400 {"code":"failed_precondition","message":"A Ralph task for this session is still queued"}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"complete\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ],\\n  \\"terminalReason\\": \\"USER_STOPPED\\",\\n  \\"completedAt\\": \\"then\\",\\n  \\"submits\\": [\\n    {\\n      \\"submitIndex\\": 1,\\n      \\"status\\": \\"completed\\",\\n      \\"commitShas\\": [\\n        \\"a\\",\\n        \\"b\\"\\n      ]\\n    },\\n    {\\n      \\"startedAt\\": \\"now\\",\\n      \\"status\\": \\"queued\\",\\n      \\"taskId\\": \\"made\\",\\n      \\"submitIndex\\": 2\\n    }\\n  ],\\n  \\"baselineSha\\": \\"base\\"\\n}"
+ },
+ "tasks": [
+  {
+   "admitted": 0,
+   "bot_control": null,
+   "completed_at": null,
+   "concurrency_mode": null,
+   "created_at": made,
+   "display_name": "Ralph PR submit 2 (SESSION)",
+   "duration_hours": null,
+   "error": null,
+   "folder_path": null,
+   "frozen": 0,
+   "frozen_until": null,
+   "id": "made",
+   "kind": "task",
+   "priority": "normal",
+   "process_id": null,
+   place,
+   "repo_id": "ws-ralph",
+   "result": null,
+   "retry_count": 0,
+   "scope": null,
+   "started_at": null,
+   "status": "queued",
+   "type": "chat",
+   "payload": {
+    "kind": "chat",
+    "mode": "ralph",
+    "prompt": "Submit the commits produced by Ralph session SESSION as a pull request. This is PR submit 2 for the session.\\n\\n## Goal Reference\\nOriginal goal:\\nMake it work é 😀 for SESSION\\nand more\\n\\n## Progress Journal\\nRead the Ralph progress journal from: DATA/repos/ws-ralph/ralph-sessions/SESSION/progress.md\\n\\n## Determine the Session Commits\\nThis session recorded baseline SHA base at creation and end SHA sha2 after its last completed iteration. The session's commits are exactly the closed range base..sha2 on the current branch (run: git --no-pager log --format=%H base..sha2). Do NOT use HEAD as the upper bound — commits made after the session ended must not be included. Earlier submits of this session already submitted these commits — OMIT them from this PR: a, b.\\n\\nScope: include the commits from ALL loops of this session — including gap-fix loops — not just the latest loop.\\n\\n## Submit the Pull Request\\nPrefer the \`create_pull_request\` tool: call it once with \`commits\` set to the explicit list of commit SHAs you determined above, oldest first.\\nDerive the PR title and body from the Ralph goal plus a short summary of what was accomplished per the progress journal.\\nPass \`autoMerge: true\` and \`draft: false\`. The tool cherry-picks the commits in a temporary linked worktree, pushes, opens the PR (GitHub or Azure DevOps), and links it to this chat — the active worktree is never touched, and a dirty worktree is fine.\\nIf the tool is unavailable or fails, verify no PR already exists before using an authorized CLI or provider API in the same writable repository. Use an isolated temporary worktree from the requested base, cherry-pick only the selected SHAs oldest first, abort on conflict, and preserve the original checkout. Do not bypass permissions or silently switch accounts. Report the actual PR URL and any binding or auto-merge limitations.\\nIf the tool reports a cherry-pick or rebase conflict, it has already aborted and cleaned up. Do NOT attempt to resolve conflicts — report a failed result with the conflicting SHA from the tool error.\\nIf the tool result includes an auto-merge warning, still report the PR as submitted and mention the warning.\\n\\n## Result Contract\\n\\nEnd your response with EXACTLY ONE RALPH_SUBMIT_RESULT JSON block using this structure (no trailing text after the block):\\n\\nRALPH_SUBMIT_RESULT\\n\`\`\`json\\n{\\n  \\"status\\": \\"submitted\\" | \\"failed\\",\\n  \\"prUrl\\": \\"<pull request URL - required when status is submitted>\\",\\n  \\"prNumber\\": <pull request number when known>,\\n  \\"commitShas\\": [\\"<sha>\\", \\"...\\"],\\n  \\"error\\": \\"<failure or abort reason - required when status is failed>\\"\\n}\\n\`\`\`\\n\\nRules:\\n- \\"status\\" must be \\"submitted\\" when the pull request was created, \\"failed\\" otherwise.\\n- When submitted, include \\"prUrl\\" (and \\"prNumber\\" when known) and list the submitted commit SHAs oldest first in \\"commitShas\\".\\n- When failed, include a clear \\"error\\" explaining what went wrong (the create_pull_request tool error, cherry-pick conflict with the conflicting SHA, no commits found).",
+    "workspaceId": "ws-ralph",
+    "context": {
+     "ralph": {
+      "phase": "executing",
+      "sessionId": "SESSION",
+      "originalGoal": "Make it work é 😀 for SESSION\\nand more",
+      "submit": {
+       "kind": "submit-pr",
+       "submitIndex": 2
+      }
+     },
+     "taskGroup": {
+      "groupId": "SESSION",
+      "groupType": "ralph",
+      "role": "submit-pr",
+      "itemKey": "submit-2",
+      "workspaceId": "ws-ralph"
+     }
+    },
+    "workingDirectory": "ROOT/ws-ralph"
+   },
+   "config": {}
+  }
+ ],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > opens a pull request for a finished session 3`] = `
+"400 {"code":"failed_precondition","message":"Session phase is \\"executing\\"; can only submit a PR for completed sessions"}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"executing\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ]\\n}"
+ },
+ "tasks": [],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > opens a pull request for a finished session 4`] = `
+"400 {"code":"failed_precondition","message":"A PR submit for this session is already running (submit 1)"}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"complete\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ],\\n  \\"terminalReason\\": \\"RALPH_COMPLETE\\",\\n  \\"completedAt\\": \\"then\\",\\n  \\"submits\\": [\\n    {\\n      \\"submitIndex\\": 1,\\n      \\"status\\": \\"running\\"\\n    }\\n  ]\\n}"
+ },
+ "tasks": [],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > refuses what a session does not take 1`] = `"400 {"code":"invalid_argument","message":"a Ralph session changes through RunAutomation ralph actions"}"`;
+
+exports[`Rust front Ralph runs > refuses what a session does not take 2`] = `"400 {"code":"invalid_argument","message":"a Ralph session can't be deleted; stop it with RunAutomation ralph_stop"}"`;
+
+exports[`Rust front Ralph runs > refuses what a session does not take 3`] = `"200 {}"`;
+
+exports[`Rust front Ralph runs > refuses what a session does not take 4`] = `"400 {"code":"invalid_argument","message":"a Ralph action is required"}"`;
+
+exports[`Rust front Ralph runs > refuses what a session does not take 5`] = `"400 {"code":"invalid_argument","message":"ralph actions need a Ralph session id"}"`;
+
+exports[`Rust front Ralph runs > refuses what a session does not take 6`] = `"404 {"code":"not_found","message":"Ralph session not found"}"`;
+
+exports[`Rust front Ralph runs > refuses what a session does not take 7`] = `"400 {"code":"invalid_argument","message":"maxIterations must be an integer between 1 and 500"}"`;
+
+exports[`Rust front Ralph runs > refuses what a session does not take 8`] = `"404 {"code":"not_found","message":"Ralph session not found"}"`;
+
+exports[`Rust front Ralph runs > resumes a stuck session 1`] = `
+"200 {"automation":{"id":"AUTOMATION","name":"Make it work é 😀 for SESSION","repoId":"ws-ralph","ralph":{"id":"SESSION","repoId":"ws-ralph","phase":"executing","currentIteration":2,"maxIterations":5,"originalGoal":"Make it work é 😀 for SESSION\\nand more"}},"ralph":{"taskId":"made","nextIteration":3,"maxIterations":5,"session":{"id":"SESSION","repoId":"ws-ralph","phase":"executing","currentIteration":2,"maxIterations":5,"originalGoal":"Make it work é 😀 for SESSION\\nand more"}}}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n\\n---\\n## Session resumed at now — picking up from iteration 2\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"executing\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ],\\n  \\"humanInputs\\": [\\n    {\\n      \\"iteration\\": 2,\\n      \\"answeredAt\\": \\"then\\",\\n      \\"answers\\": [\\n        {\\n          \\"question\\": \\"Old?\\",\\n          \\"answer\\": [\\n            \\"Yes\\",\\n            \\"No\\"\\n          ]\\n        }\\n      ],\\n      \\"note\\": \\"n\\"\\n    }\\n  ]\\n}"
+ },
+ "tasks": [
+  {
+   "admitted": 0,
+   "bot_control": null,
+   "completed_at": null,
+   "concurrency_mode": null,
+   "created_at": made,
+   "display_name": "Ralph iteration 3 (SESSION)",
+   "duration_hours": null,
+   "error": null,
+   "folder_path": null,
+   "frozen": 0,
+   "frozen_until": null,
+   "id": "made",
+   "kind": "task",
+   "priority": "normal",
+   "process_id": null,
+   place,
+   "repo_id": "ws-ralph",
+   "result": null,
+   "retry_count": 0,
+   "scope": null,
+   "started_at": null,
+   "status": "queued",
+   "type": "chat",
+   "payload": {
+    "kind": "chat",
+    "mode": "ralph",
+    "prompt": "<coc-ralph-instructions>\\nLoad and follow the \`ultra-ralph\` skill, \`execution\` section. The skill file is at ~/.coc/skills/ultra-ralph/SKILL.md.\\n\\nProgress journal: DATA/repos/ws-ralph/ralph-sessions/SESSION/progress.md\\nIteration 3 of 5.\\n\\nHuman input is a last resort. Emit RALPH_NEEDS_INPUT only for a critical blocker that is:\\n- a conflict with a [decision] item;\\n- a destructive or irreversible action;\\n- missing credentials or external access; or\\n- a product choice that cannot be inferred and would be costly to redo.\\n\\nFor every other uncertainty, choose a reasonable value, tag it [assumption], and record it in progress.md. Keep interruptions to a minimum.\\n\\nWhen input is essential, append the normal iteration journal section with RALPH_NEEDS_INPUT as <SIGNAL>, then end the response with exactly one RALPH_NEEDS_INPUT question batch. The signal must be followed by one JSON block with this shape (at most 5 questions):\\n\`\`\`json\\n{\\n  \\"context\\": \\"What you found and why work cannot continue safely\\",\\n  \\"questions\\": [\\n    {\\n      \\"question\\": \\"The concrete question\\",\\n      \\"type\\": \\"select\\",\\n      \\"options\\": [{ \\"value\\": \\"value\\", \\"label\\": \\"Label\\", \\"description\\": \\"Optional description\\" }],\\n      \\"defaultValue\\": \\"optional value or array of values\\",\\n      \\"recommendation\\": \\"required recommended answer or array of answers\\"\\n    }\\n  ]\\n}\\n\`\`\`\\nQuestion type must be one of select, multi-select, yes-no, confirm, or text. Include options for select and multi-select; omit options when they do not apply. defaultValue is optional.\\nDo not emit RALPH_NEEDS_INPUT without a valid block or emit more than one question batch.\\n</coc-ralph-instructions>\\n\\n<human_answers>\\nHuman answers to the questions raised in iteration 2 (answered then).\\nTreat these as binding decisions for this iteration; they are also recorded in the progress journal.\\n1. Q: Old?\\n   A: Yes, No\\nNote: n\\n</human_answers>\\n\\n<goal>\\nMake it work é 😀 for SESSION\\nand more\\n</goal>",
+    "workspaceId": "ws-ralph",
+    "provider": "claude",
+    "context": {
+     "ralph": {
+      "loopIndex": 1,
+      "phase": "executing",
+      "sessionId": "SESSION",
+      "originalGoal": "Make it work é 😀 for SESSION\\nand more",
+      "currentIteration": 3,
+      "maxIterations": 5,
+      "humanInput": {
+       "iteration": 2,
+       "answeredAt": "then",
+       "answers": [
+        {
+         "question": "Old?",
+         "answer": [
+          "Yes",
+          "No"
+         ]
+        }
+       ],
+       "note": "n"
+      }
+     },
+     "taskGroup": {
+      "groupId": "SESSION",
+      "groupType": "ralph",
+      "role": "iteration",
+      "itemKey": "3",
+      "workspaceId": "ws-ralph"
+     }
+    },
+    "workingDirectory": "ROOT/ws-ralph"
+   },
+   "config": {
+    "model": "opus",
+    "reasoningEffort": "high"
+   }
+  }
+ ],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > resumes a stuck session 2`] = `
+"200 {"automation":{"id":"AUTOMATION","name":"Make it work é 😀 for SESSION","repoId":"ws-ralph","ralph":{"id":"SESSION","repoId":"ws-ralph","phase":"executing","currentIteration":2,"maxIterations":5,"originalGoal":"Make it work é 😀 for SESSION\\nand more"}},"ralph":{"taskId":"made","nextIteration":3,"maxIterations":5,"session":{"id":"SESSION","repoId":"ws-ralph","phase":"executing","currentIteration":2,"maxIterations":5,"originalGoal":"Make it work é 😀 for SESSION\\nand more"}}}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n\\n---\\n## Session resumed at now — picking up from iteration 2\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"executing\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ],\\n  \\"humanInputs\\": [\\n    {\\n      \\"iteration\\": 2,\\n      \\"answeredAt\\": \\"then\\",\\n      \\"answers\\": [\\n        {\\n          \\"question\\": \\"Old?\\",\\n          \\"answer\\": [\\n            \\"Yes\\",\\n            \\"No\\"\\n          ]\\n        }\\n      ],\\n      \\"note\\": \\"n\\"\\n    }\\n  ]\\n}"
+ },
+ "tasks": [
+  {
+   "admitted": 0,
+   "bot_control": null,
+   "completed_at": null,
+   "concurrency_mode": null,
+   "created_at": made,
+   "display_name": "Ralph iteration 3 (SESSION)",
+   "duration_hours": null,
+   "error": null,
+   "folder_path": null,
+   "frozen": 0,
+   "frozen_until": null,
+   "id": "made",
+   "kind": "task",
+   "priority": "normal",
+   "process_id": null,
+   place,
+   "repo_id": "ws-ralph",
+   "result": null,
+   "retry_count": 0,
+   "scope": null,
+   "started_at": null,
+   "status": "queued",
+   "type": "chat",
+   "payload": {
+    "kind": "chat",
+    "mode": "ralph",
+    "prompt": "<coc-ralph-instructions>\\nLoad and follow the \`ultra-ralph\` skill, \`execution\` section. The skill file is at ~/.coc/skills/ultra-ralph/SKILL.md.\\n\\nProgress journal: DATA/repos/ws-ralph/ralph-sessions/SESSION/progress.md\\nIteration 3 of 5.\\n\\nHuman input is a last resort. Emit RALPH_NEEDS_INPUT only for a critical blocker that is:\\n- a conflict with a [decision] item;\\n- a destructive or irreversible action;\\n- missing credentials or external access; or\\n- a product choice that cannot be inferred and would be costly to redo.\\n\\nFor every other uncertainty, choose a reasonable value, tag it [assumption], and record it in progress.md. Keep interruptions to a minimum.\\n\\nWhen input is essential, append the normal iteration journal section with RALPH_NEEDS_INPUT as <SIGNAL>, then end the response with exactly one RALPH_NEEDS_INPUT question batch. The signal must be followed by one JSON block with this shape (at most 5 questions):\\n\`\`\`json\\n{\\n  \\"context\\": \\"What you found and why work cannot continue safely\\",\\n  \\"questions\\": [\\n    {\\n      \\"question\\": \\"The concrete question\\",\\n      \\"type\\": \\"select\\",\\n      \\"options\\": [{ \\"value\\": \\"value\\", \\"label\\": \\"Label\\", \\"description\\": \\"Optional description\\" }],\\n      \\"defaultValue\\": \\"optional value or array of values\\",\\n      \\"recommendation\\": \\"required recommended answer or array of answers\\"\\n    }\\n  ]\\n}\\n\`\`\`\\nQuestion type must be one of select, multi-select, yes-no, confirm, or text. Include options for select and multi-select; omit options when they do not apply. defaultValue is optional.\\nDo not emit RALPH_NEEDS_INPUT without a valid block or emit more than one question batch.\\n</coc-ralph-instructions>\\n\\n<human_answers>\\nHuman answers to the questions raised in iteration 2 (answered then).\\nTreat these as binding decisions for this iteration; they are also recorded in the progress journal.\\n1. Q: Old?\\n   A: Yes, No\\nNote: n\\n</human_answers>\\n\\n<goal>\\nMake it work é 😀 for SESSION\\nand more\\n</goal>",
+    "workspaceId": "ws-ralph",
+    "provider": "copilot",
+    "context": {
+     "ralph": {
+      "loopIndex": 1,
+      "phase": "executing",
+      "sessionId": "SESSION",
+      "originalGoal": "Make it work é 😀 for SESSION\\nand more",
+      "currentIteration": 3,
+      "maxIterations": 5,
+      "humanInput": {
+       "iteration": 2,
+       "answeredAt": "then",
+       "answers": [
+        {
+         "question": "Old?",
+         "answer": [
+          "Yes",
+          "No"
+         ]
+        }
+       ],
+       "note": "n"
+      }
+     },
+     "taskGroup": {
+      "groupId": "SESSION",
+      "groupType": "ralph",
+      "role": "iteration",
+      "itemKey": "3",
+      "workspaceId": "ws-ralph"
+     }
+    },
+    "workingDirectory": "ROOT/ws-ralph"
+   },
+   "config": {
+    "model": "opus",
+    "reasoningEffort": "high"
+   }
+  }
+ ],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > resumes a stuck session 3`] = `
+"400 {"code":"failed_precondition","message":"Session has reached its iteration cap; use /continue instead to extend the cap"}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 2,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"executing\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ]\\n}"
+ },
+ "tasks": [],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > resumes a stuck session 4`] = `
+"400 {"code":"failed_precondition","message":"Session phase is \\"complete\\"; resume is only for stuck executing sessions"}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"complete\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ],\\n  \\"terminalReason\\": \\"CAP_REACHED\\",\\n  \\"completedAt\\": \\"then\\"\\n}"
+ },
+ "tasks": [],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > starts a new loop 1`] = `
+"200 {"automation":{"id":"AUTOMATION","name":"Make it work é 😀 for SESSION","repoId":"ws-ralph","ralph":{"id":"SESSION","repoId":"ws-ralph","phase":"executing","currentIteration":2,"maxIterations":12,"originalGoal":"Make it work é 😀 for SESSION\\nand more"}},"ralph":{"taskId":"made","nextIteration":3,"maxIterations":12,"loopIndex":2,"session":{"id":"SESSION","repoId":"ws-ralph","phase":"executing","currentIteration":2,"maxIterations":12,"originalGoal":"Make it work é 😀 for SESSION\\nand more"}}}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n\\n---\\n## Loop 2 — now\\nGoal:  Now the docs \\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 12,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"executing\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    },\\n    {\\n      \\"loopIndex\\": 2,\\n      \\"goal\\": \\" Now the docs \\",\\n      \\"startIteration\\": 3,\\n      \\"startedAt\\": \\"now\\"\\n    }\\n  ]\\n}"
+ },
+ "tasks": [
+  {
+   "admitted": 0,
+   "bot_control": null,
+   "completed_at": null,
+   "concurrency_mode": null,
+   "created_at": made,
+   "display_name": "Ralph iteration 3 (SESSION)",
+   "duration_hours": null,
+   "error": null,
+   "folder_path": null,
+   "frozen": 0,
+   "frozen_until": null,
+   "id": "made",
+   "kind": "task",
+   "priority": "normal",
+   "process_id": null,
+   place,
+   "repo_id": "ws-ralph",
+   "result": null,
+   "retry_count": 0,
+   "scope": null,
+   "started_at": null,
+   "status": "queued",
+   "type": "chat",
+   "payload": {
+    "kind": "chat",
+    "mode": "ralph",
+    "prompt": "<coc-ralph-instructions>\\nLoad and follow the \`ultra-ralph\` skill, \`execution\` section. The skill file is at ~/.coc/skills/ultra-ralph/SKILL.md.\\n\\nProgress journal: DATA/repos/ws-ralph/ralph-sessions/SESSION/progress.md\\nIteration 3 of 12.\\n\\nHuman input is a last resort. Emit RALPH_NEEDS_INPUT only for a critical blocker that is:\\n- a conflict with a [decision] item;\\n- a destructive or irreversible action;\\n- missing credentials or external access; or\\n- a product choice that cannot be inferred and would be costly to redo.\\n\\nFor every other uncertainty, choose a reasonable value, tag it [assumption], and record it in progress.md. Keep interruptions to a minimum.\\n\\nWhen input is essential, append the normal iteration journal section with RALPH_NEEDS_INPUT as <SIGNAL>, then end the response with exactly one RALPH_NEEDS_INPUT question batch. The signal must be followed by one JSON block with this shape (at most 5 questions):\\n\`\`\`json\\n{\\n  \\"context\\": \\"What you found and why work cannot continue safely\\",\\n  \\"questions\\": [\\n    {\\n      \\"question\\": \\"The concrete question\\",\\n      \\"type\\": \\"select\\",\\n      \\"options\\": [{ \\"value\\": \\"value\\", \\"label\\": \\"Label\\", \\"description\\": \\"Optional description\\" }],\\n      \\"defaultValue\\": \\"optional value or array of values\\",\\n      \\"recommendation\\": \\"required recommended answer or array of answers\\"\\n    }\\n  ]\\n}\\n\`\`\`\\nQuestion type must be one of select, multi-select, yes-no, confirm, or text. Include options for select and multi-select; omit options when they do not apply. defaultValue is optional.\\nDo not emit RALPH_NEEDS_INPUT without a valid block or emit more than one question batch.\\n</coc-ralph-instructions>\\n\\n<goal>\\nNow the docs\\n</goal>",
+    "workspaceId": "ws-ralph",
+    "provider": "claude",
+    "context": {
+     "ralph": {
+      "loopIndex": 2,
+      "phase": "executing",
+      "sessionId": "SESSION",
+      "originalGoal": " Now the docs ",
+      "currentIteration": 3,
+      "maxIterations": 12
+     },
+     "taskGroup": {
+      "groupId": "SESSION",
+      "groupType": "ralph",
+      "role": "iteration",
+      "itemKey": "3",
+      "workspaceId": "ws-ralph"
+     }
+    },
+    "workingDirectory": "ROOT/ws-ralph"
+   },
+   "config": {
+    "model": "opus",
+    "reasoningEffort": "high"
+   }
+  }
+ ],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > starts a new loop 2`] = `
+"200 {"automation":{"id":"AUTOMATION","name":"Make it work é 😀 for SESSION","repoId":"ws-ralph","ralph":{"id":"SESSION","repoId":"ws-ralph","phase":"executing","currentIteration":2,"maxIterations":7,"originalGoal":"Make it work é 😀 for SESSION\\nand more"}},"ralph":{"taskId":"made","nextIteration":3,"maxIterations":7,"loopIndex":2,"session":{"id":"SESSION","repoId":"ws-ralph","phase":"executing","currentIteration":2,"maxIterations":7,"originalGoal":"Make it work é 😀 for SESSION\\nand more"}}}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n\\n---\\n## Loop 2 — now\\nGoal: Docs\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 7,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"executing\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n      \\"startIteration\\": 1,\\n      \\"endIteration\\": 2,\\n      \\"terminalReason\\": \\"RALPH_COMPLETE\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"completedAt\\": \\"then\\"\\n    },\\n    {\\n      \\"loopIndex\\": 2,\\n      \\"goal\\": \\"Docs\\",\\n      \\"startIteration\\": 3,\\n      \\"startedAt\\": \\"now\\"\\n    }\\n  ]\\n}"
+ },
+ "tasks": [
+  {
+   "admitted": 0,
+   "bot_control": null,
+   "completed_at": null,
+   "concurrency_mode": null,
+   "created_at": made,
+   "display_name": "Ralph iteration 3 (SESSION)",
+   "duration_hours": null,
+   "error": null,
+   "folder_path": null,
+   "frozen": 0,
+   "frozen_until": null,
+   "id": "made",
+   "kind": "task",
+   "priority": "normal",
+   "process_id": null,
+   place,
+   "repo_id": "ws-ralph",
+   "result": null,
+   "retry_count": 0,
+   "scope": null,
+   "started_at": null,
+   "status": "queued",
+   "type": "chat",
+   "payload": {
+    "kind": "chat",
+    "mode": "ralph",
+    "prompt": "<coc-ralph-instructions>\\nLoad and follow the \`ultra-ralph\` skill, \`execution\` section. The skill file is at ~/.coc/skills/ultra-ralph/SKILL.md.\\n\\nProgress journal: DATA/repos/ws-ralph/ralph-sessions/SESSION/progress.md\\nIteration 3 of 7.\\n\\nHuman input is a last resort. Emit RALPH_NEEDS_INPUT only for a critical blocker that is:\\n- a conflict with a [decision] item;\\n- a destructive or irreversible action;\\n- missing credentials or external access; or\\n- a product choice that cannot be inferred and would be costly to redo.\\n\\nFor every other uncertainty, choose a reasonable value, tag it [assumption], and record it in progress.md. Keep interruptions to a minimum.\\n\\nWhen input is essential, append the normal iteration journal section with RALPH_NEEDS_INPUT as <SIGNAL>, then end the response with exactly one RALPH_NEEDS_INPUT question batch. The signal must be followed by one JSON block with this shape (at most 5 questions):\\n\`\`\`json\\n{\\n  \\"context\\": \\"What you found and why work cannot continue safely\\",\\n  \\"questions\\": [\\n    {\\n      \\"question\\": \\"The concrete question\\",\\n      \\"type\\": \\"select\\",\\n      \\"options\\": [{ \\"value\\": \\"value\\", \\"label\\": \\"Label\\", \\"description\\": \\"Optional description\\" }],\\n      \\"defaultValue\\": \\"optional value or array of values\\",\\n      \\"recommendation\\": \\"required recommended answer or array of answers\\"\\n    }\\n  ]\\n}\\n\`\`\`\\nQuestion type must be one of select, multi-select, yes-no, confirm, or text. Include options for select and multi-select; omit options when they do not apply. defaultValue is optional.\\nDo not emit RALPH_NEEDS_INPUT without a valid block or emit more than one question batch.\\n</coc-ralph-instructions>\\n\\n<goal>\\nDocs\\n</goal>",
+    "workspaceId": "ws-ralph",
+    "provider": "claude",
+    "context": {
+     "ralph": {
+      "loopIndex": 2,
+      "phase": "executing",
+      "sessionId": "SESSION",
+      "originalGoal": "Docs",
+      "currentIteration": 3,
+      "maxIterations": 7
+     },
+     "taskGroup": {
+      "groupId": "SESSION",
+      "groupType": "ralph",
+      "role": "iteration",
+      "itemKey": "3",
+      "workspaceId": "ws-ralph"
+     }
+    },
+    "workingDirectory": "ROOT/ws-ralph"
+   },
+   "config": {
+    "model": "opus",
+    "reasoningEffort": "high"
+   }
+  }
+ ],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > starts a new loop 3`] = `
+"400 {"code":"invalid_argument","message":"Missing or empty field: newGoal"}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"complete\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ],\\n  \\"terminalReason\\": \\"RALPH_COMPLETE\\",\\n  \\"completedAt\\": \\"then\\"\\n}"
+ },
+ "tasks": [],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > starts a new loop 4`] = `
+"400 {"code":"failed_precondition","message":"Session was not marked RALPH_COMPLETE; use /continue or start a new session"}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"complete\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ],\\n  \\"terminalReason\\": \\"CAP_REACHED\\",\\n  \\"completedAt\\": \\"then\\"\\n}"
+ },
+ "tasks": [],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > starts a new loop 5`] = `
+"400 {"code":"failed_precondition","message":"Session has manual verification pending; start a new session if more autonomous work is needed"}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"complete\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ],\\n  \\"terminalReason\\": \\"MANUAL_VERIFICATION_ONLY\\",\\n  \\"completedAt\\": \\"then\\"\\n}"
+ },
+ "tasks": [],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > starts a new loop 6`] = `
+"400 {"code":"failed_precondition","message":"Session phase is \\"executing\\"; new-loop requires RALPH_COMPLETE"}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"executing\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ]\\n}"
+ },
+ "tasks": [],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > starts a new loop 7`] = `
+"400 {"code":"invalid_argument","message":"additionalIterations must be an integer between 1 and 200"}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"complete\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ],\\n  \\"terminalReason\\": \\"RALPH_COMPLETE\\",\\n  \\"completedAt\\": \\"then\\"\\n}"
+ },
+ "tasks": [],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > starts a new loop 8`] = `
+"400 {"code":"invalid_argument","message":"Resulting maxIterations (506) exceeds hard cap of 500"}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 499,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"complete\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ],\\n  \\"terminalReason\\": \\"RALPH_COMPLETE\\",\\n  \\"completedAt\\": \\"then\\"\\n}"
+ },
+ "tasks": [],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > stops a session that waits 1`] = `
+"200 {"automation":{"id":"AUTOMATION","name":"Make it work é 😀 for SESSION","repoId":"ws-ralph","ralph":{"id":"SESSION","repoId":"ws-ralph","phase":"complete","currentIteration":2,"maxIterations":5,"originalGoal":"Make it work é 😀 for SESSION\\nand more","terminalReason":"USER_STOPPED"}},"ralph":{"session":{"id":"SESSION","repoId":"ws-ralph","phase":"complete","currentIteration":2,"maxIterations":5,"originalGoal":"Make it work é 😀 for SESSION\\nand more","terminalReason":"USER_STOPPED"}}}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"complete\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\",\\n      \\"endIteration\\": 2,\\n      \\"terminalReason\\": \\"USER_STOPPED\\",\\n      \\"completedAt\\": \\"now\\"\\n    }\\n  ],\\n  \\"humanInputs\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"answeredAt\\": \\"then\\",\\n      \\"answers\\": [\\n        {\\n          \\"question\\": \\"Old?\\",\\n          \\"answer\\": \\"Yes\\"\\n        }\\n      ]\\n    }\\n  ],\\n  \\"terminalReason\\": \\"USER_STOPPED\\",\\n  \\"completedAt\\": \\"now\\"\\n}"
+ },
+ "tasks": [],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "complete",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > stops a session that waits 2`] = `
+"400 {"code":"failed_precondition","message":"Session phase is \\"complete\\"; stop is only for sessions awaiting input"}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"complete\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\",\\n      \\"endIteration\\": 2,\\n      \\"terminalReason\\": \\"USER_STOPPED\\",\\n      \\"completedAt\\": \\"now\\"\\n    }\\n  ],\\n  \\"humanInputs\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"answeredAt\\": \\"then\\",\\n      \\"answers\\": [\\n        {\\n          \\"question\\": \\"Old?\\",\\n          \\"answer\\": \\"Yes\\"\\n        }\\n      ]\\n    }\\n  ],\\n  \\"terminalReason\\": \\"USER_STOPPED\\",\\n  \\"completedAt\\": \\"now\\"\\n}"
+ },
+ "tasks": [],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "complete",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > stops a session that waits 3`] = `
+"400 {"code":"failed_precondition","message":"Session phase is \\"executing\\"; stop is only for sessions awaiting input"}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"executing\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ]\\n}"
+ },
+ "tasks": [],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > takes an answer, once 1`] = `
+"200 {"automation":{"id":"AUTOMATION","name":"Make it work é 😀 for SESSION","repoId":"ws-ralph","ralph":{"id":"SESSION","repoId":"ws-ralph","phase":"executing","currentIteration":2,"maxIterations":5,"originalGoal":"Make it work é 😀 for SESSION\\nand more"}},"ralph":{"taskId":"made","nextIteration":3,"maxIterations":5,"session":{"id":"SESSION","repoId":"ws-ralph","phase":"executing","currentIteration":2,"maxIterations":5,"originalGoal":"Make it work é 😀 for SESSION\\nand more"}}}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n\\n## Human input — now\\nAsked by: iteration 2\\nContext: Some context\\n1. Q: Which color?\\n   A: red é\\n2. Q: Which parts?\\n   A: a, b\\nNote: As soon as you can\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"executing\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ],\\n  \\"humanInputs\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"answeredAt\\": \\"then\\",\\n      \\"answers\\": [\\n        {\\n          \\"question\\": \\"Old?\\",\\n          \\"answer\\": \\"Yes\\"\\n        }\\n      ]\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"answeredAt\\": \\"now\\",\\n      \\"answers\\": [\\n        {\\n          \\"question\\": \\"Which color?\\",\\n          \\"answer\\": \\"red é\\"\\n        },\\n        {\\n          \\"question\\": \\"Which parts?\\",\\n          \\"answer\\": [\\n            \\"a\\",\\n            \\"b\\"\\n          ]\\n        }\\n      ],\\n      \\"note\\": \\"As soon as you can\\"\\n    }\\n  ]\\n}"
+ },
+ "tasks": [
+  {
+   "admitted": 0,
+   "bot_control": null,
+   "completed_at": null,
+   "concurrency_mode": null,
+   "created_at": made,
+   "display_name": "Ralph iteration 3 (SESSION)",
+   "duration_hours": null,
+   "error": null,
+   "folder_path": null,
+   "frozen": 0,
+   "frozen_until": null,
+   "id": "made",
+   "kind": "task",
+   "priority": "normal",
+   "process_id": null,
+   place,
+   "repo_id": "ws-ralph",
+   "result": null,
+   "retry_count": 0,
+   "scope": null,
+   "started_at": null,
+   "status": "queued",
+   "type": "chat",
+   "payload": {
+    "kind": "chat",
+    "mode": "ralph",
+    "prompt": "<coc-ralph-instructions>\\nLoad and follow the \`ultra-ralph\` skill, \`execution\` section. The skill file is at ~/.coc/skills/ultra-ralph/SKILL.md.\\n\\nProgress journal: DATA/repos/ws-ralph/ralph-sessions/SESSION/progress.md\\nIteration 3 of 5.\\n\\nHuman input is a last resort. Emit RALPH_NEEDS_INPUT only for a critical blocker that is:\\n- a conflict with a [decision] item;\\n- a destructive or irreversible action;\\n- missing credentials or external access; or\\n- a product choice that cannot be inferred and would be costly to redo.\\n\\nFor every other uncertainty, choose a reasonable value, tag it [assumption], and record it in progress.md. Keep interruptions to a minimum.\\n\\nWhen input is essential, append the normal iteration journal section with RALPH_NEEDS_INPUT as <SIGNAL>, then end the response with exactly one RALPH_NEEDS_INPUT question batch. The signal must be followed by one JSON block with this shape (at most 5 questions):\\n\`\`\`json\\n{\\n  \\"context\\": \\"What you found and why work cannot continue safely\\",\\n  \\"questions\\": [\\n    {\\n      \\"question\\": \\"The concrete question\\",\\n      \\"type\\": \\"select\\",\\n      \\"options\\": [{ \\"value\\": \\"value\\", \\"label\\": \\"Label\\", \\"description\\": \\"Optional description\\" }],\\n      \\"defaultValue\\": \\"optional value or array of values\\",\\n      \\"recommendation\\": \\"required recommended answer or array of answers\\"\\n    }\\n  ]\\n}\\n\`\`\`\\nQuestion type must be one of select, multi-select, yes-no, confirm, or text. Include options for select and multi-select; omit options when they do not apply. defaultValue is optional.\\nDo not emit RALPH_NEEDS_INPUT without a valid block or emit more than one question batch.\\n</coc-ralph-instructions>\\n\\n<human_answers>\\nHuman answers to the questions raised in iteration 2 (answered now).\\nTreat these as binding decisions for this iteration; they are also recorded in the progress journal.\\n1. Q: Which color?\\n   A: red é\\n2. Q: Which parts?\\n   A: a, b\\nNote: As soon as you can\\n</human_answers>\\n\\n<goal>\\nMake it work é 😀 for SESSION\\nand more\\n</goal>",
+    "workspaceId": "ws-ralph",
+    "provider": "claude",
+    "context": {
+     "ralph": {
+      "loopIndex": 1,
+      "phase": "executing",
+      "sessionId": "SESSION",
+      "originalGoal": "Make it work é 😀 for SESSION\\nand more",
+      "currentIteration": 3,
+      "maxIterations": 5,
+      "humanInput": {
+       "iteration": 2,
+       "answeredAt": "now",
+       "answers": [
+        {
+         "question": "Which color?",
+         "answer": "red é"
+        },
+        {
+         "question": "Which parts?",
+         "answer": [
+          "a",
+          "b"
+         ]
+        }
+       ],
+       "note": "As soon as you can"
+      }
+     },
+     "taskGroup": {
+      "groupId": "SESSION",
+      "groupType": "ralph",
+      "role": "iteration",
+      "itemKey": "3",
+      "workspaceId": "ws-ralph"
+     }
+    },
+    "workingDirectory": "ROOT/ws-ralph"
+   },
+   "config": {
+    "model": "opus",
+    "reasoningEffort": "high"
+   }
+  }
+ ],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "executing",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > takes an answer, once 2`] = `
+"400 {"code":"failed_precondition","message":"Session phase is \\"executing\\"; input is only accepted while awaiting input"}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n\\n## Human input — now\\nAsked by: iteration 2\\nContext: Some context\\n1. Q: Which color?\\n   A: red é\\n2. Q: Which parts?\\n   A: a, b\\nNote: As soon as you can\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"executing\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ],\\n  \\"humanInputs\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"answeredAt\\": \\"then\\",\\n      \\"answers\\": [\\n        {\\n          \\"question\\": \\"Old?\\",\\n          \\"answer\\": \\"Yes\\"\\n        }\\n      ]\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"answeredAt\\": \\"now\\",\\n      \\"answers\\": [\\n        {\\n          \\"question\\": \\"Which color?\\",\\n          \\"answer\\": \\"red é\\"\\n        },\\n        {\\n          \\"question\\": \\"Which parts?\\",\\n          \\"answer\\": [\\n            \\"a\\",\\n            \\"b\\"\\n          ]\\n        }\\n      ],\\n      \\"note\\": \\"As soon as you can\\"\\n    }\\n  ]\\n}"
+ },
+ "tasks": [
+  {
+   "admitted": 0,
+   "bot_control": null,
+   "completed_at": null,
+   "concurrency_mode": null,
+   "created_at": made,
+   "display_name": "Ralph iteration 3 (SESSION)",
+   "duration_hours": null,
+   "error": null,
+   "folder_path": null,
+   "frozen": 0,
+   "frozen_until": null,
+   "id": "made",
+   "kind": "task",
+   "priority": "normal",
+   "process_id": null,
+   place,
+   "repo_id": "ws-ralph",
+   "result": null,
+   "retry_count": 0,
+   "scope": null,
+   "started_at": null,
+   "status": "queued",
+   "type": "chat",
+   "payload": {
+    "kind": "chat",
+    "mode": "ralph",
+    "prompt": "<coc-ralph-instructions>\\nLoad and follow the \`ultra-ralph\` skill, \`execution\` section. The skill file is at ~/.coc/skills/ultra-ralph/SKILL.md.\\n\\nProgress journal: DATA/repos/ws-ralph/ralph-sessions/SESSION/progress.md\\nIteration 3 of 5.\\n\\nHuman input is a last resort. Emit RALPH_NEEDS_INPUT only for a critical blocker that is:\\n- a conflict with a [decision] item;\\n- a destructive or irreversible action;\\n- missing credentials or external access; or\\n- a product choice that cannot be inferred and would be costly to redo.\\n\\nFor every other uncertainty, choose a reasonable value, tag it [assumption], and record it in progress.md. Keep interruptions to a minimum.\\n\\nWhen input is essential, append the normal iteration journal section with RALPH_NEEDS_INPUT as <SIGNAL>, then end the response with exactly one RALPH_NEEDS_INPUT question batch. The signal must be followed by one JSON block with this shape (at most 5 questions):\\n\`\`\`json\\n{\\n  \\"context\\": \\"What you found and why work cannot continue safely\\",\\n  \\"questions\\": [\\n    {\\n      \\"question\\": \\"The concrete question\\",\\n      \\"type\\": \\"select\\",\\n      \\"options\\": [{ \\"value\\": \\"value\\", \\"label\\": \\"Label\\", \\"description\\": \\"Optional description\\" }],\\n      \\"defaultValue\\": \\"optional value or array of values\\",\\n      \\"recommendation\\": \\"required recommended answer or array of answers\\"\\n    }\\n  ]\\n}\\n\`\`\`\\nQuestion type must be one of select, multi-select, yes-no, confirm, or text. Include options for select and multi-select; omit options when they do not apply. defaultValue is optional.\\nDo not emit RALPH_NEEDS_INPUT without a valid block or emit more than one question batch.\\n</coc-ralph-instructions>\\n\\n<human_answers>\\nHuman answers to the questions raised in iteration 2 (answered now).\\nTreat these as binding decisions for this iteration; they are also recorded in the progress journal.\\n1. Q: Which color?\\n   A: red é\\n2. Q: Which parts?\\n   A: a, b\\nNote: As soon as you can\\n</human_answers>\\n\\n<goal>\\nMake it work é 😀 for SESSION\\nand more\\n</goal>",
+    "workspaceId": "ws-ralph",
+    "provider": "claude",
+    "context": {
+     "ralph": {
+      "loopIndex": 1,
+      "phase": "executing",
+      "sessionId": "SESSION",
+      "originalGoal": "Make it work é 😀 for SESSION\\nand more",
+      "currentIteration": 3,
+      "maxIterations": 5,
+      "humanInput": {
+       "iteration": 2,
+       "answeredAt": "now",
+       "answers": [
+        {
+         "question": "Which color?",
+         "answer": "red é"
+        },
+        {
+         "question": "Which parts?",
+         "answer": [
+          "a",
+          "b"
+         ]
+        }
+       ],
+       "note": "As soon as you can"
+      }
+     },
+     "taskGroup": {
+      "groupId": "SESSION",
+      "groupType": "ralph",
+      "role": "iteration",
+      "itemKey": "3",
+      "workspaceId": "ws-ralph"
+     }
+    },
+    "workingDirectory": "ROOT/ws-ralph"
+   },
+   "config": {
+    "model": "opus",
+    "reasoningEffort": "high"
+   }
+  }
+ ],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "executing",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > takes an answer, once 3`] = `
+"200 {"automation":{"id":"AUTOMATION","name":"Make it work é 😀 for SESSION","repoId":"ws-ralph","ralph":{"id":"SESSION","repoId":"ws-ralph","phase":"executing","currentIteration":2,"maxIterations":3,"originalGoal":"Make it work é 😀 for SESSION\\nand more"}},"ralph":{"taskId":"made","nextIteration":3,"maxIterations":3,"session":{"id":"SESSION","repoId":"ws-ralph","phase":"executing","currentIteration":2,"maxIterations":3,"originalGoal":"Make it work é 😀 for SESSION\\nand more"}}}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n\\n## Human input — now\\nAsked by: iteration 2\\nContext: Some context\\n1. Q: Which color?\\n   A: red é\\n2. Q: Which parts?\\n   A: a, b\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 3,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"executing\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ],\\n  \\"humanInputs\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"answeredAt\\": \\"then\\",\\n      \\"answers\\": [\\n        {\\n          \\"question\\": \\"Old?\\",\\n          \\"answer\\": \\"Yes\\"\\n        }\\n      ]\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"answeredAt\\": \\"now\\",\\n      \\"answers\\": [\\n        {\\n          \\"question\\": \\"Which color?\\",\\n          \\"answer\\": \\"red é\\"\\n        },\\n        {\\n          \\"question\\": \\"Which parts?\\",\\n          \\"answer\\": [\\n            \\"a\\",\\n            \\"b\\"\\n          ]\\n        }\\n      ]\\n    }\\n  ]\\n}"
+ },
+ "tasks": [
+  {
+   "admitted": 0,
+   "bot_control": null,
+   "completed_at": null,
+   "concurrency_mode": null,
+   "created_at": made,
+   "display_name": "Ralph iteration 3 (SESSION)",
+   "duration_hours": null,
+   "error": null,
+   "folder_path": null,
+   "frozen": 0,
+   "frozen_until": null,
+   "id": "made",
+   "kind": "task",
+   "priority": "normal",
+   "process_id": null,
+   place,
+   "repo_id": "ws-ralph",
+   "result": null,
+   "retry_count": 0,
+   "scope": null,
+   "started_at": null,
+   "status": "queued",
+   "type": "chat",
+   "payload": {
+    "kind": "chat",
+    "mode": "ralph",
+    "prompt": "<coc-ralph-instructions>\\nLoad and follow the \`ultra-ralph\` skill, \`execution\` section. The skill file is at ~/.coc/skills/ultra-ralph/SKILL.md.\\n\\nProgress journal: DATA/repos/ws-ralph/ralph-sessions/SESSION/progress.md\\nIteration 3 of 3.\\n\\nHuman input is a last resort. Emit RALPH_NEEDS_INPUT only for a critical blocker that is:\\n- a conflict with a [decision] item;\\n- a destructive or irreversible action;\\n- missing credentials or external access; or\\n- a product choice that cannot be inferred and would be costly to redo.\\n\\nFor every other uncertainty, choose a reasonable value, tag it [assumption], and record it in progress.md. Keep interruptions to a minimum.\\n\\nWhen input is essential, append the normal iteration journal section with RALPH_NEEDS_INPUT as <SIGNAL>, then end the response with exactly one RALPH_NEEDS_INPUT question batch. The signal must be followed by one JSON block with this shape (at most 5 questions):\\n\`\`\`json\\n{\\n  \\"context\\": \\"What you found and why work cannot continue safely\\",\\n  \\"questions\\": [\\n    {\\n      \\"question\\": \\"The concrete question\\",\\n      \\"type\\": \\"select\\",\\n      \\"options\\": [{ \\"value\\": \\"value\\", \\"label\\": \\"Label\\", \\"description\\": \\"Optional description\\" }],\\n      \\"defaultValue\\": \\"optional value or array of values\\",\\n      \\"recommendation\\": \\"required recommended answer or array of answers\\"\\n    }\\n  ]\\n}\\n\`\`\`\\nQuestion type must be one of select, multi-select, yes-no, confirm, or text. Include options for select and multi-select; omit options when they do not apply. defaultValue is optional.\\nDo not emit RALPH_NEEDS_INPUT without a valid block or emit more than one question batch.\\n</coc-ralph-instructions>\\n\\n<human_answers>\\nHuman answers to the questions raised in iteration 2 (answered now).\\nTreat these as binding decisions for this iteration; they are also recorded in the progress journal.\\n1. Q: Which color?\\n   A: red é\\n2. Q: Which parts?\\n   A: a, b\\n</human_answers>\\n\\n<goal>\\nMake it work é 😀 for SESSION\\nand more\\n</goal>",
+    "workspaceId": "ws-ralph",
+    "provider": "claude",
+    "context": {
+     "ralph": {
+      "loopIndex": 1,
+      "phase": "executing",
+      "sessionId": "SESSION",
+      "originalGoal": "Make it work é 😀 for SESSION\\nand more",
+      "currentIteration": 3,
+      "maxIterations": 3,
+      "humanInput": {
+       "iteration": 2,
+       "answeredAt": "now",
+       "answers": [
+        {
+         "question": "Which color?",
+         "answer": "red é"
+        },
+        {
+         "question": "Which parts?",
+         "answer": [
+          "a",
+          "b"
+         ]
+        }
+       ]
+      }
+     },
+     "taskGroup": {
+      "groupId": "SESSION",
+      "groupType": "ralph",
+      "role": "iteration",
+      "itemKey": "3",
+      "workspaceId": "ws-ralph"
+     }
+    },
+    "workingDirectory": "ROOT/ws-ralph"
+   },
+   "config": {
+    "model": "sonnet",
+    "reasoningEffort": "high"
+   }
+  }
+ ],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "executing",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > takes an answer, once 4`] = `
+"400 {"code":"invalid_argument","message":"answers must be a non-empty array"}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"awaiting-input\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ],\\n  \\"humanInputs\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"answeredAt\\": \\"then\\",\\n      \\"answers\\": [\\n        {\\n          \\"question\\": \\"Old?\\",\\n          \\"answer\\": \\"Yes\\"\\n        }\\n      ]\\n    }\\n  ],\\n  \\"pendingInput\\": {\\n    \\"iteration\\": 2,\\n    \\"processId\\": \\"chat-SESSION\\",\\n    \\"requestedAt\\": \\"then\\",\\n    \\"request\\": {\\n      \\"context\\": \\"Some context\\",\\n      \\"questions\\": [\\n        {\\n          \\"question\\": \\"Which color?\\",\\n          \\"options\\": [\\n            \\"red\\",\\n            \\"blue\\"\\n          ]\\n        },\\n        {\\n          \\"question\\": \\"Which parts?\\",\\n          \\"multiSelect\\": true\\n        }\\n      ]\\n    }\\n  }\\n}"
+ },
+ "tasks": [],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > takes an answer, once 5`] = `
+"400 {"code":"invalid_argument","message":"answers must have exactly 2 entries"}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"awaiting-input\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ],\\n  \\"humanInputs\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"answeredAt\\": \\"then\\",\\n      \\"answers\\": [\\n        {\\n          \\"question\\": \\"Old?\\",\\n          \\"answer\\": \\"Yes\\"\\n        }\\n      ]\\n    }\\n  ],\\n  \\"pendingInput\\": {\\n    \\"iteration\\": 2,\\n    \\"processId\\": \\"chat-SESSION\\",\\n    \\"requestedAt\\": \\"then\\",\\n    \\"request\\": {\\n      \\"context\\": \\"Some context\\",\\n      \\"questions\\": [\\n        {\\n          \\"question\\": \\"Which color?\\",\\n          \\"options\\": [\\n            \\"red\\",\\n            \\"blue\\"\\n          ]\\n        },\\n        {\\n          \\"question\\": \\"Which parts?\\",\\n          \\"multiSelect\\": true\\n        }\\n      ]\\n    }\\n  }\\n}"
+ },
+ "tasks": [],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > takes an answer, once 6`] = `
+"400 {"code":"invalid_argument","message":"note must be at most 10000 characters"}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"awaiting-input\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ],\\n  \\"humanInputs\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"answeredAt\\": \\"then\\",\\n      \\"answers\\": [\\n        {\\n          \\"question\\": \\"Old?\\",\\n          \\"answer\\": \\"Yes\\"\\n        }\\n      ]\\n    }\\n  ],\\n  \\"pendingInput\\": {\\n    \\"iteration\\": 2,\\n    \\"processId\\": \\"chat-SESSION\\",\\n    \\"requestedAt\\": \\"then\\",\\n    \\"request\\": {\\n      \\"context\\": \\"Some context\\",\\n      \\"questions\\": [\\n        {\\n          \\"question\\": \\"Which color?\\",\\n          \\"options\\": [\\n            \\"red\\",\\n            \\"blue\\"\\n          ]\\n        },\\n        {\\n          \\"question\\": \\"Which parts?\\",\\n          \\"multiSelect\\": true\\n        }\\n      ]\\n    }\\n  }\\n}"
+ },
+ "tasks": [],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;
+
+exports[`Rust front Ralph runs > takes an answer, once 7`] = `
+"400 {"code":"invalid_argument","message":"each answer must be at most 10000 characters"}
+{
+ "files": {
+  "progress.md": "\\n## Iteration 1 — RALPH_NEXT — then\\nDid the first part.\\n\\n## Iteration 2 — NONE — then\\nAnd the second.\\n- é 😀\\n",
+  "session.json": "{\\n  \\"sessionId\\": \\"SESSION\\",\\n  \\"workspaceId\\": \\"ws-ralph\\",\\n  \\"originalGoal\\": \\"Make it work é 😀 for SESSION\\\\nand more\\",\\n  \\"maxIterations\\": 5,\\n  \\"currentIteration\\": 2,\\n  \\"phase\\": \\"awaiting-input\\",\\n  \\"startedAt\\": \\"then\\",\\n  \\"iterations\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t1-SESSION\\",\\n      \\"processId\\": \\"gone-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha1\\"\\n    },\\n    {\\n      \\"iteration\\": 2,\\n      \\"loopIndex\\": 1,\\n      \\"taskId\\": \\"t2-SESSION\\",\\n      \\"processId\\": \\"chat-SESSION\\",\\n      \\"startedAt\\": \\"then\\",\\n      \\"endedAt\\": \\"then\\",\\n      \\"status\\": \\"completed\\",\\n      \\"exitSignal\\": \\"RALPH_NEXT\\",\\n      \\"headSha\\": \\"sha2\\"\\n    }\\n  ],\\n  \\"loops\\": [\\n    {\\n      \\"loopIndex\\": 1,\\n      \\"goal\\": \\"g\\",\\n      \\"startIteration\\": 1,\\n      \\"startedAt\\": \\"then\\"\\n    }\\n  ],\\n  \\"humanInputs\\": [\\n    {\\n      \\"iteration\\": 1,\\n      \\"answeredAt\\": \\"then\\",\\n      \\"answers\\": [\\n        {\\n          \\"question\\": \\"Old?\\",\\n          \\"answer\\": \\"Yes\\"\\n        }\\n      ]\\n    }\\n  ],\\n  \\"pendingInput\\": {\\n    \\"iteration\\": 2,\\n    \\"processId\\": \\"chat-SESSION\\",\\n    \\"requestedAt\\": \\"then\\",\\n    \\"request\\": {\\n      \\"context\\": \\"Some context\\",\\n      \\"questions\\": [\\n        {\\n          \\"question\\": \\"Which color?\\",\\n          \\"options\\": [\\n            \\"red\\",\\n            \\"blue\\"\\n          ]\\n        },\\n        {\\n          \\"question\\": \\"Which parts?\\",\\n          \\"multiSelect\\": true\\n        }\\n      ]\\n    }\\n  }\\n}"
+ },
+ "tasks": [],
+ "chat": {
+  "type": "chat",
+  "workspaceId": "ws-ralph",
+  "mode": "ralph",
+  "provider": "claude",
+  "model": "opus",
+  "reasoningEffort": "high",
+  "ralph": {
+   "sessionId": "SESSION",
+   "phase": "awaiting-input",
+   "originalGoal": "g"
+  }
+ }
+}"
+`;

@@ -1,17 +1,11 @@
-//! What a chat turn and the provider settings ask about the agents' tools when
-//! no Node server runs ([`crate::own_answers`]): the entry of its model, which
-//! Claude Code to start, which version runs in WSL, which providers there are,
-//! how one is installed, and how Copilot is asked for a small answer. Node's
-//! words for them are in coc's `server/executors/front-turns.ts`,
-//! `server/queue/front-queue.ts` and
-//! `server/agent-providers/front-agent-providers.ts`.
+//! What a chat turn and the provider settings ask about the agents' tools
+//! ([`crate::own_answers`]): the entry of its model, which Claude Code to start,
+//! which version runs in WSL, which providers there are, how one is installed, and
+//! how Copilot is asked for a small answer.
 //!
-//! A tool is looked for on every question, so one installed meanwhile is found.
-//! On purpose unlike Node:
-//!
-//! - A Copilot model is looked up in Copilot's own list, also when another
-//!   provider is the default.
-//! - Only native programs are started, never a tool's JavaScript.
+//! A tool is looked for on every question, so one installed meanwhile is found. A
+//! Copilot model is looked up in Copilot's own list, also when another provider is
+//! the default. Only native programs are started, never a tool's JavaScript.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -41,10 +35,10 @@ use crate::turn_after::known_provider;
 /// `AGENT_PROVIDERS_QUOTA_REFRESH_INTERVAL_MS`).
 const USAGE_AGE: TimeDelta = TimeDelta::minutes(5);
 
-/// `CLAUDE_AGENT_SDK_VERSION` of coc's `agents/claude-cli/query.ts`.
+/// The Claude CLI that CoC installs.
 pub(crate) const CLAUDE_VERSION: &str = "0.3.327";
 
-/// `CODEX_SDK_VERSION` of coc's `server/providers/provider-install.ts`.
+/// The Codex CLI that CoC ships, as coc's `package.json` names it.
 pub(crate) const CODEX_VERSION: &str = "0.179.0";
 
 /// The providers' tools on this computer.
@@ -601,18 +595,8 @@ mod tests {
     }
 
     #[test]
-    fn the_claude_version_is_the_one_coc_installs() {
-        let file = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../../coc/src/agents/claude-cli/query.ts");
-        let text = std::fs::read_to_string(file).unwrap();
-        assert!(text.contains(&format!("CLAUDE_AGENT_SDK_VERSION = '{CLAUDE_VERSION}';")));
-    }
-
-    #[test]
     fn the_codex_version_is_the_one_coc_ships() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../coc");
-        let ts = std::fs::read_to_string(dir.join("src/server/providers/provider-install.ts"));
-        assert!(ts.unwrap().contains(&format!("CODEX_SDK_VERSION = '{CODEX_VERSION}';")));
         let shipped: Value =
             serde_json::from_str(&std::fs::read_to_string(dir.join("package.json")).unwrap())
                 .unwrap();

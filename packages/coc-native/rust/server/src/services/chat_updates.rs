@@ -3,10 +3,9 @@
 //! `UpdateMessage` for a message's marks. Every write of one request is one
 //! transaction.
 //!
-//! Node hears of a change after it is stored (`chat-changed` and
-//! `message-marked`, `server/processes/front-chat-events.ts`): it updates the
-//! open pages, the services that follow chats and a renamed queue task. Of a
-//! change to the lists alone, only the open pages hear (`chat-list-changed`).
+//! A change is told after it is stored (`chat-changed` and `message-marked`), for
+//! the open pages, whoever follows chats and a renamed queue task. Of a change to
+//! the lists alone, only the open pages hear (`chat-list-changed`).
 //!
 //! `chat_edits` takes the other fields and a message's text.
 

@@ -5,30 +5,14 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { describe, expect, it, vi } from 'vitest';
-import { runRustCli, rustCliArgs, usesRustCli } from '../../src/commands/rust-cli';
+import { runRustCli, rustCliArgs } from '../../src/commands/rust-cli';
 
 const argv = (...words: string[]) => ['node', 'coc', ...words];
-const node = { COC_CLI_OWNER: 'node' };
 
 function child() {
     const process = Object.assign(new EventEmitter(), { kill: vi.fn() });
     return process as unknown as ChildProcess & { kill: ReturnType<typeof vi.fn> };
 }
-
-describe('usesRustCli', () => {
-    it('sends every command but serve, which has its own launcher, unless the switch says Node', () => {
-        for (const words of [['skills', 'list'], ['queue', 'list'], ['admin', 'wipe-data'], ['git-credential', 'get'], ['--help'], []]) {
-            expect(usesRustCli(argv(...words), {})).toBe(true);
-            expect(usesRustCli(argv(...words), node)).toBe(false);
-        }
-        expect(usesRustCli(argv('serve', '--port', '1'), {})).toBe(false);
-    });
-
-    it('sends admin move-db always: Node has no Postgres', () => {
-        expect(usesRustCli(argv('admin', 'move-db', '--back'), node)).toBe(true);
-        expect(usesRustCli(argv('admin', 'compact-db'), node)).toBe(false);
-    });
-});
 
 describe('rustCliArgs', () => {
     it('names the place first and keeps the words as they are', () => {

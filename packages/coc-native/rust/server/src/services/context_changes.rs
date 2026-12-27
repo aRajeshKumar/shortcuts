@@ -2,8 +2,8 @@
 //! repos and folders a project's chats work on (`repo_groups::context`, under
 //! the project lock). Each answers the whole list afterwards.
 //!
-//! A request that starts a clone (`checkout`) is passed on to what runs those:
-//! Node, or `project_clones.rs` without it.
+//! A request that starts a clone (`checkout`) is passed on to
+//! `project_clones.rs`.
 
 use coc_api::v1::{
     CheckoutState, ContextItem, CreateContextItemsRequest, CreateContextItemsResponse, DeleteContextItemRequest,
@@ -14,7 +14,7 @@ use serde_json::json;
 
 use super::project_changes::{invalid, or_null, run_op, strings, Changes};
 use super::project_service::{context_items, not_found, Known};
-use super::{node_query_failed, Answer, Code, ConnectError, Registry};
+use super::{query_failed, Answer, Code, ConnectError, Registry};
 use crate::chat_database::ChatDatabase;
 use crate::rpc::{self, Upstream};
 
@@ -162,7 +162,7 @@ async fn start_clone(
     there.await?;
     let body = json!({ "projectId": project, "itemId": item });
     let started = rpc::query(&changes.node, "project-clone", &body).await;
-    started.map_err(|error| node_query_failed("starting the clone", error))?;
+    started.map_err(|error| query_failed("starting the clone", error))?;
     context_items(changes.chats, changes.node, project).await
 }
 

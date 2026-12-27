@@ -243,13 +243,6 @@ impl JobNotices {
         Ok(())
     }
 
-    /// Reads the jobs of every workspace, takes up what ended while this
-    /// server did not run, and posts what is owed.
-    pub async fn restore(&self) -> Result<(), String> {
-        self.settle_past().await?;
-        self.reconcile(None).await
-    }
-
     /// The first half of [`restore`](Self::restore): nothing is posted.
     pub async fn settle_past(&self) -> Result<(), String> {
         for workspace in self.workspace_ids().await? {

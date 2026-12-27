@@ -1,9 +1,5 @@
-//! Shortening a chat's history when no Node server runs (`without_node`): the
-//! acts `compact`, `cancel-compaction` and `rewind` of `chat-act`, and the tasks
-//! that compact a chat. The rules are those of coc's
-//! `server/processes/compact-process.ts` and `rewind` in its
-//! `turn-actions-ops.ts`; for the tasks those of `executeAdmitted` in its
-//! `server/queue/queue-executor-bridge.ts`.
+//! Shortening a chat's history: the acts `compact`, `cancel-compaction` and
+//! `rewind` of `chat-act`, and the tasks that compact a chat.
 //!
 //! A chat that does nothing is compacted at once, one that is busy by a task
 //! behind what it has queued. [`crate::compaction`] does the work and tells the

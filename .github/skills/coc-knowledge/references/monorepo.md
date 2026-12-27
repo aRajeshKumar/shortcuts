@@ -6,7 +6,7 @@ npm workspaces under `packages/`. Node.js 24 or newer.
 
 | Package | Owns |
 |---------|------|
-| `coc` | CLI, HTTP server, agent providers (`src/agents`), sandbox manager (`src/server/sandboxes`); [server architecture](server-architecture.md) |
+| `coc` | The `coc` command that starts `coc-server`, browser control for the desktop app, and the server's API and browser tests |
 | `coc-dashboard` | React dashboard, built into the server's client assets; [shell](spa/shell.md) |
 | `coc-desktop` | Electron host, browser integration, installers; [rules](../../../../packages/coc-desktop/AGENTS.md) |
 | `coc-api` | Protobuf contracts, generated Connect clients, mock server; [API](rest-api.md) |

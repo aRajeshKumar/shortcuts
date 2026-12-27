@@ -65,9 +65,8 @@ export interface RotatingFileLogger {
 }
 
 /**
- * Resolve the directory the desktop writes its logs into. Mirrors the forked
- * `server-entry.ts` exactly so the main-process log lands next to the server's
- * `coc-service.ndjson` / `ai-service.ndjson` — one folder to reveal and inspect.
+ * Resolve the directory the desktop writes its logs into: by default
+ * the server's, so there is one folder to reveal and inspect.
  */
 export function resolveDesktopLogDir(dataDir: string): string {
     return process.env.COC_DESKTOP_LOG_DIR || path.join(dataDir, 'logs');

@@ -1,9 +1,6 @@
-//! The user's answers to a chat's questions that no call waits for, when no
-//! Node server runs: the cards `ask_user` and `add_project_repo` posted, and
-//! those a restart left open. What coc's `answerQuestions`
-//! (`server/processes/turn-actions-ops.ts`) and `answerAskUserQuestions`
-//! (`server/queue/queue-executor-bridge.ts`) do. The cards that a call waits
-//! for are [`crate::own_cards`]'.
+//! The user's answers to a chat's questions that no call waits for: the cards
+//! `ask_user` and `add_project_repo` posted, and those a restart left open. The
+//! cards that a call waits for are [`crate::own_cards`]'.
 //!
 //! The answers are stored with the chat (`pendingAskUserAnswer`) in the
 //! transaction that takes the card away, so a card is answered once. A queued

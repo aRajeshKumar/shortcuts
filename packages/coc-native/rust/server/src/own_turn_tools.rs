@@ -1,11 +1,7 @@
-//! The tools of a chat turn when no Node server runs (`own_answers`): what
-//! coc's `server/executors` puts together for a turn that runs here
-//! (`openTurnTools`, `chat-tool-builder.ts`, and the executors of the chats
-//! with tools of their own). [`crate::turn_tools`] asks for them,
+//! The tools of a chat turn. [`crate::turn_tools`] asks for them,
 //! [`crate::agent_tools`] serves them.
 //!
-//! `tests/fixtures/own_turn_tools.json` holds what Node offers for a number of
-//! turns. Coc's `front-turn-tools-golden.test.ts` writes and checks it, and
+//! `tests/fixtures/own_turn_tools.json` holds what a number of turns get;
 //! `tests/own_turn_tools.rs` compares this module with it.
 //!
 //! The messages between chats and what the chats of projects and sandboxes get
@@ -360,11 +356,7 @@ impl OwnTurnTools {
             Some(turn) => {
                 let name = body["turn"].as_str().unwrap_or_default();
                 self.answer(&turn, name, &op, list(request.prop("args"))).await.unwrap_or_else(
-                    || {
-                        Err(format!(
-                            "this CoC server runs without Node, which {op} of {tool} needs"
-                        ))
-                    },
+                    || Err(format!("{op} of {tool} is not possible on this CoC server")),
                 )
             }
             None => Err("The turn has ended".to_owned()),
@@ -641,7 +633,7 @@ impl OwnTurnTools {
         let first = request["first"] == true;
         let payload = request["payload"].clone();
         let writes = request["mode"] != "ask";
-        let scripts = request["provider"] != "codex" && self.stores.tool_scripts.is_some();
+        let scripts = request["provider"] != "codex";
         let (config, stores) = (self.config()?, self.stores.clone());
         let (data_dir, browsers) = (self.data_dir.clone(), self.browsers.clone());
         let identity = self.identity.clone();

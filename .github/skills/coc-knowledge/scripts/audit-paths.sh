@@ -3,7 +3,7 @@
 #
 # Reference files cite source files as backticked path fragments that are relative to
 # whichever package the surrounding section is about (`features/chat/ChatListPane.tsx`,
-# `packages/coc/src/server/routes/index.ts`, `Router.tsx`). This resolves each fragment
+# `packages/coc-dashboard/src/react/App.tsx`, `Router.tsx`). This resolves each fragment
 # as a path suffix against every git-tracked file and reports the ones that match
 # nothing, so a file that was renamed or deleted shows up.
 #

@@ -261,7 +261,7 @@ impl ChatAutomations {
     /// empty list.
     async fn timers_on(&self) -> Result<bool, Answer> {
         self.timers.known_on(KNOWN_WITHIN).await.ok_or_else(|| {
-            not_ready("Node has not said whether chat crons and wake-ups are on")
+            not_ready("it is not known yet whether chat crons and wake-ups are on")
         })
     }
 

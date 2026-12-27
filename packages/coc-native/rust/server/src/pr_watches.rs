@@ -1,34 +1,21 @@
-//! The pull request watches (CI auto-fix). Only this process has them: a Node
-//! server alone refuses a new one and lets the stored ones wait.
+//! The pull request watches (CI auto-fix). Their rows are in `store::trigger`. A
+//! watch that is due reads its row again before it does anything, and once more
+//! after each answer it waited for.
 //!
-//! Both processes write the rows (`store::trigger`): each adds, pauses, resumes
-//! and deletes them for the requests it answers, and Node then says which one
-//! changed (`pr_watches/changed`). A watch that is due reads its row again
-//! before it does anything, and once more after each answer it waited for.
-//!
-//! This process keeps the clocks and decides what a look at the pull request
-//! leads to (`triggers::lifecycle`). It reads the pull request itself
+//! This module keeps the clocks and decides what a look at the pull request
+//! leads to (`triggers::lifecycle`). It reads the pull request
 //! ([`crate::watch_checks`]) and sends the chat the fix and the notes with
-//! [`ChatDelivery`]. Node adds a note to a turn that it runs (`pr-watch-steer`)
-//! and wakes the chat once the pull request is settled (`pr-watch-settled`). It
-//! tells the open pages (the `pr-watch-changed` event) and says when a fix
-//! ended (`pr_watches/done`). It also says when a chat's turn ended
-//! (`pr_watches/turn_ended`): the pull requests the chat opened are then bound
-//! to it, and those of a project's thread are watched, each once. The three
-//! operations that can find the watch changed or the fix failed answer
-//! `{"error"}` when they did.
+//! [`ChatDelivery`]. When a chat's turn ended, the pull requests the chat opened
+//! are bound to it, and those of a project's thread are watched, each once.
 //!
-//! A watch goes to Node as JSON text: its keys stay in the order they are
-//! stored in.
+//! A watch travels as JSON text: its keys stay in the order they are stored in.
 //!
-//! The clocks start once Node is healthy ([`PrWatches::start`]) and stop when
-//! it closes (`pr_watches/stop`). A fix that a restart kept from its chat goes
-//! out right then, not when the pull request is looked at next.
+//! A fix that a restart kept from its chat goes out when the clocks start
+//! ([`PrWatches::start`]), not when the pull request is looked at next.
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
-use coc_base::store_owner::StoreId;
 use coc_native_core::forge_queue::{to_queue_process_id, to_task_id};
 use coc_native_core::linked_prs::plans::Plans;
 use coc_native_core::processes::relay_sender::is_orchestrator;
@@ -51,14 +38,12 @@ use coc_native_core::triggers::lifecycle::{
     Trigger,
 };
 use futures_util::future::BoxFuture;
-use serde::Deserialize;
 use serde_json::value::RawValue;
 use serde_json::{json, Value};
 
 use crate::chat_database::ChatDatabase;
 use crate::chat_delivery::{ChatDelivery, Joining, Message};
 use crate::clocks::Clocks;
-use crate::internal::{argument, ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, Upstream};
 use crate::services::opened_pull_requests::{self, Opened};
 use crate::services::pull_request_cache::now_ms;
@@ -209,85 +194,6 @@ impl PrWatches {
         }))
     }
 
-    /// The calls Node makes.
-    pub fn register(&self, registry: &mut Registry) {
-        #[derive(Deserialize)]
-        #[serde(rename_all = "camelCase")]
-        struct Call {
-            id: String,
-            #[serde(default)]
-            success: bool,
-            delivery_id: Option<String>,
-            #[serde(default)]
-            reason: String,
-        }
-        let store = StoreId::PrWatches.as_str();
-        let watches = self.clone();
-        registry.register(store, "changed", move |body| {
-            let watches = watches.clone();
-            async move {
-                watches.changed(argument::<Call>(body)?.id).await;
-                Ok(Value::Null)
-            }
-        });
-        let watches = self.clone();
-        registry.register(store, "done", move |body| {
-            let watches = watches.clone();
-            async move {
-                let Call { id, success, delivery_id, .. } = argument(body)?;
-                let done = watches.patch(id, move |watch| {
-                    lifecycle::complete_action(watch, success, delivery_id.as_deref())
-                });
-                done.await.map(|()| Value::Null).map_err(failed)
-            }
-        });
-        let watches = self.clone();
-        registry.register(store, "release", move |body| {
-            let watches = watches.clone();
-            async move {
-                let Call { id, delivery_id, reason, .. } = argument(body)?;
-                let delivery_id = delivery_id.unwrap_or_default();
-                let released = watches.patch(id, move |watch| {
-                    lifecycle::release_stale_repair(watch, &delivery_id, &reason)
-                });
-                released.await.map(|()| Value::Null).map_err(failed)
-            }
-        });
-        let watches = self.clone();
-        registry.register(store, "turn_ended", move |body| {
-            #[derive(Deserialize)]
-            #[serde(rename_all = "camelCase")]
-            struct Ended {
-                chat_id: String,
-                /// The setting `pullRequests.autoRepairProjectThreads`.
-                auto_fix: bool,
-            }
-            let watches = watches.clone();
-            async move {
-                let Ended { chat_id, auto_fix } = argument(body)?;
-                let ended = watches.turn_ended(chat_id, auto_fix).await;
-                ended.map(|()| Value::Null).map_err(failed)
-            }
-        });
-        let watches = self.clone();
-        registry.register(store, "end_workspace", move |body| {
-            #[derive(Deserialize)]
-            struct Deleted {
-                workspace: String,
-            }
-            let watches = watches.clone();
-            async move {
-                let ended = watches.end_workspace(argument::<Deleted>(body)?.workspace).await;
-                ended.map(|()| Value::Null).map_err(failed)
-            }
-        });
-        let watches = self.clone();
-        registry.register(store, "stop", move |_| {
-            watches.0.clocks.stop();
-            async { Ok(Value::Null) }
-        });
-    }
-
     /// Start a clock for every watch that polls. What came due while the server
     /// was down is looked at now.
     pub async fn start(self, node: Upstream) {
@@ -341,8 +247,13 @@ impl PrWatches {
         ));
     }
 
+    /// No watch looks at its pull request any more.
+    pub fn stop(&self) {
+        self.0.clocks.stop();
+    }
+
     /// Go by a watch's row as it is now.
-    async fn changed(&self, id: String) {
+    pub async fn changed(&self, id: String) {
         self.0.clocks.clear(&id);
         // `start` reads every row.
         if self.0.node.get().is_some() {
@@ -399,7 +310,7 @@ impl PrWatches {
 
     /// What Node's `done` does: a fix the watch sent ended
     /// ([`crate::turn_after`] says so for a turn that ran here).
-    pub(crate) async fn action_done(
+    pub async fn action_done(
         &self,
         id: String,
         success: bool,
@@ -448,7 +359,7 @@ impl PrWatches {
     }
 
     /// What Node's `release` does: drop a fix that was out of date before it ran.
-    pub(crate) async fn release_stale(
+    pub async fn release_stale(
         &self,
         id: String,
         delivery_id: String,
@@ -555,7 +466,7 @@ impl PrWatches {
     /// with `fix` watch those of a project's thread, unless it is the chat that
     /// leads the project. Every turn's end looks at the whole chat, so what a
     /// restart cut off is made up for by the next.
-    pub(crate) async fn turn_ended(&self, chat: String, fix: bool) -> Result<(), String> {
+    pub async fn turn_ended(&self, chat: String, fix: bool) -> Result<(), String> {
         let id = chat.clone();
         let facts = self.0.chats.transaction(move |database| {
             let head = get_process_head_json(database, &id, true)?;
@@ -697,7 +608,7 @@ impl PrWatches {
     }
 
     async fn look(&self, id: &str, manual: bool) -> Result<(), String> {
-        let node = self.0.node.get().ok_or("the Node server is not ready")?;
+        let node = self.0.node.get().ok_or("the server is not ready")?;
         if self.0.clocks.stopped() {
             return Ok(());
         }
@@ -756,7 +667,7 @@ impl PrWatches {
     /// The `EvaluationOutcome` of a watch's pull request as it is now, or why
     /// it could not be read.
     async fn judge(&self, watch: &Watch, manual: bool) -> Result<Result<Js, String>, String> {
-        let judge = self.0.judge.get().ok_or("the Node server is not ready")?;
+        let judge = self.0.judge.get().ok_or("the server is not ready")?;
         match judge(watch.0.clone(), manual, (self.0.now)()).await {
             Ok(outcome) => Ok(Ok(outcome)),
             Err(NotRead::Provider(error)) => Ok(Err(error)),
@@ -1506,8 +1417,4 @@ fn parse(text: &str) -> Result<Js, Error> {
 
 fn invalid(error: serde_json::Error) -> Error {
     Error::InvalidArgument(error.to_string())
-}
-
-fn failed(error: String) -> ChannelError {
-    ChannelError::new(ErrorCode::Internal, error)
 }

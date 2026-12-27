@@ -1,14 +1,11 @@
-//! Voice dictation (`COC_STORE_OWNER_VOICE=server`): whisper.cpp's install and
-//! model downloads, the warm `whisper-server`, and the corrections learned on
-//! this machine. The logic is `coc_native_core::voice`, which the addon runs
-//! too. One process must have it: running downloads and the warm
-//! server live in memory, and the learned fixes are read once and kept.
+//! Voice dictation: whisper.cpp's install and model downloads, the warm
+//! `whisper-server`, and the corrections learned on this machine. The logic is
+//! `coc_native_core::voice`. Running downloads and the warm server live in memory,
+//! and the learned fixes are read once and kept.
 //!
-//! `register` answers the voice methods of `ServerService`. The configuration
-//! and the data folder come from Node on every call (`voice-context`). The AI
-//! model for the last pass of `FixDictation` is asked here ([`Transforms`]) when
-//! this process starts the agents' tools, else by Node (`dictation-ai`): coc's
-//! `server/voice/front-voice.ts`.
+//! `register` answers the voice methods of `ServerService`. The configuration is
+//! asked for on every call (`voice-context`). The AI model for the last pass of
+//! `FixDictation` is asked through [`Transforms`].
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -33,7 +30,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::rpc::{self, Upstream};
-use crate::services::{failed, node_query_failed, Answer, Code, ConnectError, Registry};
+use crate::services::{failed, query_failed, Answer, Code, ConnectError, Registry};
 use crate::transforms::{Transform, Transforms};
 
 /// Node's `voice-context` query: the live configuration and the data folder.
@@ -347,7 +344,7 @@ impl Service {
     ) -> Result<T, Answer> {
         let context = rpc::query_as(&self.node, CONTEXT_QUERY, &json!({}))
             .await
-            .map_err(|error| node_query_failed(what, error))?;
+            .map_err(|error| query_failed(what, error))?;
         let voice = self.voice.clone();
         let done = tokio::task::spawn_blocking(move || work(&voice, context)).await;
         done.map_err(|error| failed(what, error))

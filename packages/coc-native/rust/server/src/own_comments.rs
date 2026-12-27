@@ -1,6 +1,6 @@
-//! What `CommentService` asks to have done with comments when no Node server
-//! runs: asking an AI about one, starting the chat of "Resolve with AI", and sending the comments on a
-//! web page to their chat. Coc's `server/comments/front-registration.ts`.
+//! What `CommentService` asks to have done with comments: asking an AI about one,
+//! starting the chat of "Resolve with AI", and sending the comments on a web page
+//! to their chat.
 
 use bytes::Bytes;
 use coc_api::v1::SendMessageRequest;
@@ -79,9 +79,6 @@ pub async fn send_page(served: Option<&Registry>, body: &Value) -> Result<Value,
             let status = status.and_then(|(_, status)| status.parse::<u16>().ok());
             let status = status.unwrap_or(error.code.status().as_u16());
             Ok(json!({ "error": error.message, "status": status }))
-        }
-        Answer::Decline => {
-            Err(format!("this CoC server runs without Node, which {SEND_MESSAGE} still needs"))
         }
     }
 }

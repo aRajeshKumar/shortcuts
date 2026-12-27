@@ -1,13 +1,11 @@
-//! MCP servers that need a sign-in during a run (`mcp-auth-router.ts` and
-//! `RequestRunner`'s OAuth probe).
+//! MCP servers that need a sign-in during a run.
 //!
 //! The CLI asks for a token with `mcp.oauth_required`. Servers CoC signs in
-//! to itself (`managedMcpAuthServers`) are answered by Node's handler, which
-//! has the stored token; the token passes through and is never logged or
-//! kept. For any other server the CLI's own sign-in is started and Node gets
-//! the page to show (an `oauth` line). Remote servers are also probed when the
-//! session starts, because the CLI may skip one that needs a sign-in without
-//! asking.
+//! to itself (`managedMcpAuthServers`) get the stored token, which is never logged
+//! or kept here. For any other server the CLI's own sign-in is started and the
+//! user gets the page to show (an `oauth` line). Remote servers are also probed
+//! when the session starts, because the CLI may skip one that needs a sign-in
+//! without asking.
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};

@@ -5,17 +5,15 @@ use std::path::Path;
 use std::sync::Arc;
 
 use bytes::Bytes;
-use coc_base::service_owner::ServiceOwners;
-use coc_base::store_owner::StoreOwners;
 use coc_native_core::store::process_ops::{
     get_workspaces_json, register_workspace_json, update_workspace_json,
 };
+use coc_server::inner_calls::answered_by;
 use coc_server::own_answers::OwnAnswers;
 use coc_server::rpc::{self, Upstream};
 use coc_server::services::pull_request_actions::pull_request_scope;
-use coc_server::services::{self, Answer, Caller, Registry, Route};
+use coc_server::services::{Answer, Registry, Route};
 use coc_server::stores::Stores;
-use coc_server::without_node::stand_in;
 use hyper::header::{HeaderMap, HeaderValue, CONTENT_LENGTH, CONTENT_TYPE};
 use hyper::Method;
 use serde_json::{json, Value};
@@ -25,7 +23,7 @@ const REMOTE: &str = "https://github.com/example/repo.git";
 struct Setup {
     dir: tempfile::TempDir,
     stores: Stores,
-    /// Where this process answers in Node's place.
+    /// Whom the parts of this server ask.
     node: Upstream,
     services: Registry,
 }
@@ -42,7 +40,7 @@ async fn setup(config: Value) -> Setup {
     }
     let file = dir.path().join("config.yaml");
     std::fs::write(&file, config.to_string()).unwrap();
-    let stores = Stores::for_owners(&StoreOwners::from_env(|_| Some("server".to_owned())).unwrap());
+    let stores = Stores::new();
     stores.settings.as_ref().unwrap().open(file.to_str().unwrap(), None).unwrap();
     let chats = stores.chats.as_ref().unwrap();
     chats.open(&data).unwrap();
@@ -55,14 +53,10 @@ async fn setup(config: Value) -> Setup {
     let (host, build) = ("127.0.0.1".to_owned(), Default::default());
     let own = OwnAnswers::new(stores.clone(), Arc::default(), place, host, &dist, build).unwrap();
     let own = Arc::new(own);
-    let addr = stand_in(Arc::clone(&own)).await.unwrap();
-    let node = Upstream { addr, secret: HeaderValue::from_static("s") };
+    let node = answered_by(Arc::clone(&own));
     own.start_extensions("a-node".as_ref(), false).await;
     stores.language_servers.as_ref().unwrap().connect(&node);
-    let owners = ["EXTENSION_SERVICE", "GIT_SERVICE"]
-        .map(|name| (format!("COC_SERVICE_OWNER_{name}"), "server".to_owned()));
-    let owners = ServiceOwners::from_vars(services::SERVED, owners).unwrap();
-    let services = Registry::for_owners(&owners, &node, &stores);
+    let services = Registry::serving(&["ExtensionService", "GitService"], &node, &stores);
     Setup { dir, stores, node, services }
 }
 
@@ -77,13 +71,11 @@ impl Setup {
         headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
         headers.insert(CONTENT_LENGTH, HeaderValue::from(body.len()));
         let uri = format!("/rpc/coc.v1.{method}").parse().unwrap();
-        let caller = Caller { peer: "127.0.0.1:5000".parse().unwrap(), gated: false };
-        let route = self.services.route(&Method::POST, &uri, &headers, caller);
+        let route = self.services.route(&Method::POST, &uri, &headers);
         let Some(Route::Call(handler, codec)) = route else { panic!("not answered here") };
         match handler(codec, Bytes::from(body)).await {
             Answer::Message(bytes) => Ok(serde_json::from_slice(&bytes).unwrap()),
             Answer::Error(error) => Err(error.message),
-            Answer::Decline => Err("left to Node".into()),
         }
     }
 

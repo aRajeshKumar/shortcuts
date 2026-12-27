@@ -74,7 +74,7 @@ if [ "${1:-}" = pull_request ]; then
     elif [ "$coc_test_windows" = false ]; then
         monaco_kit=linux
     fi
-    if ! grep -qE '^packages/coc/src/(server/sandboxes/|agents/(wsl/|claude-cli/|copilot-cli/|[a-z]+-sdk-service\.ts$))|^packages/coc/test/(agents/wsl/|server/sandboxes/sandbox-wsl|conformance/rust-front-wsl)|^packages/coc-native/rust/(base/src/|core/src/(forge_git/|sandbox|agent_rules/wsl)|server/src/(wsl_agent|sandbox|own_sandboxes))|^package-lock\.json$|^\.github/workflows/ci\.yml$' <<<"$code"; then
+    if ! grep -qE '^packages/coc/test/conformance/(rust-front-wsl|wsl)|^packages/coc-native/rust/(base/src/|core/src/(forge_git/|sandbox|agent_rules/wsl)|server/src/(wsl_agent|sandbox|own_sandboxes|claude_run|codex_provider|copilot_(clis?|provider)))|^package-lock\.json$|^\.github/workflows/ci\.yml$' <<<"$code"; then
         wsl=false
     fi
 fi

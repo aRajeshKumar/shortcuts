@@ -1,8 +1,7 @@
-//! `run_tool_script` of a turn that runs here: the script's process is started
-//! here, its calls are answered as the turn's own ([`AgentTools::call`]) and
-//! shown on the chat's live turn. The turn's MCP servers are asked from here
-//! when `mcp_client.rs` holds their connections. The calls Node answers go to it
-//! one stream each, so that Node drops the ones whose script ended first.
+//! `run_tool_script`: the script's process is started here, its calls are
+//! answered as the turn's own ([`AgentTools::call`]) and shown on the chat's live
+//! turn. The turn's MCP servers are asked over the connections of
+//! `mcp_client.rs`.
 
 use std::sync::Arc;
 
@@ -18,7 +17,7 @@ use super::{text_result, AgentTools, ServerHost, Tool};
 use crate::mcp_client::CLOSED;
 use crate::rpc;
 use crate::script_engine;
-use crate::turn_writes::TurnWrites;
+use crate::turn_writes;
 
 /// What a script of the turn needs, on its `run_tool_script`.
 #[derive(Clone, Debug, Deserialize)]
@@ -167,7 +166,7 @@ impl ToolHost for Calls {
         let live = chats.live_turns().get(&self.scripts.chat).filter(|live| !live.finalized());
         let (Some(live), Some(event)) = (live, Js::parse(&event.stringify())) else { return };
         let due = live.nested(&event);
-        if let Ok(database) = TurnWrites::database(chats) {
+        if let Ok(database) = turn_writes::database(chats) {
             // The next write, or the final turn, stores what this one could not.
             tokio::spawn(async move { live.store_if(due, database).await });
         }

@@ -1,16 +1,10 @@
 /**
  * CoC Desktop — starting the server through `coc-server`, the Rust front.
  *
- * coc-server (packages/coc-native/rust/server) is the server. Only with
- * COC_SERVER_WITHOUT_NODE=0 does it start a Node server beside it, from this
- * app's own server entry and Node (Electron as Node):
- *
- *   Electron main ─ coc-server ─ Electron-as-Node `server-entry.js`
- *
- * There is no IPC channel through the front, so the main process talks to the
- * server over stdin (`coc-server --forward-stdin`): JSON lines, so far only
- * `shutdown`. When the main process or the front dies, the server's stdin ends
- * and it shuts down. Readiness is the front answering `GET /api/health` on the port.
+ * coc-server (packages/coc-native/rust/server) is the server. The main process
+ * talks to it over stdin (`coc-server --forward-stdin`): JSON lines, so far only
+ * `shutdown`. When the main process dies, the server's stdin ends and it shuts
+ * down. Readiness is `GET /api/health` answering on the port.
  *
  * Electron-free, like server-controller.ts.
  */
@@ -28,19 +22,18 @@ export function rustFrontBinary(env: NodeJS.ProcessEnv, find: () => string | und
     return binary;
 }
 
-/** coc-server's arguments to serve `entry`, run by `node`, on host:port. */
-export function frontArgs(options: { host: string; port: number; node: string; entry: string; readyTimeoutMs: number }): string[] {
+/** coc-server's arguments to serve the app of `entry`, with `node` for the Node programs it runs, on host:port. */
+export function frontArgs(options: { host: string; port: number; node: string; entry: string }): string[] {
     return [
         '--port', String(options.port),
         '--host', options.host,
         '--node', options.node,
         '--entry', options.entry,
-        '--ready-timeout', String(Math.max(1, Math.ceil(options.readyTimeoutMs / 1000))),
         '--forward-stdin',
     ];
 }
 
-/** coc-server's own start limit does not count the time it moves a chat database. */
+/** How much longer than usual a start may take, since it may move a chat database. */
 export const DATABASE_MOVE_LIMIT_MS = 15 * 60_000;
 
 const MOVING_LINE = '[coc-server] moving the chat database: ';
@@ -75,62 +68,7 @@ export function readFrontStart(output: NodeJS.ReadableStream | null | undefined,
     };
 }
 
-/** How long the server behind the front may take to close once its stdin ends. */
-export const PARENT_GONE_EXIT_MS = 3_000;
-
 /** The control line that asks the server to shut down (stdin of the front). */
 export function shutdownLine(drain: boolean): string {
     return `${JSON.stringify({ type: 'shutdown', drain })}\n`;
 }
-
-/**
- * Where server-entry listens: `-p <port>` / `-H <host>` from the `serve`
- * arguments the front passes, else the desktop's environment.
- */
-export function listenAddress(argv: readonly string[], env: NodeJS.ProcessEnv): { host: string; port: number } {
-    const flag = (name: string) => {
-        const i = argv.indexOf(name);
-        return i === -1 ? undefined : argv[i + 1];
-    };
-    return {
-        host: flag('-H') || env.COC_DESKTOP_HOST || '127.0.0.1',
-        port: Number(flag('-p') ?? env.COC_DESKTOP_PORT) || 0,
-    };
-}
-
-/**
- * server-entry's control channel behind the front: calls `onMessage` for each
- * JSON line on `input` (other lines are ignored), and `onEnd` once it ends.
- */
-export function readControlLines(
-    input: NodeJS.ReadableStream,
-    onMessage: (message: unknown) => void,
-    onEnd: () => void,
-): void {
-    let buffered = '';
-    input.setEncoding('utf8');
-    input.on('data', (chunk: string) => {
-        buffered += chunk;
-        let newline: number;
-        while ((newline = buffered.indexOf('\n')) !== -1) {
-            const line = buffered.slice(0, newline).trim();
-            buffered = buffered.slice(newline + 1);
-            if (!line) { continue; }
-            try {
-                onMessage(JSON.parse(line));
-            } catch {
-                /* not a control message */
-            }
-        }
-    });
-    let ended = false;
-    const end = () => {
-        if (ended) { return; }
-        ended = true;
-        onEnd();
-    };
-    input.on('end', end);
-    input.on('error', end);
-}
-
-

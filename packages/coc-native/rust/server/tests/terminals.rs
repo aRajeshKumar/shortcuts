@@ -135,8 +135,8 @@ async fn restarts_and_deletes_what_a_stop_left() {
     let moved = tempfile::tempdir().unwrap();
     drop(root);
     let front = Front::with_terminals(Terminals::default(), context(&data, &moved)).await;
-    let any = front.store("terminals/has-any", json!({ "repoId": "ws" })).await;
-    assert_eq!(any, json!({ "result": true }));
+    let any = front.stores.terminals.as_ref().unwrap().any_of(data.path().to_str().unwrap(), "ws");
+    assert!(any);
     let listed = front.rpc("ServerService/ListTerminals", json!({ "repoId": "ws" })).await;
     let session = &listed["terminals"][0];
     assert_eq!((&session["status"], &session["pid"]), (&json!("exited"), &Value::Null));
@@ -153,8 +153,8 @@ async fn restarts_and_deletes_what_a_stop_left() {
     let gone = json!({ "code": "not_found", "message": "Terminal session not found" });
     assert_eq!(front.rpc("ServerService/DeleteTerminal", new).await, gone);
     assert_eq!(front.rpc("ServerService/RestartTerminal", asked).await, gone);
-    let any = front.store("terminals/has-any", json!({ "repoId": "ws" })).await;
-    assert_eq!(any, json!({ "result": false }));
+    let any = front.stores.terminals.as_ref().unwrap().any_of(data.path().to_str().unwrap(), "ws");
+    assert!(!any);
 }
 
 #[tokio::test]
@@ -205,14 +205,12 @@ async fn refuses_what_node_refuses() {
 
 /// Only this computer's own pages get in, and no request reaches Node.
 #[tokio::test]
-async fn refuses_other_pages_and_unknown_phones() {
+async fn refuses_other_pages() {
     let (data, root) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let front = Front::with_terminals(Terminals::default(), context(&data, &root)).await;
-    for header in [("origin", "http://evil.example"), ("x-coc-phone", "1"), ("x-coc-device", "d")] {
-        let refused = Page::open(&front, &[header]).await.err();
-        let Some(Error::Http(answer)) = refused else { panic!("{header:?}: let in") };
-        assert_eq!(answer.status(), StatusCode::FORBIDDEN);
-    }
+    let refused = Page::open(&front, &[("origin", "http://evil.example")]).await.err();
+    let Some(Error::Http(answer)) = refused else { panic!("let in") };
+    assert_eq!(answer.status(), StatusCode::FORBIDDEN);
     let unknown = Page::open_path(&front, "/ws/none", &[]).await.err();
     let Some(Error::Http(answer)) = unknown else { panic!("a socket that is not there") };
     assert_eq!(answer.status(), StatusCode::NOT_FOUND);

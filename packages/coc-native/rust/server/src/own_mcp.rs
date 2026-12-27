@@ -1,9 +1,7 @@
-//! CoC's own MCP server at `/mcp` when no Node server runs (`without_node`):
-//! the chat tools ([`chat_tools`]) for MCP clients on this computer, over the
-//! Streamable HTTP transport without sessions, as coc's `server/mcp/mcp-routes.ts`
-//! and the MCP SDK answer it. `tools.json` holds the tools as clients see them;
-//! coc's `test/server/mcp/own-mcp-golden.test.ts` writes it and `protocol.json`,
-//! which the tests here answer again.
+//! CoC's own MCP server at `/mcp`: the chat tools ([`chat_tools`]) for MCP
+//! clients on this computer, over the Streamable HTTP transport without sessions.
+//! `tools.json` holds the tools as clients see them, and `protocol.json` calls
+//! that the tests here answer again.
 
 use std::net::SocketAddr;
 use std::sync::{Arc, OnceLock};
@@ -19,10 +17,10 @@ use hyper::{Method, Response, StatusCode};
 use serde_json::{json, Value};
 
 use crate::live_config::LiveConfig;
+use crate::proxy::json_answer;
 use crate::proxy::{empty, Asker, ProxyBody, Whole};
 use crate::services::{from_this_machine, Registry};
 use crate::web_pages;
-use crate::without_node::json_answer;
 
 mod chat_tools;
 #[cfg(test)]
@@ -73,7 +71,7 @@ async fn answered(
     Whole(body): Whole,
 ) -> Response<ProxyBody> {
     let on = forced || live.as_ref().is_some_and(is_on);
-    answer(&tools, on, &method, asker.caller.peer, &headers, &body).await
+    answer(&tools, on, &method, asker.peer, &headers, &body).await
 }
 
 /// On unless `features.mcpServer` is false, read for every request.

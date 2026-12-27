@@ -271,8 +271,8 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
             fs.mkdirSync(path.join(repo, '.github', 'extensions', 'tools'));
             fs.copyFileSync(SESSION, path.join(repo, '.github', 'extensions', 'tools', 'extension.mjs'));
             const turn = await turnOf(owner.processId);
-            expect(await turn.call('echo_tool', { text: 'hi' })).toEqual({ text: 'echo:hi', isError: false });
-            expect(await turn.call('fail_tool', {})).toEqual({ text: 'tool broke', isError: true });
+            expect(await turn.call('echo_tool', { text: 'hi' })).toMatchObject({ text: 'echo:hi', isError: false });
+            expect(await turn.call('fail_tool', {})).toMatchObject({ text: 'tool broke', isError: true });
             const run = (name: string) => chats.runCommand({ chatId: owner.processId, name });
             expect((await run('ok')).handled).toBe(true);
             expect((await run('none')).handled).toBe(false);
@@ -288,7 +288,7 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
             // The agent at work may ask on, and the next turn has no such tools.
             expect((await call('list_canvas_capabilities')).error.message).toBe('Canvas extensions are disabled');
             await rest();
-            expect(await (await turnOf(owner.processId)).call('list_canvas_capabilities', {})).toEqual({ text: 'Unknown tool: list_canvas_capabilities', isError: true });
+            expect(await (await turnOf(owner.processId)).call('list_canvas_capabilities', {})).toMatchObject({ text: 'Unknown tool: list_canvas_capabilities', isError: true });
             await enable(true);
             await rest();
             expect(await act('one', 'increment')).toEqual({ success: true, result: 1 });

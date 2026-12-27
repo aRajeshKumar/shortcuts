@@ -46,10 +46,7 @@ impl Setup {
         chats.open(dir.path().to_str().unwrap()).unwrap();
         let servers = RemoteServers::new(chats, options);
         let front = Front::with_remote_servers(servers.clone()).await;
-        assert_eq!(
-            front.store("remote_servers/open", json!({})).await["result"]["value"],
-            json!([])
-        );
+        servers.open_here().await.unwrap();
         Self { dir, servers, front }
     }
 
@@ -214,8 +211,9 @@ async fn an_ssh_server_is_connected_restarted_and_ended() {
     let first = setup.file("pid");
     assert!(alive(&first));
     // The identity seen through our own forward is saved with the record.
-    let list = setup.front.store("remote_servers/list", json!({})).await;
-    assert_eq!(list["result"]["value"][0]["expectedIdentity"], "box-1");
+    let list = setup.front.stores.remote_servers.as_ref().unwrap().list();
+    let identity = list[0].prop("expectedIdentity").to_json();
+    assert_eq!(identity, r#""box-1""#);
 
     let id = added["id"].as_str().unwrap();
     let run = json!({ "id": id, "action": "REMOTE_SERVER_ACTION_RECONNECT" });
@@ -369,9 +367,10 @@ async fn a_server_that_goes_down_is_still_known_by_its_identity_also_after_a_res
     let chats = ChatDatabase::default();
     chats.open(setup.dir.path().to_str().unwrap()).unwrap();
     let restarted = RemoteServers::new(chats, Options::default());
-    let front = Front::with_remote_servers(restarted).await;
-    let opened = front.store("remote_servers/open", json!({})).await;
-    assert_eq!(opened["result"]["value"][0]["serverIdentity"], "box-1");
+    let front = Front::with_remote_servers(restarted.clone()).await;
+    restarted.open_here().await.unwrap();
+    let listed = front.rpc("ServerService/ListRemoteServers", json!({})).await;
+    assert_eq!(listed["servers"][0]["serverIdentity"], "box-1");
 
     // A different server at the address replaces it.
     *remote.identity.lock().unwrap() = "box-2";

@@ -1,9 +1,8 @@
 //! Quick Ask side notes, for `chat_service`: `ListMessages` with
 //! `side_notes_only`, `SendMessage` with `side_note`, and `DeleteMessage` of a
 //! note. A note is a short answer about a selection in a reply, kept beside the
-//! chat (core's `chat_tools::side_notes`); without a chat the answer is not
-//! kept. The model is asked here (`transforms`) when this process starts the
-//! agents' tools, else by Node (`side-note-ask`).
+//! chat (core's `chat_tools::side_notes`); without a chat the answer is not kept.
+//! The model is asked through `transforms`.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -30,7 +29,7 @@ use super::chat_queue::refuse;
 use super::chat_reads::{blocking, ChatReads};
 use super::chat_service::resolve_with;
 use super::project_service::not_open;
-use super::{failed, node_query_failed, Answer, Code};
+use super::{failed, query_failed, Answer, Code};
 use crate::chat_messages::units;
 use crate::chat_messages::values::{date, int32, items, slice, string, text, text_of, timestamp, Read};
 use crate::rpc::{slow_query, Upstream};
@@ -338,7 +337,7 @@ impl ChatReads {
         }
         let body = json!({ "prompt": prompt, "model": model, "image": image });
         let asked = slow_query(&self.node, "side-note-ask", &body).await;
-        let asked = asked.map_err(|error| node_query_failed(ASKING, error))?;
+        let asked = asked.map_err(|error| query_failed(ASKING, error))?;
         match serde_json::from_value(asked).map_err(|error| failed(ASKING, error))? {
             Asked::Answer { response } => Ok(response),
             Asked::Refused { error, unavailable: true } => Err(refuse(Code::Unavailable, error)),

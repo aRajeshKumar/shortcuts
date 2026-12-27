@@ -14,7 +14,7 @@ use coc_native_core::shared_git::{resolve_repo_identity, RepoIdentity};
 use super::*;
 use crate::rpc::registered_repo;
 use crate::services::git_service::time;
-use crate::services::node_query_failed;
+use crate::services::query_failed;
 
 const STASH_MESSAGE: &str = "CoC patch-transfer cherry-pick";
 
@@ -26,8 +26,8 @@ struct Known {
 
 /// Of a registered repo, or of a sandbox's checkout, `<sandbox>/<name>`.
 async fn known(node: &Upstream, id: &str, root: &str) -> Result<Known, Answer> {
-    let found = registered_repo(node.addr, id, true).await;
-    let found = found.map_err(|error| node_query_failed("asking Node for the repo", error))?;
+    let found = registered_repo(node, id, true).await;
+    let found = found.map_err(|error| query_failed("looking up the repo", error))?;
     let (name, saved) = found.map_or_else(
         || (id.rsplit('/').next().unwrap_or_default().to_owned(), String::new()),
         |repo| (repo.name, repo.remote_url),

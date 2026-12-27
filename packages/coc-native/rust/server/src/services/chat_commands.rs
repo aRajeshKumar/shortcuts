@@ -1,6 +1,6 @@
-//! `ListCommands` of `chat_service`: what a composer offers after a slash,
-//! CoC's own commands and then the skills that are on. Node's are in
-//! coc-api's `commands.ts`; the skills are ExtensionService's.
+//! `ListCommands` of `chat_service`: what a composer offers after a slash, CoC's
+//! own commands and then the skills that are on. The skills are
+//! ExtensionService's.
 
 use std::sync::Arc;
 

@@ -1,7 +1,7 @@
 /**
  * Start a packaged desktop app and use it a little, with a home folder of its own:
  *
- *   1. The app starts its server, which is ready without Node, and its window
+ *   1. The app starts its server, and its window
  *      shows the dashboard.
  *   2. The server answers for itself and for the chats, and has the language
  *      servers' files on disk, as coc-server can't read inside `app.asar`.
@@ -106,7 +106,6 @@ async function smoke(out, triple) {
         const started = await until('its server started', () => /\[coc-desktop\] server (started|attached) .* at (http:\S+)/.exec(log()), () => over);
         const server = started[2];
         check(started[1] === 'started', `the app started its server at ${server}`);
-        check(log().includes('[coc-server] ready, without Node'), 'the server has no Node server');
 
         const text = await until('its window showed the dashboard', async () => {
             const pages = await json(`http://127.0.0.1:${debugPort}/json/list`);

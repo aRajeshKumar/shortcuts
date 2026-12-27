@@ -162,7 +162,7 @@ async fn start(allowed: bool) -> Server {
     let decision =
         json!({ "answers": { "compliance": { "type": "choice", "probabilities": odds } } });
     answers.insert("copilot-transform", copilot_saying(&decision.to_string()));
-    let front = Front::start_with("CHAT_SERVICE", stores, answers, None).await;
+    let front = Front::start_with("ChatService", stores, answers, None).await;
     let server = Server {
         teams,
         frames,
@@ -176,7 +176,7 @@ async fn start(allowed: bool) -> Server {
         asked,
         _data: data,
     };
-    server.queue.change("open", json!([100])).await;
+    server.queue.change("open", json!([100]));
     let restored = server.front.store("messaging/restore", json!({ "input": "{}" })).await;
     assert!(restored.get("error").is_none(), "{restored}");
     server.bridge.configure(server._data.path().to_str().unwrap(), "host");
@@ -262,7 +262,7 @@ impl Server {
             { "role": "assistant", "content": answer, "turnIndex": 1, "timestamp": NOW },
         ]);
         insert_process_json(&self.database, &chat.to_string(), &turns.to_string()).unwrap();
-        self.queue.ends(id).await;
+        self.queue.ends(id);
     }
 
     async fn reacted(&self, chat: &str, message: &str, key: &str) {

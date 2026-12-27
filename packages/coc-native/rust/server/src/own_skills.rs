@@ -1,9 +1,8 @@
-//! Which folders skills are read from and the settings they go by, when no Node
-//! server runs ([`crate::own_answers`]): the answer to the query
-//! `skill-context`, as coc's `server/skills/front-registration.ts` gives it.
+//! Which folders skills are read from and the settings they go by: the answer to
+//! the query `skill-context`.
 //!
-//! [`en_dev`] is coc's `server/endev/endev-detector.ts`: whether the EnDev tool
-//! works for a repo, which is found out once and kept in the repo's data folder.
+//! [`en_dev`] says whether the EnDev tool works for a repo, which is found out
+//! once and kept in the repo's data folder.
 
 use std::path::{Path, PathBuf};
 

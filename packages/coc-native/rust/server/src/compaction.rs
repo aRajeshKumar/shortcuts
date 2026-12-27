@@ -1,16 +1,11 @@
-//! Compacts a chat here (`/compact`, or CoC on its own when the context fills
+//! Compacts a chat (`/compact`, or CoC on its own when the context fills
 //! up): the provider shortens its session's history, the chat stays as it is
-//! and gets a line that says so. What Node's
-//! `packages/coc/src/server/processes/compact-process.ts` does once it holds
-//! the chat and has found it idle; Node still does both, and queues a
-//! compaction of a busy chat.
+//! and gets a line that says so.
 //!
 //! The chat is `running` meanwhile, and its `metadata.compaction` says what is
 //! going on: `running`, then `completed` or `failed` with the earlier status
-//! back. Stopping the chat does not end a compaction.
-//!
-//! A database that cannot be written fails the compaction, naming
-//! `COC_STORE_OWNER_SQLITE=server`.
+//! back. Stopping the chat does not end a compaction. A database that cannot be
+//! written fails the compaction.
 
 use std::sync::Arc;
 

@@ -14,7 +14,6 @@ import * as crypto from 'crypto';
 import type { Duplex } from 'stream';
 import { WebSocketServer, WebSocket } from 'ws';
 import type { LanguageServerClient, LanguageServerHost } from '@plusplusoneplusplus/coc-native';
-import { getServerLogger } from '../../src/server/logging/server-logger';
 
 /** Exported so a teardown test can identify this interval among all timers. */
 export const HEARTBEAT_INTERVAL_MS = 60_000;
@@ -52,11 +51,9 @@ export class LanguageServerWebSocketServer {
     private handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void {
         this.wss.handleUpgrade(req, socket, head, (ws) => {
             ws.on('error', err => {
-                getServerLogger().warn({ err }, 'Language-server WebSocket error');
                 ws.terminate();
             });
             void this.onConnection(ws, req).catch(err => {
-                getServerLogger().error({ err }, 'Language server WebSocket connection failed');
                 ws.close(1011, 'Internal server error');
             });
         });
@@ -137,7 +134,6 @@ export class LanguageServerWebSocketServer {
         };
         client = connected;
         this.clients.add(connected);
-        getServerLogger().info({ clientId: id, workspaceId }, 'Language-server WebSocket connected');
 
         ws.on('pong', () => { connected.isAlive = true; });
         ws.on('close', () => { this.dropClient(connected); });

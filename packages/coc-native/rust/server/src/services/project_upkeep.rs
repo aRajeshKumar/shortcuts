@@ -1,8 +1,8 @@
 //! What keeps projects tidy without anyone asking:
 //!
 //! - every chat of a repo that belongs to one project moves into it, and back
-//!   once that no longer holds ([`ProjectUpkeep::reconcile_chats`]): when Node
-//!   says so (at its start and after a project changed) and every 10 minutes;
+//!   once that no longer holds ([`ProjectUpkeep::reconcile_chats`]): at the start,
+//!   after a project changed and every 10 minutes;
 //! - threads resolved long enough ago are archived
 //!   ([`ProjectUpkeep::archive_threads`]): a minute after the start and daily;
 //! - threads set aside come back when their reminder is due
@@ -10,10 +10,7 @@
 //! - threads that asked to be resolved are, once their pull requests merged
 //!   ([`ThreadResolves`]): every minute.
 //!
-//! The rules are `coc_native_core`'s. Node (coc's
-//! `server/workspaces/project-upkeep.ts`) is asked for the archive settings and
-//! for the chats in its queues, and hears of each chat archived and each thread
-//! that came back.
+//! The rules are `coc_native_core`'s.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -22,7 +19,6 @@ use std::path::Path;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use coc_base::store_owner::StoreId;
 use coc_native_core::canvas::store::CanvasStore;
 use coc_native_core::chat_tools::side_notes;
 use coc_native_core::dreams::{iso_from_millis, now_millis};
@@ -45,9 +41,8 @@ use super::project_changes::{refused, run_op};
 use super::project_service::{items, text, with_database, Known};
 use super::pull_request_actions::Actions;
 use super::thread_resolves::{ReadState, ThreadResolves};
-use super::{failed, node_query_failed, Answer};
+use super::{failed, query_failed, Answer};
 use crate::chat_database::ChatDatabase;
-use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::rpc::{query_as, send_event, Upstream};
 
 const MINUTE: Duration = Duration::from_secs(60);
@@ -79,20 +74,6 @@ pub struct ProjectUpkeep {
 impl ProjectUpkeep {
     pub fn new(chats: ChatDatabase) -> Self {
         Self { chats, node: Arc::default(), moving: Arc::default() }
-    }
-
-    /// The call Node makes.
-    pub fn register(&self, registry: &mut Registry) {
-        let upkeep = self.clone();
-        registry.register(StoreId::Projects.as_str(), "reconcile_chats", move |_| {
-            let upkeep = upkeep.clone();
-            async move {
-                let done = upkeep.reconcile_chats().await;
-                let (moved, restored) = done
-                    .map_err(|answer| ChannelError::new(ErrorCode::Internal, message(&answer)))?;
-                Ok(json!({ "moved": moved, "restored": restored }))
-            }
-        });
     }
 
     /// Starts the jobs; Node must be up.
@@ -178,7 +159,7 @@ impl ProjectUpkeep {
         let node = self.node()?;
         let settings: ArchiveSettings = query_as(node, "thread-archive-settings", &json!({}))
             .await
-            .map_err(|error| node_query_failed("the archive settings", error))?;
+            .map_err(|error| query_failed("the archive settings", error))?;
         if !settings.enabled || settings.days.is_nan() || settings.days < 1.0 {
             return Ok(0);
         }
@@ -194,7 +175,7 @@ impl ProjectUpkeep {
             let active: Vec<String> =
                 query_as(node, "active-chats", &json!({ "projectId": project }))
                     .await
-                    .map_err(|error| node_query_failed("the chats in the queue", error))?;
+                    .map_err(|error| query_failed("the chats in the queue", error))?;
             archived += self.archive_project(node, &project, &active, cutoff).await?;
         }
         if archived > 0 {

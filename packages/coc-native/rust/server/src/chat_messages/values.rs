@@ -1,6 +1,5 @@
-//! Fields of stored JSON as JavaScript reads them. A value that can't be read
-//! is an error that names its field ([`unreadable`]); Node could not answer
-//! with it either.
+//! Fields of stored JSON as JavaScript reads them. A value that can't be read is
+//! an error that names its field ([`unreadable`]).
 
 use std::borrow::Cow;
 

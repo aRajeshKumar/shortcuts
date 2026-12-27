@@ -1,9 +1,8 @@
-//! `DeleteChat`, for `chat_queue`. Coc's
-//! `server/processes/repo-chat-history-ops.ts` deletes the chats Node drops itself.
+//! `DeleteChat`, for `chat_queue`.
 //!
 //! A deleted chat takes its finished tasks and every chat started from it
-//! along. Node hears of each deleted chat (`chat-deleted`,
-//! `server/processes/front-chat-events.ts`) and drops what it keeps for it.
+//! along. Each deleted chat is told (`chat-deleted`), so that whoever keeps
+//! something for it drops that.
 
 use std::collections::HashSet;
 use std::sync::Arc;

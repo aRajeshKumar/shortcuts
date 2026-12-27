@@ -1,8 +1,7 @@
 //! The `browser` tool: which browser a command goes to, and the screenshots it
-//! saves. The server's own Chromium takes them while Node's settings say so,
-//! and the desktop window that shows the chat's workspace otherwise. Both run
-//! in this process, or Node runs the tool. Also what the tools for chats ask
-//! the open dashboard.
+//! saves. The server's own Chromium takes them while the settings say so, and the
+//! desktop window that shows the chat's workspace otherwise. Also what the tools
+//! for chats ask the open dashboard.
 
 use std::fs::{create_dir_all, remove_file, OpenOptions};
 use std::io::{ErrorKind, Write};

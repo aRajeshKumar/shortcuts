@@ -153,7 +153,7 @@ async fn start() -> Server {
         Default::default(),
     )
     .unwrap();
-    let front = Front::start_with("SANDBOX_SERVICE", stores, answers, None).await;
+    let front = Front::start_with("SandboxService", stores, answers, None).await;
 
     let remote = Remote::start("there").await;
     front.store("remote_servers/open", json!({})).await;
@@ -326,5 +326,5 @@ async fn a_ralph_session_that_cannot_start_says_why() {
     let launched = server.operation("lead", "ralph.launch", asked).await;
     assert_eq!(launched["ok"]["ok"], false, "{launched}");
     let why = launched["ok"]["error"].as_str().unwrap();
-    assert!(why.contains("runs without Node, which starting a Ralph session"), "{why}");
+    assert!(why.contains("starting a Ralph session is not possible"), "{why}");
 }

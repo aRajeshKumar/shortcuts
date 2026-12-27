@@ -4,10 +4,8 @@
 //! (`ralph_runs`) and the dreams (`dream_cards`). A better prompt for a draft
 //! is asked of a model here (`transforms`).
 //!
-//! No Node server has this service: calls that reach one come back over the
-//! internal channel (`relayed_calls`). After a change
-//! [`ScheduleRuns::changed`] reads the schedules again and tells the open
-//! pages.
+//! After a change [`ScheduleRuns::changed`] reads the schedules again and tells the
+//! open pages.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
@@ -27,7 +25,6 @@ use coc_api::v1::{
     RunAutomationRequest, RunAutomationResponse, UpdateAutomationRequest,
     UpdateAutomationResponse,
 };
-use coc_base::store_owner::StoreId;
 use coc_native_core::comments::stored::is_valid_workspace_id;
 use coc_native_core::cron::{inspect_cron, resolve_time_zone, CronClock};
 use coc_native_core::dreams::now_millis;
@@ -62,17 +59,6 @@ use crate::schedule_runs::ScheduleRuns;
 use crate::transforms::{Failure, Transforms};
 
 pub const SERVICE: &str = "AutomationService";
-/// Works only while this process owns these stores; the start checks.
-pub const STORES: &[StoreId] = &[
-    StoreId::Schedules,
-    StoreId::ScheduleRuns,
-    StoreId::Sqlite,
-    StoreId::Queue,
-    StoreId::ChatDelivery,
-    StoreId::ChatTimers,
-    StoreId::PrWatches,
-    StoreId::AgentCatalog,
-];
 pub const LIST: &str = "coc.v1.AutomationService/ListAutomations";
 pub const GET: &str = "coc.v1.AutomationService/GetAutomation";
 pub const CREATE: &str = "coc.v1.AutomationService/CreateAutomation";
@@ -88,7 +74,6 @@ const UPDATABLE: [&str; 7] =
     ["name", "triggers", "action", "state", "on_failure_stop", "source", "api_token"];
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
-    // The start refuses this service without the stores in `STORES`.
     let stores = &context.stores;
     let parts = stores.schedules.clone().zip(stores.schedule_runs.clone());
     let parts = parts.zip(stores.chats.clone().zip(stores.queue.clone()));
@@ -156,15 +141,6 @@ fn not_found(id: &str) -> Answer {
 /// The schedules' files or the chat database are not open yet.
 pub(super) fn not_open() -> Answer {
     ConnectError::new(Code::Unavailable, "the schedules are not open yet").into()
-}
-
-/// `with_database` declines until the chat database is open; nobody else has
-/// the answers of this service.
-pub(super) fn once_open(answer: Answer) -> Answer {
-    match answer {
-        Answer::Decline => not_open(),
-        answer => answer,
-    }
 }
 
 /// connect-node's answer for an error that is not a `ConnectError`.
@@ -600,7 +576,7 @@ async fn context_of(
         Ok(Context { time_zone: time_zone(), workspaces })
     })
     .await
-    .map_err(once_open)
+
 }
 
 impl Service {

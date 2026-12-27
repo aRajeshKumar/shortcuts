@@ -1,6 +1,6 @@
 # Dashboard: Notes
 
-Notes are Markdown files in a workspace's managed folder, in folders the user adds, or in task folders. `features/notes/` has the browser and editor; the server owns path checks (`server/notes/`).
+Notes are Markdown files in a workspace's managed folder, in folders the user adds, or in task folders. `features/notes/` has the browser and editor; the server owns path checks.
 
 ## Editor
 
@@ -17,6 +17,6 @@ A note, a folder or the whole workspace can have one bound chat. Moving or renam
 
 ## Sync
 
-My Work notes can sync with a user-supplied Git remote. `server/sync/` keeps a mirror clone and runs ordered ticks. The order protects against data loss; read the [sync rules](../../../../../packages/coc/src/server/sync/AGENTS.md) before changing it. Failed ticks back off, and conflicts are resolved by AI with a simple fallback and an audit record.
+My Work notes can sync with a user-supplied Git remote. The server (`notes_sync.rs` in coc-native) keeps a mirror clone and runs ordered ticks. The order protects against data loss: a baseline is checked before local files are copied into the mirror, the first reconcile deletes nothing on either side, a baseline is recorded only after its push landed, and a note written during a tick survives the copy back. Failed ticks back off, and conflicts are resolved by AI with a simple fallback and an audit record.
 
 Task files and their comments use the same editor and the shared comment service.

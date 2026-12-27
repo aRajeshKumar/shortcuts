@@ -8,7 +8,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
 import { AutomationActionKind, AutomationService, ChatService, ProjectService } from '@plusplusoneplusplus/coc-api';
@@ -29,7 +29,6 @@ describe.skipIf(why !== undefined)(`Rust front task queue${why ? ` [skipped: ${w
 
     beforeAll(async () => {
         root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-queue-')));
-        log = path.join(root, 'log.txt');
         fs.writeFileSync(path.join(root, 'task.js'), [
             'const [, , log, name, ms] = process.argv;',
             "const say = what => require('fs').appendFileSync(log, `${what} ${name}\\n`);",
@@ -42,6 +41,11 @@ describe.skipIf(why !== undefined)(`Rust front task queue${why ? ` [skipped: ${w
     afterAll(async () => {
         await front?.close();
         fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    });
+
+    // One for each test: a script that a killed server left behind writes on.
+    beforeEach(({ task }) => {
+        log = path.join(root, `log-${task.id}.txt`);
     });
 
     const said = (): string[] => fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : [];
@@ -86,7 +90,6 @@ describe.skipIf(why !== undefined)(`Rust front task queue${why ? ` [skipped: ${w
     }, 60_000);
 
     it('acts on a pause marker when it is reached', async () => {
-        fs.rmSync(log);
         await pause(true);
         await queueScript('before', 10);
         await queueScript('after', 10);
@@ -105,7 +108,6 @@ describe.skipIf(why !== undefined)(`Rust front task queue${why ? ` [skipped: ${w
     }, 60_000);
 
     it('loses and repeats nothing when coc-server is killed', async () => {
-        fs.rmSync(log);
         await pause(true);
         await queueScript('long', 4_000);
         await queueScript('next', 10);
@@ -125,7 +127,6 @@ describe.skipIf(why !== undefined)(`Rust front task queue${why ? ` [skipped: ${w
     }, 120_000);
 
     it('runs nothing twice and loses nothing, whenever coc-server is killed', async () => {
-        fs.rmSync(log);
         const names = Array.from({ length: 16 }, (_, i) => `t${String(i).padStart(2, '0')}`);
         await pause(true);
         for (const name of names) {await queueScript(name, 60);}
@@ -152,7 +153,6 @@ describe.skipIf(why !== undefined)(`Rust front task queue${why ? ` [skipped: ${w
 
     it('runs a cut-off task again as the same task when told to, also when killed while it is put back', async () => {
         await front.close();
-        fs.rmSync(log, { force: true });
         front = await startRustFront('127.0.0.1', ENV, false, undefined, ['queue:', '  restartPolicy: requeue']);
         await client(ProjectService).createRepo({ id: REPO, rootPath: root, name: 'queue' });
         await pause(true);

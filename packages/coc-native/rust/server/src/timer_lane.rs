@@ -5,13 +5,13 @@
 //!
 //! A timer takes a [`Place`] when its clock is set if it is already due, or
 //! else when its clock goes off. It waits until no place due before it is left
-//! ([`Place::first`]), then keeps the lane until its message is with Node or
-//! the chat ([`Handover`]), and no longer than [`HANDOVER_LIMIT`]: a timer
+//! ([`Place::first`]), then keeps the lane until its message is with the chat
+//! ([`Handover`]), and no longer than [`HANDOVER_LIMIT`]: a timer
 //! whose call is slow or never answers holds the others back for that long at
 //! most, never for a whole turn.
 //!
 //! So the order is kept only while each hand-over ends within the limit. One
-//! that takes longer (a slow Node, or a busy machine) lets the timers after it
+//! that takes longer (a busy machine) lets the timers after it
 //! go first. That holds for two timers of one chat too: both messages still
 //! arrive, once each, but the later due one may come first. Nothing relies on
 //! more than that.

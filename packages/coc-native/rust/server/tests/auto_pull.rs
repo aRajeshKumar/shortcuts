@@ -9,11 +9,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use crate::common;
-use axum::http::{HeaderValue, StatusCode, Uri};
+use axum::http::{StatusCode, Uri};
 use axum::Router;
 use bytes::Bytes;
-use coc_base::store_owner::StoreOwners;
 use coc_native_core::server_git::auto_pull_state::date_parse;
 use coc_server::rpc::Upstream;
 use coc_server::stores::Stores;
@@ -38,7 +36,7 @@ async fn fake_node_failing(
     let count = Arc::clone(&attempts);
     let app = Router::new().fallback(move |uri: Uri, body: Bytes| async move {
         let path = uri.path().to_owned();
-        let result = match path.trim_start_matches("/__coc_internal/v1/") {
+        let result = match path.trim_start_matches("/") {
             "query/auto-pull-repos" => {
                 if count.fetch_add(1, Ordering::SeqCst) < failures {
                     return Err(StatusCode::SERVICE_UNAVAILABLE);
@@ -58,8 +56,7 @@ async fn fake_node_failing(
         let answer = json!({ "result": result }).to_string();
         Ok(answer)
     });
-    let addr = common::serve(app).await;
-    (Upstream { addr, secret: HeaderValue::from_static("s") }, events, attempts)
+    (Upstream::new(app), events, attempts)
 }
 
 #[tokio::test]
@@ -76,8 +73,7 @@ async fn startup_retries_until_the_third_answer_and_arms_every_repo() {
         {"id": "two", "rootPath": "/two"}
     ])));
     let (node, _, attempts) = fake_node_failing(dir.path(), repos, 2).await;
-    let owner = |key: &str| (key == "COC_STORE_OWNER_GIT_OPS").then(|| "server".to_owned());
-    let stores = Stores::for_owners(&StoreOwners::from_env(owner).unwrap());
+    let stores = Stores::new();
     tokio::time::timeout(
         Duration::from_secs(30),
         stores.auto_pull.as_ref().unwrap().start(node, tokio_util::sync::CancellationToken::new()),
@@ -86,7 +82,7 @@ async fn startup_retries_until_the_third_answer_and_arms_every_repo() {
     .unwrap();
     assert_eq!(attempts.load(Ordering::SeqCst), 3);
     for id in ["one", "two"] {
-        assert!(call(&stores, "auto_pull_next_run", json!({"repoId": id})).await.is_string());
+        assert!(next_run(&stores, id).is_some());
     }
 }
 
@@ -99,8 +95,7 @@ async fn changed_during_retry_keeps_the_existing_timer_and_stop_ends_retries() {
     );
     let repos = Arc::new(Mutex::new(json!([{"id": "one", "rootPath": "/one"}])));
     let (node, _, attempts) = fake_node_failing(dir.path(), repos, 1).await;
-    let owner = |key: &str| (key == "COC_STORE_OWNER_GIT_OPS").then(|| "server".to_owned());
-    let stores = Stores::for_owners(&StoreOwners::from_env(owner).unwrap());
+    let stores = Stores::new();
     let pull = stores.auto_pull.as_ref().unwrap().clone();
     let stop = tokio_util::sync::CancellationToken::new();
     let start_stop = stop.clone();
@@ -112,16 +107,16 @@ async fn changed_during_retry_keeps_the_existing_timer_and_stop_ends_retries() {
     })
     .await
     .unwrap();
-    call(&stores, "auto_pull_changed", json!({"repoId": "one"})).await;
-    let before = call(&stores, "auto_pull_next_run", json!({"repoId": "one"})).await;
-    assert!(before.is_string());
+    preference_changed(&stores, "one").await;
+    let before = next_run(&stores, "one");
+    assert!(before.is_some());
     tokio::time::timeout(Duration::from_secs(7), task).await.unwrap().unwrap();
-    assert_eq!(call(&stores, "auto_pull_next_run", json!({"repoId": "one"})).await, before);
+    assert_eq!(next_run(&stores, "one"), before);
     assert_eq!(attempts.load(Ordering::SeqCst), 3);
 
     let repos = Arc::new(Mutex::new(json!([])));
     let (node, _, attempts) = fake_node_failing(dir.path(), repos, usize::MAX).await;
-    let stores = Stores::for_owners(&StoreOwners::from_env(owner).unwrap());
+    let stores = Stores::new();
     let pull = stores.auto_pull.as_ref().unwrap().clone();
     let stop = tokio_util::sync::CancellationToken::new();
     let start_stop = stop.clone();
@@ -155,9 +150,18 @@ fn read(file: &Path) -> Value {
     serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap()
 }
 
-/// `call`s `op` on the channel as Node does.
-async fn call(stores: &Stores, op: &str, body: Value) -> Value {
-    stores.channel().get("git_ops", op).unwrap()(body).await.unwrap()
+/// When the next pull of a repo is due.
+fn next_run(stores: &Stores, repo: &str) -> Option<String> {
+    stores.auto_pull.as_ref().unwrap().next_run(repo)
+}
+
+/// A preference of the repo was saved.
+async fn preference_changed(stores: &Stores, repo: &str) {
+    stores.auto_pull.as_ref().unwrap().changed(repo).await.unwrap();
+}
+
+fn open_operations(stores: &Stores, data: &str) {
+    stores.git_ops.as_ref().unwrap().open_in(data).unwrap();
 }
 
 #[tokio::test]
@@ -202,32 +206,28 @@ async fn pulls_the_repos_that_want_it_and_follows_their_preferences() {
     let repos = Arc::new(Mutex::new(json!(listed)));
     let (node, events) = fake_node(&data, repos.clone()).await;
 
-    let owner = |key: &str| (key == "COC_STORE_OWNER_GIT_OPS").then(|| "server".to_owned());
-    let stores = Stores::for_owners(&StoreOwners::from_env(owner).unwrap());
-    let open = json!({"dataDir": data, "maxJobs": 10, "input": r#"{"now":""}"#});
-    call(&stores, "mark_stale_running_jobs", open).await;
-    let next = async |id: &str| call(&stores, "auto_pull_next_run", json!({"repoId": id})).await;
+    let stores = Stores::new();
+    open_operations(&stores, data.to_str().unwrap());
+    let next = |id: &str| next_run(&stores, id);
     // Minutes from now to a repo's next pull.
-    let due = async |id: &str| {
-        let next = date_parse(next(id).await.as_str().expect(id));
+    let due = |id: &str| {
+        let next = date_parse(&next(id).expect(id));
         let now = std::time::SystemTime::UNIX_EPOCH.elapsed().unwrap().as_millis() as f64;
         ((next - now) / 60_000.0).round()
     };
-    let changed = async |id: &str| {
-        call(&stores, "auto_pull_changed", json!({"repoId": id})).await;
-    };
+    let changed = |id: &'static str| preference_changed(&stores, id);
 
-    // Before Node is healthy a change does nothing: the start reads them all.
+    // Before the start a change does nothing: the start reads them all.
     changed("clean").await;
-    assert_eq!(next("clean").await, Value::Null);
+    assert_eq!(next("clean"), None);
     stores
         .auto_pull
         .as_ref()
         .unwrap()
         .start(node, tokio_util::sync::CancellationToken::new())
         .await;
-    assert_eq!((due("clean").await, due("dirty").await, due("new").await), (0.0, 0.0, 45.0));
-    assert_eq!(next("off").await, Value::Null);
+    assert_eq!((due("clean"), due("dirty"), due("new")), (0.0, 0.0, 45.0));
+    assert_eq!(next("off"), None);
 
     // The first pull after a start comes after 5 seconds, the second after 8.
     for _ in 0..600 {
@@ -244,9 +244,9 @@ async fn pulls_the_repos_that_want_it_and_follows_their_preferences() {
     assert_eq!(skipped["outcome"], "skipped-dirty", "{skipped}");
     assert!(skipped["message"].as_str().unwrap().contains("uncommitted changes"), "{skipped}");
     assert_eq!(git(&folder("dirty"), &["rev-parse", "HEAD"]), old);
-    assert_eq!((due("clean").await, due("dirty").await), (30.0, 30.0));
+    assert_eq!((due("clean"), due("dirty")), (30.0, 30.0));
 
-    // Only the pull is a job, and Node heard of it.
+    // Only the pull is a job, and its change is told.
     let store = stores.git_ops.as_ref().unwrap().store().unwrap();
     let latest =
         |id: &str| store.call("get_latest", &format!(r#"{{"workspaceId":"{id}"}}"#)).unwrap();
@@ -256,21 +256,21 @@ async fn pulls_the_repos_that_want_it_and_follows_their_preferences() {
     assert_eq!(*events.lock().unwrap(), [json!({"repoId": "clean", "trigger": "pull"})]);
 
     // Changed preferences: the same interval keeps the timer.
-    let before = next("new").await;
+    let before = next("new");
     changed("new").await;
-    assert_eq!(next("new").await, before);
+    assert_eq!(next("new"), before);
     prefer("new", true, 10);
     prefer("off", true, 20);
     prefer("clean", false, 30);
     for id in ["new", "off", "clean"] {
         changed(id).await;
     }
-    assert_eq!((due("new").await, due("off").await), (10.0, 20.0));
-    assert_eq!(next("clean").await, Value::Null);
-    // A repo Node no longer has.
+    assert_eq!((due("new"), due("off")), (10.0, 20.0));
+    assert_eq!(next("clean"), None);
+    // A repo that is gone.
     *repos.lock().unwrap() = json!([]);
     changed("new").await;
-    assert_eq!(next("new").await, Value::Null);
+    assert_eq!(next("new"), None);
 }
 
 #[tokio::test]
@@ -347,14 +347,8 @@ async fn auto_pull_updates_an_initialized_submodule() {
         {"id": "offline", "rootPath": offline.to_string_lossy()}
     ])));
     let (node, _) = fake_node(&data, repos).await;
-    let owner = |key: &str| (key == "COC_STORE_OWNER_GIT_OPS").then(|| "server".to_owned());
-    let stores = Stores::for_owners(&StoreOwners::from_env(owner).unwrap());
-    call(
-        &stores,
-        "mark_stale_running_jobs",
-        json!({"dataDir": data.to_string_lossy(), "maxJobs": 10, "input": r#"{"now":""}"#}),
-    )
-    .await;
+    let stores = Stores::new();
+    open_operations(&stores, data.to_str().unwrap());
     stores
         .auto_pull
         .as_ref()

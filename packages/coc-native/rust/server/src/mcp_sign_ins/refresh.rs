@@ -1,9 +1,8 @@
-//! Keeps the MCP sign-ins of Copilot's CLI alive when no Node server runs, as
-//! coc's `server/mcp-oauth/mcp-oauth-infrastructure.ts` does: tokens from
-//! Microsoft are refreshed before they expire, and older sign-ins to the same
-//! server are deleted. The rules are in core's `mcp_oauth::maintenance`.
+//! Keeps the MCP sign-ins of Copilot's CLI alive: tokens from Microsoft are
+//! refreshed before they expire, and older sign-ins to the same server are deleted.
+//! The rules are in core's `mcp_oauth::maintenance`.
 //!
-//! On purpose unlike Node: the settings are read before each pass, so turning it
+//! The settings are read before each pass, so turning it
 //! on or off needs no restart, and nothing is touched while the global MCP
 //! config can't be read, because that names the Teams server CoC signs in to
 //! itself.

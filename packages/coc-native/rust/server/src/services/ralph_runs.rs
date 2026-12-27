@@ -1,14 +1,11 @@
 //! Ralph sessions on `AutomationService`: a repo's sessions, one with its
 //! journal, and the actions on one (continue, new loop, resume, answer, stop,
-//! submit a pull request, change the limit). For `node` this is coc's
-//! `server/rpc/ralph-automations.ts` over `server/routes/ralph-*-ops.ts`;
-//! checks run in its order and with its texts.
+//! submit a pull request, change the limit).
 //!
-//! The list needs only the session files. The rest also needs the task queues
-//! and the chat database, so it is declined while Node owns those. Node still
-//! puts a task in its queue first (`ralph-enqueue`), updates the open pages
-//! (`ralph-session-changed`) and tells whatever waits for a session that it
-//! ended (`ralph-ended`); see coc's `server/ralph/front-ralph.ts`.
+//! The list needs only the session files. The rest also needs the task queues and
+//! the chat database. A change is told to the open pages
+//! (`ralph-session-changed`), and the end of a session to whatever waits for it
+//! (`ralph-ended`).
 //!
 //! `ralph_starts` starts a session, `ralph_follow` does what follows a task.
 
@@ -37,7 +34,7 @@ use serde_json::json;
 use super::automation_service::{automation_id, not_open};
 use super::chat_queue::{head, refuse, ChatQueue};
 use super::chat_reads::blocking;
-use super::{failed, node_query_failed, Answer, Code};
+use super::{failed, query_failed, Answer, Code};
 use crate::chat_messages::values::{int32, items, number, object, slice, string, text, Read};
 use crate::file_store::FileStore;
 use crate::json::json_struct;
@@ -591,12 +588,12 @@ impl RalphRuns {
     pub(super) async fn queue_task(&self, task: &Js) -> Read<Result<String, String>> {
         let body = json!({ "task": task.stringify() });
         let queued = query_and_wait(&self.node, "ralph-enqueue", &body).await;
-        let queued = queued.map_err(|error| node_query_failed("queueing a Ralph task", error))?;
+        let queued = queued.map_err(|error| query_failed("queueing a Ralph task", error))?;
         if let Some(why) = queued["refused"].as_str() {
             return Ok(Err(why.to_owned()));
         }
         let id = queued["id"].as_str().map(str::to_owned);
-        id.map(Ok).ok_or_else(|| failed("queueing a Ralph task", "Node named no task"))
+        id.map(Ok).ok_or_else(|| failed("queueing a Ralph task", "there is no task"))
     }
 
     pub(super) async fn enqueue(
@@ -900,7 +897,7 @@ impl RalphRuns {
         // What waits for the session would wait forever.
         query_and_wait(&self.node, "ralph-ended", &body)
             .await
-            .map_err(|error| node_query_failed("telling Node that the session stopped", error))?;
+            .map_err(|error| query_failed("reporting that the session stopped", error))?;
         Ok(Done::default())
     }
 

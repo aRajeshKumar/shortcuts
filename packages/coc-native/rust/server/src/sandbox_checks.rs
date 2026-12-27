@@ -1,15 +1,10 @@
-//! What is looked at regularly while this process owns the sandboxes
-//! (`COC_STORE_OWNER_SANDBOXES=server`): the free disk space each minute and
-//! each sandbox's size, pull requests that merged or closed elsewhere,
+//! What is looked at regularly for the sandboxes: the free disk space each minute
+//! and each sandbox's size, pull requests that merged or closed elsewhere,
 //! sandboxes whose work is done, and each hour the idle ones and the spare
-//! checkouts. Was the `sandboxes:*` background jobs of coc's
-//! `routes/index.ts` and what they call in
-//! `server/sandboxes/sandbox-service.ts`; Node runs them only for sandboxes of
-//! its own.
+//! checkouts.
 //!
-//! Node recovers the sandboxes when it starts and says when that is done
-//! (`sandbox-recovered`). The settings come with its `sandbox-context` answer,
-//! asked before each look. A failed look is logged and tried again next time.
+//! It starts once the sandboxes are recovered. The settings are read before each
+//! look. A failed look is logged and tried again next time.
 
 use std::collections::{HashMap, HashSet};
 use std::future::Future;

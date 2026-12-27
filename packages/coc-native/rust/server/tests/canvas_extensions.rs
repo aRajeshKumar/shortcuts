@@ -9,10 +9,11 @@ use std::time::Duration;
 
 use crate::common;
 use crate::common::{Answers, Front};
-use coc_server::canvas_extensions::CanvasExtensions;
+use coc_native_core::canvas_extensions::Owner;
+use coc_server::canvas_extensions::{CanvasExtensions, Runtime};
 use coc_server::chat_database::ChatDatabase;
 use coc_server::stores::Stores;
-use serde_json::{json, Value};
+use serde_json::json;
 
 const WAIT: Duration = Duration::from_secs(20);
 /// Touches `beat` as long as it lives, and never joins.
@@ -20,7 +21,7 @@ const BEATS: &str = "import { writeFileSync } from 'node:fs';
 setInterval(() => writeFileSync('beat', process.env.CANVAS_TEST + Date.now()), 20);";
 
 struct Server {
-    front: Front,
+    _front: Front,
     extensions: CanvasExtensions,
     /// Holds the repo, whose one extension beats.
     data: tempfile::TempDir,
@@ -60,29 +61,36 @@ async fn start() -> Option<Server> {
     };
     let folders = json!([{ "directory": folder, "ownerWorkspaceId": "ws", "repoRoot": repo }]);
     let answers = Answers::from([("canvas-extension-folders", folders.into())]);
-    let front = Front::start_with("CHAT_SERVICE", stores, answers, None).await;
+    let front = Front::start_with("ChatService", stores, answers, None).await;
     extensions.connect(&front.node);
-    let server = Server { front, extensions, data };
+    let server = Server { _front: front, extensions, data };
     server.configure(true).await;
     Some(server)
 }
 
-impl Server {
-    async fn call(&self, op: &str, body: Value) -> Value {
-        self.front.store(&format!("canvas_extensions/{op}"), body).await
-    }
+fn owner(chat: &str) -> Owner {
+    Owner { workspace_id: "ws".into(), process_id: chat.into() }
+}
 
+impl Server {
     async fn configure(&self, enabled: bool) {
-        let runtime = json!({
-            "command": "node", "args": [], "env": [["CANVAS_TEST", "set"]], "protocolVersion": 3,
-        });
-        let done = self.call("configure", json!({ "enabled": enabled, "runtime": runtime })).await;
-        assert_eq!(done, json!({ "result": null }));
+        let runtime = Runtime {
+            command: "node".into(),
+            args: Vec::new(),
+            env: vec![("CANVAS_TEST".into(), "set".into())],
+            protocol_version: 3.0,
+        };
+        self.extensions.configure(enabled, runtime).await;
     }
 
     /// Starts the chat's extension, which is still starting when this answers.
-    async fn session(&self, chat: &str) -> Value {
-        self.call("session", json!({ "workspaceId": "ws", "processId": chat, "waitMs": 100 })).await
+    fn session(&self, chat: &str) {
+        let (extensions, owner) = (self.extensions.clone(), owner(chat));
+        tokio::spawn(async move { extensions.brought(&owner).await });
+    }
+
+    async fn stop(&self, chat: &str) {
+        self.extensions.stop_chat(&owner(chat), false).await.unwrap();
     }
 
     fn beat(&self) -> PathBuf {
@@ -110,17 +118,16 @@ async fn dead(beat: &Path) {
 async fn an_extension_ends_when_its_chat_goes_or_extensions_are_turned_off() {
     let Some(server) = start().await else { return };
     let beat = server.beat();
-    assert_eq!(server.session("one").await, json!({ "result": "[]" }));
+    server.session("one");
     beats(&beat).await;
-    let gone = json!({ "workspaceId": "ws", "processId": "one", "deleted": false });
-    assert_eq!(server.call("stop-chat", gone).await, json!({ "result": null }));
+    server.stop("one").await;
     dead(&beat).await;
 
-    server.session("two").await;
+    server.session("two");
     beats(&beat).await;
     server.configure(false).await;
     dead(&beat).await;
-    server.session("two").await;
+    server.session("two");
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(!beat.exists(), "an extension ran while they are off");
 }
@@ -129,12 +136,12 @@ async fn an_extension_ends_when_its_chat_goes_or_extensions_are_turned_off() {
 async fn stopping_ends_every_extension_and_starts_none() {
     let Some(server) = start().await else { return };
     let beat = server.beat();
-    server.session("one").await;
-    server.session("two").await;
+    server.session("one");
+    server.session("two");
     beats(&beat).await;
     server.extensions.stop().await;
     dead(&beat).await;
-    server.session("one").await;
+    server.session("one");
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(!beat.exists(), "an extension ran after the stop");
 }
@@ -149,17 +156,15 @@ async fn a_chat_reopened_while_its_extension_ends_gets_a_new_one() {
         "{BEATS}\nprocess.on('SIGTERM', () => {{\n  writeFileSync('ending', '');\n  setTimeout(() => process.exit(), 300);\n}});"
     );
     std::fs::write(server.data.path().join("repo/extensions/beats/extension.mjs"), slow).unwrap();
-    server.session("one").await;
+    server.session("one");
     beats(&beat).await;
-    let stop = json!({ "workspaceId": "ws", "processId": "one", "deleted": false });
     let reopen = async {
         while !ending.exists() {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
-        server.session("one").await
+        server.session("one");
     };
-    let (stopped, _) = tokio::join!(server.call("stop-chat", stop), reopen);
-    assert_eq!(stopped, json!({ "result": null }));
+    tokio::join!(server.stop("one"), reopen);
     std::fs::remove_file(&beat).unwrap();
     beats(&beat).await;
 }

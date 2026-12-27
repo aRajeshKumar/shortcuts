@@ -82,7 +82,7 @@ impl Server {
             json!({})
         });
         let front = Front::start_answering(
-            "PROJECT_SERVICE",
+            "ProjectService",
             [
                 ("project-rules", json!({ "exclusiveWriter": false, "serverIds": ["s1"] }).into()),
                 ("project-clones", json!({ "hostname": "here", "clones": {} }).into()),
@@ -102,7 +102,7 @@ impl Server {
         .await;
         let data = tempfile::tempdir().unwrap();
         fs::create_dir(data.path().join("coc")).unwrap();
-        front.store("sqlite/open", json!({ "dataDir": data.path().join("coc") })).await;
+        front.open(data.path().join("coc")).await;
         let server = Server { front, data, kept };
         fs::create_dir_all(server.data.path().join("app/docs")).unwrap();
         fs::write(server.data.path().join("app/docs/plan.md"), "plan").unwrap();

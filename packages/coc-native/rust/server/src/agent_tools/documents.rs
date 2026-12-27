@@ -1,8 +1,6 @@
-//! What the artifact, canvas and comment tools read and write: the records
-//! under the data directory, each change under a lock Node's changes take too;
-//! the diff comments in the chat database; and the web page comments, which
-//! only a server that owns their store answers. Node hears of what the open
-//! pages have to show.
+//! What the artifact, canvas and comment tools read and write: the records under
+//! the data directory, each change under a lock; the diff comments in the chat
+//! database; and the web page comments. What the open pages have to show is told.
 
 use std::time::Duration;
 

@@ -2,9 +2,8 @@
 //! and `<dataDir>/repos/<workspaceId>/preferences.json`.
 //!
 //! Any process may read them: a write replaces a file atomically and nothing
-//! is cached. One process owns the writes (`settings` in
-//! `coc_base::store_owner`), and each is a compare-and-swap on the text the
-//! change was computed from, so no change undoes another one.
+//! is cached. Each write is a compare-and-swap on the text the change was
+//! computed from, so no change undoes another one.
 
 use std::fs;
 use std::sync::Mutex;

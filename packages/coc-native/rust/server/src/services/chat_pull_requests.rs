@@ -1,5 +1,4 @@
-//! The badges of the pull requests chats opened, for `Chat.pull_requests`:
-//! coc's `server/rpc/chat-pull-requests.ts`, for a server without Node.
+//! The badges of the pull requests chats opened, for `Chat.pull_requests`.
 //!
 //! Which chat opened what is in the chat database. The states come from GitHub
 //! and Azure DevOps with this server's sign-ins. A read never waits for them:

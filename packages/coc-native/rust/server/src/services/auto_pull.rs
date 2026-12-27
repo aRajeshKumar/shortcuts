@@ -1,15 +1,7 @@
-//! Automatic pulls: one timer per repo whose `autoPull` preference is on.
-//!
-//! They belong to the process that owns the git operation jobs
-//! (`COC_STORE_OWNER_GIT_OPS`), since each pull is such a job; for `node` they
-//! are coc's `server/git/auto-pull-manager.ts`. `git_rules` plans each timer,
-//! so a restart goes on with the countdown from the last run, and
-//! `git_run::pull_unattended` is what a timer does.
-//!
-//! The timers start once Node is healthy ([`AutoPull::start`]). Node then says
-//! when a repo's preferences changed (`git_ops/auto_pull_changed`) and asks
-//! when the next pull is due (`git_ops/auto_pull_next_run`). The list of repos
-//! is Node's: it is asked for on every run and never kept.
+//! Automatic pulls: one timer per repo whose `autoPull` preference is on. Each pull
+//! is a git operation job. `git_rules` plans each timer, so a restart goes on with
+//! the countdown from the last run, and `git_run::pull_unattended` is what a timer
+//! does. The list of repos is asked for on every run and never kept.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -17,7 +9,6 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
 use coc_api::v1::AutoPullStatus;
-use coc_base::store_owner::StoreId;
 use coc_native_core::preferences::{read_repo_preferences, ToolPolicy, Val};
 use coc_native_core::providers::util::iso_from_millis;
 use coc_native_core::ralph::json::Js;
@@ -28,14 +19,14 @@ use coc_native_core::server_git::git_rules;
 use coc_native_core::server_git::safe_pull::PullResult;
 use coc_native_core::storage_snapshot::layout::repo_data_path;
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::json;
 use tokio::time::{interval_at, Instant, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
 
 use super::git_run::{now_ms, pull_unattended};
 use super::git_service::time;
 use crate::credentials::Credentials;
-use crate::internal::{ChannelError, ErrorCode, Registry};
+use crate::internal::{ChannelError, ErrorCode};
 use crate::rpc::{self, RpcError, Upstream};
 use crate::startup_retry;
 use crate::stores::GitOps;
@@ -89,23 +80,6 @@ impl AutoPull {
             node: OnceLock::new(),
             timers: Mutex::default(),
         }))
-    }
-
-    /// The calls Node makes.
-    pub fn register(&self, registry: &mut Registry) {
-        let auto_pull = self.clone();
-        registry.register(StoreId::GitOps.as_str(), "auto_pull_changed", move |body| {
-            let auto_pull = auto_pull.clone();
-            async move {
-                auto_pull.changed(repo_id(&body)?).await?;
-                Ok(Value::Null)
-            }
-        });
-        let auto_pull = self.clone();
-        registry.register(StoreId::GitOps.as_str(), "auto_pull_next_run", move |body| {
-            let next = repo_id(&body).map(|id| auto_pull.next_run(id));
-            async move { next.map(|next| json!(next)) }
-        });
     }
 
     /// Arm a timer for every repo that wants one. Repos that are overdue start
@@ -167,7 +141,7 @@ impl AutoPull {
     }
 
     /// When the repo is pulled next, as an ISO instant.
-    fn next_run(&self, repo_id: &str) -> Option<String> {
+    pub fn next_run(&self, repo_id: &str) -> Option<String> {
         self.timers().by_repo.get(repo_id).map(|timer| iso_from_millis(timer.next_run_at_ms))
     }
 
@@ -269,11 +243,6 @@ impl AutoPull {
 
 async fn repos(node: &Upstream) -> Result<Repos, RpcError> {
     rpc::query_as(node, REPOS_QUERY, &json!({})).await
-}
-
-fn repo_id(body: &Value) -> Result<&str, ChannelError> {
-    let missing = || ChannelError::new(ErrorCode::InvalidArgument, "repoId is required");
-    body["repoId"].as_str().filter(|id| !id.is_empty()).ok_or_else(missing)
 }
 
 fn state_file(data_dir: &str, repo_id: &str) -> PathBuf {

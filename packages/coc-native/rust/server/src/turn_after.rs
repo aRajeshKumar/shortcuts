@@ -1,11 +1,8 @@
-//! What follows a chat turn that ran here, when this process owns it
-//! (`COC_STORE_OWNER_TURN_AFTER=server`, which needs the chat database, the
-//! queues, chat delivery, crons and pull request watches here too). For `node`
-//! it is the end of coc's `server/executors/process-lifecycle-runner.ts` and
-//! the callbacks of `server/queue/queue-executor-bridge.ts` it calls.
+//! What follows a chat turn.
 //!
 //! [`TurnAfter::after_turn`] runs once the turn's end is stored, just before
-//! Node hears of it (`turn-ended`), and does in Node's order:
+//! `turn-ended` is told, and does in this order:
+//!
 //!
 //! - A chat's first turn, unless it failed, and only when it completed:
 //!   1. the automatic compaction (`checkAutoCompact`): when the response took
@@ -24,16 +21,11 @@
 //!   complete tells nobody.
 //!
 //! What a Ralph task leads to is [`crate::services::ralph_follow`]'s, after the
-//! task: Node's `onRalphNext` does nothing while the queue is here. The chat's
-//! title is named here too, after each turn ([`TurnAfter::name_chat`]). Node
-//! still binds the pull requests the chat opened and does what only it keeps
-//! (live status lines, questions, background tasks).
+//! task. The chat's title is named here too, after each turn
+//! ([`TurnAfter::name_chat`]).
 //!
-//! Node does none of this for a turn that ran here while the switch is on,
-//! and nothing here falls back to Node: a step that fails is logged, as Node
-//! logs it, and the others still run. The chat's lock is the one Node's
-//! `ProcessOperationAdmission` takes ([`ChatLocks`]); queue changes are made
-//! by Node first (`queue-change`), as every change of a queue is.
+//! A step that fails is logged, and the others still run. What changes the chat
+//! does so with its lock ([`ChatLocks`]).
 
 use std::sync::{Arc, OnceLock};
 

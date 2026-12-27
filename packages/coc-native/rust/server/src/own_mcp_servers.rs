@@ -1,8 +1,6 @@
-//! How a repo's MCP servers are and what signing in to them takes, when no
-//! Node server runs ([`crate::own_answers`]): the queries `mcp-server-state`,
-//! `mcp-sign-in` and `mcp-sign-in-completed`. Node's words for them are in
-//! coc's `server/routes/mcp-config-ops.ts`, `server/mcp/mcp-tools-discovery.ts`
-//! and `server/mcp-oauth/front-mcp-sign-ins.ts`.
+//! How a repo's MCP servers are and what signing in to them takes
+//! ([`crate::own_answers`]): the queries `mcp-server-state`, `mcp-sign-in` and
+//! `mcp-sign-in-completed`.
 //!
 //! A server's state is what its sign-in says ([`Mode`] tells whose), unless
 //! it was connected to within the last [`SEEN_FOR`]. Connecting lists its
@@ -10,8 +8,7 @@
 //! directly for the others. The Microsoft Teams server always gets the token of
 //! CoC's own account. No answer or log line has a token or a server's config.
 //!
-//! On purpose unlike Node: the settings are read for each question, so a changed
-//! provider needs no restart.
+//! The settings are read for each question, so a changed provider needs no restart.
 
 use std::collections::HashMap;
 use std::convert::Infallible;
@@ -668,7 +665,6 @@ impl OwnMcpServers {
         let why = match send(Codec::Json, Bytes::from(body.to_string())).await {
             Answer::Message(_) => return true,
             Answer::Error(error) => format!("{:?}", error.code),
-            Answer::Decline => "this server doesn't take it".to_owned(),
         };
         eprintln!("[coc-server] a chat's message is not sent again after its sign-in: {why}");
         false

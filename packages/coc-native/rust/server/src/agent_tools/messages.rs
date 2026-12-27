@@ -1,17 +1,12 @@
 //! What `send_message` and `cancel_thread` read and do: the chats they name,
 //! the message one chat gives another, and the chat that is started.
 //!
-//! A message goes through [`ChatDelivery`] when this process owns that. It
-//! joins the chat's running turn if that can take it, which Node knows, and
-//! waits for the next turn otherwise. Once `chats.post` answers, the chat has
-//! the message, once, whatever is restarted. A new chat is a task in the
-//! queue, when this process owns that; its id is chosen first, so that an add
-//! whose answer got lost is not made twice.
-//!
-//! Left to Node (`agent-tool-op`): a message with images to a chat whose turns
-//! Node runs; the running turn a cancel stops; sandboxes and Ralph here. Chats
-//! on other servers are started and followed up by the workspace directory when
-//! this process keeps the servers and the channel, and by Node otherwise.
+//! A message goes through [`ChatDelivery`]. It joins the chat's running turn if
+//! that can take it, and waits for the next turn otherwise. Once `chats.post`
+//! answers, the chat has the message, once, whatever is restarted. A new chat is a
+//! task in the queue; its id is chosen first, so that an add whose answer got lost
+//! is not made twice. Chats on other servers are started and followed up by the
+//! workspace directory.
 
 use std::sync::Arc;
 

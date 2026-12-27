@@ -319,7 +319,10 @@ impl<'a> Bridge<'a> {
                     return Ok(Js::Str(task));
                 }
             }
-            "acknowledged" => answers.acknowledged(&string(&value)).await?,
+            "acknowledged" => {
+                answers.receipts().acknowledge_task(&string(&value))?;
+                answers.reconcile().await?;
+            }
             "acknowledgedMessage" => {
                 let (team, channel) = {
                     let world = self.world.world();

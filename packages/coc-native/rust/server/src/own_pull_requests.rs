@@ -1,7 +1,6 @@
-//! What the `create_pull_request` tool asks of the server when no Node server
-//! runs (`own_turn_tools`): the repos a chat may open one from, which chat it
-//! belongs to, the sandbox that follows it and the mark a refused sign-in
-//! leaves on the chat. Coc's `llm-tools/create-pull-request-tool.ts`.
+//! What the `create_pull_request` tool asks of the server: the repos a chat may
+//! open one from, which chat it belongs to, the sandbox that follows it and the
+//! mark a refused sign-in leaves on the chat.
 //!
 //! [`crate::pull_request_opener`] opens it, and [`crate::pr_watches`] watches
 //! it. Without the watches none is offered.

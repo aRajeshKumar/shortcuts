@@ -1,23 +1,14 @@
 //! Export and import of all of CoC's data as file transfers,
-//! `GET /api/admin/export` and `POST /api/admin/import?mode=replace|merge`,
-//! with `COC_SERVICE_OWNER_SERVER_SERVICE=server` while this front owns the
-//! chat database, the settings files and the schedules
-//! (`COC_STORE_OWNER_{SQLITE,SETTINGS,SCHEDULES}=server`). Node's is coc's
-//! `server/admin/admin-data-routes.ts`.
+//! `GET /api/admin/export` and `POST /api/admin/import?mode=replace|merge`.
 //!
 //! An import takes only an `application/json` body, which a page of another
 //! site cannot send without a preflight. A replace import deletes everything
 //! first (`storage_snapshot::wipe_plan`). The queue, the open canvases and the
-//! pages are Node's: its `import-begin`, `import-wiped` and `import-end`
-//! queries (coc's `server/admin/admin-front.ts`) stop and restart them;
-//! `own_answers` does when no Node server runs.
+//! pages stop for it and restart after (`import-begin`, `import-wiped` and
+//! `import-end`, answered in `own_answers`).
 //!
-//! `ServerService/WipeData` deletes the same and puts nothing back, like coc's
-//! `server/storage/data-wiper.ts`. This process closes the canvases it runs;
-//! Node tells the pages (`wipe-end`), or
-//! `own_changes` does when no Node server runs. A wipe leaves Node's queue
-//! as it is, so tasks that Node still has in memory stay there, as when Node
-//! wipes; without Node the queues are emptied too.
+//! `ServerService/WipeData` deletes the same and puts nothing back; it closes the
+//! canvases, empties the queues, and `own_changes` tells the pages.
 //!
 //! Imports and wipes run one after the other, and to the end when the client
 //! leaves. A failed import or export is answered with status 500 and what
@@ -108,7 +99,7 @@ struct DataTransfer {
 impl DataTransfer {
     fn store(&self) -> Result<(Database, String), String> {
         let store = self.chats.get().zip(self.chats.data_dir());
-        let (database, dir) = store.ok_or("the Node server has not opened the chats yet")?;
+        let (database, dir) = store.ok_or("the chats are not open yet")?;
         Ok((database, dir.to_string_lossy().into_owned()))
     }
 
@@ -226,7 +217,7 @@ impl DataTransfer {
 
     async fn tell(&self, query: &str, body: &Value) -> Result<Value, String> {
         let told = rpc::query_and_wait(&self.node, query, body).await;
-        told.map_err(|error| format!("the Node server did not take {query}: {error}"))
+        told.map_err(|error| format!("{query} was not taken: {error}"))
     }
 }
 

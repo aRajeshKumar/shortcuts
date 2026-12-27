@@ -1,10 +1,8 @@
 //! `coc.v1.FileService` notes roots, answered for `file_service`: `ListRoots`,
 //! `CreateRoot` and `DeleteRoot`. The rules are
-//! `coc_native_core::notes_roots`. The roots added are the repo's `additionalNotesRoots`
-//! preference, changed with the same compare-and-swap as Node's
-//! `updateRepoPreferences`; Node then hears `repo-preferences-changed`. The
-//! workspace comes from Node's list (`ProjectService.ListRepos`) and the data
-//! folder from its `data-dir` query.
+//! `coc_native_core::notes_roots`. The roots added are the repo's
+//! `additionalNotesRoots` preference, changed by compare-and-swap;
+//! `repo-preferences-changed` tells who follows it.
 
 use std::sync::{Arc, OnceLock};
 
@@ -25,7 +23,7 @@ use coc_native_core::storage_snapshot::layout::repo_data_path;
 use serde_json::json;
 
 use super::file_service::{blocking, invalid, required};
-use super::{failed, failed_unknown, node_query_failed, Answer, Code, ConnectError, Registry};
+use super::{failed, failed_unknown, query_failed, Answer, Code, ConnectError, Registry};
 use crate::rpc::{self, Upstream};
 use crate::services::ServiceContext;
 
@@ -161,9 +159,9 @@ impl Roots {
     /// Node's `workspace`: the registered workspace `id`, else `Workspace not
     /// found`; and the data folder.
     pub(super) async fn workspace(&self, id: &str) -> Result<Workspace, Answer> {
-        let repo = rpc::registered_repo(self.node.addr, id, false)
+        let repo = rpc::registered_repo(&self.node, id, false)
             .await
-            .map_err(|error| node_query_failed("asking Node for the workspace", error))?;
+            .map_err(|error| query_failed("looking up the workspace", error))?;
         let Some(repo) = repo else {
             return Err(ConnectError::new(Code::NotFound, "Workspace not found").into());
         };
@@ -176,9 +174,9 @@ impl Roots {
         }
         let answer = rpc::query(&self.node, "data-dir", &json!({}))
             .await
-            .map_err(|error| node_query_failed("asking Node for the data folder", error))?;
+            .map_err(|error| query_failed("looking up the data folder", error))?;
         let Some(data_dir) = answer["dataDir"].as_str().filter(|dir| !dir.is_empty()) else {
-            return Err(failed("asking Node for the data folder", "no dataDir in its answer"));
+            return Err(failed("looking up the data folder", "no dataDir in its answer"));
         };
         Ok(self.data_dir.get_or_init(|| data_dir.to_owned()).clone())
     }

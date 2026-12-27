@@ -159,7 +159,6 @@ export declare class ForgeGitCancellation {
 
 /** forge's `GitOpsStore` over one data directory. */
 export declare class ForgeGitOpsStore {
-  /** Throws when `coc-server` owns the store. */
   constructor(dataDir: string, maxJobs: number)
   /**
    * Run one operation on its JSON input; resolves with
@@ -2135,7 +2134,7 @@ export interface AcceptedAttachment {
 
 /**
  * Runs one change on the account list in `data_dir` and writes it (see
- * `accounts::change`). Throws when the store belongs to coc-server.
+ * `accounts::change`).
  */
 export declare function accountsChange(dataDir: string, opJson: string): string
 
@@ -2395,9 +2394,6 @@ export declare function archiveTaskItem(repo: TaskRepoRequest, path: string, arc
 
 /** `sandboxes`: the workspaces of the project's sandboxes on this computer. */
 export declare function artifactsFolderSettings(dataDir: string, projectId: string, sandboxes: Array<string>): Promise<string>
-
-/** Throw unless this (Node) process may open store `id` itself. */
-export declare function assertNodeMayOpenStore(id: string): void
 
 /** A file that is neither text nor an image: the prompt names its path. */
 export interface AttachedBinaryFile {
@@ -5635,8 +5631,6 @@ export declare function importSnapshotScheduleRuns(database: NativeDatabaseHandl
  * Apply the process database schema and migrations, then stamp the current
  * `user_version`. A database below the supported floor is refused, before
  * anything is written, with a `[sqlite-schema:too-old:<version>]` error.
- * When coc-server owns the database it has done this: Node then only joins,
- * and never migrates or checkpoints.
  */
 export declare function initializeProcessDatabase(database: NativeDatabaseHandle): void
 
@@ -10180,18 +10174,6 @@ export declare function storageWriteBlobs(dataDir: string, itemsJson: string, mo
  */
 export declare function storageWriteQueues(dataDir: string, itemsJson: string, mode: string, savedAt: string): StorageRestored
 
-/** One store and the process that opens it (`node` or `server`). */
-export interface StoreOwnerEntry {
-  id: string
-  owner: string
-}
-
-/**
- * Every store's owner, read once per process from `COC_STORE_OWNER_<ID>`.
- * Throws on a value other than `node` or `server`.
- */
-export declare function storeOwners(): Array<StoreOwnerEntry>
-
 export declare function stripAttachedFileBlocks(text: string): string
 
 /** Drop full-line `//` comments from JSONC text (Copilot CLI config files). */
@@ -10702,19 +10684,6 @@ export declare function triggerActionRoute(triggerJson: string, hasDurableAdmiss
 export declare function triggerStaleRepairCheck(triggerJson: string | undefined | null, deliveryId: string, canRead: boolean, pr?: NativeTriggerPrHead | undefined | null): NativeTriggerStaleCheck
 
 export declare function trimTrailingPathSeparators(p: string): string
-
-/** One provider and the process that runs its turns (`node` or `server`). */
-export interface TurnOwnerEntry {
-  provider: string
-  owner: string
-}
-
-/**
- * Every provider's turn owner, read once per process from
- * `COC_TURN_OWNER_<PROVIDER>`. Throws on a value other than `node` or
- * `server`, or a switch no provider has.
- */
-export declare function turnOwners(): Array<TurnOwnerEntry>
 
 /** One metric's distribution; values absent when `n` is 0. */
 export interface TurnPerformanceDistributionOutput {

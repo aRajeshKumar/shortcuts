@@ -100,8 +100,8 @@ impl Server {
             "dataDir": folder, "tokenStore": tokens, "context": { "remoteUrl": GITHUB },
         });
         let answers = [("agent-launch", launch), ("account-context", answer(account))].into();
-        let front = Front::start_with("SETTING_SERVICE", stores, answers, None).await;
-        front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+        let front = Front::start_with("SettingService", stores, answers, None).await;
+        front.open(data.path()).await;
         let database = Database::open(data.path().join("processes.db"), false).unwrap();
         for repo in ["app", "other"] {
             let root = data.path().join(repo);

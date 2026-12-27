@@ -1,8 +1,6 @@
-//! What a restart left behind in the chats, when no Node server runs
-//! (`without_node`): a chat whose turn was cut off is ended or waits again,
-//! lines about commands that no longer run go away, and seconds later a chat
-//! that was cut off is told to continue (coc's `finalize-orphaned-turn.ts`,
-//! `restart-resume.ts` and the start in its `server/index.ts`).
+//! What a restart left behind in the chats: a chat whose turn was cut off is
+//! ended or waits again, lines about commands that no longer run go away, and
+//! seconds later a chat that was cut off is told to continue.
 //!
 //! The plan to continue a chat is its `metadata.restartResume`, which pages
 //! show; the message itself is one of its [`ChatPlans`].

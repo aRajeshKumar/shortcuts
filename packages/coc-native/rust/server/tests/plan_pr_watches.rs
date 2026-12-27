@@ -77,7 +77,7 @@ async fn a_plan_waits_for_its_pull_request_on_github() {
     let queues = TaskQueues::new(chats.clone());
     let stores =
         Stores { queue: Some(queues.clone()), chats: Some(chats.clone()), ..Stores::default() };
-    let front = Front::start_with("CHAT_SERVICE", stores, Answers::default(), None).await;
+    let front = Front::start_with("ChatService", stores, Answers::default(), None).await;
     let seq = Mutex::new(0);
     let change = |op: &str, args: Value| {
         let seq = {
@@ -109,7 +109,7 @@ async fn a_plan_waits_for_its_pull_request_on_github() {
     });
     let changed = json!({ "results": [null] });
     let (node, seen) =
-        node_answering([("pull-request-scope", scope), ("queue-change", changed.into())]).await;
+        node_answering([("pull-request-scope", scope), ("queue-change", changed.into())]);
     let pace = Duration::from_millis(20);
     tokio::spawn(PlanPrWatches::with_pace(queues, chats, pace, pace).run(node));
 

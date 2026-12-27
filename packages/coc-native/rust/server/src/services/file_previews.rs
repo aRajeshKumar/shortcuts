@@ -1,10 +1,9 @@
 //! `GetFile`'s views of a repo root (a preview, what a path names, an HTML
 //! check and a file's own spelling) and `GetFile` on the server root, answered
 //! for `file_service`. What may be read and what a preview shows is
-//! `coc_native_core::task_files::preview`, which Node's `/api/raw` runs through
-//! the addon.
+//! `coc_native_core::task_files::preview`.
 //!
-//! Node says where the repo is and which folders outside it are trusted
+//! Where the repo is and which folders outside it are trusted is asked for
 //! (`settings-context`). A sandbox's checkouts are in the chat database.
 
 use coc_api::v1::{
@@ -29,7 +28,7 @@ use super::file_service::{blocking, chat_database, file, invalid, repo_root, req
 use super::sandbox_messages::{items, text};
 use super::sandbox_reads::sandbox_record;
 use super::settings::Context;
-use super::{failed, node_query_failed, Answer, Code, ConnectError};
+use super::{failed, query_failed, Answer, Code, ConnectError};
 use crate::chat_database::ChatDatabase;
 use crate::rpc;
 
@@ -73,7 +72,7 @@ impl Previews {
     }
 
     async fn identity(&self, id: &str, path: String) -> Result<FilePreview, Answer> {
-        let folder = repo_root(self.roots.node.addr, id).await?.ok_or_else(|| unknown_repo(id))?;
+        let folder = repo_root(&self.roots.node, id).await?.ok_or_else(|| unknown_repo(id))?;
         blocking(move || {
             with_flavor(|flavor| resolve_file_identity(&HostFs, flavor, &folder, &path))
                 .map(|path| FilePreview { path, ..Default::default() })
@@ -132,9 +131,9 @@ impl Previews {
         let path = server_fs::resolve_path(&path, &home());
         let within = |folder: &String| coc_native_core::task_files::is_within(&path, folder);
         if !context.trusted_dirs.iter().any(within) && !within(&context.data_dir) {
-            let repos = rpc::registered_repos(self.roots.node.addr, Vec::new(), true)
+            let repos = rpc::registered_repos(&self.roots.node, Vec::new(), true)
                 .await
-                .map_err(|error| node_query_failed("asking Node for the repo folders", error))?;
+                .map_err(|error| query_failed("looking up the repo folders", error))?;
             let mut folders = repos.iter().map(|repo| &repo.root_path);
             if !folders.any(|folder| !folder.is_empty() && within(folder)) {
                 let message = "Path is outside trusted directories";

@@ -2,10 +2,10 @@
 //! first: coc's `server/admin/serve-loop-pid.ts` for this process.
 //!
 //! `coc serve` names the loop's pid after it checked that the loop is its own
-//! parent (`commands/serve-front.ts`). Without that script the loop is this
+//! parent (`commands/serve.ts`). Without that script the loop is this
 //! process's own parent and named by [`LOOP_ENV`]. Each variable is read once at startup
 //! and removed, so that no shell, chat or test server started from here can
-//! signal the real loop; only the Node server gets it again.
+//! signal the real loop.
 
 use std::sync::OnceLock;
 
@@ -46,22 +46,21 @@ fn parent() -> Option<u32> {
     None
 }
 
-/// The pid to hand on to the Node server.
-pub fn pid() -> Option<i32> {
-    LOOP.get().copied().flatten().map(|found| found.pid)
-}
-
 /// Ask the loop to build and then restart the server, while `coc serve` is
 /// still this process's parent. False without a loop that takes it.
 pub fn ask_to_update() -> bool {
     let Some(found) = LOOP.get().copied().flatten() else { return false };
-    if parent() != Some(found.parent) {
-        return false;
-    }
-    #[cfg(unix)]
+    parent() == Some(found.parent) && signal(found.pid)
+}
+
+#[cfg(unix)]
+fn signal(pid: i32) -> bool {
     // SAFETY: kill(2) has no memory effects.
-    return unsafe { libc::kill(found.pid, libc::SIGUSR1) } == 0;
-    #[cfg(not(unix))]
+    unsafe { libc::kill(pid, libc::SIGUSR1) == 0 }
+}
+
+#[cfg(not(unix))]
+fn signal(_pid: i32) -> bool {
     false
 }
 

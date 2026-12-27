@@ -10,7 +10,6 @@ import { gitServer } from './helpers/git-server';
 import type { RustServer } from '../helpers/rust-server';
 import { safeRmSync } from '../helpers/safe-rm';
 import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
-import { sandboxRepoIds } from '../../src/server/sandboxes/sandbox-repo-ids';
 
 function git(cwd: string, ...args: string[]): string {
     return execFileSync('git', args, { cwd, encoding: 'utf-8', env: { ...process.env, GIT_AUTHOR_NAME: 'Dev', GIT_AUTHOR_EMAIL: 'dev@example.com', GIT_COMMITTER_NAME: 'Dev', GIT_COMMITTER_EMAIL: 'dev@example.com' } }).trim();
@@ -59,8 +58,6 @@ describe('Connect RPC: GitService', () => {
         expect(status.changes.map(c => c.path)).toEqual(['n.txt']);
         await expect(client().getStatus({ repoId: 'sandbox-sb1/other' })).rejects.toMatchObject({ code: Code.NotFound });
         await expect(client().getStatus({ repoId: 'sandbox-nope/repo' })).rejects.toMatchObject({ code: Code.NotFound });
-        expect(sandboxRepoIds(served.store, 'sandbox-sb1')).toEqual(['sandbox-sb1/repo']);
-        expect(sandboxRepoIds(served.store, 'ws1')).toEqual([]);
     });
 
     it('reports status: branch, changes relative to root_path, and the parts asked for', async () => {

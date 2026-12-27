@@ -354,12 +354,6 @@ impl TeamsAnswers {
         self.deliver_due(None).await
     }
 
-    /// The queue took a task's requests on.
-    pub async fn acknowledged(&self, task_id: &str) -> Result<(), String> {
-        self.receipts().acknowledge_task(task_id)?;
-        self.deliver_due(Some(task_id)).await
-    }
-
     /// A chat took on the request of a message.
     pub async fn acknowledged_message(&self, message: [&str; 3]) -> Result<(), String> {
         let tasks = self.receipts().acknowledge_message(message)?;

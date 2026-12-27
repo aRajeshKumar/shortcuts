@@ -1,13 +1,9 @@
 //! ExtensionService's language server calls: a repo's configuration with the
 //! presets layered in, one-click installs, and its live sessions.
 //!
-//! The configuration file, its rules and the installs are `coc_native_core`'s,
-//! which Node runs through the addon. Node writes the file too, under the same
-//! file lock. The sessions run here (`crate::language_servers`) when this front
-//! owns them, and else in the Node process, behind its WebSocket: its
-//! `language-servers` query lists and restarts them, and its
-//! `language-servers-changed` event makes it replace those whose definition
-//! changed.
+//! The configuration file, its rules and the installs are `coc_native_core`'s. The
+//! sessions run in `crate::language_servers`; a changed configuration replaces
+//! those whose definition changed.
 
 
 use coc_api::json::Struct;
@@ -31,7 +27,7 @@ use serde_json::value::{to_raw_value, RawValue};
 use serde_json::{json, Value};
 
 use super::git_service::{invalid, time};
-use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry};
+use super::{failed, query_failed, Answer, Code, ConnectError, Registry};
 use crate::chat_messages::values::text;
 use crate::json::{json_struct, struct_json};
 use crate::language_servers::LanguageServers as OwnServers;
@@ -116,7 +112,7 @@ impl Source {
     async fn own(own: &OwnServers, repo_id: &str, retried: bool) -> Result<Live, Answer> {
         let asked = own.context(repo_id).await;
         let context =
-            asked.map_err(|error| node_query_failed("asking Node about the repo", error))?;
+            asked.map_err(|error| query_failed("looking up the repo", error))?;
         let states = own.states(repo_id).await;
         let sessions = states.map_err(|error| failed("listing the language servers", error))?;
         let (data_dir, facts) = (context.data_dir, context.facts);
@@ -126,9 +122,9 @@ impl Source {
     async fn query(&self, body: Value) -> Result<Live, Answer> {
         let answer = rpc::slow_query(&self.node, "language-servers", &body).await;
         let answer =
-            answer.map_err(|error| node_query_failed("asking Node for the sessions", error))?;
+            answer.map_err(|error| query_failed("looking up the sessions", error))?;
         serde_json::from_value(answer)
-            .map_err(|error| failed("reading Node's language server sessions", error))
+            .map_err(|error| failed("reading the language server sessions", error))
     }
 }
 

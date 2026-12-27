@@ -1,8 +1,5 @@
-//! Ending a chat's work when no Node server runs (`without_node`): the acts
-//! `stop`, `force-fail` and `force-fail-running` of `chat-act`. The rules of a
-//! stop are those of coc's `server/processes/cancel-conversation.ts`, and of the
-//! others those of `forceFail` and `forceFailRunning` in its
-//! `server/queue/queue-ops.ts`.
+//! Ending a chat's work: the acts `stop`, `force-fail` and `force-fail-running`
+//! of `chat-act`.
 //!
 //! A stop takes the chat's tasks out of the queue and ends the turn that runs.
 //! What the person sent that still waits goes back to them; what CoC itself has

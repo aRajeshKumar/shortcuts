@@ -1,9 +1,8 @@
 //! `coc-server --port <p> --host <h> [--node <path>] [--entry <index.js>]
-//! [--ready-timeout <secs>] -- <extra serve args>`.
+//! -- <extra serve args>`.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 pub const USAGE: &str = "\
 Usage: coc-server [options] [-- <extra args for `coc serve`>]
@@ -13,40 +12,15 @@ Runs the CoC server.
 Options:
   -p, --port <port>          Port to listen on (default 4000; 0 picks one)
   -H, --host <host>          Address to bind (default 127.0.0.1)
-      --node <path>          Node executable (env COC_SERVER_NODE, default `node`)
-      --entry <path>         CoC CLI entry, packages/coc/dist/index.js
+      --node <path>          Node executable for extensions and scripts
+                             (env COC_SERVER_NODE, default `node`)
+      --entry <path>         packages/coc/dist/index.js, beside CoC's own files
                              (env COC_SERVER_ENTRY; default: found next to this binary)
-      --ready-timeout <s>    Seconds to wait for the child's /api/health (default 120)
-      --without-node         Start no `coc serve` child, the default. With
-                             COC_SERVER_WITHOUT_NODE=0 one runs beside this
-                             server
       --ready-file <path>    Write the address this listens on there once the
                              server answers
-      --forward-stdin        Copy this process's stdin to the child's, and close
-                             the child's when it ends (a parent's control channel)
+      --forward-stdin        Take requests to stop from stdin, and stop when it
+                             ends (a parent's control channel)
   -h, --help                 Show this help
-
-Environment:
-  COC_SERVICE_OWNER_<SERVICE>=node|server
-                             Answer that service's methods that have a Rust
-                             handler here instead of in Node (default node),
-                             e.g. COC_SERVICE_OWNER_SETTING_SERVICE=server
-  COC_STORE_OWNER_<STORE>=node|server
-                             Which process opens a store (default node), e.g.
-                             COC_STORE_OWNER_COMMENTS=server; a service moves
-                             after the stores it writes
-  COC_TURN_OWNER_ACP=node|server
-                             Run the Node server's ACP (Freehand) chat turns in
-                             this process (default node: in the Node server)
-  COC_TURN_OWNER_CLAUDE=node|server
-                             Run the Node server's Claude chat turns in this
-                             process (default node: in the Node server)
-  COC_TURN_OWNER_CODEX=node|server
-                             Run the Node server's Codex chat turns in this
-                             process (default node: in the Node server)
-  COC_TURN_OWNER_COPILOT=node|server
-                             Run the Node server's Copilot CLI processes in
-                             this process (default node: in the Node server)
 ";
 
 #[derive(Debug, PartialEq)]
@@ -55,10 +29,7 @@ pub struct Options {
     pub host: String,
     pub node: OsString,
     pub entry: Option<PathBuf>,
-    pub ready_timeout: Duration,
-    /// Start no Node server (see `without_node`), unless told to.
-    pub without_node: bool,
-    /// Copy stdin to the child's stdin (else the child's is empty).
+    /// Take requests to stop from stdin ([`crate::own_stop`]).
     pub forward_stdin: bool,
     pub extra: Vec<OsString>,
     /// Gets the address listened on, as one line, once the server answers.
@@ -76,8 +47,6 @@ impl Options {
             host: "127.0.0.1".into(),
             node: filled("COC_SERVER_NODE").unwrap_or_else(|| "node".into()),
             entry: filled("COC_SERVER_ENTRY").map(PathBuf::from),
-            ready_timeout: Duration::from_secs(120),
-            without_node: env("COC_SERVER_WITHOUT_NODE").is_none_or(|value| value != "0"),
             forward_stdin: false,
             extra: Vec::new(),
             ready_file: None,
@@ -130,18 +99,9 @@ pub fn parse(
                 options.host = value("--host")?.to_string_lossy().into_owned();
             }
             "--node" => options.node = value("--node")?,
-            "--without-node" => options.without_node = true,
             "--forward-stdin" => options.forward_stdin = true,
             "--entry" => options.entry = Some(value("--entry")?.into()),
             "--ready-file" => options.ready_file = Some(value("--ready-file")?.into()),
-            "--ready-timeout" => {
-                let raw = value("--ready-timeout")?;
-                let secs: u64 = raw
-                    .to_str()
-                    .and_then(|s| s.parse().ok())
-                    .ok_or_else(|| format!("invalid --ready-timeout {}", raw.to_string_lossy()))?;
-                options.ready_timeout = Duration::from_secs(secs);
-            }
             _ => return Err(format!("unknown option {text} (pass `coc serve` options after --)")),
         }
     }
@@ -175,7 +135,7 @@ fn find_entry(exe: Option<&Path>, cwd: Option<&Path>) -> Option<PathBuf> {
 }
 
 /// Whether `entry` is of a server archive (`scripts/build-server-archive.mjs`):
-/// coc's files are there, but no Node server to start.
+/// coc's files are there, but not the script.
 pub fn is_without_script(entry: &Path) -> bool {
     let build = Path::new("server").join("core").join("build-info.js");
     !entry.is_file() && entry.with_file_name(build).is_file()
@@ -207,9 +167,6 @@ mod tests {
         assert_eq!(o.host, "127.0.0.1");
         assert_eq!(o.node, "node");
         assert_eq!(o.entry, None);
-        assert_eq!(o.ready_timeout, Duration::from_secs(120));
-        assert!(o.without_node);
-        assert!(!options(&[], &[("COC_SERVER_WITHOUT_NODE", "0")]).without_node);
         assert!(!o.forward_stdin);
         assert!(o.extra.is_empty());
     }
@@ -225,8 +182,6 @@ mod tests {
                 "e.js",
                 "--ready-file",
                 "r",
-                "--ready-timeout",
-                "5",
                 "--forward-stdin",
                 "--",
                 "-d",
@@ -240,7 +195,6 @@ mod tests {
         assert_eq!(o.node, "/opt/node");
         assert_eq!(o.entry, Some(PathBuf::from("e.js")));
         assert_eq!(o.ready_file, Some(PathBuf::from("r")));
-        assert_eq!(o.ready_timeout, Duration::from_secs(5));
         assert!(o.forward_stdin);
         assert_eq!(o.extra, vec![OsString::from("-d"), "x".into(), "--mcp".into()]);
         assert_eq!(options(&["--node", "n"], &[("COC_SERVER_NODE", "env")]).node, "n");

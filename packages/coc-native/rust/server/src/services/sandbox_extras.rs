@@ -1,7 +1,7 @@
 //! What another server sends along when it makes a sandbox here, for
 //! `sandbox_writes`: its project's own MCP servers and skills, and the plugins
-//! and Global skills the sandbox's chats run with. Both are kept in the
-//! sandbox's data folder, where Node reads them when a chat starts.
+//! and Global skills the sandbox's chats run with. Both are kept in the sandbox's
+//! data folder, where they are read when a chat starts.
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;

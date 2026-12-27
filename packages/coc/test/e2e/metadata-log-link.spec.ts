@@ -13,7 +13,6 @@ import * as os from 'os';
 import * as path from 'path';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
 import { seedProcess, seedQueueTask, seedWorkspace, request, sessionOf } from './fixtures/seed';
-import { WITHOUT_NODE } from './fixtures/without-node';
 import type { Page } from '@playwright/test';
 
 /** Poll GET /api/queue/:id until status matches or timeout expires. */
@@ -107,7 +106,7 @@ test.describe('Metadata popover — log link', () => {
             await expect(logLink).toBeVisible();
             const href = await logLink.getAttribute('href');
             expect(href).toContain('#logs?sessionId=');
-            expect(href).toContain(WITHOUT_NODE ? await sessionOf(serverUrl, `queue_${taskId}`) : 'e2e-session-42');
+            expect(href).toContain(await sessionOf(serverUrl, `queue_${taskId}`));
         } finally {
             cleanup();
         }
@@ -187,7 +186,7 @@ test.describe('Metadata popover — log link', () => {
                 null,
                 { timeout: 5_000 },
             );
-            const session = WITHOUT_NODE ? await sessionOf(serverUrl, `queue_${taskId}`) : 'nav-session-99';
+            const session = await sessionOf(serverUrl, `queue_${taskId}`);
             expect(page.url()).toContain(`#logs?sessionId=${session}`);
 
             await expect(page.locator('[data-testid="logs-view"]')).toBeVisible({ timeout: 8_000 });

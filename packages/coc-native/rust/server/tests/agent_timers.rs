@@ -68,13 +68,12 @@ async fn start() -> Server {
         ("queue-change", json!({ "results": ["id"] }).into()),
         ("agent-tool-op", json!(json!({ "ok": "from Node" }).to_string()).into()),
     ]);
-    let front = Front::start_with("CHAT_SERVICE", stores, answers, None).await;
-    for _ in 0..500 {
-        if timers.on() && watches.on() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
+    let front = Front::start_with("ChatService", stores, answers, None).await;
+    let limit = Duration::from_secs(10);
+    assert_eq!(
+        (timers.known_on(limit).await, watches.known_on(limit).await),
+        (Some(true), Some(true))
+    );
     front.node_got();
     Server { front, database, watches, _data: data }
 }
@@ -87,7 +86,7 @@ impl Server {
             "context": { "processId": chat },
         });
         let body = json!({ "id": chat, "turn": chat, "tools": [tool] });
-        let made = self.front.store("agent_tools/register", body).await["result"].clone();
+        let made = self.front.store("agent_tools/offer", body).await["result"].clone();
         let client = reqwest::Client::builder().no_proxy().build().unwrap();
         let sent = client
             .post(format!("{}/call", made["endpoint"].as_str().unwrap()))

@@ -5,11 +5,9 @@
 
 use crate::common;
 use bytes::Bytes;
-use coc_base::service_owner::ServiceOwners;
-use coc_base::store_owner::StoreOwners;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::process_ops::insert_process_json;
-use coc_server::services::{self, chat_service::COMPLETE_PROMPT, Answer, Codec, Registry};
+use coc_server::services::{chat_service::COMPLETE_PROMPT, Answer, Codec, Registry};
 use coc_server::stores::Stores;
 use serde_json::{json, Value};
 
@@ -30,25 +28,13 @@ impl Server {
         let (node, asked) = common::node_answering([
             ("prompt-completion", agent.into()),
             ("settings-context", context.into()),
-        ])
-        .await;
-        let owned = |key: &str| {
-            ["SQLITE", "SETTINGS", "ACCOUNTS", "QUEUE", "AGENT_CATALOG"]
-                .contains(&key.trim_start_matches("COC_STORE_OWNER_"))
-                .then(|| "server".to_owned())
-        };
-        let stores = Stores::for_owners(&StoreOwners::from_env(owned).unwrap());
-        let owners = [
-            ("COC_SERVICE_OWNER_CHAT_SERVICE".to_owned(), "server".to_owned()),
-            ("COC_SERVICE_OWNER_SETTING_SERVICE".to_owned(), "server".to_owned()),
-        ];
-        let owners = ServiceOwners::from_vars(services::SERVED, owners).unwrap();
-        let registry = Registry::for_owners(&owners, &node, &stores);
+        ]);
+        let stores = Stores::new();
+        let registry = Registry::serving(&["ChatService", "SettingService"], &node, &stores);
 
-        let open = json!({ "dataDir": data.path() });
-        stores.channel().get("sqlite", "open").unwrap()(open).await.unwrap();
-        let config = json!({ "configPath": data.path().join("config.yaml") });
-        stores.channel().get("settings", "open-config").unwrap()(config).await.unwrap();
+        let config = data.path().join("config.yaml");
+        stores.chats.as_ref().unwrap().open(data.path().to_str().unwrap()).unwrap();
+        stores.settings.as_ref().unwrap().open(config.to_str().unwrap(), None).unwrap();
         let database = Database::open(data.path().join("processes.db"), false).unwrap();
         let chat = json!({
             "id": "c", "type": "chat", "promptPreview": "Fix it", "fullPrompt": "Fix the login",

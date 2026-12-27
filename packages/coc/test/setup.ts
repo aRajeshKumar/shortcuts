@@ -1,11 +1,4 @@
-/**
- * Vitest global setup — Safety net that prevents real Copilot SDK calls in tests.
- *
- * Auto-mocks `sdkServiceRegistry.getOrThrow` from `@plusplusoneplusplus/forge`
- * to return a stub that **throws** if any method is called. Tests that need AI
- * should inject a mock `aiService` via `createExecutionServer({ aiService })`.
- */
-
+/** What every test file starts with: polyfills, stubs and settings that keep a test to its own files. */
 import { vi, expect } from 'vitest';
 import { setDefaultResultOrder } from 'node:dns';
 import { setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net';
@@ -92,44 +85,3 @@ if (typeof window !== 'undefined') {
         } as unknown as typeof IntersectionObserver;
     }
 }
-
-vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
-    const original = await importOriginal<typeof import('@plusplusoneplusplus/forge')>();
-    const throwingStub = {
-        sendMessage: () => { throw new Error('Real SDK call leaked in test — inject a mock aiService'); },
-        isAvailable: () => { throw new Error('Real SDK call leaked in test — inject a mock aiService'); },
-        sendFollowUp: () => { throw new Error('Real SDK call leaked in test — inject a mock aiService'); },
-        hasKeptAliveSession: () => { throw new Error('Real SDK call leaked in test — inject a mock aiService'); },
-        canResumeSession: () => { throw new Error('Real SDK call leaked in test — inject a mock aiService'); },
-    };
-    return {
-        ...original,
-        sdkServiceRegistry: {
-            getOrThrow: (_name: string) => throwingStub,
-        },
-        loadConfigFile: (filePath?: string) => {
-            // Return undefined to allow tests to handle missing config gracefully
-            return undefined;
-        },
-    };
-});
-vi.mock('../src/agents', async (importOriginal) => {
-    const original = await importOriginal<typeof import('../src/agents')>();
-    const throwingStub = {
-        sendMessage: () => { throw new Error('Real SDK call leaked in test — inject a mock aiService'); },
-        isAvailable: () => { throw new Error('Real SDK call leaked in test — inject a mock aiService'); },
-        sendFollowUp: () => { throw new Error('Real SDK call leaked in test — inject a mock aiService'); },
-        hasKeptAliveSession: () => { throw new Error('Real SDK call leaked in test — inject a mock aiService'); },
-        canResumeSession: () => { throw new Error('Real SDK call leaked in test — inject a mock aiService'); },
-    };
-    return {
-        ...original,
-        sdkServiceRegistry: {
-            getOrThrow: (_name: string) => throwingStub,
-        },
-        loadConfigFile: (filePath?: string) => {
-            // Return undefined to allow tests to handle missing config gracefully
-            return undefined;
-        },
-    };
-});

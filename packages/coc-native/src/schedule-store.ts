@@ -1,7 +1,6 @@
 /**
- * What coc still does with schedules, which coc-server owns: tell it where
- * they are, hand it those of old versions, and the storage snapshot's
- * schedule files (js-yaml's exact `dump` output) and `schedule_runs`.
+ * The schedules of a storage snapshot: the schedule files (js-yaml's exact
+ * `dump` output) and `schedule_runs`.
  *
  * Values cross as JSON text so key order survives (`undefined` fields are
  * dropped, as js-yaml dropped them). File failures throw Node's `fs` error
@@ -11,12 +10,9 @@
  * from the pre-port TypeScript.
  */
 
-import { internalChannel } from './internal-channel';
 import { observed } from './observe';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
-import { localTimeZone } from './cron';
-import { storeOwner } from './store-owner';
 import { type NativeDatabase, nativeDatabaseHandle, withSqliteError } from './sqlite';
 
 /** The exact addon slice the schedule store capability requires. */
@@ -80,23 +76,6 @@ export function writeSnapshotScheduleYamls(dir: string, schedules: readonly unkn
     } catch (error) {
         throw withFsCode(error);
     }
-}
-
-// ============================================================================
-// Changing schedules
-// ============================================================================
-
-/** Tell coc-server where the schedules are; it alone changes them, and answers AutomationService calls from then on. */
-export async function openSchedules(dataDir: string): Promise<void> {
-    await internalChannel().call('schedules', 'open', { dataDir });
-}
-
-/** Write one user schedule as it is, in coc-server. */
-export async function saveSchedule(dataDir: string, repoId: string, entry: object): Promise<void> {
-    const args = JSON.stringify({ repoId, entry, nowMs: Date.now(), timeZone: localTimeZone() });
-    const text = await internalChannel().call<string>('schedules', 'save', { dataDir, args });
-    const { error } = JSON.parse(text) as { error?: string };
-    if (error !== undefined) throw withFsCode(new Error(error));
 }
 
 // ============================================================================

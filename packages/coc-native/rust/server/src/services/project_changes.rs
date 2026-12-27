@@ -1,10 +1,6 @@
 //! `CreateProject`, `UpdateProject` and `DeleteProject`. Each reads, checks and
-//! writes under the lock that Node's agent tools take too (`repo_groups::lock`).
-//!
-//! Node answers `project-rules` before a change (is one writer per repo on, and
-//! the registered servers) and hears of it afterwards
-//! (`server/workspaces/front-projects.ts`). Pausing and resuming (`paused_at`)
-//! is in `project_pause`.
+//! writes under the lock that the agents' tools take too (`repo_groups::lock`).
+//! Pausing and resuming (`paused_at`) is in `project_pause`.
 //!
 //! Deleting a project removes this server's sandboxes that were made for it.
 //! While one has a running chat or work that is only there, nothing is deleted
@@ -37,7 +33,7 @@ use super::project_service::{get_project, items, not_found, repo_writer, text, w
 use super::sandbox_reads::{unreadable, Reads};
 use super::sandbox_service::blocking;
 use super::sandbox_writes::detached;
-use super::{failed, node_query_failed, project_pause, Answer, Code, ConnectError, Registry};
+use super::{failed, query_failed, project_pause, Answer, Code, ConnectError, Registry};
 use crate::chat_database::ChatDatabase;
 use crate::rpc::{self, Upstream};
 use crate::sandboxes::Sandboxes;
@@ -109,7 +105,7 @@ pub(super) struct Rules {
 impl Rules {
     pub(super) async fn ask(node: &Upstream) -> Result<Self, Answer> {
         let rules = rpc::query_as::<Self>(node, "project-rules", &json!({})).await;
-        rules.map_err(|error| node_query_failed("the project settings", error))
+        rules.map_err(|error| query_failed("the project settings", error))
     }
 }
 
@@ -185,7 +181,7 @@ impl Changes {
         // Node must know the project before it can hold chats and schedules.
         let body = json!({ "projectId": id, "action": "added" });
         if !rpc::send_event(&self.node, "project-changed", &body).await {
-            return Err(failed("announcing the project", "the Node server did not take it"));
+            return Err(failed("announcing the project", "nobody took it"));
         }
         Ok(CreateProjectResponse { project: self.load(id).await? })
     }

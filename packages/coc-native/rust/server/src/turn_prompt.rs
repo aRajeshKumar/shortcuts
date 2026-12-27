@@ -1,21 +1,14 @@
-//! Step 2 of a chat turn that runs here (see `chat_turns`): what the model is
-//! told, meaning the prompt, the system message, the skills and the provider's
-//! own tools that are off. Was `buildModeOptions` and `decorateChatTurnPrompt`
-//! of coc's `server/executors/chat-base-executor.ts` and of its commit, note,
-//! comment, task and Ralph executors, the same part of `follow-up-executor.ts`, and the
-//! text half of `chat-turn-context-builder.ts`, which Node's turns still use.
+//! Step 2 of a chat turn (see `chat_turns`): what the model is told, meaning the
+//! prompt, the system message, the skills and the provider's own tools that are
+//! off.
 //!
 //! The chat must have its new user message: the blocks the model gets with it
 //! are recorded on it. A block the session still holds is not sent again; the
 //! rules for that are in `coc_native_core::executors`. The mode in [`Ask::chat`]
 //! is the previous one: that is the chat as the turn found it.
 //!
-//! The chat database must be this front's. Node is asked for the settings, the
-//! skill folders, and the repos of other servers when a message names one
-//! (`#repo@server`).
-//!
-//! No turn takes this path yet. Tests compare it with Node's over the internal
-//! channel (`turn_prompt/prompt`).
+//! The settings, the skill folders, and the repos of other servers when a message
+//! names one (`#repo@server`) are asked for.
 
 pub(crate) mod stopped;
 mod written;
@@ -52,7 +45,7 @@ use coc_native_core::sqlite::Database;
 use coc_native_core::storage_snapshot::layout::repo_data_path;
 use coc_native_core::store::process::update_last_user_turn_field;
 use coc_native_core::store::process_ops::{
-    get_process_head_json, get_process_json, get_workspaces_json, update_process_json,
+    get_process_head_json, get_workspaces_json, update_process_json,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -60,12 +53,10 @@ use serde_json::{json, Value};
 use crate::chat_database::ChatDatabase;
 use crate::chat_skills::{for_chat, Picked, Place};
 use crate::chat_turns::{Ask, Prompt, Settings, Start, Style};
-use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::live_config::LiveConfig;
 use crate::rpc::{query, Upstream};
 use crate::services::sandbox_service::NoHost;
 use crate::services::settings::Context;
-use crate::services::turn_place;
 use crate::services::Answer;
 use crate::turn_settings::sent_images;
 use written::{is_final_check, ralph_iteration, TaskMessage};
@@ -278,80 +269,6 @@ impl TurnPrompt {
         let data_dir = data_dir.to_string_lossy().into_owned();
         let done = tokio::task::spawn_blocking(move || work(&database, &data_dir)).await;
         done.map_err(|error| error.to_string())?
-    }
-
-    /// Answers the tests that compare this with Node.
-    pub fn register(&self, registry: &mut Registry) {
-        let turns = self.clone();
-        registry.register("turn_prompt", "prompt", move |body| {
-            let turns = turns.clone();
-            async move {
-                let told = turns.compared(body).await;
-                told.map_err(|error| ChannelError::new(ErrorCode::Internal, error))
-            }
-        });
-    }
-
-    async fn compared(&self, body: Value) -> Result<Value, String> {
-        #[derive(Deserialize)]
-        #[serde(rename_all = "camelCase")]
-        struct Compared {
-            turn: [String; 3],
-            provider: String,
-            chat_mode: String,
-            model: Option<String>,
-            session_id: Option<String>,
-            folder: String,
-            repo: Option<String>,
-            tools: Tools,
-        }
-        let body: Compared = serde_json::from_value(body).map_err(text)?;
-        let [chat_id, task_type, payload] = body.turn;
-        let id = chat_id.clone();
-        let chat = self.work(move |database, _| {
-            let chat = get_process_json(database, &id).map_err(text)?;
-            parse(&chat.ok_or_else(|| format!("Process not found: {id}"))?)
-        });
-        let turn = crate::turns::Turn {
-            queue: 0,
-            task_id: String::new(),
-            attempt: 1,
-            process_id: chat_id,
-            repo_id: String::new(),
-            root_path: String::new(),
-            task_type,
-            kind: "chat".to_owned(),
-            provider: body.provider.clone(),
-            timeout_ms: None,
-            payload,
-            config: "{}".to_owned(),
-        };
-        let ask = Ask::new(turn, chat.await?)?;
-        let place = turn_place::Asked {
-            repo_id: body.repo.unwrap_or_default(),
-            folder: body.folder.clone(),
-            model_slot: "ask",
-            ..Default::default()
-        };
-        let place = turn_place::find(&self.chats, place).await.map_err(reason)?;
-        let project = place.project.stringify().unwrap_or_default();
-        let project = serde_json::from_str(&project).unwrap_or(Value::Null);
-        let settings = Settings {
-            project_context: text_of(project.get("promptBlock")),
-            provider: body.provider,
-            chat_mode: body.chat_mode,
-            model: body.model,
-            session_id: body.session_id,
-            working_directory: body.folder,
-            ..Settings::default()
-        };
-        let prompt = self.prompt(&ask, &settings, &body.tools).await?;
-        let mut told = serde_json::to_value(&prompt).map_err(text)?;
-        told["style"] = prompt.style.map_or(Value::Null, |style| json!([style.name, style.block]));
-        told["pasteFile"] = json!(prompt.paste_file);
-        told["cocTools"] = json!(prompt.coc_tools);
-        told["folders"] = json!([project["additionalDirectories"], project["readOnlyDirectories"]]);
-        Ok(told)
     }
 }
 

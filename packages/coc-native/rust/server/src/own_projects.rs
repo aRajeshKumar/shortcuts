@@ -1,9 +1,7 @@
-//! What a turn gets for the chats around its own when no Node server runs
-//! (`own_answers`): the tools that start and message chats and list the
-//! servers and projects, those of the chats of a project, the list of threads
-//! that the project's own chat starts each turn with, and what these tools
-//! look up that no store answers. Coc's `chat-turn-context-builder.ts`,
-//! `prompt-builder.ts` and `send-to-conversation-tool.ts`.
+//! What a turn gets for the chats around its own: the tools that start and
+//! message chats and list the servers and projects, those of the chats of a
+//! project, the list of threads that the project's own chat starts each turn
+//! with, and what these tools look up that no store answers.
 //!
 //! What they start and send is in [`crate::own_messages`].
 

@@ -1,10 +1,9 @@
-//! What `chat_reads` asks Node about the chats it reads (`chat-context`, coc's
-//! `server/rpc/chat-context.ts`), answered here for a server without Node:
+//! What `chat_reads` needs to know about the chats it reads beyond their records:
 //! commands that still run, pull requests, where a chat runs, its folder, its
 //! place in the queue, its checkouts and its pad.
 //!
-//! The streaming reply (`live`) is not part of it: without Node this process
-//! writes every turn, and `chat_reads` takes the reply from there.
+//! The streaming reply (`live`) is not part of it: `chat_reads` takes that from the
+//! live turn.
 
 use base64::prelude::{Engine, BASE64_STANDARD};
 use coc_api::v1::{

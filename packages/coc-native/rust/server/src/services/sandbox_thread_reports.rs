@@ -1,19 +1,8 @@
 //! What a project's threads in sandboxes are doing, and what they bring back:
 //! the listings of every server's sandboxes for `ListSandboxThreads`, and the
 //! report pass that hands each finished run, question and pull request event
-//! back to the chat that started the thread. Was `frontListing` and `report`
-//! of coc's `server/sandboxes/remote-project-chats.ts`.
-//!
-//! It is here with `sandbox_thread_asks`: when this process owns the
-//! sandboxes, the queue, the list of servers and the event channel. Node then
-//! runs no report pass; it tells this one when a server pushed a change
-//! (`sandboxes/host-changed`). Node still
-//! - hands each run to the chat (`sandbox-thread-report`, which goes to
-//!   `thread_results` when that runs here) and posts held results at the end
-//!   of a pass (`sandbox-thread-reports-end`), so a result has one way in;
-//! - tells the project of each listed chat of a remote thread
-//!   (`sandbox-thread-chat`);
-//! - re-reads the pull requests a sandbox no longer tracks, after a list.
+//! back to the chat that started the thread (through `thread_results`, so a result
+//! has one way in).
 //!
 //! Another server is reached over the event channel, by its identity; there
 //! is no other way. The rules are core's `sandboxes::project_threads`.
@@ -29,7 +18,6 @@ use coc_api::v1::{
     TurnRole, TurnToolCall,
 };
 use coc_api::v1::turn_timeline_entry::Kind;
-use coc_base::store_owner::StoreId;
 use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::remote_servers::identity;
@@ -46,7 +34,6 @@ use super::sandbox_results::THREADS;
 use super::sandbox_service::{blocking, Context};
 use super::sandbox_threads::{parse_link, write, LOCAL};
 use crate::chat_database::ChatDatabase;
-use crate::internal::{ChannelError, Registry};
 use crate::json::struct_json;
 use crate::peer_links::PeerLinks;
 use crate::peer_rpc_client::{CallError, PeerClient};
@@ -263,30 +250,6 @@ impl ThreadReports {
         });
     }
 
-    /// The calls of Node.
-    pub fn register(&self, registry: &mut Registry) {
-        let store = StoreId::Sandboxes.as_str();
-        let reports = self.clone();
-        // `{ from }`: the server with that identity pushed a change of its sandboxes.
-        registry.register(store, "host-changed", move |body| {
-            let reports = reports.clone();
-            async move {
-                let from = body["from"].as_str().unwrap_or_default().to_owned();
-                reports.host_changed(&from);
-                Ok(Value::Null)
-            }
-        });
-        let reports = self.clone();
-        // A run of a thread ended: hand it back now.
-        registry.register(store, "report-threads", move |_| {
-            let reports = reports.clone();
-            async move {
-                reports.0.wake.notify_one();
-                Ok::<_, ChannelError>(Value::Null)
-            }
-        });
-    }
-
     fn reads(&self) -> Result<&Reads, String> {
         self.0.reads.get().ok_or_else(|| "this server is still starting".to_owned())
     }
@@ -369,7 +332,7 @@ impl ThreadReports {
                 let reads = self.reads()?;
                 let store = reads.store().map_err(|_| "the sandboxes can't be read".to_owned())?;
                 let context = Context::ask(&reads.node, &Default::default()).await;
-                let context = context.map_err(|_| "Node did not say what the chats are doing")?;
+                let context = context.map_err(|_| "it is not known what the chats are doing")?;
                 let origin = origin.to_owned();
                 blocking(move || {
                     let records = store.of_origin(&origin)?;
@@ -600,12 +563,6 @@ impl ThreadReports {
             links.collect::<Result<Vec<_>, _>>()
         })
         .await
-    }
-
-    /// The identity of the registered server `id`, as its last check saw it.
-    pub fn peer_identity(&self, id: &str) -> Option<String> {
-        let server = self.0.parts.servers.list().into_iter().find(|server| text(&server.prop("id")) == id);
-        server.map(|server| text(&server.prop("serverIdentity"))).filter(|identity| !identity.is_empty())
     }
 
     /// A run of one of `project`'s threads ended, told by the server `from`
@@ -1101,7 +1058,7 @@ impl ThreadReports {
             Ok(answer) => match answer["outcome"].as_str().map(Js::parse) {
                 Some(Some(outcome)) => outcome,
                 Some(None) => retry("the outcome is not JSON"),
-                None => retry("Node did not take thread results"),
+                None => retry("the thread results were not taken"),
             },
             Err(error) => retry(&error.to_string()),
         }

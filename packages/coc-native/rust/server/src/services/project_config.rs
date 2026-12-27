@@ -1,11 +1,8 @@
 //! `ExportProject` and `ImportProject`: one project's settings as a JSON file
 //! (`coc.v1.ProjectConfig`).
 //!
-//! The settings live in several services, and each may still be the Node
-//! server's. So this only calls their methods, wherever they are answered, and
+//! The settings live in several services. So this only calls their methods, and
 //! a value is checked, saved and announced as when the user changes it.
-//!
-//! Only answered here; Node has no such methods.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -37,8 +34,7 @@ use prost_types::FieldMask;
 
 use super::project_config_file::{self as file, tidy, VERSION};
 use super::sandbox_writes::detached;
-use super::{decode, encode, Answer, Code, Codec, ConnectError, Registry, ServiceContext};
-use crate::rpc::{self, Upstream};
+use super::{decode, encode, Answer, Code, Codec, ConnectError, Registry};
 
 const SCHEMA_URL: &str = "https://raw.githubusercontent.com/plusplusoneplusplus/shortcuts/main/packages/coc-api/schema/project-config.v1.json";
 /// `Project.run_server_id` of a sandbox on this server.
@@ -48,8 +44,8 @@ const PLUGIN_ID: &str = "plugin:";
 const REPOS_PER_ADD: usize = 50;
 
 /// Call it after every service is registered.
-pub fn register(registry: &mut Registry, context: &ServiceContext) {
-    let calls = Calls { own: registry.clone(), node: context.node.clone() };
+pub fn register(registry: &mut Registry) {
+    let calls = Calls(registry.clone());
     let of = calls.clone();
     registry.register_unary("coc.v1.ProjectService/ExportProject", move |request| {
         export(of.clone(), request)
@@ -64,12 +60,9 @@ pub(super) fn invalid(message: impl Into<String>) -> Answer {
     ConnectError::new(Code::InvalidArgument, message).into()
 }
 
-/// This server's methods, whichever process answers them.
+/// This server's methods.
 #[derive(Clone)]
-struct Calls {
-    own: Registry,
-    node: Upstream,
-}
+struct Calls(Registry);
 
 impl Calls {
     async fn call<Req: Message + Name, Res: Message + Name + Default>(
@@ -78,14 +71,12 @@ impl Calls {
         request: Req,
     ) -> Result<Res, Answer> {
         let method = format!("coc.v1.{method}");
-        if let Some(handler) = self.own.handler(&method) {
-            match handler(Codec::Proto, encode(Codec::Proto, &request)).await {
-                Answer::Message(body) => return Ok(decode(Codec::Proto, body)?),
-                Answer::Decline => {}
-                error => return Err(error),
-            }
+        let handler = self.0.handler(&method);
+        let handler = handler.ok_or_else(|| super::failed(&method, "it is not served here"))?;
+        match handler(Codec::Proto, encode(Codec::Proto, &request)).await {
+            Answer::Message(body) => Ok(decode(Codec::Proto, body)?),
+            error => Err(error),
         }
-        rpc::call(&self.node, &method, &request).await
     }
 
     async fn update_project(&self, project: Project, paths: &[&str]) -> Result<(), Answer> {

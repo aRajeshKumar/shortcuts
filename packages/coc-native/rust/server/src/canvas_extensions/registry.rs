@@ -794,7 +794,7 @@ impl CanvasExtensions {
 
     /// Stops a chat's runtimes and publications. With `deleted` its generated
     /// canvases and what its extensions kept go too.
-    pub(crate) async fn stop_chat(&self, owner: &Owner, deleted: bool) -> Done<()> {
+    pub async fn stop_chat(&self, owner: &Owner, deleted: bool) -> Done<()> {
         let publications = {
             let mut state = self.state();
             *state.owner_epochs.entry(owner.clone()).or_default() += 1;
@@ -864,7 +864,7 @@ impl CanvasExtensions {
     }
 
     /// Whether extensions are on, and how they start; off stops them all.
-    pub(crate) async fn configure(&self, enabled: bool, runtime: Runtime) {
+    pub async fn configure(&self, enabled: bool, runtime: Runtime) {
         {
             let mut state = self.state();
             (state.enabled, state.runtime) = (enabled, runtime);

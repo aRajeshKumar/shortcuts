@@ -1,8 +1,7 @@
-//! What a start does to the data folder when no Node server runs
-//! (`without_node`), as coc's `server/index.ts` does: the Global and My Work
-//! workspaces, the skills CoC ships, copied to the folders they are used from,
-//! old pasted texts, what deleted or cut off chats left behind and where the
-//! GitHub tokens are. The plugins it looks after from then on.
+//! What a start does to the data folder: the Global and My Work workspaces, the
+//! skills CoC ships, copied to the folders they are used from, old pasted texts,
+//! what deleted or cut off chats left behind and where the GitHub tokens are. The
+//! plugins it looks after from then on.
 
 use std::collections::HashSet;
 use std::future::Future;

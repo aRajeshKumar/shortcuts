@@ -3,10 +3,8 @@
 //! Two groups:
 //!
 //! - Host paths ([`expand_home_path`], [`resolve_data_dir`], [`coc_data_dir`]):
-//!   the rules the TypeScript server applies to `--data-dir`, `COC_DATA_DIR`
-//!   and `~` (`packages/coc/src/commands/serve.ts`, `cli.ts`,
-//!   `executors/skill-config-resolver.ts`). Results are lexically normalized
-//!   the way Node's `path.join` / `path.resolve` normalize; only
+//!   the rules for `--data-dir`, `COC_DATA_DIR` and `~`. Results are lexically
+//!   normalized the way Node's `path.join` / `path.resolve` normalize; only
 //!   [`real_entry`] touches the filesystem.
 //! - Path strings ([`to_forward_slashes`] .. [`to_wsl_unc_path`]): exact ports
 //!   shared with `coc-shared/src/path-utils.ts`, which are platform-independent
@@ -175,8 +173,7 @@ pub fn coc_data_dir(explicit: Option<&str>) -> std::io::Result<PathBuf> {
     data_dir_from_env(explicit, COC_DATA_DIR_ENV)
 }
 
-/// The desktop-forked server's data dir: `COC_DESKTOP_DATA_DIR || ~/.coc`
-/// (`coc-desktop/src/server-entry.ts`).
+/// The data dir of a desktop app's server: `COC_DESKTOP_DATA_DIR || ~/.coc`.
 pub fn desktop_data_dir() -> std::io::Result<PathBuf> {
     data_dir_from_env(None, COC_DESKTOP_DATA_DIR_ENV)
 }

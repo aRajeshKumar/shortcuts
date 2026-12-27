@@ -1,24 +1,15 @@
-//! The timers of chats: repeating messages (crons) and one-shot wake-ups.
+//! The timers of chats: repeating messages (crons) and one-shot wake-ups. Their
+//! rows are in `store::cron`. A timer that is due reads its row again before it
+//! does anything, so a change that comes late or twice is harmless.
 //!
-//! Both processes write the rows (`store::cron`): each adds, pauses, resumes
-//! and cancels them for the requests it answers, and Node then says which one
-//! changed (`chat_timers/changed`). A
-//! timer that is due reads its row again before it does anything, so a change
-//! that comes late or twice is harmless.
-//!
-//! This process decides what a due timer does, and Node tells the open pages
-//! (the `chat-timer-changed` event). [`ChatDelivery`] sends the message, once
-//! for each time a timer is due, also when this process or Node went away in
-//! between. A cron's receipt names the time it was due, which its row keeps
-//! until the turn has ended.
-//!
-//! The clocks start once Node is healthy ([`ChatTimers::start`]) and stop when
-//! it closes (`chat_timers/stop`).
+//! [`ChatDelivery`] sends the message, once for each time a timer is due, also when
+//! the server went away in between. A cron's receipt names the time it was due,
+//! which its row keeps until the turn has ended. The open pages are told of each
+//! change (`chat-timer-changed`).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
-use coc_base::store_owner::StoreId;
 use coc_native_core::processes::waiting_message::{start_of, Kind, Note};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sandbox_manager::date_parse;
@@ -35,14 +26,12 @@ use coc_native_core::store::cron::{self, CronRecord, WakeupRecord};
 use coc_native_core::store::process::get_status_and_metadata;
 use coc_native_core::thread_moves::sides;
 use coc_native_core::triggers::settled_wake::{pr_settled_wake, WakeCandidate};
-use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio_util::sync::CancellationToken;
 
 use crate::chat_database::ChatDatabase;
 use crate::chat_delivery::{ChatDelivery, Message, Outcome};
 use crate::clocks::Clocks;
-use crate::internal::{argument, ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, Upstream};
 use crate::services::pull_request_cache::now_ms;
 use crate::startup_retry;
@@ -72,7 +61,6 @@ struct Shared {
     /// Whether chat timers are on: `None` until Node said.
     known: tokio::sync::watch::Sender<Option<bool>>,
     clocks: Clocks<Timer>,
-    stop: CancellationToken,
     /// Due timers hand their messages over earliest due first.
     lane: Arc<Lane>,
     state: Mutex<State>,
@@ -88,9 +76,8 @@ struct State {
     firing: HashSet<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Deserialize)]
-#[serde(tag = "kind", content = "id", rename_all = "lowercase")]
-enum Timer {
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Timer {
     Cron(String),
     Wakeup(String),
 }
@@ -139,59 +126,20 @@ impl ChatTimers {
             node: OnceLock::new(),
             known: tokio::sync::watch::Sender::new(None),
             clocks: Clocks::new(now_ms),
-            stop: CancellationToken::new(),
             lane: Arc::new(Lane::new(limit)),
             state: Mutex::default(),
         }))
     }
 
-    /// The calls Node makes.
-    pub fn register(&self, registry: &mut Registry) {
-        let store = StoreId::ChatTimers.as_str();
-        let timers = self.clone();
-        registry.register(store, "changed", move |body| {
-            let timers = timers.clone();
-            async move {
-                let timer = argument::<Timer>(body)?;
-                timers.changed(timer).await.map(|()| Value::Null).map_err(failed)
-            }
-        });
-        let timers = self.clone();
-        registry.register(store, "fire_now", move |body| {
-            let timers = timers.clone();
-            async move {
-                #[derive(Deserialize)]
-                struct Now {
-                    id: String,
-                    note: Option<String>,
-                }
-                let Now { id, note } = argument(body)?;
-                // The turn can take hours.
-                tokio::spawn(timers.fire(id, note, None));
-                Ok(Value::Null)
-            }
-        });
-        let timers = self.clone();
-        registry.register(store, "stop", move |_| {
-            timers.0.stop.cancel();
-            timers.0.clocks.stop();
-            async { Ok(Value::Null) }
-        });
-    }
-
     /// Start a clock for every active cron and pending wake-up. What came due
     /// while the server was down fires now.
     pub async fn start(self, node: Upstream, stop: CancellationToken) {
-        let enabled = tokio::select! {
-            biased;
-            () = self.0.stop.cancelled() => return,
-            enabled = startup_retry::until_ready(
-                &stop,
-                "[coc-server] chat timers: checking whether they are on",
-                || async { rpc::query_as::<bool>(&node, "chat-timers-on", &json!({})).await },
-            ) => enabled,
-        };
-        match enabled {
+        let enabled = startup_retry::until_ready(
+            &stop,
+            "[coc-server] chat timers: checking whether they are on",
+            || async { rpc::query_as::<bool>(&node, "chat-timers-on", &json!({})).await },
+        );
+        match enabled.await {
             Some(true) => {}
             Some(false) => {
                 self.0.known.send_replace(Some(false));
@@ -231,8 +179,13 @@ impl ChatTimers {
         }
     }
 
+    /// Nothing fires any more.
+    pub fn stop(&self) {
+        self.0.clocks.stop();
+    }
+
     /// Go by a timer's row as it is now.
-    async fn changed(&self, timer: Timer) -> Result<(), String> {
+    pub async fn changed(&self, timer: Timer) -> Result<(), String> {
         // `start` reads every row.
         if self.0.node.get().is_none() {
             return Ok(());
@@ -263,11 +216,6 @@ impl ChatTimers {
     // ------------------------------------------------------------------
     // What a person or an agent changes
     // ------------------------------------------------------------------
-
-    /// Whether Node said that crons are on.
-    pub fn on(&self) -> bool {
-        self.0.node.get().is_some()
-    }
 
     /// Whether crons and wake-ups are on, once Node said; waits up to `limit`
     /// for that after a start. `None`: Node has not said within it.
@@ -768,8 +716,4 @@ fn chat(database: &Database, id: &str) -> Result<Option<(String, Value)>, Error>
 /// Tell the open pages that a timer changed; `event` is the page's own name for it.
 async fn tell(node: &Upstream, event: &str, id: &str) {
     rpc::send_event(node, "chat-timer-changed", &json!({ "type": event, "id": id })).await;
-}
-
-fn failed(error: String) -> ChannelError {
-    ChannelError::new(ErrorCode::Internal, error)
 }

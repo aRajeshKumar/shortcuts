@@ -1,13 +1,10 @@
 //! `CreateSandbox`, `UpdateSandbox` and `DeleteSandbox` for `sandbox_service`;
 //! `sandbox_first_chats` starts the chat a create asks for.
-//! `sandbox_thread_asks` makes them for project threads. Was `create`, `park`, `restore`,
-//! `addRepo` and `remove` of coc's `server/sandboxes/sandbox-service.ts`, which
-//! Node still uses for its own work.
+//! `sandbox_thread_asks` makes them for project threads.
 //!
-//! The chats' turns are Node's, so it is asked to stop a sandbox's
-//! chats (`sandbox-stop-chats`), to delete them for good
-//! (`sandbox-purge-chats`) and which ignored files a local sandbox gets
-//! (`sandbox-copy-source`). It hears of each chat resolved here (`chat-changed`).
+//! A sandbox's chats are stopped (`sandbox-stop-chats`) or deleted for good
+//! (`sandbox-purge-chats`), and which ignored files a local sandbox gets is asked
+//! for (`sandbox-copy-source`). Each chat resolved here is told (`chat-changed`).
 //!
 //! A failure in any step is the call's error. Each call runs to its end even
 //! when the client goes away.
@@ -37,7 +34,7 @@ use super::sandbox_reads::{refused, rule, unreadable, Reads, Rules};
 use super::sandbox_service::{
     blocking, chat_facts, invalid, is_sandbox_id, overview, read_records, servers_of, Context,
 };
-use super::{failed, node_query_failed, Answer, Code, ConnectError};
+use super::{failed, query_failed, Answer, Code, ConnectError};
 use crate::rpc::{query_within, send_event};
 use crate::sandboxes::HOST_LIMIT;
 
@@ -458,7 +455,7 @@ impl Reads {
     async fn ask_node(&self, name: &str, body: Value) -> Result<Value, Answer> {
         query_within(&self.node, name, &body, HOST_LIMIT)
             .await
-            .map_err(|error| node_query_failed("asking Node about the sandbox's chats", error))
+            .map_err(|error| query_failed("looking up the sandbox's chats", error))
     }
 
     pub fn rules(&self) -> Result<Rules, Answer> {

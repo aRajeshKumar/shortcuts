@@ -2,17 +2,11 @@
 //! dashboard's chat view follows. One snapshot of the conversation, then every
 //! event of the running turn, until the turn finishes.
 //!
-//! The conversation is read here. The turn still runs in Node, whose
-//! `chat-activity` stream (coc's `streaming/front-chat-activity.ts`) starts
-//! with the reply as it stands and then carries each event after that, so the
-//! reply in the snapshot is put together from both.
-//!
-//! A turn this process writes itself (`crate::turn_writes`) is followed here:
-//! its reply's row is stored, then the reply so far and its events are taken
-//! in one step from the live turn. Its background tasks and the chat's warm
-//! status are still Node's, from the same stream with `warmOnly` (whose first
-//! line has both, and whose events are only `warm-status`); the live turn's own
-//! `warm-status` events are left out, since Node's stream has them.
+//! A running turn is followed from its live turn (`crate::turn_writes`): its
+//! reply's row is stored, then the reply so far and its events are taken in one
+//! step. Its background tasks and the chat's warm status come from
+//! [`crate::own_chat_activity`]; the live turn's own `warm-status` events are left
+//! out, since that stream has them.
 
 use std::sync::Arc;
 use std::time::Duration;

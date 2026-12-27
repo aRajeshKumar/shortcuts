@@ -11,7 +11,7 @@
 #    again every ${COC_SERVE_LOOP_RETRY:-10} seconds, without a build.
 # 5. Any other exit code (0 = clean shutdown, Ctrl+C, etc.) stops the loop, and
 #    the loop exits with that code. 78 means coc-server can't start (see
-#    packages/coc/src/commands/serve-front.ts): a service manager should not
+#    packages/coc-native/rust/server/src/serve_loop.rs): a service manager should not
 #    restart on it (systemd: RestartPreventExitStatus=78).
 #
 # Updating without a long outage: send the loop SIGUSR1 (POST /api/admin/restart

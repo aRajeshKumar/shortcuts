@@ -12,7 +12,7 @@ import { test, expect, safeRmSync } from './fixtures/server-fixture';
 import { seedQueueTask, seedWorkspace, request, updateServerSettings } from './fixtures/seed';
 import { E2E_SERVER_CONFIG_YAML } from './fixtures/e2e-server-config';
 import type { Page } from '@playwright/test';
-import type { Tool } from '../../src/agents';
+import type { MockTool } from './fixtures/mock-ai';
 import { setMcpPolicy } from './fixtures/mcp-rpc';
 import { setLlmToolApprovals } from './fixtures/llm-tools-rpc';
 
@@ -60,7 +60,7 @@ test.describe('run_tool_script MCP calls', () => {
             let description = '';
             mockAI.mockSendMessage.mockImplementation(async (...args: unknown[]) => {
                 const opts = args[0] as {
-                    tools?: Tool<unknown>[];
+                    tools?: MockTool[];
                     onToolEvent?: (event: Record<string, unknown>) => void;
                 };
                 const script = opts.tools?.find(t => t.name === 'run_tool_script');
@@ -73,9 +73,7 @@ test.describe('run_tool_script MCP calls', () => {
                 ].join('\n');
                 opts.onToolEvent?.({ type: 'tool-start', toolCallId: 'tc-script', toolName: 'run_tool_script', parameters: { code } });
                 const result = await script.handler(
-                    { code },
-                    { sessionId: 'sess-mcp', toolCallId: 'tc-script', toolName: 'run_tool_script', arguments: { code } },
-                ) as { textResultForLlm?: string } | string;
+                    { code }) as { textResultForLlm?: string } | string;
                 scriptResult = typeof result === 'string' ? result : result.textResultForLlm ?? JSON.stringify(result);
                 opts.onToolEvent?.({ type: 'tool-complete', toolCallId: 'tc-script', toolName: 'run_tool_script', result: scriptResult });
                 return { success: true, response: 'Script finished.', sessionId: 'sess-mcp' };

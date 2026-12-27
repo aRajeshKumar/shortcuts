@@ -12,18 +12,17 @@ use crate::common::microsoft::Microsoft;
 use crate::common::phone::{connection, inbound, Phone};
 use crate::common::remote::remotes;
 use crate::common::teams::SignIn;
-use coc_base::store_owner::StoreOwners;
 use coc_native_core::messaging::teams_state::ChannelBinding;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::store::process_ops::{
     get_process_json, insert_process_json, register_workspace_json, update_process_json,
 };
 use coc_server::chat_apps::{ChatApps, NotSignedIn};
+use coc_server::inner_calls::answered_by;
 use coc_server::mcp_sign_ins::Filter;
 use coc_server::messaging::{AppChats, Apps, Messaging};
 use coc_server::messaging_admission::{Admission, Failed};
 use coc_server::own_answers::OwnAnswers;
-use coc_server::rpc::Upstream;
 use coc_server::stores::Stores;
 use coc_server::teams_chats::client::Network;
 use coc_server::teams_chats::TeamsChats;
@@ -32,8 +31,6 @@ use coc_server::teams_launches::{Launches, OwnCommand};
 use coc_server::turn_writes::Line;
 use coc_server::whatsapp_answers::requests::RequestQueue;
 use coc_server::whatsapp_answers::OwnChats;
-use coc_server::without_node::stand_in;
-use hyper::header::HeaderValue;
 use serde_json::{json, Value};
 use teams::mock::{MockChatKind, MockTeamsServer};
 
@@ -106,8 +103,7 @@ async fn start_with(on: bool, config: &str, teams: Option<MockTeamsServer>) -> S
     std::fs::create_dir_all(forge).unwrap();
     sign_in(dir.path(), ME);
 
-    let owners = StoreOwners::from_env(|_| Some("server".to_owned())).unwrap();
-    let mut stores = Stores::for_owners(&owners);
+    let mut stores = Stores::new();
     let settings = stores.settings.clone().unwrap();
     settings.open(config_file.to_str().unwrap(), None).unwrap();
     let chats = stores.chats.clone().unwrap();
@@ -160,8 +156,7 @@ async fn start_with(on: bool, config: &str, teams: Option<MockTeamsServer>) -> S
 impl Server {
     /// As `lib.rs` does once this process stands in for Node.
     async fn begin(&self) {
-        let addr = stand_in(self.own.clone()).await.unwrap();
-        let node = Upstream { addr, secret: HeaderValue::from_static("s") };
+        let node = answered_by(self.own.clone());
         tokio::spawn(self.stores.messaging.clone().unwrap().start(node));
         self.own.begin().await;
     }
@@ -218,7 +213,7 @@ impl Server {
 
     /// What queues the tasks of the user's own Teams chats.
     async fn launches(&self) -> Launches {
-        let addr = stand_in(self.own.clone()).await.unwrap();
+        let node = answered_by(self.own.clone());
         let (chats, queues) =
             (self.stores.chats.clone().unwrap(), self.stores.queue.clone().unwrap());
         Launches {
@@ -228,7 +223,7 @@ impl Server {
                 queues,
                 locks: self.stores.chat_delivery.as_ref().unwrap().locks(),
                 settings: self.stores.settings.clone().unwrap(),
-                node: Upstream { addr, secret: HeaderValue::from_static("s") },
+                node,
             },
         }
     }

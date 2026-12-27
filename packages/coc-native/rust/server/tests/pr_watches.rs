@@ -158,8 +158,7 @@ async fn every_recorded_look_leaves_the_same_rows() {
         ("queue-change", json!({ "results": ["id"] }).into()),
         ("pr-watch-steer", note("steer")),
         ("pr-watch-settled", json!({}).into()),
-    ])
-    .await;
+    ]);
     let watches = PrWatches::with_clock(chats.clone(), common::delivery(&chats), || BASE);
     watches.clone().start_with(node, judge).await;
 
@@ -286,7 +285,7 @@ impl Server {
         }
         let watches = PrWatches::new(chats.clone(), common::delivery(&chats));
         let stores = Stores { chats: Some(chats), pr_watches: Some(watches), ..Stores::default() };
-        let front = Front::start_with("CHAT_SERVICE", stores, answers, None).await;
+        let front = Front::start_with("ChatService", stores, answers, None).await;
         Self { front, database, got: Mutex::default(), _data: data }
     }
 
@@ -319,8 +318,18 @@ impl Server {
         trigger::get_by_id(&self.database, id).unwrap().unwrap()
     }
 
-    async fn call(&self, op: &str, body: Value) -> Value {
-        self.front.store(&format!("pr_watches/{op}"), body).await["result"].clone()
+    fn watches(&self) -> &PrWatches {
+        self.front.stores.pr_watches.as_ref().unwrap()
+    }
+
+    /// A row was changed by somebody else.
+    async fn changed(&self, id: &str) {
+        self.watches().changed(id.to_owned()).await;
+    }
+
+    async fn done(&self, delivery: &str) {
+        let done = self.watches().action_done("fixing".into(), true, Some(delivery.to_owned()));
+        done.await.unwrap();
     }
 }
 
@@ -339,11 +348,10 @@ async fn clocks_follow_the_rows() {
     let server = Server::start(unreadable(), &rows).await;
     server.until_looked_at(&["late", "soon"]).await;
 
-    // Node changes a row, then names it.
     trigger::insert(&server.database, &watch("new", 100.0, json!({}))).unwrap();
-    server.call("changed", json!({ "id": "new" })).await;
+    server.changed("new").await;
     trigger::update(&server.database, &watch("later", 0.0, json!({ "status": "paused" }))).unwrap();
-    server.call("changed", json!({ "id": "later" })).await;
+    server.changed("later").await;
     server.until_looked_at(&["late", "new", "soon"]).await;
     let late = server.row("late");
     assert!(
@@ -354,8 +362,8 @@ async fn clocks_follow_the_rows() {
     assert!(date_parse(late.next_tick_at.as_deref().unwrap()) > now_ms() + 50_000.0);
 
     trigger::insert(&server.database, &watch("last", 100.0, json!({}))).unwrap();
-    server.call("stop", json!({})).await;
-    server.call("changed", json!({ "id": "last" })).await;
+    server.watches().stop();
+    server.changed("last").await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(server.looked_at(), ["late", "new", "soon"]);
 }
@@ -403,9 +411,9 @@ async fn answers_the_end_of_a_fix() {
     .to_string();
     let server = Server::start(unreadable(), &[fixing]).await;
 
-    server.call("done", json!({ "id": "fixing", "success": true, "deliveryId": "other" })).await;
+    server.done("other").await;
     assert!(server.row("fixing").in_flight);
-    server.call("done", json!({ "id": "fixing", "success": true, "deliveryId": "r1" })).await;
+    server.done("r1").await;
     let fixed = server.row("fixing");
     assert_eq!((fixed.in_flight, fixed.revision), (false, 2.0));
     assert!(fixed.event.contains("Repair completed"), "{}", fixed.event);
@@ -416,8 +424,8 @@ async fn answers_the_end_of_a_fix() {
     event["repairDelivery"] = waiting;
     (again.in_flight, again.event) = (true, event.to_string());
     trigger::update(&server.database, &again).unwrap();
-    let release = json!({ "id": "fixing", "deliveryId": "r2", "reason": "the PR is merged" });
-    server.call("release", release).await;
+    let reason = "the PR is merged".to_owned();
+    server.watches().release_stale("fixing".into(), "r2".into(), reason).await.unwrap();
     let released = server.row("fixing");
     assert!(!released.in_flight);
     assert!(released.event.contains("outdated fix request: the PR is merged"));
@@ -600,7 +608,7 @@ async fn a_deleted_sandbox_ends_the_live_watches_of_its_workspace() {
         of("other", "ws", "active"),
     ];
     let server = Server::start(unreadable(), &rows).await;
-    server.call("end_workspace", json!({ "workspace": "sandbox-1" })).await;
+    server.watches().end_workspace("sandbox-1".into()).await.unwrap();
     for (id, status) in [
         ("active", "disarmed"),
         ("paused", "disarmed"),

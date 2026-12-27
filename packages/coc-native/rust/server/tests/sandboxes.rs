@@ -25,8 +25,7 @@ async fn open() -> (Front, tempfile::TempDir, Database) {
 
 async fn open_on(front: Front) -> (Front, tempfile::TempDir, Database) {
     let data = tempfile::tempdir().unwrap();
-    let opened = front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
-    assert_eq!(opened, json!({ "result": null }));
+    front.open(data.path()).await;
     let node_side = Database::open(data.path().join("processes.db"), false).unwrap();
     (front, data, node_side)
 }
@@ -87,7 +86,7 @@ async fn sandbox_front() -> Front {
 
 async fn front_answering(context: NodeAnswer) -> Front {
     Front::start_answering(
-        "SANDBOX_SERVICE",
+        "SandboxService",
         [("sandbox-context", context), ("data-dir", NodeAnswer::from(json!({ "dataDir": "" })))],
     )
     .await
@@ -312,10 +311,7 @@ async fn failures_are_errors_never_left_to_node() {
     put(&db, "sb2", &record("sb2", json!({ "origin": { "server": "broken" } })));
     let answer = front.rpc(LIST, json!({})).await;
     assert_eq!(answer["code"], "internal");
-    assert!(answer["message"]
-        .as_str()
-        .unwrap()
-        .starts_with("reading Node's sandbox context failed"));
+    assert!(answer["message"].as_str().unwrap().starts_with("reading the sandbox context failed"));
 
     put(&db, "sb2", &record("sb2", json!({ "startup": { "steps": [{ "step": "clone" }] } })));
     let answer = front.rpc(LIST, json!({})).await;
@@ -324,14 +320,14 @@ async fn failures_are_errors_never_left_to_node() {
 }
 
 #[tokio::test]
-async fn an_unreachable_node_is_unavailable() {
+async fn a_failed_context_read_is_an_error() {
     let (front, _data, _db) = open().await;
     front.set_node_down(true);
     for (method, body) in
         [(LIST, json!({})), (LIST, json!({ "origin": "a" })), (GET, json!({ "id": "sb1" }))]
     {
         let answer = front.rpc(method, body).await;
-        assert_eq!(answer["code"], "unavailable", "{method}: {answer}");
+        assert_eq!(answer["code"], "internal", "{method}: {answer}");
     }
 }
 
@@ -351,12 +347,12 @@ async fn what_needs_the_engine_waits_for_node_to_open_it() {
     assert_eq!(checked["closeCheck"], json!({}), "nothing would be cut short");
 }
 
-/// One `sandboxes/call`, as Node's `NativeSandboxManager` makes it.
+/// One call of the engine.
 async fn engine(front: &Front, data: &Path, op: &str, args: Value) -> Value {
     let body = json!({ "dataDir": data, "op": op, "args": args.to_string() });
     let answer = front.store("sandboxes/call", body).await;
-    match answer["result"].as_str() {
-        Some(text) => serde_json::from_str(text).unwrap(),
+    match answer.get("result") {
+        Some(result) => result.clone(),
         None => answer,
     }
 }
@@ -377,12 +373,12 @@ fn sandbox_host(body: &str) -> String {
 #[tokio::test]
 async fn runs_the_sandbox_engine_on_the_records_of_the_chat_database() {
     let answers = [("sandbox-host", NodeAnswer::reply(sandbox_host))];
-    let front = Front::start_answering("SANDBOX_SERVICE", answers).await;
+    let front = Front::start_answering("SandboxService", answers).await;
     let data = tempfile::tempdir().unwrap();
     let closed = engine(&front, data.path(), "ensureReady", json!({ "id": "sb1" })).await;
     assert_eq!(closed["error"]["message"], "the chat database is not open");
 
-    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+    front.open(data.path()).await;
     let db = Database::open(data.path().join("processes.db"), false).unwrap();
     let missing = engine(&front, data.path(), "ensureReady", json!({ "id": "sb1" })).await;
     let refusal = json!({ "error": { "message": "Sandbox \"sb1\" not found", "status": 404 } });
@@ -406,7 +402,7 @@ async fn runs_the_sandbox_engine_on_the_records_of_the_chat_database() {
 
 /// A front that answers the writes, with the engine open and no sandbox limit.
 async fn writing_front(enabled: bool) -> (Front, tempfile::TempDir, Database) {
-    writing_front_of("SANDBOX_SERVICE", enabled).await
+    writing_front_of("SandboxService", enabled).await
 }
 
 async fn writing_front_of(service: &str, enabled: bool) -> (Front, tempfile::TempDir, Database) {
@@ -603,7 +599,7 @@ async fn a_low_disk_is_told_with_the_largest_sandboxes() {
 #[tokio::test]
 async fn without_the_settings_of_the_checks_there_is_an_error() {
     let answers = [("sandbox-context", NodeAnswer::from(json!({ "host": true, "enabled": true })))];
-    let front = Front::start_answering("SANDBOX_SERVICE", answers).await;
+    let front = Front::start_answering("SandboxService", answers).await;
     let (front, _data, _db) = open_on(front).await;
     let answer = front.store("sandboxes/disk-warnings", json!({})).await;
     let message = answer["error"]["message"].as_str().unwrap();
@@ -706,7 +702,7 @@ async fn removing_a_sandbox_with_commits_never_pushed_needs_force() {
 
 #[tokio::test]
 async fn deleting_a_project_removes_its_sandboxes_but_no_work() {
-    let (front, data, db) = writing_front_of("PROJECT_SERVICE", true).await;
+    let (front, data, db) = writing_front_of("ProjectService", true).await;
     let data_dir = data.path().to_str().unwrap();
     let here = coc_native_core::remote_servers::identity::get_or_create(data_dir).unwrap();
     group(data.path(), "group-one", "One");
@@ -835,7 +831,7 @@ async fn threads_front(links: Value) -> (Front, tempfile::TempDir, Database) {
         ("sandbox-thread-host", NodeAnswer::from(here)),
         ("sandbox-threads-listed", NodeAnswer::from(json!({}))),
     ];
-    let (front, data, db) = open_on(Front::start_answering("SANDBOX_SERVICE", answers).await).await;
+    let (front, data, db) = open_on(Front::start_answering("SandboxService", answers).await).await;
     engine(&front, data.path(), "ensureReady", json!({ "id": "none" })).await;
     front.node_got();
     for link in links.as_array().unwrap() {
@@ -877,7 +873,7 @@ async fn lists_threads_here_and_on_a_server_that_is_gone() {
 async fn a_server_without_threads_refuses_the_list() {
     let answers = [("sandbox-thread-host", NodeAnswer::from(json!({ "threads": false })))];
     let (front, _data, _db) =
-        open_on(Front::start_answering("SANDBOX_SERVICE", answers).await).await;
+        open_on(Front::start_answering("SandboxService", answers).await).await;
     let refused = front.rpc(THREADS, json!({ "projectId": "group-p1" })).await;
     assert_eq!(refused["message"], "Sandbox threads are unavailable on this server", "{refused}");
 }
@@ -916,7 +912,7 @@ async fn starting_front(known: Value, extras: Value) -> (Front, tempfile::TempDi
         ("sandbox-thread-host", NodeAnswer::from(known)),
         ("sandbox-thread-extras", NodeAnswer::from(extras)),
     ];
-    let (front, data, db) = open_on(Front::start_answering("SANDBOX_SERVICE", answers).await).await;
+    let (front, data, db) = open_on(Front::start_answering("SandboxService", answers).await).await;
     engine(&front, data.path(), "ensureReady", json!({ "id": "none" })).await;
     front.node_got();
     let folder = data.path().join("repos").join("group-p1");

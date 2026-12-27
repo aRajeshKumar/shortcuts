@@ -1,43 +1,29 @@
 //! Shell scripts the queue's tasks run: those of a `run-script` task, which
-//! Node hands over from its place around the task (coc's
-//! `executors/shell-executor.ts`) or, without Node, `turn_start` runs, and those
-//! before and after a chat ([`crate::chat_scripts`]).
+//! `turn_start` runs, and those before and after a chat ([`crate::chat_scripts`]).
 //!
-//! A script runs as in Node (`spawn` with `shell: true`) and is over once it
-//! and all that hold its output have ended. Unlike there, it has no stdin to
-//! wait for, and its time limit ends everything it started, not only the shell.
-//! On Windows a job object holds what it started (`coc_native_core::process_job`), since
-//! Git's shell leaves programs there without a parent to find them by.
-//!
-//! Operations Node calls, as `shell_scripts/<op>`:
-//!
-//! - `run` `{id, script, workingDirectory?, timeoutMs?}`: run it to its end.
-//!   Answers `{stdout, stderr, exitCode, timedOut, durationMs}`.
-//! - `stop` `{id}`: end the script and every process it started. It may come
-//!   before `run`.
+//! A script runs in the system's shell and is over once it and all that hold its
+//! output have ended. It has no stdin to wait for, and its time limit ends
+//! everything it started, not only the shell. On Windows a job object holds what it
+//! started (`coc_native_core::process_job`), since Git's shell leaves programs
+//! there without a parent to find them by.
 
-use std::collections::HashMap;
 use std::io;
 use std::process::{Command, Stdio};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::Arc;
 use std::time::Duration;
 
 use coc_native_core::child_process::{self, is_switch, spawn_error_message};
 use coc_native_core::process_tree::{capture, terminate, ProcessRow, SystemHost, DEFAULT_GRACE};
-use serde::Deserialize;
-use serde_json::{json, Value};
 use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use crate::agent_git;
 use crate::chat_database::ChatDatabase;
-use crate::internal::{argument, ChannelError, ErrorCode, Registry};
 
 #[cfg(windows)]
 use coc_native_core::process_job as job;
 
-const AREA: &str = "shell_scripts";
 /// How long the scripts get to end when this process does.
 const CLOSING: Duration = Duration::from_secs(5);
 
@@ -60,66 +46,14 @@ pub struct ShellScripts(Arc<Inner>);
 struct Inner {
     /// Says where the data folder is, for the accounts Git uses.
     chats: Option<ChatDatabase>,
-    /// What stops those Node asked for, by its id.
-    stops: Mutex<HashMap<String, CancellationToken>>,
     closing: CancellationToken,
     /// Read for as long as a script runs.
     running: Arc<tokio::sync::RwLock<()>>,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Run {
-    id: String,
-    script: String,
-    working_directory: Option<String>,
-    timeout_ms: Option<f64>,
-}
-
-#[derive(Deserialize)]
-struct Stop {
-    id: String,
-}
-
 impl ShellScripts {
     pub fn new(chats: Option<ChatDatabase>) -> Self {
         Self(Arc::new(Inner { chats, ..Default::default() }))
-    }
-
-    fn stops(&self) -> MutexGuard<'_, HashMap<String, CancellationToken>> {
-        self.0.stops.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    pub fn register(&self, registry: &mut Registry) {
-        let scripts = self.clone();
-        registry.register(AREA, "run", move |body| {
-            let scripts = scripts.clone();
-            async move {
-                let Run { id, script, working_directory, timeout_ms } = argument(body)?;
-                let stop = scripts.stops().entry(id.clone()).or_default().clone();
-                let limit = timeout_ms.filter(|ms| *ms > 0.0);
-                let limit = limit.and_then(|ms| Duration::try_from_secs_f64(ms / 1000.0).ok());
-                let ran = scripts.run(&script, working_directory.as_deref(), limit, &stop).await;
-                scripts.stops().remove(&id);
-                let ran = ran.map_err(|error| ChannelError::new(ErrorCode::Internal, error))?;
-                Ok(json!({
-                    "stdout": ran.stdout,
-                    "stderr": ran.stderr,
-                    "exitCode": ran.code,
-                    "timedOut": ran.timed_out,
-                    "durationMs": ran.took.as_millis() as u64,
-                }))
-            }
-        });
-        let scripts = self.clone();
-        registry.register(AREA, "stop", move |body| {
-            let scripts = scripts.clone();
-            async move {
-                let Stop { id } = argument(body)?;
-                scripts.stops().entry(id).or_default().cancel();
-                Ok(Value::Null)
-            }
-        });
     }
 
     /// Runs `script` in `folder` until it ends, `limit` is over or `stop`
@@ -360,16 +294,13 @@ mod tests {
 
     #[tokio::test]
     async fn a_stop_ends_it_even_before_it_runs() {
-        let mut registry = Registry::default();
-        ShellScripts::default().register(&mut registry);
-        let call = |op: &str, body| registry.get(AREA, op).unwrap()(body);
-        call("stop", json!({ "id": "a" })).await.unwrap();
-        let ran = call("run", json!({ "id": "a", "script": "sleep 60" }));
-        let ran = tokio::time::timeout(Duration::from_secs(20), ran).await.unwrap().unwrap();
-        assert_eq!((&ran["exitCode"], &ran["timedOut"]), (&Value::Null, &false.into()));
-        // Its id is free again.
-        let ran = call("run", json!({ "id": "a", "script": "echo hi" })).await.unwrap();
-        assert_eq!((&ran["stdout"], &ran["exitCode"]), (&"hi\n".into(), &0.into()));
+        let (scripts, stop) = (ShellScripts::default(), CancellationToken::new());
+        stop.cancel();
+        let run = scripts.run("sleep 60", None, None, &stop);
+        let ran = tokio::time::timeout(Duration::from_secs(20), run).await.unwrap().unwrap();
+        assert_eq!((ran.code, ran.timed_out), (None, false));
+        let ran = scripts.run("echo hi", None, None, &CancellationToken::new()).await.unwrap();
+        assert_eq!((ran.stdout.as_str(), ran.code), ("hi\n", Some(0)));
     }
 
     #[tokio::test]

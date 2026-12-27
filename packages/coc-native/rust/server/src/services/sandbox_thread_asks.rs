@@ -1,13 +1,7 @@
 //! Threads in sandboxes on their way: asking a server for a thread's sandbox
 //! until it answers, queueing the thread's first message, and making the
-//! sandboxes other servers ask for (`thread.start`). Was `ask` and `advance` of
-//! coc's `server/sandboxes/remote-project-chats.ts` and `peers/thread-start.ts`.
-//!
-//! It is here when this process owns the sandboxes, the queue, the list of
-//! servers and the event channel; Node then does none of it (coc's
-//! `sandboxes/front-thread-starts.ts`). Node still plans the threads its own
-//! tools start: it stores the link and has it asked with `sandboxes/ask-thread`.
-//! It hears of every link changed here (`sandbox-thread-changed`).
+//! sandboxes other servers ask for (`thread.start`). Every link changed here is
+//! told (`sandbox-thread-changed`).
 //!
 //! Another server is reached over the event channel, by the identity it had
 //! when the thread was started; there is no other way.
@@ -22,7 +16,6 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use coc_api::v1::{GetSandboxRequest, GetSandboxResponse, Sandbox};
-use coc_base::store_owner::StoreId;
 use coc_native_core::chat_tools::chat_image_attachments;
 use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::forge_utils::js_trim;
@@ -31,7 +24,7 @@ use coc_native_core::sqlite::Database;
 use coc_native_core::store::documents::Documents;
 use coc_native_core::store::process_ops::{get_process_head_json, get_process_json};
 use futures_util::future::join_all;
-use serde_json::{json, Value};
+use serde_json::json;
 use tokio::sync::Notify;
 
 use super::chat_create::MAX_ATTACHMENT_BYTES;
@@ -50,7 +43,6 @@ use super::sandbox_threads::{parse_link, write, LOCAL};
 use super::sandbox_writes::{detached, refusal, Asked, NotMade};
 use super::{failed, Answer, Code};
 use crate::chat_database::ChatDatabase;
-use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::peer_links::PeerLinks;
 use crate::peer_rpc_client::PeerClient;
 use crate::remote_servers::RemoteServers;
@@ -341,39 +333,6 @@ impl ThreadStarts {
     /// Lists the threads and hands back what they bring.
     pub fn reports(&self) -> &ThreadReports {
         &self.0.reports
-    }
-
-    /// The calls of Node, for the threads and sandboxes its own tools make.
-    pub fn register(&self, registry: &mut Registry) {
-        self.0.reports.register(registry);
-        let store = StoreId::Sandboxes.as_str();
-        let unavailable = |message: String| ChannelError::new(ErrorCode::Internal, message);
-        let starts = self.clone();
-        // `{ projectId, id }` of a stored link: `{}`, or the refusal `{ status, message }`.
-        registry.register(store, "ask-thread", move |body| {
-            let starts = starts.clone();
-            async move {
-                let of = |key: &str| body[key].as_str().unwrap_or_default().to_owned();
-                let refused = starts.ask_first(&of("projectId"), &of("id")).await;
-                Ok(match refused.map_err(unavailable)? {
-                    Some(Refused { status, message }) => {
-                        json!({ "status": status, "message": message })
-                    }
-                    None => json!({}),
-                })
-            }
-        });
-        let starts = self.clone();
-        // `{ id }` of a sandbox whose first message was stored.
-        registry.register(store, "first-chat", move |body| {
-            let starts = starts.clone();
-            async move {
-                let id = body["id"].as_str().unwrap_or_default().to_owned();
-                let ready = starts.ready().map_err(unavailable)?;
-                ready.reads.tell_when_prepared(id, starts.prepared());
-                Ok(Value::Null)
-            }
-        });
     }
 
     fn ready(&self) -> Result<&Ready, String> {
@@ -826,6 +785,7 @@ fn first_task(database: &Database, link: &Js, workspace: Js) -> Result<(Js, Js),
 mod tests {
     use super::*;
     use coc_native_core::store::schema::initialize;
+    use serde_json::{json, Value};
 
     #[test]
     fn a_threads_first_message_names_the_chat_that_started_it() {

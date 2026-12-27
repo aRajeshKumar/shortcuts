@@ -8,7 +8,6 @@
 mod common;
 
 mod accounts;
-mod acp_turns;
 mod agent_catalog;
 mod agent_documents;
 mod agent_machines;
@@ -29,18 +28,14 @@ mod chat_skills;
 mod chat_timers;
 mod chats;
 mod claude_provider;
-mod claude_turns;
 mod codex_chat_runner;
-mod codex_turns;
 mod comments;
-mod copilot_turns;
 mod credentials;
 mod event_service;
 mod extension_service;
 mod files;
 mod git_service;
 mod host_operations;
-mod internal;
 mod json;
 mod language_servers;
 mod mcp_client;

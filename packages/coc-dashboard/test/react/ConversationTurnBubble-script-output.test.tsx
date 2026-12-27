@@ -10,7 +10,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render } from '@testing-library/react';
 import { ConversationTurnBubble } from '../../src/react/features/chat/conversation/ConversationTurnBubble';
 import type { ClientConversationTurn } from '../../src/react/types/dashboard';
-import { formatScriptResponse } from '../../../coc/src/server/task-strategies/run-script-strategy';
+import { formatScriptResponse } from '../helpers/script-response';
 
 vi.mock('../../src/react/hooks/preferences/useDisplaySettings', () => ({
     useDisplaySettings: () => ({ toolCompactness: 0, groupSingleLineMessages: false }),

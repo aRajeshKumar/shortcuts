@@ -1,7 +1,6 @@
-//! The reverse proxy: every request on the public port goes to the Node server
-//! on its loopback port, bodies streamed both ways, except the calls, pages and
-//! WebSockets this front answers itself (`services`). [`app`] is the way a
-//! request takes.
+//! What answers the public port and the phones' ports. [`app`] is the way a
+//! request takes: the calls, the plain HTTP routes, the pages and the
+//! WebSockets of [`services::Registry`], and a refusal for the rest.
 
 use std::convert::Infallible;
 use std::net::SocketAddr;
@@ -23,8 +22,7 @@ use http_body_util::{combinators::BoxBody, BodyExt, Full, LengthLimitError, Limi
 use hyper::body::{Body as _, Incoming};
 use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
 use hyper::{Method, Response, StatusCode};
-use hyper_util::client::legacy::Client;
-use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
+use hyper_util::rt::TokioIo;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
@@ -32,10 +30,8 @@ use tokio_util::sync::CancellationToken;
 use tower_service::Service;
 
 use crate::live_config::LiveConfig;
-use crate::node_connections::NodeConnector;
-use crate::phone_ports::{Gate, PhoneUse};
-use crate::rpc::{with_causes, Upstream};
-use crate::services::{Caller, Codec, Route};
+use crate::phone_ports::{decoded_path, Gate, PhoneUse};
+use crate::services::Route;
 use crate::{batch, calls, services, streams, web_pages, websocket};
 
 /// Response body: the upstream's streamed body, or a short local error.
@@ -46,20 +42,17 @@ const LOCAL_BODY_TIMEOUT: Duration = Duration::from_secs(30);
 /// The bytes a second that a long body may take at most.
 const SLOWEST_BODY: u64 = 64 * 1024;
 
-/// Where the upstream is in its start-up.
+/// Where the server is in its start-up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Readiness {
     Starting,
-    /// Serving on this address.
-    Ready(SocketAddr),
+    /// What it answers is known.
+    Ready,
     Failed,
 }
 
-/// How long a request that arrives during start-up waits for the upstream.
+/// How long a request that arrives during start-up waits for its end.
 pub const READY_WAIT: Duration = Duration::from_secs(60);
-/// How long an unused connection is kept for the next request. Node leaves
-/// closing them to this side: one it closed itself could hold a request.
-pub(crate) const POOL_IDLE: Duration = Duration::from_secs(4);
 
 /// Hop-by-hop headers (RFC 9110 §7.6.1) a proxy never forwards.
 const HOP_BY_HOP: [&str; 8] = [
@@ -73,48 +66,18 @@ const HOP_BY_HOP: [&str; 8] = [
     "transfer-encoding",
 ];
 
-/// Marks proxied requests as the front's: the Node server believes the
-/// `X-Forwarded-For` of a request only when it carries this header with the
-/// per-launch secret it was started with (`COC_FRONT_SECRET`).
-pub const FRONT_HEADER: &str = "x-coc-front";
-
 struct Shared {
-    secret: HeaderValue,
-    client: Client<NodeConnector, Body>,
     ready: watch::Receiver<Readiness>,
+    /// There once the server is ready.
     local: Arc<OnceLock<services::Registry>>,
     settings: Option<LiveConfig>,
-    /// `None` while Node has the phones' ports.
-    gate: Option<Gate>,
+    gate: Gate,
 }
 
-/// Sends requests to the Node server over connections it keeps.
-pub(crate) fn node_client<B>() -> Client<NodeConnector, B>
-where
-    B: hyper::body::Body + Send,
-    B::Data: Send,
-{
-    Client::builder(TokioExecutor::new())
-        .pool_timer(TokioTimer::new())
-        .pool_idle_timeout(POOL_IDLE)
-        .build(NodeConnector)
-}
-
-/// Accept connections on `listener` until the task is dropped, proxying each
-/// to the upstream `ready` names, marked with `secret` as the front's.
-pub async fn serve(listener: TcpListener, secret: HeaderValue, ready: watch::Receiver<Readiness>) {
-    serve_with(listener, secret, ready, Arc::default()).await
-}
-
-/// [`serve`], answering the Connect methods in `local` here ([`Front::new`]).
-pub async fn serve_with(
-    listener: TcpListener,
-    secret: HeaderValue,
-    ready: watch::Receiver<Readiness>,
-    local: Arc<OnceLock<services::Registry>>,
-) {
-    let front = Front::new(secret, ready, local, None);
-    front.serve(listener, None, CancellationToken::new(), Duration::ZERO).await
+impl Shared {
+    fn local(&self) -> &services::Registry {
+        self.local.get().expect("a server that is ready knows what it answers")
+    }
 }
 
 /// What answers requests, whichever port they come through: an axum app
@@ -122,19 +85,14 @@ pub async fn serve_with(
 #[derive(Clone)]
 pub struct Front {
     app: Router,
-    gated: bool,
 }
 
 /// Who sent a request, and through which phones' port.
 #[derive(Clone, Copy)]
 pub struct Asker {
-    pub caller: Caller,
+    pub peer: SocketAddr,
     door: Option<Door>,
 }
-
-/// The Node server's address, in every request that comes once it answers.
-#[derive(Clone, Copy)]
-struct NodeAt(SocketAddr);
 
 /// The headers that axum adds to an answer from elsewhere and that are wrong
 /// there: the length 0 for a `HEAD` that doesn't say how long the page is, and
@@ -142,36 +100,20 @@ struct NodeAt(SocketAddr);
 #[derive(Clone)]
 struct NotSaid(Vec<HeaderName>);
 
-/// What the front has put into each request.
-fn put_in<T: Copy + Send + Sync + 'static>(req: &Request) -> T {
-    *req.extensions().get().expect("the front puts it into every request")
+/// Who sent `req`, as [`Front::serve`] notes in each.
+fn asker(req: &Request) -> Asker {
+    *req.extensions().get().expect("every request has its sender")
 }
 
 impl Front {
-    /// Answers the Connect methods in `local` here (see `services`) and passes
-    /// the rest on. `local` is set before `ready` names the upstream. `gate`
-    /// checks the phones, unless Node has their ports.
+    /// `settings` name the pages that may open WebSockets.
     pub fn new(
-        secret: HeaderValue,
         ready: watch::Receiver<Readiness>,
         local: Arc<OnceLock<services::Registry>>,
-        gate: Option<Gate>,
-    ) -> Self {
-        Self::new_with_settings(secret, ready, local, gate, None)
-    }
-
-    /// [`Front::new`] with the live config used for the WebSocket origin list.
-    pub fn new_with_settings(
-        secret: HeaderValue,
-        ready: watch::Receiver<Readiness>,
-        local: Arc<OnceLock<services::Registry>>,
-        gate: Option<Gate>,
+        gate: Gate,
         settings: Option<LiveConfig>,
     ) -> Self {
-        let client = node_client();
-        let gated = gate.is_some();
-        let shared = Arc::new(Shared { secret, client, ready, local, gate, settings });
-        Self { app: app(shared), gated }
+        Self { app: app(Arc::new(Shared { ready, local, settings, gate })) }
     }
 
     /// Accept connections on `listener` until `closed`, or until the task is
@@ -203,7 +145,7 @@ impl Front {
             };
             let _ = stream.set_nodelay(true);
             let app = self.app.clone();
-            let asker = Asker { caller: Caller { peer, gated: self.gated }, door };
+            let asker = Asker { peer, door };
             let closed = closed.clone();
             let phone = PhoneUse::default();
             let stream = Held { io: stream, _phone: phone.clone() };
@@ -306,32 +248,28 @@ fn app(shared: Arc<Shared>) -> Router {
         .layer(from_fn_with_state(ready, once_ready))
 }
 
-/// The routes this front answers, each a handler of its own; what has none is
-/// for [`rest`].
+/// The routes, each a handler of its own; what has none is for [`rest`].
 fn routes(shared: &Arc<Shared>) -> Router {
     let for_rest = {
         let shared = Arc::clone(shared);
         move |req: Request| rest(Arc::clone(&shared), req)
     };
-    let of_services = shared.local.get().map(services::Registry::routes).unwrap_or_default();
+    let of_services = shared.local().routes();
     of_services
-        .layer(from_fn_with_state(Arc::clone(shared), only_ours))
+        .layer(from_fn_with_state(Arc::clone(shared), no_head))
         .route("/rpc/{service}/{method}", any(call).with_state(Arc::clone(shared)))
         .method_not_allowed_fallback(for_rest.clone())
         .fallback(for_rest)
 }
 
-/// Hold a request until the Node server answers.
+/// Hold a request until the server is ready.
 async fn once_ready(
     State(ready): State<watch::Receiver<Readiness>>,
-    mut req: Request,
+    req: Request,
     next: Next,
 ) -> AxumResponse {
     let (message, starting) = match wait_ready(ready).await {
-        Readiness::Ready(upstream) => {
-            req.extensions_mut().insert(NodeAt(upstream));
-            return next.run(req).await;
-        }
+        Readiness::Ready => return next.run(req).await,
         Readiness::Starting => ("the CoC server is still starting", true),
         Readiness::Failed => ("the CoC server failed to start", false),
     };
@@ -343,14 +281,12 @@ async fn once_ready(
     res.into_response()
 }
 
-/// Refuse what a phone may not ask, when the gate is here.
-async fn pass_gate(State(gate): State<Option<Gate>>, req: Request, next: Next) -> AxumResponse {
-    let Asker { caller, door } = put_in(&req);
+/// Refuse what a phone may not ask.
+async fn pass_gate(State(gate): State<Gate>, req: Request, next: Next) -> AxumResponse {
+    let Asker { peer, door } = asker(&req);
     let phone = req.extensions().get::<PhoneUse>().cloned().unwrap_or_default();
-    let refusal = gate.and_then(|gate| {
-        let upgrade = is_upgrade(req.headers());
-        gate.refusal(door, caller.peer, req.uri(), req.headers(), upgrade, &phone)
-    });
+    let upgrade = is_upgrade(req.headers());
+    let refusal = gate.refusal(door, peer, req.uri(), req.headers(), upgrade, &phone);
     match refusal {
         Some(refusal) => {
             drain_refused(req).await;
@@ -366,31 +302,27 @@ async fn ask_other_servers(
     req: Request,
     next: Next,
 ) -> AxumResponse {
-    let Asker { caller, .. } = put_in(&req);
-    let relay = shared.local.get().and_then(|l| l.relay(req.uri(), req.headers(), caller));
-    let Some(relay) = relay else { return next.run(req).await };
+    let Some(relay) = shared.local().relay(req.uri()) else { return next.run(req).await };
     let (head, upgrades) = (req.method() == Method::HEAD, is_upgrade(req.headers()));
     as_it_is(head, relay.answer(req, upgrades).await.into_response())
 }
 
-/// Open the live connections, or refuse them: Node opens none.
+/// Open the live connections, or refuse them.
 async fn open_sockets(State(shared): State<Arc<Shared>>, req: Request, next: Next) -> AxumResponse {
     if !is_upgrade(req.headers()) {
         return next.run(req).await;
     }
-    let (Asker { caller, .. }, NodeAt(upstream)) = (put_in(&req), put_in(&req));
+    let local = shared.local();
     let allowed = configured_websocket_origins(shared.settings.as_ref());
-    if let Some(local) = shared.local.get() {
-        if let Some(accept) = local.socket_with_origins(req.uri(), req.headers(), caller, &allowed)
-        {
+    let may_open = services::may_open(req.headers(), &allowed);
+    if may_open {
+        if let Some(accept) = local.socket(req.uri()) {
             return accept(req.map(drop)).into_response();
         }
-        if websocket::is_ours(local, &req, caller, &allowed) {
-            let node = Upstream { addr: upstream, secret: shared.secret.clone() };
-            return websocket::accept(local.clone(), node, req.map(drop)).into_response();
+        if websocket::is_ours(&req) {
+            return websocket::accept(local.clone(), req.map(drop)).into_response();
         }
     }
-    let may_open = caller.may_open_with_origins(req.headers(), &allowed);
     drain_refused(req).await;
     let refusal = if may_open {
         local_error(StatusCode::NOT_FOUND, "there is no such connection")
@@ -406,132 +338,125 @@ async fn answer_preflights(
     req: Request,
     next: Next,
 ) -> AxumResponse {
-    let Asker { caller, .. } = put_in(&req);
-    let local = shared.local.get();
-    let answer = local.and_then(|l| l.preflight(req.method(), req.uri(), req.headers(), caller));
+    let answer = shared.local().preflight(req.method(), req.uri(), req.headers());
     let Some(answer) = answer else { return next.run(req).await };
     drain_refused(req).await;
     answer.into_response()
 }
 
-/// Leave to [`rest`] what isn't for our route at that address: requests Node's
-/// own gate checks, and `HEAD`, which axum gives to a `GET` route and which only
-/// `/mcp` has.
-async fn only_ours(State(shared): State<Arc<Shared>>, req: Request, next: Next) -> AxumResponse {
-    let Asker { caller, .. } = put_in(&req);
-    let has_method = req.method() != Method::HEAD || req.uri().path() == web_pages::MCP;
-    match caller.may_ask(req.headers()) && has_method {
-        true => next.run(req).await,
-        false => rest(shared, req).await,
+/// Leave `HEAD` to [`rest`]: axum gives it to a `GET` route, and only `/mcp`
+/// has it.
+async fn no_head(State(shared): State<Arc<Shared>>, req: Request, next: Next) -> AxumResponse {
+    match req.method() == Method::HEAD && req.uri().path() != web_pages::MCP {
+        true => rest(shared, req).await,
+        false => next.run(req).await,
     }
 }
 
 /// A Connect call: a plain one, a stream or a batch of reads. Its handlers
-/// know nothing of HTTP (`services::Registry::register_unary`); the ones that
-/// Node has go to [`rest`].
+/// know nothing of HTTP (`services::Registry::register_unary`).
 async fn call(State(shared): State<Arc<Shared>>, req: Request) -> AxumResponse {
-    let Asker { caller, .. } = put_in(&req);
-    let Some(local) = shared.local.get() else {
-        return rest(shared, req).await;
-    };
+    let local = shared.local();
     let (method, uri, headers) = (req.method(), req.uri(), req.headers());
-    if let Some(route) = local.route(method, uri, headers, caller) {
+    if let Some(route) = local.route(method, uri, headers) {
         let (handler, codec) = match route {
             Route::Call(handler, codec) => (handler, codec),
             Route::Refused(status) => return refuse_call(status, req).await.into_response(),
         };
-        let NodeAt(upstream) = put_in(&req);
         let (parts, body) = req.into_parts();
         let bytes = match read_local(body).await {
             Ok(bytes) => bytes,
             Err(refusal) => return refusal.into_response(),
         };
-        let answer = match calls::unary_message(&parts.headers, bytes.clone()).await {
+        let answer = match calls::unary_message(&parts.headers, bytes).await {
             Ok(message) => handler(codec, message).await,
             Err(refusal) => services::Answer::Error(refusal),
         };
-        if answer == services::Answer::Decline {
-            let forwarded = forward(&shared, upstream, parts, bytes.into(), caller.peer);
-            return forwarded.await.into_response();
-        }
         let mut res = services::respond(answer, codec, &parts.headers).await;
         for &(name, value) in services::method_headers(parts.uri.path()) {
             res.headers_mut().insert(name, HeaderValue::from_static(value));
         }
         return res.into_response();
     }
-    if let Some(route) = local.route_stream(method, uri, headers, caller) {
-        let (handler, codec) = match route {
-            Route::Call(handler, codec) => (handler, codec),
-            Route::Refused(status) => return refuse_call(status, req).await.into_response(),
-        };
-        let (parts, body) = req.into_parts();
-        let bytes = match read_local(body).await {
-            Ok(bytes) => bytes,
-            Err(refusal) => return refusal.into_response(),
-        };
-        let items = match calls::stream_message(&parts.headers, &bytes).await {
-            Ok(message) => handler(codec, message),
-            Err(refusal) => streams::refused(&refusal),
-        };
-        return streams::respond(items, codec, &parts.headers).into_response();
-    }
-    match local.may_split(method, uri, headers, caller) {
-        Some(codec) => batch(&shared, local, codec, req).await.into_response(),
-        None => rest(shared, req).await,
-    }
-}
-
-/// A `BatchReads` call, with this front's own reads answered here.
-async fn batch(
-    shared: &Arc<Shared>,
-    local: &services::Registry,
-    codec: Codec,
-    req: Request,
-) -> Response<ProxyBody> {
-    let (Asker { caller, .. }, NodeAt(upstream)) = (put_in(&req), put_in(&req));
-    let peer = caller.peer;
+    let route = match local.route_stream(method, uri, headers) {
+        Some(Route::Call(handler, codec)) => Route::Call(Some(handler), codec),
+        Some(Route::Refused(status)) => Route::Refused(status),
+        None => match local.route_batch(method, uri, headers) {
+            Some(Route::Call((), codec)) => Route::Call(None, codec),
+            Some(Route::Refused(status)) => Route::Refused(status),
+            None => Route::Refused(StatusCode::NOT_FOUND),
+        },
+    };
+    let (handler, codec) = match route {
+        Route::Call(handler, codec) => (handler, codec),
+        Route::Refused(status) => return refuse_call(status, req).await.into_response(),
+    };
     let (parts, body) = req.into_parts();
     let bytes = match read_local(body).await {
         Ok(bytes) => bytes,
-        Err(refusal) => return refusal,
+        Err(refusal) => return refusal.into_response(),
     };
-    let split = match calls::stream_message(&parts.headers, &bytes).await {
-        Ok(message) => batch::split(local, &parts.headers, codec, message),
-        Err(refusal) => Err(refusal),
+    let message = calls::stream_message(&parts.headers, &bytes).await;
+    let answer = match (message, handler) {
+        (Ok(message), Some(handler)) => Ok(handler(codec, message)),
+        (Ok(message), None) => match batch::split(local, &parts.headers, codec, message) {
+            Ok(split) => return batch::run(split, &parts.headers).into_response(),
+            Err(refusal) => Err(refusal),
+        },
+        (Err(refusal), _) => Err(refusal),
     };
-    let split = match split {
-        Ok(Some(split)) => split,
-        Ok(None) => return forward(shared, upstream, parts, bytes.into(), peer).await,
-        Err(refusal) => return streams::respond(streams::refused(&refusal), codec, &parts.headers),
-    };
-    let shared = Arc::clone(shared);
-    batch::run(split, parts, move |parts, body| {
-        let shared = Arc::clone(&shared);
-        async move { forward(&shared, upstream, parts, body.into(), peer).await }
-    })
+    let items = answer.unwrap_or_else(|refusal| streams::refused(&refusal));
+    streams::respond(items, codec, &parts.headers).into_response()
 }
 
-/// The dashboard, and at last the way to Node.
+/// The dashboard, and the refusal of what no route has.
 async fn rest(shared: Arc<Shared>, req: Request) -> AxumResponse {
-    let (Asker { caller, .. }, NodeAt(upstream)) = (put_in(&req), put_in(&req));
     let head = req.method() == Method::HEAD;
-    let local = shared.local.get();
-    let page = local.and_then(|l| l.page(req.method(), req.uri(), req.headers(), caller));
-    let answer = match page {
+    let answer = match shared.local().page(req.method(), req.uri()) {
         Some(mut page) => page.call(req).await.into_response(),
         None => {
-            let (parts, body) = req.into_parts();
-            forward(&shared, upstream, parts, body, caller.peer).await.into_response()
+            let refusal = no_such_address(&req);
+            drain_refused(req).await;
+            refusal.into_response()
         }
     };
     as_it_is(head, answer)
+}
+
+fn no_such_address(req: &Request) -> Response<ProxyBody> {
+    let path = req.uri().path();
+    if path.starts_with(services::RPC_PREFIX) {
+        return services::refuse(StatusCode::NOT_FOUND, req.headers());
+    }
+    let (status, error) = match decoded_path(path) {
+        None => (StatusCode::BAD_REQUEST, "Invalid request address".to_owned()),
+        Some(path) if path.starts_with("/api/") => {
+            (StatusCode::NOT_FOUND, format!("API route not found: {path}"))
+        }
+        Some(_) => (StatusCode::NOT_FOUND, "Not Found".to_owned()),
+    };
+    let mut res = json_answer(status, serde_json::json!({ "error": error }).to_string());
+    let kind = HeaderValue::from_static("application/json; charset=utf-8");
+    res.headers_mut().insert(header::CONTENT_TYPE, kind);
+    services::add_http_cors(res.headers_mut(), req.headers());
+    res.map(|body| body.map_err(|never| match never {}).boxed())
+}
+
+pub(crate) fn json_answer(status: StatusCode, body: String) -> Response<Full<Bytes>> {
+    let mut res = Response::new(Full::new(body.into()));
+    *res.status_mut() = status;
+    res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
+    res
 }
 
 /// Keep axum from adding to an answer what is wrong there ([`NotSaid`]).
 fn as_it_is(head: bool, mut res: AxumResponse) -> AxumResponse {
     let mut not_said = vec![header::ALLOW];
     if head && res.body().size_hint().exact() == Some(0) {
+        // A page's own handler had axum say it already.
+        if res.headers().get(header::CONTENT_LENGTH).is_some_and(|length| length == "0") {
+            res.headers_mut().remove(header::CONTENT_LENGTH);
+        }
         not_said.push(header::CONTENT_LENGTH);
     }
     not_said.retain(|name| !res.headers().contains_key(name));
@@ -578,7 +503,7 @@ fn full(bytes: Bytes) -> ProxyBody {
     Full::new(bytes).map_err(|never: Infallible| match never {}).boxed()
 }
 
-/// Read and drop the body of a request answered here without Node, up to
+/// Read and drop the body of a request that is refused, up to
 /// 64 KiB. Closing a socket with unread bytes in it resets the connection on
 /// macOS, and the client then loses the answer.
 pub(crate) async fn drain_refused(req: Request) {
@@ -593,34 +518,6 @@ pub(crate) async fn drain_refused(req: Request) {
     }
     let body = Limited::new(req.into_body(), LIMIT).collect();
     let _ = tokio::time::timeout(Duration::from_secs(2), body).await;
-}
-
-/// Send one request on to the Node server and pass its answer back.
-async fn forward(
-    shared: &Shared,
-    upstream: SocketAddr,
-    mut parts: hyper::http::request::Parts,
-    body: Body,
-    peer: SocketAddr,
-) -> Response<ProxyBody> {
-    let original_host = parts.headers.get(header::HOST).cloned();
-    strip_hop_by_hop(&mut parts.headers);
-    add_forwarded(&mut parts.headers, peer, original_host, &shared.secret);
-    parts.uri = match upstream_uri(upstream, &parts.uri) {
-        Ok(uri) => uri,
-        Err(_) => return local_error(StatusCode::BAD_REQUEST, "invalid request target"),
-    };
-    match shared.client.request(Request::from_parts(parts, body)).await {
-        Ok(res) => {
-            let (mut parts, body) = res.into_parts();
-            strip_hop_by_hop(&mut parts.headers);
-            Response::from_parts(parts, body.boxed())
-        }
-        Err(error) => {
-            eprintln!("[coc-server] upstream request failed: {}", with_causes(&error));
-            local_error(StatusCode::BAD_GATEWAY, "the CoC server is not reachable")
-        }
-    }
 }
 
 async fn wait_ready(mut ready: watch::Receiver<Readiness>) -> Readiness {
@@ -644,7 +541,7 @@ pub(crate) fn is_upgrade(headers: &HeaderMap) -> bool {
 
 /// Drop hop-by-hop headers, including any the `Connection` header names.
 /// `Upgrade` is one too; the upgrade path puts it back. What marks a phone's
-/// request stays: Node allows more to a request without it.
+/// request stays: a server allows more to a request without it.
 pub fn strip_hop_by_hop(headers: &mut HeaderMap) {
     let named: Vec<HeaderName> = headers
         .get_all(header::CONNECTION)
@@ -668,54 +565,6 @@ pub(crate) fn restore_upgrade(headers: &mut HeaderMap, protocol: Option<HeaderVa
         headers.insert(header::CONNECTION, HeaderValue::from_static("upgrade"));
         headers.insert(header::UPGRADE, protocol);
     }
-}
-
-/// Keep the client's `Host` (the Node server compares `Origin` with it and
-/// builds URLs from it) and say who asked: `X-Forwarded-For` gains the peer,
-/// `X-Forwarded-Proto` and `X-Forwarded-Host` describe this hop, and
-/// `X-Coc-Front` carries `secret` so the Node server believes that peer. Any
-/// `X-Coc-Front` the client sent is dropped first.
-pub fn add_forwarded(
-    headers: &mut HeaderMap,
-    peer: SocketAddr,
-    host: Option<HeaderValue>,
-    secret: &HeaderValue,
-) {
-    headers.remove(FRONT_HEADER);
-    headers.insert(FRONT_HEADER, secret.clone());
-    let peer_ip = peer.ip().to_string();
-    let forwarded_for = match headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
-        Some(previous) if !previous.trim().is_empty() => format!("{previous}, {peer_ip}"),
-        _ => peer_ip,
-    };
-    if let Ok(value) = HeaderValue::from_str(&forwarded_for) {
-        headers.insert("x-forwarded-for", value);
-    }
-    headers.insert("x-forwarded-proto", HeaderValue::from_static("http"));
-    match host {
-        Some(host) => {
-            headers.insert("x-forwarded-host", host);
-        }
-        None => {
-            headers.remove("x-forwarded-host");
-        }
-    }
-}
-
-/// A fresh 256-bit secret, hex-encoded (a valid header value and env value).
-pub fn new_secret() -> Result<String, getrandom::Error> {
-    let mut bytes = [0u8; 32];
-    getrandom::getrandom(&mut bytes)?;
-    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
-}
-
-fn upstream_uri(upstream: SocketAddr, uri: &hyper::Uri) -> Result<hyper::Uri, hyper::http::Error> {
-    let path = uri.path_and_query().map_or("/", |pq| pq.as_str());
-    hyper::Uri::builder()
-        .scheme("http")
-        .authority(upstream.to_string())
-        .path_and_query(path)
-        .build()
 }
 
 pub fn empty() -> ProxyBody {
@@ -763,32 +612,6 @@ mod tests {
         strip_hop_by_hop(&mut headers);
         assert_eq!(headers.len(), 1);
         assert!(headers.contains_key(header::CONTENT_TYPE));
-    }
-
-    #[test]
-    fn appends_the_peer_to_x_forwarded_for() {
-        let mut headers = HeaderMap::new();
-        headers.insert("x-forwarded-for", HeaderValue::from_static("10.0.0.1"));
-        headers.insert("x-forwarded-host", HeaderValue::from_static("spoofed"));
-        headers.append(FRONT_HEADER, HeaderValue::from_static("client-guess-1"));
-        headers.append(FRONT_HEADER, HeaderValue::from_static("client-guess-2"));
-        let secret = HeaderValue::from_static("s3cret");
-        add_forwarded(&mut headers, "192.168.1.7:5000".parse().unwrap(), None, &secret);
-        assert_eq!(headers["x-forwarded-for"], "10.0.0.1, 192.168.1.7");
-        assert_eq!(headers["x-forwarded-proto"], "http");
-        assert!(!headers.contains_key("x-forwarded-host"));
-        let front: Vec<_> = headers.get_all(FRONT_HEADER).iter().collect();
-        assert_eq!(front, vec![&secret], "only the front's own secret is forwarded");
-    }
-
-    #[test]
-    fn secrets_are_random_hex() {
-        let a = new_secret().unwrap();
-        let b = new_secret().unwrap();
-        assert_eq!(a.len(), 64);
-        assert!(a.chars().all(|c| c.is_ascii_hexdigit()));
-        assert_ne!(a, b);
-        assert!(HeaderValue::from_str(&a).is_ok());
     }
 
     #[test]

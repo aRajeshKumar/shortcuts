@@ -1,4 +1,4 @@
-import { configDefaults, defineConfig } from 'vitest/config';
+import { defineConfig } from 'vitest/config';
 import path from 'path';
 import { resolveMaxWorkers } from './vitest.workers';
 
@@ -10,7 +10,6 @@ const resolveAlias = [
     // attribute. open-color.js (module.exports) is resolved by Vite via
     // CJS→ESM interop and works on all Node versions.
     { find: 'open-color', replacement: path.resolve(__dirname, '../../node_modules/open-color/open-color.js') },
-    { find: '@plusplusoneplusplus/coc-server', replacement: path.resolve(__dirname, 'src/server/index.ts') },
     { find: '@plusplusoneplusplus/coc-api', replacement: path.resolve(__dirname, '../coc-api/src/index.ts') },
     { find: '@plusplusoneplusplus/monaco-kit/workers', replacement: path.resolve(__dirname, '../monaco-kit/src/workers.ts') },
     { find: '@plusplusoneplusplus/monaco-kit', replacement: path.resolve(__dirname, '../monaco-kit/src/index.ts') },
@@ -55,8 +54,7 @@ export default defineConfig({
             reporter: ['text', 'html', 'lcov', 'cobertura', 'json'],
             reportsDirectory: './coverage',
             include: ['src/**/*.ts'],
-            // src/agents is tested by the agents project in forge-test.
-            exclude: ['src/**/*.d.ts', 'src/**/index.ts', 'src/agents/**']
+            exclude: ['src/**/*.d.ts', 'src/**/index.ts']
         },
         projects: [
             {
@@ -68,26 +66,6 @@ export default defineConfig({
                     name: 'node',
                     environment: 'node',
                     include: ['test/**/*.test.ts', 'test/**/*.test.tsx'],
-                    exclude: [...configDefaults.exclude, 'test/agents/**'],
-                },
-            },
-            // The agent providers (src/agents) test against their real modules:
-            // no test/setup.ts, whose module mocks stub the agent registry for
-            // the rest of the server. CI runs this project in the forge-test
-            // job on every OS and leaves it out of the coc-test shards.
-            {
-                test: {
-                    name: 'agents',
-                    globals: true,
-                    environment: 'node',
-                    include: ['test/agents/**/*.test.ts'],
-                    silent: commonTestOptions.silent,
-                    testTimeout: 30000,
-                    hookTimeout: 30000,
-                    pool: 'forks' as const,
-                    minWorkers: 1,
-                    maxWorkers: resolveMaxWorkers(),
-                    dangerouslyIgnoreUnhandledErrors: true,
                 },
             },
         ],

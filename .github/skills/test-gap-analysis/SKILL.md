@@ -34,7 +34,7 @@ Tests live in a **separate `test/` tree** that mirrors `src/`. Naming: `<module>
 
 ### 1. Determine scope
 
-Identify the target: a package (`packages/forge/`), a subdirectory (`packages/coc/src/server/`), or a specific module. If the user didn't specify, ask.
+Identify the target: a package (`packages/forge/`), a subdirectory (`packages/coc-native/rust/server/src/services/`), or a specific module. If the user didn't specify, ask.
 
 ### 2. Discover source modules
 

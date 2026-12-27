@@ -2,12 +2,9 @@
 //! slash command in a chat, and a fresh session of the default agent's command
 //! line tool in a terminal window.
 //!
-//! Node knows which extensions a chat has and keeps them running, so it runs
-//! the command (the `canvas-command` stream of coc's
-//! `server/canvas-extensions/front-registration.ts`); a caller that goes away
-//! closes the stream, which cancels the command. Node also says which agent is
-//! the default one, since that can depend on the agents' plan usage
-//! (`terminal-launch`, coc's `server/processes/process-resume-handler.ts`).
+//! A command runs as the `canvas-command` stream; a caller that goes away
+//! closes it, which cancels the command. Which agent is the default one can depend
+//! on the agents' plan usage (`terminal-launch`).
 
 use std::io;
 use std::process::{Command, Stdio};
@@ -24,7 +21,7 @@ use serde_json::json;
 
 use super::chat_queue::refuse;
 use super::chat_reads::{blocking, ChatReads};
-use super::{failed, node_query_failed, Answer, Code};
+use super::{failed, query_failed, Answer, Code};
 use crate::rpc::{slow_query, stream_and_wait};
 
 /// The last line of Node's `canvas-command` stream.
@@ -179,8 +176,8 @@ impl ChatReads {
         });
         let mut lines = stream_and_wait(&self.node, "canvas-command", &body)
             .await
-            .map_err(|error| node_query_failed(WHAT, error))?;
-        match lines.next().await.map_err(|error| node_query_failed(WHAT, error))? {
+            .map_err(|error| query_failed(WHAT, error))?;
+        match lines.next().await.map_err(|error| query_failed(WHAT, error))? {
             Ran::Handled(handled) => Ok(RunCommandResponse { handled }),
             Ran::Error(message) => Err(refuse(Code::FailedPrecondition, message)),
         }
@@ -190,10 +187,10 @@ impl ChatReads {
         self: Arc<Self>,
         req: LaunchTerminalRequest,
     ) -> Result<LaunchTerminalResponse, Answer> {
-        const WHAT: &str = "asking Node for the default agent";
+        const WHAT: &str = "looking up the default agent";
         let agent = slow_query(&self.node, "terminal-launch", &json!({}))
             .await
-            .map_err(|error| node_query_failed(WHAT, error))?;
+            .map_err(|error| query_failed(WHAT, error))?;
         let agent = serde_json::from_value(agent).map_err(|error| failed(WHAT, error))?;
         let (provider, own) = match agent {
             Agent::Known { provider, folder } => (provider, folder),

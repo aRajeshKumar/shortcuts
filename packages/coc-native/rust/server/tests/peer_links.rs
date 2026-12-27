@@ -112,7 +112,7 @@ async fn events_and_requests_go_down_the_stream_of_a_server_this_one_cannot_dial
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_call_for_another_server_changes_nothing() {
+async fn a_call_changes_something_only_at_the_server_it_is_for() {
     let Pair { front, .. } = pair().await;
     let deliver = json!({
         "from": "there",
@@ -127,26 +127,15 @@ async fn a_call_for_another_server_changes_nothing() {
         .starts_with("this server is here, not someone-else"));
     assert!(front.node_got().iter().all(|(path, _)| !path.ends_with("/query/peer-event")));
 
-    // Node hands on what reached it from another address: the same answers.
-    let request = deliver.to_string();
-    let answer =
-        front.store("peer_channel/rpc", json!({ "method": "Deliver", "request": request })).await;
-    assert_eq!(answer["result"]["error"]["code"], "failed_precondition");
     let mut here = deliver;
     here["to"] = json!("here");
-    let request = here.to_string();
-    let answer =
-        front.store("peer_channel/rpc", json!({ "method": "Deliver", "request": request })).await;
-    let response: Value =
-        serde_json::from_str(answer["result"]["response"].as_str().unwrap()).unwrap();
-    assert_eq!(response["results"][0]["accepted"], true);
-    let ran: Value =
-        serde_json::from_str(response["results"][0]["resultJson"].as_str().unwrap()).unwrap();
+    let answer = front.rpc("PeerService/Deliver", here).await;
+    assert_eq!(answer["results"][0]["accepted"], true);
+    let ran = answer["results"][0]["resultJson"].as_str().unwrap();
+    let ran: Value = serde_json::from_str(ran).unwrap();
     assert_eq!(ran, json!({ "ran": "1", "dialedIn": true }));
-    let missing = json!({ "events": [] }).to_string();
-    let answer =
-        front.store("peer_channel/rpc", json!({ "method": "Deliver", "request": missing })).await;
-    assert_eq!(answer["result"]["error"]["message"], "from is required");
+    let missing = front.rpc("PeerService/Deliver", json!({ "events": [] })).await;
+    assert_eq!(missing["message"], "from is required");
 }
 
 fn rpc_call(path: &str, body: &str) -> String {

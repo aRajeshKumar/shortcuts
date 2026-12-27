@@ -2,8 +2,8 @@
 //! as they are now, the logs of what failed, and the re-run of jobs that broke
 //! by themselves. The rules are `coc_native_core::triggers::evaluator`.
 //!
-//! Node says which repo a watch means (`pr-watch-repo`: a sandbox's repo is not
-//! a registered one).
+//! Which repo a watch means is asked for (`pr-watch-repo`: a sandbox's repo is
+//! not a registered one).
 
 use coc_native_core::providers::accounts::types::AccountContext;
 use coc_native_core::ralph::json::Js;

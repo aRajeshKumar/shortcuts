@@ -1,8 +1,6 @@
-//! What a chat starts and sends when no Node server runs (`own_answers`): a
-//! thread in a sandbox, a message to the server its sandbox belongs to, one to
-//! the chat of a project here or on another server, and a Ralph session. For
-//! `node` it is coc's `remote-project-chats.ts`, `chat-turn-context-builder.ts`,
-//! `peers/project-messages.ts` and `ralph-launch-service.ts`.
+//! What a chat starts and sends: a thread in a sandbox, a message to the server
+//! its sandbox belongs to, one to the chat of a project here or on another
+//! server, and a Ralph session.
 //!
 //! Nothing is sent before it is stored, and a failure says that nothing was.
 //! The events of other servers (`peer-event`) are not taken here yet: the reply
@@ -210,9 +208,9 @@ impl Projects {
     }
 
     async fn ralph(&self, request: &Js) -> Result<Js, String> {
-        let needs = |what: &str| format!("this CoC server runs without Node, which {what} needs");
+        let impossible = |what: &str| format!("{what} is not possible on this CoC server");
         if request.prop("messagingOrigin").truthy() {
-            return Err(needs("a Ralph session that reports to a chat app"));
+            return Err(impossible("a Ralph session that reports to a chat app"));
         }
         let mut body = Js::Obj(request.prop("aiSelection").spread_entries());
         body = Js::Obj(request.spread_entries().into_iter().chain(body.spread_entries()).collect());
@@ -223,12 +221,11 @@ impl Projects {
         let launch = rule("ralphLaunch", vec![("body", body)])?;
         let asked = Js::obj(vec![("ralph", Js::obj(vec![("launch", launch)]))]);
         let create = self.served.get().and_then(|served| served.handler(CREATE_AUTOMATION));
-        let create = create.ok_or_else(|| needs("starting a Ralph session"))?;
+        let create = create.ok_or_else(|| impossible("starting a Ralph session"))?;
         let asked = Bytes::from(asked.stringify().unwrap_or_default());
         let answer = match create(Codec::Json, asked).await {
             Answer::Message(answer) => String::from_utf8_lossy(&answer).into_owned(),
             Answer::Error(error) => return Err(error.message),
-            Answer::Decline => return Err(needs("starting a Ralph session")),
         };
         let started = Js::parse(&answer).unwrap_or(Js::Undef).prop("ralph");
         Ok(Js::obj(vec![

@@ -1,14 +1,12 @@
-//! One text to Copilot's model and its text back, with no tools and no chat:
-//! coc's `CopilotSDKService.transform`, while this process starts the agents'
-//! tools itself (`agent_catalog`). For the small jobs a server does with a fixed
-//! model, such as decisions (`decisions`) and dictation fixes (`voice`).
+//! One text to Copilot's model and its text back, with no tools and no chat. For
+//! the small jobs a server does with a fixed model, such as decisions
+//! (`decisions`) and dictation fixes (`voice`).
 //!
-//! `copilot.transformTransport` in the config picks the way, and Node says which
-//! it started with (without Node, [`crate::own_providers`]): `sdk` runs one turn
-//! of the Copilot CLI ([`OneShots`]), `direct` sends the text to Copilot's own
-//! endpoint ([`coc_native_core::copilot_http`]) with the account the CLI is
-//! signed in to. That token is read here and stays here. Neither way falls back
-//! to the other.
+//! `copilot.transformTransport` in the config picks the way
+//! ([`crate::own_providers`]): `sdk` runs one turn of the Copilot CLI
+//! ([`OneShots`]), `direct` sends the text to Copilot's own endpoint
+//! ([`coc_native_core::copilot_http`]) with the account the CLI is signed in to.
+//! Neither way falls back to the other.
 //! A picture always goes to the CLI, because the endpoint takes only text.
 
 use std::sync::Arc;

@@ -1,14 +1,11 @@
 /**
- * Smoke a packaged desktop app's server the way the app starts it: through
- * coc-server, the Rust front.
+ * Smoke a packaged desktop app's server the way the app starts it.
  *
  *   1. The app carries `coc-server.<triple>[.exe]` unpacked from the asar
  *      (`app.asar.unpacked/node_modules/@plusplusoneplusplus/coc-native/
  *      prebuilt/<triple>/`), where the app resolves it, and it runs.
- *   2. Started like the app does (server-controller.ts, server-front.ts): the
- *      app's own executable as Node (`ELECTRON_RUN_AS_NODE=1`) runs the
- *      packaged `server-entry.js` behind coc-server on a free port, with a
- *      scratch data dir and HOME. `/api/health` answers through the front with
+ *   2. Started like the app does (server-controller.ts, server-front.ts), on
+ *      a free port with a scratch data dir and HOME, `/api/health` answers with
  *      both native indexes loaded.
  *   3. The shutdown line on coc-server's stdin drains the server, and
  *      coc-server exits 0.
@@ -39,7 +36,7 @@ export function findFiles(dir, name, found = []) {
 
 /**
  * The packaged app's pieces for `triple`, from the coc-server copy found under
- * `out`: the binary, the app's executable and its `server-entry.js`.
+ * `out`: the binary, the app's executable and its `main.js`.
  */
 export function packagedApp(out, triple) {
     const windows = triple.startsWith('win32-');
@@ -55,7 +52,7 @@ export function packagedApp(out, triple) {
     const executable = triple.startsWith('darwin-') ? path.join(contents, 'MacOS', 'CoC')
         : windows ? path.join(contents, 'CoC.exe')
             : path.join(contents, 'coc');
-    return { binary, executable, entry: path.join(resources, 'app.asar', 'dist', 'server-entry.js'), windows };
+    return { binary, executable, entry: path.join(resources, 'app.asar', 'dist', 'main.js'), windows };
 }
 
 export function freePort() {
@@ -100,14 +97,11 @@ async function smoke(out, triple) {
     Object.assign(env, {
         HOME: home, USERPROFILE: home,
         ELECTRON_RUN_AS_NODE: '1',
-        COC_DESKTOP_HOST: '127.0.0.1',
-        COC_DESKTOP_PORT: String(port),
         COC_DESKTOP_DATA_DIR: path.join(home, '.coc'),
-        COC_DESKTOP_STDIN_CONTROL: '1',
     });
     const front = spawn(app.binary, [
         '--port', String(port), '--host', '127.0.0.1', '--node', app.executable, '--entry', app.entry,
-        '--ready-timeout', '120', '--forward-stdin',
+        '--forward-stdin',
     ], { env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
     let output = '';
     front.stdout.on('data', d => { output += d; });
@@ -126,12 +120,12 @@ async function smoke(out, triple) {
             } catch { /* not up yet */ }
             await new Promise(resolve => setTimeout(resolve, 500));
         }
-        if (!health) {throw new Error(`the packaged server never answered /api/health through coc-server (exit ${code})`);}
+        if (!health) {throw new Error(`the packaged server never answered /api/health (exit ${code})`);}
         if (health.status !== 'ok' || !health.nativeFileIndex?.loaded || !health.nativeNotesIndex?.loaded) {
             throw new Error(`unhealthy packaged server: ${JSON.stringify(health)}`);
         }
         if (!output.includes('[coc-server] ready')) {throw new Error('coc-server never reported ready');}
-        console.log(`✓ the packaged server answers through coc-server on ${port} with native indexes loaded`);
+        console.log(`✓ the packaged server answers on ${port} with native indexes loaded`);
 
         front.stdin.write(`${JSON.stringify({ type: 'shutdown', drain: true })}\n`);
         const exit = await Promise.race([exited, new Promise(resolve => setTimeout(() => resolve('timeout'), 60_000))]);

@@ -19,7 +19,7 @@ const TOPIC: &str = "chats";
 pub enum Stopped {
     /// The changes can no longer be followed.
     Lost,
-    /// The list could not be read, or (`Decline`) is Node's to read.
+    /// The list could not be read.
     Answer(Answer),
 }
 

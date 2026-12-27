@@ -1,25 +1,16 @@
-//! The dashboard's own live connection, `/ws`
-//! (store `page_sockets`): agent commands for the browser of
+//! The dashboard's own live connection, `/ws`: agent commands for the browser of
 //! one open desktop window, and questions to one open dashboard. Which window
 //! serves what is decided by `coc_native_core::live_relays`; this module gives
 //! it sockets, time limits and callers.
 //!
-//! Node runs the agents, so it calls `execute`, `discover` and `takeovers`. An
-//! `execute` or `discover` is a stream of one line that stays open while a
-//! window works on it: a command waits for the user without a time limit, and
-//! a caller that goes away stops it. What Node knows first (the settings,
-//! finished turns, changed chats) comes over one ordered stream, Node's
-//! `page-updates`. When that breaks, updates may be missing, so every page is
-//! disconnected and starts over, as after a server restart.
-//!
-//! Node's side is coc's `server/streaming/front-page-sockets.ts`.
+//! A command waits for the user without a time limit, and a caller that goes away
+//! stops it.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use bytes::Bytes;
-use coc_base::store_owner::StoreId;
 use coc_native_core::live_relays::{browser::BrowserRelay, dashboard::DashboardRelay};
 use coc_native_core::llm_tools::browser_sites;
 use coc_native_core::ralph::json::Js;
@@ -30,7 +21,6 @@ use tokio::sync::{oneshot, watch};
 use tokio::time::Instant;
 use tokio_tungstenite::tungstenite::Message;
 
-use crate::internal::{self, ChannelError, ErrorCode};
 use crate::rpc::{self, RpcError, Upstream};
 use crate::services::Registry;
 use crate::websocket::{self, closing, Socket, SocketHandler, HEARTBEAT};
@@ -514,45 +504,10 @@ impl PageSockets {
         self.state().disconnect(page);
     }
 
-    /// Serve Node's calls.
-    pub fn register(&self, registry: &mut internal::Registry) {
-        let store = StoreId::PageSockets.as_str();
-        let calls = [
-            ("execute", Relay::Browser, "execute", COMMAND_LIMIT),
-            ("discover", Relay::Dashboard, "ask", QUESTION_LIMIT),
-        ];
-        for (name, relay, op, limit) in calls {
-            let pages = self.clone();
-            registry.register_stream(store, name, move |body| {
-                let pages = pages.clone();
-                async move {
-                    let request = request(&body)?;
-                    let (send, lines) = mpsc::channel(1);
-                    tokio::spawn(async move {
-                        let outcome = pages.call(relay, op, &request, limit, &send).await;
-                        let _ = send.send(outcome.line()).await;
-                    });
-                    Ok(lines)
-                }
-            });
-        }
-        let pages = self.clone();
-        registry.register(store, "takeovers", move |body| {
-            let pages = pages.clone();
-            async move { Ok(json!(pages.takeovers(&Js::from_value(&body)) as i64)) }
-        });
-    }
-
     /// Answer the pages' live connections here.
     pub fn accept(&self, registry: &mut Registry) {
         registry.accept_sockets(SOCKET_PATH, self.sockets());
     }
-}
-
-/// The request of a call: JSON text, so a command keeps its exact fields.
-fn request(body: &Value) -> Result<Js, ChannelError> {
-    let request = body["request"].as_str().and_then(Js::parse);
-    request.ok_or_else(|| ChannelError::new(ErrorCode::InvalidArgument, "request is required"))
 }
 
 fn op(name: &'static str) -> (&'static str, Js) {

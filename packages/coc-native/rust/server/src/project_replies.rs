@@ -1,29 +1,26 @@
 //! What brings the reply to a message between projects back to the chat that
-//! sent it. Only this process does.
+//! sent it.
 //!
 //! A message is a row of its workspace's job ledger (`delegated-jobs` in the
 //! chat database); `coc_native_core::delegation` has the rules. Each time a task
-//! ends, and when Node says that a row changed (`project_replies/changed`), every
-//! open row is looked at again ([`ProjectReplies::pass`]): a message whose turn
-//! is over gets its result, a result goes to the chat that asked or to its
-//! server, and a reply whose turn is over is done. Each step is stored before the
-//! next, and a reply has a fixed receipt, so a restart never sends it twice.
+//! ends or a row changed, every open row is looked at again
+//! ([`ProjectReplies::pass`]): a message whose turn is over gets its result, a
+//! result goes to the chat that asked or to its server (`project-reply-send`), and
+//! a reply whose turn is over is done. Each step is stored before the next, and a
+//! reply has a fixed receipt, so a restart never sends it twice. The reply goes
+//! into the chat through [`ChatDelivery`].
 //!
 //! A chat that a restart cut off may go on by itself (`metadata.restartResume`):
 //! its message is over when that turn is.
 //!
-//! Node still writes rows too (new messages, results from other servers), so
-//! every change here reads and writes the ledger in one transaction. The reply
-//! goes into the chat through [`ChatDelivery`]. Node hands a result to the
-//! channel between servers (`project-reply-send`).
-//!
-//! The ledger also has old rows of features that are gone; they stay as they are.
+//! Others write rows too (new messages, results from other servers), so every
+//! change here reads and writes the ledger in one transaction. The ledger also has
+//! old rows of features that are gone; they stay as they are.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use coc_base::store_owner::StoreId;
 use coc_native_core::delegation::replies::{
     cancelled_notice, delivery_state, is_message, prompt, receipt, received, settled, Received,
     Request,
@@ -38,12 +35,11 @@ use coc_native_core::store::documents::Documents;
 use coc_native_core::store::process_ops::{get_process_json, get_workspaces_json};
 use coc_native_core::store::queue::get_request_task_row;
 use coc_native_core::store::queue_domain::row_to_task;
-use serde_json::{json, Value};
+use serde_json::json;
 use tokio::sync::Notify;
 
 use crate::chat_database::ChatDatabase;
 use crate::chat_delivery::{ChatDelivery, Message};
-use crate::internal::Registry;
 use crate::rpc::{self, Upstream};
 use crate::task_queues::TaskQueues;
 
@@ -94,15 +90,6 @@ impl ProjectReplies {
     pub fn new(chats: ChatDatabase, queues: TaskQueues, delivery: ChatDelivery) -> Self {
         let since = Since { iso: iso_from_millis(now_millis()), at: Instant::now() };
         Self { chats, queues, delivery, changed: Arc::default(), since }
-    }
-
-    /// The call Node makes.
-    pub fn register(&self, registry: &mut Registry) {
-        let changed = Arc::clone(&self.changed);
-        registry.register(StoreId::ProjectReplies.as_str(), "changed", move |_| {
-            changed.notify_one();
-            async { Ok(Value::Null) }
-        });
     }
 
     /// A row changed here: look at the ledgers again.

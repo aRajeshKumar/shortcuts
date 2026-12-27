@@ -159,7 +159,7 @@ async fn an_agent_opens_and_looks_up_pull_requests() {
         |name| json!({ "name": name, "description": "", "inputSchema": {}, "context": context }),
     );
     let body = json!({ "id": "r", "turn": "one", "tools": tools });
-    let agent = front.store("agent_tools/register", body).await["result"].clone();
+    let agent = front.store("agent_tools/offer", body).await["result"].clone();
     let call = |name: &'static str, args: Value| {
         let agent = &agent;
         async move {

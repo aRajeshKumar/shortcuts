@@ -1,6 +1,6 @@
-//! Plans to send a chat a message later, when no Node server runs
-//! (`without_node`): the chat's metadata holds the plan, which pages show, and
-//! a wake-up of [`ChatTimers`] sends the message, also after a restart.
+//! Plans to send a chat a message later: the chat's metadata holds the plan,
+//! which pages show, and a wake-up of [`ChatTimers`] sends the message, also
+//! after a restart.
 
 use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::ralph::json::Js;

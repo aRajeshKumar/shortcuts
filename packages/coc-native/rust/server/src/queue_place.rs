@@ -1,31 +1,19 @@
-//! Where a chat task goes when it is queued the way coc's queue router queues
-//! it (`MultiRepoQueueRouter.enqueueAdmitted` in
-//! `server/queue/multi-repo-queue-router.ts`): change both.
-//!
-//! The router, before it puts a task in a queue:
-//! - finds the task's workspace: that of the chat it goes on with
-//!   (`metadata.workspaceId`), else the task's `payload.workspaceId`, else its
-//!   `repoId`;
-//! - has a sandbox chat's checkout ready (`prepareChatWorkspace`: the sandbox
-//!   service's `ensureReadyForWorkspace`, which restores and checks the
-//!   checkout and may refuse, for example when the sandbox is closed). Node
-//!   does that, so it is asked (`queue-workspace`, answered by
-//!   `server/queue/front-queue.ts`, and without Node by
-//!   [`crate::turn_folder`]); the answer has the sandbox and Node's
-//!   working directory. The preparer only ever has a sandbox for a
-//!   `sandbox-` workspace, so Node is not asked for any other;
+//! Where a chat task goes when it is queued:
+//! - its workspace is that of the chat it goes on with (`metadata.workspaceId`),
+//!   else the task's `payload.workspaceId`, else its `repoId`;
+//! - a sandbox chat's checkout is made ready first (`queue-workspace`, answered by
+//!   [`crate::turn_folder`]), which restores and checks it and may refuse, for
+//!   example when the sandbox is closed;
 //! - then a sandbox task runs in its sandbox: its `workingDirectory` and
 //!   `folderPath` are moved there (core `sandboxes` `paths.execution`, with
 //!   the chat's saved folder as the one before), its `repoId` is the sandbox's
 //!   workspace and its queue is the sandbox's root;
 //! - any other task's queue is its `payload.workingDirectory`, else its
-//!   workspace's folder (written back as `workingDirectory`), else Node's
-//!   `process.cwd()` (not the global workspace's folder, which Node's
-//!   `queue-add` falls back to by itself).
+//!   workspace's folder (written back as `workingDirectory`), else this server's
+//!   working directory.
 //!
-//! [`place`] changes the task as the router does and answers the queue's
-//! root, which goes to Node's `queue-add` as `root`. Any failure is a refusal
-//! with why: nothing is queued yet.
+//! [`place`] changes the task and answers the queue's root. Any failure is a
+//! refusal with why: nothing is queued yet.
 
 use coc_native_core::forge_skills::node_path;
 use coc_native_core::ralph::json::Js;

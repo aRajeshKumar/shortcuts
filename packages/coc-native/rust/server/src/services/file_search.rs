@@ -30,7 +30,7 @@ use super::file_service::{
     CONTENT_SEARCH_MAX_RESULTS,
 };
 use super::sandbox_messages::{items, text};
-use super::{failed, node_query_failed, Answer, Code, ConnectError};
+use super::{failed, query_failed, Answer, Code, ConnectError};
 use crate::rpc::{self, Upstream};
 
 /// How old an index gets before a read has it walked again.
@@ -257,9 +257,9 @@ pub(super) async fn project_members(
     let repos = if ids.is_empty() {
         Vec::new()
     } else {
-        rpc::registered_repos(node.addr, ids, false)
+        rpc::registered_repos(node, ids, false)
             .await
-            .map_err(|error| node_query_failed("asking Node for the project's repos", error))?
+            .map_err(|error| query_failed("looking up the project's repos", error))?
     };
     let (data_dir, id) = (data_dir.to_owned(), id.to_owned());
     blocking(move || resolve_members(&data_dir, &id, &repos).map(Some)).await

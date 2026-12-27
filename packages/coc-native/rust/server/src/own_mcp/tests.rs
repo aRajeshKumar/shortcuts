@@ -284,6 +284,6 @@ async fn says_what_it_cannot_do() {
     };
     assert_eq!(why("get_chat", json!({ "chatId": "c" })).await, "no such chat");
     assert_eq!(why("get_chat", json!({ "chatId": "queue_t" })).await, "Task not found");
-    let list = "this CoC server runs without Node, which coc.v1.ChatService/ListChats still needs";
+    let list = "this CoC server has no coc.v1.ChatService/ListChats";
     assert_eq!(why("list_chats", json!({})).await, list);
 }

@@ -10,8 +10,8 @@ import * as path from 'path';
 import { afterEach, beforeEach, describe, it, expect } from 'vitest';
 import { Code, ConnectError, createClient } from '@connectrpc/connect';
 import { createCocTransport, GitService } from '@plusplusoneplusplus/coc-api';
-import { getNotesRoot } from '../../src/server/notes/notes-paths';
-import { writeRepoPreferences } from '../../src/server/preferences-handler';
+import { getRepoDataPath } from '@plusplusoneplusplus/forge';
+import { writeRepoPreferences } from '../helpers/stores/preferences';
 import { createExecutionServer, type RustServer } from '../helpers/rust-server';
 import { safeRm } from '../helpers/safe-rm';
 
@@ -53,7 +53,7 @@ describe('GitService notes mirror', { timeout: 60_000 }, () => {
     });
 
     it('syncs now against the configured remote and answers the new state', async () => {
-        const notes = getNotesRoot(dataDir, 'my_work');
+        const notes = getRepoDataPath(dataDir, 'my_work', 'notes');
         fs.mkdirSync(notes, { recursive: true });
         fs.writeFileSync(path.join(notes, 'a.md'), '# A\n');
         writeRepoPreferences(dataDir, 'my_work', { sync: { gitRemote: remote } });

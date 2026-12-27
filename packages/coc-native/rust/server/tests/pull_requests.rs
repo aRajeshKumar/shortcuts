@@ -14,7 +14,7 @@ use coc_native_core::store::process_ops::insert_process_json;
 use common::{Front, NodeAnswer};
 use serde_json::{json, Value};
 
-const SCOPE: &str = "/__coc_internal/v1/query/pull-request-scope";
+const SCOPE: &str = "/query/pull-request-scope";
 
 type Calls = Arc<Mutex<Vec<String>>>;
 
@@ -46,7 +46,7 @@ async fn front(data_dir: &str) -> Front {
     let scope = NodeAnswer::reply(move |body| pull_request_scope(body, &owned).to_string());
     let answers =
         [("data-dir", json!({ "dataDir": data_dir }).into()), ("pull-request-scope", scope)];
-    Front::start_answering("PULL_REQUEST_SERVICE", answers).await
+    Front::start_answering("PullRequestService", answers).await
 }
 
 /// GitHub with one open pull request; answers its address and its calls.
@@ -139,12 +139,16 @@ async fn reads_and_writes_go_to_the_provider_and_only_the_repo_is_nodes() {
     assert_eq!(taken(&calls), Vec::<String>::new());
     assert_eq!(asked(&front), [SCOPE; 3]);
 
-    // A list that Node wants fresh is read again; the diff of the same commits
-    // is not.
-    let refresh = json!({ "repoId": "github" });
-    let refreshed = front.store("pull_requests/refresh-list", refresh).await;
-    assert_eq!(refreshed["result"], true);
-    assert_eq!(taken(&calls), ["/repos/acme/app/pulls"]);
+    // The list of a repo that a page shows is read ahead; the diff of the same
+    // commits is not read again.
+    front.store("pull_requests/read-ahead", json!({ "repoIds": ["github"] })).await;
+    let mut read = Vec::new();
+    while read.is_empty() {
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        read = taken(&calls);
+    }
+    assert_eq!(read, ["/repos/acme/app/pulls"]);
+    front.store("pull_requests/read-ahead", json!({ "repoIds": [] })).await;
     front.node_got();
 
     // What waits for the checks gets them past the caches, with the pull request
@@ -181,7 +185,7 @@ async fn reads_and_writes_go_to_the_provider_and_only_the_repo_is_nodes() {
         let read = rpc("GetPullRequest", ado.clone()).await;
         assert_ne!(read["code"], "unauthenticated", "{read}");
         assert_ne!(taken(&calls), Vec::<String>::new());
-        front.store("pull_requests/refresh-list", ado).await;
+        rpc("ListPullRequests", json!({ "repoId": "ado", "refresh": true })).await;
         assert_ne!(taken(&calls), Vec::<String>::new());
         assert_eq!(asked(&front), [SCOPE; 3]);
     }
@@ -200,9 +204,9 @@ async fn reads_and_writes_go_to_the_provider_and_only_the_repo_is_nodes() {
 
 #[tokio::test]
 async fn keeps_chats_progress_and_recents_by_origin() {
-    let front = Front::start("PULL_REQUEST_SERVICE").await;
+    let front = Front::start("PullRequestService").await;
     let data = tempfile::tempdir().unwrap();
-    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+    front.open(data.path()).await;
     let node_side = Database::open(data.path().join("processes.db"), false).unwrap();
     // `clone` is the same repo as `app`; its remote is only in its checkout.
     let checkout = data.path().join("clone");

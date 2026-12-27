@@ -1,19 +1,17 @@
 //! Watches the GitHub and Azure DevOps repos of the schedules that start on
-//! repo events, for [`crate::schedule_runs`]. For `node` this is coc's
-//! `server/schedule/repo-events/repo-event-poller.ts`.
+//! repo events, for [`crate::schedule_runs`].
 //!
 //! A pass reads, for every workspace with such an active schedule, the lists
 //! its triggers need (`schedules::repo_items`), compares them with the stored
 //! snapshot and fires each schedule a new event matches
 //! (`schedules::repo_event_watch`). Receipts keep an event from firing twice
 //! across restarts, and an event that started no run is logged as a skip with
-//! its reason. Node hears each workspace's status (`repo-event-status`), which
-//! it shows with the skips.
+//! its reason. Each workspace's status is shown with the skips
+//! (`repo-event-status`).
 //!
-//! The account is the one connected for the repo, as Node's `account-context`
-//! query finds it, and its token is read in this process
-//! ([`crate::credentials`]). An Azure DevOps repo without a connected account
-//! is not watched; the account that is active in the Azure CLI never stands in.
+//! The account is the one connected for the repo ([`crate::credentials`]). An Azure
+//! DevOps repo without a connected account is not watched; the account that is
+//! active in the Azure CLI never stands in.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};

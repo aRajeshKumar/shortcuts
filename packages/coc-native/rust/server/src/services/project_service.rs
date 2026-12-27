@@ -1,15 +1,10 @@
-//! `coc.v1.ProjectService`, which only this front answers: the reads `GetProject`,
+//! `coc.v1.ProjectService`: the reads `GetProject`,
 //! `ListRepos`, `ListContextItems` and `ListRemoteRepos` (`remote_repos.rs`),
 //! the changes to projects (`project_changes.rs`, `project_pause.rs`), repos (`repo_changes.rs`)
 //! and context items (`context_changes.rs`), the chat list (`chat_list.rs`)
 //! the usage (`project_usage.rs`) and the saved environments (`environment_changes.rs`). Projects are read
-//! from their `group.json` files on every call (`coc_native_core::repo_groups`,
-//! the code the Node server runs through the addon), the repos from the chat
-//! database.
-//!
-//! What only Node knows is asked for: whether
-//! one writer per repo is on (`project-rules`), and which repos are being
-//! cloned (`project-clones`).
+//! from their `group.json` files on every call (`coc_native_core::repo_groups`),
+//! the repos from the chat database.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -22,7 +17,6 @@ use coc_api::v1::{
     RepoWriter, RepoWsl, ThreadMark, ThreadPin,
 };
 use coc_base::paths::{get_wsl_unc_root, to_forward_slashes, to_wsl_unc_path};
-use coc_base::store_owner::StoreId;
 use coc_native_core::forge_tasks::ScannedTaskFolder;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::ralph::session_store;
@@ -39,7 +33,7 @@ use coc_native_core::workspaces::server_fs::{discover_repos, has_git_directory};
 use serde_json::json;
 
 use super::project_changes::{invalid, Rules};
-use super::{artifacts_folder, chat_list, context_changes, environment_changes, failed, linked_plans, node_query_failed, open_repos, project_changes, project_usage, remote_repos, repo_changes, Answer, Code, ConnectError, Registry, ServiceContext};
+use super::{artifacts_folder, chat_list, context_changes, environment_changes, failed, linked_plans, query_failed, open_repos, project_changes, project_usage, remote_repos, repo_changes, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::values::date_if_set;
 use crate::chat_messages::{timestamp, Read};
@@ -47,8 +41,6 @@ use crate::chats::GLOBAL_WORKSPACE;
 use crate::rpc::{query, Upstream};
 
 pub const SERVICE: &str = "ProjectService";
-/// Works only while this process owns these stores; the start checks.
-pub const STORES: &[StoreId] = &[StoreId::Sqlite, StoreId::GitStatus, StoreId::Sandboxes];
 pub const GET_PROJECT: &str = "coc.v1.ProjectService/GetProject";
 pub const CREATE_REPO: &str = "coc.v1.ProjectService/CreateRepo";
 pub const LIST_REPOS: &str = "coc.v1.ProjectService/ListRepos";
@@ -59,7 +51,6 @@ pub const LIST_CONTEXT_ITEMS: &str = "coc.v1.ProjectService/ListContextItems";
 const CLONES_QUERY: &str = "project-clones";
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
-    // The start refuses this service without the stores in `STORES`.
     let Some(chats) = context.stores.chats.clone() else { return };
     let Some(status) = context.stores.git_status.clone() else { return };
     let Some(sandboxes) = &context.stores.sandboxes else { return };
@@ -627,9 +618,9 @@ pub(super) async fn context_items(
 ) -> Read<Vec<ContextItem>> {
     let answer = query(&node, CLONES_QUERY, &json!({}))
         .await
-        .map_err(|error| node_query_failed("asking Node which repos it clones", error))?;
+        .map_err(|error| query_failed("finding out which repos it clones", error))?;
     let answer = Js::parse(&answer.to_string())
-        .ok_or_else(|| failed("reading Node's clones", "not JSON"))?;
+        .ok_or_else(|| failed("reading the clones", "not JSON"))?;
     blocking(chats, move |known| {
         let node = vec![("hostname", answer.prop("hostname")), ("clones", answer.prop("clones"))];
         let listed = known.run("contextItems", &id, node)?;

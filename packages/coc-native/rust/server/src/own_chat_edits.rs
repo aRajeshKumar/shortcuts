@@ -1,9 +1,6 @@
-//! Changes to a chat when no Node server runs (`without_node`): the acts of
-//! `chat-act` that copy or move it, change its settings, pad, note or
-//! provider, settle its decision cards and remove a message that waits. The
-//! rules are those of coc's `server/processes/chat-actions.ts`,
-//! `chat-settings-ops.ts`, `chat-updates.ts`, `chat-message-ops.ts` and
-//! `server/routes/queue-provider.ts`.
+//! Changes to a chat: the acts of `chat-act` that copy or move it, change its
+//! settings, pad, note or provider, settle its decision cards and remove a
+//! message that waits.
 //!
 //! What a change needs of the chat is read and written in one transaction,
 //! with the chat's lock. The caller tells the pages.

@@ -1,24 +1,14 @@
-//! The server's recent log lines, which only this process keeps, and the live
-//! stream of them, `ServerService.WatchLogs`: this process's own lines
-//! ([`crate::log_lines`]) and Node's. The log files stay Node's.
-//!
-//! Node hands every line over (`logs/append`), a few at a time. Its own
-//! `WatchLogs`, for the callers it still answers, is `logs/watch` here.
-//!
-//! Node's side is coc's `server/logging/front-logs.ts`.
+//! The server's recent log lines and the live stream of them,
+//! `ServerService.WatchLogs`. The lines come from [`crate::log_lines`].
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use coc_api::v1::{LogEntry, WatchLogsRequest, WatchLogsResponse};
-use coc_base::store_owner::StoreId;
-use serde_json::Value;
 use tokio::sync::{broadcast, mpsc};
 use tokio::time::Instant;
 
-use crate::internal::{self, ChannelError, ErrorCode};
-use crate::json;
 use crate::services::{encode, Registry};
 use crate::streams::Item;
 
@@ -95,38 +85,6 @@ impl ServerLogs {
                 }
             }
         }
-    }
-
-    /// Serve the operations Node calls.
-    pub fn register(&self, registry: &mut internal::Registry) {
-        let store = StoreId::Logs.as_str();
-        let invalid = |message| ChannelError::new(ErrorCode::InvalidArgument, message);
-        let logs = self.clone();
-        registry.register(store, "append", move |body| {
-            let logs = logs.clone();
-            async move {
-                let lines = body["entries"].as_array().ok_or_else(|| invalid("no `entries`"))?;
-                let entry = |line: &Value| json::decode(line.as_str()?.as_bytes()).ok();
-                let entries: Option<Vec<LogEntry>> = lines.iter().map(entry).collect();
-                logs.append(entries.ok_or_else(|| invalid("an entry is not a LogEntry"))?);
-                Ok(Value::Null)
-            }
-        });
-        let logs = self.clone();
-        registry.register_stream(store, "watch", move |body| {
-            let logs = logs.clone();
-            async move {
-                let request =
-                    body["request"].as_str().and_then(|text| json::decode(text.as_bytes()).ok());
-                let request =
-                    request.ok_or_else(|| invalid("`request` is not a WatchLogsRequest"))?;
-                let (out, lines) = mpsc::channel(16);
-                tokio::spawn(async move {
-                    logs.watch(request, out, |answer| json::encode(answer).into()).await;
-                });
-                Ok(lines)
-            }
-        });
     }
 }
 

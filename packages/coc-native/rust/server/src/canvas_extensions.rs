@@ -1,41 +1,15 @@
-//! The canvas extensions of the chats, which only this server runs: Copilot
-//! extensions, each a Node process that joined CoC as if it were the Copilot
-//! CLI (`coc_native_core::canvas_extensions::host`). Needs the chat database.
+//! The canvas extensions of the chats: Copilot extensions, each a process of its
+//! own that joined CoC as if it were the Copilot CLI
+//! (`coc_native_core::canvas_extensions::host`). Needs the chat database.
 //!
 //! - [`registry`]: which of them run, for which chat, and until when.
 //! - [`canvases`]: the canvases a chat has open, their saved records, and
 //!   publishing the ones an agent makes.
 //! - [`tools`]: the agents' canvas tools, and the tools and commands that
-//!   extensions bring. `agent_tools.rs` runs them for the turns served here.
+//!   extensions bring. `agent_tools.rs` runs them.
 //!
-//! What an extension asks about its chat is Node's to answer: it holds the
-//! chat's live output and its tools. Only what an extension says to its chat
-//! (`session.send`) goes there from here ([`crate::chat_delivery`]). Node's
-//! side is coc's
-//! `server/canvas-extensions/front-canvas-extensions.ts`:
-//!
-//! - stream `canvas-extension-host` `{host, workspaceId, chatId, extensionKey}`:
-//!   open while the extension runs. Lines `{event, snapshot?}`: the chat's
-//!   output for it.
-//! - stream `canvas-extension-call` `{host, method, params}`: one line,
-//!   `{result}` (JSON text) or `{error}`. Closing it gives the call up.
-//! - stream `canvas-extension-source` `{workspaceId, chatId}`: one such line,
-//!   where the files of a canvas may come from.
-//! - query `canvas-extension-folders`: where a workspace's extensions are.
-//! - event `canvas-extension-saved`: a record changed.
-//!
-//! Operations, on the internal channel as `store/canvas_extensions/<op>`:
-//!
-//! - `configure` `{enabled, runtime}`: whether extensions are on, and how one
-//!   is started. Off, as before the first call, stops them all.
-//! - `sweep` `{recover}`: cleans up after chats that are gone or archived.
-//! - `stop-chat`, `remove-workspace`, `workspace-removed`, `prepare-wipe`,
-//!   `wiped`: what goes away.
-//! - `session` `{workspaceId, processId, waitMs}`: the tools and commands that
-//!   the chat's extensions bring.
-//! - Streamed, one line `{ok}` (JSON text) or `{error, data?}`; closing the
-//!   call cancels it: `reopen`, `open-by-key`, `command`, `tool` and
-//!   `session-tool`.
+//! What an extension says to its chat (`session.send`) goes through
+//! [`crate::chat_delivery`].
 
 mod canvases;
 mod registry;
@@ -47,18 +21,15 @@ use std::future::Future;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
-use coc_base::store_owner::StoreId;
 use coc_native_core::canvas_extensions::{Failure, Owner};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::transcripts::json::Json;
 use serde::Deserialize;
-use serde_json::{json, Value};
-use tokio::sync::mpsc;
+use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
 use crate::chat_database::ChatDatabase;
 use crate::chat_delivery::ChatDelivery;
-use crate::internal::{argument, ChannelError, ErrorCode, Lines, Registry};
 use crate::rpc::{self, Upstream};
 pub use registry::Runtime;
 use registry::{Instance, State};
@@ -312,188 +283,6 @@ impl CanvasExtensions {
         if tokio::time::timeout(STOP_TIMEOUT, self.stop_everything()).await.is_err() {
             eprintln!("[coc-server] some canvas extensions did not end in time");
         }
-    }
-
-    /// Serve Node's calls.
-    pub fn register(&self, registry: &mut Registry) {
-        #[derive(Deserialize)]
-        struct Configure {
-            enabled: bool,
-            runtime: Runtime,
-        }
-        self.serve(registry, "configure", |this, Configure { enabled, runtime }| async move {
-            this.configure(enabled, runtime).await;
-            Ok(Value::Null)
-        });
-        #[derive(Deserialize)]
-        struct Sweep {
-            recover: bool,
-        }
-        self.serve(registry, "sweep", |this, Sweep { recover }| async move {
-            this.sweep(recover).await.map(|()| Value::Null)
-        });
-        #[derive(Deserialize)]
-        struct StopChat {
-            #[serde(flatten)]
-            chat: Chat,
-            deleted: bool,
-        }
-        self.serve(registry, "stop-chat", |this, StopChat { chat, deleted }| async move {
-            this.stop_chat(&chat.into(), deleted).await.map(|()| Value::Null)
-        });
-        #[derive(Deserialize)]
-        #[serde(rename_all = "camelCase")]
-        struct Workspace {
-            workspace_id: String,
-            #[serde(default)]
-            removed: bool,
-        }
-        self.serve(registry, "remove-workspace", |this, body: Workspace| async move {
-            this.remove_workspace(&body.workspace_id).await.map(|()| Value::Null)
-        });
-        self.serve(registry, "workspace-removed", |this, body: Workspace| async move {
-            let done = this.workspace_removed(&body.workspace_id, body.removed).await;
-            done.map(|()| Value::Null)
-        });
-        self.serve(registry, "prepare-wipe", |this, _: Value| async move {
-            this.prepare_wipe().await.map(|()| Value::Null)
-        });
-        self.serve(registry, "wiped", |this, _: Value| async move {
-            this.wiped();
-            Ok(Value::Null)
-        });
-        #[derive(Deserialize)]
-        #[serde(rename_all = "camelCase")]
-        struct Session {
-            #[serde(flatten)]
-            chat: Chat,
-            wait_ms: Option<u64>,
-        }
-        self.serve(registry, "session", |this, Session { chat, wait_ms }| async move {
-            let wait = wait_ms.map_or(SESSION_WAIT, Duration::from_millis);
-            let session = this.session(&chat.into(), wait).await?.into_iter();
-            // As text, which keeps the order of the fields.
-            let session = session.map(|(extension, brought)| {
-                Js::obj(vec![
-                    ("extensionKey", Js::Str(extension.key)),
-                    ("name", Js::Str(extension.name)),
-                    ("tools", Js::Arr(brought.tools)),
-                    ("commands", Js::Arr(brought.commands)),
-                ])
-            });
-            Ok(json!(Js::Arr(session.collect()).stringify()))
-        });
-
-        #[derive(Deserialize)]
-        #[serde(rename_all = "camelCase")]
-        struct Reopen {
-            #[serde(flatten)]
-            chat: Chat,
-            canvas_id: String,
-            reload: bool,
-        }
-        self.serve_line(registry, "reopen", |this, body: Reopen, signal| async move {
-            this.reopen(&body.chat.into(), &body.canvas_id, body.reload, &signal).await
-        });
-        #[derive(Deserialize)]
-        #[serde(rename_all = "camelCase")]
-        struct ByKey {
-            #[serde(flatten)]
-            chat: Chat,
-            extension_key: String,
-        }
-        self.serve_line(registry, "open-by-key", |this, body: ByKey, _| async move {
-            this.open_by_key(&body.chat.into(), &body.extension_key).await
-        });
-        #[derive(Deserialize)]
-        #[serde(rename_all = "camelCase")]
-        struct Run {
-            #[serde(flatten)]
-            chat: Chat,
-            /// Whose tool it is.
-            #[serde(default)]
-            extension_key: String,
-            name: String,
-            /// A command's text, or a tool's arguments as JSON.
-            args: String,
-        }
-        self.serve_line(registry, "command", |this, body: Run, signal| async move {
-            let owner = body.chat.into();
-            let ran = this.command(&owner, &body.name, &body.args, &signal);
-            ran.await.map(Js::Bool)
-        });
-        self.serve_line(registry, "tool", |this, body: Run, signal| async move {
-            let ran = this.tool(body.chat.into(), &body.name, parsed(&body.args));
-            tokio::select! {
-                answer = ran => Ok(answer),
-                () = signal.cancelled() => Err(Fail::cancelled()),
-            }
-        });
-        self.serve_line(registry, "session-tool", |this, body: Run, signal| async move {
-            let args = parsed(&body.args);
-            let ran = this.session_tool(body.chat.into(), &body.extension_key, &body.name, args);
-            tokio::select! {
-                answer = ran => Ok(answer),
-                () = signal.cancelled() => Err(Fail::cancelled()),
-            }
-        });
-    }
-
-    fn serve<B, F>(
-        &self,
-        registry: &mut Registry,
-        op: &str,
-        work: impl Fn(Self, B) -> F + Clone + Send + Sync + 'static,
-    ) where
-        B: serde::de::DeserializeOwned + Send + 'static,
-        F: Future<Output = Done<Value>> + Send + 'static,
-    {
-        let this = self.clone();
-        registry.register(StoreId::CanvasExtensions.as_str(), op, move |body| {
-            let (this, work) = (this.clone(), work.clone());
-            async move {
-                let body = argument::<B>(body)?;
-                // To its end, also when Node stops waiting.
-                let done = this.detached(move |this, _| work(this, body)).await;
-                done.map_err(|error| ChannelError::new(ErrorCode::Internal, error.message))
-            }
-        });
-    }
-
-    /// Serves `op` as a stream of one line, whose signal is cancelled when Node
-    /// closes it.
-    fn serve_line<B, F>(
-        &self,
-        registry: &mut Registry,
-        op: &str,
-        work: impl Fn(Self, B, CancellationToken) -> F + Clone + Send + Sync + 'static,
-    ) where
-        B: serde::de::DeserializeOwned + Send + 'static,
-        F: Future<Output = Done<Js>> + Send + 'static,
-    {
-        let this = self.clone();
-        registry.register_stream(StoreId::CanvasExtensions.as_str(), op, move |body| {
-            let (this, work) = (this.clone(), work.clone());
-            async move {
-                let body = argument::<B>(body)?;
-                let (line, lines): (_, Lines) = mpsc::channel(1);
-                tokio::spawn(async move {
-                    let work = this.detached(move |this, signal| work(this, body, signal));
-                    let answer = tokio::select! {
-                        answer = work => answer,
-                        () = line.closed() => return,
-                    };
-                    let answer = match answer {
-                        Ok(value) => json!({ "ok": value.stringify() }),
-                        Err(Fail { message, data }) => json!({
-                            "error": message, "data": data.and_then(|data| data.stringify()),
-                        }),
-                    };
-                    let _ = line.send(answer).await;
-                });
-                Ok(lines)
-            }
-        });
     }
 }
 

@@ -1,20 +1,14 @@
 //! The phones of this server: their pairings ([`crate::pairings`]) and the
 //! ports they come in through ([`crate::phone_ports`], whose gate checks them)
 //! open with the data folder, and each pairing gets its way in here.
-//!
-//! The Node server names the folder over the internal channel
-//! (`phone_ports/open`) before it takes requests; without one, `own_start` does.
 
 use std::path::PathBuf;
 
 use auth::pairing::PairingMode;
 use coc_base::logging::hostname;
-use coc_base::store_owner::StoreId;
 use coc_native_core::ralph::json::Js;
 use serde::Deserialize;
-use serde_json::Value;
 
-use crate::internal::{self, ChannelError, ErrorCode};
 use crate::live_config::LiveConfig;
 use crate::pairings::{Files, PhonePairings};
 use crate::phone_ports::PhonePorts;
@@ -45,18 +39,6 @@ impl Phones {
     pub fn of(stores: &Stores) -> Option<Self> {
         let (pairings, ports) = (stores.pairings.clone()?, stores.phone_ports.clone()?);
         Some(Self { settings: stores.settings.clone(), pairings, ports })
-    }
-
-    /// Serve the operation Node calls on the internal channel.
-    pub fn register(self, registry: &mut internal::Registry) {
-        registry.register(StoreId::PhonePorts.as_str(), "open", move |body| {
-            let phones = self.clone();
-            async move {
-                let opened = phones.open(internal::argument(body)?).await;
-                opened.map_err(|why| ChannelError::new(ErrorCode::Internal, why))?;
-                Ok(Value::Null)
-            }
-        });
     }
 
     /// Open the pairings and the ports of the phones already paired, before

@@ -1,41 +1,44 @@
 /**
- * Tests the Logs tab: rendering, level filtering, search, and the history
- * endpoint (`logs-navigation.spec.ts` opens it). Log entries are injected
- * directly via captureEntry(), which hands them to the test's own coc-server.
- * That one's lines are in the log too, so the tests count the others.
+ * Tests the Logs tab: rendering, level filtering, search and clearing
+ * (`logs-navigation.spec.ts` opens it). A stand-in answers the log stream with
+ * the lines of the test; `rust-front-logs` has the server's own stream.
  */
 
+import * as http from 'http';
+import type { AddressInfo } from 'net';
 import type { Page } from '@playwright/test';
-import { test, expect } from './fixtures/server-fixture';
-import { WITHOUT_NODE } from './fixtures/without-node';
-
-// Import captureEntry from the compiled server module.
-// This is the same singleton used by the running test server.
-const { captureEntry } = require('../../dist/server/index');
-
-/** The rows of the injected entries, of every level or of one. */
-function logRows(page: Page, level?: LogLevel) {
-    return page.locator(`[data-testid="log-row"]${level ? `[data-level="${level}"]` : ''}`)
-        .filter({ hasNot: page.locator('[title="coc-server"]') });
-}
+import { test as base, expect } from './fixtures/server-fixture';
 
 type LogLevel = 'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal';
 
-/** A coc-server without Node logs only what it says itself, so nothing can be injected there. */
-const needsInjected = () => test.skip(WITHOUT_NODE, 'no lines can be injected without Node');
+interface FakeEntry { level?: LogLevel; msg: string; component?: string }
 
-function fakeEntry(overrides: {
-    level?: LogLevel;
-    msg?: string;
-    component?: string;
-    ts?: string;
-} = {}) {
-    return {
-        ts: overrides.ts ?? new Date().toISOString(),
-        level: overrides.level ?? 'info',
-        msg: overrides.msg ?? 'test log entry',
-        component: overrides.component,
-    };
+const test = base.extend<{ showLog(entries: FakeEntry[]): Promise<void> }>({
+    /** The log is these lines, and no line follows: the stream stays open. */
+    showLog: async ({ page }, use) => {
+        let body: Buffer;
+        const server = http.createServer((_req, res) => {
+            res.writeHead(200, { 'content-type': 'application/connect+json' });
+            res.write(body);
+        });
+        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+        await use(async entries => {
+            const json = Buffer.from(JSON.stringify({ entries: entries.map(({ level = 'info', msg, component }) => ({
+                time: new Date().toISOString(), level: `LOG_LEVEL_${level.toUpperCase()}`, message: msg, component,
+            })) }));
+            const head = Buffer.alloc(5);
+            head.writeUInt32BE(json.length, 1);
+            body = Buffer.concat([head, json]);
+            const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+            await page.route('**/rpc/coc.v1.ServerService/WatchLogs', route => route.continue({ url }));
+        });
+        server.closeAllConnections();
+        await new Promise(resolve => server.close(resolve));
+    },
+});
+
+function logRows(page: Page, level?: LogLevel) {
+    return page.locator(`[data-testid="log-row"]${level ? `[data-level="${level}"]` : ''}`);
 }
 
 // ── Empty state ────────────────────────────────────────────────────────────
@@ -54,13 +57,12 @@ test.describe('Logs view — empty state', () => {
 // ── Log rendering ──────────────────────────────────────────────────────────
 
 test.describe('Logs view — rendering fake log data', () => {
-    needsInjected();
-
-    test('history entries are rendered in the log list', async ({ page, serverUrl }) => {
-        // Inject log entries before navigating
-        captureEntry(fakeEntry({ level: 'info', msg: 'Server started successfully', component: 'http' }));
-        captureEntry(fakeEntry({ level: 'warn', msg: 'Queue depth is high', component: 'queue' }));
-        captureEntry(fakeEntry({ level: 'error', msg: 'Token limit exceeded', component: 'ai-service' }));
+    test('history entries are rendered in the log list', async ({ page, serverUrl, showLog }) => {
+        await showLog([
+            { level: 'info', msg: 'Server started successfully', component: 'http' },
+            { level: 'warn', msg: 'Queue depth is high', component: 'queue' },
+            { level: 'error', msg: 'Token limit exceeded', component: 'ai-service' },
+        ]);
 
         await page.goto(serverUrl + '/#logs');
         await expect(page.locator('[data-testid="logs-view"]')).toBeVisible({ timeout: 8000 });
@@ -72,8 +74,10 @@ test.describe('Logs view — rendering fake log data', () => {
         await expect(rows).toHaveCount(3, { timeout: 5000 });
     });
 
-    test('log entries show level badge', async ({ page, serverUrl }) => {
-        captureEntry(fakeEntry({ level: 'error', msg: 'Critical failure' }));
+    test('log entries show level badge', async ({ page, serverUrl, showLog }) => {
+        await showLog([
+            { level: 'error', msg: 'Critical failure' },
+        ]);
 
         await page.goto(serverUrl + '/#logs');
 
@@ -83,10 +87,12 @@ test.describe('Logs view — rendering fake log data', () => {
         await expect(logRows(page, 'error')).toContainText('Critical failure');
     });
 
-    test('each level badge has correct data-level attribute', async ({ page, serverUrl }) => {
-        captureEntry(fakeEntry({ level: 'debug', msg: 'Debug entry' }));
-        captureEntry(fakeEntry({ level: 'info', msg: 'Info entry' }));
-        captureEntry(fakeEntry({ level: 'warn', msg: 'Warn entry' }));
+    test('each level badge has correct data-level attribute', async ({ page, serverUrl, showLog }) => {
+        await showLog([
+            { level: 'debug', msg: 'Debug entry' },
+            { level: 'info', msg: 'Info entry' },
+            { level: 'warn', msg: 'Warn entry' },
+        ]);
 
         await page.goto(serverUrl + '/#logs');
 
@@ -99,13 +105,13 @@ test.describe('Logs view — rendering fake log data', () => {
 // ── Level filter ───────────────────────────────────────────────────────────
 
 test.describe('Logs view — level filter', () => {
-    needsInjected();
-
-    test('filter button "Warn+" hides debug and info entries', async ({ page, serverUrl }) => {
-        captureEntry(fakeEntry({ level: 'debug', msg: 'Debug message' }));
-        captureEntry(fakeEntry({ level: 'info', msg: 'Info message' }));
-        captureEntry(fakeEntry({ level: 'warn', msg: 'Warn message' }));
-        captureEntry(fakeEntry({ level: 'error', msg: 'Error message' }));
+    test('filter button "Warn+" hides debug and info entries', async ({ page, serverUrl, showLog }) => {
+        await showLog([
+            { level: 'debug', msg: 'Debug message' },
+            { level: 'info', msg: 'Info message' },
+            { level: 'warn', msg: 'Warn message' },
+            { level: 'error', msg: 'Error message' },
+        ]);
 
         await page.goto(serverUrl + '/#logs');
 
@@ -124,9 +130,11 @@ test.describe('Logs view — level filter', () => {
         await expect(logRows(page, 'info')).not.toBeVisible();
     });
 
-    test('filter button "Error+" shows only error entries', async ({ page, serverUrl }) => {
-        captureEntry(fakeEntry({ level: 'info', msg: 'Normal info' }));
-        captureEntry(fakeEntry({ level: 'error', msg: 'Something broke' }));
+    test('filter button "Error+" shows only error entries', async ({ page, serverUrl, showLog }) => {
+        await showLog([
+            { level: 'info', msg: 'Normal info' },
+            { level: 'error', msg: 'Something broke' },
+        ]);
 
         await page.goto(serverUrl + '/#logs');
         await expect(logRows(page).first()).toBeVisible({ timeout: 8000 });
@@ -137,9 +145,11 @@ test.describe('Logs view — level filter', () => {
         await expect(logRows(page).first()).toContainText('Something broke');
     });
 
-    test('"All" filter resets to show all entries', async ({ page, serverUrl }) => {
-        captureEntry(fakeEntry({ level: 'debug', msg: 'Debug log' }));
-        captureEntry(fakeEntry({ level: 'error', msg: 'Error log' }));
+    test('"All" filter resets to show all entries', async ({ page, serverUrl, showLog }) => {
+        await showLog([
+            { level: 'debug', msg: 'Debug log' },
+            { level: 'error', msg: 'Error log' },
+        ]);
 
         await page.goto(serverUrl + '/#logs');
         await expect(logRows(page).first()).toBeVisible({ timeout: 8000 });
@@ -157,12 +167,12 @@ test.describe('Logs view — level filter', () => {
 // ── Search ─────────────────────────────────────────────────────────────────
 
 test.describe('Logs view — free-text search', () => {
-    needsInjected();
-
-    test('typing in search box filters log entries', async ({ page, serverUrl }) => {
-        captureEntry(fakeEntry({ msg: 'Token limit exceeded for model GPT-4' }));
-        captureEntry(fakeEntry({ msg: 'Handling incoming HTTP request' }));
-        captureEntry(fakeEntry({ msg: 'Token refresh completed' }));
+    test('typing in search box filters log entries', async ({ page, serverUrl, showLog }) => {
+        await showLog([
+            { msg: 'Token limit exceeded for model GPT-4' },
+            { msg: 'Handling incoming HTTP request' },
+            { msg: 'Token refresh completed' },
+        ]);
 
         await page.goto(serverUrl + '/#logs');
         await expect(logRows(page).first()).toBeVisible({ timeout: 8000 });
@@ -175,9 +185,11 @@ test.describe('Logs view — free-text search', () => {
         await expect(logRows(page)).toHaveCount(2, { timeout: 5000 });
     });
 
-    test('clearing search shows all entries again', async ({ page, serverUrl }) => {
-        captureEntry(fakeEntry({ msg: 'Alpha entry' }));
-        captureEntry(fakeEntry({ msg: 'Beta entry' }));
+    test('clearing search shows all entries again', async ({ page, serverUrl, showLog }) => {
+        await showLog([
+            { msg: 'Alpha entry' },
+            { msg: 'Beta entry' },
+        ]);
 
         await page.goto(serverUrl + '/#logs');
         await expect(logRows(page).first()).toBeVisible({ timeout: 8000 });
@@ -207,11 +219,11 @@ test.describe('Logs view — pause / resume', () => {
 // ── Clear ──────────────────────────────────────────────────────────────────
 
 test.describe('Logs view — clear button', () => {
-    needsInjected();
-
-    test('clicking Clear removes all displayed log entries', async ({ page, serverUrl }) => {
-        captureEntry(fakeEntry({ msg: 'Entry to clear A' }));
-        captureEntry(fakeEntry({ msg: 'Entry to clear B' }));
+    test('clicking Clear removes all displayed log entries', async ({ page, serverUrl, showLog }) => {
+        await showLog([
+            { msg: 'Entry to clear A' },
+            { msg: 'Entry to clear B' },
+        ]);
 
         await page.goto(serverUrl + '/#logs');
         await expect(logRows(page).first()).toBeVisible({ timeout: 8000 });

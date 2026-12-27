@@ -5,26 +5,23 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use crate::common;
 use axum::http::header::{CONTENT_LENGTH, CONTENT_TYPE};
 use axum::http::{HeaderMap, HeaderValue, Method, Uri};
 use axum::Router;
 use bytes::Bytes;
-use coc_base::service_owner::ServiceOwners;
 use coc_server::rpc::Upstream;
-use coc_server::services::{self, Answer, Code, Registry, Route};
+use coc_server::services::{Answer, Code, Registry, Route};
 use coc_server::stores::Stores;
 use serde_json::{json, Value};
 
-/// The internal calls the fake Node server got: name and body.
+/// What the other parts of the server were asked: name and body.
 type Seen = Arc<Mutex<Vec<(String, Value)>>>;
 
-/// A Node server that knows one repo, `r`.
+/// A server with one repo, `r`.
 async fn front(data_dir: &Path, plugins: bool) -> (Registry, Seen) {
     let seen = Seen::default();
     let (record, data_dir) = (seen.clone(), data_dir.to_str().unwrap().to_owned());
-    let app = Router::new().fallback(move |uri: Uri, headers: HeaderMap, body: Bytes| async move {
-        assert_eq!(headers["x-coc-front"], "s");
+    let app = Router::new().fallback(move |uri: Uri, body: Bytes| async move {
         let name = uri.path().rsplit('/').next().unwrap().to_owned();
         let body: Value = serde_json::from_slice(&body).unwrap();
         let context = json!({
@@ -45,10 +42,6 @@ async fn front(data_dir: &Path, plugins: bool) -> (Registry, Seen) {
         record.lock().unwrap().push((name, body));
         json!({ "result": result }).to_string()
     });
-    let addr = common::serve(app).await;
-    let owners = [("COC_SERVICE_OWNER_EXTENSION_SERVICE".to_owned(), "server".to_owned())];
-    let owners = ServiceOwners::from_vars(services::SERVED, owners).unwrap();
-    let node = Upstream { addr, secret: HeaderValue::from_static("s") };
     let stores = Stores {
         chats: Some(Default::default()),
         settings: Some(Default::default()),
@@ -56,7 +49,7 @@ async fn front(data_dir: &Path, plugins: bool) -> (Registry, Seen) {
         agent_catalog: Some(Default::default()),
         ..Stores::default()
     };
-    (Registry::for_owners(&owners, &node, &stores), seen)
+    (Registry::serving(&["ExtensionService"], &Upstream::new(app), &stores), seen)
 }
 
 /// Repo `r` has the session `s1`; no language server runs for `off`.
@@ -112,9 +105,7 @@ async fn call_text(registry: &Registry, method: &str, body: String) -> Result<Va
     headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
     headers.insert(CONTENT_LENGTH, HeaderValue::from(body.len()));
     let uri = format!("/rpc/coc.v1.ExtensionService/{method}").parse().unwrap();
-    let peer = "127.0.0.1:5000".parse().unwrap();
-    let caller = coc_server::services::Caller { peer, gated: false };
-    let route = registry.route(&Method::POST, &uri, &headers, caller);
+    let route = registry.route(&Method::POST, &uri, &headers);
     let Some(Route::Call(handler, codec)) = route else { panic!("not answered here") };
     match handler(codec, Bytes::from(body)).await {
         Answer::Message(bytes) => Ok(serde_json::from_slice(&bytes).unwrap()),

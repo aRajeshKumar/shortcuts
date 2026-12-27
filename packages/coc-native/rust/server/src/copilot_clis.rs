@@ -1,10 +1,6 @@
-//! The Copilot CLIs coc-server starts by itself, for the chat turns it takes
-//! from its own queue: which program, with which environment and sign-in, and
-//! which running one a chat's next turn can use again.
+//! The Copilot CLIs for chat turns: which program, with which environment and
+//! sign-in, and which running one a chat's next turn can use again.
 //!
-//! The same choices as Node's `agents/sdk-client-factory.ts`,
-//! `cli-stored-token.ts`, `copilot-cli/client.ts` (start and stop) and
-//! `warm-client-registry.ts`. On purpose unlike Node:
 //! - Only the native runtime (`@github/copilot-sdk-<platform>`, or the
 //!   `copilot` program of `@github/copilot-<platform>`) is started.
 //! - A chat whose warm CLI cannot start fails; no second start is tried.
@@ -550,6 +546,7 @@ impl CliLease {
     }
 
     /// The process id of the CLI (tests).
+    #[cfg(test)]
     pub fn pid(&self) -> u32 {
         self.conn.pid()
     }

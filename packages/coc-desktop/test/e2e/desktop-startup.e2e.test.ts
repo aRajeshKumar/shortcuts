@@ -1,8 +1,6 @@
 /**
  * Startup smoke test: the REAL desktop app (`dist/main.js` via `electron .`)
- * boots its REAL server (`dist/server-entry.js`) through `coc-server`, the Rust
- * front, whose readiness is held
- * back past 30s by the opt-in SERVER_START_DELAY_ENV seam, and must still wait
+ * boots its REAL server (`coc-server`), whose readiness is held back past 30s by the opt-in SERVER_START_DELAY_ENV seam, and must still wait
  * for it (inside the controller's 120s allowance) and load the served SPA.
  *
  * Guarantees, in order:
@@ -15,7 +13,7 @@
  *    require /api/health to report the identity seeded into the sandbox.
  *  - bounded deadlines at every checkpoint; Electron exiting or logging a
  *    startup failure fails immediately with diagnostics.
- *  - cleanup kills the exact Electron process tree and verifies the forked
+ *  - cleanup kills the exact Electron process tree and verifies the
  *    server PID (announced by the seam) is gone.
  *
  * Source-built app only (not the packaged installer). Opt-in: runs only with
@@ -186,7 +184,7 @@ async function cleanup(r: Run): Promise<string[]> {
         const deadline = Date.now() + EXIT_DEADLINE_MS;
         while (isAlive(r.serverPid) && Date.now() < deadline) await sleep(POLL_MS);
         if (isAlive(r.serverPid)) {
-            leaks.push(`forked server pid ${r.serverPid} outlived Electron`);
+            leaks.push(`server pid ${r.serverPid} outlived Electron`);
             if (process.platform === 'win32') {
                 spawnSync('taskkill', ['/PID', String(r.serverPid), '/T', '/F'], { windowsHide: true, timeout: 30_000 });
             } else {
@@ -256,7 +254,7 @@ describe.skipIf(skip)('desktop startup smoke (real Electron app and server, dela
     }, 90_000);
 
     it(`waits ${DELAY_MS / 1000}s for its own server, then loads the served SPA`, async () => {
-        for (const built of ['dist/main.js', 'dist/server-entry.js', '../coc/dist/server/index.js']) {
+        for (const built of ['dist/main.js', '../coc/dist/server/core/build-info.js']) {
             expect(existsSync(path.join(pkgRoot, built)), `missing ${built} — build coc and coc-desktop first`).toBe(true);
         }
         // A healthy server on the attach port would be attached, not started.

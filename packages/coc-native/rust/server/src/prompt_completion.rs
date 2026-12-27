@@ -7,8 +7,6 @@
 //! could use without permission, and every permission is refused. Nothing is
 //! suggested unless the user turned it on, and a failure suggests nothing
 //! either.
-//!
-//! Node says which agent that is.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -31,7 +29,7 @@ use crate::chat_database::ChatDatabase;
 use crate::copilot_cli::CopilotCli;
 use crate::one_shot::{OneShots, Question, COPILOT_BACKSTOP};
 use crate::rpc::{self, Upstream};
-use crate::services::{failed, node_query_failed, Answer};
+use crate::services::{failed, query_failed, Answer};
 
 /// UTF-16 units of the typed text, without the space before it.
 const PREFIX: std::ops::RangeInclusive<usize> = 3..=500;
@@ -52,10 +50,10 @@ struct Agent {
 }
 
 async fn ask_node(node: &Upstream, launch: bool) -> Result<Agent, Answer> {
-    const ASKING: &str = "asking Node how prompts are completed";
+    const ASKING: &str = "finding out how prompts are completed";
     // Looking for the tool can take Node a while.
     let answer = rpc::slow_query(node, "prompt-completion", &json!({ "launch": launch })).await;
-    let answer = answer.map_err(|error| node_query_failed(ASKING, error))?;
+    let answer = answer.map_err(|error| query_failed(ASKING, error))?;
     serde_json::from_value(answer).map_err(|error| failed(ASKING, error))
 }
 
@@ -68,7 +66,7 @@ async fn launch(node: &Upstream) -> Result<Launch, String> {
 pub(crate) async fn agent(node: &Upstream) -> Result<(String, Launch), String> {
     let agent = ask_node(node, true).await.map_err(|error| format!("{error:?}"))?;
     let provider = agent.provider.ok_or("coc-server can't ask the agent this server runs on")?;
-    Ok((provider, agent.launch.ok_or("Node did not say how it starts")?))
+    Ok((provider, agent.launch.ok_or("it is not known how it starts")?))
 }
 
 /// Where a completion may come from.

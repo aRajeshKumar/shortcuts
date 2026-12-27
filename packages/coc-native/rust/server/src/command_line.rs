@@ -1,18 +1,12 @@
 //! The `coc` commands answered here: `coc-server coc <where it runs> -- <args>`.
 //!
-//! The `coc` script (`packages/coc/src/commands/rust-cli.ts`) starts this
-//! unless `COC_CLI_OWNER=node`, and names what it
-//! knows about itself first: the bundled skills folder, CoC's version and the
-//! widths of its terminal. Commands, options, help and errors are the ones of
-//! `coc`'s `cli.ts` ([`program`]), parsed as commander parses them ([`parser`]);
-//! a command prints what the TypeScript one prints, on the same stream, and
-//! ends with the same exit code.
+//! The `coc` script (`packages/coc/src/commands/rust-cli.ts`) starts this and
+//! names what it knows about itself first: the bundled skills folder, CoC's
+//! version and the widths of its terminal. Commands, options, help and errors are
+//! in [`program`], parsed as commander parses them ([`parser`]).
 //!
 //! Started as `coc`, or with nothing before `--`, there is no script and
 //! coc-server finds these by itself ([`alone`]).
-//!
-//! There is no way back to the TypeScript command. The script sends `coc serve`
-//! too.
 
 mod admin;
 mod alone;

@@ -1,8 +1,8 @@
 //! `CommentService`'s work with the AI: Ask AI on a comment
-//! (`CreateComment.ask_ai`) and `ResolveComments`. This front reads and
-//! changes the comments and writes the prompts; Node talks to the model and
-//! starts or messages the chat (`comments-ask-ai`, `comments-resolve-chat`
-//! and `page-comments-send`, coc's `server/comments/front-registration.ts`).
+//! (`CreateComment.ask_ai`) and `ResolveComments`. The comments are read and
+//! changed and the prompts written here; [`crate::own_comments`] talks to the
+//! model and starts or messages the chat (`comments-ask-ai`,
+//! `comments-resolve-chat` and `page-comments-send`).
 //!
 //! Each runs to its end even when the client leaves, so that an answer is
 //! stored and sent comments are marked sent.
@@ -25,7 +25,7 @@ use super::comment_records::{invalid, struct_json, Fields, Kind, Named, Place, T
 use super::comment_service::{
     find, internal, now, refused, task_file, unread, unsaved, workspace_folder, Read, Service, Store,
 };
-use super::{failed, node_query_failed, Codec};
+use super::{failed, query_failed, Codec};
 use crate::rpc::{query_and_wait, slow_query};
 
 const DEFAULT_QUESTION: &str = "Please explain this section and suggest improvements.";
@@ -98,7 +98,7 @@ impl Service {
         let prompt = self.with_store(&at.place, prompt).await?;
         let answer = slow_query(&self.node, "comments-ask-ai", &json!({ "prompt": prompt }))
             .await
-            .map_err(|error| node_query_failed("asking the AI", error))?;
+            .map_err(|error| query_failed("asking the AI", error))?;
         let answer = answered(answer)?;
         let text = answer["response"].as_str().ok_or_else(internal)?.to_owned();
         let reply_id = uuid::Uuid::new_v4().to_string();
@@ -156,7 +156,7 @@ impl Service {
         let query =
             json!({ "workspaceId": place.ws, "processId": place.key, "message": message });
         let answer = query_and_wait(&self.node, "page-comments-send", &query).await;
-        answered(answer.map_err(|e| node_query_failed("sending the comments", e))?)?;
+        answered(answer.map_err(|e| query_failed("sending the comments", e))?)?;
 
         let (at, sent) = (place.clone(), prepared.sent);
         let total = sent.len();
@@ -201,7 +201,7 @@ impl Service {
         let (PreparedResolve { run, total }, folder) = self.with_store(&place, prepare).await?;
         let query = json!({ "workspaceId": ws, "rootPath": folder, "run": run.stringify() });
         let answer = query_and_wait(&self.node, "comments-resolve-chat", &query).await;
-        let answer = answered(answer.map_err(|e| node_query_failed("starting the chat", e))?)?;
+        let answer = answered(answer.map_err(|e| query_failed("starting the chat", e))?)?;
         let task = answer["taskId"].as_str().ok_or_else(internal)?;
         Ok(started(task, (kind != Kind::File).then_some(total)))
     }

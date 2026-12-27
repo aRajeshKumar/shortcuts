@@ -1,79 +1,28 @@
-//! Chat turns this process writes itself: a turn that runs here
-//! (`COC_TURN_OWNER_<PROVIDER>=server`, see `claude_run` and `codex_turns`) in the chat
-//! database this process owns (`COC_STORE_OWNER_SQLITE=server`). Both switches
-//! on, and the run asks for it (`writesTurn`, with the chat's `processId`):
-//! this process keeps the reply as it streams, stores its row, publishes its
-//! live events, and stores the final turn. The Node server stops writing that
-//! turn; it still decides what the final turn says (its executors build it
-//! from the result, as before) and hands it here to store.
+//! The reply of a chat turn while it is written: kept as it streams, stored as
+//! a row, published as live events, and stored as the final turn.
 //!
-//! The live hub ([`LiveTurns`]) has one [`LiveTurn`] per chat whose turn is
-//! written here. It holds the reply so far (content and timeline, built as
-//! coc's `BaseExecutor` builds its buffers) and the readers following it.
-//! Events are coc's `ProcessOutputEvent`s, unchanged: the reply's own (`chunk`
-//! and the tool rows `tool-start` / `tool-complete` / `tool-failed`) are made
-//! here from the run's outputs; every other event of the chat (suggestions,
-//! usage, ask-user, `complete`, ...) Node publishes here in the order it makes
-//! them. A reader that comes mid-turn gets the reply so far, taken in one step
-//! with its subscription, then every event after it.
+//! The live hub ([`LiveTurns`]) has one [`LiveTurn`] per chat. It holds the reply
+//! so far (content and timeline) and the readers following it. The reply's own
+//! events (`chunk` and the tool rows `tool-start` / `tool-complete` /
+//! `tool-failed`) are made here from the run's outputs; every other event of the
+//! chat (suggestions, usage, ask-user, `complete`, ...) is published through it in
+//! the order it happens. A reader that comes mid-turn gets the reply so far, taken
+//! in one step with its subscription, then every event after it.
 //!
 //! Rules a reader relies on: the reply's row is stored before a reader's first
-//! line ([`LiveTurn::flush`] then [`LiveTurn::follow`]); `complete` is
-//! published only after the final turn and the status are stored (Node
-//! publishes it once [`LiveTurn::finish`] answered).
+//! line ([`LiveTurn::flush`] then [`LiveTurn::follow`]); `complete` is published
+//! only after the final turn and the status are stored.
 //!
-//! Operations, on the internal channel as `store/turn_writes/<op>`:
+//! The one who runs a turn calls [`LiveTurns::begin`] before the run starts, gives
+//! the outputs to [`LiveTurn::chunk`] / [`LiveTurn::tool`] and stores the row with
+//! [`LiveTurn::store_if`] when it is due, publishes the turn's other events, calls
+//! [`LiveTurn::settle_stopped`] once a stop ended the run, and stores the final
+//! turn with [`LiveTurn::finish`]. That one takes the chat's updates with the head
+//! they were made from: when the head read in the transaction is another, nothing
+//! is stored and the answer is [`Finish::HeadChanged`], to make them again. So the
+//! head they are made from and the write are one step.
 //!
-//! - `follow` (streamed) `{processId, begin?, waiting?}`: first `{"live": <json>|null}`
-//!   (the reply so far, as coc's `getLiveStreamingTurn`), then
-//!   `{"event": <json>, "item"?: <json>}` for each event (`item`: the timeline
-//!   item it added to the reply), `{"finalized": true}` once the final turn
-//!   is stored; the stream ends when the turn's events end (`complete`, or
-//!   `release`). With `begin` it starts the chat's live turn when it has none
-//!   (or only a finished one): Node's server opens it before the run, so its
-//!   own event bus carries every event of the turn. With `waiting` there is
-//!   no reply to store until the turn itself begins (`LiveTurn::set_waiting`).
-//! - `publish` `{processId, eventJson}`: an event Node made for the chat.
-//! - `flush` `{processId, streaming}`: store the reply's row now
-//!   (`streaming: false` settles it, as Node's safety net did).
-//! - `finish` `{processId, turnJson, updatesJson?, updateKeys?, filterStreaming,
-//!   headJson?}` → `{turnIndex}`, or `null` for a missing chat:
-//!   append the final turn (its `turnIndex` set here) with the process updates
-//!   in one transaction, as forge's `appendConversationTurn`. Only an
-//!   assistant turn. Updates Node made from the chat's head (forge's
-//!   `additionalUpdates(current)`) come with that head as `headJson`: when the
-//!   head read in the transaction is another, nothing is stored and the answer
-//!   is `{head}`, the head as it is now, for Node to make them again (an empty
-//!   `headJson` asks for it first). So the head they are made from and the
-//!   write are one step, as in Node's transaction.
-//! - `approval` `{processId, toolName, toolCallId?, outcome}`: how Node's
-//!   approval gate settled a gated CoC tool call (coc's
-//!   `recordLlmToolApproval`): on its running row now, and on its end row and
-//!   event (`approvalOutcome`). → `{stamped}`: the id of the call whose row
-//!   took it, or `null`.
-//! - `nested` `{processId, eventJson}`: a call a tool script made (coc's
-//!   `ToolEvent`), as a row under the script's own.
-//! - `release` `{processId}`: the turn is over; its readers' streams end.
-//!
-//! Every failure to write is an error naming [`SWITCH`]: Node never writes the
-//! turn instead.
-//!
-//! A Codex [`crate::turns::Runner`] (none yet; the queue's switch is on
-//! nowhere) would call this directly, not over the channel. Its `takes` would
-//! claim a turn only with `COC_TURN_OWNER_CODEX=server` and the chat database
-//! open here (`COC_STORE_OWNER_SQLITE=server`), decided before any work. Its
-//! `run` would, for `Turn::process_id`: [`LiveTurns::begin`] the chat's live
-//! turn before the run starts; run the turn as `codex_turns` does with
-//! `writesTurn` (its outputs go to [`LiveTurn::chunk`] / [`LiveTurn::tool`],
-//! [`LiveTurn::store_if`] with whether the row is due, [`LiveTurn::publish`]
-//! for the turn's other events, [`LiveTurn::settle_stopped`] once `cancel`
-//! stopped it); store the final turn with [`LiveTurn::finish`], its process
-//! updates made from the head it reads (`head`, again on
-//! [`Finish::HeadChanged`]); only then publish `complete`; and
-//! [`LiveTurns::release`] the chat once its events end. A final turn that
-//! cannot be stored ends the attempt as `Outcome::Failed` naming [`SWITCH`], never a run in Node.
-//! What the final turn and the process updates say is built in Node's
-//! executors today and would have to move with it.
+//! A turn that cannot be stored fails, with [`write_failed`]'s message.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -84,18 +33,13 @@ use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::process_writes::{self, StreamingTurnInput};
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::{conversation, domain, process_ops};
-use serde_json::{json, Value};
+use serde_json::Value;
 use tokio::sync::{broadcast, mpsc, watch, Notify};
 use tokio::time::Instant;
 
 use crate::chat_database::ChatDatabase;
-use crate::internal::{ChannelError, ErrorCode, Registry};
+use crate::internal::{ChannelError, ErrorCode};
 
-/// The channel area of these operations.
-pub const AREA: &str = "turn_writes";
-/// The switch that makes this process the turn's writer, named by every
-/// failure to write.
-pub const SWITCH: &str = "COC_STORE_OWNER_SQLITE=server";
 /// forge's `USER_STOP_INTERRUPTION_REASON`.
 pub(crate) const STOPPED: &str = "Stopped by user";
 /// coc's `BaseExecutor` throttle: the reply's row is stored on its first
@@ -108,8 +52,6 @@ const THROTTLE_TIME: Duration = Duration::from_secs(5);
 /// Runs a script whose own tool calls are rows under it.
 const SCRIPT_TOOL: &str = "run_tool_script";
 const SUGGESTIONS_TOOL: &str = "suggest_follow_ups";
-/// Lines buffered per `follow` stream before it waits for Node.
-const LINE_QUEUE: usize = 1024;
 
 /// What a reader of a live turn gets after its first line.
 #[derive(Clone, Debug)]
@@ -195,11 +137,6 @@ impl LiveTurns {
     /// `process`'s live turn; a new one when it has none or only a finished
     /// one (whose readers' streams end).
     pub fn begin(&self, process: &str) -> Arc<LiveTurn> {
-        self.begin_with(process, false)
-    }
-
-    /// [`LiveTurns::begin`], a new one [`LiveTurn::set_waiting`] from the start.
-    fn begin_with(&self, process: &str, waiting: bool) -> Arc<LiveTurn> {
         let mut turns = self.lock();
         if let Some(turn) = turns.get(process) {
             if !turn.finalized() {
@@ -208,17 +145,9 @@ impl LiveTurns {
             turn.close();
         }
         let turn = Arc::new(LiveTurn::new(process, self.thread_runs.clone()));
-        turn.set_waiting(waiting);
         turns.insert(process.to_owned(), Arc::clone(&turn));
         self.begun.send_replace(());
         turn
-    }
-
-    /// The turn is over: its readers' streams end.
-    pub fn release(&self, process: &str) {
-        if let Some(turn) = self.lock().remove(process) {
-            turn.close();
-        }
     }
 
     /// `turn` is over: its readers' streams end, and it is dropped unless a
@@ -516,7 +445,7 @@ fn stringify(value: &Js) -> String {
 
 /// A write failed: the turn fails, naming the switch that put it here.
 pub fn write_failed(what: &str, error: impl std::fmt::Display) -> String {
-    format!("coc-server could not {what} ({SWITCH}): {error}")
+    format!("coc-server could not {what}: {error}")
 }
 
 /// The index of the stored final turn.
@@ -542,10 +471,6 @@ impl LiveTurn {
             state: Mutex::default(),
             writes: tokio::sync::Mutex::new(()),
         }
-    }
-
-    pub fn process(&self) -> &str {
-        &self.process
     }
 
     pub(crate) fn thread_run_saved(&self) {
@@ -1172,7 +1097,7 @@ impl Reply {
 
     /// The reply of chat `process`, whose live turn is begun unless it runs.
     pub fn of(process: &str, chats: Option<&ChatDatabase>) -> Result<Self, String> {
-        let refused = |why: &str| format!("coc-server cannot write this turn ({SWITCH}): {why}");
+        let refused = |why: &str| format!("coc-server cannot write this turn: {why}");
         let chats = chats.ok_or_else(|| refused("it does not own the chat database"))?;
         let database = chats.get().ok_or_else(|| refused("the chat database is not open"))?;
         Ok(Self { live: chats.live_turns().begin(process), database })
@@ -1227,199 +1152,27 @@ fn process_field(body: &Value) -> Result<String, ChannelError> {
         .ok_or_else(|| invalid("`processId` is required"))
 }
 
-fn json_field(body: &Value, key: &str) -> Result<Js, ChannelError> {
-    body[key]
-        .as_str()
-        .and_then(Js::parse)
-        .ok_or_else(|| invalid(format!("`{key}` must be JSON text")))
-}
-
-/// One line of a `follow` stream.
-fn line_value(line: Line) -> Value {
-    match line {
-        Line::Event { event, item } => match item {
-            Some(item) => json!({ "event": stringify(&event), "item": stringify(&item) }),
-            None => json!({ "event": stringify(&event) }),
-        },
-        Line::Finalized => json!({ "finalized": true }),
-    }
-}
-
-/// The chat database and its live turns, as this process's channel serves them.
-#[derive(Clone)]
-pub struct TurnWrites {
-    chats: ChatDatabase,
-}
-
-impl TurnWrites {
-    pub fn new(chats: ChatDatabase) -> Self {
-        Self { chats }
-    }
-
-    /// The open database; an error naming the switch before Node opened it.
-    pub fn database(chats: &ChatDatabase) -> Result<Database, String> {
-        chats.get().ok_or_else(|| write_failed("write the turn", "the chat database is not open"))
-    }
-
-    fn turn(&self, body: &Value) -> Result<Arc<LiveTurn>, ChannelError> {
-        let process = process_field(body)?;
-        self.chats.live_turns().get(&process).ok_or_else(|| {
-            ChannelError::new(
-                ErrorCode::NotFound,
-                format!("no turn of chat `{process}` is written in coc-server ({SWITCH})"),
-            )
-        })
-    }
-
-    /// Serve the operations on `registry`.
-    pub fn register(&self, registry: &mut Registry) {
-        let writes = self.clone();
-        registry.register_stream(AREA, "follow", move |body| {
-            let writes = writes.clone();
-            async move {
-                let process = process_field(&body)?;
-                let live = writes.chats.live_turns();
-                let turn = match body["begin"].as_bool().unwrap_or(false) {
-                    true => {
-                        let waiting = body["waiting"].as_bool().unwrap_or(false);
-                        Some(live.begin_with(&process, waiting))
-                    }
-                    false => live.get(&process),
-                };
-                let (out, lines) = mpsc::channel(LINE_QUEUE);
-                let Some(turn) = turn else {
-                    let _ = out.send(json!({ "live": null })).await;
-                    return Ok(lines);
-                };
-                let (first, mut events) = turn.follow();
-                let first = match first {
-                    Js::Null => Value::Null,
-                    live => Value::String(stringify(&live)),
-                };
-                let _ = out.send(json!({ "live": first })).await;
-                tokio::spawn(async move {
-                    loop {
-                        tokio::select! {
-                            line = events.recv() => {
-                                let Some(line) = line else { return };
-                                if out.send(line_value(line)).await.is_err() {
-                                    return;
-                                }
-                            }
-                            () = out.closed() => return,
-                        }
-                    }
-                });
-                Ok(lines)
-            }
-        });
-        let writes = self.clone();
-        registry.register(AREA, "publish", move |body| {
-            let writes = writes.clone();
-            async move {
-                let turn = writes.turn(&body)?;
-                if turn.publish(json_field(&body, "eventJson")?) {
-                    writes.chats.live_turns().forget(&turn);
-                }
-                Ok(Value::Null)
-            }
-        });
-        let writes = self.clone();
-        registry.register(AREA, "flush", move |body| {
-            let writes = writes.clone();
-            async move {
-                let turn = writes.turn(&body)?;
-                let database = Self::database(&writes.chats)
-                    .map_err(|error| ChannelError::new(ErrorCode::Internal, error))?;
-                let streaming = body["streaming"].as_bool().unwrap_or(true);
-                turn.flush(database, streaming)
-                    .await
-                    .map_err(|error| ChannelError::new(ErrorCode::Internal, error))?;
-                Ok(Value::Null)
-            }
-        });
-        let writes = self.clone();
-        registry.register(AREA, "finish", move |body| {
-            let writes = writes.clone();
-            async move {
-                let turn = writes.turn(&body)?;
-                let made = json_field(&body, "turnJson")?;
-                if text(&made, "role") != "assistant" {
-                    return Err(invalid("only an assistant turn is finished here"));
-                }
-                let updates = match (&body["updatesJson"], &body["updateKeys"]) {
-                    (Value::String(updates), Value::Array(keys)) => Some((
-                        updates.clone(),
-                        keys.iter()
-                            .map(|key| key.as_str().map(str::to_owned))
-                            .collect::<Option<Vec<_>>>()
-                            .ok_or_else(|| invalid("`updateKeys` must be strings"))?,
-                    )),
-                    (Value::Null, _) => None,
-                    _ => return Err(invalid("`updatesJson` needs `updateKeys`")),
-                };
-                let filter = body["filterStreaming"].as_bool().unwrap_or(false);
-                let head = match &body["headJson"] {
-                    Value::String(head) => Some(head.clone()),
-                    Value::Null => None,
-                    _ => return Err(invalid("`headJson` must be JSON text")),
-                };
-                let database = Self::database(&writes.chats)
-                    .map_err(|error| ChannelError::new(ErrorCode::Internal, error))?;
-                let finished = turn
-                    .finish(database, made, updates, filter, head)
-                    .await
-                    .map_err(|error| ChannelError::new(ErrorCode::Internal, error))?;
-                Ok(match finished {
-                    Finish::Stored(finished) => {
-                        json!({ "turnIndex": finished.turn_index })
-                    }
-                    Finish::Gone => Value::Null,
-                    Finish::HeadChanged(head) => json!({ "head": head }),
-                })
-            }
-        });
-        let writes = self.clone();
-        registry.register(AREA, "approval", move |body| {
-            let writes = writes.clone();
-            async move {
-                let turn = writes.turn(&body)?;
-                let name =
-                    body["toolName"].as_str().ok_or_else(|| invalid("`toolName` is required"))?;
-                let outcome = match &body["outcome"] {
-                    Value::String(outcome) if !outcome.is_empty() => Js::str(outcome.clone()),
-                    _ => return Err(invalid("`outcome` is required")),
-                };
-                let stamped = turn.approval(body["toolCallId"].as_str(), name, outcome);
-                Ok(json!({ "stamped": stamped.map(|id| Value::String(id.js_string())) }))
-            }
-        });
-        let writes = self.clone();
-        registry.register(AREA, "nested", move |body| {
-            let writes = writes.clone();
-            async move {
-                let turn = writes.turn(&body)?;
-                let due = turn.nested(&json_field(&body, "eventJson")?);
-                let database = Self::database(&writes.chats)
-                    .map_err(|error| ChannelError::new(ErrorCode::Internal, error))?;
-                turn.store_if(due, database).await;
-                Ok(Value::Null)
-            }
-        });
-        let writes = self.clone();
-        registry.register(AREA, "release", move |body| {
-            let writes = writes.clone();
-            async move {
-                writes.chats.live_turns().release(&process_field(&body)?);
-                Ok(Value::Null)
-            }
-        });
-    }
+/// The open chat database, for a turn that writes to it.
+pub fn database(chats: &ChatDatabase) -> Result<Database, String> {
+    chats.get().ok_or_else(|| write_failed("write the turn", "the chat database is not open"))
 }
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
+
+    /// One line of a followed turn.
+    fn line_value(line: Line) -> Value {
+        match line {
+            Line::Event { event, item } => match item {
+                Some(item) => json!({ "event": stringify(&event), "item": stringify(&item) }),
+                None => json!({ "event": stringify(&event) }),
+            },
+            Line::Finalized => json!({ "finalized": true }),
+        }
+    }
 
     fn js(text: &str) -> Js {
         Js::parse(text).unwrap()

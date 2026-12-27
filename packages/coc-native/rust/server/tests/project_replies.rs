@@ -59,7 +59,7 @@ async fn start(before: impl Fn(&Server)) -> Server {
         data,
     };
     // Only what `before` needs: the front it starts with has no replies.
-    let earlier = server(Front::start("CHAT_SERVICE").await);
+    let earlier = server(Front::start("ChatService").await);
     before(&earlier);
     let delivery = ChatDelivery::new(chats.clone(), queue.clone());
     let stores = Stores {
@@ -69,7 +69,7 @@ async fn start(before: impl Fn(&Server)) -> Server {
         queue: Some(queue),
         ..Stores::default()
     };
-    let front = Front::start_with("CHAT_SERVICE", stores, node(), None).await;
+    let front = Front::start_with("ChatService", stores, node(), None).await;
     let server = Server { front, ..earlier };
     server.queue("open", json!([100])).await;
     server
@@ -153,7 +153,7 @@ impl Server {
     }
 
     async fn changed(&self) {
-        self.front.store("project_replies/changed", json!({})).await;
+        self.front.stores.project_replies.as_ref().unwrap().changed();
     }
 
     /// The bodies Node got for one query.

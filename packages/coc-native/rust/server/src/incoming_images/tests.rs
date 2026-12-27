@@ -77,7 +77,17 @@ impl Data {
         let failure = self.prepare(images).await.unwrap_err();
         assert!(!failure.message().is_empty());
         self.is_empty();
-        failure.code()
+        match failure {
+            ImagesFailure::Download(failure) => match failure {
+                DownloadFailure::Unsupported => "unsupported",
+                DownloadFailure::SizeLimit => "size-limit",
+                DownloadFailure::Timeout => "timeout",
+                DownloadFailure::Cancelled => "cancelled",
+                DownloadFailure::Download => "download",
+                DownloadFailure::AccessDenied => "access-denied",
+            },
+            ImagesFailure::Refused(refusal) => refusal.code(),
+        }
     }
 
     fn is_empty(&self) {

@@ -444,7 +444,7 @@ test("the packaged-server smoke finds the app's coc-server, executable and entry
             const app = packagedApp(root, triple);
             assert.equal(app.binary, binary);
             assert.equal(app.executable, path.join(root, executable));
-            assert.equal(app.entry, path.join(root, resources, "app.asar", "dist", "server-entry.js"));
+            assert.equal(app.entry, path.join(root, resources, "app.asar", "dist", "main.js"));
             assert.equal(app.windows, triple.startsWith("win32"));
         }
         // A copy outside app.asar.unpacked (inside the archive) does not count.

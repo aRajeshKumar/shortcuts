@@ -1,13 +1,11 @@
-//! Kusto queries and management commands, run here for the agents' Kusto
-//! tools (`agent_tools`) and for `FileService/RunCanvas`; was Microsoft's
-//! `azure-kusto-data` behind coc's `server/kusto/kusto-exec.ts` and
-//! `kusto-client-runtime.ts`, whose requests and errors this keeps.
+//! Kusto queries and management commands, run here for the agents' Kusto tools
+//! (`agent_tools`) and for `FileService/RunCanvas`, with the requests and errors
+//! of Microsoft's `azure-kusto-data`.
 //!
-//! The person's Azure CLI sign-in reads the cluster: the account
-//! `kusto.azureCli` names, or the one that is signed in. Node is asked for
-//! that setting on every run and never for a token. A cluster keeps its
-//! audience and its token provider until the setting changes, so a run never
-//! uses an account the setting no longer names. Only the clusters
+//! The person's Azure CLI sign-in reads the cluster: the account `kusto.azureCli`
+//! names, or the one that is signed in. That setting is read on every run. A
+//! cluster keeps its audience and its token provider until the setting changes,
+//! so a run never uses an account the setting no longer names. Only the clusters
 //! `accounts::kusto` trusts are asked anything, a query is read-only for the
 //! cluster too, and nothing is tried twice.
 //!

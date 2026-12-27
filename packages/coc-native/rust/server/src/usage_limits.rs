@@ -1,8 +1,6 @@
-//! What the plans' limits do to the chats and the queues, when no Node server
-//! runs (`without_node`): a chat whose provider hit a limit continues when that
-//! resets (coc's `agent-providers/usage-limit-retry.ts`), and with
-//! `queue.quotaAutoPause` on, the queues pause while little is left
-//! (`quota-pause-watcher.ts`).
+//! What the plans' limits do to the chats and the queues: a chat whose provider
+//! hit a limit continues when that resets, and with `queue.quotaAutoPause` on,
+//! the queues pause while little is left.
 //!
 //! A chat waits without an end: when its next turn hits the limit too, that
 //! failure plans the next try, and any other end is the last.

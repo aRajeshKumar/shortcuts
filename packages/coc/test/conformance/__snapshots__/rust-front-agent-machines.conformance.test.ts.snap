@@ -1,0 +1,279 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`agent tools for machines > and the answers are as in the snapshot 1`] = `
+[
+  {
+    "args": {},
+    "name": "list_remote_servers",
+    "text": "{"servers":[{"id":"local","name":"<host>","kind":"local","connection":"online","sandboxes":{"state":"ok","slots":{"max":10,"active":0,"preparing":0,"parked":0},"perRepo":{"default":5,"usage":[]},"disk":{"freeGb":0,"minFreeGb":0,"cacheGb":0},"cachedRepos":[],"signIns":[{"host":"dev.azure.com","ok":false,"how":"az"},{"host":"github.com","ok":true,"how":"git"}],"machine":{"cpus":4,"loadAvg1m":0,"memGb":{"total":0,"available":0},"busySandboxes":0,"maxBusy":2}}},{"id":"<far>","name":"Far box","kind":"url","connection":"online","sandboxes":{"state":"ok","slots":{"max":10,"active":0,"preparing":0,"parked":0},"perRepo":{"default":5,"usage":[]},"disk":{"freeGb":0,"minFreeGb":0,"cacheGb":0},"cachedRepos":[],"signIns":[{"host":"dev.azure.com","ok":false,"how":"az"},{"host":"github.com","ok":true,"how":"git"}],"machine":{"cpus":4,"loadAvg1m":0,"memGb":{"total":0,"available":0},"busySandboxes":0,"maxBusy":2}},"projectDefault":true}]}",
+  },
+  {
+    "args": {},
+    "name": "list_workspaces",
+    "text": "{"workspaces":[{"id":"ws-app","name":"app","server":"local","serverKind":"local","online":true,"type":"repo","git":{"state":"clean","branch":"main","ahead":1,"behind":0}},{"id":"ws-plain","name":"plain","server":"local","serverKind":"local","online":true,"type":"repo","git":{"state":"non-git"}},{"id":"ws-gone","name":"gone","server":"local","serverKind":"local","online":true,"type":"repo","git":{"state":"unavailable"}},{"id":"<project>","name":"Machines","server":"local","serverKind":"local","online":true,"type":"group","members":[{"id":"ws-app","name":"app"}]},{"server":"Far box","serverKind":"url","online":true,"serverIdentity":"<far identity>","id":"remote:<far>:ws-far","name":"far app","type":"repo","git":{"state":"clean","branch":"main","ahead":1,"behind":0}},{"server":"Far box","serverKind":"url","online":true,"serverIdentity":"<far identity>","id":"remote:<far>:<far project>","name":"Far project","type":"group","members":[{"id":"remote:<far>:ws-far","name":"far app"}]}],"servers":[{"server":"local","serverKind":"local","online":true},{"server":"Far box","serverKind":"url","online":true}],"total":0,"truncated":false}",
+  },
+  {
+    "args": {
+      "query": "far project",
+    },
+    "name": "list_workspaces",
+    "text": "{"workspaces":[{"server":"Far box","serverKind":"url","online":true,"serverIdentity":"<far identity>","id":"remote:<far>:<far project>","name":"Far project","type":"group","members":[{"id":"remote:<far>:ws-far","name":"far app"}]}],"servers":[{"server":"local","serverKind":"local","online":true},{"server":"Far box","serverKind":"url","online":true}],"total":0,"truncated":false}",
+  },
+  {
+    "args": {
+      "source": "dashboard",
+    },
+    "name": "list_workspaces",
+    "text": "{"error":"Dashboard workspace discovery unavailable. No registered or local fallback was attempted."}",
+  },
+  {
+    "args": {},
+    "name": "list_projects",
+    "text": "{"projects":[{"name":"Machines","server":"local","online":true,"orchestrator":"<chat>","repos":["app"],"current":true,"id":"<project>"},{"name":"Far project","server":"Far box","online":true,"repos":["far app"],"id":"remote:<far>:<far project>"}]}",
+  },
+  {
+    "args": {
+      "action": "reconnect",
+      "server": "<far>",
+    },
+    "name": "update_remote_server",
+    "text": "{"error":"\\"Far box\\" is reached by URL; CoC has no SSH or Dev Tunnel link to reconnect."}",
+  },
+  {
+    "args": {
+      "action": "reconnect",
+      "server": "none",
+    },
+    "name": "update_remote_server",
+    "text": "{"error":"No remote server \\"none\\". Use list_remote_servers for ids."}",
+  },
+  {
+    "args": {
+      "action": "explode",
+      "server": "<far>",
+    },
+    "name": "update_remote_server",
+    "text": "{"error":"Unknown action \\"explode\\". Supported: reconnect."}",
+  },
+  {
+    "args": {
+      "description": "Notes",
+      "workspaceId": "plain",
+    },
+    "name": "add_project_repo",
+    "text": "{"status":"added","added":{"name":"plain","location":"<dir>/plain","readOnly":false}}",
+  },
+  {
+    "args": {
+      "workspaceId": "ws-plain",
+    },
+    "name": "add_project_repo",
+    "text": "{"error":"\\"plain\\" is already in this project"}",
+  },
+  {
+    "args": {
+      "workspaceId": "remote:<far>:ws-far",
+    },
+    "name": "add_project_repo",
+    "text": "{"error":"'remote:<far>:ws-far' is on another server. Pass the repo's url instead."}",
+  },
+  {
+    "args": {
+      "path": "<dir>/nowhere",
+    },
+    "name": "add_project_repo",
+    "text": "{"error":"<dir>/nowhere is not a folder on <host>"}",
+  },
+  {
+    "args": {
+      "path": "<dir>",
+    },
+    "name": "add_project_repo",
+    "text": "{"error":"<dir> is too broad or holds CoC's own data; choose a folder inside it"}",
+  },
+  {
+    "args": {
+      "url": "https://github.com/o/lib",
+    },
+    "name": "add_project_repo",
+    "text": "{"status":"posted","batchId":"<id>","questionIds":["<id>"],"approval":{"kind":"project-access","projectId":"<project>","projectName":"Machines","readOnly":false,"item":"github","name":"o/lib","location":"https://github.com/o/lib"},"guidance":"The approval card is posted and nothing is added yet. Do not wait, ask again, or say it was added. Continue with work that does not need it, or end your turn. The answer arrives later as a new user message."}",
+  },
+  {
+    "args": {
+      "url": "https://github.com/o/lib",
+    },
+    "name": "add_project_repo",
+    "text": "{"error":"A card asking to add o/lib is already waiting for the user. Do not ask again."}",
+  },
+  {
+    "args": {
+      "action": "list",
+      "server": "local",
+    },
+    "name": "manage_sandbox",
+    "text": "{"server":"local","action":"list","sandboxes":[{"id":"<Dropped>","title":"Dropped","state":"ready","usedBy":"srv","project":"p","branch":"coc/dropped-<hash>","repos":["app"],"chats":{"total":0,"running":0,"waiting":0},"sizeGb":0,"activityAt":"<time>"},{"id":"<Kept>","title":"Kept","state":"ready","usedBy":"srv","project":"p","branch":"coc/kept-<hash>","repos":["app"],"chats":{"total":0,"running":0,"waiting":0},"sizeGb":0,"activityAt":"<time>"}]}",
+  },
+  {
+    "args": {
+      "action": "close",
+      "sandbox": "<Kept>",
+      "server": "local",
+    },
+    "name": "manage_sandbox",
+    "text": "{"server":"local","action":"close","sandbox":{"id":"<Kept>","title":"Kept","state":"parked","usedBy":"srv","project":"p","branch":"coc/kept-<hash>","repos":["app"],"chats":{"total":0,"running":0,"waiting":0},"activityAt":"<time>"}}",
+  },
+  {
+    "args": {
+      "action": "delete",
+      "sandbox": "<Dropped>",
+      "server": "local",
+    },
+    "name": "manage_sandbox",
+    "text": "{"server":"local","action":"delete","sandbox":"<Dropped>","blockers":{"running":[],"waiting":[],"repos":[{"name":"app","uncommitted":true,"unpushedCommits":0}]},"refused":"Deleting would lose work or cut chats short (see blockers). Close it instead to keep its branch, or pass force: true to delete anyway (still refused while a chat runs)."}",
+  },
+  {
+    "args": {
+      "action": "delete",
+      "force": true,
+      "sandbox": "<Dropped>",
+      "server": "local",
+    },
+    "name": "manage_sandbox",
+    "text": "{"server":"local","action":"delete","sandbox":{"id":"<Dropped>","title":"Dropped","state":"removed","usedBy":"srv","project":"p","branch":"coc/dropped-<hash>","repos":["app"],"chats":{"total":0,"running":0,"waiting":0},"activityAt":"<time>"}}",
+  },
+  {
+    "args": {
+      "action": "list",
+      "server": "local",
+    },
+    "name": "manage_sandbox",
+    "text": "{"server":"local","action":"list","sandboxes":[{"id":"<Kept>","title":"Kept","state":"parked","usedBy":"srv","project":"p","branch":"coc/kept-<hash>","repos":["app"],"chats":{"total":0,"running":0,"waiting":0},"activityAt":"<time>"}]}",
+  },
+  {
+    "args": {
+      "action": "close",
+      "sandbox": "none",
+      "server": "local",
+    },
+    "name": "manage_sandbox",
+    "text": "{"error":"Sandbox \\"none\\" not found"}",
+  },
+  {
+    "args": {
+      "action": "delete",
+      "server": "local",
+    },
+    "name": "manage_sandbox",
+    "text": "{"error":"\`sandbox\` is required for delete: an id from manage_sandbox list or project_threads."}",
+  },
+  {
+    "args": {
+      "action": "list",
+      "server": "<far>",
+    },
+    "name": "manage_sandbox",
+    "text": "{"server":"<far>","action":"list","sandboxes":[{"id":"<Dropped>","title":"Dropped","state":"ready","usedBy":"srv","project":"p","branch":"coc/dropped-<hash>","repos":["app"],"chats":{"total":0,"running":0,"waiting":0},"sizeGb":0,"activityAt":"<time>"},{"id":"<Kept>","title":"Kept","state":"ready","usedBy":"srv","project":"p","branch":"coc/kept-<hash>","repos":["app"],"chats":{"total":0,"running":0,"waiting":0},"sizeGb":0,"activityAt":"<time>"}]}",
+  },
+  {
+    "args": {
+      "action": "close",
+      "sandbox": "<Kept>",
+      "server": "<far>",
+    },
+    "name": "manage_sandbox",
+    "text": "{"server":"<far>","action":"close","sandbox":{"id":"<Kept>","title":"Kept","state":"parked","usedBy":"srv","project":"p","branch":"coc/kept-<hash>","repos":["app"],"chats":{"total":0,"running":0,"waiting":0},"activityAt":"<time>"}}",
+  },
+  {
+    "args": {
+      "action": "delete",
+      "sandbox": "<Dropped>",
+      "server": "<far>",
+    },
+    "name": "manage_sandbox",
+    "text": "{"server":"<far>","action":"delete","sandbox":"<Dropped>","blockers":{"running":[],"waiting":[],"repos":[{"name":"app","uncommitted":true,"unpushedCommits":0}]},"refused":"Deleting would lose work or cut chats short (see blockers). Close it instead to keep its branch, or pass force: true to delete anyway (still refused while a chat runs)."}",
+  },
+  {
+    "args": {
+      "action": "delete",
+      "force": true,
+      "sandbox": "<Dropped>",
+      "server": "<far>",
+    },
+    "name": "manage_sandbox",
+    "text": "{"server":"<far>","action":"delete","sandbox":{"id":"<Dropped>","title":"Dropped","state":"removed","usedBy":"srv","project":"p","branch":"coc/dropped-<hash>","repos":["app"],"chats":{"total":0,"running":0,"waiting":0},"activityAt":"<time>"}}",
+  },
+  {
+    "args": {
+      "action": "list",
+      "server": "<far>",
+    },
+    "name": "manage_sandbox",
+    "text": "{"server":"<far>","action":"list","sandboxes":[{"id":"<Kept>","title":"Kept","state":"parked","usedBy":"srv","project":"p","branch":"coc/kept-<hash>","repos":["app"],"chats":{"total":0,"running":0,"waiting":0},"activityAt":"<time>"}]}",
+  },
+  {
+    "args": {
+      "action": "close",
+      "sandbox": "none",
+      "server": "<far>",
+    },
+    "name": "manage_sandbox",
+    "text": "{"error":"Sandbox \\"none\\" not found"}",
+  },
+  {
+    "args": {
+      "action": "delete",
+      "server": "<far>",
+    },
+    "name": "manage_sandbox",
+    "text": "{"error":"\`sandbox\` is required for delete: an id from manage_sandbox list or project_threads."}",
+  },
+  {
+    "args": {
+      "action": "list",
+      "server": "nowhere",
+    },
+    "name": "manage_sandbox",
+    "text": "{"error":"No server \\"nowhere\\". Use \`local\` or an id from list_remote_servers."}",
+  },
+  {
+    "args": {
+      "action": "explode",
+    },
+    "name": "manage_sandbox",
+    "text": "{"error":"Unknown action \\"explode\\". Supported: list, close, delete."}",
+  },
+  {
+    "args": {
+      "repo": "lib",
+    },
+    "name": "add_sandbox_repo",
+    "text": "{"name":"lib","path":"<dir>/here/sandboxes/<Work>/lib","added":true,"readOnly":true}",
+  },
+  {
+    "args": {},
+    "name": "set_thread_resolved",
+    "text": "{"resolved":"pending","note":"This thread resolves when this turn ends and all its PRs have merged."}",
+  },
+  {
+    "args": {
+      "resolved": false,
+    },
+    "name": "set_thread_resolved",
+    "text": "{"resolved":"cancelled","note":"This thread stays open."}",
+  },
+  {
+    "args": {
+      "query": "far",
+    },
+    "name": "list_workspaces",
+    "text": "{"workspaces":[{"server":"Far box","serverKind":"url","online":true,"serverIdentity":"<far identity>","id":"remote:<far>:ws-far","name":"far app","type":"repo","git":{"state":"clean","branch":"main","ahead":1,"behind":0}},{"server":"Far box","serverKind":"url","online":true,"serverIdentity":"<far identity>","id":"remote:<far>:<far project>","name":"Far project","type":"group","members":[{"id":"remote:<far>:ws-far","name":"far app"}]}],"servers":[{"server":"local","serverKind":"local","online":true},{"server":"Far box","serverKind":"url","online":true}],"total":0,"truncated":false}",
+  },
+  {
+    "args": {
+      "query": "far",
+    },
+    "name": "list_workspaces",
+    "text": "{"workspaces":[{"server":"Far box","serverKind":"url","online":false,"serverIdentity":"<far identity>","id":"remote:<far>:ws-far","name":"far app","type":"repo","git":{"state":"offline"}},{"server":"Far box","serverKind":"url","online":false,"serverIdentity":"<far identity>","id":"remote:<far>:<far project>","name":"Far project","type":"group","members":[{"id":"remote:<far>:ws-far","name":"far app"}]}],"servers":[{"server":"local","serverKind":"local","online":true},{"server":"Far box","serverKind":"url","online":false}],"total":0,"truncated":false}",
+  },
+]
+`;

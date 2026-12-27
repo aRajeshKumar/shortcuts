@@ -262,7 +262,8 @@ impl Bridge {
             "restart" => {
                 (self.answers, self.notices) = Self::open(&self.world, &self.data_dir);
                 self.answers.restore().await.unwrap();
-                self.notices.restore().await.unwrap();
+                self.notices.settle_past().await.unwrap();
+                self.notices.reconcile(None).await.unwrap();
             }
             "write" => {
                 let file = self.file(&string(&value), step.prop("archived").truthy());

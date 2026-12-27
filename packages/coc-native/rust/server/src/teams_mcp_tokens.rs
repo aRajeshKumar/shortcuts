@@ -1,8 +1,7 @@
-//! Signs a chat turn that runs here in to the Microsoft Teams MCP server with
-//! the account the user connected to it in CoC.
+//! Signs a chat turn in to the Microsoft Teams MCP server with the account the
+//! user connected to it in CoC.
 //!
-//! The sign-in is Node's ([`TeamsSignIn`]). No token crosses the internal
-//! channel, and no other account is ever tried.
+//! The sign-in is a [`TeamsSignIn`]. No other account is ever tried.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -41,18 +40,6 @@ impl TeamsMcpTokens {
             managed: managed.collect(),
             dependencies: None,
         }
-    }
-
-    /// [`Self::new`] with another credential store and network, for tests.
-    pub fn with_dependencies(mut self, dependencies: Arc<Dependencies>) -> Self {
-        self.dependencies = Some(dependencies);
-        self
-    }
-
-    /// Node's `managedMcpAuthServers`: the servers to ask [`Self::answer`]
-    /// about, name to address. The provider signs in to all others itself.
-    pub fn managed(&self) -> &Map<String, Value> {
-        &self.managed
     }
 
     async fn token(&self, url: &str, force_refresh: bool) -> Result<Token, AuthError> {

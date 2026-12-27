@@ -12,6 +12,7 @@ use url::Url;
 
 use super::events::EventReader;
 use super::fetch;
+use super::http::LAST_WORDS;
 use super::session::{Delivered, Inbox, McpError};
 use crate::transcripts::json::Json;
 
@@ -173,6 +174,15 @@ impl Sse {
             sent = self.post(message) => sent,
             () = self.stop.cancelled() => Err(McpError::cancelled()),
         }
+    }
+
+    /// As [`super::http::Http::give_up`].
+    pub async fn give_up(&self, notice: String) {
+        let _ = tokio::time::timeout(LAST_WORDS, self.post(notice)).await;
+    }
+
+    pub fn is_closed(&self) -> bool {
+        self.stop.is_cancelled()
     }
 
     async fn post(&self, message: String) -> Result<(), McpError> {

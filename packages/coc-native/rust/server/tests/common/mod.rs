@@ -1,4 +1,5 @@
-//! A front with a fake Node server behind it that records what it gets.
+//! A front, and stand-ins for the parts of the server that its stores ask,
+//! which record what they are asked.
 
 // Each test program compiles its own copy and may use only part of it.
 #![allow(dead_code)]
@@ -8,42 +9,48 @@ pub mod microsoft;
 pub mod phone;
 pub mod queue;
 pub mod remote;
+mod stores;
 #[allow(dead_code)]
 pub mod teams;
 
 use std::collections::HashMap;
 use std::future::IntoFuture;
 use std::net::SocketAddr;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 
 use axum::extract::DefaultBodyLimit;
-use axum::http::{HeaderValue, Request, Uri};
+use axum::http::{Request, Uri};
 use axum::Router;
 use bytes::Bytes;
-use coc_base::service_owner::ServiceOwners;
+use coc_api::v1::{
+    ListAccountsRequest, ListAccountsResponse, ListExtensionsRequest, ListExtensionsResponse,
+    ListRemoteServersRequest, ListRemoteServersResponse, UpdateExtensionRequest,
+    UpdateExtensionResponse, UpdateSettingsRequest, UpdateSettingsResponse,
+};
 use coc_server::account_chats::AccountChats;
 use coc_server::accounts::{self, Providers};
 use coc_server::agent_tools::AgentTools;
 use coc_server::chat_database::ChatDatabase;
 use coc_server::chat_delivery::ChatDelivery;
-use coc_server::chat_skills::ChatSkills;
 use coc_server::chat_timers::ChatTimers;
 use coc_server::file_store::FileStore;
-use coc_server::internal::{self, Secret};
+use coc_server::internal::ErrorCode;
 use coc_server::language_servers::LanguageServers;
 use coc_server::live_config::LiveConfig;
 use coc_server::pairings::PhonePairings;
 use coc_server::peer_links::PeerLinks;
 use coc_server::pr_watches::PrWatches;
-use coc_server::proxy::{self, Readiness};
+use coc_server::proxy::{Front as Proxy, Readiness};
 use coc_server::remote_servers::RemoteServers;
 use coc_server::rpc::Upstream;
 use coc_server::sandboxes::Sandboxes;
 use coc_server::schedule_runs::ScheduleRuns;
 use coc_server::services::repo_status::RepoStatus;
 use coc_server::services::sandbox_thread_asks::{Parts, ThreadStarts};
-use coc_server::services::{self, Registry};
+use coc_server::services::{decode, encode, failed, project_config, Codec, Registry};
 use coc_server::stores::Stores;
 use coc_server::task_queues::TaskQueues;
 use coc_server::teams_chats::TeamsChats;
@@ -57,6 +64,7 @@ use hyper_util::rt::TokioIo;
 use serde_json::{json, Value};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
+use tokio_util::sync::CancellationToken;
 
 /// The (path, body) of each request the fake Node server got.
 pub type Seen = Arc<Mutex<Vec<(String, String)>>>;
@@ -114,39 +122,75 @@ pub async fn serve(app: Router) -> SocketAddr {
     addr
 }
 
-async fn fake_node(answers: Answers, down: Arc<AtomicBool>) -> (SocketAddr, Seen) {
+fn fake_node(answers: Answers, down: Arc<AtomicBool>) -> (Upstream, Seen) {
     let seen = Seen::default();
     let record = Arc::clone(&seen);
     let answers = Arc::new(answers);
     let app = Router::new().fallback(move |uri: Uri, body: Bytes| async move {
         if down.load(Ordering::Relaxed) {
-            // Ends the connection without an answer, and without a panic's message.
+            // Ends without an answer, and without a panic's message.
             std::panic::resume_unwind(Box::new("hangs up"));
         }
         let path = uri.path().to_owned();
         let body = String::from_utf8_lossy(&body).into_owned();
         let name = path
-            .rsplit_once("/query/")
-            .or_else(|| path.rsplit_once("/stream/"))
-            .map(|(_, name)| name)
+            .strip_prefix("/query/")
+            .or_else(|| path.strip_prefix("/stream/"))
             .or_else(|| path.strip_prefix("/rpc/coc.v1."));
         let answer = match name.and_then(|name| answers.get(name)) {
             Some(answer) => answer.answer(&body),
-            None if path.contains("/event/") => json!({ "result": null }).to_string(),
+            None if path.starts_with("/event/") => json!({ "result": null }).to_string(),
             None => "\"node\"".to_owned(),
         };
         record.lock().unwrap().push((path, body));
         answer
     });
-    (serve(app).await, seen)
+    (Upstream::new(app.layer(DefaultBodyLimit::disable())), seen)
 }
 
-/// Only the fake Node server, with these `answers` to queries.
-pub async fn node_answering(
+/// Only the stand-in, with these `answers` to queries.
+pub fn node_answering(
     answers: impl IntoIterator<Item = (&'static str, NodeAnswer)>,
 ) -> (Upstream, Seen) {
-    let (addr, seen) = fake_node(answers.into_iter().collect(), Arc::default()).await;
-    (Upstream { addr, secret: HeaderValue::from_static("s") }, seen)
+    fake_node(answers.into_iter().collect(), Arc::default())
+}
+
+/// A server whose start is over.
+pub fn ready() -> watch::Receiver<Readiness> {
+    let (tx, ready) = watch::channel(Readiness::Ready);
+    // Its last word.
+    drop(tx);
+    ready
+}
+
+/// The address of a front that answers what `registry` has.
+pub async fn front_of(registry: Registry) -> SocketAddr {
+    front_when(ready(), registry, None).await
+}
+
+/// [`front_of`] that waits until it is `ready`; `settings` name the pages that
+/// may open WebSockets.
+pub async fn front_when(
+    ready: watch::Receiver<Readiness>,
+    registry: Registry,
+    settings: Option<LiveConfig>,
+) -> SocketAddr {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let proxy = Proxy::new(ready, Arc::new(OnceLock::from(registry)), Default::default(), settings);
+    let (closed, grace) = (CancellationToken::new(), Duration::from_secs(10));
+    tokio::spawn(proxy.serve(listener, None, closed, grace));
+    addr
+}
+
+/// The other parts of the server, none of which knows any question.
+pub fn nobody() -> Upstream {
+    Upstream::new(Router::new())
+}
+
+/// The other parts of a server that has just stopped.
+pub fn gone() -> Upstream {
+    fake_node(Answers::new(), Arc::new(AtomicBool::new(true))).0
 }
 
 /// What sends the chats their messages.
@@ -206,12 +250,35 @@ fn with_thread_starts(stores: Stores, chats: &ChatDatabase, sandboxes: &Sandboxe
     }
 }
 
+/// The methods of other services that an export and an import of a project call.
+fn stand_in(registry: &mut Registry, answers: &Answers) {
+    macro_rules! answer {
+        ($method:literal, $request:ident, $response:ident) => {
+            if let Some(answer) = answers.get($method).cloned() {
+                let method = concat!("coc.v1.", $method);
+                registry.register_unary(method, move |request: $request| {
+                    let request = encode(Codec::Json, &request);
+                    let answer = answer.answer(std::str::from_utf8(&request).unwrap());
+                    let answer = decode::<$response>(Codec::Json, answer.into());
+                    async move { answer.map_err(|error| failed("the stand-in", error.message)) }
+                });
+            }
+        };
+    }
+    answer!("ServerService/ListRemoteServers", ListRemoteServersRequest, ListRemoteServersResponse);
+    answer!("SettingService/ListAccounts", ListAccountsRequest, ListAccountsResponse);
+    answer!("SettingService/UpdateSettings", UpdateSettingsRequest, UpdateSettingsResponse);
+    answer!("ExtensionService/ListExtensions", ListExtensionsRequest, ListExtensionsResponse);
+    answer!("ExtensionService/UpdateExtension", UpdateExtensionRequest, UpdateExtensionResponse);
+    project_config::register(registry);
+}
+
 pub struct Front {
     public: SocketAddr,
-    channel: SocketAddr,
+    pub stores: Stores,
     seen: Seen,
     node_down: Arc<AtomicBool>,
-    /// The stand-in Node, as this front reaches it.
+    /// The stand-in that its stores ask.
     pub node: Upstream,
 }
 
@@ -236,7 +303,7 @@ impl Front {
         answers: HashMap<&'static str, Value>,
     ) -> Front {
         let answers = answers.into_iter().map(|(name, result)| (name, result.into())).collect();
-        Self::start_with("SETTING_SERVICE", Stores::default(), answers, Some(providers)).await
+        Self::start_with("SettingService", Stores::default(), answers, Some(providers)).await
     }
 
     /// The Teams chats.
@@ -246,19 +313,19 @@ impl Front {
             account_chats: Some(accounts),
             ..Stores::default()
         };
-        Self::start_with("MESSAGING_SERVICE", stores, Answers::new(), None).await
+        Self::start_with("MessagingService", stores, Answers::new(), None).await
     }
 
     /// The WhatsApp connection.
     pub async fn with_whatsapp(whatsapp: &WhatsAppConnection) -> Front {
         let stores = Stores { whatsapp: Some(whatsapp.clone()), ..Stores::default() };
-        Self::start_with("MESSAGING_SERVICE", stores, Answers::new(), None).await
+        Self::start_with("MessagingService", stores, Answers::new(), None).await
     }
 
     /// The phone pairing methods.
     pub async fn with_pairings(pairings: PhonePairings) -> Front {
         let stores = Stores { pairings: Some(pairings), ..Stores::default() };
-        Self::start_with("SERVER_SERVICE", stores, Answers::new(), None).await
+        Self::start_with("ServerService", stores, Answers::new(), None).await
     }
 
     /// The voice methods, with Node's `context` and its AI model's `reply`.
@@ -267,7 +334,7 @@ impl Front {
         let reply = json!({ "reply": reply });
         let answers =
             Answers::from([("voice-context", context.into()), ("dictation-ai", reply.into())]);
-        Self::start_with("SERVER_SERVICE", stores, answers, None).await
+        Self::start_with("ServerService", stores, answers, None).await
     }
 
     /// The voice methods, with the AI model asked here on a CLI that says `reply`.
@@ -276,7 +343,7 @@ impl Front {
         let stores = Stores { voice: Some(voice), transforms, ..Stores::default() };
         let answers =
             [("voice-context", context.into()), ("copilot-transform", copilot_saying(reply))];
-        Self::start_with("SERVER_SERVICE", stores, answers.into(), None).await
+        Self::start_with("ServerService", stores, answers.into(), None).await
     }
 
     /// The setting methods, with Node's `settings-context`.
@@ -285,14 +352,14 @@ impl Front {
         live.open(context["configPath"].as_str().unwrap(), None).unwrap();
         let stores = Stores { settings: Some(live), ..Stores::default() };
         let answers = Answers::from([("settings-context", context.into())]);
-        Self::start_with("SETTING_SERVICE", stores, answers, None).await
+        Self::start_with("SettingService", stores, answers, None).await
     }
 
     /// The terminals, with Node's answer to `terminal-context`.
     pub async fn with_terminals(terminals: Terminals, context: Value) -> Front {
         let stores = Stores { terminals: Some(terminals), ..Stores::default() };
         let answers = Answers::from([("terminal-context", context.into())]);
-        Self::start_with("SERVER_SERVICE", stores, answers, None).await
+        Self::start_with("ServerService", stores, answers, None).await
     }
 
     /// The language servers, with Node's answer to `language-server-context`.
@@ -302,29 +369,29 @@ impl Front {
     ) -> Front {
         let stores = Stores { language_servers: Some(servers), ..Stores::default() };
         let answers = Answers::from([("language-server-context", NodeAnswer::reply(context))]);
-        Self::start_with("EXTENSION_SERVICE", stores, answers, None).await
+        Self::start_with("ExtensionService", stores, answers, None).await
     }
 
     /// What picks a chat's skills, with Node's answer to `skill-context`.
     pub async fn with_chat_skills(
         context: impl Fn(&str) -> String + Send + Sync + 'static,
     ) -> Front {
-        let stores = Stores { chat_skills: Some(ChatSkills::default()), ..Stores::default() };
+        let stores = Stores::default();
         let answers = Answers::from([("skill-context", NodeAnswer::reply(context))]);
-        Self::start_with("EXTENSION_SERVICE", stores, answers, None).await
+        Self::start_with("ExtensionService", stores, answers, None).await
     }
 
     /// The remote servers, with every change going to Node.
     pub async fn with_remote_servers(servers: RemoteServers) -> Front {
         let stores = Stores { remote_servers: Some(servers), ..Stores::default() };
-        Self::start_with("SERVER_SERVICE", stores, Answers::new(), None).await
+        Self::start_with("ServerService", stores, Answers::new(), None).await
     }
 
     /// The event channel to other servers, with Node's `answers` (its
     /// handlers answer `peer-event`).
     pub async fn with_peer_links(links: PeerLinks, answers: Answers) -> Front {
         let stores = Stores { peer_channel: Some(links), ..Stores::default() };
-        Self::start_with("SERVER_SERVICE", stores, answers, None).await
+        Self::start_with("ServerService", stores, answers, None).await
     }
 
     /// The agents' tools, with Node's `answers`.
@@ -341,54 +408,50 @@ impl Front {
             Default::default(),
         );
         let stores = Stores { chats: Some(chats), agent_tools: Some(tools), ..Stores::default() };
-        Self::start_with("CHAT_SERVICE", stores, answers.into_iter().collect(), None).await
+        Self::start_with("ChatService", stores, answers.into_iter().collect(), None).await
     }
 
     pub async fn start_with(
-        env: &str,
+        service: &str,
         stores: Stores,
         answers: Answers,
         providers: Option<Providers>,
     ) -> Front {
-        let vars = [(format!("COC_SERVICE_OWNER_{env}"), "server".to_owned())];
-        let owners = ServiceOwners::from_vars(services::SERVED, vars).unwrap();
         let node_down = Arc::new(AtomicBool::new(false));
-        let (node, seen) = fake_node(answers, Arc::clone(&node_down)).await;
-        let node = Upstream { addr: node, secret: HeaderValue::from_static("s") };
-        let reached = node.clone();
+        let (node, seen) = fake_node(answers.clone(), Arc::clone(&node_down));
         let chats = stores.chats.clone().unwrap_or_default();
         let sandboxes = stores.sandboxes.clone();
         let sandboxes = sandboxes.unwrap_or_else(|| Sandboxes::new(chats.clone()));
         sandboxes.connect(node.clone());
         let git_status = stores.git_status.clone();
         let git_status = git_status.unwrap_or_else(|| RepoStatus::new(chats.clone()));
-        let schedules = stores.schedules.clone().unwrap_or_else(FileStore::schedules);
-        let stores = match env {
-            "AUTOMATION_SERVICE" => with_automation_parts(stores, &chats, &schedules),
-            "SANDBOX_SERVICE" if stores.thread_starts.is_none() => {
+        let schedules = stores.schedules.clone().unwrap_or_default();
+        let stores = match service {
+            "AutomationService" => with_automation_parts(stores, &chats, &schedules),
+            "SandboxService" if stores.thread_starts.is_none() => {
                 with_thread_starts(stores, &chats, &sandboxes)
             }
-            "EXTENSION_SERVICE" => Stores {
+            "ExtensionService" => Stores {
                 mcp_sign_ins: Some(stores.mcp_sign_ins.unwrap_or_default()),
                 agent_catalog: Some(stores.agent_catalog.unwrap_or_default()),
                 ..stores
             },
-            "SETTING_SERVICE" => {
+            "SettingService" => {
                 Stores { settings: Some(stores.settings.unwrap_or_default()), ..stores }
             }
-            "CHAT_SERVICE" => Stores {
+            "ChatService" => Stores {
                 queue: Some(stores.queue.unwrap_or_else(|| TaskQueues::new(chats.clone()))),
                 ..stores
             },
-            "MESSAGING_SERVICE" => with_chat_apps(stores, &chats),
+            "MessagingService" => with_chat_apps(stores, &chats),
             _ => stores,
         };
         let stores = Stores {
             sandboxes: Some(sandboxes),
             git_status: Some(git_status),
-            comments: Some(FileStore::comments()),
+            comments: Some(FileStore::default()),
             schedules: Some(schedules),
-            accounts: Some(FileStore::accounts()),
+            accounts: Some(FileStore::default()),
             chats: Some(chats),
             ..stores
         };
@@ -416,16 +479,11 @@ impl Front {
                 links.move_threads(moves);
             }
         }
-        if let Some(skills) = &stores.chat_skills {
-            skills.connect(&node);
-        }
         if let Some(delivery) = stores.chat_delivery.clone() {
             tokio::spawn(delivery.start(node.clone()));
         }
         if let Some(timers) = &stores.chat_timers {
-            tokio::spawn(
-                timers.clone().start(node.clone(), tokio_util::sync::CancellationToken::new()),
-            );
+            tokio::spawn(timers.clone().start(node.clone(), CancellationToken::new()));
         }
         if let Some(watches) = &stores.pr_watches {
             tokio::spawn(watches.clone().start(node.clone()));
@@ -451,30 +509,52 @@ impl Front {
         if let Some(messaging) = &stores.messaging {
             tokio::spawn(messaging.clone().start(node.clone()));
         }
-        let internal = internal::bind_loopback().await.unwrap();
-        let channel = internal.local_addr().unwrap();
-        let (listening, _) = watch::channel(None);
-        tokio::spawn(internal::serve(internal, Secret::new("s"), stores.channel(), listening));
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let public = listener.local_addr().unwrap();
-        let (tx, ready) = watch::channel(Readiness::Ready(node.addr));
-        // Keep the sender alive with the proxy.
-        std::mem::forget(tx);
-        let mut registry = Registry::for_owners(&owners, &node, &stores);
+        let mut registry = Registry::serving(&[service], &node, &stores);
+        if service == "ProjectService" {
+            stand_in(&mut registry, &answers);
+        }
         if let (Some(providers), Some(store)) = (providers, &stores.accounts) {
             accounts::register(&mut registry, &node, store, providers);
         }
         if let Some(links) = &stores.peer_channel {
             links.answer_calls(&registry);
         }
-        let local = Arc::new(OnceLock::from(registry));
-        tokio::spawn(proxy::serve_with(listener, node.secret, ready, local));
-        Front { public, channel, seen, node_down, node: reached }
+        let public = front_when(ready(), registry, stores.settings.clone()).await;
+        Front { public, stores, seen, node_down, node }
     }
 
+    /// Have the chat database opened in the data folder `dir`.
+    pub async fn open(&self, dir: impl AsRef<Path>) {
+        let (chats, dir) = (self.stores.chats.clone().unwrap(), dir.as_ref().to_owned());
+        let opened = tokio::task::spawn_blocking(move || chats.open(dir.to_str().unwrap()));
+        opened.await.unwrap().unwrap();
+    }
+
+    /// Have the store of `comments`, `schedules` or `accounts` opened there.
+    pub fn open_files(&self, store: &str, dir: impl AsRef<Path>) {
+        let store = match store {
+            "comments" => &self.stores.comments,
+            "schedules" => &self.stores.schedules,
+            "accounts" => &self.stores.accounts,
+            _ => panic!("no files of {store}"),
+        };
+        assert!(store.as_ref().unwrap().open(dir.as_ref().to_str().unwrap()));
+    }
+
+    /// Have a store do `op` ([`stores::act`]): `{ result }` or
+    /// `{ error: { code, message } }`.
     pub async fn store(&self, op: &str, body: Value) -> Value {
-        let path = format!("/__coc_internal/v1/store/{op}");
-        serde_json::from_str(&post(self.channel, &path, body.to_string()).await).unwrap()
+        match stores::act(self, op, body).await {
+            Ok(result) => json!({ "result": result }),
+            Err(error) => {
+                let code = match error.code {
+                    ErrorCode::InvalidArgument => "invalid_argument",
+                    ErrorCode::Unavailable => "unavailable",
+                    ErrorCode::Internal => "internal",
+                };
+                json!({ "error": { "code": code, "message": error.message } })
+            }
+        }
     }
 
     pub async fn rpc(&self, method: &str, body: Value) -> Value {
@@ -482,7 +562,7 @@ impl Front {
         serde_json::from_str(&post(self.public, &path, body.to_string()).await).unwrap()
     }
 
-    /// The address of a WebSocket on the public port, or on Node's channel.
+    /// The address of a WebSocket on the public port.
     pub fn socket(&self, path: &str) -> String {
         format!("ws://{}{path}", self.public)
     }
@@ -498,12 +578,12 @@ impl Front {
         format!("http://{}", self.public)
     }
 
-    /// While `down`, Node hangs up on everyone.
+    /// While `down`, the stand-in gives nobody an answer.
     pub fn set_node_down(&self, down: bool) {
         self.node_down.store(down, Ordering::Relaxed);
     }
 
-    /// What Node got since the last call.
+    /// What the stand-in was asked since the last call.
     pub fn node_got(&self) -> Vec<(String, String)> {
         std::mem::take(&mut self.seen.lock().unwrap())
     }
@@ -521,7 +601,6 @@ async fn send(addr: SocketAddr, path: &str, content_type: &str, body: Vec<u8>) -
     let req = Request::post(path)
         .header("host", addr.to_string())
         .header("content-type", content_type)
-        .header("x-coc-front", "s")
         .body(Full::new(Bytes::from(body)))
         .unwrap();
     let body = sender.send_request(req).await.unwrap().into_body().collect().await.unwrap();

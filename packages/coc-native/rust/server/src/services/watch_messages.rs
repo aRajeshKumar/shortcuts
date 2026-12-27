@@ -2,15 +2,10 @@
 //! phone apps follow. The chat, then every change of its row and messages, the
 //! streaming reply as it grows, and the messages a rewind took away.
 //!
-//! The chat is read here once a second. Between two reads the newest text of
-//! a reply that streams in Node comes from Node's `chat-reply` stream (coc's
-//! `streaming/front-chat-activity.ts`).
-//!
-//! A turn this process writes itself (`crate::turn_writes`) is followed from
-//! its live turn instead, by the same rules: its row is stored before the chat
-//! is read, its text as it grows comes at most every 100 ms (as Node's
-//! `chat-reply`), and the finished reply comes from a read once its final turn
-//! and status are stored. Node's lines for such a turn are left out.
+//! The chat is read here once a second. A running turn is followed from its live
+//! turn (`crate::turn_writes`): its row is stored before the chat is read, its text
+//! as it grows comes at most every 100 ms, and the finished reply comes from a read
+//! once its final turn and status are stored.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -26,7 +21,7 @@ use super::chat_reads::{blocking, ChatReads, Light};
 use super::chat_service::{History, PAGE_SIZE};
 use super::watch_chat::not_found;
 use super::watch_chats::Stopped;
-use super::{failed, Answer};
+use super::failed;
 use crate::chat_messages::values::{is_true, text, Read};
 use crate::chat_messages::{limit_outputs, number_attachments, Chat as Messages};
 use crate::rpc::{self, Lines};
@@ -289,10 +284,6 @@ impl Following {
 /// The chat and a page of its turns, the streaming reply as Node has it.
 pub(super) async fn read(chats: &Arc<ChatReads>, id: &str, turns: i64) -> Read<Option<(Chat, History)>> {
     let light = chats.light(id.to_owned()).await;
-    let light = light.map_err(|answer| match answer {
-        Answer::Decline => failed("reading the chat", "it holds a value that can't be read"),
-        answer => answer,
-    });
     let Some(Light { mut chat, live }) = light? else { return Ok(None) };
     // Only `GetChat` carries the pad.
     chat.pad = None;

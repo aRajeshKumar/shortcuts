@@ -1,11 +1,9 @@
 //! `ServerService.GetServer`.
 //!
-//! From here: the name, the features, the config file and its revision, the
-//! usage limit setting, the number of chats, what a wipe would delete
-//! (`data_stats`) and the voice status. Node's `server-info` query (coc's
-//! `server/rpc/server-info-front.ts`) has what only that process knows: its
-//! version, identity, start, methods, dashboard, address and background
-//! commands.
+//! From here: the name, the features, the config file and its revision, the usage
+//! limit setting, the number of chats, what a wipe would delete (`data_stats`)
+//! and the voice status. The `server-info` query has the rest: the version,
+//! identity, start, methods, dashboard, address and background commands.
 //!
 //! `data_stats` has the counts of `storage_snapshot::wipe_plan`, backend
 //! `sqlite`, and the chat database's path when that file exists. A failure to
@@ -25,7 +23,7 @@ use coc_native_core::store::process::count_processes;
 use serde_json::json;
 
 use super::project_service::not_open;
-use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry, ServiceContext};
+use super::{failed, query_failed, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::chat_database::ChatDatabase;
 use crate::json;
 use crate::live_config::{LiveConfig, Snapshot, NOT_OPEN};
@@ -53,10 +51,10 @@ impl ServerInfo {
     async fn get(self, request: GetServerRequest) -> Result<GetServerResponse, Answer> {
         let paths = request.read_mask.unwrap_or_default().paths;
         let wants = |path: &str| paths.iter().any(|named| named == path);
-        let what = "asking Node about the server";
+        let what = "looking up the server";
         let known = rpc::query(&self.node, "server-info", &json!({}))
             .await
-            .map_err(|error| node_query_failed(what, error))?;
+            .map_err(|error| query_failed(what, error))?;
         let server: Server = json::decode(known.to_string().as_bytes())
             .map_err(|error| failed(what, error))?;
         let snapshot = self.live.snapshot().ok_or_else(settings_not_open)?;

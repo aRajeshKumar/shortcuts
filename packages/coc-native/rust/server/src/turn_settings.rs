@@ -1,11 +1,10 @@
 //! The first step of a chat turn ([`crate::chat_turns`]): where and on what it
-//! runs. The rules are those of coc's `server/executors` (`chat-base-executor.ts`,
-//! `follow-up-executor.ts`, `chat-turn-policy-resolver.ts`).
+//! runs.
 //!
-//! Node is asked twice for what only it has. `turn-context` readies the chat's
-//! workspace (a closed sandbox is brought back, a project's repos are cloned),
-//! checks its attachments and gives the live config; `turn-model` finds a model
-//! in the provider's list. Everything else is read here.
+//! Two questions go to other parts. `turn-context` readies the chat's workspace
+//! (a closed sandbox is brought back, a project's repos are cloned), checks its
+//! attachments and gives the live config; `turn-model` finds a model in the
+//! provider's list. Everything else is read here.
 
 use std::path::Path;
 
@@ -113,7 +112,7 @@ fn message(answer: Answer) -> String {
 async fn ask_node(node: &Upstream, name: &str, body: &Value) -> Result<Value, String> {
     // Cloning a project's repos has no limit of its own in Node either.
     let answer = rpc::query_and_wait(node, name, body).await;
-    answer.map_err(|error| format!("The Node server did not prepare the turn: {error}"))
+    answer.map_err(|error| format!("The turn was not prepared: {error}"))
 }
 
 /// How the turn continues the chat.
@@ -475,7 +474,7 @@ async fn settings(
     )
     .await?;
     let context: Context = serde_json::from_value(context)
-        .map_err(|error| format!("The Node server did not prepare the turn: {error}"))?;
+        .map_err(|error| format!("The turn was not prepared: {error}"))?;
     if let Some(error) = context.error {
         return Err(error);
     }
@@ -591,7 +590,6 @@ async fn settings(
         mode: mode.to_owned(),
         model_is_default: model_is_default && effort.model == asked,
         model: effort.model,
-        model_info: info.cloned(),
         reasoning_effort: effort.effort,
         chat_effort: new_chat_effort,
         context_tier: effort.long_context.then(|| "long_context".to_owned()),

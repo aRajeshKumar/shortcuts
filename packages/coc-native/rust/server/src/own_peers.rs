@@ -1,12 +1,7 @@
-//! Links to other CoC servers when no Node server runs (`without_node`): the
-//! event channel and the remote servers open at the start, the channel dials
-//! the registered servers, and what they send is handled here. For `node`
-//! these are coc's `peers/peer-links.ts`, `peers/thread-messages.ts`,
-//! `peers/project-messages.ts`, `peers/thread-runs.ts` (`registerThreadRuns`)
-//! and `peers/sandbox-changes.ts` (`registerSandboxChanges`): change both.
+//! Links to other CoC servers: the event channel and the remote servers open at the
+//! start, the channel dials the registered servers, and what they send is handled
+//! here ([`OwnPeers::event`]).
 //!
-//! [`PeerLinks`] hands each received event to the Node server with the
-//! `peer-event` query; without Node that query comes here ([`OwnPeers::event`]).
 //! A handler's error leaves the event queued on its sender, which sends it
 //! again; a refusal is an answer, so it is not sent again. Each handler is safe
 //! to run twice for one event: what it posts carries an id made from the
@@ -374,8 +369,8 @@ impl OwnPeers {
     }
 
     fn delivery(&self) -> Result<&ChatDelivery, String> {
-        let needs = "this CoC server runs without Node, so messages from other servers need COC_STORE_OWNER_CHAT_DELIVERY=server";
-        self.stores.chat_delivery.as_ref().ok_or_else(|| needs.to_owned())
+        let none = "this CoC server takes no messages from other servers";
+        self.stores.chat_delivery.as_ref().ok_or_else(|| none.to_owned())
     }
 
     /// Give a chat a message from another server, once per `request`

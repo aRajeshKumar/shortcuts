@@ -28,7 +28,7 @@ describe.skipIf(skip).each(engines)('%s browser-mode end-to-end relay', engine =
     it('preserves frame policy, refs, read and eval through the feature-enabled production route', async () => {
         const directory = mkdtempSync(path.join(here, '../../.e2e-browser-workflow-'));
         try {
-            const env = { ...process.env, COC_BROWSER_WORKFLOW_DATA: directory, COC_BROWSER_E2E_ENGINE: engine,
+            const env = { ...process.env, COC_BROWSER_WORKFLOW_DATA: directory, COC_BROWSER_E2E_ENGINE: engine, COC_BROWSER_E2E_NODE: process.execPath,
                 COC_BROWSER_E2E_FRAMES: '1' };
             delete env.ELECTRON_RUN_AS_NODE;
             if (engine === 'wkwebview') env.COC_WKWEBVIEW_PATH = wkWebViewHelper;
@@ -66,14 +66,13 @@ describe.skipIf(skip).each(engines)('%s browser-mode end-to-end relay', engine =
     }, 120_000);
 
     it('activates /browser and opens, snapshots, types, clicks and reads through the real desktop with isolated owners', async () => {
-        for (const file of ['../../dist/browser-control-command.js', '../../../coc/dist/server/executors/chat-turn-context-builder.js',
-            '../../../coc-dashboard/dist/bundle.css']) {
+        for (const file of ['../../dist/browser-control-command.js', '../../../coc-dashboard/dist/bundle.css']) {
             expect(existsSync(path.join(here, file)), `Build packages before running e2e: ${file}`).toBe(true);
         }
         const directory = mkdtempSync(path.join(here, '../../.e2e-browser-workflow-'));
         try {
             const result = await new Promise<Record<string, any>>((resolve, reject) => {
-                const env = { ...process.env, COC_BROWSER_WORKFLOW_DATA: directory, COC_BROWSER_E2E_ENGINE: engine };
+                const env = { ...process.env, COC_BROWSER_WORKFLOW_DATA: directory, COC_BROWSER_E2E_ENGINE: engine, COC_BROWSER_E2E_NODE: process.execPath };
                 delete env.ELECTRON_RUN_AS_NODE;
                 if (engine === 'wkwebview') env.COC_WKWEBVIEW_PATH = wkWebViewHelper;
                 if (engine === 'webview2') {
@@ -101,7 +100,7 @@ describe.skipIf(skip).each(engines)('%s browser-mode end-to-end relay', engine =
             });
             expect(result).toMatchObject({
                 engine, read: expect.stringContaining('Published: isolated relay works'),
-                screenshotParity: true, screenshot: { width: expect.any(Number), height: expect.any(Number) },
+                screenshotSaved: true, screenshot: { width: expect.any(Number), height: expect.any(Number) },
                 activation: ['browser'], sticky: true, panelRevealed: true,
                 ownerScoped: true, workspaceScoped: true, conversationScoped: true, fileExcluded: true,
                 exactSourceGuard: true, liveDisabled: true, nativePopups: true,

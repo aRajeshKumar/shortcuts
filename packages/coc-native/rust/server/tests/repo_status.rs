@@ -27,8 +27,8 @@ async fn front(data: &Path) -> Front {
     let taken = NodeAnswer::Result(Value::Null);
     let answers = [("git-info-refreshed", taken.clone()), ("open-repos-changed", taken)];
     let answers = answers.into_iter().collect();
-    let front = Front::start_with("PROJECT_SERVICE", stores, answers, None).await;
-    front.store("sqlite/open", json!({ "dataDir": data })).await;
+    let front = Front::start_with("ProjectService", stores, answers, None).await;
+    front.open(data).await;
     front
 }
 
@@ -70,7 +70,7 @@ async fn keeps_the_status_of_repos_and_tells_node_of_news() {
     std::fs::write(repo.join("new.txt"), "new\n").unwrap();
     assert_eq!(shown(front.rpc(LIST, ask.clone()).await)[0], main, "read once");
     assert_eq!(front.node_got(), [], "nothing was asked or proxied");
-    front.store("git_status/invalidate", json!({ "repoId": "repo" })).await;
+    front.stores.git_status.as_ref().unwrap().invalidate("repo");
     let mut told = Vec::new();
     for _ in 0..500 {
         told = front.node_got();
@@ -79,11 +79,9 @@ async fn keeps_the_status_of_repos_and_tells_node_of_news() {
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    let news = ("/__coc_internal/v1/event/git-info-refreshed", r#"{"repoId":"repo"}"#);
+    let news = ("/event/git-info-refreshed", r#"{"repoId":"repo"}"#);
     assert_eq!(told, [(news.0.to_owned(), news.1.to_owned())]);
     assert_eq!(shown(front.rpc(LIST, ask).await)[0]["dirty"], true);
-    let bad = front.store("git_status/invalidate", json!({})).await;
-    assert_eq!(bad["error"]["code"], "invalid_argument");
 }
 
 #[tokio::test]
@@ -101,7 +99,7 @@ async fn keeps_which_repos_are_open_and_tells_node_of_changes() {
     front.node_got();
     let told = |ids: &str| {
         let body = json!({ "repoIds": ids }).to_string();
-        ("/__coc_internal/v1/event/open-repos-changed".to_owned(), body)
+        ("/event/open-repos-changed".to_owned(), body)
     };
     let report = |page: &str, repo: &str| json!({ "clientId": page, "repoId": repo });
 

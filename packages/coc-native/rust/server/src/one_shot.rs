@@ -1,11 +1,8 @@
-//! One question to a provider's model, outside any chat, while this process
-//! starts the agents' tools itself (`agent_catalog`): `ExtensionService`'s
-//! `QueryModel`, completing prompts (`prompt_completion`) and [`crate::transforms`]. It runs as a
-//! chat's turn does ([`crate::copilot_run`], [`crate::codex_turns`],
-//! [`crate::claude_run`]), set up as coc's agent services set up a
-//! `sendMessage` with nothing but a prompt.
-//!
-//! One difference from Node: the time limit holds for Claude too.
+//! One question to a provider's model, outside any chat: `ExtensionService`'s
+//! `QueryModel`, completing prompts (`prompt_completion`) and
+//! [`crate::transforms`]. It runs as a chat's turn does ([`crate::copilot_run`],
+//! [`crate::codex_turns`], [`crate::claude_run`]), with nothing but a prompt and
+//! a time limit.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

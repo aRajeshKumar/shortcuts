@@ -1,20 +1,18 @@
-//! The phones' ports and their gate (`phone_ports`) in front of a stand-in Node
-//! server that names what reached it.
+//! The phones' ports and their gate (`phone_ports`).
 
-use std::net::{Ipv4Addr, SocketAddr};
+use std::net::Ipv4Addr;
 use std::path::Path;
 use std::sync::atomic::{AtomicU16, Ordering::Relaxed};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use crate::common;
-use axum::http::{HeaderMap, HeaderValue, Uri};
-use axum::Router;
-use bytes::Bytes;
+use axum::http::{HeaderMap, HeaderValue, Method};
+use coc_api::v1::{CreateDeviceRequest, CreateDeviceResponse};
 use coc_server::pairings::{Files, PhonePairings};
 use coc_server::phone_ports::{PhonePorts, PhoneUse};
 use coc_server::phones::WaysIn;
 use coc_server::proxy::{Front, Readiness};
+use coc_server::services::Registry;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -27,14 +25,25 @@ const SERVICE: &str = "/rpc/coc.v1.ServerService";
 /// When the phones of [`devices`] paired and were last seen.
 const PAIRED: &str = "2026-12-24T00:00:00.000Z";
 
-/// Answers `Node: <path> <what marks a phone>` once it has the whole request.
-async fn node() -> SocketAddr {
-    let app = Router::new().fallback(|uri: Uri, headers: HeaderMap, _: Bytes| async move {
-        let mark = |name: &str| headers.get(name).map(|v| v.to_str().unwrap());
-        let (device, relayed) = (mark("x-coc-device"), mark("x-coc-phone"));
-        format!("Node: {uri} {device:?} {relayed:?}")
+/// What a request gets that passes the gate: only two addresses have anything.
+const PASSED: u16 = 404;
+/// What a `GET` of a call that is here answers, once it passed.
+const CALLED: u16 = 405;
+
+/// `/api/mark` answers what marks a phone, and `CreateDevice` a device's
+/// secret, once they have the whole request.
+fn answers() -> Registry {
+    let mut registry = Registry::default();
+    let mark = |headers: HeaderMap| async move {
+        let mark = |name: &str| headers.get(name).map(|v| v.to_str().unwrap().to_owned());
+        format!("{:?} {:?}", mark("x-coc-device"), mark("x-coc-phone"))
+    };
+    registry.serve(Method::GET, "/api/mark", mark, ());
+    let create = "coc.v1.ServerService/CreateDevice";
+    registry.register_unary(create, |_: CreateDeviceRequest| async {
+        Ok(CreateDeviceResponse { device_secret: "new".into(), ..Default::default() })
     });
-    common::serve(app).await
+    registry
 }
 
 /// A free port with free ones after it, below those that systems hand out, so
@@ -72,14 +81,10 @@ fn devices(data: &Path, modes: &[(&str, &str)]) {
 
 impl Doors {
     async fn new(address: fn() -> Option<Ipv4Addr>) -> Self {
-        let (ready, starting) = watch::channel(Readiness::Ready(node().await));
+        let (ready, starting) = watch::channel(Readiness::Ready);
         let ports = PhonePorts::with_address(address);
-        ports.connect(&Front::new(
-            HeaderValue::from_static("s"),
-            starting,
-            Arc::default(),
-            Some(ports.gate()),
-        ));
+        let answers = Arc::new(OnceLock::from(answers()));
+        ports.connect(&Front::new(starting, answers, ports.gate(), None));
         let main = free_port().await;
         let data = tempfile::tempdir().unwrap();
         Self { ports, main, data, _ready: ready }
@@ -188,11 +193,11 @@ async fn the_dev_tunnel_port_lets_in_its_own_phones_only() {
     assert_eq!(status(port, "/", "").await, 401);
     assert_eq!(status(port, "/", TAILSCALE).await, 401);
     assert_eq!(status(port, "/", "X-Coc-Device: dev-tunnel wrong\r\n").await, 401);
-    assert_eq!(status(port, "/", TUNNEL).await, 200);
+    assert_eq!(status(port, "/", TUNNEL).await, PASSED);
     // What two headers say together is no credential.
     assert_eq!(status(port, "/", &TUNNEL.repeat(2)).await, 401);
-    for open in ["CreateDevice", "RenewTunnelAccess"] {
-        assert_eq!(status(port, &format!("{SERVICE}/{open}"), "").await, 200);
+    for (open, passed) in [("CreateDevice", CALLED), ("RenewTunnelAccess", PASSED)] {
+        assert_eq!(status(port, &format!("{SERVICE}/{open}"), "").await, passed);
     }
     for never in ["ListDevices", "CreatePairing", "DeletePairing", "DeleteDevice"] {
         assert_eq!(status(port, &format!("{SERVICE}/{never}"), TUNNEL).await, 403);
@@ -209,8 +214,8 @@ async fn a_phone_cannot_drop_its_mark() {
     let port = doors.port("tunnel").await;
     let hidden =
         format!("{TUNNEL}X-Coc-Phone: 1\r\nConnection: close, x-coc-device, X-Coc-Phone\r\n");
-    let answer = ask(port, "/", &hidden).await;
-    assert!(answer.ends_with(r#"Node: / Some("dev-tunnel secret") Some("1")"#), "{answer}");
+    let answer = ask(port, "/api/mark", &hidden).await;
+    assert!(answer.ends_with(r#"Some("dev-tunnel secret") Some("1")"#), "{answer}");
 }
 
 #[tokio::test]
@@ -220,7 +225,7 @@ async fn relayed_requests_pass_the_gate_again() {
     for (op, phone) in [("tunnel", TUNNEL), ("tailnet", TAILSCALE)] {
         let port = doors.port(op).await;
         assert_eq!(status(port, &format!("{relay}/api/health"), "").await, 401);
-        assert_eq!(status(port, &format!("{relay}/api/health"), phone).await, 200);
+        assert_eq!(status(port, &format!("{relay}/api/health"), phone).await, PASSED);
         for method in ["ListDevices", "DeleteDevice", "CreateDevice", "renewtunnelaccess?x"] {
             let target = format!("{relay}{SERVICE}/{method}");
             assert_eq!(status(port, &target, phone).await, 403, "{method}");
@@ -265,7 +270,7 @@ async fn the_pairing_port_serves_one_call_until_it_closes() {
     let doors = Doors::open(nowhere).await;
     let port = doors.port("pairing").await;
     assert_eq!(doors.port("pairing").await, port);
-    assert_eq!(status(port, &format!("{SERVICE}/CreateDevice"), "").await, 200);
+    assert_eq!(status(port, &format!("{SERVICE}/CreateDevice"), "").await, CALLED);
     for refused in ["/", "/rpc/coc.v1.ServerService/RenewTunnelAccess", "/remote/x/api/y"] {
         assert_eq!(status(port, refused, TAILSCALE).await, 403);
         assert_eq!(status(port, refused, TUNNEL).await, 403);
@@ -290,10 +295,10 @@ async fn the_tailnet_port_stands_in_for_coc_s_own() {
     assert_eq!(doors.saved("tailnet.json"), Some(json!({ "port": port })));
     assert_eq!(status(port, "/", "").await, 401);
     assert_eq!(status(port, "/", TUNNEL).await, 401);
-    assert_eq!(status(port, "/", TAILSCALE).await, 200);
+    assert_eq!(status(port, "/", TAILSCALE).await, PASSED);
     // Renewing is for Dev Tunnel phones.
     assert_eq!(status(port, &format!("{SERVICE}/RenewTunnelAccess"), "").await, 401);
-    assert_eq!(status(port, &format!("{SERVICE}/CreateDevice"), "").await, 200);
+    assert_eq!(status(port, &format!("{SERVICE}/CreateDevice"), "").await, CALLED);
     drop(taken);
 }
 
@@ -328,7 +333,7 @@ async fn paired_phones_find_their_ports_after_a_restart() {
     std::fs::write(doors.data.path().join("tunnel-phone.json"), saved).unwrap();
     devices(doors.data.path(), &[("dev-tunnel", "tunnel")]);
     doors.open_at("127.0.0.9").await.unwrap();
-    assert_eq!(status(kept, "/", TUNNEL).await, 200);
+    assert_eq!(status(kept, "/", TUNNEL).await, PASSED);
     assert_eq!(doors.port("tunnel").await, kept);
     // Opening again changes nothing, and never to another folder.
     doors.open_at("127.0.0.9").await.unwrap();
@@ -388,7 +393,7 @@ async fn a_closing_pairing_port_answers_the_request_it_is_at() {
     let port = doors.port("pairing").await;
     let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
     let request =
-        format!("POST {SERVICE}/CreateDevice HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\n\r\n{{");
+        format!("POST {SERVICE}/CreateDevice HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{{");
     stream.write_all(request.as_bytes()).await.unwrap();
     tokio::time::sleep(Duration::from_millis(100)).await;
     doors.ports.close_pairing().await;
@@ -396,7 +401,7 @@ async fn a_closing_pairing_port_answers_the_request_it_is_at() {
     let mut answer = String::new();
     let read = tokio::time::timeout(Duration::from_secs(5), stream.read_to_string(&mut answer));
     read.await.unwrap().unwrap();
-    assert!(answer.contains("Node: /rpc/coc.v1.ServerService/CreateDevice"), "{answer}");
+    assert!(answer.contains(r#"{"deviceSecret":"new"}"#), "{answer}");
 }
 
 /// A phone that gets in with its key is seen, and seen again while its
@@ -412,7 +417,7 @@ async fn a_phone_is_seen_while_its_connection_stays_open() {
         stream.write_all(request.as_bytes()).await.unwrap();
         let mut answer = [0; 12];
         stream.read_exact(&mut answer).await.unwrap();
-        assert_eq!(&answer[9..], b"200", "{way}");
+        assert_eq!(&answer[9..], PASSED.to_string().as_bytes(), "{way}");
         let first = doors.seen_after(id, PAIRED).await;
         assert!(first.as_str() > PAIRED, "{first}");
         // No more requests, but the connection is still open.
@@ -439,8 +444,8 @@ async fn a_refused_phone_or_an_open_call_is_not_seen() {
     assert_eq!(status(tailnet, "/", "X-Coc-Device: dev-ts wrong\r\n").await, 401);
     assert_eq!(status(tailnet, "/", TUNNEL).await, 401);
     // A call open to all proves nobody, whatever key it carries.
-    assert_eq!(status(tunnel, &format!("{SERVICE}/CreateDevice"), TUNNEL).await, 200);
-    assert_eq!(status(tailnet, &format!("{SERVICE}/CreateDevice"), TAILSCALE).await, 200);
+    assert_eq!(status(tunnel, &format!("{SERVICE}/CreateDevice"), TUNNEL).await, CALLED);
+    assert_eq!(status(tailnet, &format!("{SERVICE}/CreateDevice"), TAILSCALE).await, CALLED);
     // Not even a phone's way to another server for a call that is refused.
     let relay = "/remote/http%3A%2F%2F127.0.0.1%3A4001";
     assert_eq!(status(tunnel, &format!("{relay}{SERVICE}/ListDevices"), TUNNEL).await, 403);

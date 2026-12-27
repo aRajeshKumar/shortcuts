@@ -9,7 +9,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use coc_base::store_owner::{process_store_owners, StoreId, StoreOwner};
 use coc_native_core::sqlite::process_writes::{self, StreamingTurnInput};
 use coc_native_core::sqlite::{Database, Row};
 use coc_native_core::store::process::{self, HistoryPage, ProcessRecord};
@@ -20,7 +19,7 @@ use coc_native_core::store::relay::{self, RelayProjection};
 use coc_native_core::store::tool_output::{self, CompactionBatch};
 use coc_native_core::store::{conversation, domain, schema, workspace};
 use napi::bindgen_prelude::AsyncTask;
-use napi::{Error, Result};
+use napi::Result;
 use napi_derive::napi;
 
 use crate::task::Blocking;
@@ -34,16 +33,9 @@ use crate::sqlite::{
 /// Apply the process database schema and migrations, then stamp the current
 /// `user_version`. A database below the supported floor is refused, before
 /// anything is written, with a `[sqlite-schema:too-old:<version>]` error.
-/// When coc-server owns the database it has done this: Node then only joins,
-/// and never migrates or checkpoints.
 #[napi]
 pub fn initialize_process_database(database: &NativeDatabaseHandle) -> Result<()> {
-    let owners = process_store_owners().map_err(|e| Error::from_reason(e.to_string()))?;
-    match owners.owner(StoreId::Sqlite) {
-        StoreOwner::Node => schema::initialize(&database.database),
-        StoreOwner::Server => schema::join(&database.database),
-    }
-    .map_err(to_napi_error)
+    schema::initialize(&database.database).map_err(to_napi_error)
 }
 
 /// Whether a process has the process database at `path` open.

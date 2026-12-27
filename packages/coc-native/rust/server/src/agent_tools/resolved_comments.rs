@@ -1,8 +1,7 @@
 //! The comments of a "Resolve with AI" turn. Its agent says with
-//! `resolve_comment` which ones it dealt with; they are marked resolved once
-//! the model has replied, and stay as they are when the turn failed or was
-//! stopped ([`crate::turn_tools`]). Only for turns that run here: Node keeps
-//! the list of its own (coc's `executors/resolve-comments-executor.ts`).
+//! `resolve_comment` which ones it dealt with; they are marked resolved once the
+//! model has replied, and stay as they are when the turn failed or was stopped
+//! ([`crate::turn_tools`]).
 
 use coc_native_core::comments::stored::{StoredComments, StoredKind};
 use coc_native_core::comments::JsJson;

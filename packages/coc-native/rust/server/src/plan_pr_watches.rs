@@ -1,10 +1,7 @@
 //! Implement-plan chains that wait for their pull request: once a minute it is
 //! looked at, for as long as its gate holds the repo's queue. A merge opens the
-//! gate; one that can't merge by itself pauses the repo and says why. The Node
-//! implementation is coc's `queue/implement-plan-pr-merge-watcher.ts`.
-//!
-//! The gates are in [`TaskQueues`]. Node says which repo it is and makes each
-//! change of its queue first, as always (`queue-change`).
+//! gate; one that can't merge by itself pauses the repo and says why. The gates are
+//! in [`TaskQueues`].
 
 use std::collections::BTreeMap;
 use std::sync::Arc;

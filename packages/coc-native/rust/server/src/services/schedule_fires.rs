@@ -1,11 +1,8 @@
 //! A schedule that something outside CoC starts, with the token of its API
-//! trigger: `POST /api/workspaces/<id>/schedules/<id>/fire`. The requests of
-//! phones and other computers pass Node's gate first, which hands them on
-//! (coc's `server/schedule/schedule-handler.ts`).
+//! trigger: `POST /api/workspaces/<id>/schedules/<id>/fire`.
 
 use axum::extract::{Path, State};
 use bytes::Bytes;
-use coc_native_core::language_servers::uri_mapping::decode_uri_component;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::schedules::fire::{bearer_token, fire_text};
 use http_body_util::Full;
@@ -16,7 +13,7 @@ use super::{Registry, ServiceContext};
 use crate::chat_database::ChatDatabase;
 use crate::proxy::Whole;
 use crate::schedule_runs::ScheduleRuns;
-use crate::without_node::json_answer;
+use crate::proxy::json_answer;
 
 const FIRE: &str = "/api/workspaces/{workspace}/schedules/{schedule}/fire";
 
@@ -43,8 +40,8 @@ async fn fired(
     json_answer(status, body)
 }
 
-/// The status and the JSON for a request to fire `schedule`, as [`named`], with
-/// the header `authorization`.
+/// The status and the JSON for a request to fire `schedule` (its workspace and
+/// its id) with the header `authorization`.
 pub async fn answer(
     runs: &ScheduleRuns,
     chats: &ChatDatabase,
@@ -60,17 +57,6 @@ pub async fn answer(
         (status, Js::obj(vec![("error", Js::Str(why))]))
     });
     (status, body.to_json())
-}
-
-/// The workspace and the schedule that `path` names; `None` for another path.
-pub fn named(path: &str) -> Option<(String, String)> {
-    let mut parts = path.strip_prefix("/api/workspaces/")?.split('/');
-    let mut part = || parts.next().filter(|part| !part.is_empty());
-    let (workspace, schedules, schedule, fire) = (part()?, part()?, part()?, part()?);
-    if (schedules, fire, parts.next()) != ("schedules", "fire", None) {
-        return None;
-    }
-    Some((decode_uri_component(workspace)?, decode_uri_component(schedule)?))
 }
 
 type Refused = (StatusCode, String);
@@ -156,25 +142,6 @@ fn text_of(body: &str) -> Result<Js, Refused> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn only_a_schedules_own_address_is_taken() {
-        let at = |path: &str| named(path);
-        assert_eq!(
-            at("/api/workspaces/a%2Fb/schedules/repo%3Ax/fire"),
-            Some(("a/b".into(), "repo:x".into()))
-        );
-        for path in [
-            "/api/workspaces/a/schedules/b",
-            "/api/workspaces/a/schedules/b/fire/",
-            "/api/workspaces/a/schedules/b/c/fire",
-            "/api/workspaces//schedules/b/fire",
-            "/api/workspaces/%zz/schedules/b/fire",
-            "/api/repos/a/schedules/b/fire",
-        ] {
-            assert_eq!(at(path), None, "{path}");
-        }
-    }
 
     #[test]
     fn a_body_is_optional_and_limited() {

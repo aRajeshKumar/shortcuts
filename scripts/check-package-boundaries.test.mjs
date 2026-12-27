@@ -144,13 +144,8 @@ test('the repository has no violations beyond its baseline', () => {
     assert.deepEqual(added, []);
 });
 
-test('coc-desktop starts coc through its public exports', () => {
-    const keys = [...scan(repoRoot).keys()];
-    const desktopSrc = keys.filter((k) => k.includes(' packages/coc-desktop/src/'));
-    assert.deepEqual(desktopSrc, []);
-    const json = JSON.parse(readFileSync(join(repoRoot, 'packages', 'coc', 'package.json'), 'utf8'));
-    assert.ok(json.exports['./server'], 'coc exports ./server');
-    assert.ok(json.exports['./config'], 'coc exports ./config');
+test('coc-desktop imports nothing of coc past its public exports', () => {
+    assert.deepEqual([...scan(repoRoot).keys()].filter((k) => k.includes(' packages/coc-desktop/src/')), []);
 });
 
 test('scan reports coc-native source that imports another workspace package, types included', () => {

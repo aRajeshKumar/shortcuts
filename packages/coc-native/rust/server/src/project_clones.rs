@@ -1,8 +1,6 @@
-//! CoC's own checkouts of the repos a project names by URL, when no Node server
-//! runs ([`crate::own_answers`]): coc's `ProjectRepoClones` in
-//! `server/workspaces/project-repo-clones.ts`. A repo without a checkout here
-//! gets one before a chat of the project runs ([`crate::turn_context`]), or
-//! when the user asks for it (`project-clone`).
+//! CoC's own checkouts of the repos a project names by URL. A repo without a
+//! checkout here gets one before a chat of the project runs
+//! ([`crate::turn_context`]), or when the user asks for it (`project-clone`).
 //!
 //! One clone per repo, shared by every project that names it. It signs in as
 //! the account connected for the repo; when that account is signed out it

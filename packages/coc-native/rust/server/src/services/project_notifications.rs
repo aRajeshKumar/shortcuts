@@ -1,16 +1,14 @@
 //! The `notifications` target of `EventService.Watch`: a chat of a project
 //! needs the user, a turn finished, or a thread came back from being set
 //! aside, as far as the project's switches (group.json `notifications`) let it
-//! through. For the Node server it is coc's
-//! `server/workspaces/project-notifications.ts`.
+//! through.
 //!
 //! What changed in a chat, and the text of a notification, are decided by
-//! `coc_native_core::project_activity::notifications`, the rules Node runs.
-//! Node's stream `project-chat-changes` says how each chat that was written
-//! now stands, how a thread on another server was last listed, and which
-//! threads came back from a reminder. It is followed from the start, so that
-//! the first subscriber already hears of the next change. Chats, projects and
-//! threads are read here.
+//! `coc_native_core::project_activity::notifications`. The stream
+//! `project-chat-changes` says how each chat that was written now stands, how a
+//! thread on another server was last listed, and which threads came back from a
+//! reminder. It is followed from the start, so that the first subscriber already
+//! hears of the next change.
 
 use std::sync::{Arc, Once};
 use std::time::Duration;

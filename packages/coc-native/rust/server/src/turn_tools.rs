@@ -1,20 +1,16 @@
-//! CoC's tools and approval cards of a chat turn that runs here (see
-//! `chat_turns`). [`open`] comes after the turn's settings and before its
-//! prompt, which says what the tools are for.
+//! CoC's tools and approval cards of a chat turn (see `chat_turns`). [`open`] comes
+//! after the turn's settings and before its prompt, which says what the tools are
+//! for.
 //!
-//! Node builds the tools, as for its own turns (coc's
-//! `server/executors/front-turn-tools.ts`), and does so once per turn: it notes
-//! on the chat which of a project's threads the model has been told of.
-//! [`AgentTools`] serves exactly those to the agent, and Node puts an approval
-//! on an `ask_user` card of the chat, where the user's answer reaches it as for
-//! any other card.
+//! [`crate::own_turn_tools`] puts the tools together, once per turn: it notes on
+//! the chat which of a project's threads the model has been told of.
+//! [`AgentTools`] serves exactly those to the agent. An approval is an `ask_user`
+//! card of the chat.
 //!
-//! Both end when the turn is over or stopped ([`TurnTools::end`]): a call that comes later fails, and an
-//! open card goes away. A question with no answer, whether the turn was
-//! stopped or a server went away, is an error or a refusal, never a yes.
-//!
-//! The calls a tool script makes, and how an approval of a CoC tool was
-//! settled, Node puts on the chat's live turn (`turn_writes`).
+//! Both end when the turn is over or stopped ([`TurnTools::end`]): a call that
+//! comes later fails, and an open card goes away. A question with no answer,
+//! whether the turn was stopped or the server went away, is an error or a refusal,
+//! never a yes.
 
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};

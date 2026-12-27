@@ -83,8 +83,8 @@ fn setup() -> Setup {
         http: Arc::new(Microsoft::default()),
         cli: Arc::new(ProcessCliRunner::default()),
     };
-    let tokens = TeamsMcpTokens::new(dir.path(), servers.as_object().unwrap())
-        .with_dependencies(Arc::new(dependencies));
+    let mut tokens = TeamsMcpTokens::new(dir.path(), servers.as_object().unwrap());
+    tokens.dependencies = Some(Arc::new(dependencies));
     Setup { _dir: dir, tokens }
 }
 
@@ -131,7 +131,7 @@ fn a_sign_in_has_the_same_name_as_in_node() {
 async fn the_users_sign_in_gives_the_token() {
     let setup = setup();
     setup.sign_in(TENANT);
-    assert_eq!(setup.tokens.managed().keys().collect::<Vec<_>>(), [SERVER_NAME]);
+    assert_eq!(setup.tokens.managed.keys().collect::<Vec<_>>(), [SERVER_NAME]);
 
     let first = setup.ask(SERVER_NAME, URL, "initial").await.unwrap();
     assert_eq!((&first["kind"], &first["accessToken"]), (&json!("token"), &json!("token-1")));

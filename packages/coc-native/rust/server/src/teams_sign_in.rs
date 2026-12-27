@@ -1,12 +1,9 @@
 //! A Microsoft sign-in for Teams that the user made in CoC.
 //!
 //! auth-sdk keeps the refresh credential, and
-//! `teams-auth/<fingerprint>/account.json` says whose it is. Node (coc-native's
-//! `src/teams/auth.ts`) reads and writes the same two, and renews tokens under
-//! the lock both servers take. The account file is read for every request, so
-//! a sign-in or sign-out in Node counts at once. [`browser`] makes the
-//! messaging sign-in when this front owns the Teams connection, and the one to
-//! the MCP server when it keeps the MCP sign-ins.
+//! `teams-auth/<fingerprint>/account.json` says whose it is. The account file is
+//! read for every request, so a sign-in or sign-out counts at once. [`browser`]
+//! makes the messaging sign-in and the one to the MCP server.
 
 use std::path::Path;
 use std::sync::Arc;

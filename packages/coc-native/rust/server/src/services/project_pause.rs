@@ -2,12 +2,10 @@
 //! `RestartProjectChat` and `ResetProjectChat`.
 //!
 //! Which chats run, and whether the project chat may be reset, is read here,
-//! and the pause and the reset are written here. Turns and their queues are
-//! still Node's (`server/workspaces/project-pause.ts`), so it is asked to hold
-//! or release a queue (`project-queue`) and to stop, continue or close a chat
-//! (`project-chat`), one at a time. While
-//! a chat is reset, Node keeps every message and turn of it waiting (the stream
-//! `chat-hold`). At its start Node holds the queues of paused projects again.
+//! and the pause and the reset are written here. The queues are held or released
+//! (`project-queue`) and the chats stopped, continued or closed (`project-chat`)
+//! one at a time. While a chat is reset, every message and turn of it waits (the
+//! stream `chat-hold`). At the start the queues of paused projects are held again.
 
 use coc_api::v1::{
     ResetProjectChatRequest, ResetProjectChatResponse, RestartProjectChatRequest,
@@ -26,7 +24,7 @@ use serde_json::{json, Value};
 use super::project_changes::{invalid, refused, run_op, strings, Changes};
 use super::project_service::{items, not_found, string_list, text, with_database, Known};
 use super::sandbox_writes::detached;
-use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry};
+use super::{failed, query_failed, Answer, Code, ConnectError, Registry};
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::Read;
 use crate::rpc::{query_and_wait, query_as, send_event, stream_and_wait, RpcError};
@@ -96,7 +94,7 @@ fn precondition(message: impl Into<String>) -> Answer {
 }
 
 fn cannot_reset(error: RpcError) -> Answer {
-    node_query_failed("holding the project chat", error)
+    query_failed("holding the project chat", error)
 }
 
 impl Changes {
@@ -245,7 +243,7 @@ impl Changes {
     async fn workspaces(&self, project: &str) -> Read<Vec<String>> {
         query_as(&self.node, "project-workspaces", &json!({ "projectId": project }))
             .await
-            .map_err(|error| node_query_failed("reading the project's threads", error))
+            .map_err(|error| query_failed("reading the project's threads", error))
     }
 
     async fn running(&self, workspace: &str) -> Read<Vec<String>> {
@@ -297,7 +295,7 @@ impl Changes {
     async fn ask(&self, name: &str, ask: Value) -> Read<Option<String>> {
         let what = "pausing or resuming the project";
         let done = query_and_wait(&self.node, name, &ask).await;
-        let done = done.map_err(|error| node_query_failed(what, error))?;
+        let done = done.map_err(|error| query_failed(what, error))?;
         let done: Done = serde_json::from_value(done).map_err(|error| failed(what, error))?;
         Ok(done.failed)
     }

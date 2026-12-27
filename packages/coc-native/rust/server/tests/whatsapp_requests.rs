@@ -458,7 +458,7 @@ impl Bridge {
                     request_id: string(&value.prop("request")),
                     origin: None,
                 };
-                let asked = self.questions.ask(request, list(&value.prop("questions")), None);
+                let asked = self.questions.ask(request, list(&value.prop("questions")));
                 return Js::Bool(asked.is_some());
             }
             "message" => {

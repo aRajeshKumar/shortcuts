@@ -1,12 +1,11 @@
-//! Claude as a [`Provider`] of the chat turns the queue runs here: it prepares
-//! the CLI ([`super::prepare`]), starts the turn in [`Runs`] and answers what
-//! Node answers for its own turns: the permission question (the
-//! dangerous-command guard) and the tool inventory. The reply goes into the
-//! chat's live turn as it streams ([`crate::turn_writes`]).
+//! Claude as a [`Provider`] of the chat turns the queue runs: it prepares
+//! the CLI ([`super::prepare`]), starts the turn in [`Runs`] and answers the
+//! permission question (the dangerous-command guard) and the tool inventory. The
+//! reply goes into the chat's live turn as it streams ([`crate::turn_writes`]).
 //!
-//! Node is asked one thing, `claude-cli`: where the Claude Code CLI it
-//! installed is, and the settings that go with it.
-//! A sandbox in WSL has its CLI in the distribution ([`crate::wsl_agent`]).
+//! Where the Claude Code CLI is, and the settings that go with it, is asked for
+//! (`claude-cli`). A sandbox in WSL has its CLI in the distribution
+//! ([`crate::wsl_agent`]).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -137,9 +136,9 @@ impl ClaudeProvider {
     pub(super) async fn cli(&self, folder: &str) -> Result<(Cli, Option<Arc<WslAgent>>), String> {
         let cli = rpc::query_and_wait(&self.node, "claude-cli", &json!({}))
             .await
-            .map_err(|error| format!("The Node server did not say where Claude is: {error}"))?;
+            .map_err(|error| format!("It is not known where Claude is: {error}"))?;
         let mut cli: Cli = serde_json::from_value(cli)
-            .map_err(|error| format!("The Node server did not say where Claude is: {error}"))?;
+            .map_err(|error| format!("It is not known where Claude is: {error}"))?;
         if let Some(error) = cli.error.take() {
             return Err(error);
         }

@@ -1,8 +1,6 @@
-//! What looks after the projects when no Node server runs (`without_node`):
-//! which threads their usage counts (coc's `server/workspaces/project-usage.ts`),
-//! what the daily archiving asks (`project-upkeep.ts`), and the stream
-//! `project-chat-changes` that their notifications are made from
-//! (`project-notifications.ts`).
+//! What looks after the projects: which threads their usage counts, what the
+//! daily archiving asks, and the stream `project-chat-changes` that their
+//! notifications are made from.
 
 use std::sync::Arc;
 use std::time::Duration;

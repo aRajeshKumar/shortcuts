@@ -1,5 +1,5 @@
 /**
- * A second, independent CoC server in a process of its own, standing in for a
+ * A second, independent CoC server, standing in for a
  * machine reached over SSH or a tunnel.
  *
  * Direct remote clones are routed by origin, not by transport: the browser
@@ -11,16 +11,15 @@
  * cases in explorer-lsp.spec.ts.
  */
 
-import { fork, type ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { expect } from '@playwright/test';
-import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { safeRmSync } from '../../helpers/safe-rm';
 import { E2E_SERVER_CONFIG_YAML } from './e2e-server-config';
-import { spawnE2EFront } from './rust-front';
-import { registerSeedStore, request } from './seed';
+import { createE2EMockAI } from './mock-ai';
+import { request } from './seed';
+import { startSeededServer } from './server-fixture';
 
 /** A second, independent CoC server standing in for the remote host. */
 export interface SecondaryServer {
@@ -32,34 +31,9 @@ export interface SecondaryServer {
     cleanup(): Promise<void>;
 }
 
-/** What `secondary-process.cjs` answers: where it listens, or what a store call gave. */
-type Answer = { url: string } | { id: number; value?: unknown; error?: string };
-
-/** The store of the server in `child`, whose methods run over there. */
-function storeIn(child: ChildProcess): ProcessStore {
-    const waiting = new Map<number, (answer: { value?: unknown; error?: string }) => void>();
-    let calls = 0;
-    child.on('message', (answer: Answer) => {
-        if ('id' in answer) {waiting.get(answer.id)?.(answer);}
-    });
-    child.once('exit', () => { for (const done of waiting.values()) {done({ error: 'The second server ended.' });} });
-    return new Proxy({} as ProcessStore, {
-        get: (_, method) => (...args: unknown[]) => new Promise((resolve, reject) => {
-            const id = ++calls;
-            waiting.set(id, ({ value, error }) => {
-                waiting.delete(id);
-                if (error === undefined) {resolve(value);} else {reject(new Error(error));}
-            });
-            child.send({ id, method, args });
-        }),
-    });
-}
-
 /**
- * Boot a second CoC server on its own port + data dir. Mirrors the primary
- * fixture's setup (mock AI, isolated config, pre-dismissed onboarding, a
- * coc-server in front) so the remote behaves like a real
- * peer rather than a stub.
+ * Boot a second CoC server on its own port + data dir, set up as the primary
+ * one: mock AI, isolated config, pre-dismissed onboarding.
  */
 export async function startSecondaryServer(configYaml = E2E_SERVER_CONFIG_YAML): Promise<SecondaryServer> {
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-e2e-remote-'));
@@ -68,46 +42,13 @@ export async function startSecondaryServer(configYaml = E2E_SERVER_CONFIG_YAML):
         JSON.stringify({ global: { hasSeenWelcome: true } }),
     );
     fs.writeFileSync(path.join(dataDir, 'config.yaml'), configYaml);
-
-    const { front, env } = await spawnE2EFront();
-    const child = fork(path.join(__dirname, 'secondary-process.cjs'), [dataDir], {
-        env: { ...process.env, ...env },
-        // Dates of seeded chats stay dates.
-        serialization: 'advanced',
-        execArgv: [],
-    });
-    const exited = new Promise<void>(resolve => child.once('exit', () => resolve()));
-    const store = storeIn(child);
-
-    let unregisterSeedStore: (() => void) | undefined;
-    let stopped = false;
-    const stop = async () => {
-        if (stopped) return;
-        stopped = true;
-        unregisterSeedStore?.();
-        if (child.connected) {child.disconnect();}
-        await exited;
-        await front.close();
-    };
-    const listening = await Promise.race([
-        new Promise<string>(resolve => child.on('message', (answer: Answer) => {
-            if ('url' in answer) {resolve(answer.url);}
-        })),
-        exited,
-    ]);
-    if (!listening) {
-        await stop();
-        throw new Error(`The second server did not start.\n${front.log()}`);
-    }
-    const url = front.url;
-    unregisterSeedStore = registerSeedStore(url, store);
+    const server = await startSeededServer(dataDir, createE2EMockAI());
     return {
-        url,
+        url: server.url,
         dataDir,
-        stop,
+        stop: server.close,
         cleanup: async () => {
-            await stop();
-            await new Promise(r => setTimeout(r, process.platform === 'win32' ? 500 : 0));
+            await server.close();
             safeRmSync(dataDir);
         },
     };

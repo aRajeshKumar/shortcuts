@@ -6,8 +6,7 @@
 //! empty for the repo's own. Paths are relative to that folder, or absolute
 //! for the repo's markdown files outside it.
 //!
-//! Node keeps each repo's tree for the task counts of its repo lists, so it
-//! hears `tasks-changed` after each change. Here every list is a new scan.
+//! Every list is a new scan. Each change is told (`tasks-changed`).
 
 use coc_api::v1::{
     CreateFileRequest, DeleteFileRequest, File, GetFileRequest, GetFileResponse, ListFilesRequest,

@@ -1,97 +1,52 @@
 /**
- * Re-bases the e2e fixture onto the single canonical ISDKService mock
- * (`createMockSDKService` from `@plusplusoneplusplus/coc/agents/testing`).
- * The fixture no longer defines its own service object or mock-fn; it only
- * injects a background-aware mock-fn factory (so title / follow-up prompts don't
- * consume per-test one-shot overrides) and layers Playwright-specific streaming /
- * tool-call response builders on top.
- *
- * Vitest-free: the canonical mock accepts an injectable MockFnFactory, so this
- * fixture pulls in no test-runner dependency and works under Playwright.
+ * The scripted agent of the browser tests: the fake Copilot CLI asks it what happens in each turn
+ * (`serveTurns` in without-node.ts). It answers "AI response text" unless a test scripts the turn, with
+ * helpers for streamed text and tool calls.
  */
 
-import {
-    createMockSDKService,
-    type MockSDKService,
-    type MockFnHandle,
-    type MockFnFactory,
-} from '../../../src/agents/testing';
-import type { IInvocationResult, ToolEvent } from '../../../src/agents';
+import type { ToolEvent } from '@plusplusoneplusplus/coc-native';
 
-// ---------------------------------------------------------------------------
-// Background-aware mock-fn factory (Vitest-free)
-// ---------------------------------------------------------------------------
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type TurnScript = (...args: any[]) => unknown;
 
-/**
- * Recognize background/system AI prompts (title generation, follow-up
- * suggestions, etc.) so they don't consume per-test `mockImplementationOnce`
- * slots intended for primary user prompts. Background calls always fall
- * through to the default implementation.
- */
-function isBackgroundPrompt(prompt: string | undefined): boolean {
-    if (!prompt) return false;
-    return (
-        prompt.startsWith('Summarise the following conversation as a short title')
-        || prompt.startsWith('Generate a title for:')
-    );
+/** A function whose answers a test sets. */
+export interface MockFnHandle {
+    (...args: unknown[]): unknown;
+    calls: unknown[][];
+    mockResolvedValue(value: unknown): MockFnHandle;
+    mockResolvedValueOnce(value: unknown): MockFnHandle;
+    mockImplementation(impl: TurnScript): MockFnHandle;
+    mockImplementationOnce(impl: TurnScript): MockFnHandle;
+    /** Back to the first answer. */
+    mockReset(): MockFnHandle;
 }
 
-/**
- * A `MockFnFactory` variant that skips the one-shot queue for background
- * prompts. Injected into `createMockSDKService` so the e2e fixture preserves its
- * background-aware override semantics while reusing the canonical service mock.
- *
- * `opts` is the first arg for `sendMessage(opts)` and the third for the
- * `sendFollowUp(sessionId, message, opts)` signature, matching the builders.
- */
-const createBackgroundAwareMockFn: MockFnFactory = (defaultImpl) => {
-    const initialImpl: (...args: unknown[]) => unknown = defaultImpl ?? (() => undefined);
-    let currentImpl: (...args: unknown[]) => unknown = initialImpl;
-    const onceQueue: Array<(...args: unknown[]) => unknown> = [];
+/** Prompts for a title: they don't use up an answer that a test set for its own next turn. */
+function isBackgroundPrompt(prompt: string | undefined): boolean {
+    return !!prompt && (prompt.startsWith('Summarise the following conversation as a short title') || prompt.startsWith('Generate a title for:'));
+}
 
+function createTurnMock(initial: TurnScript): MockFnHandle {
+    let current = initial;
+    const once: TurnScript[] = [];
     const fn = ((...args: unknown[]) => {
         fn.calls.push(args);
-        const opts = (args.length >= 3 ? args[2] : args[0]) as
-            | { prompt?: string }
-            | undefined;
-        const prompt = typeof opts?.prompt === 'string' ? opts.prompt : undefined;
-        if (onceQueue.length > 0 && !isBackgroundPrompt(prompt)) {
-            return onceQueue.shift()!(...args);
-        }
-        return currentImpl(...args);
+        const { prompt } = (args[0] ?? {}) as { prompt?: string };
+        return (once.length > 0 && !isBackgroundPrompt(prompt) ? once.shift()! : current)(...args);
     }) as MockFnHandle;
-
     fn.calls = [];
-
-    fn.mockResolvedValue = (value: unknown) => {
-        currentImpl = () => Promise.resolve(value);
-        return fn;
-    };
-
-    fn.mockResolvedValueOnce = (value: unknown) => {
-        onceQueue.push(() => Promise.resolve(value));
-        return fn;
-    };
-
-    fn.mockImplementation = (impl: (...args: unknown[]) => unknown) => {
-        currentImpl = impl;
-        return fn;
-    };
-
-    fn.mockImplementationOnce = (impl: (...args: unknown[]) => unknown) => {
-        onceQueue.push(impl);
-        return fn;
-    };
-
+    fn.mockResolvedValue = value => fn.mockImplementation(() => Promise.resolve(value));
+    fn.mockResolvedValueOnce = value => fn.mockImplementationOnce(() => Promise.resolve(value));
+    fn.mockImplementation = impl => { current = impl; return fn; };
+    fn.mockImplementationOnce = impl => { once.push(impl); return fn; };
     fn.mockReset = () => {
         fn.calls = [];
-        onceQueue.length = 0;
-        currentImpl = initialImpl;
+        once.length = 0;
+        current = initial;
         return fn;
     };
-
     return fn;
-};
+}
 
 // ---------------------------------------------------------------------------
 // Chunk Gate (for intermediate streaming verification)
@@ -113,13 +68,14 @@ export interface ChunkGate {
 // Mock Tool Event
 // ---------------------------------------------------------------------------
 
-/**
- * A unified-seam `ToolEvent` plus an optional pre-fire delay. Aliasing the SDK
- * `ToolEvent` (rather than re-declaring its shape) keeps this fixture in lockstep
- * with the real `onToolEvent` channel and lets `createToolCallResponse` accept
- * the `createSubAgentToolEvents(...)` producer output directly — a `ToolEvent[]`
- * is assignable here because `delayMsBefore` is optional.
- */
+/** A tool that CoC gives the agent in a turn. */
+export interface MockTool {
+    name: string;
+    description?: string;
+    handler(args: object): Promise<any>;
+}
+
+/** A tool event of a turn, sent after an optional wait. */
 export type MockToolEvent = ToolEvent & {
     /** Optional milliseconds to wait before firing this event */
     delayMsBefore?: number;
@@ -130,14 +86,11 @@ export type MockToolEvent = ToolEvent & {
 // ---------------------------------------------------------------------------
 
 export interface E2EMockAIControls {
-    /** The mock service object injected into the server (full ISDKService). */
-    service: MockSDKService;
     mockSendMessage: MockFnHandle;
-    mockIsAvailable: MockFnHandle;
     /** Reset all mocks to their default state */
     resetAll: () => void;
     /**
-     * Returns a sendMessage/sendFollowUp implementation that calls
+     * Returns a turn that calls
      * onStreamingChunk for each chunk with an optional inter-chunk delay,
      * then resolves with a success result.
      */
@@ -146,7 +99,7 @@ export interface E2EMockAIControls {
         options?: { delayMs?: number; finalResponse?: string; sessionId?: string },
     ): (...args: unknown[]) => Promise<unknown>;
     /**
-     * Returns a sendMessage/sendFollowUp implementation that fires
+     * Returns a turn that fires
      * onToolEvent for each MockToolEvent (with optional per-event delay),
      * then resolves with a success result.
      */
@@ -165,53 +118,15 @@ export interface E2EMockAIControls {
     ): { implementation: (...args: unknown[]) => Promise<unknown>; gate: ChunkGate };
 }
 
-export interface E2EMockAIOptions {
-    available?: boolean;
-    sendMessageResponse?: Record<string, unknown>;
-}
-
-/**
- * Creates a mock CopilotSDKService suitable for Playwright E2E tests, backed by
- * the canonical `createMockSDKService` ISDKService mock.
- *
- * Defaults (no options):
- * - isAvailable → { available: true }
- * - sendMessage → { success: true, response: 'AI response text', sessionId: 'session-123' }
- *
- * Title generation no longer flows through sendMessage: TitleGenerationService
- * (and its prewarm) route through the SDK `transform` boundary, which the
- * canonical mock serves from its default transform handle (returning
- * `{ success: true, text: 'Generated Title', effectiveModel: 'gpt-5.4-mini' }`).
- * The background-prompt guard below remains so that any residual title/follow-up
- * prompt reaching sendMessage still skips queued one-shot overrides intended for
- * primary user prompts; the canonical mock also keeps a legacy sendMessage title
- * route for backward compatibility.
- */
-export function createE2EMockSDKService(options?: E2EMockAIOptions): E2EMockAIControls {
+export function createE2EMockAI(): E2EMockAIControls {
     const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-    const base = createMockSDKService(
-        {
-            available: options?.available,
-            sendMessageResponse: options?.sendMessageResponse as IInvocationResult | undefined,
-        },
-        createBackgroundAwareMockFn,
-    );
-
-    // Preserve the historical e2e contract: a no-op warm client (resolving to
-    // `undefined`) disables the autocomplete prewarm path
-    // (`PromptAutocompleteService.prewarm`), so its background
-    // "Reply with JSON only" sendMessage call never fires during e2e and per-task
-    // call counts stay deterministic. The canonical mock's default createClient
-    // resolves truthy, which would otherwise enable prewarm.
-    base.service.createClient = () => Promise.resolve(undefined);
-
+    const mockSendMessage = createTurnMock(() => Promise.resolve({ success: true, response: 'AI response text', sessionId: 'session-123' }));
     let activeGate: ChunkGate | null = null;
 
     const resetAll = () => {
         activeGate?.releaseAll();
         activeGate = null;
-        base.resetAll();
+        mockSendMessage.mockReset();
     };
 
     function createStreamingResponse(
@@ -219,8 +134,7 @@ export function createE2EMockSDKService(options?: E2EMockAIOptions): E2EMockAICo
         streamOpts?: { delayMs?: number; finalResponse?: string; sessionId?: string },
     ): (...args: unknown[]) => Promise<unknown> {
         return async (...args: unknown[]) => {
-            // opts is first arg for sendMessage, third arg for sendFollowUp
-            const opts = (args.length >= 3 ? args[2] : args[0]) as Record<string, unknown> | undefined;
+            const opts = args[0] as Record<string, unknown> | undefined;
             const onChunk = opts?.onStreamingChunk as ((chunk: string) => void) | undefined;
             const delayMs = streamOpts?.delayMs ?? 0;
 
@@ -242,7 +156,7 @@ export function createE2EMockSDKService(options?: E2EMockAIOptions): E2EMockAICo
         toolOpts?: { finalResponse?: string; sessionId?: string },
     ): (...args: unknown[]) => Promise<unknown> {
         return async (...args: unknown[]) => {
-            const opts = (args.length >= 3 ? args[2] : args[0]) as Record<string, unknown> | undefined;
+            const opts = args[0] as Record<string, unknown> | undefined;
             const onEvent = opts?.onToolEvent as ((event: Record<string, unknown>) => void) | undefined;
 
             for (const evt of events) {
@@ -271,7 +185,7 @@ export function createE2EMockSDKService(options?: E2EMockAIOptions): E2EMockAICo
         let releasedCount = 0;
 
         const implementation = async (...args: unknown[]) => {
-            const opts = (args.length >= 3 ? args[2] : args[0]) as Record<string, unknown> | undefined;
+            const opts = args[0] as Record<string, unknown> | undefined;
             const onChunk = opts?.onStreamingChunk as ((chunk: string) => void) | undefined;
 
             for (let i = 0; i < chunks.length; i++) {
@@ -308,9 +222,7 @@ export function createE2EMockSDKService(options?: E2EMockAIOptions): E2EMockAICo
     }
 
     return {
-        service: base.service,
-        mockSendMessage: base.mockSendMessage,
-        mockIsAvailable: base.mockIsAvailable,
+        mockSendMessage,
         resetAll,
         createStreamingResponse,
         createToolCallResponse,

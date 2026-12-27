@@ -1,11 +1,8 @@
-//! What [`crate::dreams`] asks Node, when no Node server runs (`without_node`):
-//! whether dreams are on (`dreams-enabled`), which repos may dream and how
-//! often to look (`dreams-idle`), queueing the dream of a repo that is idle or
-//! that a person runs (`dreams-enqueue`), picking the provider of one that
-//! names none (`queue-new-dream`), and each change of a run (`dream-run-changed`), which
-//! its hidden task group follows. Node's answers are coc's
-//! `server/dreams/front-registration.ts`, `server/routes/dream-wiring.ts` and
-//! `server/task-groups/feature-sync.ts`.
+//! What [`crate::dreams`] asks: whether dreams are on (`dreams-enabled`), which
+//! repos may dream and how often to look (`dreams-idle`), queueing the dream of a
+//! repo that is idle or that a person runs (`dreams-enqueue`), picking the provider
+//! of one that names none (`queue-new-dream`), and each change of a run
+//! (`dream-run-changed`), which its hidden task group follows.
 
 use std::sync::Arc;
 

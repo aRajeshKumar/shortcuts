@@ -1,8 +1,6 @@
 //! `ExtensionService`'s agent providers (kind PROVIDER, ids `provider:<id>`):
-//! their state, models, plan usage and model settings, which are `models` in `config.yaml`.
-//!
-//! Node says which providers are turned on and whether their tools are there
-//! ([`Provider`]). An install runs here; Node hears how it goes, since it finds and offers the tools.
+//! their state, models, plan usage and model settings, which are `models` in
+//! `config.yaml`, and installing their tools.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -27,7 +25,7 @@ use serde_json::{json, Value};
 
 use super::git_service::invalid;
 use super::pull_request_cache::now_ms;
-use super::{failed, node_query_failed, Answer, Code, ConnectError};
+use super::{failed, query_failed, Answer, Code, ConnectError};
 use crate::agent_catalog::{self, AgentCatalog, Asked, Launch, Models};
 use crate::freehand;
 use crate::live_config;
@@ -123,11 +121,11 @@ impl Providers {
     /// `check_sdk`: also say whether each provider's tool answers, for those
     /// that are turned off too.
     async fn ask(node: &Upstream, catalog: &AgentCatalog, check_sdk: bool) -> Result<Self, Answer> {
-        const ASKING: &str = "asking Node for the agent providers";
+        const ASKING: &str = "looking up the agent providers";
         // Looking for a tool can start it.
         let body = json!({ "checkSdk": check_sdk });
         let answer = rpc::slow_query(node, "agent-providers", &body).await;
-        let answer = answer.map_err(|error| node_query_failed(ASKING, error))?;
+        let answer = answer.map_err(|error| query_failed(ASKING, error))?;
         let context = serde_json::from_value(answer).map_err(|error| failed(ASKING, error))?;
         Ok(Self { node: node.clone(), catalog: catalog.clone(), context })
     }
@@ -486,9 +484,9 @@ pub async fn install(
     installs: Installs,
     id: &str,
 ) -> Result<Extension, Answer> {
-    const ASKING: &str = "asking Node how the provider is installed";
+    const ASKING: &str = "finding out how the provider is installed";
     let answer = rpc::query(&node, "provider-install", &json!({ "provider": id })).await;
-    let answer = answer.map_err(|error| node_query_failed(ASKING, error))?;
+    let answer = answer.map_err(|error| query_failed(ASKING, error))?;
     if answer["available"] == false {
         let message = "provider installs are not available on this server";
         return Err(ConnectError::new(Code::Unimplemented, message).into());
@@ -525,7 +523,7 @@ pub async fn install(
     if status == "installing" {
         if !told {
             installs.end(id);
-            return Err(failed("installing the provider", "the Node server was not told"));
+            return Err(failed("installing the provider", "nobody was told"));
         }
         let (node, catalog, id) = (node.clone(), catalog.clone(), id.to_owned());
         tokio::spawn(async move {

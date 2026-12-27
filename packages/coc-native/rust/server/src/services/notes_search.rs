@@ -1,11 +1,8 @@
-//! Text search in notes roots for `file_notes`: an index per root that a
-//! search opened, kept fresh by a watch on its folder. Was coc's
-//! `server/notes/notes-search-service.ts`; which scopes exist and what each
-//! change refreshes are `coc_native_core::notes_files::search_scopes`, the
-//! rules Node uses too.
+//! Text search in notes roots for `file_notes`: an index per root that a search
+//! opened, kept fresh by a watch on its folder. Which scopes exist and what each
+//! change refreshes are `coc_native_core::notes_files::search_scopes`.
 //!
-//! This process does not hear when a workspace or root goes away, so an index
-//! no search used for [`IDLE`] is dropped instead.
+//! An index no search used for [`IDLE`] is dropped.
 
 use std::collections::HashMap;
 use std::path::PathBuf;

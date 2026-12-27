@@ -151,6 +151,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
     const cloneClient = useCocClient(workspaceId);
     const responseAcceptedRef = useRef(false);
     const submittingRef = useRef(false);
+    const arrowKeyDown = useRef(false);
     const [answers, setAnswers] = useState<Record<string, QuestionState>>(() => initialAnswers(batch, processId));
     // Pasted secrets for `sensitive-input` questions. Kept apart from `answers`
     // so they never reach the draft store, and dropped once submit runs.
@@ -242,6 +243,20 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
     };
 
     const [first] = batch.questions;
+    // One question with one pick goes with the click. Approvals keep Submit: a slip there runs something.
+    const sendsOnPick = batch.questions.length === 1 && !first.approval && ['select', 'yes-no', 'confirm'].includes(first.type);
+    const needsSubmit = !sendsOnPick || answers[first.questionId].disposition !== 'answer' || answers[first.questionId].value === CUSTOM_OPTION_VALUE;
+    /** What an option's radio does besides selecting it. Arrow keys also click radios, and only move the selection. */
+    const pickHandlers = (question: AskUserQuestion, value: string | boolean) => sendsOnPick ? {
+        onClick: () => {
+            if (!arrowKeyDown.current) void submitAll(false, responseFor(question, { ...answers[question.questionId], value }));
+        },
+        onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => {
+            arrowKeyDown.current = event.key.startsWith('Arrow');
+            handleReplyKeyDown(event);
+        },
+        onKeyUp: () => { arrowKeyDown.current = false; },
+    } : {};
     if (first?.approval?.kind === 'project-access') {
         return (
             <ProjectAccessCard
@@ -254,7 +269,9 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
     }
 
     return (
-        <div className="mx-2 my-3 overflow-hidden rounded-md border border-accent/30 bg-[#f0f6ff] dark:bg-[#1a2332] px-2.5 py-2 shadow-sm" data-testid="ask-user-inline">
+        <div className="mx-2 my-3 overflow-hidden rounded-md border border-accent/30 bg-[#f0f6ff] dark:bg-[#1a2332] px-2.5 py-2 shadow-sm" data-testid="ask-user-inline"
+            // A key let go in another window is never heard of.
+            onPointerDown={() => { arrowKeyDown.current = false; }}>
             <div className="flex flex-wrap items-center gap-2 mb-1.5">
                 <span className="text-xs">🤖</span>
                 <p className="text-xs font-semibold text-ink dark:text-[#e0e0e0]">{tr('chat.theAiNeedsYourInput')}</p>
@@ -263,14 +280,16 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                 </p>
                 <div className="flex-1" />
                 {submitting && <p className="text-[11px] text-ink-faint">{tr('chat.submitting')}</p>}
-                <button
-                    onClick={() => void submitAll(false)}
-                    disabled={submissionDisabled || !canSubmitAll}
-                    className="px-2.5 py-1 text-xs font-medium rounded bg-accent text-white hover:bg-accent-strong disabled:opacity-50 transition-colors"
-                    data-testid="ask-user-submit-all-btn"
-                >
-                    {batch.questions.length === 1 ? tr('chat.submit') : tr('chat.submitAll')}
-                </button>
+                {needsSubmit && (
+                    <button
+                        onClick={() => void submitAll(false)}
+                        disabled={submissionDisabled || !canSubmitAll}
+                        className="px-2.5 py-1 text-xs font-medium rounded bg-accent text-white hover:bg-accent-strong disabled:opacity-50 transition-colors"
+                        data-testid="ask-user-submit-all-btn"
+                    >
+                        {batch.questions.length === 1 ? tr('chat.submit') : tr('chat.submitAll')}
+                    </button>
+                )}
                 <button
                     onClick={() => void submitAll(true)}
                     disabled={submissionDisabled}
@@ -375,6 +394,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                                 value={opt.value}
                                                 checked={state.value === opt.value}
                                                 onChange={() => updateQuestion(question.questionId, { value: opt.value })}
+                                                {...pickHandlers(question, opt.value)}
                                                 disabled={inputDisabled}
                                                 className={OPTION_INPUT_CLASS}
                                             />
@@ -560,6 +580,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                             name={`ask-user-${question.questionId}`}
                                             checked={state.value === true}
                                             onChange={() => updateQuestion(question.questionId, { value: true })}
+                                            {...pickHandlers(question, true)}
                                             disabled={inputDisabled}
                                             className="accent-accent"
                                             data-testid={question.type === 'yes-no' ? 'ask-user-yes-radio' : 'ask-user-confirm-radio'}
@@ -572,6 +593,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                             name={`ask-user-${question.questionId}`}
                                             checked={state.value === false}
                                             onChange={() => updateQuestion(question.questionId, { value: false })}
+                                            {...pickHandlers(question, false)}
                                             disabled={inputDisabled}
                                             className="accent-accent"
                                             data-testid={question.type === 'yes-no' ? 'ask-user-no-radio' : 'ask-user-cancel-radio'}

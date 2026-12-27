@@ -379,11 +379,13 @@ describe('AskUserInline', () => {
             const onAnswered = vi.fn();
             render(<AskUserInline batch={makeBatch([makeQuestion({ type: 'yes-no', options: undefined })])} processId="proc-1" onAnswered={onAnswered} />);
             fireEvent.click(screen.getByTestId('ask-user-no-radio'));
-            fireEvent.click(screen.getByTestId('ask-user-submit-all-btn'));
             expect(await screen.findByTestId('ask-user-submit-error')).toHaveTextContent('Answer is too long');
             expect(onAnswered).not.toHaveBeenCalled();
             expect(screen.getByTestId('ask-user-no-radio')).toBeChecked();
-            expect(screen.getByTestId('ask-user-submit-all-btn')).not.toBeDisabled();
+            // The same pick can be clicked again.
+            fireEvent.click(screen.getByTestId('ask-user-no-radio'));
+            await waitFor(() => expect(onAnswered).toHaveBeenCalledTimes(1));
+            expect(mocks.processes.askUserResponse).toHaveBeenCalledTimes(2);
         });
 
         it.each(['remote-a', 'remote-b'])('routes Enter through the owning workspace client (%s)', async workspaceId => {
@@ -618,7 +620,6 @@ describe('AskUserInline', () => {
         );
 
         fireEvent.click(screen.getByTestId('ask-user-no-radio'));
-        fireEvent.click(screen.getByTestId('ask-user-submit-all-btn'));
 
         await waitFor(() => {
             expect(mocks.processes.askUserResponse).toHaveBeenCalled();
@@ -760,7 +761,7 @@ describe('AskUserInline', () => {
     describe('compact layout', () => {
         it('puts submit/skip in the header above the questions, not in a trailing footer', () => {
             render(
-                <AskUserInline batch={makeBatch()} processId="proc-1" onAnswered={vi.fn()} />,
+                <AskUserInline batch={makeBatch([makeQuestion({ type: 'text', options: undefined })])} processId="proc-1" onAnswered={vi.fn()} />,
             );
 
             const submit = screen.getByTestId('ask-user-submit-all-btn');
@@ -774,7 +775,7 @@ describe('AskUserInline', () => {
 
         it('labels the actions for a single question and pluralizes for a batch', () => {
             const { unmount } = render(
-                <AskUserInline batch={makeBatch()} processId="proc-1" onAnswered={vi.fn()} />,
+                <AskUserInline batch={makeBatch([makeQuestion({ type: 'text', options: undefined })])} processId="proc-1" onAnswered={vi.fn()} />,
             );
             expect(screen.getByTestId('ask-user-submit-all-btn')).toHaveTextContent('Submit');
             expect(screen.getByTestId('ask-user-submit-all-btn')).not.toHaveTextContent('Submit all');
@@ -875,14 +876,17 @@ describe('AskUserInline', () => {
             expect(screen.getByTestId('ask-user-option-label').closest('label')!.getAttribute('title')).toBe('the first one');
         });
 
-        it('still submits normally through the compact header controls', async () => {
+        it('sends a single question with one click, once', async () => {
             const onAnswered = vi.fn();
             render(
                 <AskUserInline batch={makeBatch()} processId="proc-1" onAnswered={onAnswered} />,
             );
 
-            fireEvent.click(screen.getByDisplayValue('blue'));
-            fireEvent.click(screen.getByTestId('ask-user-submit-all-btn'));
+            expect(screen.queryByTestId('ask-user-submit-all-btn')).toBeNull();
+            act(() => {
+                screen.getByDisplayValue<HTMLInputElement>('blue').click();
+                screen.getByDisplayValue<HTMLInputElement>('red').click();
+            });
 
             await waitFor(() => {
                 expect(mocks.processes.askUserResponse).toHaveBeenCalledWith('proc-1', {
@@ -890,7 +894,34 @@ describe('AskUserInline', () => {
                     answers: [{ questionId: 'q-1', answer: 'blue' }],
                 });
             });
+            expect(mocks.processes.askUserResponse).toHaveBeenCalledTimes(1);
             expect(onAnswered).toHaveBeenCalled();
+        });
+
+        it('only moves the selection with the arrow keys, and sends it with Enter', async () => {
+            render(<AskUserInline batch={makeBatch()} processId="proc-1" onAnswered={vi.fn()} />);
+            const blue = screen.getByDisplayValue('blue');
+            // A browser clicks the radio an arrow key moves to.
+            fireEvent.keyDown(screen.getByDisplayValue('red'), { key: 'ArrowDown' });
+            fireEvent.click(blue);
+            fireEvent.keyUp(blue, { key: 'ArrowDown' });
+            expect(blue).toBeChecked();
+            expect(mocks.processes.askUserResponse).not.toHaveBeenCalled();
+            fireEvent.keyDown(blue, { key: 'Enter' });
+            await waitFor(() => expect(mocks.processes.askUserResponse).toHaveBeenCalledExactlyOnceWith('proc-1', {
+                batchId: 'batch-1', answers: [{ questionId: 'q-1', answer: 'blue' }],
+            }));
+        });
+
+        it('keeps Submit for several questions and several picks', () => {
+            const { unmount } = render(<AskUserInline batch={makeBatch([makeQuestion({ type: 'multi-select' })])} processId="proc-1" onAnswered={vi.fn()} />);
+            fireEvent.click(screen.getByDisplayValue('blue'));
+            expect(screen.getByTestId('ask-user-submit-all-btn')).toBeEnabled();
+            unmount();
+            render(<AskUserInline batch={makeBatch([makeQuestion(), makeQuestion({ questionId: 'q-2', type: 'yes-no', options: undefined, index: 1 })])} processId="proc-2" onAnswered={vi.fn()} />);
+            fireEvent.click(screen.getByDisplayValue('blue'));
+            expect(screen.getByTestId('ask-user-submit-all-btn')).toBeInTheDocument();
+            expect(mocks.processes.askUserResponse).not.toHaveBeenCalled();
         });
     });
 

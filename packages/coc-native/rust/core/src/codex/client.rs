@@ -113,6 +113,7 @@ enum Message {
     RunTurn(Box<TurnRequest>),
     Cancel(TurnId),
     Steer(String, String, oneshot::Sender<bool>),
+    Ask(&'static str, String, oneshot::Sender<Result<String, String>>),
     Approve(TurnId, u64, bool),
     Close,
 }
@@ -215,6 +216,19 @@ impl CodexClient {
         rx
     }
 
+    /// Send `method` with `params` (JSON object text) to the running process;
+    /// its result as JSON text, or why there is none. A process that is not
+    /// up is not started for it.
+    pub fn ask(
+        &self,
+        method: &'static str,
+        params: String,
+    ) -> oneshot::Receiver<Result<String, String>> {
+        let (reply, rx) = oneshot::channel();
+        self.send(Message::Ask(method, params, reply));
+        rx
+    }
+
     /// Answer a [`TurnOutput::Approval`]: run the command (`allow`) or decline
     /// it. A turn that ended meanwhile ignores it.
     pub fn answer_approval(&self, turn: TurnId, approval: u64, allow: bool) {
@@ -250,6 +264,9 @@ fn refuse(message: Message) {
         }
         Message::Steer(_, _, reply) => {
             let _ = reply.send(false);
+        }
+        Message::Ask(_, _, reply) => {
+            let _ = reply.send(Err(CLIENT_CLOSED.into()));
         }
         Message::Wire(..)
         | Message::Approve(..)
@@ -297,6 +314,7 @@ enum Purpose {
     ThreadResume(TurnId),
     TurnStart(TurnId),
     Steer(oneshot::Sender<bool>),
+    Ask(oneshot::Sender<Result<String, String>>),
     Interrupt,
 }
 
@@ -453,6 +471,13 @@ impl Actor {
             Message::RunTurn(request) => self.start_turn(*request),
             Message::Cancel(id) => self.cancel(id),
             Message::Steer(thread_id, input, reply) => self.steer(thread_id, input, reply),
+            Message::Ask(method, params, reply) => {
+                if self.live.as_ref().is_some_and(|live| live.alive && live.ready) {
+                    self.request(method, &params, Purpose::Ask(reply), REQUEST_TIMEOUT);
+                } else {
+                    let _ = reply.send(Err(CLOSED.into()));
+                }
+            }
             Message::Approve(turn, approval, allow) => self.answer_approval(turn, approval, allow),
             Message::Close => self.close(),
         }
@@ -643,6 +668,11 @@ impl Actor {
     fn on_response(&mut self, pending: Pending, outcome: Outcome) {
         match outcome {
             Err(error) => self.on_failure(pending, &error.message),
+            Ok(result) if matches!(pending.purpose, Purpose::Ask(_)) => {
+                if let Purpose::Ask(reply) = pending.purpose {
+                    let _ = reply.send(Ok(result.unwrap_or_else(|| "null".into())));
+                }
+            }
             Ok(result) => {
                 let result = result.as_deref().and_then(Json::parse).unwrap_or(Json::Null);
                 match pending.purpose {
@@ -703,7 +733,7 @@ impl Actor {
                     Purpose::Steer(reply) => {
                         let _ = reply.send(true);
                     }
-                    Purpose::Interrupt => {}
+                    Purpose::Ask(_) | Purpose::Interrupt => {}
                 }
             }
         }
@@ -717,6 +747,9 @@ impl Actor {
             }
             Purpose::Steer(reply) => {
                 let _ = reply.send(false);
+            }
+            Purpose::Ask(reply) => {
+                let _ = reply.send(Err(reason.to_owned()));
             }
             Purpose::SkillRoots | Purpose::Interrupt => {}
         }

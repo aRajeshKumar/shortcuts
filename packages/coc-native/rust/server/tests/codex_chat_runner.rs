@@ -30,7 +30,7 @@ use coc_server::agent_tools::AgentTools;
 use coc_server::chat_database::ChatDatabase;
 use coc_server::chat_runner::ChatTurns;
 use coc_server::chat_turns::Provider;
-use coc_server::codex_provider::{CodexLaunch, CodexProvider, END_TURN};
+use coc_server::codex_provider::{CodexLaunch, CodexProvider, END_TURN, NOTHING_TO_WAIT_FOR};
 use coc_server::internal::Registry;
 use coc_server::live_config::LiveConfig;
 use coc_server::restart_recovery::RestartRecovery;
@@ -156,7 +156,13 @@ struct Setup {
 }
 
 impl Setup {
-    async fn new(node_program: String, prompt: &str, decision: &'static str) -> Self {
+    /// With `idle_wait`, a wait for nothing is told so after that many ms.
+    async fn new(
+        node_program: String,
+        prompt: &str,
+        decision: &'static str,
+        idle_wait: Option<u64>,
+    ) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let data = dir.path().join("data");
         let root = dir.path().join("repo");
@@ -180,7 +186,7 @@ impl Setup {
             "turnIndex": 0, "timeline": [],
         }]);
         insert_process_json(&database, &chat.to_string(), &turns.to_string()).unwrap();
-        Self::start(dir, chats, node_program, prompt, decision).await
+        Self::start(dir, chats, node_program, prompt, decision, idle_wait).await
     }
 
     /// This test's server, on the chats and folders in `dir`.
@@ -190,6 +196,7 @@ impl Setup {
         node_program: String,
         prompt: &str,
         decision: &'static str,
+        idle_wait: Option<u64>,
     ) -> Self {
         let data = dir.path().join("data");
         let root = dir.path().join("repo");
@@ -226,6 +233,9 @@ impl Setup {
         // What the user wrote, below what CoC adds, picks what Codex does.
         env.insert("FAKE_CODEX_LAST_LINE".into(), "1".into());
         env.insert("COC_CODEX_SESSIONS_DIR".into(), home.join("sessions").to_string_lossy().into());
+        if let Some(idle_wait) = idle_wait {
+            env.insert("COC_CODEX_IDLE_WAIT_MS".into(), idle_wait.to_string());
+        }
         let launch = CodexLaunch {
             start_dir: dir.path().to_owned(),
             program: Some((node_program.clone(), vec![script.to_string_lossy().into_owned()])),
@@ -259,7 +269,7 @@ impl Setup {
         drop((chats, node, turns, provider, registry, upstream));
         let chats = ChatDatabase::default();
         chats.open(dir.path().join("data").to_str().unwrap()).unwrap();
-        Self::start(dir, chats, program, "", decision).await
+        Self::start(dir, chats, program, "", decision, None).await
     }
 
     /// Store the person's next message, which the next run answers.
@@ -430,6 +440,25 @@ impl Setup {
         self.log().lines().filter(|line| line.starts_with("turn/steer")).count()
     }
 
+    /// Until Codex was steered once, which `text` did.
+    async fn steered(&self, text: &str) {
+        while self.steers() == 0 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let log = self.log();
+        let steer = log.lines().find(|line| line.starts_with("turn/steer")).unwrap();
+        assert!(steer.contains(text), "{steer}");
+    }
+
+    /// Until Codex was asked `times` times whether sub-agents of the chat run.
+    async fn looked(&self, times: usize) {
+        let looks =
+            || self.log().lines().filter(|line| line.starts_with("thread/loaded/list")).count();
+        while looks() < times {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
     /// Until the agent waits in `wait_agent`, as the chat's live turn shows.
     async fn in_wait(&self) {
         loop {
@@ -463,9 +492,15 @@ macro_rules! setup {
     ($prompt:expr) => {
         setup!($prompt, "deny")
     };
+    ($prompt:expr, idle_wait: $ms:expr) => {
+        match node() {
+            Some(node) => Setup::new(node, $prompt, "deny", Some($ms)).await,
+            None => return eprintln!("skipped: node not found"),
+        }
+    };
     ($prompt:expr, $decision:expr) => {
         match node() {
-            Some(node) => Setup::new(node, $prompt, $decision).await,
+            Some(node) => Setup::new(node, $prompt, $decision, None).await,
             None => return eprintln!("skipped: node not found"),
         }
     };
@@ -801,5 +836,115 @@ async fn a_turn_that_ended_before_it_was_told_ends_as_it_did() {
     let end = setup.end();
     assert_eq!(end["outcome"], "done", "{end}");
     assert_eq!(end["response"], "gave up", "{end}");
+    assert_eq!(setup.waiting(), ["result-1"]);
+}
+
+/// How long a wait for nothing runs in these tests before it is told so.
+const IDLE_WAIT_MS: u64 = 300;
+
+#[tokio::test]
+async fn a_wait_that_nothing_can_end_is_told_so_after_the_delay() {
+    let setup = setup!("please wait_agent", idle_wait: IDLE_WAIT_MS);
+    setup.run(|_| async {}).await;
+    let end = setup.end();
+    assert_eq!(end["outcome"], "done", "{end}");
+    assert_eq!(end["response"], format!("steered: {NOTHING_TO_WAIT_FOR}"), "{end}");
+    assert_eq!(setup.steers(), 1, "{}", setup.log());
+    assert!(setup.log().contains("thread/loaded/list"), "{}", setup.log());
+    let mut person = setup.turns().into_iter().filter(|turn| turn["role"] == "user");
+    assert!(!person.any(|turn| turn.to_string().contains(NOTHING_TO_WAIT_FOR)));
+}
+
+#[tokio::test]
+async fn a_wait_that_nothing_can_end_is_told_so_once() {
+    let setup = setup!("please wait_agent stubbornly", idle_wait: IDLE_WAIT_MS);
+    let setup = &setup;
+    setup
+        .run(|_| async move {
+            setup.steered(NOTHING_TO_WAIT_FOR).await;
+            // The steer did not end the wait: a few delays later, still once.
+            tokio::time::sleep(Duration::from_millis(4 * IDLE_WAIT_MS)).await;
+            setup.call("stop", json!({ "processId": "chat" })).await;
+        })
+        .await;
+    assert_eq!(setup.end()["outcome"], "cancelled");
+    assert_eq!(setup.steers(), 1, "{}", setup.log());
+}
+
+#[tokio::test]
+async fn a_wait_beside_its_own_running_sub_agent_is_not_told_after_the_delay() {
+    let setup = setup!("please subagent then wait_agent", idle_wait: IDLE_WAIT_MS);
+    let setup = &setup;
+    setup
+        .run(|_| async move {
+            setup.in_wait().await;
+            tokio::time::sleep(Duration::from_millis(4 * IDLE_WAIT_MS)).await;
+            setup.call("stop", json!({ "processId": "chat" })).await;
+        })
+        .await;
+    assert_eq!(setup.end()["outcome"], "cancelled");
+    assert_eq!(setup.steers(), 0, "{}", setup.log());
+    // Its own sub-agent is known from the turn: Codex is not even asked.
+    assert!(!setup.log().contains("thread/loaded/list"), "{}", setup.log());
+}
+
+#[tokio::test]
+async fn a_wait_for_a_sub_agent_of_an_earlier_turn_that_runs_is_not_told() {
+    let setup = setup!("please earlier helper then wait_agent", idle_wait: IDLE_WAIT_MS);
+    let setup = &setup;
+    setup
+        .run(|_| async move {
+            // Looked at after the delay, and again after the next one.
+            setup.looked(2).await;
+            setup.call("stop", json!({ "processId": "chat" })).await;
+        })
+        .await;
+    assert_eq!(setup.end()["outcome"], "cancelled");
+    assert_eq!(setup.steers(), 0, "{}", setup.log());
+}
+
+#[tokio::test]
+async fn a_result_before_the_delay_tells_it_to_end_its_turn_and_nothing_more() {
+    let setup = setup!("please wait_agent stubbornly", idle_wait: 2 * IDLE_WAIT_MS);
+    let setup = &setup;
+    setup
+        .run(|_| async move {
+            setup.in_wait().await;
+            setup.server_message("result-1", true);
+            setup.steered(END_TURN).await;
+            tokio::time::sleep(Duration::from_millis(4 * IDLE_WAIT_MS)).await;
+            setup.call("stop", json!({ "processId": "chat" })).await;
+        })
+        .await;
+    assert_eq!(setup.end()["outcome"], "cancelled");
+    assert_eq!(setup.steers(), 1, "{}", setup.log());
+    assert!(!setup.log().contains(NOTHING_TO_WAIT_FOR), "{}", setup.log());
+    assert_eq!(setup.waiting(), ["result-1"]);
+}
+
+#[tokio::test]
+async fn a_wait_naming_a_finished_agent_is_told_so_after_the_delay() {
+    let setup = setup!("please done helper then wait_agent", idle_wait: IDLE_WAIT_MS);
+    setup.run(|_| async {}).await;
+    let end = setup.end();
+    assert_eq!(end["outcome"], "done", "{end}");
+    assert_eq!(end["response"], format!("steered: {NOTHING_TO_WAIT_FOR}"), "{end}");
+    assert_eq!(setup.steers(), 1, "{}", setup.log());
+}
+
+#[tokio::test]
+async fn a_wait_naming_a_running_agent_of_an_earlier_turn_is_left_alone() {
+    let setup = setup!("please wait_agent for the earlier helper", idle_wait: IDLE_WAIT_MS);
+    setup.server_message("result-1", false);
+    let setup = &setup;
+    setup
+        .run(|_| async move {
+            // Once for the result when the wait starts, then after two delays.
+            setup.looked(3).await;
+            setup.call("stop", json!({ "processId": "chat" })).await;
+        })
+        .await;
+    assert_eq!(setup.end()["outcome"], "cancelled");
+    assert_eq!(setup.steers(), 0, "{}", setup.log());
     assert_eq!(setup.waiting(), ["result-1"]);
 }

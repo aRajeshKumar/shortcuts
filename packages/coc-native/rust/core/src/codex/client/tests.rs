@@ -494,6 +494,22 @@ fn a_process_dying_mid_turn_fails_it_and_the_next_turn_respawns() {
 }
 
 #[test]
+fn asks_the_running_process_and_gives_its_answer_or_error() {
+    let fake = fake!();
+    let client = CodexClient::new(false);
+    let ask = |method, params: &str| block(client.ask(method, params.into()));
+    assert_eq!(ask("thread/loaded/list", "{}"), Err(CLOSED.into()), "no process is started");
+    run(&client, &fake, None, "one");
+    let loaded = ask("thread/loaded/list", "{}").expect("an answer");
+    assert_eq!(json(&loaded).get("data"), Some(&json(r#"["thread-1"]"#)));
+    let read = ask("thread/read", r#"{"threadId":"nope"}"#);
+    assert_eq!(read, Err("thread not loaded".into()));
+    client.close();
+    assert_eq!(ask("thread/loaded/list", "{}"), Err(CLIENT_CLOSED.into()));
+    assert_eq!(fake.count("spawn"), 1);
+}
+
+#[test]
 fn close_fails_running_turns_and_refuses_later_work() {
     let fake = fake!();
     let client = CodexClient::new(false);

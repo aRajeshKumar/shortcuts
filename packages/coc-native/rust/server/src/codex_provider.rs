@@ -24,10 +24,16 @@
 //!   it with Node's messages, a stop interrupts it (`Request aborted`), a
 //!   message steers it (`turn/steer`).
 //! - CoC gives a thread's result, a project's answer or another message of its
-//!   own only after the turn. So while the agent only waits in `wait_agent`,
-//!   with none of its own sub-agents running, a message of the server's own
-//!   that waits in the chat, or comes, steers [`END_TURN`] in once per wait
-//!   (`Waiting`): the wait ends, then the turn, then the message has its turn.
+//!   own only after the turn. So while the agent only waits in `wait_agent`
+//!   (for any agents, or the ones it names), with no sub-agent of its thread
+//!   running (seen in this turn's items, or from an earlier turn as
+//!   `thread/loaded/list` and `thread/read` tell), a message of the server's
+//!   own that waits in the chat, or comes, steers [`END_TURN`] in once per
+//!   wait (`Waiting`): the wait ends, then the turn, then the message has its
+//!   turn. A wait that nothing in the chat can end (no message waits either)
+//!   gets [`NOTHING_TO_WAIT_FOR`] instead after `COC_CODEX_IDLE_WAIT_MS`
+//!   (30 s); one hint per wait. Without Codex's word on earlier sub-agents,
+//!   [`END_TURN`] still goes in and the hint does not.
 //! - Every command Codex asks about is screened layer by layer
 //!   ([`Guard::check_wrapped`]); without the guard all are declined, as Node's
 //!   client does without a handler.
@@ -55,7 +61,7 @@ use coc_base::claude_proxy::codex_args;
 use coc_native_core::agent_rules;
 use coc_native_core::agent_rules::models::context_window;
 use coc_native_core::agent_turn::TurnTimersConfig;
-use coc_native_core::codex::client::{ThreadOptions, ABORTED, ASKING_POLICY};
+use coc_native_core::codex::client::{CodexClient, ThreadOptions, ABORTED, ASKING_POLICY};
 use coc_native_core::codex::compaction_watch::{CompactionWatch, WatchedCompaction};
 use coc_native_core::codex::items::COC_LLM_TOOLS_MCP_SERVER_NAME;
 use coc_native_core::codex::options::{turn_input, APPROVAL_POLICY, SANDBOX_MODE};
@@ -94,6 +100,16 @@ const TOOL_TIMEOUT_SEC: u64 = 31_536_000;
 pub const END_TURN: &str =
     "A message for this chat has arrived (a thread result, a project answer \
      or another message from CoC). CoC delivers it when you end your turn. End your turn now.";
+/// What a turn is told when its wait for nothing has lasted `IDLE_WAIT_MS` and
+/// no sub-agent of its thread runs.
+pub const NOTHING_TO_WAIT_FOR: &str =
+    "Nothing in this chat can end this wait: no sub-agent of yours is running. \
+     If you wait for a CoC thread, a project or a person: CoC delivers their messages \
+     as a new turn when you end this one. End your turn now.";
+/// How long a wait for nothing runs before it is told so (`COC_CODEX_IDLE_WAIT_MS`).
+const IDLE_WAIT_MS: f64 = 30_000.0;
+/// How long the look for running sub-agents may take.
+const CHILDREN_TIMEOUT: Duration = Duration::from_secs(10);
 /// The switch, for messages.
 const SWITCH: &str = "COC_TURN_OWNER_CODEX=server";
 /// Variables a provider's process never gets: the owner switches are this
@@ -230,6 +246,8 @@ pub struct CodexProvider {
     chats: ChatDatabase,
     questions: OneShots,
     wsl: WslAgents,
+    /// How long a wait for nothing runs before it is told so.
+    idle_wait: Duration,
 }
 
 /// The thread config of CoC's tools (Node's `threadConfig`).
@@ -386,17 +404,19 @@ struct Turn<'a> {
     chats: ChatDatabase,
     chat: String,
     waiting: Waiting,
+    idle_wait: Duration,
 }
 
 /// What the agent of a turn waits for, from the turn's items: its `wait_agent`
 /// call that runs, if any, and Codex's own sub-agents that run.
 #[derive(Default)]
 struct Waiting {
-    /// A running wait for no agents named (`collaboration/wait_agent`).
+    /// A running wait (`collaboration/wait_agent`), for the agents it names
+    /// or for any.
     wait: bool,
     /// By thread id. One whose end the turn does not see counts as running.
     agents: HashSet<String>,
-    /// [`END_TURN`] went in during this wait.
+    /// [`END_TURN`] or [`NOTHING_TO_WAIT_FOR`] went in during this wait.
     told: bool,
 }
 
@@ -420,11 +440,10 @@ impl Waiting {
             ids.filter_map(Value::as_str).map(str::to_owned).collect::<Vec<_>>()
         };
         match (item["type"].as_str(), item["tool"].as_str(), item["kind"].as_str()) {
-            // A wait for agents it names waits for its own: it is left alone.
+            // Whatever it names: one that ended, or never was, wakes nobody.
             (Some("collabAgentToolCall"), Some("wait"), _) => {
-                let wait = started && named().is_empty();
-                if wait != self.wait {
-                    (self.wait, self.told) = (wait, false);
+                if started != self.wait {
+                    (self.wait, self.told) = (started, false);
                 }
                 true
             }
@@ -461,7 +480,14 @@ impl Turn<'_> {
         let (mut stopped, mut steerable) = (false, true);
         // Questions still open when the turn ends are dropped with this.
         let mut tasks = JoinSet::new();
+        // When a wait for nothing is looked at again (`end_idle_wait`).
+        let mut idle: Option<tokio::time::Instant> = None;
         loop {
+            idle = match (self.waiting.only_waits(), idle) {
+                (false, _) => None,
+                (true, None) => Some(tokio::time::Instant::now() + self.idle_wait),
+                (true, idle) => idle,
+            };
             let out = tokio::select! {
                 out = outputs.recv() => out,
                 () = cancel.cancelled(), if !stopped => {
@@ -496,6 +522,14 @@ impl Turn<'_> {
                 }
                 _ = usage.tick() => {
                     self.poll().await;
+                    continue;
+                }
+                () = tokio::time::sleep_until(idle.unwrap_or_else(tokio::time::Instant::now)),
+                    if idle.is_some() =>
+                {
+                    // Not told: looked at again after another delay.
+                    idle = None;
+                    self.end_idle_wait().await;
                     continue;
                 }
             };
@@ -562,10 +596,32 @@ impl Turn<'_> {
         if !self.waiting.only_waits() || !has_server_message(&self.chats, &self.chat).await {
             return;
         }
+        // A sub-agent of an earlier turn that runs may still end the wait.
+        if children_run(self.lease.client(), self.thread.clone()).await != Some(true) {
+            self.tell(END_TURN);
+        }
+    }
+
+    /// A wait for nothing that has lasted, with no message of the server's
+    /// own: unless a sub-agent of the thread still runs, from an earlier turn
+    /// too, nothing can end it, and the agent is told so. A look that fails
+    /// tells nothing.
+    async fn end_idle_wait(&mut self) {
+        if !self.waiting.only_waits() {
+            return;
+        }
+        if children_run(self.lease.client(), self.thread.clone()).await == Some(false) {
+            self.tell(NOTHING_TO_WAIT_FOR);
+        }
+    }
+
+    /// Steer `text` in, once per wait. A turn that does not take it has ended
+    /// anyway.
+    fn tell(&mut self, text: &str) {
         self.waiting.told = true;
         let (client, thread) = (self.lease.client(), self.thread.clone());
         let (taken, _) = oneshot::channel();
-        let message = Steer { text: END_TURN.into(), attachments: Vec::new(), taken };
+        let message = Steer { text: text.into(), attachments: Vec::new(), taken };
         // As a user's message: Codex may end the turn at once.
         tokio::spawn(steer(client, thread, message, self.wsl.clone()));
     }
@@ -588,9 +644,41 @@ impl Turn<'_> {
     }
 }
 
+/// Whether a sub-agent of `thread` runs a turn, from any turn; `None` when
+/// Codex does not say in time.
+async fn children_run(client: Arc<CodexClient>, thread: Option<String>) -> Option<bool> {
+    let thread = thread?;
+    tokio::time::timeout(CHILDREN_TIMEOUT, any_child_runs(&client, &thread)).await.ok()?
+}
+
+/// Whether a sub-agent of `thread` runs a turn: Codex loads every thread a
+/// thread spawns, in any turn, on the same process, with its parent and
+/// status. `None` when Codex does not say.
+async fn any_child_runs(client: &CodexClient, thread: &str) -> Option<bool> {
+    let loaded = ask(client, "thread/loaded/list", json!({})).await?;
+    let ids = loaded["data"].as_array()?.iter().filter_map(Value::as_str);
+    for id in ids.filter(|id| *id != thread) {
+        // One unloaded since the list is not running.
+        let Some(read) = ask(client, "thread/read", json!({ "threadId": id })).await else {
+            continue;
+        };
+        let child = &read["thread"];
+        if child["parentThreadId"] == thread && child["status"]["type"] == "active" {
+            return Some(true);
+        }
+    }
+    Some(false)
+}
+
+/// Codex's answer to `method`, if it gave one.
+async fn ask(client: &CodexClient, method: &'static str, params: Value) -> Option<Value> {
+    let answer = client.ask(method, params.to_string()).await.ok()?.ok()?;
+    serde_json::from_str(&answer).ok()
+}
+
 /// Steer the running turn of `thread`; not taken before the thread exists.
 async fn steer(
-    client: Arc<coc_native_core::codex::client::CodexClient>,
+    client: Arc<CodexClient>,
     thread: Option<String>,
     steer: Steer,
     wsl: Option<Arc<WslAgent>>,
@@ -609,7 +697,9 @@ impl CodexProvider {
     pub fn new(launch: CodexLaunch, chats: ChatDatabase, wsl: WslAgents) -> Self {
         let ttl = launch.number("COC_WARM_CLIENT_TTL_MS", clients::DEFAULT_TTL_MS);
         let pinned = launch.number("COC_PINNED_WARM_MAX", clients::DEFAULT_PINNED_MAX);
+        let idle_wait = launch.number("COC_CODEX_IDLE_WAIT_MS", IDLE_WAIT_MS);
         Self {
+            idle_wait: Duration::from_millis(idle_wait as u64),
             launch: Arc::new(launch),
             clients: CodexClients::new(ttl, pinned, chats.warmth().clone()),
             chats,
@@ -753,6 +843,7 @@ impl CodexProvider {
             chats: self.chats.clone(),
             chat: turn.ask.turn.process_id.clone(),
             waiting: Waiting::default(),
+            idle_wait: self.idle_wait,
         };
         let end = run.follow(&mut outputs, links).await;
         // The written reply has settled once the outputs end.

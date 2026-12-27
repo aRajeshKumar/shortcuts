@@ -4,7 +4,12 @@
 // interrupted; "write slowly" streams part of a message and holds it too.
 // "wait_agent" holds it in a running `collaboration/wait_agent` call (after a
 // sub-agent of its own starts, with "subagent"), which a steer ends; with
-// "give up", the turn ends at once with the call still open.
+// "give up", the turn ends at once with the call still open; "stubbornly",
+// a steer is taken and the wait goes on. "earlier helper" leaves a running
+// sub-agent thread, as one an earlier turn spawned, that no item of the turn
+// shows; "for the earlier helper", the wait names it. "done helper" starts a
+// sub-agent that finishes at once, and the wait names it.
+// `thread/loaded/list` and `thread/read` tell the sub-agent threads.
 // FAKE_CODEX_LOG, when set, gets one line per spawn and request.
 // FAKE_RPC picks the one-shot RPC behaviour: rate limits ('exit', 'hang',
 // 'error', else a result) and compaction ('unsupported', 'compact-error',
@@ -39,6 +44,8 @@ const asked = new Map(); // server request id -> { threadId, turnId }
 const active = new Map(); // threadId -> turnId (held turns)
 const loaded = new Set();
 const waits = new Map(); // threadId -> the running wait_agent item
+const stubborn = new Set(); // threadIds whose wait a steer does not end
+const children = new Map(); // sub-agent threadId -> { parent: threadId, running }
 const textOf = (input) => input.filter(p => p.type === 'text').map(p => p.text).join(' ');
 
 /** An agentMessage streamed as deltas; `text` may be longer than the deltas. */
@@ -180,13 +187,23 @@ readline.createInterface({ input: process.stdin }).on('line', async (line) => {
             }
             if (text.includes('approve')) return ask(threadId, turnId, text);
             if (text.includes('wait_agent')) {
+                if (text.includes('earlier helper')) children.set('agent-0', { parent: threadId, running: true });
+                if (text.includes('done helper')) {
+                    children.set('agent-2', { parent: threadId, running: false });
+                    for (const kind of ['started', 'completed']) {
+                        notify('item/completed', { threadId, turnId, item: { type: 'subAgentActivity', id: `s-${++itemSeq}`, kind, agentThreadId: 'agent-2', agentPath: '/root/done' } });
+                    }
+                }
                 if (text.includes('subagent')) {
+                    children.set('agent-1', { parent: threadId, running: true });
                     notify('item/completed', { threadId, turnId, item: { type: 'subAgentActivity', id: `s-${++itemSeq}`, kind: 'started', agentThreadId: 'agent-1', agentPath: '/root/helper' } });
                 }
-                const wait = { type: 'collabAgentToolCall', id: `w-${++itemSeq}`, tool: 'wait', status: 'inProgress', senderThreadId: threadId, receiverThreadIds: [], agentsStates: {} };
+                const named = text.includes('done helper') ? ['agent-2'] : text.includes('for the earlier helper') ? ['agent-0'] : [];
+                const wait = { type: 'collabAgentToolCall', id: `w-${++itemSeq}`, tool: 'wait', status: 'inProgress', senderThreadId: threadId, receiverThreadIds: named, agentsStates: {} };
                 notify('item/started', { threadId, turnId, item: wait });
                 if (text.includes('give up')) return finish(threadId, turnId, 'gave up');
                 waits.set(threadId, wait);
+                if (text.includes('stubbornly')) stubborn.add(threadId);
                 active.set(threadId, turnId);
                 return;
             }
@@ -200,6 +217,7 @@ readline.createInterface({ input: process.stdin }).on('line', async (line) => {
                 return send({ id: msg.id, error: { code: -32600, message: `expected active turn id \`${expectedTurnId}\` but found \`${turnId}\`` } });
             }
             send({ id: msg.id, result: { turnId } });
+            if (stubborn.has(threadId)) return;
             const wait = waits.get(threadId);
             if (wait) {
                 waits.delete(threadId);
@@ -214,8 +232,19 @@ readline.createInterface({ input: process.stdin }).on('line', async (line) => {
             send({ id: msg.id, result: {} });
             active.delete(threadId);
             waits.delete(threadId);
+            stubborn.delete(threadId);
             notify('turn/completed', { threadId, turn: { id: turnId, status: 'interrupted', error: null } });
             return;
+        }
+        case 'thread/loaded/list':
+            return send({ id: msg.id, result: { data: [...loaded, ...children.keys()], nextCursor: null } });
+        case 'thread/read': {
+            const { threadId } = msg.params;
+            const child = children.get(threadId);
+            if (!child && !loaded.has(threadId)) return send({ id: msg.id, error: { code: -32600, message: 'thread not loaded' } });
+            const parentThreadId = child?.parent ?? null;
+            const status = (child ? child.running : active.has(threadId)) ? { type: 'active', activeFlags: [] } : { type: 'idle' };
+            return send({ id: msg.id, result: { thread: { id: threadId, parentThreadId, status, turns: [] } } });
         }
         default:
             if (msg.id !== undefined) send({ id: msg.id, error: { code: -32601, message: 'unknown' } });

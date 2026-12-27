@@ -660,8 +660,13 @@ fn a_wait_beside_its_own_running_sub_agents_is_left_alone() {
 }
 
 #[test]
-fn a_wait_that_names_its_agents_waits_for_its_own() {
+fn a_wait_that_names_agents_only_waits_unless_one_of_them_runs() {
     let mut waiting = Waiting::default();
+    // Named, but finished or never there: nothing of its own runs.
     assert!(waiting.see(&wait(true, &["a"])));
-    assert!(!waiting.only_waits());
+    assert!(waiting.only_waits());
+    assert!(waiting.see(&activity("started", "a")));
+    assert!(!waiting.only_waits(), "a runs");
+    assert!(waiting.see(&activity("completed", "a")));
+    assert!(waiting.only_waits());
 }

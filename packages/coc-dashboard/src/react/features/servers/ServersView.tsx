@@ -13,6 +13,7 @@ import {
 import { useRemoteServerHealth } from '../../hooks/useRemoteServerHealth';
 import { getHostname } from '../../utils/config';
 import { createRpcClient, rpcBaseFromApiBase, rpcTargetOf } from '../../api/rpc';
+import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { useAdminServer } from '../../admin/adminTarget';
 import { Button, Dialog } from '../../ui';
 import { SandboxCapacityState, ServerService } from '@plusplusoneplusplus/coc-api';
@@ -804,6 +805,9 @@ export function ServersView() {
     const sawOfflineRef = useRef<Set<string>>(new Set());
     const restartTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
     const [loadError, setLoadError] = useState<string | undefined>();
+    // Why the last Remove or Reconnect failed; cleared by the next try or the dismiss button.
+    const [actionError, setActionError] = useState<string | undefined>();
+    const removingIdsRef = useRef<Set<string>>(new Set());
     const [view, setView] = useState<ViewMode>('split');
     const [filter, setFilter] = useState<FilterMode>('all');
     const [search, setSearch] = useState('');
@@ -961,21 +965,51 @@ export function ServersView() {
         setServers(await listRemoteServers(...ownerArg));
     };
 
-    const handleRemove = async (id: string) => {
-        const server = servers.find(s => s.id === id);
-        if (!confirm(tr('servers.removeServerConfirm', { label: server?.label ?? id }))) return;
-        await removeRemoteServer(id, ...ownerArg);
-        setServers(await listRemoteServers(...ownerArg));
+    const reasonOf = (e: unknown) => getSpaCocClientErrorMessage(e, tr('common.unknownError'));
+
+    // Reads the list again after an action that worked; a failed read must not look like a failed action.
+    const reloadServers = async () => {
+        try {
+            setServers(await listRemoteServers(...ownerArg));
+            setLoadError(undefined);
+        } catch (e) {
+            setLoadError(tr('servers.listReadFailed', { reason: reasonOf(e) }));
+        }
     };
 
+    const handleRemove = async (id: string) => {
+        if (removingIdsRef.current.has(id)) { return; }
+        const label = servers.find(s => s.id === id)?.label ?? id;
+        if (!confirm(tr('servers.removeServerConfirm', { label }))) { return; }
+        removingIdsRef.current.add(id);
+        setActionError(undefined);
+        try {
+            await removeRemoteServer(id, ...ownerArg);
+        } catch (e) {
+            setActionError(tr('servers.removeFailed', { label, reason: reasonOf(e) }));
+            return;
+        } finally {
+            removingIdsRef.current.delete(id);
+        }
+        setServers(prev => prev.filter(s => s.id !== id));
+        await reloadServers();
+    };
+
+    // A far computer that stays unreachable is not a failure here: the server answers and the next health check
+    // shows the tunnel's own error on the server. Only a refused request is reported.
     const handleReconnect = async (id: string) => {
+        const label = servers.find(s => s.id === id)?.label ?? id;
         setReconnectingId(id);
+        setActionError(undefined);
         try {
             await reconnectServer(id, ...ownerArg);
-            setServers(await listRemoteServers(...ownerArg));
+        } catch (e) {
+            setActionError(tr('servers.reconnectFailed', { label, reason: reasonOf(e) }));
+            return;
         } finally {
             setReconnectingId(undefined);
         }
+        await reloadServers();
     };
 
     // Restart targets the *remote* process (POST /api/servers/:id/restart). Distinct from Reconnect, which only
@@ -1146,6 +1180,26 @@ export function ServersView() {
                     data-testid="servers-view-load-error"
                 >
                     {loadError}
+                </div>
+            )}
+
+            {actionError && (
+                <div
+                    role="alert"
+                    className="mx-4 mt-3 px-3 py-2 rounded border border-danger-bright/40 bg-danger-bright/10 text-xs text-danger-bright flex items-center gap-2 flex-shrink-0"
+                    data-testid="servers-view-action-error"
+                >
+                    <span className="min-w-0 flex-1">{actionError}</span>
+                    <button
+                        type="button"
+                        aria-label={tr('common.dismiss')}
+                        title={tr('common.dismiss')}
+                        data-testid="servers-view-action-error-dismiss"
+                        className="flex-shrink-0 rounded px-1 hover:bg-black/5 dark:hover:bg-white/10"
+                        onClick={() => setActionError(undefined)}
+                    >
+                        ×
+                    </button>
                 </div>
             )}
 

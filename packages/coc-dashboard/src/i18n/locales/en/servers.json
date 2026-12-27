@@ -142,5 +142,8 @@
     "failedToLoadDiagramRenderer": "Failed to load diagram renderer",
     "connectingEllipsis": "connecting…",
     "idleLower": "idle",
-    "removeServerConfirm": "Remove the server “{{label}}”?"
+    "removeServerConfirm": "Remove the server “{{label}}”?",
+    "removeFailed": "Could not remove “{{label}}”: {{reason}}",
+    "reconnectFailed": "Could not reconnect “{{label}}”: {{reason}}",
+    "listReadFailed": "Could not read the server list: {{reason}}"
 }

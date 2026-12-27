@@ -142,5 +142,8 @@
     "failedToLoadDiagramRenderer": "无法加载图表渲染器",
     "connectingEllipsis": "正在连接…",
     "idleLower": "空闲",
-    "removeServerConfirm": "移除服务器“{{label}}”？"
+    "removeServerConfirm": "移除服务器“{{label}}”？",
+    "removeFailed": "无法移除“{{label}}”：{{reason}}",
+    "reconnectFailed": "无法重新连接“{{label}}”：{{reason}}",
+    "listReadFailed": "无法读取服务器列表：{{reason}}"
 }

@@ -420,6 +420,120 @@ describe('ServersView', () => {
         await waitFor(() => expect(registryMocks.listRemoteServers).toHaveBeenCalledTimes(2));
     });
 
+    async function openCardAction(label: string, action: 'remove' | 'reconnect') {
+        const card = screen.getAllByTestId('server-card').find(c => c.textContent?.includes(label))!;
+        fireEvent.click(within(card).getByTestId('server-card-menu-btn'));
+        await act(async () => {
+            fireEvent.click(screen.getByTestId(`server-card-menu-${action}`));
+        });
+    }
+
+    it('a failed Remove names the server, gives the reason and keeps the entry', async () => {
+        vi.spyOn(window, 'confirm').mockReturnValue(true);
+        registryMocks.listRemoteServers.mockResolvedValue([URL_REMOTE]);
+        registryMocks.removeRemoteServer.mockRejectedValueOnce(new Error('registry is read-only'));
+
+        render(<ServersView />);
+        switchToGrid();
+        await waitFor(() => expect(screen.getAllByTestId('server-card')).toHaveLength(2));
+        await openCardAction(URL_REMOTE.label, 'remove');
+
+        const banner = await screen.findByTestId('servers-view-action-error');
+        expect(banner.textContent).toContain(URL_REMOTE.label);
+        expect(banner.textContent).toContain('registry is read-only');
+        expect(screen.getAllByTestId('server-card')).toHaveLength(2);
+        expect(registryMocks.listRemoteServers).toHaveBeenCalledTimes(1);
+    });
+
+    it('the Remove error goes away when dismissed, and with the next try', async () => {
+        vi.spyOn(window, 'confirm').mockReturnValue(true);
+        registryMocks.listRemoteServers.mockResolvedValue([URL_REMOTE]);
+        registryMocks.removeRemoteServer.mockRejectedValue(new Error('registry is read-only'));
+
+        render(<ServersView />);
+        switchToGrid();
+        await waitFor(() => expect(screen.getAllByTestId('server-card')).toHaveLength(2));
+        await openCardAction(URL_REMOTE.label, 'remove');
+        fireEvent.click(await screen.findByTestId('servers-view-action-error-dismiss'));
+        expect(screen.queryByTestId('servers-view-action-error')).toBeNull();
+
+        await openCardAction(URL_REMOTE.label, 'remove');
+        await screen.findByTestId('servers-view-action-error');
+        let finish!: () => void;
+        registryMocks.removeRemoteServer.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
+        await openCardAction(URL_REMOTE.label, 'remove');
+        expect(screen.queryByTestId('servers-view-action-error')).toBeNull();
+        await act(async () => { finish(); });
+    });
+
+    it('a double click on Remove sends one request', async () => {
+        vi.spyOn(window, 'confirm').mockReturnValue(true);
+        registryMocks.listRemoteServers.mockResolvedValueOnce([URL_REMOTE]).mockResolvedValueOnce([]);
+        let finish!: () => void;
+        registryMocks.removeRemoteServer.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
+
+        render(<ServersView />);
+        switchToGrid();
+        await waitFor(() => expect(screen.getAllByTestId('server-card')).toHaveLength(2));
+        await openCardAction(URL_REMOTE.label, 'remove');
+        await openCardAction(URL_REMOTE.label, 'remove');
+        await act(async () => { finish(); });
+
+        expect(registryMocks.removeRemoteServer).toHaveBeenCalledTimes(1);
+        await waitFor(() => expect(screen.getAllByTestId('server-card')).toHaveLength(1));
+    });
+
+    it('a Remove that worked but whose list read failed drops the entry and says the list could not be read', async () => {
+        vi.spyOn(window, 'confirm').mockReturnValue(true);
+        registryMocks.listRemoteServers
+            .mockResolvedValueOnce([URL_REMOTE])
+            .mockRejectedValueOnce(new Error('network error'));
+
+        render(<ServersView />);
+        switchToGrid();
+        await waitFor(() => expect(screen.getAllByTestId('server-card')).toHaveLength(2));
+        await openCardAction(URL_REMOTE.label, 'remove');
+
+        await waitFor(() => expect(screen.getAllByTestId('server-card')).toHaveLength(1));
+        expect(screen.getByTestId('servers-view-load-error').textContent).toContain('network error');
+        expect(screen.queryByTestId('servers-view-action-error')).toBeNull();
+    });
+
+    it('a failed Reconnect names the server, gives the reason and the button works again', async () => {
+        registryMocks.listRemoteServers.mockResolvedValue([SSH_REMOTE]);
+        registryMocks.reconnectServer.mockRejectedValueOnce(new Error('owner server unreachable'));
+
+        render(<ServersView />);
+        switchToGrid();
+        await waitFor(() => expect(screen.getAllByTestId('server-card')).toHaveLength(2));
+        await openCardAction(SSH_REMOTE.label, 'reconnect');
+
+        const banner = await screen.findByTestId('servers-view-action-error');
+        expect(banner.textContent).toContain(SSH_REMOTE.label);
+        expect(banner.textContent).toContain('owner server unreachable');
+
+        const card = screen.getAllByTestId('server-card').find(c => c.textContent?.includes(SSH_REMOTE.label))!;
+        fireEvent.click(within(card).getByTestId('server-card-menu-btn'));
+        const button = screen.getByTestId('server-card-menu-reconnect') as HTMLButtonElement;
+        expect(button.disabled).toBe(false);
+        await act(async () => { fireEvent.click(button); });
+        expect(registryMocks.reconnectServer).toHaveBeenCalledTimes(2);
+        await waitFor(() => expect(screen.queryByTestId('servers-view-action-error')).toBeNull());
+    });
+
+    it('a successful Reconnect shows no error', async () => {
+        registryMocks.listRemoteServers.mockResolvedValue([SSH_REMOTE]);
+
+        render(<ServersView />);
+        switchToGrid();
+        await waitFor(() => expect(screen.getAllByTestId('server-card')).toHaveLength(2));
+        await openCardAction(SSH_REMOTE.label, 'reconnect');
+
+        await waitFor(() => expect(registryMocks.listRemoteServers).toHaveBeenCalledTimes(2));
+        expect(screen.queryByTestId('servers-view-action-error')).toBeNull();
+        expect(screen.queryByTestId('servers-view-load-error')).toBeNull();
+    });
+
     it('clicking Restart opens a confirmation dialog with a disruption warning and sends nothing yet', async () => {
         registryMocks.listRemoteServers.mockResolvedValue([URL_REMOTE]);
 

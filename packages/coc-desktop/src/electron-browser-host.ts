@@ -563,7 +563,11 @@ function runNav(entry: BrowserEntry, action: string): void {
 }
 
 function setBounds(entry: BrowserEntry, bounds: HtmlPageBounds | null): void {
+    const appearing = bounds !== null && !entry.shown;
     entry.shown = bounds !== null;
+    // A zoom change while the tab was hidden can stay unrendered until Chromium next syncs the
+    // view, so apply the tab's zoom again as it appears.
+    if (appearing && entry.contents && !entry.contents.isDestroyed()) { entry.contents.setZoomFactor(entry.pageZoom / 100); }
 }
 
 /** Deliver background input to the guest itself; CDP keyboard input would reach the embedder's focused element. */

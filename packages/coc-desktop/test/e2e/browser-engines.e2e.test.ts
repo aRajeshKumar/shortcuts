@@ -93,9 +93,10 @@ describe.skipIf(skip).each(engines)('%s live desktop browser contract', engine =
         const zoom = steps.get('zoom');
         expect(zoom).toMatchObject({ update: { ok: true }, saved: 150, reset: { ok: true }, shell: 1.25 });
         // WebKit before macOS 26 shows page zoom only in the width of views with known bounds.
-        const measured = (keys: string[]) => zoom?.dprExcludesZoom ? keys.filter(key => ['active', 'created', 'earlyResetActive', 'resetActive'].includes(key)) : keys;
+        const measured = (keys: string[]) => zoom?.dprExcludesZoom ? keys.filter(key => ['active', 'created', 'earlyResetActive', 'resetActive', 'resetNew'].includes(key)) : keys;
         if (engine !== 'wkwebview') expect(zoom?.dprExcludesZoom).toBe(false);
         for (const key of measured(['active', 'inactive', 'created', 'navigated', 'restored'])) expect(zoom?.[key]).toBeCloseTo(1.5);
+        if (engine === 'electron') expect(zoom?.resetHiddenNew).toBeCloseTo(1);
         for (const key of measured(['earlyResetActive', 'earlyResetInactive', 'resetActive', 'resetInactive', 'resetNew'])) expect(zoom?.[key]).toBeCloseTo(1);
     }, 90_000);
 

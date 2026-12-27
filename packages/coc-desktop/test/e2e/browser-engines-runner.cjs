@@ -254,10 +254,18 @@ app.whenReady().then(async () => {
         const reset = await call(other, 'setPageZoom', 100);
         const resetActive = await ratio('main', baseline, 1, 420 * 1.25);
         const resetInactive = await ratio('other', otherBaseline, 1);
-        const resetNew = await ratio('new', baseline, 1);
+        // A hidden tab in the shell's window may hold its old rendering until shown, so the page's
+        // own zoom is measured once it is shown; while hidden, Electron must already hold the zoom.
+        const resetHiddenNew = engine !== 'electron' ? null : await waitFor(() => {
+            const page = webContents.getAllWebContents().find(page => !page.isDestroyed() && page.getURL().includes('tab=new'));
+            return page && Math.abs(page.getZoomFactor() - 1) < 0.005 ? page.getZoomFactor() : null;
+        }, 'hidden new tab zoom factor');
+        await call(main, 'hide', 'main');
+        await call(main, 'setBounds', 'new', { x: 350, y: 70, width: 420, height: 320 });
+        const resetNew = await ratio('new', baseline, 1, 420 * 1.25);
         emit('zoom', {
             dprExcludesZoom, update, active, inactive, created, navigated, restored,
-            saved: saved.pageZoomPercent, reset, earlyResetActive, earlyResetInactive, resetActive, resetInactive, resetNew, shell: main.webContents.getZoomFactor(),
+            saved: saved.pageZoomPercent, reset, earlyResetActive, earlyResetInactive, resetActive, resetInactive, resetHiddenNew, resetNew, shell: main.webContents.getZoomFactor(),
         });
     } else if (blankImportCheck) {
         emit('blank-authenticated', { url: home.url, report: reports.get('main'), receivedCookies: importedRequests.get('main') });

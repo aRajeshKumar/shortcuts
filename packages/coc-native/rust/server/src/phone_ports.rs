@@ -14,11 +14,14 @@
 //! ([`Front::serve_connection`]). Until [`PhonePorts::open`] has named the data
 //! folder, the gate refuses everything. [`crate::phones`] opens and closes the
 //! ports.
+//!
+//! A phone that gets in with its key is noted as seen ([`PhonePairings::seen`]),
+//! and again every few minutes while its connection stays open ([`PhoneUse`]).
 
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, OnceLock, PoisonError};
 use std::time::Duration;
 
 use auth::pairing::gate::{is_tailnet_address, Door, PhoneGate, Verdict};
@@ -32,6 +35,7 @@ use tokio::sync::Mutex;
 use tokio::task::JoinHandle;
 use tokio_util::sync::{CancellationToken, DropGuard};
 
+use crate::pairings::PhonePairings;
 use crate::proxy::{self, Front, ProxyBody};
 
 /// A phone's credential: `<device id> <device secret>`.
@@ -49,14 +53,18 @@ const RECHECK_EVERY: Duration = Duration::from_secs(60);
 /// How long the pairing port's last requests may take once it closes.
 const PAIRING_GRACE: Duration = Duration::from_secs(2);
 
-/// Decides which phones' requests go on.
+/// Decides which phones' requests go on, and notes who got in with their key.
 #[derive(Clone, Default)]
-pub struct Gate(Arc<OnceLock<PhoneGate>>);
+pub struct Gate {
+    check: Arc<OnceLock<PhoneGate>>,
+    pairings: Arc<OnceLock<PhonePairings>>,
+}
 
 impl Gate {
     /// The answer to a request that may not go on; `None` when it may. `door`
     /// is the phones' port it came through. On the public port that is `None`,
-    /// and only clients from the tailnet are checked.
+    /// and only clients from the tailnet are checked. `phone` is the
+    /// connection's: a phone that gets in with its key uses it.
     pub fn refusal(
         &self,
         door: Option<Door>,
@@ -64,6 +72,7 @@ impl Gate {
         uri: &Uri,
         headers: &HeaderMap,
         upgrade: bool,
+        phone: &PhoneUse,
     ) -> Option<Response<ProxyBody>> {
         let door =
             door.or_else(|| is_tailnet_address(&peer.ip().to_string()).then_some(Door::Tailnet))?;
@@ -72,29 +81,83 @@ impl Gate {
         }
         let verdict = match door {
             Door::PairingPort if upgrade => Verdict::Forbidden,
-            door => self.verdict(door, uri, headers),
+            door => self.verdict(door, uri, headers, phone),
         };
         refused(verdict, upgrade)
     }
 
     /// Judges the path that is passed on, not the target's scheme and host.
-    fn verdict(&self, door: Door, uri: &Uri, headers: &HeaderMap) -> Verdict {
-        let Some(gate) = self.0.get() else { return Verdict::Forbidden };
+    fn verdict(&self, door: Door, uri: &Uri, headers: &HeaderMap, phone: &PhoneUse) -> Verdict {
+        let Some(gate) = self.check.get() else { return Verdict::Forbidden };
         let target = uri.path_and_query().map_or("/", |target| target.as_str());
         let credential = credential(headers);
-        let verdict = gate.check(door, target, credential.as_deref());
-        if verdict != Verdict::Allow || !target.starts_with(REMOTE_PREFIX) {
-            return verdict;
+        let verdict = judge(gate, door, target, credential.as_deref());
+        // A call open to all proves no phone, whatever key it carries.
+        let keyed =
+            verdict == Verdict::Allow && gate.check(door, target, None) == Verdict::Unauthenticated;
+        if let (true, Some(credential), Some(pairings)) = (keyed, credential, self.pairings.get()) {
+            let mode = if door == Door::TunnelPhone {
+                PairingMode::Tunnel
+            } else {
+                PairingMode::Tailscale
+            };
+            phone.seen(pairings, mode, &credential);
         }
-        // What the other server is asked passes the same rules, and phones pair
-        // only with the server that they reach themselves.
-        let units: Vec<u16> = target.encode_utf16().collect();
-        let Some((_, path)) = remote_path_units(&units) else { return Verdict::Forbidden };
-        let path = String::from_utf16_lossy(&path);
-        if names_device_call(&path) {
-            return Verdict::Forbidden;
+        verdict
+    }
+}
+
+fn judge(gate: &PhoneGate, door: Door, target: &str, credential: Option<&str>) -> Verdict {
+    let verdict = gate.check(door, target, credential);
+    if verdict != Verdict::Allow || !target.starts_with(REMOTE_PREFIX) {
+        return verdict;
+    }
+    // What the other server is asked passes the same rules, and phones pair
+    // only with the server that they reach themselves.
+    let units: Vec<u16> = target.encode_utf16().collect();
+    let Some((_, path)) = remote_path_units(&units) else { return Verdict::Forbidden };
+    let path = String::from_utf16_lossy(&path);
+    if names_device_call(&path) {
+        return Verdict::Forbidden;
+    }
+    gate.check(door, &path, credential)
+}
+
+/// The phone that uses one connection. While the connection stays open,
+/// upgraded or not, its use is noted every [`PhonePairings::seen_every`]; it
+/// stops when the last copy of this goes with the connection.
+#[derive(Clone, Default)]
+pub struct PhoneUse(Arc<std::sync::Mutex<Option<Using>>>);
+
+struct Using {
+    credential: String,
+    _noting: DropGuard,
+}
+
+impl PhoneUse {
+    /// The phone with `credential` got in through this connection.
+    fn seen(&self, pairings: &PhonePairings, mode: PairingMode, credential: &str) {
+        let mut parts = credential.split_whitespace();
+        let (Some(id), Some(secret)) = (parts.next(), parts.next()) else { return };
+        pairings.seen(mode, id, secret);
+        let mut using = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if using.as_ref().is_some_and(|using| using.credential == credential) {
+            return;
         }
-        gate.check(door, &path, credential.as_deref())
+        let ended = CancellationToken::new();
+        let stop = ended.clone();
+        let (pairings, id, secret) = (pairings.clone(), id.to_owned(), secret.to_owned());
+        tokio::spawn(async move {
+            let every = pairings.seen_every();
+            let mut ticks = tokio::time::interval_at(tokio::time::Instant::now() + every, every);
+            loop {
+                tokio::select! {
+                    () = stop.cancelled() => return,
+                    _ = ticks.tick() => pairings.seen(mode, &id, &secret),
+                }
+            }
+        });
+        *using = Some(Using { credential: credential.to_owned(), _noting: ended.drop_guard() });
     }
 }
 
@@ -242,6 +305,11 @@ impl PhonePorts {
         self.gate.clone()
     }
 
+    /// Where the gate notes the phones that got in with their key.
+    pub fn note_use(&self, pairings: &PhonePairings) {
+        let _ = self.gate.pairings.set(pairings.clone());
+    }
+
     /// What answers the requests that the gate lets in.
     pub fn connect(&self, front: &Front) {
         let _ = self.front.set(front.clone());
@@ -261,7 +329,7 @@ impl PhonePorts {
         if *known != options {
             return Err("the phones' ports are open with other settings".to_owned());
         }
-        if self.gate.0.set(PhoneGate::new(&options.data_dir)).is_err() {
+        if self.gate.check.set(PhoneGate::new(&options.data_dir)).is_err() {
             return Ok(());
         }
         if options.tunnel_port && has_devices(&options.data_dir, PairingMode::Tunnel) {

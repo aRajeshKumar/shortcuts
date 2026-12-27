@@ -5,7 +5,9 @@
 
 use std::convert::Infallible;
 use std::net::SocketAddr;
+use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
+use std::task::{Context, Poll};
 use std::time::Duration;
 
 use auth::pairing::gate::Door;
@@ -23,6 +25,7 @@ use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
 use hyper::{Method, Response, StatusCode};
 use hyper_util::client::legacy::Client;
 use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
@@ -30,7 +33,7 @@ use tower_service::Service;
 
 use crate::live_config::LiveConfig;
 use crate::node_connections::NodeConnector;
-use crate::phone_ports::Gate;
+use crate::phone_ports::{Gate, PhoneUse};
 use crate::rpc::{with_causes, Upstream};
 use crate::services::{Caller, Codec, Route};
 use crate::{batch, calls, services, streams, web_pages, websocket};
@@ -202,10 +205,13 @@ impl Front {
             let app = self.app.clone();
             let asker = Asker { caller: Caller { peer, gated: self.gated }, door };
             let closed = closed.clone();
+            let phone = PhoneUse::default();
+            let stream = Held { io: stream, _phone: phone.clone() };
             tokio::spawn(async move {
                 let service = hyper::service::service_fn(move |req: hyper::Request<Incoming>| {
                     let mut req = req.map(Body::new);
                     req.extensions_mut().insert(asker);
+                    req.extensions_mut().insert(phone.clone());
                     let answer = app.clone().call(req);
                     async move {
                         let mut res = answer.await?;
@@ -229,6 +235,53 @@ impl Front {
                 let _ = tokio::time::timeout(grace, connection).await;
             });
         }
+    }
+}
+
+/// A connection's stream, with the phone that uses it: an upgraded connection
+/// keeps the stream, so that lives as long as the connection.
+struct Held<T> {
+    io: T,
+    _phone: PhoneUse,
+}
+
+impl<T: AsyncRead + Unpin> AsyncRead for Held<T> {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.io).poll_read(cx, buf)
+    }
+}
+
+impl<T: AsyncWrite + Unpin> AsyncWrite for Held<T> {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<std::io::Result<usize>> {
+        Pin::new(&mut self.io).poll_write(cx, buf)
+    }
+
+    fn poll_write_vectored(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        bufs: &[std::io::IoSlice<'_>],
+    ) -> Poll<std::io::Result<usize>> {
+        Pin::new(&mut self.io).poll_write_vectored(cx, bufs)
+    }
+
+    fn is_write_vectored(&self) -> bool {
+        self.io.is_write_vectored()
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.io).poll_flush(cx)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.io).poll_shutdown(cx)
     }
 }
 
@@ -293,8 +346,10 @@ async fn once_ready(
 /// Refuse what a phone may not ask, when the gate is here.
 async fn pass_gate(State(gate): State<Option<Gate>>, req: Request, next: Next) -> AxumResponse {
     let Asker { caller, door } = put_in(&req);
+    let phone = req.extensions().get::<PhoneUse>().cloned().unwrap_or_default();
     let refusal = gate.and_then(|gate| {
-        gate.refusal(door, caller.peer, req.uri(), req.headers(), is_upgrade(req.headers()))
+        let upgrade = is_upgrade(req.headers());
+        gate.refusal(door, caller.peer, req.uri(), req.headers(), upgrade, &phone)
     });
     match refusal {
         Some(refusal) => {

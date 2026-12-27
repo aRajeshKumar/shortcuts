@@ -66,6 +66,7 @@ impl Phones {
         let ways = WaysIn { settings: self.settings.clone(), ports: self.ports.clone(), identity };
         let own_port = ways.config().prop("serve").prop("devTunnelPhonePortEnabled");
         let own_port = own_port != Js::Bool(false);
+        self.ports.note_use(&self.pairings);
         self.ports.open(data_dir.clone(), &host, port, own_port).await?;
         let home = coc_base::paths::home_dir().ok_or("home directory not found")?;
         let files = Files {

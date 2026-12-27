@@ -4,8 +4,10 @@
 //! lock, because auth-sdk reads the list, changes it and writes it back.
 //!
 //! Phones come in through the ports of [`crate::phone_ports`], whose gate reads
-//! `devices.json`. What proves a phone that pairs or renews its token is the
-//! secret in the request, not where it came from. [`crate::phones`] opens the
+//! `devices.json` and tells [`PhonePairings::seen`] who got in with their key:
+//! that becomes the phone's `last_seen_at`, at most once in a few minutes.
+//! What proves a phone that pairs or renews its token is the secret in the
+//! request, not where it came from. [`crate::phones`] opens the
 //! way in for each pairing.
 //!
 //! Dev Tunnel tokens are made here with the `devtunnel` tool that this machine
@@ -14,7 +16,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use auth::pairing::{
     system_clock, tunnel, OpenedPairing, PairingConfig, PairingError, PairingErrorKind,
@@ -38,6 +40,8 @@ use crate::services::{failed, Answer, Code, ConnectError, Registry};
 
 /// coc-api's `PAIRING_QR_PREFIX`.
 const QR_PREFIX: &str = "coc-pair:";
+/// How often at most a phone's use is written to `devices.json`.
+const SEEN_EVERY: Duration = Duration::from_secs(5 * 60);
 
 /// Where the store keeps what it has.
 pub struct Files {
@@ -50,16 +54,68 @@ pub struct Files {
 }
 
 /// The pairing store, once it is known where its files are.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct PhonePairings {
     open: Arc<Mutex<Option<(PathBuf, Pairings)>>>,
     ways: Arc<OnceLock<WaysIn>>,
     /// Held while the way in opens or closes: it must not close between
     /// its opening and the window being there.
     door: Arc<tokio::sync::Mutex<()>>,
+    /// When the use of each phone was last written down.
+    noted: Arc<Mutex<HashMap<String, Instant>>>,
+    seen_every: Duration,
+}
+
+impl Default for PhonePairings {
+    fn default() -> Self {
+        Self::noting_use_every(SEEN_EVERY)
+    }
 }
 
 impl PhonePairings {
+    /// A store that writes a phone's use down at most once per `every`.
+    pub fn noting_use_every(every: Duration) -> Self {
+        Self {
+            open: Arc::default(),
+            ways: Arc::default(),
+            door: Arc::default(),
+            noted: Arc::default(),
+            seen_every: every,
+        }
+    }
+
+    /// How often at most a phone's use is written down.
+    pub fn seen_every(&self) -> Duration {
+        self.seen_every
+    }
+
+    /// The phone `id` got in over `mode` with `secret`: that becomes its
+    /// `last_seen_at`, unless it was written less than [`Self::seen_every`]
+    /// ago. The write runs on a thread of its own, so the request never waits
+    /// for it, and under the lock of every other change. auth-sdk checks the
+    /// phone again before it writes: a phone removed meanwhile stays removed.
+    pub fn seen(&self, mode: PairingMode, id: &str, secret: &str) {
+        let now = Instant::now();
+        {
+            let mut noted = self.noted.lock().unwrap_or_else(PoisonError::into_inner);
+            noted.retain(|_, at| now.duration_since(*at) < self.seen_every);
+            if noted.contains_key(id) {
+                return;
+            }
+            noted.insert(id.to_owned(), now);
+        }
+        let (store, id, secret) = (self.clone(), id.to_owned(), secret.to_owned());
+        tokio::task::spawn_blocking(move || {
+            let open = store.open.lock().unwrap_or_else(PoisonError::into_inner);
+            let Some((_, pairings)) = &*open else { return };
+            if let Err(error) = pairings.authenticate(&id, &secret, mode) {
+                if error.kind == PairingErrorKind::Io {
+                    eprintln!("[devices] noting that a phone was used failed: {error}");
+                }
+            }
+        });
+    }
+
     /// Runs `work` off the async threads; `None` until the store is open.
     async fn run<T: Send + 'static>(
         &self,

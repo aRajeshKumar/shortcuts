@@ -11,7 +11,9 @@ use crate::common;
 use axum::http::{HeaderMap, HeaderValue, Uri};
 use axum::Router;
 use bytes::Bytes;
-use coc_server::phone_ports::PhonePorts;
+use coc_server::pairings::{Files, PhonePairings};
+use coc_server::phone_ports::{PhonePorts, PhoneUse};
+use coc_server::phones::WaysIn;
 use coc_server::proxy::{Front, Readiness};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -22,6 +24,8 @@ use tokio::sync::watch;
 const TAILSCALE: &str = "X-Coc-Device: dev-ts secret\r\n";
 const TUNNEL: &str = "X-Coc-Device: dev-tunnel secret\r\n";
 const SERVICE: &str = "/rpc/coc.v1.ServerService";
+/// When the phones of [`devices`] paired and were last seen.
+const PAIRED: &str = "2026-12-24T00:00:00.000Z";
 
 /// Answers `Node: <path> <what marks a phone>` once it has the whole request.
 async fn node() -> SocketAddr {
@@ -56,12 +60,11 @@ struct Doors {
 fn devices(data: &Path, modes: &[(&str, &str)]) {
     let secret_hash: String =
         Sha256::digest("secret").iter().map(|byte| format!("{byte:02x}")).collect();
-    let at = "2026-12-24T00:00:00.000Z";
     let devices: Vec<Value> = modes
         .iter()
         .map(|(id, mode)| {
             json!({ "id": id, "name": id, "mode": mode, "secretHash": secret_hash,
-                    "pairedAt": at, "lastSeenAt": at })
+                    "pairedAt": PAIRED, "lastSeenAt": PAIRED })
         })
         .collect();
     std::fs::write(data.join("devices.json"), json!({ "devices": devices }).to_string()).unwrap();
@@ -103,6 +106,39 @@ impl Doors {
             "pairing" => self.ports.pairing().await,
             _ => self.ports.tunnel().await,
         }
+    }
+
+    /// Opens the pairings on this folder, which note a phone's use at most
+    /// once per `every`.
+    fn note_use(&self, every: Duration) {
+        let pairings = PhonePairings::noting_use_every(every);
+        let data = self.data.path();
+        let ways = WaysIn { settings: None, ports: self.ports.clone(), identity: "id-1".into() };
+        let authorized_keys = data.join("authorized_keys");
+        let (data_dir, host_key_dir) = (data.to_owned(), data.to_owned());
+        pairings
+            .open(ways, Files { data_dir, authorized_keys, host_key_dir, window_ms: None })
+            .unwrap();
+        self.ports.note_use(&pairings);
+    }
+
+    fn devices_file(&self) -> Vec<u8> {
+        std::fs::read(self.data.path().join("devices.json")).unwrap()
+    }
+
+    /// The `lastSeenAt` of phone `id`, once it is no longer `before`.
+    async fn seen_after(&self, id: &str, before: &str) -> String {
+        for _ in 0..400 {
+            let list: Value = serde_json::from_slice(&self.devices_file()).unwrap();
+            let phones = list["devices"].as_array().unwrap();
+            let phone = phones.iter().find(|phone| phone["id"] == id).unwrap();
+            let seen = phone["lastSeenAt"].as_str().unwrap();
+            if seen != before {
+                return seen.to_owned();
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        panic!("{id} was not seen after {before}");
     }
 
     fn saved(&self, file: &str) -> Option<Value> {
@@ -308,7 +344,8 @@ async fn nothing_opens_or_passes_before_the_folder_is_named() {
     let peer = "100.64.0.7:5000".parse().unwrap();
     let gate = PhonePorts::default().gate();
     let create = format!("{SERVICE}/CreateDevice").parse().unwrap();
-    let refusal = gate.refusal(None, peer, &create, &HeaderMap::new(), false).unwrap();
+    let refusal =
+        gate.refusal(None, peer, &create, &HeaderMap::new(), false, &PhoneUse::default()).unwrap();
     assert_eq!(refusal.status(), 403);
 }
 
@@ -325,8 +362,14 @@ async fn the_public_port_checks_tailnet_clients() {
         if let Some(credential) = credential {
             headers.insert("x-coc-device", HeaderValue::from_static(credential));
         }
-        let answer =
-            gate.refusal(None, peer.parse().unwrap(), &"/".parse().unwrap(), &headers, false);
+        let answer = gate.refusal(
+            None,
+            peer.parse().unwrap(),
+            &"/".parse().unwrap(),
+            &headers,
+            false,
+            &PhoneUse::default(),
+        );
         answer.map(|answer| answer.status().as_u16())
     };
     for phone in ["100.64.0.7:1", "[::ffff:100.100.1.2]:1", "[fd7a:115c:a1e0::5]:1"] {
@@ -354,4 +397,53 @@ async fn a_closing_pairing_port_answers_the_request_it_is_at() {
     let read = tokio::time::timeout(Duration::from_secs(5), stream.read_to_string(&mut answer));
     read.await.unwrap().unwrap();
     assert!(answer.contains("Node: /rpc/coc.v1.ServerService/CreateDevice"), "{answer}");
+}
+
+/// A phone that gets in with its key is seen, and seen again while its
+/// connection stays open, on both ways in. It ends with the connection.
+#[tokio::test]
+async fn a_phone_is_seen_while_its_connection_stays_open() {
+    let doors = Doors::open(here).await;
+    doors.note_use(Duration::from_millis(100));
+    for (way, phone, id) in [("tunnel", TUNNEL, "dev-tunnel"), ("tailnet", TAILSCALE, "dev-ts")] {
+        let port = doors.port(way).await;
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        let request = format!("GET / HTTP/1.1\r\nHost: phone\r\n{phone}\r\n");
+        stream.write_all(request.as_bytes()).await.unwrap();
+        let mut answer = [0; 12];
+        stream.read_exact(&mut answer).await.unwrap();
+        assert_eq!(&answer[9..], b"200", "{way}");
+        let first = doors.seen_after(id, PAIRED).await;
+        assert!(first.as_str() > PAIRED, "{first}");
+        // No more requests, but the connection is still open.
+        doors.seen_after(id, &first).await;
+        drop(stream);
+        // A write under way may still end.
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let written = doors.devices_file();
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert_eq!(doors.devices_file(), written, "{way}: nothing is written once it closed");
+    }
+}
+
+/// Only a phone that gets in with its own key is seen.
+#[tokio::test]
+async fn a_refused_phone_or_an_open_call_is_not_seen() {
+    let doors = Doors::open(here).await;
+    doors.note_use(Duration::from_millis(100));
+    let written = doors.devices_file();
+    let tunnel = doors.port("tunnel").await;
+    assert_eq!(status(tunnel, "/", "X-Coc-Device: dev-tunnel wrong\r\n").await, 401);
+    assert_eq!(status(tunnel, "/", TAILSCALE).await, 401);
+    let tailnet = doors.port("tailnet").await;
+    assert_eq!(status(tailnet, "/", "X-Coc-Device: dev-ts wrong\r\n").await, 401);
+    assert_eq!(status(tailnet, "/", TUNNEL).await, 401);
+    // A call open to all proves nobody, whatever key it carries.
+    assert_eq!(status(tunnel, &format!("{SERVICE}/CreateDevice"), TUNNEL).await, 200);
+    assert_eq!(status(tailnet, &format!("{SERVICE}/CreateDevice"), TAILSCALE).await, 200);
+    // Not even a phone's way to another server for a call that is refused.
+    let relay = "/remote/http%3A%2F%2F127.0.0.1%3A4001";
+    assert_eq!(status(tunnel, &format!("{relay}{SERVICE}/ListDevices"), TUNNEL).await, 403);
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(doors.devices_file(), written);
 }

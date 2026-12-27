@@ -1,12 +1,13 @@
 //! `ServerService`: the usage aggregates (`ListTokenUsage`,
 //! `ListTurnPerformance`) from the chat database, and the phone pairing
-//! methods while the front owns the pairings. `RestartServer` without a serve
-//! loop is asked of Node, and `WipeData` deletes only once Node has closed the
-//! canvases.
+//! methods while the front owns the pairings, with when a phone was last seen.
+//! `RestartServer` without a serve loop is asked of Node, and `WipeData`
+//! deletes only once Node has closed the canvases.
 //! That the answers equal Node's is checked by coc's
 //! `test/conformance/rust-front-server.conformance.test.ts`.
 
 use crate::common::{Answers, Front};
+use auth::pairing::gate::Door;
 use base64::prelude::{Engine, BASE64_URL_SAFE_NO_PAD};
 use bytes::Bytes;
 use coc_api::v1::{ListTokenUsageResponse, ListTurnPerformanceResponse};
@@ -20,16 +21,17 @@ use coc_native_core::store::turn_performance::{
 };
 use coc_server::live_config::LiveConfig;
 use coc_server::pairings::{Files, PhonePairings};
-use coc_server::phone_ports::PhonePorts;
+use coc_server::phone_ports::{PhonePorts, PhoneUse};
 use coc_server::phones::WaysIn;
 use coc_server::proxy::{Front as PublicPort, Readiness};
 use coc_server::rpc::Upstream;
 use coc_server::services::{self, Answer, Code, Codec, Registry};
 use coc_server::stores::Stores;
-use hyper::header::HeaderValue;
+use hyper::header::{HeaderMap, HeaderValue};
 use serde_json::{json, Value};
 use std::net::Ipv4Addr;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::watch;
 
 const USAGE: &str = "coc.v1.ServerService/ListTokenUsage";
@@ -462,6 +464,7 @@ fn qr(created: &Value) -> Value {
 struct Pairing {
     front: Front,
     dir: tempfile::TempDir,
+    ports: PhonePorts,
     _ready: watch::Sender<Readiness>,
 }
 
@@ -475,6 +478,19 @@ fn on_the_tailnet() -> Option<Ipv4Addr> {
 impl Pairing {
     /// The pairings with windows of `window_ms`, on a machine with this `address` on the tailnet.
     async fn start(window_ms: u64, address: fn() -> Option<Ipv4Addr>) -> Pairing {
+        Self::start_with(window_ms, address, PhonePairings::default()).await
+    }
+
+    /// Tailscale phones' pairings that note a phone's use at most once per `every`.
+    async fn noting_use_every(every: Duration) -> Pairing {
+        Self::start_with(60_000, on_the_tailnet, PhonePairings::noting_use_every(every)).await
+    }
+
+    async fn start_with(
+        window_ms: u64,
+        address: fn() -> Option<Ipv4Addr>,
+        pairings: PhonePairings,
+    ) -> Pairing {
         let dir = tempfile::tempdir().unwrap();
         let keys = dir.path().join("authorized_keys");
         std::fs::write(&keys, "ssh-ed25519 AAAA coc-pairing-pair-old\nmine\n").unwrap();
@@ -484,7 +500,6 @@ impl Pairing {
         ports.connect(&PublicPort::new(secret, starting, Arc::default(), Some(ports.gate())));
         let data = dir.path().join("data");
         ports.open(data.clone(), "0.0.0.0", MAIN, true).await.unwrap();
-        let pairings = PhonePairings::default();
         let open = |data_dir| {
             let ways = WaysIn { settings: None, ports: ports.clone(), identity: "id-1".into() };
             let (authorized_keys, host_key_dir) = (keys.clone(), dir.path().to_owned());
@@ -495,14 +510,58 @@ impl Pairing {
         // Node restarted within the same front, and another data directory.
         open(data).unwrap();
         open("/elsewhere".into()).unwrap_err();
+        ports.note_use(&pairings);
         let front = Front::with_pairings(pairings).await;
-        let pairing = Pairing { front, dir, _ready: ready };
+        let pairing = Pairing { front, dir, ports, _ready: ready };
         assert_eq!(pairing.keys(), ["mine"], "a crashed run's one-time key goes at start");
         pairing
     }
 
     async fn call(&self, method: &str, request: Value) -> Value {
         self.front.rpc(&format!("ServerService/{method}"), request).await
+    }
+
+    /// Pairs a Tailscale phone: its id and its key, `<device id> <device secret>`.
+    async fn tailscale_phone(&self) -> (String, String) {
+        let tailscale = json!({ "mode": "PAIRING_MODE_TAILSCALE" });
+        let created = self.call("CreatePairing", tailscale).await;
+        let phone = json!({ "pairingSecret": qr(&created)["pairingSecret"], "name": "p" });
+        let claimed = self.call("CreateDevice", phone).await;
+        let id = claimed["device"]["id"].as_str().unwrap().to_owned();
+        let key = format!("{id} {}", claimed["deviceSecret"].as_str().unwrap());
+        (id, key)
+    }
+
+    /// Whether the gate lets in a request for `path` from the tailnet, or
+    /// through `door`, with `key`, on the connection `phone`.
+    fn lets_in(&self, door: Option<Door>, path: &str, key: &str, phone: &PhoneUse) -> bool {
+        let mut headers = HeaderMap::new();
+        headers.insert("x-coc-device", HeaderValue::from_str(key).unwrap());
+        let (peer, uri) = ("100.64.0.7:1".parse().unwrap(), path.parse().unwrap());
+        self.ports.gate().refusal(door, peer, &uri, &headers, false, phone).is_none()
+    }
+
+    /// When the phone `id` was last seen, as listed; `None` once it is gone.
+    async fn last_seen(&self, id: &str) -> Option<Value> {
+        let listed = self.call("ListDevices", json!({})).await;
+        let phones = listed["devices"].as_array()?;
+        phones.iter().find(|phone| phone["id"] == id).map(|phone| phone["lastSeenAt"].clone())
+    }
+
+    /// When the phone `id` was last seen, once that is no longer `before`.
+    async fn seen_after(&self, id: &str, before: &Value) -> Value {
+        for _ in 0..400 {
+            let seen = self.last_seen(id).await.expect("the phone is paired");
+            if seen != *before {
+                return seen;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        panic!("{id} was not seen after {before}");
+    }
+
+    fn devices_file(&self) -> Vec<u8> {
+        std::fs::read(self.dir.path().join("data").join("devices.json")).unwrap()
     }
 
     fn keys_file(&self) -> std::path::PathBuf {
@@ -662,4 +721,50 @@ async fn a_wipe_waits_for_node_and_deletes_nothing_without_it() {
     let told = front.node_got().into_iter().filter(|(path, _)| path.contains("/query/wipe-"));
     let told: Vec<String> = told.map(|(_, body)| body).collect();
     assert_eq!(told, [r#"{"wiped":true}"#]);
+}
+
+#[tokio::test]
+async fn a_phone_that_gets_in_is_seen_at_most_once_in_a_while() {
+    let pairing = Pairing::noting_use_every(Duration::from_secs(3600)).await;
+    let (id, key) = pairing.tailscale_phone().await;
+    let listed = pairing.call("ListDevices", json!({})).await;
+    let paired = listed["devices"][0]["pairedAt"].clone();
+    assert_eq!(pairing.last_seen(&id).await, Some(paired.clone()));
+    let phone = PhoneUse::default();
+    let wrong = format!("{id} wrong");
+    assert!(!pairing.lets_in(None, "/", &wrong, &phone));
+    assert!(!pairing.lets_in(Some(Door::TunnelPhone), "/", &key, &phone), "not its way in");
+    // A call open to all proves nobody, whatever key it carries.
+    assert!(pairing.lets_in(None, "/rpc/coc.v1.ServerService/CreateDevice", &key, &phone));
+    let unchanged = pairing.devices_file();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(pairing.devices_file(), unchanged, "nobody was seen");
+
+    assert!(pairing.lets_in(None, "/", &key, &phone));
+    let seen = pairing.seen_after(&id, &paired).await;
+    assert!(instant(&seen) > instant(&paired));
+    let written = pairing.devices_file();
+    // Right after, on this connection or another, nothing is written again.
+    assert!(pairing.lets_in(None, "/", &key, &phone));
+    assert!(pairing.lets_in(None, "/", &key, &PhoneUse::default()));
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(pairing.devices_file(), written);
+    assert_eq!(pairing.last_seen(&id).await, Some(seen));
+}
+
+#[tokio::test]
+async fn a_removed_phone_stays_removed_while_its_connection_is_open() {
+    let pairing = Pairing::noting_use_every(Duration::from_millis(50)).await;
+    let (id, key) = pairing.tailscale_phone().await;
+    let paired = pairing.last_seen(&id).await.unwrap();
+    let phone = PhoneUse::default();
+    assert!(pairing.lets_in(None, "/", &key, &phone));
+    let first = pairing.seen_after(&id, &paired).await;
+    // Seen again with no request, while the connection stays open.
+    pairing.seen_after(&id, &first).await;
+    assert_eq!(pairing.call("DeleteDevice", json!({ "id": id })).await, json!({}));
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(pairing.last_seen(&id).await, None);
+    assert!(!pairing.lets_in(None, "/", &key, &phone));
+    assert_eq!(pairing.call("ListDevices", json!({})).await, json!({}));
 }

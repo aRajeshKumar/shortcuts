@@ -17,6 +17,8 @@ import { projectRpcFake, resetProjectRpc } from '../../../helpers/project-rpc';
 
 const serversList = vi.fn();
 const request = vi.fn();
+const upNext = vi.hoisted(() => ({ read: vi.fn(), change: vi.fn() }));
+vi.mock('../../../../src/react/api/upNext', async original => ({ ...await original<object>(), readUpNext: upNext.read, changeUpNext: upNext.change }));
 // The registry is read over RPC now; answer it from the same fake list.
 vi.mock('../../../../src/react/utils/serverRegistry', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../../../../src/react/utils/serverRegistry')>()),
@@ -665,6 +667,37 @@ describe('RemoteChatPane', () => {
         fireEvent.click(await screen.findByTestId('sandbox-close-confirm'));
         await waitFor(() => expect(sandboxRpc.updateSandbox).toHaveBeenCalledWith({ sandbox: { id: 'sb1', state: SandboxState.PARKED }, updateMask: { paths: ['state'] }, stopChats: true }, REMOTE));
         await waitFor(() => expect(projectRpcFake.updateProject).toHaveBeenCalledWith({ project: { id: 'group-a', threadMarks: { 'sandbox:rc1': { resolved: true } } }, updateMask: { paths: ['thread_marks'] } }, undefined));
+    });
+
+    it('asks about the waiting tasks last, so that a Cancel changes nothing', async () => {
+        request.mockResolvedValue({ threadMarks: {} });
+        listed(chat({ upNext: ['Fix the footer'] }));
+        upNext.read.mockResolvedValue({ hold: null, tasks: [{ id: 't1', text: 'Fix the footer', files: [] }] });
+        upNext.change.mockResolvedValue(undefined);
+        sandboxRpc.getSandbox.mockResolvedValue({ closeCheck: { running: [{ chatId: 'queue_1', title: 'Fix login', status: 'running' }], waiting: [], repos: [] } });
+        render(<RemoteChatPane project={project} linkId="rc1" />);
+        const ask = async () => {
+            fireEvent.click(await screen.findByTestId('projects-sandbox-more'));
+            fireEvent.click(await screen.findByTestId('projects-sandbox-close'));
+            await screen.findByTestId('sandbox-close-details');
+            expect(screen.queryByTestId('resolve-tasks-drop')).toBeNull();
+        };
+        await ask();
+        fireEvent.click(screen.getByTestId('sandbox-close-cancel'));
+        await waitFor(() => expect(screen.queryByTestId('sandbox-close-details')).toBeNull());
+        expect(screen.queryByTestId('resolve-tasks-drop')).toBeNull();
+
+        await ask();
+        fireEvent.click(screen.getByTestId('sandbox-close-confirm'));
+        const drop = await screen.findByTestId('resolve-tasks-drop');
+        await waitFor(() => expect(drop).toBeEnabled());
+        expect(upNext.change).not.toHaveBeenCalled();
+        expect(sandboxRpc.updateSandbox).not.toHaveBeenCalled();
+
+        fireEvent.click(drop);
+        await waitFor(() => expect(sandboxRpc.updateSandbox).toHaveBeenCalledWith({ sandbox: { id: 'sb1', state: SandboxState.PARKED }, updateMask: { paths: ['state'] }, stopChats: true }, REMOTE));
+        expect(upNext.change).toHaveBeenCalledWith(expect.anything(), 'queue_1', { case: 'remove', value: 't1' });
+        expect(screen.queryByTestId('sandbox-close-details')).toBeNull();
     });
 
     it('falls back to the listing on hosts without the close check', async () => {

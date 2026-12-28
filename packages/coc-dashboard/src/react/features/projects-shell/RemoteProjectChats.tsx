@@ -747,8 +747,9 @@ function SandboxActions({ project, chat, onChanged, onMove, header, slot }: { pr
     };
     // Closing resolves the thread and parks the sandbox: worktrees go, the branch (with a snapshot of uncommitted
     // work) stays, and the next message in the chat brings the sandbox back. With chats still running or waiting, or
-    // work outside a PR, the user confirms first and running chats are stopped.
-    const [resolveTasks, setResolveTasks] = useState(false);
+    // work outside a PR, the user confirms first and running chats are stopped. The waiting tasks are asked about last:
+    // that answer takes effect at once, so no Cancel may follow it.
+    const [resolveTasks, setResolveTasks] = useState<{ stopChats: boolean } | null>(null);
     const [confirmClose, setConfirmClose] = useState<SandboxCloseCheck | null>(null);
     const requestClose = async () => {
         setBusy('close');
@@ -761,10 +762,18 @@ function SandboxActions({ project, chat, onChanged, onMove, header, slot }: { pr
             setConfirmClose(check);
             return;
         }
-        await close(false);
+        await closeAskingTasks(false);
+    };
+    const closeAskingTasks = async (stopChats: boolean) => {
+        setConfirmClose(null);
+        if (chat.upNext.length) {
+            setBusy(null);
+            setResolveTasks({ stopChats });
+            return;
+        }
+        await close(stopChats);
     };
     const close = async (stopChats: boolean) => {
-        setConfirmClose(null);
         setBusy('close');
         setError(null);
         setSummary(null);
@@ -787,7 +796,7 @@ function SandboxActions({ project, chat, onChanged, onMove, header, slot }: { pr
         ...chat.availableRepos.map(name => ({ label: tr('projects.addName', { name }), testId: `projects-sandbox-add-${name}`, title: tr('projects.checkOutNameInThisSandbox', { name }), onSelect: () => void addRepo(name) })),
         ...(isLocalSandboxChat(chat) ? [{ label: tr('projects.applyToMyFolders'), testId: 'projects-sandbox-apply', title: tr('projects.squashThisChatsCommitsIntoYour'), onSelect: () => void apply() }] : []),
         ...(onMove ? [{ label: tr('projects.moveToAnotherComputer'), testId: 'projects-sandbox-move', onSelect: onMove }] : []),
-        { label: tr('projects.resolveAndCloseSandbox'), testId: 'projects-sandbox-close', title: tr('projects.resolveThisChatAndRemoveThe'), onSelect: () => (chat.upNext.length ? setResolveTasks(true) : void requestClose()) },
+        { label: tr('projects.resolveAndCloseSandbox'), testId: 'projects-sandbox-close', title: tr('projects.resolveThisChatAndRemoveThe'), onSelect: () => void requestClose() },
     ];
     const status = busy === 'apply' ? tr('projects.applying') : busy === 'close' ? tr('projects.closing') : busy === 'add' ? tr('projects.addingRepo') : null;
     const controls = (
@@ -807,9 +816,9 @@ function SandboxActions({ project, chat, onChanged, onMove, header, slot }: { pr
     const notices = Boolean(chat.setupFailures.length || summary || error);
     return (
         <div className={`flex flex-none flex-col ${slot && !notices ? '' : 'border-b border-line dark:border-[#2b2b2b]'}`} data-testid="projects-sandbox-actions">
-            {resolveTasks && <ResolveTasksDialog onClose={() => setResolveTasks(false)} ask={{
+            {resolveTasks && <ResolveTasksDialog onClose={() => setResolveTasks(null)} ask={{
                 chatId: chat.chatId, ...(chat.baseUrl ? { baseUrl: chat.baseUrl } : {}),
-                startThread: text => startProjectThread(project.workspaceId, text), resolve: () => void requestClose(),
+                startThread: text => startProjectThread(project.workspaceId, text), resolve: () => void close(resolveTasks.stopChats),
             }} />}
             {slot
                 ? createPortal(controls, slot)
@@ -842,7 +851,7 @@ function SandboxActions({ project, chat, onChanged, onMove, header, slot }: { pr
                     <span>{error}</span>
                 </div>
             )}
-            <SandboxCloseConfirmDialog check={confirmClose} onConfirm={() => void close(true)} onCancel={() => setConfirmClose(null)} />
+            <SandboxCloseConfirmDialog check={confirmClose} onConfirm={() => void closeAskingTasks(true)} onCancel={() => setConfirmClose(null)} />
         </div>
     );
 }

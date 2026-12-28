@@ -5,7 +5,8 @@
  */
 
 import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
-import { tokenUsageFromProto, type Chat, type ChatDecision, type ChatListDetail, type Question } from '@plusplusoneplusplus/coc-api';
+import { UpNextHold, tokenUsageFromProto, type Chat, type ChatDecision, type ChatListDetail, type Question } from '@plusplusoneplusplus/coc-api';
+import { upNextOf } from './upNext';
 
 type Rec = Record<string, unknown>;
 
@@ -90,6 +91,7 @@ export function processFromChat(chat: Chat): Rec {
         answeredQuestions: chat.answeredQuestions.length ? chat.answeredQuestions.map(answeredQuestion) : undefined,
         jobPreview: d?.jobPreview ? compact({ excerpt: d.jobPreview.excerpt, source: d.jobPreview.source, updatedAt: iso(d.jobPreview.updatedAt) }) : undefined,
         ...(d?.extra ?? {}),
+        upNext: chat.upNext?.tasks.length ? upNextOf(chat) : undefined,
         backgroundCommands: chat.backgroundCommands.map(command => ({
             id: command.id, description: command.description, pid: command.pid,
         })),
@@ -143,6 +145,8 @@ export function summaryFromChat(chat: Chat): Rec {
             tokensRemoved: d.compaction.tokensRemoved, error: d.compaction.error || undefined, summary: d.compaction.summary || undefined,
         }) : undefined,
         botControl: d?.botControl ? compact({ ...botControlJson(d) }) : undefined,
+        upNextCount: chat.upNext?.tasks.length || undefined,
+        upNextHeld: (chat.upNext?.hold ?? UpNextHold.UNSPECIFIED) !== UpNextHold.UNSPECIFIED || undefined,
     });
 }
 

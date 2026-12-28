@@ -126,6 +126,16 @@ describe('idle chat catch-up through existing server change subscriptions', () =
         expect(screen.getByText('Old answer')).toBeTruthy();
     });
 
+    it('reads the chat when only its waiting messages changed', async () => {
+        record.mockResolvedValue({ process: { ...shown(), pendingMessages: [{ id: 'm1' }] } });
+        render(<Harness client={clientAt('')} />);
+        await flush();
+        synced(0);
+        changed(0);
+        await flush();
+        expect(read).toHaveBeenCalledExactlyOnceWith('chat');
+    });
+
     it.each(['network', 'sleep'])('recovers the same missed turn after %s', async reason => {
         render(<Harness client={clientAt('')} />);
         await flush();

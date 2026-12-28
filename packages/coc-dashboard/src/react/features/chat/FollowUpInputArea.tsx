@@ -37,7 +37,7 @@ import { MODE_BORDER_COLORS, MODE_ICONS, MODE_TOOLTIPS, cycleMode } from '../../
 import type { ChatMode } from '../../repos/modeConfig';
 import type { SkillItem } from './SlashCommandMenu';
 import type { ModelInfo } from '../../hooks/useModels';
-import type { DeliveryMode } from '@plusplusoneplusplus/coc-shared';
+import type { SendDelivery } from './hooks/useSendMessage';
 import {
     cycleConfiguredEffortTier,
     cycleReasoningEffort,
@@ -101,7 +101,9 @@ export interface FollowUpInputAreaProps {
     setFollowUpInput: (v: string) => void;
     selectedMode: ChatMode;
     setSelectedMode: (mode: ChatMode) => void;
-    onSend: (overrideContent?: string, deliveryMode?: DeliveryMode) => Promise<void>;
+    onSend: (overrideContent?: string, deliveryMode?: SendDelivery) => Promise<void>;
+    /** Enter adds a task to the thread's list while a turn runs, instead of a message for after this turn. */
+    addsTasks?: boolean;
     /** Recovery for the displayed error; omit unless that operation can be retried. */
     onRetry?: () => void;
     retryLabel?: string;
@@ -235,6 +237,7 @@ export function FollowUpInputArea({
     selectedMode,
     setSelectedMode,
     onSend: send,
+    addsTasks = false,
     onRetry,
     retryLabel = tr('common.retry'),
     retrying = false,
@@ -299,7 +302,7 @@ export function FollowUpInputArea({
     const followUpInputRef = useRef(followUpInput);
     followUpInputRef.current = followUpInput;
     const dictation = useDictationDraft(() => followUpInputRef.current, setFollowUpInput, getDictationContext);
-    function onSend(content?: string, mode?: DeliveryMode): Promise<void> {
+    function onSend(content?: string, mode?: SendDelivery): Promise<void> {
         // The recording note below says why; the draft stays in the composer.
         if (demoCapturing || settingsPending) return Promise.resolve();
         // Sending ends voice dictation; the draft as shown is what goes out.
@@ -532,7 +535,7 @@ export function FollowUpInputArea({
                 void onSend(undefined, 'immediate');
             } else if (!e.shiftKey) {
                 e.preventDefault();
-                void onSend(undefined, 'enqueue');
+                void onSend(undefined, addsTasks && isActiveGeneration ? 'up-next' : 'enqueue');
             }
         }
     }
@@ -788,10 +791,10 @@ export function FollowUpInputArea({
             data-mode={modHeld ? 'steer' : 'queue'}
             title={modHeld
                 ? tr('chat.enterSteersTheRunningTurnRelease')
-                : tr('chat.enterQueuesForAfterThisTurn')}
+                : addsTasks ? tr('chat.enterAddsToUpNext') : tr('chat.enterQueuesForAfterThisTurn')}
         >
             <span aria-hidden="true">{modHeld ? '⚡' : '↵'}</span>
-            <span className="sr-only">{modHeld ? tr('chat.steer') : tr('chat.queue')}</span>
+            <span className="sr-only">{modHeld ? tr('chat.steer') : addsTasks ? tr('chat.upNext') : tr('chat.queue')}</span>
         </span>
     );
 

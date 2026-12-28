@@ -6,9 +6,10 @@
 import { describe, it, expect } from 'vitest';
 import { create } from '@bufbuild/protobuf';
 import { formatResidualTasksStatus } from '@plusplusoneplusplus/coc-shared/coc';
-import { SandboxPullRequestState, SandboxState, SandboxThreadState, ThreadMarkSchema } from '@plusplusoneplusplus/coc-api';
+import { SandboxPullRequestState, SandboxState, SandboxThreadState, ThreadMarkSchema, UpNextHold } from '@plusplusoneplusplus/coc-api';
 import { sandboxThread as thread, ts } from '../../../helpers/sandbox-rpc';
 import { filterRepoChats, groupThreads, panelThreads, prLabel, relayThreadGroup, sandboxChatState, sandboxChildThreads, sandboxThreadState, scopeHasThreads, threadQuestionsSource, threadStatusLine, timeAgo, type ThreadItem } from '../../../../src/react/features/projects-shell/ProjectView';
+import { canResolve } from '../../../../src/react/features/projects-shell/ThreadList';
 import { SandboxChatSchema } from '@plusplusoneplusplus/coc-api';
 import { buildChats, buildProjectSections, isMarkedResolved, isThreadResolved, itemStage, threadStage, threadState } from '../../../../src/react/features/projects-shell/projectsModel';
 
@@ -36,6 +37,21 @@ describe('panelThreads', () => {
         // No status line yet: just the title, not the prompt or who started it.
         expect(items[0].subtitle).toBe('');
         expect(items[1].subtitle).toBe('');
+    });
+
+    it('counts the tasks that wait, and needs the user while something holds them', () => {
+        const waiting = buildChats([
+            { id: 'c1', title: 'Retry', status: 'completed', upNextCount: 2, upNextHeld: true, startTime: '2026-12-10T10:00:00Z' },
+            { id: 'c2', title: 'Tests', status: 'running', upNextCount: 1, startTime: '2026-12-10T09:00:00Z' },
+        ]);
+        const link = thread({ id: 'l1', chatId: 'p1', chatStatus: 'completed', upNext: ['Docs'], upNextHold: UpNextHold.BLOCKED,
+            sandboxChats: [create(SandboxChatSchema, { chatId: 'p2', title: 'Child', status: 'cancelled', upNext: ['One', 'Two'], upNextHold: UpNextHold.STOPPED })] });
+        const items = panelThreads(waiting, { kind: 'project', project }, null, { sandbox: [link] });
+        expect(items.map(item => [item.upNext?.chatId, item.upNext?.count, item.state])).toEqual([
+            ['c1', 2, 'needs-you'], ['c2', 1, 'working'], ['p1', 1, 'needs-you'], ['p2', 2, 'needs-you'],
+        ]);
+        // What holds them may be settled by resolving the thread.
+        expect(items.map(canResolve)).toEqual([true, false, true, true]);
     });
 
     it('shows the latest reply as the status line', () => {

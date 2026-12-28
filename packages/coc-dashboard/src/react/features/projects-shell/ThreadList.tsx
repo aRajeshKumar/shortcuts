@@ -30,6 +30,8 @@ export interface ThreadItem {
     /** Second line: the latest reply (the live status line), else the opening prompt or which chat started this thread. */
     subtitle: string;
     state: ShellChat['state'];
+    /** Tasks that wait for the thread's current one, or for the user (`held`), and the chat and server (absent: this one) that keep them. */
+    upNext?: { chatId: string; count: number; held?: boolean; baseUrl?: string };
     /** Running thread: last stream output, for the "No output for N min" hint. */
     lastOutputAt?: string;
     activityAt?: string;
@@ -269,7 +271,7 @@ function isLocalChat(item: ThreadItem): boolean {
 
 /** Resolve / Reopen is offered once a thread has stopped. */
 export function canResolve(item: ThreadItem): boolean {
-    return item.resolved === true || item.state === 'done' || item.state === 'failed' || item.state === 'cancelled';
+    return item.resolved === true || item.state === 'done' || item.state === 'failed' || item.state === 'cancelled' || !!item.upNext?.held;
 }
 
 /** A row's ⋯ menu items, in Claude app order (pure, for tests). */
@@ -439,6 +441,7 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                                                 <span className="flex min-w-0 flex-1 flex-col">
                                                     <span className={cn('truncate text-[13px] text-ink dark:text-[#e0e0e0]', item.unread ? 'font-semibold' : 'font-medium')}>{item.title}</span>
                                                     {item.subtitle && <span data-testid="projects-thread-status" className="truncate text-[12px] text-ink-soft dark:text-ink-dark-soft">{item.subtitle}</span>}
+                                                    {item.upNext && <span data-testid="projects-thread-up-next" className="text-[12px] text-ink-soft dark:text-ink-dark-soft">{tr('projects.countUpNext', { count: item.upNext.count })}</span>}
                                                     <ListStallHint status={item.state === 'working' ? 'running' : undefined} lastOutputAt={item.lastOutputAt} />
                                                 </span>
                                                 <span className="flex flex-none items-center gap-1.5 text-[11px] text-[#8a8a8a]">

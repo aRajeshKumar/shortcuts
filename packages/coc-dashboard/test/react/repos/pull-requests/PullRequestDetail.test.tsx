@@ -19,6 +19,7 @@ vi.mock('../../../../src/react/features/pull-requests/PrReviewButton', () => ({
 vi.mock('../../../../src/react/utils/config', () => ({
     isReviewTestingEnabled: () => reviewTesting.on,
     isVoiceDictationEnabled: () => false,
+    isChatAgentTerminalEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
     getApiBase: () => '',
     getWsPath: () => '/ws',

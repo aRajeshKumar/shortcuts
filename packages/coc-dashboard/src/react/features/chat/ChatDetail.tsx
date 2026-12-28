@@ -43,6 +43,7 @@ import { composerTextAfterStop, stopChatAndCollectRestored, stopRestoreNotice } 
 import { observeChatRequest } from './observeChatRequest';
 import { clearAskUserDraftsForProcess } from './hooks/useAskUserDraftStore';
 import { buildMetadataProcess, isProjectOrchestratorChat } from '../../utils/chatUtils';
+import { isRepoGroupWorkspaceId, isSandboxWorkspaceId } from '../../repos/virtualWorkspaceIds';
 import { resolveChatWorkspaceId } from '../../utils/resolveChatWorkspaceId';
 import type { QueuedMessage } from '../../utils/chatUtils';
 import { useChatSSE } from './hooks/useChatSSE';
@@ -89,6 +90,8 @@ import type { ChatMode } from '../../repos/modeConfig';
 import { ORCHESTRATOR_EFFORT_NOTE } from './orchestratorEffort';
 import { RalphStartPanel, type RalphLaunchedSession } from './RalphStartPanel';
 import { ImplementPlanCard } from './ImplementPlanCard';
+import { UpNext } from './UpNext';
+import { useUpNext } from './hooks/useUpNext';
 import { deriveFollowUpAvailability, queuedFollowUpsFromProcess } from './chat-follow-up-availability';
 import { useAgentNavigation } from './hooks/useAgentNavigation';
 import { useImplementationRuns } from './hooks/useImplementationRuns';
@@ -421,6 +424,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     // once it lands.
     const effectiveWorkspaceId = resolveChatWorkspaceId(workspaceId, processDetails, task);
     const owningWorkspaceId = resolveChatWorkspaceId(undefined, processDetails, task) ?? effectiveWorkspaceId;
+    const isProjectThread = !isProjectOrchestrator && (isRepoGroupWorkspaceId(owningWorkspaceId) || isSandboxWorkspaceId(owningWorkspaceId));
     const browserWorkspaceId = parseRemoteCloneKey(owningWorkspaceId)?.workspaceId ?? owningWorkspaceId;
     const mcpOAuth = useChatMcpOAuthPrompts(
         JSON.stringify([historyBaseUrl, historyOwner, browserWorkspaceId, taskId, processId]), client,
@@ -1929,6 +1933,14 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         });
     }, [client, processId, workspaceId, effectiveWorkspaceId, owningWorkspaceId, scopedOwner]);
 
+    const [upNext, changeUpNext] = useUpNext(client, isProjectThread ? processId : null, processDetails?.upNext);
+    const handleUpNextError = (err: unknown) => addToast(getSpaCocClientErrorMessage(err, tr('chat.couldNotChangeUpNext')), 'error');
+    const returnToComposer = (text: string) => {
+        const next = composerTextAfterStop(followUpInputRef.current, [text]);
+        setFollowUpInput(next);
+        richTextRef.current?.setValue(next, next.length);
+    };
+
     const handleFork = useCallback(async () => {
         if (!processId || forking) return;
         setForking(true);
@@ -2328,7 +2340,9 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                             : tr('chat.sendIsNotConfirmedYetYour')}
                     </div>
                 )}
+                <UpNext list={upNext} running={isActiveGeneration} change={changeUpNext} onError={handleUpNextError} onReturned={returnToComposer} />
                 <FollowUpInputArea
+                    addsTasks={isProjectThread}
                     getDictationContext={getDictationContext}
                     browserOwner={browserWorkspaceId && browserRoutingRef ? { workspaceId: browserWorkspaceId, routingRef: browserRoutingRef } : undefined}
                     browserModeActive={metadataProcess?.metadata?.browserMode === true}

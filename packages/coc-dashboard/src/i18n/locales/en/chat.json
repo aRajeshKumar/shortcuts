@@ -1611,5 +1611,18 @@
     "agentQueued": "queued",
     "agentLive": "live",
     "allowToolToRun": "Allow the {{tool}} tool to run?",
-    "allowCommandToRun": "Allow this command to run?"
+    "allowCommandToRun": "Allow this command to run?",
+    "upNext": "Up next",
+    "upNextCount": "Up next · {{count}}",
+    "upNextStopped": "Paused because you stopped the thread",
+    "upNextFailed": "Paused because the last task failed",
+    "upNextBlocked": "Paused because the last task is blocked",
+    "upNextUnfinished": "Paused because the last task was not finished",
+    "upNextResume": "Start next",
+    "upNextMove": "Drag or use the arrow keys to reorder",
+    "upNextSteer": "Steer now",
+    "upNextSteerTip": "Give this task to the running turn",
+    "upNextEdit": "Edit task",
+    "enterAddsToUpNext": "Enter adds to Up next · hold Ctrl/Cmd to steer",
+    "couldNotChangeUpNext": "Could not change the Up next list"
 }

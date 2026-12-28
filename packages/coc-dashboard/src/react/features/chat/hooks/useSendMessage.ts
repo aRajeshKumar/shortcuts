@@ -36,6 +36,9 @@ import { tr } from '../../../../i18n';
 
 type SetTurnsAndRef = (next: ClientConversationTurn[] | ((prev: ClientConversationTurn[]) => ClientConversationTurn[])) => void;
 
+/** `up-next`: a task of its own, which waits for the thread's current one. */
+export type SendDelivery = DeliveryMode | 'up-next';
+
 type FollowUpMessageRequest = ProcessMessageRequest & { attachments?: AttachmentPayload[] };
 type SendSettings = Pick<ProcessMessageRequest, 'model' | 'reasoningEffort' | 'chatStyle'>;
 
@@ -70,7 +73,7 @@ export interface SendFollowUpOptions {
 /** The call of a send that failed; making it again sends the same message. */
 interface FailedSend {
     content?: string;
-    deliveryMode: DeliveryMode;
+    deliveryMode: SendDelivery;
     options: SendFollowUpOptions;
     /** Composer files the message had; the failure put them back in the composer. */
     files: ChatAttachment[];
@@ -231,7 +234,7 @@ export function useSendMessage({
     notify,
     setCompacting,
 }: UseSendMessageOptions): {
-    sendFollowUp: (overrideContent?: string, deliveryMode?: DeliveryMode, options?: SendFollowUpOptions) => Promise<void>;
+    sendFollowUp: (overrideContent?: string, deliveryMode?: SendDelivery, options?: SendFollowUpOptions) => Promise<void>;
     /** Sends the last failed message again, with all it had. A provider picked since then wins. */
     retryFailedSend: () => Promise<void>;
     compactNow: () => Promise<void>;
@@ -271,7 +274,7 @@ export function useSendMessage({
         return () => { sendScope.abort.abort(); };
     }, [sendScope]);
 
-    const buildMessageRequest = useCallback((content: string, deliveryMode: DeliveryMode, skillNames: string[], options: SendFollowUpOptions = {}): FollowUpMessageRequest => {
+    const buildMessageRequest = useCallback((content: string, deliveryMode: SendDelivery, skillNames: string[], options: SendFollowUpOptions = {}): FollowUpMessageRequest => {
         // An explicit override wins over the composer's own attachments; without
         // one, `includeComposerContext: false` means "send no attachments".
         const override = options.attachmentsOverride;
@@ -393,7 +396,7 @@ export function useSendMessage({
 
     const onMessageSentRef = useRef(onMessageSent);
     onMessageSentRef.current = onMessageSent;
-    const sendFollowUp = useCallback(async (overrideContent?: string, deliveryMode: DeliveryMode = 'enqueue', options: SendFollowUpOptions = {}) => {
+    const sendFollowUp = useCallback(async (overrideContent?: string, deliveryMode: SendDelivery = 'enqueue', options: SendFollowUpOptions = {}) => {
         const rejectSend = (message: string) => {
             setError(message);
             if (options.throwOnError) throw new Error(message);

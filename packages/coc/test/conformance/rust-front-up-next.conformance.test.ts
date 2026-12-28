@@ -21,6 +21,7 @@ describe.skipIf(why !== undefined)(`Rust front up next${why ? ` [skipped: ${why}
     let front: RustFront;
     let root: string;
     let chats: Client<typeof ChatService>;
+    let project: string;
     let projectChat: string;
     let id: string;
     let first: ScriptedTurn;
@@ -55,8 +56,8 @@ describe.skipIf(why !== undefined)(`Rust front up next${why ? ` [skipped: ${why}
         agent = await ScriptedAgent.start();
         await serve();
         const projects = createCocClient(ProjectService, createCocTransport({ baseUrl: front.url }));
-        const { project } = await projects.createProject({ name: 'Tasks' });
-        const create = async (text: string) => (await chats.createChat({ projectId: project!.id, text, mode: ChatMode.AUTOPILOT })).chat!.id;
+        project = (await projects.createProject({ name: 'Tasks' })).project!.id;
+        const create = async (text: string) => (await chats.createChat({ projectId: project, text, mode: ChatMode.AUTOPILOT })).chat!.id;
         // The first chat of a project coordinates its threads.
         projectChat = await create('the plan');
         (await agent.turn('the plan')).end();
@@ -76,6 +77,8 @@ describe.skipIf(why !== undefined)(`Rust front up next${why ? ` [skipped: ${why}
             expect(message!.id).toBe(chat!.upNext!.tasks.at(-1)!.id);
         }
         expect(await waiting()).toEqual(tasks);
+        const { chats: rows } = await chats.listChats({ projectId: project });
+        expect(rows.find(row => row.id === id)!.upNext!.tasks.map(({ text }) => text)).toEqual(tasks);
         await finish(first, 'long done');
         await finish(await agent.turn('task one'), 'one done');
         await agent.turn('task two');

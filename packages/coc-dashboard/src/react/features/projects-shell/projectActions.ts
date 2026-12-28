@@ -7,7 +7,7 @@ import { LOCAL_SANDBOX_SERVER_ID, type WorkspaceInfo } from '@plusplusoneplusplu
 import { ChatMode, ChatService, type Project } from '@plusplusoneplusplus/coc-api';
 import { getCocClientFor } from '../../api/cocClient';
 import { createRpcClient, rpcTargetForBaseUrl } from '../../api/rpc';
-import { createRepoGroup, deleteRepoGroup, getRepoGroup, projectRpc, updateProject, type ProjectFields } from '../../repos/repoGroupService';
+import { createRepoGroup, deleteRepoGroup, getRepoGroup, projectRpc, startSandboxThread, updateProject, type ProjectFields } from '../../repos/repoGroupService';
 import { registerWorkspace } from '../../repos/repositoryService';
 import { workspaceInfoFromRepo } from '../../repos/projectRepos';
 import { serverFiles } from '../repo-detail/explorer/repoFiles';
@@ -149,6 +149,15 @@ export async function startProjectWithGoal(projectId: string, goal: string, file
     const id = res.chat?.id;
     if (!id) throw new Error(tr('projects.theProjectChatDidNotStart'));
     return id;
+}
+
+/** Start a thread with this first message where the project runs its threads. */
+export async function startProjectThread(projectId: string, text: string, baseUrl?: string): Promise<void> {
+    if ((await getRepoGroup(projectId, baseUrl)).runServerId) {
+        await startSandboxThread(projectId, { content: text, mode: 'autopilot' }, baseUrl);
+    } else {
+        await createRpcClient(ChatService, rpcTargetForBaseUrl(baseUrl)).createChat({ projectId, mode: ChatMode.AUTOPILOT, text });
+    }
 }
 
 /** The project chat's first message: the goal, then the files it came with. */

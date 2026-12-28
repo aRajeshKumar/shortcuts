@@ -25,7 +25,7 @@ import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClien
 import { moveChat, setChatArchived, setChatPinned, setChatResolved } from '../../api/chatUpdates';
 import { rpcTargetForBaseUrl } from '../../api/rpc';
 import { isResidualTasksStatus, isSandboxClosedFailure, LOCAL_SANDBOX_SERVER_ID, type SandboxPullRequestState as PullRequestStateName } from '@plusplusoneplusplus/coc-shared/coc';
-import { SandboxPullRequestState, SandboxState, SandboxThreadState, type Project, type SandboxArtifact, type SandboxThread } from '@plusplusoneplusplus/coc-api';
+import { SandboxPullRequestState, SandboxState, SandboxThreadState, type UpNextHold, type Project, type SandboxArtifact, type SandboxThread } from '@plusplusoneplusplus/coc-api';
 import { isoTime } from '../../utils/protoTime';
 import { getRepoGroup, projectThreadMark, setProjectThreadPinned, updateProjectThreads, type ProjectThreadsState } from '../../repos/repoGroupService';
 import { aiSelectionFromModelChoice, type ResolvedComposerAiSelection } from '../../utils/providerSelection';
@@ -72,7 +72,9 @@ import { ProjectIcon } from './projectAppearance';
 import { ProjectMenuButton, type ProjectMenuAction, type ProjectMenuExtra } from './ProjectMenu';
 import { NavMenuButton, useHostedNavMenu } from './ProjectsNavMenu';
 import { DateDivider } from '../chat/conversation/DateDivider';
-import { PROJECT_SETTINGS_SAVED_EVENT, restartProjectChat, setProjectPaused } from './projectActions';
+import { PROJECT_SETTINGS_SAVED_EVENT, restartProjectChat, setProjectPaused, startProjectThread } from './projectActions';
+import { ResolveTasksDialog, type ResolveTasksAsk } from './ResolveTasksDialog';
+import { NewThreadContext } from '../chat/NewThreadContext';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
 import { ProjectFilesPanel } from './ProjectFilesPanel';
 import { setProjectPanelHost, useLinkedProjectPanel } from './projectPageLinks';
@@ -352,7 +354,8 @@ export function ContextTab({ scope, taskId, choices, onOpenFileInPanel }: { scop
 
 
 /** A sandbox link's state as a thread state. */
-export function sandboxThreadState(chat: Pick<SandboxThread, 'state' | 'chatStatus' | 'pendingQuestions' | 'openDecisions' | 'sandboxState' | 'liveStatus' | 'lastReplyPreview'> & { usageLimitRetryAt?: SandboxThread['usageLimitRetryAt'] }): ShellChat['state'] {
+export function sandboxThreadState(chat: Pick<SandboxThread, 'state' | 'chatStatus' | 'pendingQuestions' | 'openDecisions' | 'sandboxState' | 'liveStatus' | 'lastReplyPreview'> & { upNextHold?: UpNextHold; usageLimitRetryAt?: SandboxThread['usageLimitRetryAt'] }): ShellChat['state'] {
+    if (chat.upNextHold) return 'needs-you';
     if (chat.chatStatus) return sandboxChatState(chat.chatStatus, chat.pendingQuestions, chat.openDecisions, chat.liveStatus, isoTime(chat.usageLimitRetryAt), chat.lastReplyPreview);
     if (chat.state === SandboxThreadState.PREPARING) return 'queued';
     if (chat.state === SandboxThreadState.FAILED || chat.state === SandboxThreadState.UNCERTAIN) return 'failed';
@@ -418,6 +421,11 @@ export function accountsFixLink(host: Pick<ThreadHost, 'baseUrl'> | undefined, n
     return { fixLink: { label: tr('projects.openSettingsAccounts'), href: `${host?.baseUrl ?? ''}/#admin/settings/providers`.replace(/^\/#/, '#') } };
 }
 
+/** A row's tasks that wait for the thread's current one, and where they are changed. */
+function tasksOf(chatId: string, count: number | undefined, held: boolean, host: ThreadHost | undefined): Pick<ThreadItem, 'upNext'> {
+    return count ? { upNext: { chatId, count, ...(held ? { held } : {}), ...(host?.baseUrl ? { baseUrl: host.baseUrl } : {}) } } : {};
+}
+
 /** The other chats in a link's sandbox (threads its chat started, and theirs) as thread rows. */
 export function sandboxChildThreads(link: SandboxThread, project?: ShellProject | null): ThreadItem[] {
     const others = link.sandboxChats;
@@ -432,9 +440,10 @@ export function sandboxChildThreads(link: SandboxThread, project?: ShellProject 
             linkId: link.id,
             processId: c.chatId,
             title,
+            ...tasksOf(c.chatId, c.upNext.length, !!c.upNextHold, host),
             subtitle: threadStatusLine({ ...c, usageLimitRetryAt: isoTime(c.usageLimitRetryAt) }),
             ...accountsFixLink(host, c.needsYouNote),
-            state: sandboxChatState(c.status, c.pendingQuestions, c.openDecisions, c.liveStatus, isoTime(c.usageLimitRetryAt), c.lastReplyPreview),
+            state: c.upNextHold ? 'needs-you' : sandboxChatState(c.status, c.pendingQuestions, c.openDecisions, c.liveStatus, isoTime(c.usageLimitRetryAt), c.lastReplyPreview),
             lastOutputAt: isoTime(c.lastOutputAt),
             activityAt: isoTime(c.activityAt) ?? isoTime(link.updatedAt),
             ...(resolvedAt ? { resolution: { resolved: true, at: resolvedAt } } : {}),
@@ -568,10 +577,10 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
     for (const chat of source) {
         const isOrchestrator = !!options.orchestratorId && chat.summary.id === options.orchestratorId;
         if (group && !isOrchestrator) {
-            items.push(pausedItem({ id: chat.summary.id, title: chat.title, subtitle: subtitleFor(chat.summary), state: chat.state, lastOutputAt: chat.summary.lastOutputAt, activityAt: chat.summary.activityAt ?? chat.summary.startTime, startedAt: chat.summary.startTime, resolution: chat.summary.resolution, location: here, ...onHost, ...pinOf(chat.summary.pinnedAt) }, chat.summary.id));
+            items.push(pausedItem({ id: chat.summary.id, title: chat.title, ...tasksOf(chat.summary.id, chat.summary.upNextCount, !!chat.summary.upNextHeld, hereHost), subtitle: subtitleFor(chat.summary), state: chat.state, lastOutputAt: chat.summary.lastOutputAt, activityAt: chat.summary.activityAt ?? chat.summary.startTime, startedAt: chat.summary.startTime, resolution: chat.summary.resolution, location: here, ...onHost, ...pinOf(chat.summary.pinnedAt) }, chat.summary.id));
         }
         for (const t of chat.threads) {
-            items.push(pausedItem({ id: t.summary.id, title: t.title, subtitle: subtitleFor(t.summary), state: t.state, lastOutputAt: t.summary.lastOutputAt, activityAt: t.summary.activityAt ?? t.summary.startTime, startedAt: t.summary.startTime, resolution: t.summary.resolution, location: here, ...onHost, ...pinOf(t.summary.pinnedAt) }, t.summary.id));
+            items.push(pausedItem({ id: t.summary.id, title: t.title, ...tasksOf(t.summary.id, t.summary.upNextCount, !!t.summary.upNextHeld, hereHost), subtitle: subtitleFor(t.summary), state: t.state, lastOutputAt: t.summary.lastOutputAt, activityAt: t.summary.activityAt ?? t.summary.startTime, startedAt: t.summary.startTime, resolution: t.summary.resolution, location: here, ...onHost, ...pinOf(t.summary.pinnedAt) }, t.summary.id));
         }
     }
     if (group) {
@@ -582,6 +591,7 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
                 id: `sandbox:${link.id}`,
                 linkId: link.id,
                 title: link.title,
+                ...tasksOf(link.chatId, link.upNext.length, !!link.upNextHold, host),
                 subtitle: notPushedLine(link) ?? remoteChatNote(link) ?? threadStatusLine({ status: link.chatStatus, liveStatus: link.liveStatus, lastReplyPreview: link.lastReplyPreview, usageLimitRetryAt: isoTime(link.usageLimitRetryAt), needsYouNote: link.needsYouNote }),
                 ...accountsFixLink(host, link.needsYouNote),
                 state: sandboxThreadState(link),
@@ -725,6 +735,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
         ? <NewThreadButton project={project} serverId={runServerId === LOCAL_SANDBOX_SERVER_ID ? undefined : runServerId} serverLabel={runServerLabel(runServerId, sandbox.chats)} />
         : null;
     const [resolutions, markChat] = useChatResolutions();
+    const [resolveTasks, setResolveTasks] = useState<ResolveTasksAsk | null>(null);
     // Pins and unpins show at once, ahead of the next chat list or sandbox listing read.
     const [pinOverrides, setPinOverrides] = useState<Record<string, string | null>>({});
     // Renames and archives show at once, ahead of the next chat list refresh.
@@ -834,7 +845,12 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
         onOpenArtifact: setOpenArtifact,
         ...(group ? { onRemind: remindThread } : {}),
         ...(local ? {
-            onMark: (id: string, resolved: boolean) => (id.startsWith('sandbox:') ? markThread(id, resolved) : markChat(id, resolved)),
+            onMark: (id: string, resolved: boolean) => {
+                const mark = () => (id.startsWith('sandbox:') ? markThread(id, resolved) : markChat(id, resolved));
+                const tasks = resolved ? rows.find(row => row.id === id)?.upNext : undefined;
+                if (tasks) setResolveTasks({ ...tasks, ...(group && project ? { startThread: text => startProjectThread(project.workspaceId, text) } : {}), resolve: mark });
+                else mark();
+            },
             onPopOut: (id: string) => openChatPopOut({ taskId: id, workspaceId: taskWorkspaceId(chats, id, scopeWorkspace(scope)), sourceSelectionId: selection, markPoppedOut, addToast: toast?.addToast }),
             onRename: async (id: string, title: string) => {
                 await chatRpc(getSpaCocClient()).updateChat({ chat: { id, title }, updateMask: { paths: ['title'] } });
@@ -921,6 +937,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     }
     return (
         <>
+        {resolveTasks && <ResolveTasksDialog ask={resolveTasks} onClose={() => setResolveTasks(null)} />}
         {threadView}
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#fafafa] dark:bg-[#1b1b1b]" style={open ? { display: 'none' } : undefined}>
             <ArtifactStrip artifacts={stripArtifacts}
@@ -1787,6 +1804,7 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
         window.addEventListener('hashchange', follow);
         return () => window.removeEventListener('hashchange', follow);
     }, [groupProject, wide, selection, chats, sandboxLinks, sandboxLinksError]);
+    const startThread = useMemo(() => (groupProject ? (text: string) => startProjectThread(groupProject.workspaceId, text, groupProject.baseUrl) : null), [groupProject]);
     const narrowThreads = useMemo<NarrowThreadsEntry | undefined>(() => (groupProject ? { status, onOpen: () => { setNarrowPanelOpen(true); setThreadsRequest(n => n + 1); } } : undefined), [groupProject, status]);
     const headerActions = useMemo<ChatHeaderExtraActions | null>(() => (hasThreads || baseUrl || !canMove ? null : id => [
         { key: 'move-to-project', label: tr('projects.moveToProject'), icon: <MoveIcon />, onClick: () => setMovingId(id) },
@@ -1796,6 +1814,7 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
             <ChatHeaderExtraActionsProvider actions={headerActions}>
             <UnifiedPanelHostProvider host={unifiedHost}>
             <RelayThreadProvider value={relayThreadHost}>
+            <NewThreadContext.Provider value={startThread}>
             <div ref={rowRef} className="relative flex h-full min-w-0" data-testid="projects-view" data-scope={scope.kind} onClickCapture={onChatLinkClick}>
                 <div className="flex min-w-0 flex-1 flex-col" onKeyDown={showsThread ? event => backOnEscape(event, backToProjectChat) : undefined}>
                     {scope.kind === 'project' && scope.project.baseUrl && <ProjectServerOfflineBanner project={scope.project} onRetry={listStatus.retry} />}
@@ -1827,6 +1846,7 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
                     </button>
                 )}
             </div>
+            </NewThreadContext.Provider>
             </RelayThreadProvider>
             </UnifiedPanelHostProvider>
             {movingId && (

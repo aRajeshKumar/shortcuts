@@ -803,5 +803,10 @@
     "configNoteServer": "此处未连接，新聊天将在项目文件夹中运行。",
     "configNoteAccount": "此处未登录，账户将设为自动。",
     "configNotePlugin": "此处未安装，其开关不会导入。",
-    "configNotePinnedFile": "不在此处 {{repo}} 的检出中，因此不会固定。"
+    "configNotePinnedFile": "不在此处 {{repo}} 的检出中，因此不会固定。",
+    "countUpNext": "接下来 {{count}} 个",
+    "tasksStillWait": "此线程中仍有任务在等待",
+    "dropTasksAndResolve": "丢弃并标记为已解决",
+    "tasksWithFilesCantMove": "带有文件的任务无法移到新线程。",
+    "moveTasksAndResolve_other": "移到 {{count}} 个新线程并标记为已解决"
 }

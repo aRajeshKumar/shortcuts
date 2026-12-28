@@ -818,5 +818,11 @@
     "configNoteServer": "Not connected here, so new chats will run in the project's folders.",
     "configNoteAccount": "Not signed in here, so the account will be Automatic.",
     "configNotePlugin": "Not installed here, so its switch is left out.",
-    "configNotePinnedFile": "Not in the checkout of {{repo}} here, so it won't be pinned."
+    "configNotePinnedFile": "Not in the checkout of {{repo}} here, so it won't be pinned.",
+    "countUpNext": "{{count}} up next",
+    "tasksStillWait": "Tasks still wait in this thread",
+    "dropTasksAndResolve": "Drop and resolve",
+    "tasksWithFilesCantMove": "A task with files can't move to a new thread.",
+    "moveTasksAndResolve_one": "Move to a new thread and resolve",
+    "moveTasksAndResolve_other": "Move to {{count}} new threads and resolve"
 }

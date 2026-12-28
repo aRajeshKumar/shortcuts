@@ -228,6 +228,10 @@ export interface ProcessSummaryLike {
     usageLimitRetryAt?: string;
     /** When the user pinned the chat (ISO time); absent = not pinned. */
     pinnedAt?: string;
+    /** Tasks that wait for the chat's current one. */
+    upNextCount?: number;
+    /** They wait for the user, not for the current one. */
+    upNextHeld?: boolean;
 }
 
 /** A Resolve or Reopen mark: `at` is when it was set; later activity reopens a resolved chat. */
@@ -309,6 +313,7 @@ export function summaryStageInput(summary: ProcessSummaryLike): StageInput {
 
 export function threadState(summary: ProcessSummaryLike): ThreadState {
     if ((summary.openDecisionCount ?? 0) > 0 && summary.status !== 'cancelled') {return 'needs-you';}
+    if (summary.upNextHeld) {return 'needs-you';}
     // A posted ask_user question outlives its turn, so it needs the user whatever the status.
     if ((summary.pendingAskUserCount ?? 0) > 0 && summary.status !== 'cancelled') {return 'needs-you';}
     // Also after the turn ended, while a command it started still runs.

@@ -33,6 +33,8 @@ import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
 import { getRemoteServerEntry, useRemoteServerEntry } from '../remote-shell/remoteConnectionStatus';
 import { RunLocationIcon, sandboxRunLocation } from './RunLocationIcon';
 import { PrLinkChip } from '../../shared/link-chips/PrLinkChip';
+import { startProjectThread } from './projectActions';
+import { ResolveTasksDialog } from './ResolveTasksDialog';
 import { SandboxCloseConfirmDialog, closeCheckFromListing, closeCheckNeedsConfirm } from './SandboxCloseConfirm';
 import { MoveThreadDialog, ThreadMoveBar, useThreadMove } from './ThreadMove';
 import { useRef, type ReactNode } from 'react';
@@ -746,6 +748,7 @@ function SandboxActions({ project, chat, onChanged, onMove, header, slot }: { pr
     // Closing resolves the thread and parks the sandbox: worktrees go, the branch (with a snapshot of uncommitted
     // work) stays, and the next message in the chat brings the sandbox back. With chats still running or waiting, or
     // work outside a PR, the user confirms first and running chats are stopped.
+    const [resolveTasks, setResolveTasks] = useState(false);
     const [confirmClose, setConfirmClose] = useState<SandboxCloseCheck | null>(null);
     const requestClose = async () => {
         setBusy('close');
@@ -784,7 +787,7 @@ function SandboxActions({ project, chat, onChanged, onMove, header, slot }: { pr
         ...chat.availableRepos.map(name => ({ label: tr('projects.addName', { name }), testId: `projects-sandbox-add-${name}`, title: tr('projects.checkOutNameInThisSandbox', { name }), onSelect: () => void addRepo(name) })),
         ...(isLocalSandboxChat(chat) ? [{ label: tr('projects.applyToMyFolders'), testId: 'projects-sandbox-apply', title: tr('projects.squashThisChatsCommitsIntoYour'), onSelect: () => void apply() }] : []),
         ...(onMove ? [{ label: tr('projects.moveToAnotherComputer'), testId: 'projects-sandbox-move', onSelect: onMove }] : []),
-        { label: tr('projects.resolveAndCloseSandbox'), testId: 'projects-sandbox-close', title: tr('projects.resolveThisChatAndRemoveThe'), onSelect: () => void requestClose() },
+        { label: tr('projects.resolveAndCloseSandbox'), testId: 'projects-sandbox-close', title: tr('projects.resolveThisChatAndRemoveThe'), onSelect: () => (chat.upNext.length ? setResolveTasks(true) : void requestClose()) },
     ];
     const status = busy === 'apply' ? tr('projects.applying') : busy === 'close' ? tr('projects.closing') : busy === 'add' ? tr('projects.addingRepo') : null;
     const controls = (
@@ -804,6 +807,10 @@ function SandboxActions({ project, chat, onChanged, onMove, header, slot }: { pr
     const notices = Boolean(chat.setupFailures.length || summary || error);
     return (
         <div className={`flex flex-none flex-col ${slot && !notices ? '' : 'border-b border-line dark:border-[#2b2b2b]'}`} data-testid="projects-sandbox-actions">
+            {resolveTasks && <ResolveTasksDialog onClose={() => setResolveTasks(false)} ask={{
+                chatId: chat.chatId, ...(chat.baseUrl ? { baseUrl: chat.baseUrl } : {}),
+                startThread: text => startProjectThread(project.workspaceId, text), resolve: () => void requestClose(),
+            }} />}
             {slot
                 ? createPortal(controls, slot)
                 : (

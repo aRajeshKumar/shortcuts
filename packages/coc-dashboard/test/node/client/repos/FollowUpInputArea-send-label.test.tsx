@@ -95,6 +95,7 @@ vi.mock('../../../../src/react/repos/modeConfig', () => ({
     cycleMode: (m: string) => m,
 }));
 
+import { RichTextInput } from '../../../../src/react/shared/RichTextInput';
 import { FollowUpInputArea } from '../../../../src/react/features/chat/FollowUpInputArea';
 import { createRef } from 'react';
 
@@ -225,5 +226,26 @@ describe('FollowUpInputArea – single send button (new stacked layout)', () => 
     it('shows default tooltip when no modifier is held', () => {
         render(<FollowUpInputArea {...defaultProps()} />);
         expect(getSendButton().title).toBe('Send (Enter) · Ctrl+Enter to steer AI · Shift+Enter for newline');
+    });
+
+    describe('Enter', () => {
+        const press = (props: object, keys: object = {}) => {
+            const onSend = vi.fn(async () => {});
+            render(<FollowUpInputArea {...defaultProps({ onSend, ...props })} />);
+            const editor = vi.mocked(RichTextInput).mock.calls.at(-1)![0] as { onKeyDown: (event: object) => void };
+            editor.onKeyDown({ key: 'Enter', preventDefault: () => {}, ...keys });
+            return onSend.mock.calls;
+        };
+
+        it('adds a task to a thread that works, and steers with Ctrl', () => {
+            expect(press({ addsTasks: true, isActiveGeneration: true })).toEqual([[undefined, 'up-next']]);
+            expect(screen.getByTestId('follow-up-delivery-mode-hint').textContent).toContain('Up next');
+            expect(press({ addsTasks: true, isActiveGeneration: true }, { ctrlKey: true })).toEqual([[undefined, 'immediate']]);
+        });
+
+        it('sends a plain message to an idle thread, and to a chat that is no thread', () => {
+            expect(press({ addsTasks: true })).toEqual([[undefined, 'enqueue']]);
+            expect(press({ isActiveGeneration: true })).toEqual([[undefined, 'enqueue']]);
+        });
     });
 });

@@ -1563,5 +1563,18 @@
     "agentQueued": "排队中",
     "agentLive": "进行中",
     "allowToolToRun": "允许运行“{{tool}}”工具吗？",
-    "allowCommandToRun": "允许运行此命令吗？"
+    "allowCommandToRun": "允许运行此命令吗？",
+    "upNext": "接下来",
+    "upNextCount": "接下来 · {{count}}",
+    "upNextStopped": "已暂停：你停止了该线程",
+    "upNextFailed": "已暂停：上一个任务失败",
+    "upNextBlocked": "已暂停：上一个任务受阻",
+    "upNextUnfinished": "已暂停：上一个任务未完成",
+    "upNextResume": "开始下一个",
+    "upNextMove": "拖动或使用方向键调整顺序",
+    "upNextSteer": "立即引导",
+    "upNextSteerTip": "将此任务交给正在运行的轮次",
+    "upNextEdit": "编辑任务",
+    "enterAddsToUpNext": "Enter 添加到“接下来” · 按住 Ctrl/Cmd 则引导",
+    "couldNotChangeUpNext": "无法更改“接下来”列表"
 }

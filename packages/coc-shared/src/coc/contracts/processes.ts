@@ -209,7 +209,7 @@ export interface CreateProcessRequest extends Partial<AIProcess> {
 export interface ProcessMessageRequest {
   content: string;
   mode?: 'ask' | 'autopilot';
-  deliveryMode?: 'immediate' | 'enqueue' | 'steer';
+  deliveryMode?: 'immediate' | 'enqueue' | 'steer' | 'up-next';
   images?: string[];
   skillNames?: string[];
   model?: string;

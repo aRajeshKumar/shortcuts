@@ -274,13 +274,13 @@ export function resetSandboxThreadReads(): void {
 }
 
 /** Ask the project's server to make a sandbox and start a thread in it. */
-export async function startSandboxThread(groupId: string, body: { content: string; mode?: 'ask' | 'autopilot'; attachments?: AttachmentPayload[] }): Promise<SandboxThread> {
+export async function startSandboxThread(groupId: string, body: { content: string; mode?: 'ask' | 'autopilot'; attachments?: AttachmentPayload[] }, baseUrl?: string): Promise<SandboxThread> {
     try {
         const attachments = body.attachments?.map(attachment => ({
             name: attachment.name, mimeType: attachment.mimeType, sizeBytes: BigInt(attachment.size),
             data: Uint8Array.from(atob(attachment.dataUrl.split(',')[1]), c => c.charCodeAt(0)),
         }));
-        const { thread } = await sandboxRpc().createSandboxThread({
+        const { thread } = await sandboxRpc(baseUrl).createSandboxThread({
             projectId: groupId, content: body.content, mode: body.mode ?? '',
             ...(attachments?.length ? { attachments } : {}),
         });

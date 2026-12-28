@@ -11,10 +11,12 @@ interface ShownChat {
     customTitle?: string;
     lastMessagePreview?: string;
     metadata?: unknown;
+    pendingMessages?: { id: string }[];
 }
 
 const version = (chat: ShownChat) => JSON.stringify([
     chat.lastEventAt, chat.endTime, chat.status, chat.title, chat.customTitle, chat.lastMessagePreview, chat.metadata ?? {},
+    chat.pendingMessages?.map(message => message.id) ?? [],
 ]);
 
 /** A whole turn can pass while disconnected without changing the chat's status. */

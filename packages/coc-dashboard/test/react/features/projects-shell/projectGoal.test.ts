@@ -17,8 +17,16 @@ vi.mock('../../../../src/react/features/projects-shell/projectFilesService', () 
     pinProjectFile: (...args: unknown[]) => pinProjectFile(...args),
 }));
 
+const getRepoGroup = vi.fn();
+const startSandboxThread = vi.fn();
+vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => ({
+    ...await importOriginal<object>(),
+    getRepoGroup: (...args: unknown[]) => getRepoGroup(...args),
+    startSandboxThread: (...args: unknown[]) => startSandboxThread(...args),
+}));
+
 import { ChatMode } from '@plusplusoneplusplus/coc-api';
-import { goalPrompt, startProjectWithGoal } from '../../../../src/react/features/projects-shell/projectActions';
+import { goalPrompt, startProjectThread, startProjectWithGoal } from '../../../../src/react/features/projects-shell/projectActions';
 
 beforeEach(() => {
     vi.clearAllMocks();
@@ -52,6 +60,23 @@ describe('startProjectWithGoal', () => {
     it('fails when the server returns no chat', async () => {
         createChat.mockResolvedValue({});
         await expect(startProjectWithGoal('group-p', 'Go', [])).rejects.toThrow('The project chat did not start.');
+    });
+});
+
+describe('startProjectThread', () => {
+    it('starts a chat in the project when its threads run in its folders', async () => {
+        getRepoGroup.mockResolvedValue({ runServerId: '' });
+        await startProjectThread('group-p', 'Fix the login', 'http://remote:4000');
+        expect(getRepoGroup).toHaveBeenCalledWith('group-p', 'http://remote:4000');
+        expect(createChat).toHaveBeenCalledWith({ projectId: 'group-p', mode: ChatMode.AUTOPILOT, text: 'Fix the login' });
+        expect(startSandboxThread).not.toHaveBeenCalled();
+    });
+
+    it('starts a sandbox thread when its threads run in sandboxes', async () => {
+        getRepoGroup.mockResolvedValue({ runServerId: 'local' });
+        await startProjectThread('group-p', 'Fix the login', 'http://remote:4000');
+        expect(startSandboxThread).toHaveBeenCalledWith('group-p', { content: 'Fix the login', mode: 'autopilot' }, 'http://remote:4000');
+        expect(createChat).not.toHaveBeenCalled();
     });
 });
 

@@ -18,6 +18,9 @@ import type { SandboxThread } from '@plusplusoneplusplus/coc-api';
 import type { AIProcessStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClient } from '../../api/cocClient';
 import { setChatResolved } from '../../api/chatUpdates';
+import { isRepoGroupWorkspaceId } from '../../repos/virtualWorkspaceIds';
+import { startProjectThread } from './projectActions';
+import { ResolveTasksDialog, type ResolveTasksAsk } from './ResolveTasksDialog';
 import { UnreadableServers, splitServerNames } from './ArtifactsView';
 import { ThreadStateBadge } from './ThreadStateDot';
 import { getRepoGroup, listSandboxThreads, updateProjectThreads, type ProjectThreadsState } from '../../repos/repoGroupService';
@@ -56,6 +59,8 @@ export interface InboxItem {
     notPushed?: boolean;
     /** Set while GitHub refused the thread's push: where to fix it (Settings > Accounts of the server that runs it). */
     fixLink?: ThreadItem['fixLink'];
+    /** Its tasks that still wait. */
+    upNext?: ThreadItem['upNext'];
     /** A chat on this server. */
     summary?: ProcessSummaryLike;
     /** A thread in one of a local project's sandboxes, on this computer or a remote server. */
@@ -110,7 +115,7 @@ export function buildInbox(summaries: readonly ProcessSummaryLike[], now = Date.
         if (seen.has(summary.id)) continue;
         seen.add(summary.id);
         if (summary.archived || listedHere.has(summary.workspaceId ?? '') || isThreadResolved(summaryStageInput(summary))) continue;
-        items.push({ key: summary.id, title: chatTitle(summary), state: threadState(summary), activityAt: summary.activityAt ?? summary.startTime, preview: threadStatusLine(summary), summary });
+        items.push({ key: summary.id, title: chatTitle(summary), state: threadState(summary), activityAt: summary.activityAt ?? summary.startTime, preview: threadStatusLine(summary), summary, ...(summary.upNextCount ? { upNext: { chatId: summary.id, count: summary.upNextCount } } : {}) });
     }
     for (const { project, links, threads } of projects) {
         const byId = new Map(links.map(link => [link.id, link]));
@@ -128,6 +133,7 @@ export function buildInbox(summaries: readonly ProcessSummaryLike[], now = Date.
                 ...(thread.pullRequests?.length ? { pullRequests: thread.pullRequests } : {}),
                 ...(!thread.processId && notPushedLine(link) ? { notPushed: true } : {}),
                 ...(thread.fixLink ? { fixLink: thread.fixLink } : {}),
+                ...(thread.upNext ? { upNext: thread.upNext } : {}),
                 sandbox: { project, threadId: thread.id, linkId: link.id, ...(thread.processId ? { processId: thread.processId } : {}), where },
             });
         }
@@ -292,6 +298,7 @@ export function InboxView({ items, projects, read, unreachable = [], unreadable 
 }) {
     const split = useMemo(() => splitServerNames(unreachable, unreadable), [unreachable, unreadable]);
     const names = useMemo(() => new Map(projects.filter(p => !p.baseUrl).map(p => [p.workspaceId, p.name])), [projects]);
+    const [resolveTasks, setResolveTasks] = useState<ResolveTasksAsk | null>(null);
     const [resolveError, setResolveError] = useState(false);
     const [resolving, setResolving] = useState<ReadonlySet<string>>(() => new Set());
     // Sandbox chats no project links to: they can only be resolved.
@@ -310,9 +317,15 @@ export function InboxView({ items, projects, read, unreachable = [], unreadable 
             }
         })();
     };
+    const askAboutTasks = (item: InboxItem, tasks: NonNullable<InboxItem['upNext']>) => {
+        const owner = item.sandbox?.project.workspaceId ?? item.summary?.workspaceId;
+        const startThread = isRepoGroupWorkspaceId(owner) ? (text: string) => startProjectThread(owner!, text, item.sandbox?.project.baseUrl) : undefined;
+        setResolveTasks({ ...tasks, ...(startThread ? { startThread } : {}), resolve: () => resolve(item) });
+    };
     const visible = items.filter(item => !resolving.has(item.key));
     return (
         <div className="h-full overflow-y-auto" data-testid="projects-inbox-view">
+            {resolveTasks && <ResolveTasksDialog ask={resolveTasks} onClose={() => setResolveTasks(null)} />}
             <div className="mx-auto flex max-w-[860px] flex-col gap-3 px-4 py-4 md:px-7 md:py-6">
                 <div>
                     <h1 className="m-0 max-md:sr-only text-[22px] font-bold">{tr('projects.inbox')}</h1>
@@ -383,7 +396,7 @@ export function InboxView({ items, projects, read, unreachable = [], unreadable 
                                     <ThreadPrList prs={prs} />
                                 </div>
                             )}
-                            <button type="button" onClick={() => resolve(item)} data-testid="projects-inbox-resolve"
+                            <button type="button" onClick={() => (item.upNext ? askAboutTasks(item, item.upNext) : resolve(item))} data-testid="projects-inbox-resolve"
                                 aria-label={tr('projects.resolveTitle', { title: item.title })}
                                 className={`absolute right-2.5 top-2 rounded-md border border-line bg-white px-2 py-0.5 text-[12px] text-ink hover:border-[#a0a0a0] focus:pointer-events-auto focus:opacity-100 dark:border-line-dark dark:bg-page-dark dark:text-ink-dark [@media(hover:none)]:static [@media(hover:none)]:mb-2 [@media(hover:none)]:ml-auto [@media(hover:none)]:mr-2.5 [@media(hover:none)]:block [@media(hover:none)]:min-h-9 [@media(pointer:coarse)]:static [@media(pointer:coarse)]:mb-2 [@media(pointer:coarse)]:ml-auto [@media(pointer:coarse)]:mr-2.5 [@media(pointer:coarse)]:block [@media(pointer:coarse)]:min-h-9 ${lost ? 'opacity-100' : '[@media(hover:hover)_and_(pointer:fine)]:pointer-events-none [@media(hover:hover)_and_(pointer:fine)]:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100'}`}>
                                 {tr('projects.resolve')}

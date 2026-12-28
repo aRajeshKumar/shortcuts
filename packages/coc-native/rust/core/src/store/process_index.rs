@@ -211,16 +211,6 @@ pub fn pinned_json(database: &Database, workspace_id: &str) -> Result<String> {
         copy_text(&mut out, "mode", row, "mode_json");
         copy_text(&mut out, "workItemId", row, "work_item_id_json");
         copy_text(&mut out, "sessionCategory", row, "session_category_json");
-        if let Some(list) = json_column(row, "up_next_json").as_deref().and_then(Js::parse) {
-            let tasks = up_next::previews(&list);
-            if !tasks.is_empty() {
-                out.raw("upNext", &Js::Arr(tasks).to_json());
-            }
-            let status = text_column(row, "status").unwrap_or_default();
-            if let Some(hold) = up_next::shown_hold(&list, status) {
-                out.string("upNextHold", hold.name());
-            }
-        }
         copy_json(&mut out, "compaction", row, "compaction_json");
         copy_json(&mut out, "botControl", row, "bot_control_json");
         out.finish()
@@ -455,6 +445,16 @@ pub fn summaries_json(
         ] {
             if let Some(count) = integer(row, column).filter(|count| *count > 0) {
                 out.value(key, &Value::Integer(count));
+            }
+        }
+        if let Some(list) = json_column(row, "up_next_json").as_deref().and_then(Js::parse) {
+            let tasks = up_next::previews(&list);
+            if !tasks.is_empty() {
+                out.raw("upNext", &Js::Arr(tasks).to_json());
+            }
+            let status = text_column(row, "status").unwrap_or_default();
+            if let Some(hold) = up_next::shown_hold(&list, status) {
+                out.string("upNextHold", hold.name());
             }
         }
         copy_json(&mut out, "compaction", row, "compaction_json");

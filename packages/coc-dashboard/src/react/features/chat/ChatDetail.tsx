@@ -6,6 +6,7 @@ import { useChatMcpOAuthPrompts } from './hooks/useChatMcpOAuthPrompts';
 import { useEffect, useLayoutEffect, useRef, useState, useMemo, useCallback } from 'react';
 import { getCocClientFor, getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { changeConcerns, subscribeServerChanges } from '../../api/serverChanges';
+import { useChatCatchUp } from './hooks/useChatCatchUp';
 import type { AIProcess } from '@plusplusoneplusplus/coc-shared/coc';
 import { useCloneBaseUrl, useCocClient } from '../../repos/cloneRouting';
 import { patchSeenState } from '../../hooks/preferences/seenStateApi';
@@ -1001,6 +1002,18 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         });
         return () => { active = false; stop(); };
     }, [scopedOwner, historyBaseUrl, workspaceId, processId, refreshConversation]);
+    useChatCatchUp({
+        client, workspaceId: scopedOwner?.workspaceId ?? workspaceId, processId, shown: processDetails,
+        enabled: !loading && !!processDetails && !sending && task?.status !== 'running' && task?.status !== 'cancelling',
+        watchChanges: !scopedOwner && !historyBaseUrl,
+        reading: readPending,
+        onRunning: () => setTask((prev: any) => prev ? { ...prev, status: 'running' } : prev),
+        refresh: refreshConversation,
+        onError: error => setReadError({
+            scope: readScope, recovery: 'refresh', processId: processId ?? undefined,
+            message: error instanceof Error ? error.message : tr('chat.couldNotRefreshTheOwningConversation'),
+        }),
+    });
 
     // Auto-compact control in the context-usage popover, shared by every chat mode. The owning server persists the
     // setting and runs every check and compaction.
@@ -1014,20 +1027,14 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     }, [client, processId, owningWorkspaceId, refreshConversation]);
 
 
-    // When a task transitions out of `queued` (via WebSocket or polling), force a one-shot conversation refresh.
-    // Without this hook, a fast `queued → completed` (or `queued → running → completed`) jump can leave the UI stuck
-    // on the synthesised queued snapshot — SSE only opens while `task.status === 'running'` and `useQueuedTaskPoll`'s
-    // 2 s interval may not fire before the status flips, so neither the SSE finish() path nor the polling refresh
-    // ever runs.
+    // A queued task can finish before its activity stream opens. Running turns
+    // already refresh on stream completion; don't read their history twice.
     useEffect(() => {
         const prev = prevStatusRef.current;
         const curr = task?.status as string | undefined;
         prevStatusRef.current = curr;
         if (!processId || !curr || curr === 'queued') return;
-        if (prev === curr || prev === undefined) return;
-        // Refresh on any out-of-queued transition. Running → terminal is also covered (in case SSE never opened or
-        // was torn down before the conversation snapshot arrived). refreshConversation is idempotent, so an extra
-        // call alongside SSE finish() is harmless.
+        if (prev !== 'queued' || curr === 'running') return;
         void refreshConversation(processId);
     }, [task?.status, processId, refreshConversation]);
 

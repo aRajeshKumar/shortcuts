@@ -61,6 +61,7 @@ let mockClient: CocClient;
 let get: ReturnType<typeof vi.fn>;
 let list: ReturnType<typeof vi.fn>;
 let pinned: ReturnType<typeof vi.fn>;
+let refreshShown: () => Promise<void>;
 
 function Harness({ scope = 'local|chat', client = mockClient, enabled = true, pid = 'chat', workspace = 'workspace' }) {
     const [loaded, setLoaded] = useState<ClientConversationTurn[]>([]);
@@ -75,6 +76,10 @@ function Harness({ scope = 'local|chat', client = mockClient, enabled = true, pi
         enabled, scopeKey: scope, client, workspaceId: workspace, processId: pid,
         turns: loaded, turnsRef: ref, setTurns: set, scrollRef, onReset: reset,
     });
+    refreshShown = async () => {
+        const data = await current.readProcess(pid);
+        set(data.process?.conversationTurns as ClientConversationTurn[] ?? []);
+    };
     cache = current.cacheTurns(loaded);
     useEffect(() => {
         set([]);
@@ -117,6 +122,32 @@ async function mount(props = {}) {
     return view;
 }
 describe('owner-scoped conversation history paging', () => {
+    it.each([
+        { enabled: true, top: 190 },
+        { enabled: false, top: 190 },
+        { enabled: true, top: 1760 },
+    ])('keeps a scrolled-up reader anchored during catch-up (paging: $enabled, top: $top)', async ({ enabled, top }) => {
+        await mount({ enabled });
+        const sc = screen.getByTestId('activity-chat-conversation');
+        sc.scrollTop = top;
+        const visibleTurn = sc.querySelector(`[data-turn-index="${170 + Math.floor(top / 80)}"]`)!;
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function () {
+            const nodes = Array.from(sc.querySelectorAll('[data-turn-index]:not([data-pinned-section] *)'));
+            const index = nodes.indexOf(this);
+            const expanded = nodes[0]?.textContent === 'expanded' && index > 0 ? 80 : 0;
+            const top = index < 0 ? 0 : index * 80 + expanded - sc.scrollTop;
+            return { top, bottom: top + 80, height: 80, width: 500, x: 0, y: top, left: 0, right: 500, toJSON() {} } as DOMRect;
+        });
+        const offset = visibleTurn.getBoundingClientRect().top;
+        const fresh = turns(170, 202);
+        fresh[0].content = 'expanded';
+        get.mockResolvedValueOnce({ process: { conversationTurns: fresh }, history: page(170, 202) });
+        await act(async () => refreshShown());
+        expect(screen.getByText('message-201')).toBeTruthy();
+        expect(visibleTurn.getBoundingClientRect().top).toBe(offset);
+        expect(sc.scrollTop).toBe(top + 80);
+        expect(reset).not.toHaveBeenCalled();
+    });
     it('requests the shared latest page and pins from the owning workspace', async () => {
         await mount();
         expect(get).toHaveBeenCalledWith('chat', { workspace: 'workspace', turnsLimit: PAGE_TURNS }, { signal: expect.any(AbortSignal), priority: 'high' });

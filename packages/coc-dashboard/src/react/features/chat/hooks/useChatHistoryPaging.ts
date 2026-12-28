@@ -158,6 +158,18 @@ export function useChatHistoryPaging({
         return mergeHistoryTurns(retained, newTurns);
     }, [enabled, publish, turnsRef]);
 
+    const captureAnchor = useCallback(() => {
+        const sc = scrollRef.current;
+        if (!sc) return;
+        const top = sc.getBoundingClientRect().top;
+        const first = Array.from(sc.querySelectorAll<HTMLElement>(timelineSelector))
+            .find(el => el.getBoundingClientRect().bottom > top);
+        if (first) anchor.current = {
+            index: first.dataset.turnIndex!, offset: first.getBoundingClientRect().top - top,
+            bottom: sc.scrollHeight - sc.scrollTop - sc.clientHeight <= 2,
+        };
+    }, [scrollRef]);
+
     const readProcess = useCallback(async (id: string, accept: () => boolean = () => true) => {
         if (!active.current || identityRef.current !== identity || clientRef.current !== client || !accept()) throw new ObsoleteChatReadError();
         const controller = new AbortController();
@@ -177,23 +189,12 @@ export function useChatHistoryPaging({
             releaseBackgroundReads();
         }
         if (controller.signal.aborted || epoch !== generation.current || !accept()) throw new ObsoleteChatReadError();
+        captureAnchor();
         if (enabled && data.history && data.process) {
             return { ...data, process: { ...data.process, conversationTurns: acceptSnapshot(clientTurns(data.process.conversationTurns ?? []), data.history) } };
         }
         return data;
-    }, [client, workspaceId, enabled, acceptSnapshot, identity]);
-
-    const captureAnchor = useCallback(() => {
-        const sc = scrollRef.current;
-        if (!sc) return;
-        const top = sc.getBoundingClientRect().top;
-        const first = Array.from(sc.querySelectorAll<HTMLElement>(timelineSelector))
-            .find(el => el.getBoundingClientRect().bottom > top);
-        if (first) anchor.current = {
-            index: first.dataset.turnIndex!, offset: first.getBoundingClientRect().top - top,
-            bottom: sc.scrollHeight - sc.scrollTop - sc.clientHeight < 100,
-        };
-    }, [scrollRef]);
+    }, [client, workspaceId, enabled, acceptSnapshot, identity, captureAnchor]);
     useLayoutEffect(() => {
         const saved = anchor.current;
         const sc = scrollRef.current;

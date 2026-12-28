@@ -4,9 +4,10 @@
 //! - `send_message` without `thread` starts a new thread ([`create`]). Project
 //!   orchestrators always start a project-owned sandbox; other chats can ask
 //!   for a sandbox with `repos` and/or `server`, or start in place.
-//! - With `thread` it posts a follow-up ([`post`]). A mode other than the
-//!   thread's current one starts a new turn; otherwise it steers when possible
-//!   and queues when it cannot.
+//! - With `thread` it posts a follow-up ([`post`]): a task that waits for the
+//!   thread's current one (`kind: "task"`), or an update to that. For an update
+//!   a mode other than the thread's current one starts a new turn; otherwise it
+//!   steers when possible and queues when it cannot.
 //! - With `project` it messages another project's chat ([`super::projects`]).
 //! - `cancel_thread` stops a thread's running turn and keeps its history.
 //!
@@ -60,7 +61,9 @@ const LOCAL_SERVER: &str = "local";
 /// The `thread` a project thread uses to reach its project chat.
 const PROJECT_CHAT: &str = "project";
 const PROVIDERS: [&str; 4] = ["copilot", "codex", "claude", "freehand"];
-const DELIVERY_MODES: [&str; 3] = ["immediate", "enqueue", "steer"];
+const DELIVERY_MODES: [&str; 4] = ["immediate", "enqueue", "steer", UP_NEXT];
+/// A task for the end of the chat's list, and the delivery of one that waits there.
+const UP_NEXT: &str = "up-next";
 
 fn one_of(value: &Js, allowed: &[&str]) -> bool {
     matches!(value, Js::Str(text) if allowed.contains(&text.as_str()))
@@ -138,11 +141,22 @@ pub(super) async fn send_message(args: &Js, ctx: &Js, host: &impl Host) -> ToolR
     }
     let mut request = args.clone();
     request.remove("thread");
+    request.remove("kind");
     // Older callers may still pass `delivery`; admission owns the mode boundary.
     request.remove("delivery");
     if follow_up {
+        let mode = match args.prop("kind") {
+            Js::Str(kind) if kind == "update" => "steer",
+            Js::Str(kind) if kind == "task" => UP_NEXT,
+            _ => {
+                return Ok(not_started(
+                    "kind is required with thread: update for a message about what the thread \
+                     does now, task for new work. Nothing was sent.",
+                ))
+            }
+        };
         request.set("processId", thread);
-        request.set("deliveryMode", Js::str("steer"));
+        request.set("deliveryMode", Js::str(mode));
     }
     let mut result = thread_result(send_to_conversation(&request, ctx, host).await?);
     if follow_up && is(&result.prop("delivery"), "queued") {
@@ -152,6 +166,12 @@ pub(super) async fn send_message(args: &Js, ctx: &Js, host: &impl Host) -> ToolR
                 "The message is queued for a separate turn; it does not interrupt or stop a \
                  running turn. Use `cancel_thread` to stop the thread.",
             ),
+        );
+    }
+    if follow_up && is(&result.prop("delivery"), UP_NEXT) {
+        result.set(
+            "note",
+            Js::str("The task waits on the thread's list and starts by itself once the current one is finished."),
         );
     }
     Ok(result)

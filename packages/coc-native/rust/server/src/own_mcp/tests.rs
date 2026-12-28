@@ -5,7 +5,7 @@ use coc_api::v1::{
     Chat, ChatListDetail, ChatMode, ChatState, ChatView, CreateChatRequest, CreateChatResponse,
     DeliveryMode, GetChatRequest, GetChatResponse, ListMessagesRequest, ListMessagesResponse,
     ListReposRequest, ListReposResponse, Message, QueueTask, QueuedMessage, Repo, Role,
-    SendMessageRequest, SendMessageResponse, StopChatRequest, StopChatResponse,
+    SendMessageRequest, SendMessageResponse, StopChatRequest, StopChatResponse, UpNext,
 };
 use http_body_util::BodyExt;
 
@@ -231,11 +231,18 @@ async fn starts_a_thread_and_reads_it() {
 async fn continues_and_stops_a_thread() {
     let mut served = Registry::default();
     served.register_unary("coc.v1.ChatService/SendMessage", |ask: SendMessageRequest| async move {
+        let message = Message { id: "m".into(), ..Default::default() };
+        let waiting = QueuedMessage { id: "m".into(), ..Default::default() };
+        if ask.delivery() == DeliveryMode::UpNext {
+            let tasks = if ask.text == "Later" { vec![waiting] } else { vec![] };
+            let up_next = Some(UpNext { tasks, ..Default::default() });
+            let chat = Chat { up_next, ..Default::default() };
+            let (message, chat) = (Some(message), Some(chat));
+            return Ok(SendMessageResponse { message, chat, ..Default::default() });
+        }
         assert_eq!(ask.delivery(), DeliveryMode::Steer);
         let switches = ask.mode() == ChatMode::Ask;
         assert_eq!(ask.options.is_some(), switches);
-        let message = Message { id: "m".into(), ..Default::default() };
-        let waiting = QueuedMessage { id: "m".into(), ..Default::default() };
         let queued = if switches { vec![waiting] } else { vec![] };
         let chat = Chat { queued, ..Default::default() };
         Ok(SendMessageResponse { message: Some(message), chat: Some(chat), ..Default::default() })
@@ -256,10 +263,17 @@ async fn continues_and_stops_a_thread() {
     let tools = tools(served);
 
     let send = |args: Value| run(&tools, "send_message", args);
-    let steered = send(json!({ "thread": "c", "content": "Go on" })).await;
+    let steered = send(json!({ "thread": "c", "kind": "update", "content": "Go on" })).await;
     assert_eq!(steered, Ok(json!({ "thread": "c", "delivery": "steered" })));
-    let queued = send(json!({ "thread": "c", "content": "Why?", "mode": "ask" })).await;
+    let ask = json!({ "thread": "c", "kind": "update", "content": "Why?", "mode": "ask" });
+    let queued = send(ask).await;
     assert_eq!(queued, Ok(json!({ "thread": "c", "delivery": "queued" })));
+    for (content, delivery) in [("Later", "up-next"), ("Now", "started")] {
+        let sent = send(json!({ "thread": "c", "kind": "task", "content": content })).await;
+        assert_eq!(sent, Ok(json!({ "thread": "c", "delivery": delivery })));
+    }
+    let unsaid = send(json!({ "thread": "c", "content": "Go on" })).await;
+    assert_eq!(unsaid, Err("kind is required with thread: update or task.".into()));
 
     let cancel =
         |id: &str| run(&tools, "cancel_thread", json!({ "thread": id, "reason": "enough" }));

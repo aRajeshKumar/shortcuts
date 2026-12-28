@@ -10,9 +10,10 @@ use coc_api::json::Struct;
 use coc_api::v1::{
     Attachment, AutoCompact, Chat, ChatCompaction, ChatKind, ChatMode, ChatNote, ChatState,
     Checklist, ChecklistItem, ChecklistItemStatus, ModelChoice, Question, QueuedMessage,
-    RestartResume, UsageLimit,
+    RestartResume, UpNext, UsageLimit,
 };
 use coc_native_core::processes::auto_compact::read_auto_compact;
+use coc_native_core::processes::up_next::{self, Hold};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::repo_groups::values::is_group_id;
 use coc_native_core::repos::pr_review_state::date_parse;
@@ -31,6 +32,7 @@ use crate::chat_messages::values::{
 use crate::chat_messages::{image_attachment, open_question, units, visible};
 use crate::json::json_struct;
 use crate::services::failed;
+use crate::services::sandbox_messages::hold as hold_number;
 
 pub use detail::{is_task_group, Whole};
 
@@ -76,7 +78,9 @@ impl<'a> Entry<'a> {
     /// `record`: an entry of the store's chat index or its pinned chats.
     pub fn listed(record: &'a Js) -> Read<Self> {
         let count = |key| number(record, key).unwrap_or(0.0) > 0.0;
-        let waiting = count("pendingAskUserCount") || count("openDecisionCount");
+        let waiting = count("pendingAskUserCount")
+            || count("openDecisionCount")
+            || record.prop("upNextHold").truthy();
         let mut active = None;
         for key in ["activityAt", "lastEventAt", "endTime", "startTime"] {
             active = active.or(date_if_set(record, key)?);
@@ -98,7 +102,8 @@ impl<'a> Entry<'a> {
         // Once a turn ends, only questions posted to stay are still open.
         let running = matches!(text(record, "status"), "running" | "cancelling");
         let open = |question: &Js| running || question.prop("detached").truthy();
-        let waiting = items(record, "pendingAskUser")?.iter().any(open);
+        let held = up_next::shown_hold(&up_next::list(record), text(record, "status"));
+        let waiting = held.is_some() || items(record, "pendingAskUser")?.iter().any(open);
         Self::of(record, true, workspace?, active, resolution, waiting)
     }
 
@@ -222,6 +227,7 @@ impl<'a> Entry<'a> {
             updated_at: self.active.map(timestamp),
             archived: self.archived(),
             compaction: compaction.map(chat_compaction).transpose()?,
+            up_next: self.up_next()?,
             detail: None,
             ..Default::default()
         })
@@ -268,6 +274,23 @@ impl<'a> Entry<'a> {
             answered_questions: self.answered_questions()?,
             ..self.record(workspace, runs_commands, turns)?
         })
+    }
+
+    /// The tasks that wait; of a list's row only the start of each.
+    fn up_next(&self) -> Read<Option<UpNext>> {
+        if !self.whole {
+            let tasks = items(self.record, "upNext")?.iter();
+            let tasks =
+                tasks.map(|text| QueuedMessage { text: text.js_string(), ..Default::default() });
+            let tasks: Vec<_> = tasks.collect();
+            let hold = hold_number(&self.record.prop("upNextHold"));
+            return Ok((!tasks.is_empty()).then_some(UpNext { tasks, hold }));
+        }
+        let list = up_next::list(self.record);
+        let tasks = up_next::tasks(&list).iter().map(queued).collect::<Read<_>>()?;
+        let hold = up_next::shown_hold(&list, self.status);
+        let hold = hold_number(&Js::opt_str(hold.map(Hold::name)));
+        Ok(Some(UpNext { tasks, hold }))
     }
 
     /// The questions answered on the chat's cards.

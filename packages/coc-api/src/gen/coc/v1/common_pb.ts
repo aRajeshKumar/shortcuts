@@ -2,15 +2,15 @@
 // @generated from file coc/v1/common.proto (package coc.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file coc/v1/common.proto.
  */
 export const file_coc_v1_common: GenFile = /*@__PURE__*/
-  fileDesc("ChNjb2MvdjEvY29tbW9uLnByb3RvEgZjb2MudjEiYQoLTW9kZWxDaG9pY2USEAoIcHJvdmlkZXIYASABKAkSDQoFbW9kZWwYAiABKAkSDgoGZWZmb3J0GAMgASgJEgwKBGF1dG8YBCABKAgSEwoLZWZmb3J0X3RpZXIYBSABKAkiKgoJVGV4dFJhbmdlEg0KBXN0YXJ0GAEgASgFEg4KBmxlbmd0aBgCIAEoBSJbCgpBdHRhY2htZW50EgwKBG5hbWUYASABKAkSEQoJbWltZV90eXBlGAIgASgJEhIKCnNpemVfYnl0ZXMYAyABKAMSDAoEZGF0YRgEIAEoDBIKCgJpZBgFIAEoCWIGcHJvdG8z");
+  fileDesc("ChNjb2MvdjEvY29tbW9uLnByb3RvEgZjb2MudjEiYQoLTW9kZWxDaG9pY2USEAoIcHJvdmlkZXIYASABKAkSDQoFbW9kZWwYAiABKAkSDgoGZWZmb3J0GAMgASgJEgwKBGF1dG8YBCABKAgSEwoLZWZmb3J0X3RpZXIYBSABKAkiKgoJVGV4dFJhbmdlEg0KBXN0YXJ0GAEgASgFEg4KBmxlbmd0aBgCIAEoBSJbCgpBdHRhY2htZW50EgwKBG5hbWUYASABKAkSEQoJbWltZV90eXBlGAIgASgJEhIKCnNpemVfYnl0ZXMYAyABKAMSDAoEZGF0YRgEIAEoDBIKCgJpZBgFIAEoCSqUAQoKVXBOZXh0SG9sZBIcChhVUF9ORVhUX0hPTERfVU5TUEVDSUZJRUQQABIYChRVUF9ORVhUX0hPTERfU1RPUFBFRBABEhcKE1VQX05FWFRfSE9MRF9GQUlMRUQQAhIYChRVUF9ORVhUX0hPTERfQkxPQ0tFRBADEhsKF1VQX05FWFRfSE9MRF9VTkZJTklTSEVEEARiBnByb3RvMw");
 
 /**
  * A provider, model and effort choice, as the composer's model picker makes it.
@@ -130,4 +130,51 @@ export type Attachment = Message<"coc.v1.Attachment"> & {
  */
 export const AttachmentSchema: GenMessage<Attachment> = /*@__PURE__*/
   messageDesc(file_coc_v1_common, 2);
+
+/**
+ * Why the next task of a chat (Chat.up_next) waits although the chat does
+ * nothing.
+ *
+ * @generated from enum coc.v1.UpNextHold
+ */
+export enum UpNextHold {
+  /**
+   * @generated from enum value: UP_NEXT_HOLD_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * The user stopped the chat.
+   *
+   * @generated from enum value: UP_NEXT_HOLD_STOPPED = 1;
+   */
+  STOPPED = 1,
+
+  /**
+   * The last turn failed.
+   *
+   * @generated from enum value: UP_NEXT_HOLD_FAILED = 2;
+   */
+  FAILED = 2,
+
+  /**
+   * The agent can't finish the current task without the user.
+   *
+   * @generated from enum value: UP_NEXT_HOLD_BLOCKED = 3;
+   */
+  BLOCKED = 3,
+
+  /**
+   * The agent was asked and still did not close the current task.
+   *
+   * @generated from enum value: UP_NEXT_HOLD_UNFINISHED = 4;
+   */
+  UNFINISHED = 4,
+}
+
+/**
+ * Describes the enum coc.v1.UpNextHold.
+ */
+export const UpNextHoldSchema: GenEnum<UpNextHold> = /*@__PURE__*/
+  enumDesc(file_coc_v1_common, 0);
 

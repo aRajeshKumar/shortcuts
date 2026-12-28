@@ -13,6 +13,7 @@ use coc_native_core::executors::orchestrator_profile::EXCLUDED_LLM_TOOLS;
 use coc_native_core::executors::turn_context::project_threads_digest_full;
 use coc_native_core::llm_tools::{self, held_note, Host, HostFuture, ToolError};
 use coc_native_core::processes::relay_sender::is_orchestrator;
+use coc_native_core::processes::up_next;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::repo_groups::file::read as read_project;
 use coc_native_core::repo_groups::values::is_group_id;
@@ -49,11 +50,18 @@ pub struct Place {
     in_sandbox: bool,
     /// The repos that can still be added to its sandbox.
     repos: Vec<String>,
+    /// Tasks wait for its current one.
+    has_tasks: bool,
 }
 
 impl Place {
     /// Of the chat with the record `head` in `workspace`.
     pub fn of(database: &Database, head: &Js, workspace: Option<&str>) -> Result<Self, String> {
+        let has_tasks = !up_next::tasks(&up_next::list(head)).is_empty();
+        Ok(Self { has_tasks, ..Self::around(database, head, workspace)? })
+    }
+
+    fn around(database: &Database, head: &Js, workspace: Option<&str>) -> Result<Self, String> {
         let Some(workspace) = workspace else { return Ok(Self::default()) };
         let orchestrator = is_orchestrator(head);
         if is_group_id(workspace) {
@@ -80,6 +88,7 @@ impl Place {
             to_origin: !local && origin.prop("server").truthy(),
             in_sandbox: true,
             repos: repos.iter().map(|repo| repo.prop("name").js_string()).collect(),
+            has_tasks: false,
         })
     }
 
@@ -202,6 +211,9 @@ impl Place {
         if self.is_thread() {
             let own = json!({ "processId": chat, "ownThread": true });
             tools.push(("set_thread_resolved", own));
+        }
+        if self.is_thread() || self.has_tasks {
+            tools.push(("finish_task", of_chat));
         }
         if self.orchestrator && whole {
             tools.push(("update_project_instructions", of_project));

@@ -1,5 +1,5 @@
-//! `StopChat`, `AnswerQuestion`, `CompactChat` and `RetryNow`, for
-//! `chat_queue`.
+//! `StopChat`, `AnswerQuestion`, `CompactChat`, `RetryNow` and `UpdateUpNext`,
+//! for `chat_queue`.
 //!
 //! What is asked is checked here, and in `chat_edits`, and done as a `chat-act`,
 //! under the chat's lock.
@@ -8,9 +8,12 @@ use std::sync::Arc;
 
 use coc_api::v1::{
     Answer as Given, AnswerQuestionRequest, AnswerQuestionResponse, Chat, ChatState,
-    CompactChatRequest, CompactChatResponse, CompactState, DeliveryMode, RetryNowRequest,
-    RetryNowResponse, SendMessageRequest, StopChatRequest, StopChatResponse,
+    CompactChatRequest, CompactChatResponse, CompactState, DeliveryMode, EditUpNext, MoveUpNext,
+    RetryNowRequest, RetryNowResponse, SendMessageRequest, StopChatRequest, StopChatResponse,
+    UpdateUpNextRequest, UpdateUpNextResponse,
 };
+use coc_api::v1::update_up_next_request::Change;
+use coc_native_core::forge_utils::js_trim;
 use coc_native_core::ralph::json::Js;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -20,6 +23,7 @@ use super::chat_reads::blocking;
 use super::chat_send::no_chat;
 use super::queue_rows::QUEUE_PREFIX;
 use super::{failed, query_failed, Answer, Code, ConnectError};
+use crate::chat_delivery::up_next;
 use crate::chat_messages::values::{int32, items, rounded, string, text, Read};
 use crate::rpc::{query_and_wait, query_as};
 
@@ -409,6 +413,42 @@ impl ChatQueue {
             messages_removed: int32("messagesRemoved", done.messages_removed)?,
             tokens_removed: rounded(done.tokens_removed),
         })
+    }
+
+    pub async fn update_up_next(
+        self: Arc<Self>,
+        req: UpdateUpNextRequest,
+    ) -> Result<UpdateUpNextResponse, Answer> {
+        let what = "changing the tasks that wait";
+        let (id, node) = (req.chat_id, &self.reads.node);
+        let delivery = self.delivery.as_ref().ok_or_else(|| failed(what, "no queues here"))?;
+        self.stored(&id).await?.ok_or_else(|| no_chat(&id))?;
+        let none = || refuse(Code::InvalidArgument, "a change is required");
+        let done = match req.change.ok_or_else(none)? {
+            Change::Resume(_) => {
+                delivery.go_on(node, &id, true).await;
+                Ok(Ok(()))
+            }
+            Change::Steer(task) => delivery.steer_up_next(node, &id, &task).await,
+            Change::Remove(task) => {
+                delivery.change_up_next(node, &id, up_next::Change::Remove(task)).await
+            }
+            Change::Edit(EditUpNext { id: task, text }) => {
+                if js_trim(&text).is_empty() {
+                    return Err(refuse(Code::InvalidArgument, "text is required"));
+                }
+                let edit = up_next::Change::Edit { id: task, text };
+                delivery.change_up_next(node, &id, edit).await
+            }
+            Change::Move(MoveUpNext { id: task, before }) => {
+                let before = Some(before).filter(|before| !before.is_empty());
+                let to = up_next::Change::Move { id: task, before };
+                delivery.change_up_next(node, &id, to).await
+            }
+        };
+        done.map_err(|error| failed(what, error))?
+            .map_err(|why| refuse(Code::FailedPrecondition, why))?;
+        Ok(UpdateUpNextResponse { chat: Some(self.chat(&id).await?) })
     }
 
     pub async fn retry_now(

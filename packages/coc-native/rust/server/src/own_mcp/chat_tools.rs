@@ -24,6 +24,7 @@ use prost_types::Timestamp;
 use tokio::time::Instant;
 
 use crate::agent_tools::AgentTools;
+use crate::chat_delivery::UP_NEXT;
 use crate::json::{decode, encode, json_struct, struct_json};
 use crate::own_projects::Projects;
 use crate::peer_rpc_client::{CallError, PeerClient};
@@ -365,6 +366,11 @@ impl ChatTools {
             let extra = extra.join(", ");
             return Err(format!("{extra} only apply to a new thread; omit thread."));
         }
+        let delivery = match text(args, "kind").as_deref() {
+            Some("update") => DeliveryMode::Steer,
+            Some("task") => DeliveryMode::UpNext,
+            _ => return Err("kind is required with thread: update or task.".into()),
+        };
         let target = self.target(args.prop("thread").js_string())?;
         let mode = text(args, "mode").map(|mode| match mode.as_str() {
             "ask" => ChatMode::Ask,
@@ -379,20 +385,28 @@ impl ChatTools {
         let ask = SendMessageRequest {
             chat_id: target.id.clone(),
             text: args.prop("content").js_string(),
-            delivery: DeliveryMode::Steer.into(),
+            delivery: delivery.into(),
             mode: mode.unwrap_or_default().into(),
             options: mode.map(|_| boundary()),
             model: (!model.model.is_empty() || !model.effort.is_empty()).then_some(model),
             ..Default::default()
         };
         let sent: SendMessageResponse = target.call(SEND_MESSAGE, &ask).await?;
-        // A message that still waits for the running turn is queued; any other
-        // joined it.
-        let queued = sent.message.is_none_or(|message| {
-            let waiting = sent.chat.map(|chat| chat.queued).unwrap_or_default();
-            waiting.iter().any(|queued| queued.id == message.id)
+        // A task waits on the list or has started; any other message waits for
+        // the running turn or joined it.
+        let is_task = delivery == DeliveryMode::UpNext;
+        let waits = sent.message.is_none_or(|message| {
+            let chat = sent.chat.unwrap_or_default();
+            let tasks = chat.up_next.map(|list| list.tasks).unwrap_or_default();
+            let waiting = if is_task { tasks } else { chat.queued };
+            waiting.iter().any(|waiting| waiting.id == message.id)
         });
-        let delivery = if queued { "queued" } else { "steered" };
+        let delivery = match (is_task, waits) {
+            (true, true) => UP_NEXT,
+            (true, false) => "started",
+            (false, true) => "queued",
+            (false, false) => "steered",
+        };
         Ok(Js::obj(vec![("thread", args.prop("thread")), ("delivery", Js::str(delivery))]))
     }
 

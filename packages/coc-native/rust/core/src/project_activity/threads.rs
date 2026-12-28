@@ -24,6 +24,7 @@ pub fn due(op: &Js) -> Js {
             || entry.prop("botControl").truthy()
             || waiting(entry, "pendingAskUserCount")
             || waiting(entry, "openDecisionCount")
+            || entry.prop("upNext").truthy()
         {
             return false;
         }

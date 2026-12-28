@@ -2166,12 +2166,12 @@ describe.skipIf(why !== undefined)(`messages agents send${why ? ` [skipped: ${wh
                     });
                     return JSON.parse(String(host.turns(lead)[turns - 1].content).replace('tool said: ', '')) as Record<string, unknown>;
                 };
-                const answers = [await call('send_message', { thread: other, content: 'one' })];
+                const answers = [await call('send_message', { thread: other, kind: 'update', content: 'one' })];
                 await host.settled(other, 'completed', 4);
                 answers.push(
-                    await call('send_message', { thread: other, content: 'two', mode: 'autopilot', effort: 'high' }),
-                    await call('send_message', { thread: 'queue_none', content: 'lost' }),
-                    await call('send_message', { thread: other, content: ' ' }),
+                    await call('send_message', { thread: other, kind: 'update', content: 'two', mode: 'autopilot', effort: 'high' }),
+                    await call('send_message', { thread: 'queue_none', kind: 'update', content: 'lost' }),
+                    await call('send_message', { thread: other, kind: 'update', content: ' ' }),
                     await call('send_message', { content: 'Look at it', title: 'Look', model: 'fake-large' }),
                 );
                 const started = String(answers[4].thread);
@@ -2179,7 +2179,7 @@ describe.skipIf(why !== undefined)(`messages agents send${why ? ` [skipped: ${wh
 
                 const busy = await host.create('please wait', ChatMode.ASK);
                 await until(() => expect(host.sent().at(-1)).toMatchObject({ method: 'session.send', params: { prompt: expect.stringMatching(/please wait$/) } }));
-                answers.push(await call('send_message', { thread: busy, content: 'hurry up' }, true));
+                answers.push(await call('send_message', { thread: busy, kind: 'update', content: 'hurry up' }, true));
                 await until(() => expect(host.chat(busy).status).toBe('completed'));
 
                 const stopped = await host.create('please wait', ChatMode.ASK);
@@ -2217,7 +2217,7 @@ describe.skipIf(why !== undefined)(`messages agents send${why ? ` [skipped: ${wh
             const steps = new Set<string>();
             for (const [n, ms] of kills.entries()) {
                 const before = receipts();
-                await host.send(lead, `call tool send_message ${JSON.stringify({ thread: other, content: `message ${n}` })}`);
+                await host.send(lead, `call tool send_message ${JSON.stringify({ thread: other, kind: 'update', content: `message ${n}` })}`);
                 // One that joins the turn the other chat went on with is in the chat at once, without a receipt.
                 const arrived = () => receipts() > before || got(host, other).some(({ content }) => content === `message ${n}`);
                 await vi.waitFor(() => expect(arrived(), JSON.stringify(host.turns(lead).slice(-2))).toBe(true), { timeout: 20_000, interval: 2 });

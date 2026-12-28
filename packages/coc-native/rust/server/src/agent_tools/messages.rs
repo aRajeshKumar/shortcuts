@@ -23,7 +23,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::{head, lock, parsed, text, BoundHost, ToolError, ToolResult};
-use crate::chat_delivery::{ChatDelivery, Joining, Message};
+use crate::chat_delivery::{ChatDelivery, Joining, Message, UP_NEXT};
 use crate::rpc;
 use crate::services::chat_queue::ChatQueue;
 use crate::services::chat_reads::ChatReads;
@@ -259,6 +259,7 @@ impl BoundHost<'_> {
         // Only a real change of mode needs a turn of its own.
         let steers =
             input.prop("deliveryMode") != Js::str("enqueue") && mode.is_none_or(|mode| mode == own);
+        let is_task = input.prop("deliveryMode") == Js::str(UP_NEXT);
         let receipt =
             text(input, "relayRequestId").unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
         let (content, from) = (input.prop("content").js_string(), input.prop("relayFrom"));
@@ -268,7 +269,7 @@ impl BoundHost<'_> {
         let sent = |index: i64, delivery: &str| {
             Js::obj(vec![("turnIndex", Js::Num(index as f64)), ("delivery", Js::str(delivery))])
         };
-        if let (true, Some(workspace)) = (steers, workspace) {
+        if let (true, Some(workspace)) = (steers && !is_task, workspace) {
             let joining = Joining {
                 chat: &id,
                 workspace: &workspace,
@@ -296,15 +297,23 @@ impl BoundHost<'_> {
         };
         let dir = files.prop("imageTempDir");
         let message = Message { chat: &id, note, name: None };
-        let accepted = delivery.accept_with(node, &message, files).await;
-        if let Err(error) = accepted.and_then(|accepted| accepted) {
-            if let Js::Str(dir) = dir {
-                let _ = tokio::task::spawn_blocking(move || remove_temp(&dir)).await;
-            }
-            return Err(ToolError::new(error));
-        }
         // Its turn gets an index once it starts.
-        Ok(sent(-1, "queued"))
+        let accepted = if is_task {
+            let waits = delivery.add_task(node, &message, files).await;
+            waits.map(|waits| waits.map(|waits| if waits { UP_NEXT } else { "started" }))
+        } else {
+            let accepted = delivery.accept_with(node, &message, files).await;
+            accepted.map(|accepted| accepted.map(|()| "queued"))
+        };
+        match accepted.and_then(|accepted| accepted) {
+            Ok(delivery) => Ok(sent(-1, delivery)),
+            Err(error) => {
+                if let Js::Str(dir) = dir {
+                    let _ = tokio::task::spawn_blocking(move || remove_temp(&dir)).await;
+                }
+                Err(ToolError::new(error))
+            }
+        }
     }
 
     /// Queue a new chat; `id` is the id its task gets, if the tool chose one.

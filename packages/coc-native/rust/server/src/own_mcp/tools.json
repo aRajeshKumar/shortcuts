@@ -108,7 +108,7 @@
   {
    "name": "send_message",
    "title": "Send message",
-   "description": "Start a thread or continue one. With `thread`, posts a follow-up that steers into the running turn, or queues a new turn when it switches the thread to another mode. Without it, starts a new thread: in `workspaceId` (in place, local or remote), in a fresh sandbox of `project` (its repos, or `repos`; on `server` or the project's \"Run chats on\"), or, with `repos` alone, in a fresh sandbox on this server. New threads return right away; use get_chat with waitSeconds to wait for the reply. A sandbox start retried with the same `requestId` within 24 hours returns the same thread.",
+   "description": "Start a thread or continue one. With `thread`, posts a follow-up: `kind` update steers into the running turn, or queues a new turn when it switches the thread to another mode; `kind` task waits on the thread's Up next list until its current task is finished. Without it, starts a new thread: in `workspaceId` (in place, local or remote), in a fresh sandbox of `project` (its repos, or `repos`; on `server` or the project's \"Run chats on\"), or, with `repos` alone, in a fresh sandbox on this server. New threads return right away; use get_chat with waitSeconds to wait for the reply. A sandbox start retried with the same `requestId` within 24 hours returns the same thread.",
    "inputSchema": {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "type": "object",
@@ -121,6 +121,14 @@
      "thread": {
       "description": "Chat id to continue (local, or remote:<serverId>:<id>). Omit to start a new thread.",
       "type": "string"
+     },
+     "kind": {
+      "description": "Required with thread. update: about what the thread does now. task: new work, one message for each task.",
+      "type": "string",
+      "enum": [
+       "update",
+       "task"
+      ]
      },
      "workspaceId": {
       "description": "New thread in place: workspace id from list_workspaces, local or remote.",

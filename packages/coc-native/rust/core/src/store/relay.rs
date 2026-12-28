@@ -101,6 +101,24 @@ pub fn person_wrote_last(database: &Database, process_id: &str, receipt: &str) -
     Ok(row.and_then(|row| integer(&row, "person")) == Some(1))
 }
 
+/// The index and the receipt of the chat's last user message.
+pub fn last_user_message(
+    database: &Database,
+    process_id: &str,
+) -> Result<Option<(i64, Option<String>)>> {
+    let row = database
+        .prepare(
+            "SELECT turn_index, relay_request_id FROM conversation_turns \
+             WHERE process_id = ? AND role = 'user' ORDER BY turn_index DESC LIMIT 1",
+        )
+        .get(&positional(vec![text(process_id)]))?;
+    let message = |row: Row| {
+        let receipt = text_column(&row, "relay_request_id").map(str::to_owned);
+        Some((integer(&row, "turn_index")?, receipt))
+    };
+    Ok(row.and_then(message))
+}
+
 /// A queued pending message carries the relay request.
 pub fn has_relay_pending_message(
     database: &Database,

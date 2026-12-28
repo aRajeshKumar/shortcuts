@@ -108,6 +108,9 @@ message SandboxChat {
   string pending_question_batch = 21;
   // When the user pinned it in the project (Project.pinned_threads); unset = not pinned.
   google.protobuf.Timestamp pinned_at = 22;
+  // The start of each task that waits for the current one (Chat.up_next).
+  repeated string up_next = 23;
+  UpNextHold up_next_hold = 24;
 }
 
 // An artifact a sandbox chat saved.
@@ -624,6 +627,9 @@ message SandboxThread {
   string brief = 43;
   // Auto-detected skill sources omitted from the remote sandbox snapshot.
   string skill_snapshot_warning = 44;
+  // The start of each task that waits for the current one (Chat.up_next).
+  repeated string up_next = 45;
+  UpNextHold up_next_hold = 46;
 }
 
 // Where a chat runs, as the desktop's run-location icon shows it.

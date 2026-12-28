@@ -1317,6 +1317,25 @@ exports[`agent tools > and the answers are as in the snapshot 1`] = `
         "name": "set_thread_resolved",
       },
       {
+        "description": "Close the task you are working on, just before your final reply. outcome done: everything it asked for is finished, or only waits for a pull request to merge. outcome blocked: you cannot go on without the user. You get your next task, if there is one, as a new message after this turn, so never close a task that still has work left.",
+        "inputSchema": {
+          "properties": {
+            "outcome": {
+              "enum": [
+                "done",
+                "blocked",
+              ],
+              "type": "string",
+            },
+          },
+          "required": [
+            "outcome",
+          ],
+          "type": "object",
+        },
+        "name": "finish_task",
+      },
+      {
         "description": "Echo.",
         "inputSchema": {
           "properties": {

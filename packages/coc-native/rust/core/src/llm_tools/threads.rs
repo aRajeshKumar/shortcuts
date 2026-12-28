@@ -245,7 +245,8 @@ impl Rows {
         );
         let paused = self.is_paused(&id, &status);
         let waiting = waits_on_user(&status, &entry.prop("pendingAskUserCount"))
-            || entry.prop("openDecisionCount").to_number() > 0.0;
+            || entry.prop("openDecisionCount").to_number() > 0.0
+            || entry.prop("upNextHold").truthy();
         let mark = first_set(vec![entry.prop("resolution"), self.mark(&id.js_string())]);
         let resolved = !paused && self.resolved(&status, &activity, mark);
         Js::obj(vec![
@@ -256,6 +257,7 @@ impl Rows {
             ("status", state(paused, waiting, status)),
             ("resolved", Js::Bool(resolved)),
             ("activityAt", some(activity)),
+            ("upNext", some(entry.prop("upNext"))),
         ])
     }
 
@@ -274,7 +276,8 @@ impl Rows {
         ]);
         let paused = self.is_paused(&link.prop("processId"), &status);
         let lost = link.prop("chatLost").truthy();
-        let waiting = waits_on_user(&status, &link.prop("pendingAskUserCount"));
+        let waiting = waits_on_user(&status, &link.prop("pendingAskUserCount"))
+            || link.prop("upNextHold").truthy();
         // The thread's own mark (its chat's, or its sandbox's removal) and the
         // project's: the later one wins.
         let mark = latest_mark(
@@ -304,6 +307,7 @@ impl Rows {
             ("status", shown),
             ("resolved", Js::Bool(resolved)),
             ("activityAt", some(activity)),
+            ("upNext", some(link.prop("upNext"))),
             ("pullRequests", when(has_pull_requests, pull_requests)),
             ("error", when(shows_error, some(link.prop("error")))),
             ("report", some(link.prop("report"))),
@@ -374,9 +378,15 @@ fn digest_rows(rows: &Js, now: f64) -> Vec<&Js> {
     open
 }
 
+/// How many tasks wait in the thread of `row`; undefined without any.
+fn waiting_tasks(row: &Js) -> Js {
+    let count = items(&row.prop("upNext")).len();
+    when(count > 0, Js::Num(count as f64))
+}
+
 /// One listed thread as the orchestrator last saw it, which a later turn
-/// compares with: `{ id, title, state, note? }`, where `note` is when the
-/// thread's note was written.
+/// compares with: `{ id, title, state, upNext?, note? }`, where `note` is when
+/// the thread's note was written.
 fn digest_entry(row: &Js) -> Js {
     let title = row.prop("title").js_string();
     let title = regex(r"\s+", "").replace_all(&title, " ");
@@ -387,6 +397,7 @@ fn digest_entry(row: &Js) -> Js {
             "state",
             if row.prop("resolved").truthy() { Js::str("resolved") } else { row.prop("status") },
         ),
+        ("upNext", waiting_tasks(row)),
         ("note", row.prop("note").prop("at")),
     ])
 }
@@ -428,8 +439,12 @@ fn digest_line(row: &Js, now: f64, previous: &Js) -> String {
     let at = activity_ms(row);
     let ago =
         if at == 0.0 { String::new() } else { format!(", active {} ago", format_ago(now - at)) };
+    let tasks = match entry.prop("upNext") {
+        Js::Num(count) => format!(", {count} up next"),
+        _ => String::new(),
+    };
     format!(
-        "- \"{}\" (thread: {}; {}{ago}){}",
+        "- \"{}\" (thread: {}; {}{tasks}{ago}){}",
         entry.prop("title").js_string(),
         entry.prop("id").js_string(),
         entry.prop("state").js_string(),

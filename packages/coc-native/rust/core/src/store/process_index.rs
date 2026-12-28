@@ -16,6 +16,8 @@ use super::process;
 use super::raw_json::{array, js_string_of, parse_raw, write_js_units, Writer};
 use super::sql::{integer, placeholders, positional, text, text_column, truthy};
 use crate::forge_utils::{final_reply, preview::compute_reply_preview};
+use crate::processes::up_next;
+use crate::ralph::json::Js;
 use crate::repos::pr_review_state::date_parse;
 use crate::schedules::{iso_from_ms, js_trim};
 use crate::sqlite::process_reads::{self, ProcessFilter, RecentFilter};
@@ -209,6 +211,16 @@ pub fn pinned_json(database: &Database, workspace_id: &str) -> Result<String> {
         copy_text(&mut out, "mode", row, "mode_json");
         copy_text(&mut out, "workItemId", row, "work_item_id_json");
         copy_text(&mut out, "sessionCategory", row, "session_category_json");
+        if let Some(list) = json_column(row, "up_next_json").as_deref().and_then(Js::parse) {
+            let tasks = up_next::previews(&list);
+            if !tasks.is_empty() {
+                out.raw("upNext", &Js::Arr(tasks).to_json());
+            }
+            let status = text_column(row, "status").unwrap_or_default();
+            if let Some(hold) = up_next::shown_hold(&list, status) {
+                out.string("upNextHold", hold.name());
+            }
+        }
         copy_json(&mut out, "compaction", row, "compaction_json");
         copy_json(&mut out, "botControl", row, "bot_control_json");
         out.finish()

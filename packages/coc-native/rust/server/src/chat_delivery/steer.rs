@@ -5,7 +5,7 @@
 //! A running turn also gets what waits behind it ([`ChatDelivery::join_waiting`]),
 //! at once when the agent is done and only background work keeps the turn open,
 //! else after [`STEER_AFTER_MS`]. What still waits once a task is over gets the
-//! next turn ([`take_up_left`]).
+//! next turn ([`ChatDelivery::take_up_left`]).
 
 use std::collections::HashSet;
 use std::sync::PoisonError;
@@ -85,7 +85,7 @@ impl ChatDelivery {
     pub fn runs_turns(&self, node: &Upstream, turns: ChatTurns, alone: bool) {
         if self.turns.set(Turns { turns: turns.clone(), alone }).is_ok() && alone {
             let ended = self.queues.listen();
-            tokio::spawn(take_up_left(ended, turns.clone()));
+            tokio::spawn(self.clone().take_up_left(node.clone(), ended, turns.clone()));
             tokio::spawn(self.clone().see_to_waiting(node.clone(), turns));
         }
     }
@@ -306,6 +306,30 @@ impl ChatDelivery {
         }
     }
 
+    /// Give the messages that waited behind each task that ends their turn, when
+    /// the turn did not see them any more. Those behind a chat's failed first turn
+    /// stay, as the turn left them; a stopped chat does not go on by itself. Then
+    /// the chat's own tasks go on (`up_next`).
+    async fn take_up_left(
+        self,
+        node: Upstream,
+        mut ended: UnboundedReceiver<Ended>,
+        turns: ChatTurns,
+    ) {
+        while let Some(ended) = ended.recv().await {
+            let later = ended.payload.prop("processId").truthy();
+            let takes = ended.started
+                && (ended.status == "completed" || (ended.status == "failed" && later));
+            let (this, node, turns) = (self.clone(), node.clone(), turns.clone());
+            tokio::spawn(async move {
+                if takes {
+                    turns.take_up(ended.queue, &ended.chat_id).await;
+                }
+                this.go_on(&node, &ended.chat_id, false).await;
+            });
+        }
+    }
+
     /// Give the message `id`, which was to join the turn of `chat`, to it once
     /// its agent has started, after those that came before it for the same.
     pub(super) async fn join_early(
@@ -353,19 +377,6 @@ impl ChatDelivery {
                 }
                 _ => return,
             }
-        }
-    }
-}
-
-/// Give the messages that waited behind each task that ends their turn, when
-/// the turn did not see them any more. Those behind a chat's failed first turn
-/// stay, as the turn left them; a stopped chat does not go on by itself.
-async fn take_up_left(mut ended: UnboundedReceiver<Ended>, turns: ChatTurns) {
-    while let Some(ended) = ended.recv().await {
-        let later = ended.payload.prop("processId").truthy();
-        if ended.started && (ended.status == "completed" || (ended.status == "failed" && later)) {
-            let turns = turns.clone();
-            tokio::spawn(async move { turns.take_up(ended.queue, &ended.chat_id).await });
         }
     }
 }

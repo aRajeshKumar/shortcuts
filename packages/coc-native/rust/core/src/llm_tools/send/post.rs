@@ -4,6 +4,7 @@ use super::super::projects::{chat_link, cross_project_refusal, not_started, trac
 use super::super::{can, error_result, first_set, is, items, some, when, Host, ToolError};
 use super::{
     failure, is_thread_id, one_of, thread_project, Send, Target, DELIVERY_MODES, LOCAL_SERVER,
+    UP_NEXT,
 };
 use crate::language_servers::uri_mapping::encode_uri_component;
 use crate::llm_tools::conversations::{parse_remote_key, REMOTE_KEY_PREFIX};
@@ -373,6 +374,11 @@ impl<H: Host> Send<'_, H> {
             cross_project_refusal(&workspace, &chat, &self.parent, self.ctx, self.host).await;
         if let Some(refusal) = refusal {
             return Ok(error_result(refusal));
+        }
+        if is(&delivery_mode, UP_NEXT) && chat.prop("orchestrator").truthy() {
+            return Ok(not_started(
+                "A project chat has no list of tasks; send this as an update. Nothing was sent.",
+            ));
         }
         let link = chat_link(&self.ctx.prop("serverIdentity"), &workspace, &chat.prop("id"))?;
         let relay = self.call("chats.sender", vec![]).await?;

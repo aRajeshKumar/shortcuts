@@ -338,6 +338,10 @@ impl OwnAnswers {
         if let Some(recovery) = &self.recovery {
             recovery.resume().await;
         }
+        // Once it is known which chats go on by themselves.
+        if let (Some(delivery), Some(node)) = (&self.stores.chat_delivery, self.here.get()) {
+            delivery.go_on_all(node).await;
+        }
         if let (Some(limits), Some(queues)) = (self.limits.clone(), self.queues.clone()) {
             tokio::spawn(limits.watch(queues));
         }
@@ -568,7 +572,11 @@ impl OwnAnswers {
                 let cancel = |id, workspace| self.cancel_chat(id, workspace).boxed();
                 Ok(self.turn_tools.operation(body, &cancel).await)
             }
-            "chat-act" => return self.act(body).await,
+            "chat-act" => {
+                let answer = self.act(body).await;
+                self.go_on(body["chatId"].as_str().unwrap_or_default());
+                return answer;
+            }
             // The queue's own signal has ended the work around the turn too.
             "queue-stop-work" => Ok(json!({})),
             "dreams-enabled" | "dreams-idle" | "dreams-enqueue" | "queue-new-dream"
@@ -863,6 +871,15 @@ impl OwnAnswers {
     }
 
     /// The pages see that `chat` changed; empty for none.
+    /// What a person did may leave `chat` with nothing to do but the tasks that
+    /// wait in it.
+    fn go_on(&self, chat: &str) {
+        if let (Some(delivery), Some(node)) = (&self.stores.chat_delivery, self.here.get()) {
+            let (delivery, node, chat) = (delivery.clone(), node.clone(), chat.to_owned());
+            tokio::spawn(async move { delivery.go_on(&node, &chat, false).await });
+        }
+    }
+
     async fn work_changed(&self, chat: &str) {
         if !chat.is_empty() {
             self.hear("chat-changed", &json!({ "chatId": chat, "change": "updated" })).await;

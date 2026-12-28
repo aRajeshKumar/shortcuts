@@ -24,7 +24,7 @@ use super::chat_queue::{head, refuse, workspace_of, ChatQueue};
 use super::chat_reads::blocking;
 use super::chat_service::{owner_asked, resolve_with};
 use super::{failed, query_failed, watch_messages, Answer, Code, ConnectError};
-use crate::chat_delivery::Delivered;
+use crate::chat_delivery::{Delivered, UP_NEXT};
 use crate::chat_messages::values::{number, string, text, Read};
 use crate::queue_place::SANDBOX_PREFIX;
 use crate::json::{json_struct, struct_json};
@@ -124,6 +124,7 @@ fn body(req: &SendMessageRequest) -> Read<Js> {
     };
     let delivery = match req.delivery() {
         DeliveryMode::Steer => "immediate",
+        DeliveryMode::UpNext => UP_NEXT,
         DeliveryMode::Unspecified if string(&body, "deliveryMode").is_some() => "",
         DeliveryMode::Queue | DeliveryMode::Unspecified => "enqueue",
     };
@@ -334,7 +335,12 @@ impl ChatQueue {
         let read = watch_messages::read(&self.reads, &id, NEWEST).await?;
         let (chat, history) = read.ok_or_else(|| no_chat(&id))?;
         let user = Role::User as i32;
-        let waiting = chat.queued.iter().find(|message| !accepted.waited.contains(&message.id));
+        let task = string(&accepted.delivery, "messageId");
+        let tasks = chat.up_next.iter().flat_map(|list| &list.tasks);
+        let waiting = tasks
+            .clone()
+            .find(|waiting| task == Some(&*waiting.id))
+            .or_else(|| chat.queued.iter().find(|message| !accepted.waited.contains(&message.id)));
         let message = if let Some(waiting) = waiting {
             Message {
                 id: waiting.id.clone(),

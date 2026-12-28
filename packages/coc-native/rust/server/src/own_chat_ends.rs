@@ -19,7 +19,7 @@ use coc_native_core::store::process_ops::{edit_pending_messages, PendingMessageE
 use serde_json::{json, Value};
 
 use crate::chat_database::ChatDatabase;
-use crate::chat_delivery::{ChatDelivery, ChatLocks};
+use crate::chat_delivery::{up_next, ChatDelivery, ChatLocks};
 use crate::chat_messages::values::{string, text};
 use crate::chat_runner::ChatTurns;
 use crate::running_work::{head, update, RunningWork};
@@ -97,6 +97,7 @@ fn give_back(database: &Database, chat: &str, keep_waiting: bool) -> Result<Vec<
     if !OVER.contains(&text(&now, "status")) {
         update(database, chat, vec![("status", Js::str("cancelled")), ("endTime", now_iso())])?;
     }
+    up_next::stopped(database, chat)?;
     Ok(back)
 }
 

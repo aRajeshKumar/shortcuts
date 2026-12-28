@@ -25,7 +25,7 @@ use crate::sqlite::{Error, Result, Row, Value};
 use crate::transcripts::json::{write_js_number, write_js_string};
 
 /// Metadata keys that hold fields folded into the `metadata` column.
-pub const ENVELOPE_KEYS: [(&str, &str); 7] = [
+pub const ENVELOPE_KEYS: [(&str, &str); 8] = [
     ("codeReviewMetadata", "__codeReviewMetadata"),
     ("discoveryMetadata", "__discoveryMetadata"),
     ("codeReviewGroupMetadata", "__codeReviewGroupMetadata"),
@@ -33,6 +33,7 @@ pub const ENVELOPE_KEYS: [(&str, &str); 7] = [
     ("pendingAskUser", "__pendingAskUser"),
     ("pendingAskUserAnswer", "__pendingAskUserAnswer"),
     ("decisions", "__decisions"),
+    ("upNext", "__upNext"),
 ];
 
 /// Update keys that change the metadata envelope (`'metadata' in updates`).
@@ -546,6 +547,9 @@ pub fn process_json(row: &Row, turns: Option<&[Row]>, shape: ProcessShape) -> St
         folded("__decisions").filter(|raw| raw.starts_with('[') && raw_has_length(raw))
     {
         writer.raw("decisions", raw);
+    }
+    if let Some(raw) = folded("__upNext") {
+        writer.raw("upNext", raw);
     }
     put_truthy(&mut writer, "lastEventAt", row, "last_event_at");
     put_present(&mut writer, "pinnedAt", row, "pinned_at");

@@ -7,6 +7,7 @@ use coc_api::v1::{RunLocation, RunLocationKind, SandboxSetupFailure, SandboxStat
     SandboxHostSignIn, SandboxOrigin, SandboxPullRequest, SandboxRepo, SandboxRepoCloseState,
     SandboxRepoSpec, SandboxRepoUsage, SandboxSetup, SandboxStartup, SandboxStartupStep,
 };
+use coc_native_core::processes::up_next::Hold;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::repo_groups::values::date_parse;
 use coc_native_core::shared_git::pull_requests::parse_url;
@@ -237,6 +238,11 @@ pub fn one_of(value: &Js, names: &[&str]) -> i32 {
     at.map_or(0, |at| at as i32 + 1)
 }
 
+/// `UpNextHold` by the stored name.
+pub fn hold(value: &Js) -> i32 {
+    one_of(value, &Hold::ALL.map(Hold::name))
+}
+
 fn is_true(value: &Js) -> bool {
     *value == Js::Bool(true)
 }
@@ -286,6 +292,8 @@ pub fn chat_message(chat: &Js) -> SandboxChat {
         usage_limit_retry_at: time(&chat.prop("usageLimitRetryAt")),
         usage_limit_provider: text(&chat.prop("usageLimitProvider")),
         needs_you_note: text(&chat.prop("needsYouNote")),
+        up_next: items(&chat.prop("upNext")).iter().map(text).collect(),
+        up_next_hold: hold(&chat.prop("upNextHold")),
         artifacts: artifacts(chat),
         started_at: time(&chat.prop("startedAt")),
         ..Default::default()
@@ -371,6 +379,8 @@ pub fn thread_message(thread: &Js, machine: &str) -> Result<SandboxThread, Strin
         pending_questions: count(&thread.prop("pendingAskUserCount")),
         open_decisions: count(&thread.prop("openDecisionCount")),
         needs_you_note: text(&thread.prop("needsYouNote")),
+        up_next: names(thread.prop("upNext")),
+        up_next_hold: hold(&thread.prop("upNextHold")),
         last_reply_preview: text(&thread.prop("lastReplyPreview")),
         live_status: text(&thread.prop("liveStatus")),
         last_output_at: time(&thread.prop("lastOutputAt")),

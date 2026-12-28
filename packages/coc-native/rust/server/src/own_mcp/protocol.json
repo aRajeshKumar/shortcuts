@@ -1353,6 +1353,7 @@
     "arguments": {
      "content": "a",
      "thread": "t",
+     "kind": "update",
      "title": "T",
      "project": "p"
     }

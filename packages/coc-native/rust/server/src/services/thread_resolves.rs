@@ -14,6 +14,7 @@ use coc_native_core::chat_tools::thread_resolve::{
 };
 use coc_native_core::dreams::iso_from_millis;
 use coc_native_core::forge_queue::to_task_id;
+use coc_native_core::processes::up_next;
 use coc_native_core::project_activity::chats::ProjectChats;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sandbox_manager::date_parse;
@@ -140,11 +141,13 @@ fn due(database: &Database, known: &Known, now: i64) -> Result<Vec<Due>, Box<dyn
     Ok(due)
 }
 
-/// Whether a thread whose turn has ended waits for an answer. A question that
+/// Whether a thread whose turn has ended waits for an answer or has tasks to
+/// come. A question that
 /// isn't detached belongs to the ended turn, so nothing waits on it.
 fn needs_user(head: &Js) -> bool {
     items(&head.prop("pendingAskUser")).iter().any(|asked| asked.prop("detached").truthy())
         || items(&head.prop("decisions")).iter().any(|card| text(card, "state") == "open")
+        || !up_next::tasks(&up_next::list(head)).is_empty()
 }
 
 /// The pull requests a chat of `workspace` opened, newest first, by a repo of

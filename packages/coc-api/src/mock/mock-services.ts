@@ -5,7 +5,7 @@ import { findAttachment, withAttachmentRefs } from '../attachments';
 import { timestampDate, timestampFromDate, type FieldMask } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
-    AutoCompactSchema, ChatNoteSchema, ChatPadSchema, CompactState, ChatKind, ChatMode, ChatSchema, ChatService, ChatState, DeliveryMode, MessageSchema, PartSchema, QueuedMessageSchema, Role, UsageSchema,
+    AutoCompactSchema, ChatNoteSchema, ChatPadSchema, CompactState, ChatKind, ChatMode, ChatSchema, ChatService, ChatState, DeliveryMode, MessageSchema, PartSchema, QueuedMessageSchema, Role, UpNextSchema, UsageSchema,
     type Chat, type Message, type WatchChatResponse, type WatchChatsResponse,
 } from '../gen/coc/v1/chat_pb';
 import { ProjectSchema, ProjectService, RepoGitSchema, RepoSchema, type Project, type Repo, type WatchProjectsResponse } from '../gen/coc/v1/project_pb';
@@ -355,12 +355,14 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const mockQueue = (repoId: string) => { let q = queues.get(repoId); if (!q) {q = new MockQueueControls(); queues.set(repoId, q);} return q; };
     /** Queued messages' attachments with their bytes, for when the queue sends them. */
     const queuedAttachments = new Map<string, Attachment[]>();
+    /** The tasks that wait for the chat's current one; the mock's agent finishes each in one reply. */
+    const tasksOf = (chat: Chat) => (chat.upNext ??= create(UpNextSchema)).tasks;
     /** Replies, then sends the next queued message, as the server drains its queue. */
     const startReply = (chat: Chat, text: string) => {
         // A new turn ends any usage-limit wait, as UsageLimitRetryService does.
         if (chat.usageLimit) {store.touch(chat, { usageLimit: undefined });}
         void reply(store, chat, text, delayMs).then(() => {
-            const next = chat.queued.shift();
+            const next = chat.queued.shift() ?? tasksOf(chat).shift();
             if (!next || !store.data.chats.includes(chat)) {return;}
             const attachments = queuedAttachments.get(next.id) ?? [];
             queuedAttachments.delete(next.id);
@@ -562,7 +564,11 @@ export function createMockServices(options: MockServiceOptions = {}) {
             });
             return { results: results.slice(0, limit) };
         },
-        getChat: (req) => ({ chat: store.chat(req.id) }),
+        getChat: (req) => {
+            const chat = store.chat(req.id);
+            tasksOf(chat);
+            return { chat };
+        },
         createChat: (request) => {
             const { req, task } = taskChatRequest(request);
             if (!req.text.trim() && req.attachments.length === 0) {throw new ConnectError('text or an attachment is required', Code.InvalidArgument);}
@@ -683,7 +689,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
                     attachments: attachments.map(a => ({ ...a, data: new Uint8Array() })),
                 });
                 queuedAttachments.set(queued.id, attachments);
-                target.queued.push(queued);
+                (req.delivery === DeliveryMode.UP_NEXT ? tasksOf(target) : target.queued).push(queued);
                 const result = { message: create(MessageSchema, { id: queued.id, chatId: target.id, role: Role.USER, createdAt: queued.createdAt, parts: [{ id: 'p1', kind: { case: 'text', value: req.text } }], attachments }), chat: store.touch(target), delivery: { delivery: 'queued' } };
                 store.rememberSent(req.idempotencyKey, result);
                 return result;
@@ -806,6 +812,40 @@ export function createMockServices(options: MockServiceOptions = {}) {
             const chat = store.touch(target, { usageLimit: undefined, state: ChatState.IDLE, statusLine: '' });
             startReply(chat, prompt);
             return { chat };
+        },
+        updateUpNext: (req) => {
+            const target = store.chat(req.chatId);
+            const tasks = tasksOf(target);
+            const at = (id: string) => {
+                const index = tasks.findIndex(task => task.id === id);
+                if (index < 0) {throw new ConnectError('The task does not wait any more.', Code.FailedPrecondition);}
+                return index;
+            };
+            const { change } = req;
+            switch (change.case) {
+                case 'remove': tasks.splice(at(change.value), 1); break;
+                case 'edit': tasks[at(change.value.id)].text = change.value.text; break;
+                case 'move': {
+                    if (change.value.before) {at(change.value.before);}
+                    const [task] = tasks.splice(at(change.value.id), 1);
+                    tasks.splice(change.value.before ? at(change.value.before) : tasks.length, 0, task);
+                    break;
+                }
+                case 'steer': {
+                    const index = at(change.value);
+                    if (target.state !== ChatState.WORKING) {throw new ConnectError("The chat can't take the task into its running turn now. It still waits.", Code.FailedPrecondition);}
+                    const [task] = tasks.splice(index, 1);
+                    const message = userMessage(store, target.id, task.text, queuedAttachments.get(task.id) ?? []);
+                    queuedAttachments.delete(task.id);
+                    store.data.messages.push(message);
+                    store.emit({ message });
+                    break;
+                }
+                // The mock never holds a list.
+                case 'resume': break;
+                default: throw new ConnectError('a change is required', Code.InvalidArgument);
+            }
+            return { chat: store.touch(target) };
         },
         listCommands: (req) => {
             const repoId = req.chatId ? store.chat(req.chatId).repoId : req.repoId;

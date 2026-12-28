@@ -40,6 +40,8 @@ use crate::rpc::{self, Upstream};
 use crate::services::chat_delete::chat_of;
 use crate::services::queue_rows::QUEUE_PREFIX;
 
+/// The delivery of a message that waits as a task (`up_next`).
+pub const UP_NEXT: &str = "up-next";
 const BUSY: &str = "Cannot switch providers while this conversation is busy. Wait for the current response to finish, then try again.";
 /// What a message changes in its chat's metadata (`metadataUpdate`).
 const METADATA: [&str; 3] = ["chatStyle", "browserMode", "timeZone"];
@@ -94,7 +96,7 @@ impl ChatDelivery {
         input: &Js,
     ) -> Result<Delivered, String> {
         let receipt = receipt(chat, key);
-        let (_held, contended) = self.locks.hold(chat).await;
+        let (held, contended) = self.locks.hold(chat).await;
         let read = {
             let (chat, receipt) = (chat.to_owned(), receipt.clone());
             self.chats.transaction(move |database| {
@@ -111,6 +113,18 @@ impl ChatDelivery {
                 let _ = tokio::task::spawn_blocking(move || remove_temp(&dir)).await;
             }
             return Ok(Delivered::Taken(answer(chat, turn, input)));
+        }
+        if input.prop("deliveryMode") == Js::str(UP_NEXT) {
+            drop(held);
+            let (id, message) = (receipt.clone(), input.clone());
+            let make = move |_: &Js, at: &str| waiting_message::sent(&message, &id, at);
+            if let Err(why) = self.list(node, chat, &receipt, make).await? {
+                return Ok(Delivered::Refused(409, "NO_TASK_LIST", why));
+            }
+            let mut answer = answer(chat, None, input);
+            answer.set("delivery", Js::str(UP_NEXT));
+            answer.set("messageId", Js::str(receipt));
+            return Ok(Delivered::Taken(answer));
         }
         // Every change of the queues is here once this answers.
         let queue = self.queue_of(node, &repo).await?;

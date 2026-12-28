@@ -192,3 +192,20 @@ async fn resolve_own_thread(args: &Js, ctx: &Js, host: &impl Host) -> ToolResult
     };
     Ok(Js::obj(vec![("resolved", Js::str(resolved)), ("note", Js::str(note))]))
 }
+
+/// The agent closes the chat's current task, so that CoC can start its next one.
+///
+/// Host: `thread.finishTask(done)`.
+pub(super) async fn finish_task(args: &Js, host: &impl Host) -> ToolResult {
+    let done = match args.prop("outcome") {
+        Js::Str(outcome) if outcome == "done" => true,
+        Js::Str(outcome) if outcome == "blocked" => false,
+        _ => return Ok(error_result("outcome must be done or blocked.")),
+    };
+    host.call("thread.finishTask", vec![Js::Bool(done)]).await?;
+    let note = match done {
+        true => "The task is closed. End your turn with your final reply.",
+        false => "The task waits for the user. Say in your reply what you need, and end your turn.",
+    };
+    Ok(Js::obj(vec![("outcome", args.prop("outcome")), ("note", Js::str(note))]))
+}

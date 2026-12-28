@@ -20,6 +20,7 @@ use coc_api::v1::{
 };
 use coc_api::v1::turn_timeline_entry::Kind;
 use coc_native_core::dreams::{iso_from_millis, now_millis};
+use coc_native_core::processes::up_next::Hold;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::remote_servers::identity;
 use coc_native_core::store::documents::Documents;
@@ -1654,6 +1655,13 @@ fn artifacts_json(artifacts: &[SandboxArtifact]) -> Js {
     )
 }
 
+fn texts(texts: &[String]) -> Js {
+    if texts.is_empty() {
+        return Js::Undef;
+    }
+    Js::Arr(texts.iter().map(Js::str).collect())
+}
+
 /// `sandboxChatJson`.
 fn chat_json(chat: &SandboxChat) -> Js {
     let count = |n: i32| if n == 0 { Js::Undef } else { Js::Num(f64::from(n)) };
@@ -1668,6 +1676,8 @@ fn chat_json(chat: &SandboxChat) -> Js {
         ("pendingAskUserCount", count(chat.pending_questions)),
         ("pendingAskUserBatchId", some(&chat.pending_question_batch)),
         ("openDecisionCount", count(chat.open_decisions)),
+        ("upNext", texts(&chat.up_next)),
+        ("upNextHold", named(chat.up_next_hold, &Hold::ALL.map(Hold::name))),
         ("needsYouNote", some(&chat.needs_you_note)),
         ("lastReplyPreview", some(&chat.last_reply_preview)),
         ("liveStatus", some(&chat.live_status)),

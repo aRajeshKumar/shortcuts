@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::dreams::now_millis;
+use crate::processes::up_next;
 use crate::ralph::json::Js;
 use crate::shared_runtime::RESIDUAL_PREFIX;
 use crate::sqlite::Database;
@@ -160,6 +161,7 @@ pub fn hinders(database: &Database, workspace: &str) -> Done<Option<&'static str
         }
         let Some(mut waiting) = chat.queued() else { return Ok(Some(STARTING)) };
         waiting.extend(chat.pending());
+        waiting.extend(up_next::tasks(&up_next::list(&chat.head)).iter().map(to_value));
         if waiting.iter().any(has_files) {
             return Ok(Some(WITH_FILES));
         }

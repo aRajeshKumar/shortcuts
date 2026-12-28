@@ -18,6 +18,7 @@ pub mod output_pruner;
 pub mod relay_sender;
 pub mod restart_intent;
 pub mod stale_tasks;
+pub mod up_next;
 pub mod waiting_message;
 
 use crate::transcripts::json::Json;

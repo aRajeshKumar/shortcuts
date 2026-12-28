@@ -135,6 +135,19 @@ pub const THREAD_RESOLVE_GUIDANCE: &str = concat!(
     "or a plan with more PRs to come. If new work arrives after you called it, call it again with resolved: false."
 );
 
+/// The tool a chat closes its current task with.
+pub const THREAD_TASK_TOOL: &str = "finish_task";
+
+/// How chats are told to use [`THREAD_TASK_TOOL`].
+pub const THREAD_TASK_GUIDANCE: &str = concat!(
+    "Tasks: you get one task at a time, and CoC sends the next one only after you close this one with `finish_task`. ",
+    "Before you close it, read the task again and check that every part is done. ",
+    "Then call `finish_task` with outcome done and write your final reply. ",
+    "A PR that only waits for CI or its merge does not keep the task open. ",
+    "If you cannot go on without the user, use outcome blocked and say what you need. ",
+    "Leave the task open when you end a turn only to wait for something you will continue after, such as a wake-up you scheduled."
+);
+
 /// Lets the user watch and comment on a page while the agent builds it. Browser
 /// mode (`/browser`) has its own prompt.
 pub const OPEN_PAGE_GUIDANCE: &str = concat!(
@@ -159,7 +172,7 @@ pub const ADD_DIFF_COMMENT_GUIDANCE: &str = concat!(
 );
 
 /// The guidance constants by their old export names, in declaration order.
-pub const GUIDANCE: [(&str, &str); 12] = [
+pub const GUIDANCE: [(&str, &str); 13] = [
     ("PROJECT_ARTIFACT_GUIDANCE", PROJECT_ARTIFACT_GUIDANCE),
     ("UI_SCREENSHOT_GUIDANCE", UI_SCREENSHOT_GUIDANCE),
     ("THREAD_BLOCKED_GUIDANCE", THREAD_BLOCKED_GUIDANCE),
@@ -169,6 +182,7 @@ pub const GUIDANCE: [(&str, &str); 12] = [
     ("THREAD_OWN_TASK_GUIDANCE", THREAD_OWN_TASK_GUIDANCE),
     ("THREAD_TESTS_GUIDANCE", THREAD_TESTS_GUIDANCE),
     ("THREAD_RESOLVE_GUIDANCE", THREAD_RESOLVE_GUIDANCE),
+    ("THREAD_TASK_GUIDANCE", THREAD_TASK_GUIDANCE),
     ("OPEN_PAGE_GUIDANCE", OPEN_PAGE_GUIDANCE),
     ("APP_PREVIEW_GUIDANCE", APP_PREVIEW_GUIDANCE),
     ("ADD_DIFF_COMMENT_GUIDANCE", ADD_DIFF_COMMENT_GUIDANCE),
@@ -301,6 +315,9 @@ pub fn turn_text(input: &TurnText<'_>) -> (String, String) {
         if has(input.thread_resolve_tool_name) {
             add(input.thread_resolve_guidance);
         }
+    }
+    if has(THREAD_TASK_TOOL) {
+        add(THREAD_TASK_GUIDANCE);
     }
     let prefix: Vec<&str> = [input.project_threads_digest, input.browser_prompt]
         .into_iter()

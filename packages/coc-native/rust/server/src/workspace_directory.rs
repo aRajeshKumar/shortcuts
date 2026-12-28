@@ -21,6 +21,7 @@ use coc_native_core::repo_groups::values::is_group_id;
 use futures_util::future::join_all;
 use serde_json::json;
 
+use crate::chat_delivery::UP_NEXT;
 use crate::json::struct_json;
 use crate::peer_links::PeerLinks;
 use crate::peer_rpc_client::{CallError, PeerClient};
@@ -778,6 +779,12 @@ impl Directory {
             if !owned {
                 return Err(CallError::from("Exact remote chat owner unavailable".to_owned()));
             }
+            // Every whole chat says what waits there, if its server keeps lists.
+            if request.prop("deliveryMode") == Js::str(UP_NEXT) && !found.prop("upNext").truthy() {
+                return Err(CallError::from(format!(
+                    "Remote server \"{label}\" is too old to keep a list of tasks; update CoC there"
+                )));
+            }
             let recorded = match detail.prop("activeProviderSession").prop("provider") {
                 Js::Undef | Js::Null => found.prop("metadata").prop("provider"),
                 provider => provider,
@@ -849,8 +856,11 @@ impl Directory {
                 );
             }
         }
-        let enqueue = request.prop("deliveryMode") == Js::str("enqueue");
-        options.insert("deliveryMode".into(), json!(if enqueue { "enqueue" } else { "immediate" }));
+        let delivery = match request.prop("deliveryMode") {
+            Js::Str(delivery) if delivery == "enqueue" || delivery == UP_NEXT => delivery,
+            _ => "immediate".to_owned(),
+        };
+        options.insert("deliveryMode".into(), json!(delivery));
         // SendMessage (`delivery_only`): the answer is the message handler's
         // acknowledgment. The key makes a resend of this one request land
         // once, so a late answer is asked for again with the same key: the
@@ -888,7 +898,7 @@ impl Directory {
             ("turnIndex", turn),
         ];
         let how = delivery.prop("delivery");
-        if how == Js::str("steered") || how == Js::str("queued") {
+        if ["steered", "queued", "started", UP_NEXT].iter().any(|known| how == Js::str(*known)) {
             posted.push(("delivery", how));
         }
         Ok(Js::obj(posted))

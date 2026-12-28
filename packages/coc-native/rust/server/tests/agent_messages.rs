@@ -166,7 +166,8 @@ fn task(change: &Value) -> Value {
 async fn a_message_waits_in_the_other_chat_and_gets_a_task() {
     let data = folder();
     let server = start(&data, answers()).await;
-    let args = json!({ "thread": "queue_b", "content": "Go on", "mode": "autopilot" });
+    let args =
+        json!({ "thread": "queue_b", "kind": "update", "content": "Go on", "mode": "autopilot" });
     let sent = server.send(args).await;
     assert_eq!(sent["thread"], "queue_b", "{sent}");
     assert_eq!((&sent["delivery"], &sent["title"]), (&json!("queued"), &json!("Work")));
@@ -185,7 +186,7 @@ async fn a_message_waits_in_the_other_chat_and_gets_a_task() {
     assert_eq!(named("message-steer"), 0, "another mode needs a turn of its own");
     assert_eq!((named("queue-change"), named("agent-tool-op")), (1, 0));
 
-    server.send(json!({ "thread": "queue_b", "content": "Go on" })).await;
+    server.send(json!({ "thread": "queue_b", "kind": "update", "content": "Go on" })).await;
     assert_eq!(server.waiting("queue_b").len(), 2, "said twice is two messages");
 }
 
@@ -195,7 +196,8 @@ async fn a_message_joins_the_running_turn_that_takes_it() {
     let mut node = answers();
     node.insert("message-steer", json!(true).into());
     let server = start(&data, node).await;
-    let sent = server.send(json!({ "thread": "queue_b", "content": "Go on" })).await;
+    let sent =
+        server.send(json!({ "thread": "queue_b", "kind": "update", "content": "Go on" })).await;
     assert_eq!(sent["delivery"], "steered", "{sent}");
     assert_eq!(server.waiting("queue_b"), Vec::<Value>::new());
     let steers = server.asked("message-steer");
@@ -212,7 +214,8 @@ async fn images_for_a_chat_whose_turns_node_runs_are_left_to_node() {
     let server = start(&data, node).await;
     let block = image_ids_block(&[IMAGE.to_owned()]);
     let images = json!([block.split('"').nth(1).unwrap()]);
-    let args = json!({ "thread": "queue_b", "content": "Look", "attachments": images });
+    let args =
+        json!({ "thread": "queue_b", "kind": "update", "content": "Look", "attachments": images });
     let sent = server.send(args).await;
     assert_eq!(sent["delivery"], "steered", "{sent}");
     let asked = server.asked("agent-tool-op");
@@ -228,7 +231,8 @@ async fn a_message_arrives_once_though_node_and_this_process_go_away() {
     node.insert("message-steer", broken());
     node.insert("queue-change", broken());
     let server = start(&data, node).await;
-    let sent = server.send(json!({ "thread": "queue_b", "content": "Go on" })).await;
+    let sent =
+        server.send(json!({ "thread": "queue_b", "kind": "update", "content": "Go on" })).await;
     assert_eq!(sent["delivery"], "queued", "the chat has it, so the agent need not say it again");
     assert_eq!(server.waiting("queue_b").len(), 1);
     drop(server);
@@ -251,7 +255,7 @@ async fn a_message_arrives_once_though_node_and_this_process_go_away() {
     drop(server);
 
     let server = start(&data, answers()).await;
-    server.send(json!({ "thread": "queue_a", "content": "Done" })).await;
+    server.send(json!({ "thread": "queue_a", "kind": "update", "content": "Done" })).await;
     let changes = server.asked("queue-change");
     assert!(changes.iter().all(|change| self::task(change)["processId"] == "queue_a"));
 }
@@ -261,16 +265,19 @@ async fn what_a_chat_can_not_take_is_refused() {
     let data = folder();
     let mut node = answers();
     let server = start(&data, node.clone()).await;
-    let args = json!({ "thread": "queue_a", "content": "Go on", "mode": "autopilot" });
+    let args =
+        json!({ "thread": "queue_a", "kind": "update", "content": "Go on", "mode": "autopilot" });
     let sent = server.send(args).await;
     assert!(sent["error"].as_str().unwrap().ends_with("must remain read-only."), "{sent}");
-    let sent = server.send(json!({ "thread": "queue_x", "content": "Go on" })).await;
+    let sent =
+        server.send(json!({ "thread": "queue_x", "kind": "update", "content": "Go on" })).await;
     assert_eq!(sent["error"], "Conversation 'queue_x' not found; no message was sent.");
     drop(server);
 
     node.insert("message-prepare", json!({ "refused": "The sandbox is closed" }).into());
     let server = start(&data, node).await;
-    let sent = server.send(json!({ "thread": "queue_b", "content": "Go on" })).await;
+    let sent =
+        server.send(json!({ "thread": "queue_b", "kind": "update", "content": "Go on" })).await;
     assert!(sent["error"].as_str().unwrap().ends_with("The sandbox is closed"), "{sent}");
     assert_eq!(server.waiting("queue_b"), Vec::<Value>::new());
     assert!(server.asked("message-steer").is_empty());

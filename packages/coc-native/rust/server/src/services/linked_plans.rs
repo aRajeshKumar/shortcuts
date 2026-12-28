@@ -24,6 +24,7 @@ use coc_native_core::linked_prs::runner::{
     advance, Host, PullRequestState, Sandbox, SeenPullRequest, Thread,
 };
 use coc_native_core::linked_prs::{Checks, PartState};
+use coc_native_core::processes::up_next;
 use coc_native_core::processes::waiting_message::{Kind, Note};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::repo_groups::file::read as read_group;
@@ -600,7 +601,9 @@ pub(super) fn works(database: &Database, workspace: &Js) -> Result<bool, String>
     let chats = chat_facts(database, workspace)?;
     for chat in items(&chats) {
         let open = has_open_task(database, &text(&chat.prop("id")));
-        if open.map_err(|error| error.to_string())? || !items(&chat.prop("pendingMessages")).is_empty() {
+        if open.map_err(|error| error.to_string())? || !items(&chat.prop("pendingMessages")).is_empty()
+            || !up_next::tasks(&up_next::list(chat)).is_empty()
+        {
             return Ok(true);
         }
     }

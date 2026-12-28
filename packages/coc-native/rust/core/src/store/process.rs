@@ -548,6 +548,11 @@ pub fn chats_with_stored_answer(database: &Database) -> Result<Vec<String>> {
     chat_ids(database, "json_extract(metadata, '$.__pendingAskUserAnswer') IS NOT NULL")
 }
 
+/// The chats with tasks that wait for their current one.
+pub fn chats_with_up_next(database: &Database) -> Result<Vec<String>> {
+    chat_ids(database, "json_extract(metadata, '$.__upNext') IS NOT NULL")
+}
+
 /// The chats with an open card that asks for a secret; only the type of the
 /// stored cards is looked at.
 pub fn chats_with_secret_card(database: &Database) -> Result<Vec<String>> {

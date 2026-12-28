@@ -763,13 +763,26 @@ fn a_run_is_the_users_only_when_nobody_else_had_a_part_in_it() {
 fn a_run_the_user_asked_for_says_so() {
     let end = "2026-12-25T14:03:00.000Z";
     let turns = talk(&[("user", "Make it blue", json!({})), ("assistant", "Blue", json!({}))]);
-    let args = json!({
+    let mut args = json!({
         "process": { "status": "completed", "endTime": end },
         "chat": { "processId": "c1", "status": "completed", "endTime": end },
         "turns": turns,
     });
     let asked = json!({ "by": "user", "text": "Make it blue" });
-    assert_eq!(thread("endedRun", args), json!({ "reply": "Blue", "asked": asked }));
+    let users = json!({ "reply": "Blue", "asked": asked });
+    assert_eq!(thread("endedRun", args.clone()), users);
+
+    // Unless its agent closed a task that the project chat gave.
+    let chat = json!({ "source": "chat" });
+    for (from, turn, result) in [
+        (chat.clone(), 2, json!({ "reply": "Blue" })),
+        (chat, 0, users.clone()),
+        (Value::Null, 2, users),
+    ] {
+        let current = json!({ "state": "done", "relayFrom": from, "turn": turn });
+        args["process"]["upNext"] = json!({ "tasks": [], "current": current });
+        assert_eq!(thread("endedRun", args.clone()), result);
+    }
 }
 
 /// `runEnded` for a thread that told its first result, with `result` asked by

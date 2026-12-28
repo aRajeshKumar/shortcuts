@@ -33,7 +33,7 @@ static UNAVAILABLE_MODEL: LazyLock<Regex> = LazyLock::new(|| {
 
 /// Fields of a process record with a place of their own in `Chat` or
 /// `ChatListDetail`. Every other field goes into `extra`.
-const TYPED: [&str; 45] = [
+const TYPED: [&str; 47] = [
     "id",
     "type",
     "promptPreview",
@@ -76,6 +76,8 @@ const TYPED: [&str; 45] = [
     "pendingAskUserCount",
     "compaction",
     "openDecisionCount",
+    "upNext",
+    "upNextHold",
     "decisions",
     "usageLimitRetry",
     "lastOutputAt",

@@ -469,6 +469,7 @@ pub fn get_process_summaries(database: &Database, filter: &ProcessFilter) -> Res
               WHERE status IN ('running', 'cancelling') OR json_type(q.value, '$.detached') = 'true') AS pending_ask_user_count, \
              (SELECT COUNT(*) FROM json_each(metadata, '$.__decisions') d \
               WHERE json_extract(d.value, '$.state') = 'open') AS open_decision_count, \
+             json_extract(metadata, '$.__upNext') AS up_next_json, \
              json_extract(metadata, '$.compaction') AS compaction_json, \
              metadata -> '$.botControl' AS bot_control_json, \
              json_extract(metadata, '$.threadResolution') AS thread_resolution_json, \

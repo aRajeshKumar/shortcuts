@@ -35,3 +35,17 @@ message Attachment {
   // On read: the attachment's id within its message, for GetAttachment.
   string id = 5;
 }
+
+// Why the next task of a chat (Chat.up_next) waits although the chat does
+// nothing.
+enum UpNextHold {
+  UP_NEXT_HOLD_UNSPECIFIED = 0;
+  // The user stopped the chat.
+  UP_NEXT_HOLD_STOPPED = 1;
+  // The last turn failed.
+  UP_NEXT_HOLD_FAILED = 2;
+  // The agent can't finish the current task without the user.
+  UP_NEXT_HOLD_BLOCKED = 3;
+  // The agent was asked and still did not close the current task.
+  UP_NEXT_HOLD_UNFINISHED = 4;
+}

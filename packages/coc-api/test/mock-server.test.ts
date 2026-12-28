@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import { createConnectRouter, ConnectError, Code } from '@connectrpc/connect';
 import type { DescService } from '@bufbuild/protobuf';
 import { CompareBase,
@@ -1199,6 +1199,33 @@ describe('mock CoC server: chat parity features', () => {
         expect(retried.chat?.usageLimit).toBeUndefined();
         await expect(chats().retryNow({ chatId: 'chat-global-2' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
     });
+
+    it('keeps the tasks for a busy chat on a list the user can change, and runs them one at a time', async () => {
+        // Slow enough to change the list during a reply.
+        const slow = await startMockCocServer({ port: 0, replyDelayMs: 100 });
+        onTestFinished(() => slow.close());
+        const chats = () => createCocClient(ChatService, createCocTransport({ baseUrl: slow.url }));
+        const chatId = 'chat-global-1';
+        const send = (text: string) => chats().sendMessage({ chatId, text, delivery: DeliveryMode.UP_NEXT });
+        const chat = async () => (await chats().getChat({ id: chatId })).chat!;
+        await send('start');
+        for (const text of ['one', 'two', 'three', 'four']) {await send(text);}
+        const [one, two, three, four] = (await chat()).upNext!.tasks.map(task => task.id);
+        await chats().updateUpNext({ chatId, change: { case: 'remove', value: two } });
+        await chats().updateUpNext({ chatId, change: { case: 'edit', value: { id: three, text: '3' } } });
+        await chats().updateUpNext({ chatId, change: { case: 'move', value: { id: four, before: one } } });
+        const { chat: changed } = await chats().updateUpNext({ chatId, change: { case: 'steer', value: one } });
+        expect(changed!.upNext!.tasks.map(task => task.text)).toEqual(['four', '3']);
+        await expect(chats().updateUpNext({ chatId, change: { case: 'remove', value: two } })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        await vi.waitFor(async () => {
+            const { state, upNext } = await chat();
+            expect(upNext!.tasks).toEqual([]);
+            expect(state).not.toBe(ChatState.WORKING);
+        }, 15_000);
+        const { messages } = await chats().listMessages({ chatId, pageSize: 100 });
+        const said = messages.filter(message => message.role === Role.USER).map(message => message.parts.map(part => part.kind.value).join(''));
+        expect(said.slice(-4)).toEqual(['start', 'one', 'four', '3']);
+    }, 20_000);
 });
 
 describe('mock CoC server: extensions and slash commands', () => {

@@ -45,7 +45,7 @@ struct Fields {
     /// The provider it asks for.
     provider: Option<String>,
     mode: Option<&'static str>,
-    now: bool,
+    delivery: &'static str,
     skills: Option<Vec<Js>>,
     model: Option<Js>,
     effort: Option<Js>,
@@ -76,12 +76,13 @@ fn fields(body: &Js, own_provider: &str, settings: &Settings) -> Result<Fields, 
         asked => asked.map(str::to_owned),
     };
     let delivery = body.prop("deliveryMode");
-    let now = match text(&delivery) {
-        Some("immediate" | "steer") => true,
-        Some("enqueue") => false,
-        None if delivery.is_nullish() => false,
+    let delivery = match text(&delivery) {
+        Some("immediate" | "steer") => "immediate",
+        Some("up-next") => "up-next",
+        Some("enqueue") => "enqueue",
+        None if delivery.is_nullish() => "enqueue",
         _ => {
-            let message = "Invalid deliveryMode: must be one of immediate, enqueue, steer";
+            let message = "Invalid deliveryMode: must be one of immediate, enqueue, steer, up-next";
             return Err(bad_request(message));
         }
     };
@@ -117,7 +118,7 @@ fn fields(body: &Js, own_provider: &str, settings: &Settings) -> Result<Fields, 
         provider: asked,
         // Ralph is not a mode of one message.
         mode: chat_mode(&body.prop("mode")).filter(|mode| *mode != "ralph"),
-        now,
+        delivery,
         skills,
         model: Some(resolved.prop("model")).filter(Js::truthy),
         effort: Some(effort).filter(|effort| text(effort).is_some_and(|e| EFFORTS.contains(&e))),
@@ -349,7 +350,7 @@ pub fn prepare(chat: &Js, body: &Js, settings: &Settings, tmp_dir: &Path) -> Res
     set("modeBoundary", new_turn.then_some(Js::Bool(true)));
     set("model", fields.model);
     set("effort", fields.effort);
-    set("deliveryMode", Some(Js::str(if fields.now { "immediate" } else { "enqueue" })));
+    set("deliveryMode", Some(Js::str(fields.delivery)));
     set("resumeSessionId", resumed);
     set("optimisticId", Some(body.prop("optimisticId")).filter(|id| text(id).is_some()));
     set("pasteExternalized", Some(Js::Bool(utf16_len(content) > PASTE_THRESHOLD)));

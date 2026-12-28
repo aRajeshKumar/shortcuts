@@ -66,6 +66,7 @@ pub const STOP_CHAT: &str = "coc.v1.ChatService/StopChat";
 pub const ANSWER_QUESTION: &str = "coc.v1.ChatService/AnswerQuestion";
 pub const COMPACT_CHAT: &str = "coc.v1.ChatService/CompactChat";
 pub const RETRY_NOW: &str = "coc.v1.ChatService/RetryNow";
+pub const UPDATE_UP_NEXT: &str = "coc.v1.ChatService/UpdateUpNext";
 pub const DELETE_CHAT: &str = "coc.v1.ChatService/DeleteChat";
 pub const GET_QUEUE: &str = "coc.v1.ChatService/GetQueue";
 pub const UPDATE_QUEUE: &str = "coc.v1.ChatService/UpdateQueue";
@@ -112,6 +113,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     registry.register_unary(ANSWER_QUESTION, on(&queue, ChatQueue::answer_question));
     registry.register_unary(COMPACT_CHAT, on(&queue, ChatQueue::compact));
     registry.register_unary(RETRY_NOW, on(&queue, ChatQueue::retry_now));
+    registry.register_unary(UPDATE_UP_NEXT, on(&queue, ChatQueue::update_up_next));
     registry.register_unary(STOP_CHAT, on(&queue, ChatQueue::stop));
     registry.register_unary(DELETE_CHAT, on(&queue, ChatQueue::delete));
     registry.register_unary(GET_QUEUE, on(&queue, ChatQueue::get));

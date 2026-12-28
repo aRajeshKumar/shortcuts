@@ -92,6 +92,7 @@ const CALLS: Call[] = [
     ['ChatService/ForkChat', made => ({ chatId: made.chat })],
     ['ChatService/CompactChat', made => ({ chatId: made.chat })],
     ['ChatService/RetryNow', made => ({ chatId: made.chat })],
+    ['ChatService/UpdateUpNext', made => ({ chatId: made.chat, resume: true })],
     ...each('ChatService/ListCommands', [repo, made => ({ chatId: made.chat }), made => ({ projectId: made.project })]),
     ['ChatService/RunCommand', made => ({ chatId: made.chat, name: 'none' })],
     ['ChatService/ListRecentPrompts', made => ({ projectId: made.project })],

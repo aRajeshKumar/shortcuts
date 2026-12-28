@@ -12,11 +12,13 @@ pub const RESOLVED_REASON: &str = "The thread was resolved.";
 pub const REMOVED_REASON: &str = "The sandbox was removed.";
 
 /// The chat state a link remembers from its last listing (besides the title).
-pub const KNOWN_CHAT_KEYS: [&str; 8] = [
+pub const KNOWN_CHAT_KEYS: [&str; 10] = [
     "chatStatus",
     "activityAt",
     "pendingAskUserCount",
     "openDecisionCount",
+    "upNext",
+    "upNextHold",
     "needsYouNote",
     "lastReplyPreview",
     "resolvedAt",

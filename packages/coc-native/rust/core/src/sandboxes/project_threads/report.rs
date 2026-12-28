@@ -1211,7 +1211,7 @@ pub fn ended_run(args: &Js) -> Js {
         Some((index, reply)) => given(vec![
             ("reply", Js::Str(reply)),
             ("error", error),
-            ("asked", quiet::asked(&turns[..index])),
+            ("asked", quiet::run_asked(&turns[..index], &process)),
         ]),
         None => {
             when(failed && error.truthy(), given(vec![("reply", Js::str("")), ("error", error)]))

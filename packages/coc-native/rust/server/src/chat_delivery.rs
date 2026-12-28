@@ -36,10 +36,11 @@
 //! takes it.
 //!
 //! A message can also join a turn that runs ([`ChatDelivery::join`], in
-//! `steer`).
+//! `steer`), or wait as a task for the chat's current one (`up_next`).
 
 mod person;
 mod steer;
+pub(crate) mod up_next;
 
 pub use steer::Joining;
 
@@ -71,7 +72,7 @@ use crate::chat_database::ChatDatabase;
 use crate::rpc::{self, Upstream};
 use crate::task_queues::TaskQueues;
 
-pub use person::Delivered;
+pub use person::{Delivered, UP_NEXT};
 
 /// The receipts, by the workspace of their chat.
 const COLLECTION: &str = "chat-message-receipts";
@@ -409,6 +410,18 @@ impl ChatDelivery {
         chat: &str,
         messages: impl FnOnce(&Database, &Js) -> Result<Vec<Js>, Error> + Send + 'static,
     ) -> Result<(), String> {
+        self.put_in(node, chat, false, messages).await
+    }
+
+    /// [`Self::put_back`]; `wakes` when the messages go on with a chat that was
+    /// stopped.
+    async fn put_in(
+        &self,
+        node: &Upstream,
+        chat: &str,
+        wakes: bool,
+        messages: impl FnOnce(&Database, &Js) -> Result<Vec<Js>, Error> + Send + 'static,
+    ) -> Result<(), String> {
         let last = {
             let _held = self.locks.hold(chat).await;
             let chat = chat.to_owned();
@@ -417,7 +430,7 @@ impl ChatDelivery {
                 let messages = messages(database, &before)?;
                 let Some(now) = head(database, &chat)? else { return Ok(None) };
                 let (receipts, wakes) =
-                    (Documents::new(database.clone(), COLLECTION)?, !is_stopped(&now));
+                    (Documents::new(database.clone(), COLLECTION)?, wakes || !is_stopped(&now));
                 let stored = json!({ "chatId": chat, "wakes": wakes }).to_string();
                 for message in &messages {
                     edit_pending_messages(

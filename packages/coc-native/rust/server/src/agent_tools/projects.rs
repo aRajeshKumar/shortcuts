@@ -19,6 +19,7 @@ use coc_native_core::store::relay::person_wrote_last;
 use serde_json::json;
 
 use super::{head, off_thread, parsed, text, AgentTools, BoundHost, ToolError, ToolResult};
+use crate::chat_delivery::up_next;
 use crate::rpc;
 
 fn refused(error: GroupError) -> ToolError {
@@ -131,6 +132,13 @@ impl BoundHost<'_> {
                     ThreadResolveRequests::new(database.clone())?.request(&chat, &at)
                 });
                 asked.await.map(|()| Js::Undef)
+            }
+            "thread.finishTask" => {
+                let (chat, done) = (self.chat.clone(), first == Js::Bool(true));
+                let closed = self.host.tools.database(move |database| {
+                    database.transaction(|| up_next::close(database, &chat, done))
+                });
+                closed.await.map(|()| Js::Undef)
             }
             "thread.dropResolve" => {
                 let chat = self.chat.clone();

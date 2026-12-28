@@ -405,6 +405,7 @@ pub fn fork_process(
             "botControl",
             "additionalInstructions",
             "__pendingMessages",
+            "__upNext",
         ] {
             metadata.remove(key);
         }
@@ -455,8 +456,8 @@ pub fn fork_process(
 }
 
 /// Finish the move of `from` to its copy `to`, which [`fork_process`] made, in
-/// one transaction: the messages that wait in `from` go to `to`, in order and
-/// with their files, and leave `from`, so they run once; the pins and archived
+/// one transaction: the messages and tasks that wait in `from` go to `to`,
+/// in order and with their files, and leave `from`, so they run once; the pins and archived
 /// marks of its messages come along; and a stopped chat stays stopped, so `to`
 /// starts nothing by itself and goes on with the next message sent, what waits
 /// following that turn. A copy has no session: it goes on from its transcript
@@ -493,6 +494,11 @@ pub fn hand_over(database: &Database, from: &str, to: &str) -> Result<bool> {
                 &keys,
             )?;
             update_process_json(database, from, "{\"pendingMessages\":[]}", &keys)?;
+        }
+        if let Some(tasks) = metadata_object(&source).get("__upNext") {
+            let keys = ["upNext".to_owned()];
+            update_process_json(database, to, &format!("{{\"upNext\":{tasks}}}"), &keys)?;
+            update_process_json(database, from, "{\"upNext\":null}", &keys)?;
         }
         if text_column(&source, "status") == Some("cancelled") {
             update_process_json(
@@ -545,6 +551,7 @@ pub fn reset_conversation(
             "__pendingAskUser",
             "__pendingAskUserAnswer",
             "__decisions",
+            "__upNext",
         ] {
             metadata.remove(key);
         }

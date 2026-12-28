@@ -8,6 +8,7 @@ use serde_json::json;
 
 use super::project_threads::links::{date_ms, given};
 use crate::llm_tools::{is, items, or, some, when, ToolResult};
+use crate::processes::up_next::{self, Hold};
 use crate::ralph::json::Js;
 use crate::{shared_helpers, shared_runtime};
 
@@ -120,6 +121,11 @@ pub(crate) fn restart_resume_at(chat: &Js) -> Js {
     when(pending.is_ok_and(|pending| pending == true), state.prop("firesAt"))
 }
 
+/// Whether CoC goes on with a chat that a restart or a usage limit cut off.
+pub fn goes_on_by_itself(chat: &Js) -> bool {
+    restart_resume_at(chat).truthy() || usage_limit_wait(chat).0.truthy()
+}
+
 /// When a chat stopped by a usage limit runs again, and whose limit it is.
 pub(super) fn usage_limit_wait(chat: &Js) -> (Js, Js) {
     let retry = chat.prop("metadata").prop("usageLimitRetry");
@@ -153,6 +159,9 @@ pub fn row(chat: &Js) -> Js {
     let resolved = is_resolved(chat);
     let refused = open.clone().find(|d| is(&d.prop("kind"), "not-authorized") && !resolved);
     let (retry_at, provider) = usage_limit_wait(chat);
+    let list = up_next::list(chat);
+    let hold = up_next::shown_hold(&list, &status.js_string());
+    let up_next = up_next::previews(&list);
     let mut row = given(vec![
         ("processId", chat.prop("id")),
         ("title", some(or(chat.prop("customTitle"), chat.prop("title")))),
@@ -165,6 +174,8 @@ pub fn row(chat: &Js) -> Js {
         ("pendingAskUserCount", count(asked.by_ref().count())),
         ("pendingAskUserBatchId", some(batch)),
         ("openDecisionCount", count(open.by_ref().count())),
+        ("upNext", when(!up_next.is_empty(), Js::Arr(up_next))),
+        ("upNextHold", Js::opt_str(hold.map(Hold::name))),
         ("needsYouNote", refused.map_or(Js::Undef, |decision| some(decision.prop("question")))),
         ("resolvedAt", when(resolved, resolution(chat).prop("at"))),
         ("restartResumeAt", restart_resume_at(chat)),

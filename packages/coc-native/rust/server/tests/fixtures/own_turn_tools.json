@@ -7460,6 +7460,13 @@
       "ownThread": true
      },
      "approval": false
+    },
+    {
+     "name": "finish_task",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
     }
    ],
    "overrides": [
@@ -7739,6 +7746,13 @@
       "ownThread": true
      },
      "approval": false
+    },
+    {
+     "name": "finish_task",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
     }
    ],
    "overrides": [
@@ -8009,6 +8023,13 @@
      "context": {
       "processId": "queue_task",
       "ownThread": true
+     },
+     "approval": false
+    },
+    {
+     "name": "finish_task",
+     "context": {
+      "processId": "queue_task"
      },
      "approval": false
     }
@@ -8702,6 +8723,13 @@
       "ownThread": true
      },
      "approval": false
+    },
+    {
+     "name": "finish_task",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
     }
    ],
    "overrides": [
@@ -8965,6 +8993,13 @@
       "ownThread": true
      },
      "approval": false
+    },
+    {
+     "name": "finish_task",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
     }
    ],
    "overrides": [
@@ -9222,6 +9257,13 @@
       "ownThread": true
      },
      "approval": false
+    },
+    {
+     "name": "finish_task",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
     }
    ],
    "overrides": [],
@@ -9333,6 +9375,13 @@
      "context": {
       "processId": "queue_task",
       "ownThread": true
+     },
+     "approval": false
+    },
+    {
+     "name": "finish_task",
+     "context": {
+      "processId": "queue_task"
      },
      "approval": false
     }

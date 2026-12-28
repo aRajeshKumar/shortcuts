@@ -687,8 +687,12 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
 
     it('fails when a message gets no answer', async () => {
         const seen = await same(async host => {
+            const before = host.front.log().length;
             const id = await host.create('say nothing');
             await host.settled(id, 'failed', 1);
+            await until(() => expect(host.front.log().slice(before)).toContain(
+                'Session error (activity=none; mainAssistantMessage=false; mainAssistantDelta=false; toolStart=false; toolComplete=false; turnEnd=false; fallbackResponse=false; responseChars=0; turns=0)',
+            ));
             return [words(host, id), host.chat(id).error];
         });
         expect(seen[1]).toContain('No response was returned');

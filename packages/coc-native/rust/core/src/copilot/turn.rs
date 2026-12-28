@@ -65,6 +65,19 @@ pub struct CopilotTurnResult {
     pub user_message_event_id: Option<String>,
 }
 
+/// Fixed-shape, content-free facts about events observed before a turn failed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CopilotTurnDiagnostics {
+    pub main_assistant_message: bool,
+    pub main_assistant_delta: bool,
+    pub tool_start: bool,
+    pub tool_complete: bool,
+    pub turn_end: bool,
+    pub fallback_response: bool,
+    pub response_chars: usize,
+    pub turn_count: u32,
+}
+
 /// One thing the caller does, in order.
 #[derive(Clone, Debug, PartialEq)]
 pub enum CopilotTurnAction {
@@ -107,7 +120,7 @@ pub enum CopilotTurnAction {
     /// The run settled with this result.
     Settle(CopilotTurnResult),
     /// The run failed with this message.
-    Fail(String),
+    Fail { message: String, diagnostics: CopilotTurnDiagnostics },
 }
 
 /// Token counts summed over the run's `assistant.usage` events, plus the
@@ -334,6 +347,10 @@ pub struct CopilotTurn {
     turn_count: u32,
     usage: Usage,
     fallback: AnswerFallback,
+    diagnostics: CopilotTurnDiagnostics,
+    diagnostic_completed_response_chars: usize,
+    diagnostic_pending_response_chars: usize,
+    diagnostic_completed_response_messages: usize,
     waiting_for_background_tasks: bool,
     /// The main agent's latest `assistant.message` had no text and no tool
     /// calls.
@@ -363,6 +380,10 @@ impl CopilotTurn {
             turn_count: 0,
             usage: Usage::default(),
             fallback: AnswerFallback::default(),
+            diagnostics: CopilotTurnDiagnostics::default(),
+            diagnostic_completed_response_chars: 0,
+            diagnostic_pending_response_chars: 0,
+            diagnostic_completed_response_messages: 0,
             waiting_for_background_tasks: false,
             last_answer_empty: false,
             answer: AnswerOwed { asked: true, answered: false },
@@ -461,6 +482,7 @@ impl CopilotTurn {
             }
             Some("assistant.turn_end") => {
                 self.turn_count += 1;
+                self.diagnostics.turn_end = true;
                 if self.is_streaming() {
                     actions.push(CopilotTurnAction::StartGrace);
                 }
@@ -480,6 +502,7 @@ impl CopilotTurn {
                 self.on_context_info(&ContextInfo::of(data, "currentTokens"), &mut actions)
             }
             Some("tool.execution_start") => {
+                self.diagnostics.tool_start = true;
                 actions.push(CopilotTurnAction::Activity);
                 let name = str_field(data, "toolName").filter(|n| !n.is_empty()).map(|name| {
                     bare_tool_name(
@@ -496,6 +519,7 @@ impl CopilotTurn {
                 });
             }
             Some("tool.execution_complete") => {
+                self.diagnostics.tool_complete = true;
                 actions.push(CopilotTurnAction::Activity);
                 actions.push(CopilotTurnAction::ToolComplete {
                     id: owned(str_field(data, "toolCallId")),
@@ -574,6 +598,9 @@ impl CopilotTurn {
     }
 
     fn on_delta(&mut self, event: &Json, actions: &mut Vec<CopilotTurnAction>) {
+        if is_main_agent(event) {
+            self.diagnostics.main_assistant_delta = true;
+        }
         let data = event.get("data");
         let mut delta = str_field(data, "deltaContent").unwrap_or("").to_owned();
         if delta.is_empty() {
@@ -581,6 +608,9 @@ impl CopilotTurn {
         }
         if self.message_ended {
             delta = separate_text_block(self.last_chunk.as_deref(), &delta);
+        }
+        if is_main_agent(event) {
+            self.diagnostic_pending_response_chars += delta.encode_utf16().count();
         }
         self.response.push_str(&delta);
         self.message_ended = false;
@@ -599,6 +629,15 @@ impl CopilotTurn {
             self.message_ended = true;
         }
         if is_main_agent(event) {
+            self.diagnostics.main_assistant_message = true;
+            if !is_blank(&content) {
+                if self.diagnostic_completed_response_messages != 0 {
+                    self.diagnostic_completed_response_chars += 2;
+                }
+                self.diagnostic_completed_response_chars += content.encode_utf16().count();
+                self.diagnostic_completed_response_messages += 1;
+                self.diagnostic_pending_response_chars = 0;
+            }
             let requests = data.and_then(|d| d.get("toolRequests")).and_then(Json::as_array);
             self.last_answer_empty = is_blank(&content) && requests.is_none_or(<[Json]>::is_empty);
             if !is_blank(&content) {
@@ -616,6 +655,7 @@ impl CopilotTurn {
                 );
                 self.answer.on_tool_use(&name);
                 if self.fallback.on_tool_use(&name) {
+                    self.diagnostics.fallback_response = true;
                     actions.push(CopilotTurnAction::Activity);
                 }
             }
@@ -744,7 +784,10 @@ impl CopilotTurn {
         }
         self.state = TurnState::Cancelled;
         self.fail_pending_compaction(&message, actions);
-        actions.push(CopilotTurnAction::Fail(message));
+        self.diagnostics.response_chars =
+            self.diagnostic_completed_response_chars + self.diagnostic_pending_response_chars;
+        self.diagnostics.turn_count = self.turn_count;
+        actions.push(CopilotTurnAction::Fail { message, diagnostics: self.diagnostics });
     }
 
     fn settle_with_result(&mut self, actions: &mut Vec<CopilotTurnAction>) {
@@ -761,9 +804,7 @@ impl CopilotTurn {
             self.messages.push(recovered.clone());
             self.chunk(recovered, actions);
         }
-        let joined: Vec<&str> =
-            self.messages.iter().map(String::as_str).filter(|m| !is_blank(m)).collect();
-        let response = if joined.is_empty() { self.response.clone() } else { joined.join("\n\n") };
+        let response = self.response_text();
         self.state = TurnState::Settled;
         actions.push(CopilotTurnAction::Settle(CopilotTurnResult {
             response,
@@ -771,6 +812,16 @@ impl CopilotTurn {
             turn_count: self.turn_count,
             user_message_event_id: self.user_message_event_id.clone(),
         }));
+    }
+
+    fn response_text(&self) -> String {
+        let joined: Vec<&str> =
+            self.messages.iter().map(String::as_str).filter(|m| !is_blank(m)).collect();
+        if joined.is_empty() {
+            self.response.clone()
+        } else {
+            joined.join("\n\n")
+        }
     }
 }
 

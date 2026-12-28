@@ -123,11 +123,8 @@ function reply(sessionId, text) {
     event(sessionId, 'session.idle', {});
 }
 
-/** The model answers with nothing, which Copilot reports as an error. */
+/** The query fails before emitting any assistant, tool, or turn-end event. */
 function saysNothing(sessionId) {
-    event(sessionId, 'assistant.turn_start', { turnId: '1' });
-    event(sessionId, 'assistant.message', { messageId: 'msg', content: '', toolRequests: [] });
-    event(sessionId, 'assistant.turn_end', { turnId: '1' });
     event(sessionId, 'session.error', { errorType: 'query', message: 'No response was returned. Send your message again to retry.' });
 }
 

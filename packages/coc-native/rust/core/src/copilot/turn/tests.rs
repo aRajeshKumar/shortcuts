@@ -16,6 +16,10 @@ fn settled(actions: &[CopilotTurnAction]) -> Option<&CopilotTurnResult> {
     })
 }
 
+fn failed(message: &str, diagnostics: CopilotTurnDiagnostics) -> A {
+    A::Fail { message: message.into(), diagnostics }
+}
+
 #[test]
 fn streams_deltas_and_settles_on_idle() {
     let mut turn = CopilotTurn::new(true);
@@ -126,13 +130,31 @@ fn a_steer_that_never_arrives_settles_on_grace_or_failure() {
 fn session_errors_fail() {
     let mut turn = CopilotTurn::new(true);
     let actions = push(&mut turn, r#"{"type":"session.error","data":{"message":"boom"}}"#);
-    assert_eq!(actions, vec![A::Fail("Copilot session error: boom".into())]);
+    assert_eq!(
+        actions,
+        vec![failed("Copilot session error: boom", CopilotTurnDiagnostics::default())]
+    );
     assert_eq!(turn.state(), TurnState::Cancelled);
+
+    let mut bare = CopilotTurn::new(true);
+    assert_eq!(
+        push(
+            &mut bare,
+            r#"{"type":"session.error","data":{"errorType":"query","message":"No response was returned. Send your message again to retry."}}"#
+        ),
+        vec![failed(
+            "Copilot session error: No response was returned. Send your message again to retry.",
+            CopilotTurnDiagnostics::default()
+        )]
+    );
 
     let mut unknown = CopilotTurn::new(true);
     assert_eq!(
         push(&mut unknown, r#"{"type":"session.error","data":{}}"#),
-        vec![A::Fail("Copilot session error: Unknown session error".into())]
+        vec![failed(
+            "Copilot session error: Unknown session error",
+            CopilotTurnDiagnostics::default()
+        )]
     );
 
     let mut other = CopilotTurn::new(true);
@@ -141,7 +163,53 @@ fn session_errors_fail() {
         &mut other,
         r#"{"type":"session.error","data":{"errorType":"query","message":"No response was returnedX"}}"#,
     );
-    assert!(matches!(actions.as_slice(), [A::Fail(_)]));
+    assert!(matches!(actions.as_slice(), [A::Fail { .. }]));
+}
+
+#[test]
+fn failure_diagnostics_report_only_observed_event_shapes() {
+    let mut turn = CopilotTurn::new(true);
+    push(&mut turn, r#"{"type":"assistant.message_delta","data":{"deltaContent":"Hi"}}"#);
+    push(
+        &mut turn,
+        r#"{"type":"assistant.message","data":{"content":"Hi","toolRequests":[{"name":"bash"}]}}"#,
+    );
+    push(&mut turn, r#"{"type":"tool.execution_start","data":{}}"#);
+    push(&mut turn, r#"{"type":"tool.execution_complete","data":{}}"#);
+    push(
+        &mut turn,
+        r#"{"type":"assistant.message","data":{"content":"","reasoningText":"fallback","toolRequests":[{"name":"suggest_follow_ups"}]}}"#,
+    );
+    push(&mut turn, r#"{"type":"assistant.turn_end"}"#);
+    assert_eq!(
+        push(&mut turn, r#"{"type":"session.error","data":{"message":"boom"}}"#),
+        vec![failed(
+            "Copilot session error: boom",
+            CopilotTurnDiagnostics {
+                main_assistant_message: true,
+                main_assistant_delta: true,
+                tool_start: true,
+                tool_complete: true,
+                turn_end: true,
+                fallback_response: true,
+                response_chars: 2,
+                turn_count: 1,
+            }
+        )]
+    );
+}
+
+#[test]
+fn failure_diagnostics_include_deltas_after_a_completed_message_once() {
+    let mut turn = CopilotTurn::new(true);
+    push(&mut turn, r#"{"type":"assistant.message_delta","data":{"deltaContent":"Hello"}}"#);
+    push(&mut turn, r#"{"type":"assistant.message","data":{"content":"Hello"}}"#);
+    push(&mut turn, r#"{"type":"assistant.message_delta","data":{"deltaContent":" again"}}"#);
+    let actions = push(&mut turn, r#"{"type":"session.error","data":{"message":"boom"}}"#);
+    assert!(matches!(
+        actions.as_slice(),
+        [A::Fail { diagnostics: CopilotTurnDiagnostics { response_chars: 11, .. }, .. }]
+    ));
 }
 
 const RESULT: &str =
@@ -183,13 +251,14 @@ fn an_empty_answer_fails_when_somebody_waits_for_one() {
         &[PERSON, FOLLOW_UPS],
         &[PERSON, NUDGE],
     ] {
-        assert_eq!(
-            after_an_empty_answer(events),
-            vec![A::Fail(
-                "Copilot session error: No response was returned. Send your message again to retry."
-                    .into()
-            )],
-            "{events:?}"
+        let actions = after_an_empty_answer(events);
+        assert!(
+            matches!(
+                actions.as_slice(),
+                [A::Fail { message, .. }]
+                    if message == "Copilot session error: No response was returned. Send your message again to retry."
+            ),
+            "{events:?}: {actions:?}"
         );
     }
 }
@@ -344,7 +413,7 @@ fn compaction_failures_and_ids() {
         turn.fail("Request timed out after 5ms"),
         vec![
             A::Compaction(r#"{"id":"c2","phase":"failed","trigger":"other","error":"Request timed out after 5ms"}"#.into()),
-            A::Fail("Request timed out after 5ms".into())
+            failed("Request timed out after 5ms", CopilotTurnDiagnostics::default())
         ]
     );
 }

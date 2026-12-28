@@ -13,7 +13,7 @@ use coc_native_core::agent_turn::autopilot::{AutopilotEvent, AutopilotProgress};
 use coc_native_core::agent_turn::timers::{TimerKind, TurnTimers, TurnTimersConfig};
 use coc_native_core::copilot::request::is_model_unavailable_error;
 use coc_native_core::copilot::tool_records::{ToolOutcome, ToolRecords};
-use coc_native_core::copilot::turn::{CopilotTurn, CopilotTurnAction};
+use coc_native_core::copilot::turn::{CopilotTurn, CopilotTurnAction, CopilotTurnDiagnostics};
 use coc_native_core::image_file::image_file_data_url;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::transcripts::json::Json;
@@ -108,6 +108,34 @@ fn autopilot_event(event: &Json) -> (AutopilotEvent, bool) {
         _ => AutopilotEvent::Other,
     };
     (kind, sub_agent)
+}
+
+fn session_error_log(diagnostics: CopilotTurnDiagnostics) -> String {
+    let activity = if diagnostics.main_assistant_message
+        || diagnostics.main_assistant_delta
+        || diagnostics.tool_start
+        || diagnostics.tool_complete
+        || diagnostics.turn_end
+        || diagnostics.fallback_response
+        || diagnostics.response_chars != 0
+        || diagnostics.turn_count != 0
+    {
+        "observed"
+    } else {
+        "none"
+    };
+    format!(
+        "Session error (activity={activity}; mainAssistantMessage={}; mainAssistantDelta={}; \
+         toolStart={}; toolComplete={}; turnEnd={}; fallbackResponse={}; responseChars={}; turns={})",
+        diagnostics.main_assistant_message,
+        diagnostics.main_assistant_delta,
+        diagnostics.tool_start,
+        diagnostics.tool_complete,
+        diagnostics.turn_end,
+        diagnostics.fallback_response,
+        diagnostics.response_chars,
+        diagnostics.turn_count,
+    )
 }
 
 impl Run {
@@ -382,11 +410,15 @@ impl Run {
                     };
                     finish(state, Ok(ended));
                 }
-                CopilotTurnAction::Fail(message) => {
+                CopilotTurnAction::Fail { message, diagnostics } => {
                     // A lost default model is tried again on Auto.
                     let lost = is_model_unavailable_error(&message);
                     let level = if lost { "warn" } else { "error" };
-                    self.log(level, "Session error", json!({ "errorMessage": message }));
+                    self.log(
+                        level,
+                        &session_error_log(diagnostics),
+                        json!({ "errorMessage": message }),
+                    );
                     finish(state, Err(message));
                 }
             }
@@ -511,5 +543,35 @@ impl Turn {
 fn finish(state: &mut State, ended: Result<Ended, String>) {
     if let Some(turn) = state.turn.take() {
         let _ = turn.end.send(ended);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn session_error_log_has_only_bounded_event_shape() {
+        assert_eq!(
+            session_error_log(CopilotTurnDiagnostics::default()),
+            "Session error (activity=none; mainAssistantMessage=false; mainAssistantDelta=false; \
+             toolStart=false; toolComplete=false; turnEnd=false; fallbackResponse=false; \
+             responseChars=0; turns=0)"
+        );
+        assert_eq!(
+            session_error_log(CopilotTurnDiagnostics {
+                main_assistant_message: true,
+                main_assistant_delta: true,
+                tool_start: true,
+                tool_complete: true,
+                turn_end: true,
+                fallback_response: true,
+                response_chars: 12,
+                turn_count: 2,
+            }),
+            "Session error (activity=observed; mainAssistantMessage=true; mainAssistantDelta=true; \
+             toolStart=true; toolComplete=true; turnEnd=true; fallbackResponse=true; \
+             responseChars=12; turns=2)"
+        );
     }
 }

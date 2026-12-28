@@ -411,10 +411,16 @@ impl PrWatches {
         &self,
         write: impl FnOnce(&Database) -> Result<Option<Made>, CreateError> + Send + 'static,
     ) -> Result<Option<Js>, NotCreated> {
-        let made = self.0.chats.transaction(move |database| match write(database) {
-            Ok(made) => Ok(Ok(made)),
-            Err(CreateError::Refused(why)) => Ok(Err(why)),
-            Err(CreateError::Database(error)) => Err(error),
+        // A turn can end before `start` has read the rows (and made the table).
+        let made = self.0.chats.transaction(move |database| {
+            match trigger::ensure_table(database)
+                .map_err(CreateError::Database)
+                .and_then(|()| write(database))
+            {
+                Ok(made) => Ok(Ok(made)),
+                Err(CreateError::Refused(why)) => Ok(Err(why)),
+                Err(CreateError::Database(error)) => Err(error),
+            }
         });
         let Some((watch, event)) = made.await.map_err(NotCreated::Failed)?? else {
             return Ok(None);

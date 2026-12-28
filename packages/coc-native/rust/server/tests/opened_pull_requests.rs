@@ -18,14 +18,29 @@ use coc_server::stores::Stores;
 use serde_json::{json, Value};
 
 struct Server {
-    front: Front,
+    watches: PrWatches,
+    /// `None`: the watches' own start (which reads the rows) has not run.
+    _front: Option<Front>,
     database: Database,
     data: tempfile::TempDir,
+    chats: ChatDatabase,
 }
 
 /// With the project `group-p` of the repos `app` (its remote only in its
 /// checkout), `lib` and `gone`, whose folder is missing.
 async fn start() -> Server {
+    let mut server = unstarted();
+    let stores = Stores {
+        chats: Some(server.chats()),
+        pr_watches: Some(server.watches.clone()),
+        ..Stores::default()
+    };
+    server._front = Some(Front::start_with("ChatService", stores, Answers::default(), None).await);
+    server
+}
+
+/// [`start`] without a server: nothing has made the watches' table yet.
+fn unstarted() -> Server {
     let data = tempfile::tempdir().unwrap();
     let chats = ChatDatabase::default();
     chats.open(data.path().to_str().unwrap()).unwrap();
@@ -52,12 +67,14 @@ async fn start() -> Server {
         ))
         .unwrap();
     let watches = PrWatches::new(chats.clone(), common::delivery(&chats));
-    let stores = Stores { chats: Some(chats), pr_watches: Some(watches), ..Stores::default() };
-    let front = Front::start_with("ChatService", stores, Answers::default(), None).await;
-    Server { front, database, data }
+    Server { watches, _front: None, database, data, chats }
 }
 
 impl Server {
+    fn chats(&self) -> ChatDatabase {
+        self.chats.clone()
+    }
+
     /// A finished chat whose agent ran these: `(command, output)`.
     fn chat(&self, id: &str, workspace: &str, more: Value, ran: &[(&str, &str)]) {
         let mut metadata = json!({ "type": "chat", "workspaceId": workspace });
@@ -95,8 +112,7 @@ impl Server {
     }
 
     async fn turn_ended(&self, chat: &str, auto_fix: bool) -> Result<(), String> {
-        let watches = self.front.stores.pr_watches.as_ref().unwrap();
-        watches.turn_ended(chat.to_owned(), auto_fix).await
+        self.watches.turn_ended(chat.to_owned(), auto_fix).await
     }
 
     fn owner(&self, origin: &str, pr: &str) -> Option<String> {
@@ -203,6 +219,20 @@ async fn a_sandboxs_pull_request_keeps_its_first_chat() {
         assert_eq!(server.watched(), [row("first", APP, "7")]);
     }
     assert_eq!((server.owner(APP, "7"), server.owner(LIB, "8")), (Some("first".into()), None));
+}
+
+#[tokio::test]
+async fn a_turn_that_ends_before_the_watches_started_still_gets_its_watch() {
+    let server = unstarted();
+    server.sandbox();
+    server.chat(
+        "first",
+        "sandbox-box",
+        json!({}),
+        &[(CREATE, "https://github.com/acme/app/pull/7")],
+    );
+    server.turn_ended("first", true).await.unwrap();
+    assert_eq!(server.watched(), [row("first", APP, "7")]);
 }
 
 #[tokio::test]

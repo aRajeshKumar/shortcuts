@@ -127,15 +127,17 @@ impl Reads {
         Ok(close_check_message(&check))
     }
 
-    /// The sandboxes made for `origin` (`server` or `server:project`), newest first.
-    pub async fn of_origin(&self, origin: String) -> Result<ListSandboxesResponse, Answer> {
+    /// The sandboxes made for `origin` (`server` or `server:project`), newest
+    /// first; only those of `ids` when it names any.
+    pub async fn of_origin(&self, origin: String, ids: Vec<String>) -> Result<ListSandboxesResponse, Answer> {
         let store = self.store()?;
         let context = Context::ask(&self.node, &BTreeSet::new()).await?;
         hosting(context.enabled)?;
         let sandboxes = blocking(move || {
             let records = store.of_origin(&origin)?;
+            let asked = |record: &&Js| ids.is_empty() || ids.contains(&text(&record.prop("id")));
             let full = |record| sandbox_list_message(&store.with_chats(record, &context.last_output)?);
-            records.iter().map(full).collect::<Result<_, _>>()
+            records.iter().filter(asked).map(full).collect::<Result<_, _>>()
         });
         Ok(ListSandboxesResponse { sandboxes: sandboxes.await.map_err(unreadable)? })
     }

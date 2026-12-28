@@ -300,6 +300,9 @@ message ListSandboxesRequest {
   // from a server that hosts sandboxes. origin.instructions is omitted.
   // Empty: every sandbox here with who uses it.
   string origin = 1;
+  // With origin: only the sandboxes with these ids; none: all of them. A
+  // server that does not know this field answers all of them.
+  repeated string ids = 2;
 }
 
 message ListSandboxesResponse {

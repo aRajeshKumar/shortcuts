@@ -52,9 +52,15 @@ const EVERY: Duration = Duration::from_secs(10);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 /// A host that answered before and is slower than this shows its last answer.
 pub const LISTING_WAIT: Duration = Duration::from_millis(1_500);
+/// Longest a listing of a host that pushes its changes is shown again without
+/// asking it, when it pushed none: as often as a quiet page reads anyway.
+const UNCHANGED_FOR: Duration = Duration::from_secs(60);
 /// A host whose reads run out of time shows its last answer until it has not
 /// answered for this long: a slow line is not a lost host.
 const SILENCE: Duration = Duration::from_secs(60);
+/// Longest a host that pushes its changes, or this computer, goes unread by
+/// the report pass: one lost signal hides nothing for longer.
+const SAFETY_READ: Duration = Duration::from_secs(600);
 /// How long a run a listing names is awaited as its server's `thread.run`.
 const RUN_EVENT_WAIT_MS: i64 = 30_000;
 const LOCAL_LABEL: &str = "This computer";
@@ -112,14 +118,27 @@ struct State {
     /// Hosts to read again, with the mark's generation.
     to_read: HashMap<String, u64>,
     generation: u64,
-    /// Whether each host pushed its changes when last asked.
+    /// Whether each host was connected (so pushed its changes) when last asked.
     pushed_before: HashMap<String, bool>,
+    /// Per host, when the report pass last read it.
+    read_at: HashMap<String, Instant>,
+    /// Per link, whether its thread was starting, running or unreadable when
+    /// the report pass last read its host.
+    link_running: HashMap<String, bool>,
+    /// Per host, when it last pushed a change, and when a link last changed
+    /// here (as `events` counts).
+    pushed: HashMap<String, u64>,
+    linked: u64,
+    /// Per host and origin, the last listing read begun, and when.
+    begun: HashMap<String, (u64, Instant)>,
     /// Threads seen started.
     seen_started: HashSet<String>,
     /// Hosts the current pass left something to ask again.
     ask_again: HashSet<String>,
     reporting: bool,
     report_again: bool,
+    /// The next pass reads every host, not only those marked.
+    read_all: bool,
 }
 
 impl State {
@@ -135,6 +154,7 @@ impl State {
 
     fn forget(&mut self, id: &str) {
         self.floors.remove(id);
+        self.link_running.remove(id);
         self.listed_runs.remove(id);
         self.lost.remove(id);
     }
@@ -247,13 +267,18 @@ impl ThreadReports {
         tokio::spawn(async move {
             loop {
                 let _ = tokio::time::timeout(EVERY, reports.0.wake.notified()).await;
-                match reports.due().await {
-                    Ok(true) => reports.report().await,
-                    Ok(false) => {}
-                    Err(error) => eprintln!("[coc-server] looking at the threads failed: {error}"),
-                }
+                reports.tick().await;
             }
         });
+    }
+
+    /// One look at the threads: a report pass when one is due.
+    pub async fn tick(&self) {
+        match self.due().await {
+            Ok(true) => self.passes().await,
+            Ok(false) => {}
+            Err(error) => eprintln!("[coc-server] looking at the threads failed: {error}"),
+        }
     }
 
     fn reads(&self) -> Result<&Reads, String> {
@@ -303,6 +328,7 @@ impl ThreadReports {
         } else {
             let read = state.next();
             state.floors.insert(id.to_owned(), read);
+            state.linked = read;
         }
     }
 
@@ -331,8 +357,9 @@ impl ThreadReports {
 
     // ── Listing ──────────────────────────────────────────────────────────
 
-    /// The sandboxes of `origin` on `host`.
-    async fn list(&self, host: &Host, origin: &str) -> Result<Vec<Js>, CallError> {
+    /// The sandboxes of `origin` on `host`; only those of `ids` when it names
+    /// any (a host that does not know `ids` sends them all).
+    async fn list(&self, host: &Host, origin: &str, ids: Vec<String>) -> Result<Vec<Js>, CallError> {
         match host {
             Host::Here => {
                 let reads = self.reads()?;
@@ -343,13 +370,14 @@ impl ThreadReports {
                 let origin = origin.to_owned();
                 blocking(move || {
                     let records = store.of_origin(&origin)?;
-                    records.iter().map(|record| store.with_chats(record, &context.last_output)).collect()
+                    let asked = |record: &&Js| ids.is_empty() || ids.contains(&text(&record.prop("id")));
+                    records.iter().filter(asked).map(|record| store.with_chats(record, &context.last_output)).collect()
                 })
                 .await
                 .map_err(CallError::from)
             }
             Host::There(server) => {
-                let asked = ListSandboxesRequest { origin: origin.to_owned() };
+                let asked = ListSandboxesRequest { origin: origin.to_owned(), ids };
                 let client = self.client(server)?;
                 let answer = client.call::<ListSandboxesResponse>(LIST_SANDBOXES, &asked).await?;
                 Ok(answer.sandboxes.iter().map(sandbox_json).collect())
@@ -362,9 +390,12 @@ impl ThreadReports {
     /// the last answer and goes on in the background. One never listed yet
     /// that takes longer is `Pending`, and dashboards hear of `project` when
     /// it lands.
-    async fn live(&self, server: &str, host: &Host, (project, origin): (&str, &str)) -> Live {
+    async fn live(&self, server: &str, host: &Host, (project, origin): (&str, &str), ids: Vec<String>) -> Live {
         let origin = origin.to_owned();
         let key = format!("{server}\u{0}{origin}");
+        if let Some(last) = self.unchanged(server, &key) {
+            return Live::Listed(last);
+        }
         let (read, last) = {
             let mut listings = guard(&self.0.listings);
             let cached = listings.entry(key.clone()).or_default();
@@ -373,9 +404,10 @@ impl ThreadReports {
                 Some(read) => read.clone(),
                 None => {
                     let number = self.state().next();
+                    self.state().begun.insert(key.clone(), (number, Instant::now()));
                     let (reports, host, key) = (self.clone(), host.clone(), key.clone());
                     let task = tokio::spawn(async move {
-                        let listed = reports.list(&host, &origin).await;
+                        let listed = reports.list(&host, &origin, ids).await;
                         let mut listings = guard(&reports.0.listings);
                         let cached = listings.entry(key).or_default();
                         cached.read = None;
@@ -413,6 +445,25 @@ impl ThreadReports {
                 }
             },
         }
+    }
+
+    /// The last listing of `key` while it is as the host has it: the host
+    /// pushes its changes, neither it nor a link here changed since that read
+    /// began, no chat in it
+    /// runs (whose progress shows without a push), and it is younger than
+    /// [`UNCHANGED_FOR`]. Then pages that read on a signal of this server do
+    /// not ask the other one again.
+    fn unchanged(&self, server: &str, key: &str) -> Option<Arc<Listing>> {
+        let last = guard(&self.0.listings).get(key)?.last.clone()?;
+        if last.sandboxes.iter().any(busy) || !self.pushes(server) {
+            return None;
+        }
+        let state = self.state();
+        let pushed = state.linked > last.read
+            || state.pushed.get(server).is_some_and(|at| *at > last.read);
+        let begun = state.begun.get(key);
+        let young = begun.is_some_and(|(read, at)| *read == last.read && at.elapsed() < UNCHANGED_FOR);
+        (young && !pushed).then_some(last)
     }
 
     /// Whether a started thread's chat is gone from its reachable host: the
@@ -487,7 +538,7 @@ impl ThreadReports {
         let listed = futures_util::future::join_all(servers.iter().map(|(server, links)| async move {
             let host = self.host(server);
             let live = match &host {
-                Some(host) if host.reachable() => self.live(server, host, (project, origin)).await,
+                Some(host) if host.reachable() => self.live(server, host, (project, origin), sandbox_ids(links)).await,
                 _ => Live::Failed,
             };
             let mut lost = vec![];
@@ -554,16 +605,24 @@ impl ThreadReports {
 
     // ── Reporting ────────────────────────────────────────────────────────
 
+    /// A sandbox of this computer changed: the next pass reads this computer.
+    pub fn local_changed(&self) {
+        self.state().mark(LOCAL);
+        self.0.wake.notify_one();
+    }
+
     /// A host pushed a change of its sandboxes: read it now.
     pub fn host_changed(&self, from: &str) {
         let servers = self.0.parts.servers.list();
         let mut state = self.state();
         for server in servers.iter().filter(|server| text(&server.prop("serverIdentity")) == from) {
-            state.mark(&text(&server.prop("id")));
+            let (id, at) = (text(&server.prop("id")), state.next());
+            state.pushed.insert(id.clone(), at);
+            state.mark(&id);
         }
         drop(state);
         let reports = self.clone();
-        tokio::spawn(async move { reports.report().await });
+        tokio::spawn(async move { reports.passes().await });
     }
 
     /// The links of `project`'s threads.
@@ -670,20 +729,23 @@ impl ThreadReports {
         .await
     }
 
-    /// Whether a host pushes its sandbox changes now (connected and new enough).
+    /// Whether a host is connected now, either way, so that its changes
+    /// reach this server as they happen. This computer always is: its own
+    /// sandboxes mark it ([`Self::local_changed`]).
     fn pushes(&self, server: &str) -> bool {
+        if server == LOCAL {
+            return true;
+        }
         let Some(Host::There(server)) = self.host(server) else { return false };
         let identity = text(&server.prop("serverIdentity"));
-        let links = self.0.parts.links.status_json();
-        let links = links.as_array().cloned().unwrap_or_default();
-        !identity.is_empty()
-            && links.iter().any(|link| {
-                link["peer"] == identity && link["connected"] == true && link["supported"] == true
-            })
+        !identity.is_empty() && self.0.parts.links.can_send(&identity)
     }
 
-    /// Whether the timed pass runs now: while a watched thread's host does
-    /// not push its changes, or a pushing host is marked to be read again.
+    /// Whether a report pass runs now: a run waits to be handed back, or a
+    /// connected host with a watched thread is marked to be read. A host is
+    /// marked when it connects (also at the start), pushes a change, starts a
+    /// thread, or went unread for [`SAFETY_READ`]. A host that is not
+    /// connected is not read, and keeps no pass due.
     async fn due(&self) -> Result<bool, String> {
         let links: Vec<Js> = self.all_links().await?.into_iter().flat_map(|(_, links)| links).collect();
         if !rule("threads.watched", Js::obj(vec![("links", Js::Arr(links.clone()))]))?.truthy() {
@@ -696,7 +758,7 @@ impl ThreadReports {
                 servers.push(server);
             }
         }
-        let pushes: Vec<(String, bool)> = servers.iter().map(|server| (server.clone(), self.pushes(server))).collect();
+        let connected: Vec<(String, bool)> = servers.iter().map(|server| (server.clone(), self.pushes(server))).collect();
         let mut state = self.state();
         for link in &links {
             let id = text(&link.prop("id"));
@@ -705,24 +767,34 @@ impl ThreadReports {
                 state.mark(&text(&link.prop("serverId")));
             }
         }
-        let mut pushing = vec![];
-        for (server, now) in pushes {
-            if now && !state.pushed_before.get(&server).copied().unwrap_or(false) {
+        let mut reading = vec![];
+        for (server, now) in connected {
+            let before = state.pushed_before.insert(server.clone(), now).unwrap_or(false);
+            let stale = state.read_at.get(&server).is_none_or(|at| at.elapsed() >= SAFETY_READ);
+            if now && (!before || stale) {
                 state.mark(&server);
             }
-            state.pushed_before.insert(server.clone(), now);
-            if now && !state.to_read.contains_key(&server) {
-                pushing.push(Js::Str(server));
+            if now && state.to_read.contains_key(&server) {
+                reading.push(server);
             }
         }
         drop(state);
-        let args = Js::obj(vec![("links", Js::Arr(links)), ("pushing", Js::Arr(pushing))]);
+        // The rule sees the threads of the hosts to read, and those with runs to hand back.
+        let waiting = |link: &Js| !items(&link.prop("reportPendingRuns")).is_empty();
+        let links: Vec<Js> = links.into_iter().filter(|link| reading.contains(&text(&link.prop("serverId"))) || waiting(link)).collect();
+        let args = Js::obj(vec![("links", Js::Arr(links)), ("pushing", Js::Arr(vec![]))]);
         Ok(rule("threads.due", args)?.truthy())
+    }
+
+    /// A pass that reads every host, even one not marked or not connected.
+    pub async fn report(&self) {
+        self.state().read_all = true;
+        self.passes().await;
     }
 
     /// Hand each watched thread's newly finished run back to the chat that
     /// started it, once. A pass asked for while one runs follows it.
-    pub async fn report(&self) {
+    async fn passes(&self) {
         {
             let mut state = self.state();
             if state.reporting {
@@ -745,21 +817,45 @@ impl ThreadReports {
     }
 
     async fn report_once(&self) -> Result<(), String> {
-        let marks = {
+        let (marks, all) = {
             let mut state = self.state();
             state.ask_again.clear();
-            state.to_read.clone()
+            (state.to_read.clone(), std::mem::take(&mut state.read_all))
         };
+        // Only this computer and the connected hosts marked to be read are
+        // asked anything: a pass due for one host leaves the others alone.
+        let reading: HashSet<String> = marks.keys().filter(|server| self.pushes(server)).cloned().collect();
+        let read = |server: &str| all || server == LOCAL || reading.contains(server);
         // One listing per host and project per pass, shared by its threads.
-        let mut listings: HashMap<String, Option<Arc<Listing>>> = HashMap::new();
+        let mut listings: HashMap<String, (u64, Option<Arc<Listing>>)> = HashMap::new();
         // Parent chats with a thread still starting or running.
         let mut running: Vec<String> = vec![];
         for (project, links) in self.all_links().await? {
             let to_report = rule("threads.toReport", Js::obj(vec![("links", Js::Arr(links))]))?;
+            // What a listing of each host needs: the sandboxes of the threads looked at.
+            let mut wanted: HashMap<String, Vec<Js>> = HashMap::new();
+            for entry in items(&to_report).iter().filter(|entry| entry.prop("active").truthy()) {
+                let link = entry.prop("link");
+                wanted.entry(text(&link.prop("serverId"))).or_default().push(link);
+            }
             for entry in items(&to_report) {
                 let link = entry.prop("link");
+                let (server, id) = (text(&link.prop("serverId")), text(&link.prop("id")));
                 let outcome = async {
-                    if entry.prop("active").truthy() && self.report_link(&project, &link, &mut listings).await? {
+                    let active = entry.prop("active").truthy();
+                    let going = if !active {
+                        false
+                    } else if read(server.as_str()) {
+                        let ids = wanted.get(&server).map_or_else(Vec::new, |links| sandbox_ids(links));
+                        let going = self.report_link(&project, &link, &mut listings, ids).await?;
+                        self.state().link_running.insert(id.clone(), going);
+                        going
+                    } else {
+                        // Left alone: as it was when its host was last read (unreadable before that).
+                        let last = self.state().link_running.get(&id).copied();
+                        last.unwrap_or(true)
+                    };
+                    if going {
                         let parent = text(&link.prop("parentProcessId"));
                         if !parent.is_empty() {
                             let key = format!("{project}\u{0}{parent}");
@@ -782,6 +878,9 @@ impl ThreadReports {
             eprintln!("[coc-server] could not post held thread results: {error}");
         }
         let mut state = self.state();
+        for server in &reading {
+            state.read_at.insert(server.clone(), Instant::now());
+        }
         for (server, generation) in marks {
             if !state.ask_again.contains(&server) && state.to_read.get(&server) == Some(&generation) {
                 state.to_read.remove(&server);
@@ -841,7 +940,8 @@ impl ThreadReports {
         &self,
         project: &str,
         link: &Js,
-        listings: &mut HashMap<String, Option<Arc<Listing>>>,
+        listings: &mut HashMap<String, (u64, Option<Arc<Listing>>)>,
+        ids: Vec<String>,
     ) -> Result<bool, String> {
         let server = text(&link.prop("serverId"));
         let id = text(&link.prop("id"));
@@ -857,21 +957,31 @@ impl ThreadReports {
             again(self);
         } else if let Some(host) = &host {
             let key = format!("{server}\u{0}{project}");
-            let listing = match listings.get(&key) {
-                Some(listing) => listing.clone(),
+            // The pass's own read: when it began, and what it gave.
+            let (began, listing) = match listings.get(&key) {
+                Some(read) => read.clone(),
                 None => {
                     let read = self.state().next();
-                    let listed = self.list(host, &self.origin(project)?).await.ok();
+                    let listed = self.list(host, &self.origin(project)?, ids).await.ok();
                     let listing = listed.map(|sandboxes| Arc::new(Listing { read, sandboxes }));
-                    listings.insert(key, listing.clone());
-                    listing
+                    listings.insert(key, (read, listing.clone()));
+                    (read, listing)
                 }
             };
             let floor = self.state().floors.get(&id).copied().unwrap_or(0);
-            live = listing.filter(|listing| {
+            let current = |listing: &Arc<Listing>| {
                 let args = Js::obj(vec![("read", Js::Num(listing.read as f64)), ("floor", Js::Num(floor as f64))]);
                 rule("threads.listingCurrent", args).is_ok_and(|current| current.truthy())
-            });
+            };
+            live = listing.filter(current);
+            if live.is_none() {
+                // A page listing that began after this pass's read is new
+                // enough, and reading again would only race the page. One
+                // from before never stands in for a read that failed.
+                let key = format!("{server}\u{0}{}", self.origin(project)?);
+                let shown = guard(&self.0.listings).get(&key).and_then(|cached| cached.last.clone());
+                live = shown.filter(|shown| shown.read > began && current(shown));
+            }
             match &live {
                 Some(listing) => {
                     self.state().floors.insert(id.clone(), listing.read);
@@ -1503,6 +1613,21 @@ fn chat_json(chat: &SandboxChat) -> Js {
         ("artifacts", artifacts_json(&chat.artifacts)),
         ("startedAt", iso(chat.started_at.as_ref())),
     ])
+}
+
+/// The sandboxes `links` use, which is all a listing for them needs.
+fn sandbox_ids(links: &[Js]) -> Vec<String> {
+    let mut ids: Vec<String> = links.iter().map(|link| text(&link.prop("sandboxId"))).filter(|id| !id.is_empty()).collect();
+    ids.sort();
+    ids.dedup();
+    ids
+}
+
+/// Whether a chat of `sandbox` may change without its server pushing it: one
+/// that has not ended shows its progress as it goes.
+fn busy(sandbox: &Js) -> bool {
+    let ended = |chat: &Js| matches!(text(&chat.prop("status")).as_str(), "completed" | "failed" | "cancelled");
+    !items(&sandbox.prop("chats")).iter().all(ended)
 }
 
 /// `sandboxJson`: a full sandbox (`SandboxInfo`) another server listed.

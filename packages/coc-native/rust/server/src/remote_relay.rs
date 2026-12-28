@@ -28,9 +28,13 @@ use crate::services::{from_phone, PHONE_HEADERS};
 pub const PREFIX: &str = "/remote/";
 
 /// All that the other server learns of a request, with who asks: a phone or not.
-const PASSED_ON: [&str; 9] = [
+/// The answer comes back packed as the asker took it, and goes on as it came:
+/// never unpacked here, nor packed twice.
+const PASSED_ON: [&str; 11] = [
     "content-type",
     "accept",
+    "accept-encoding",
+    "content-encoding",
     "connect-protocol-version",
     "connect-timeout-ms",
     "connect-accept-encoding",

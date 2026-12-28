@@ -84,7 +84,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
             if request.origin.is_empty() {
                 return list_sandboxes(reads).await;
             }
-            reads.of_origin(request.origin).await
+            reads.of_origin(request.origin, request.ids).await
         }
     });
     let one = reads.clone();

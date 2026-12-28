@@ -15,6 +15,9 @@ use coc_api::v1::{
     RunResponse, Shas, TransferCommitsRequest, TransferCommitsResponse,
 };
 use coc_api::{Message, Name};
+use coc_native_core::peer_channel::client::unpack;
+use coc_native_core::peer_channel::wire;
+use reqwest::header::{ACCEPT_ENCODING, CONTENT_ENCODING};
 use serde_json::Value;
 
 use super::{filled, text, RemoteServers};
@@ -183,6 +186,7 @@ impl RemoteServers {
             .http
             .post(format!("{}/rpc/coc.v1.GitService/{method}", endpoint.url))
             .header("Content-Type", "application/json")
+            .header(ACCEPT_ENCODING, wire::GZIP)
             .body(json::encode(request))
             .timeout(TIMEOUT)
             .send()
@@ -195,10 +199,12 @@ impl RemoteServers {
             Err(error) => return Err(fail(Code::Unavailable, super::probe::describe(error))),
         };
         let status = answer.status().as_u16();
+        let encoding = answer.headers().get(CONTENT_ENCODING).cloned();
         let body = match answer.bytes().await {
-            Ok(body) => body,
+            Ok(body) => unpack(encoding.as_ref(), body),
             Err(error) => return Err(fail(Code::Unavailable, super::probe::describe(error))),
         };
+        let body = body.map_err(|error| fail(Code::Unavailable, error))?;
         if !(200..300).contains(&status) {
             let error: Value = serde_json::from_slice(&body).unwrap_or_default();
             return Err(match (error["code"].as_str(), error["message"].as_str()) {

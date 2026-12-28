@@ -668,10 +668,11 @@ impl OwnPeers {
     /// A host's sandboxes changed: read its threads again, and the pages read
     /// the list again.
     fn sandboxes_changed(&self, from: &str) -> Option<Value> {
-        self.changes.tell("sandbox-saved", &Value::Null);
+        // Marked first, so that no page reads the host's last listing again.
         if let Some(starts) = &self.stores.thread_starts {
             starts.reports().host_changed(from);
         }
+        self.changes.tell("sandbox-saved", &Value::Null);
         None
     }
 }

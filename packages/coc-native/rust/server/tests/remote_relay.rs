@@ -72,6 +72,16 @@ async fn answer(
             answer.header("upgrade", "websocket").body(Body::empty()).unwrap()
         }
         "/ws/none" => Response::builder().status(403).body(Body::from("no")).unwrap(),
+        // Packed only for an asker that takes gzip.
+        "/rpc/coc.v1.SandboxService/ListSandboxes" => {
+            let takes = req.headers().get("accept-encoding").and_then(|v| v.to_str().ok());
+            let answer = Response::builder().header("content-type", "application/json");
+            let answer = match takes.is_some_and(|takes| takes.contains("gzip")) {
+                true => answer.header("content-encoding", "gzip").body(Body::from(packed())),
+                false => answer.body(Body::from(LISTED)),
+            };
+            answer.unwrap()
+        }
         _ => {
             let (parts, body) = req.into_parts();
             let headers: serde_json::Map<String, Value> = parts
@@ -190,6 +200,54 @@ async fn ask(port: u16, method: &str, target: &str, headers: &str, body: &str) -
     let mut body = vec![0; length.map_or(0, |length| length.parse().unwrap())];
     tokio::time::timeout(STEP, stream.read_exact(&mut body)).await.unwrap().unwrap();
     Answer { status, head, body: String::from_utf8(body).unwrap() }
+}
+
+const LISTED: &str = r#"{"sandboxes":[{"id":"sb1","title":"A sandbox that is parked"}]}"#;
+
+fn packed() -> Vec<u8> {
+    use std::io::Write;
+    let mut packer = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    packer.write_all(LISTED.repeat(40).as_bytes()).unwrap();
+    packer.finish().unwrap()
+}
+
+/// The asker's `accept-encoding` goes on, and the packed answer comes back
+/// byte for byte: not unpacked here, nor packed again.
+#[tokio::test]
+async fn passes_a_packed_answer_on_as_it_came() {
+    let setup = Setup::new().await;
+    let target = setup.path("/rpc/coc.v1.SandboxService/ListSandboxes");
+    let headers = "Content-Type: application/json\r\nAccept-Encoding: gzip, deflate, br\r\n\
+                   Connection: close\r\n";
+    let mut stream = open(setup.port, "POST", &target, headers, "{}").await;
+    let head = head(&mut stream).await;
+    assert!(head.starts_with("http/1.1 200"), "{head}");
+    assert!(head.contains("content-encoding: gzip\r\n"), "{head}");
+    let mut body = vec![];
+    tokio::time::timeout(STEP, stream.read_to_end(&mut body)).await.unwrap().unwrap();
+    let body = if head.contains("transfer-encoding: chunked") { unchunk(&body) } else { body };
+    assert_eq!(body, packed());
+
+    // An asker that takes no packing gets the plain answer.
+    let plain = setup.ask("/rpc/coc.v1.SandboxService/ListSandboxes", "").await;
+    assert!(!plain.head.contains("content-encoding"), "{}", plain.head);
+    assert_eq!(plain.body, LISTED);
+}
+
+/// The bytes of a chunked HTTP/1.1 body.
+fn unchunk(mut chunked: &[u8]) -> Vec<u8> {
+    let mut body = vec![];
+    loop {
+        let line = chunked.windows(2).position(|pair| pair == b"\r\n").unwrap();
+        let size = std::str::from_utf8(&chunked[..line]).unwrap();
+        let size = usize::from_str_radix(size.split(';').next().unwrap().trim(), 16).unwrap();
+        chunked = &chunked[line + 2..];
+        if size == 0 {
+            return body;
+        }
+        body.extend_from_slice(&chunked[..size]);
+        chunked = &chunked[size + 2..];
+    }
 }
 
 #[tokio::test]

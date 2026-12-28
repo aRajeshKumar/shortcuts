@@ -104,6 +104,9 @@ struct Inner {
     pull_requests: Mutex<HashMap<String, Option<Instant>>>,
     /// By chat, when the turn ended whose work was noted last.
     noted: Mutex<HashMap<String, String>>,
+    /// By chat of a sandbox, its row in listings when last seen, but for its
+    /// progress.
+    rows: Mutex<HashMap<String, String>>,
     /// The servers to be told within [`TELL_AFTER`] that their sandboxes changed.
     to_tell: Mutex<HashSet<String>>,
 }
@@ -165,6 +168,7 @@ impl OwnSandboxes {
             signed_in: Mutex::default(),
             pull_requests: Mutex::default(),
             noted: Mutex::default(),
+            rows: Mutex::default(),
             to_tell: Mutex::default(),
         })))
     }
@@ -651,11 +655,20 @@ impl Inner {
         }
     }
 
-    /// The server that the sandbox behind `workspace` was made for hears of it.
+    /// The server that the sandbox behind `workspace` was made for hears of
+    /// it; for one of this server's own threads, its report pass does.
     async fn sandbox_changed(self: Arc<Self>, workspace: String) {
         let Some(id) = sandbox_of(&workspace).map(str::to_owned) else { return };
         match self.read(move |database| sandbox_record(database, &id)).await {
-            Ok(record) => _ = made_for(&record).map(|server| self.tell(server)),
+            Ok(record) => match made_for(&record) {
+                Some(server) => self.tell(server),
+                None if record.prop("local").truthy() => {
+                    if let Some(starts) = &self.stores.thread_starts {
+                        starts.reports().local_changed();
+                    }
+                }
+                None => {}
+            },
             Err(error) => eprintln!("[coc-server] cannot read the sandbox that changed: {error}"),
         }
     }
@@ -678,7 +691,7 @@ impl Inner {
 
     /// When the chat is one of a sandbox: the lists of sandboxes change with
     /// it, and what a turn that ended did is noted.
-    async fn turn_ended(&self, chat: &str) -> Result<(), String> {
+    async fn turn_ended(self: &Arc<Self>, chat: &str) -> Result<(), String> {
         let asked = chat.to_owned();
         let head = self.read(move |database| {
             let head = get_process_head_json(database, &asked, true).map_err(|e| e.to_string())?;
@@ -690,6 +703,22 @@ impl Inner {
         self.changes.tell("sandbox-saved", &json!({ "workspaceId": workspace }));
         let ended = head.prop("endTime");
         let over = matches!(text(&head, "status"), "completed" | "failed" | "cancelled");
+        // Whoever reads the sandbox's list hears of a change in what it lists:
+        // a turn that starts or ends, a question, a decision, a title. A
+        // running chat's progress alone is no news.
+        let mut row = chats::row(&head);
+        row.remove("activityAt");
+        let row = row.stringify().unwrap_or_default();
+        let moved = {
+            let mut rows = lock(&self.rows);
+            if rows.len() >= NOTED_MAX {
+                rows.clear();
+            }
+            rows.insert(chat.to_owned(), row.clone()) != Some(row)
+        };
+        if moved {
+            tokio::spawn(self.clone().sandbox_changed(workspace.clone()));
+        }
         if !over || !ended.truthy() {
             return Ok(());
         }

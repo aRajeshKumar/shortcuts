@@ -331,7 +331,8 @@ async fn the_threads_on_another_server_are_listed_over_the_channel_and_removed_t
     assert_eq!(thread["id"], "rt1", "{listed}");
     assert_eq!(thread["chatId"], "c1", "{listed}");
     let origin = server.asked("ListSandboxes").last().cloned().unwrap();
-    assert_eq!(origin, json!({ "origin": "here:group-p" }));
+    // Only the sandboxes its threads use.
+    assert_eq!(origin, json!({ "origin": "here:group-p", "ids": ["sb1"] }));
     let got = server.front.node_got();
     assert!(
         !got.iter().any(|(path, _)| path.ends_with("/query/sandbox-threads")),
@@ -715,6 +716,8 @@ async fn a_host_whose_listing_is_late_keeps_its_threads_online_and_one_that_fail
     let threads =
         || server.front.rpc("SandboxService/ListSandboxThreads", json!({ "projectId": "group-p" }));
     server.there.late(&["ListSandboxes"]);
+    // A change here, so that pages ask the host again.
+    server.starts.reports().changed("rt1", false);
     let asked = server.asked("ListSandboxes").len();
     for _ in 0..3 {
         let listed = threads().await;
@@ -1025,4 +1028,121 @@ async fn a_pass_ends_with_the_chats_whose_threads_still_run() {
     server.there.lists(json!({ "pendingQuestions": 1, "pendingQuestionBatch": "b1" }));
     server.starts.reports().report().await;
     assert_eq!(running(server.front.node_got()), json!([]));
+}
+
+/// A host that pushes its changes is asked only when something changed:
+/// pages that read on any signal of this server show its last listing while
+/// none of its chats runs, and askers at one moment share one read.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_host_that_pushes_its_changes_is_asked_only_after_one() {
+    let server = start().await;
+    // Not watched, so that only pages read the listing here.
+    server.patch(json!({ "report": null }));
+    let threads =
+        || server.front.rpc("SandboxService/ListSandboxThreads", json!({ "projectId": "group-p" }));
+    server.listed().await;
+    let read = server.asked("ListSandboxes").len();
+    for _ in 0..3 {
+        assert_eq!(threads().await["threads"][0]["online"], true);
+    }
+    assert_eq!(server.asked("ListSandboxes").len(), read, "nothing changed there");
+
+    // A link changed here: five askers at once, one read.
+    server.starts.reports().changed("rt1", false);
+    let listed = futures_util::future::join_all((0..5).map(|_| threads())).await;
+    for listed in &listed {
+        assert_eq!(listed["threads"][0]["online"], true, "{listed}");
+    }
+    assert_eq!(server.asked("ListSandboxes").len(), read + 1);
+    threads().await;
+    assert_eq!(server.asked("ListSandboxes").len(), read + 1);
+
+    // Its chat runs, which it pushes: read again, and at each ask while it runs.
+    server.there.lists(json!({ "status": "running" }));
+    server.starts.reports().host_changed("there");
+    let mut before = server.asked("ListSandboxes").len();
+    for _ in 0..3 {
+        threads().await;
+        let after = server.asked("ListSandboxes").len();
+        assert!(after > before, "a running chat shows its progress");
+        before = after;
+    }
+}
+
+/// The other server stops: its stream here closes.
+async fn disconnect(server: &Server) {
+    server._other.close();
+    // Its stream ends at the next heartbeat.
+    tokio::time::sleep(Duration::from_millis(600)).await;
+}
+
+/// The other server comes back and dials this one again.
+fn reconnect(server: &mut Server) {
+    let mut options = Options::new("there", None);
+    options.retry_max = Duration::from_millis(200);
+    let other = PeerChannel::open(options, Arc::new(server.there.clone())).unwrap();
+    other.set_peers(vec![Peer { identity: "here".into(), url: server.front.url() }]);
+    server._other = other;
+}
+
+/// A pass reads a connected host only when it changed, connected again, or
+/// started a thread; a host that is gone keeps no pass due.
+#[tokio::test(flavor = "multi_thread")]
+async fn passes_ask_a_connected_host_only_after_a_change_and_leave_a_gone_one_alone() {
+    let mut server = watching().await;
+    // A thread that finished long ago on a server that has been off for days.
+    let input =
+        json!({ "input": { "kind": "url", "label": "Gone box", "url": "http://127.0.0.1:9" } });
+    let added = server.front.store("remote_servers/create", input).await;
+    let gone = added["result"]["value"]["id"].as_str().unwrap().to_owned();
+    let finished = json!({
+        "id": "rt2", "projectId": "group-p", "serverId": gone, "sandboxId": "sb2",
+        "workspaceId": "sandbox-sb2", "title": "Old", "state": "started", "processId": "c2",
+        "parentProcessId": "p1", "report": { "state": "reported" }, "chatStatus": "completed",
+        "createdAt": before_end(86400000), "updatedAt": before_end(86400000),
+    });
+    server.threads.put("group-p", "rt2", &finished.to_string(), 0).unwrap();
+    let reports = server.starts.reports().clone();
+    let asked = |server: &Server| server.asked("ListSandboxes").len();
+    let before = asked(&server);
+    server.front.node_got();
+    for _ in 0..10 {
+        reports.tick().await;
+    }
+    assert_eq!(asked(&server), before + 1, "ten passes, one read");
+    assert_eq!(each(&reports_in(&server.front.node_got()), "summary"), ["It broke."]);
+
+    // Its change signal: exactly one more.
+    reports.host_changed("there");
+    for _ in 0..100 {
+        if asked(&server) > before + 1 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    for _ in 0..5 {
+        reports.tick().await;
+    }
+    assert_eq!(asked(&server), before + 2, "one read after the change");
+
+    // It goes, and a run ends meanwhile; it tells of it once it is back.
+    disconnect(&server).await;
+    reports.tick().await;
+    reconnect(&mut server);
+    let at = time_text(chrono::Utc::now());
+    server.completed(&at, "Done while away.").await;
+    server.front.node_got();
+    for _ in 0..300 {
+        reports.tick().await;
+        if asked(&server) > before + 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    for _ in 0..5 {
+        reports.tick().await;
+    }
+    assert_eq!(asked(&server), before + 3, "one read after the reconnect");
+    let offered = reports_in(&server.front.node_got());
+    assert_eq!(each(&offered, "summary"), ["Done while away."]);
 }

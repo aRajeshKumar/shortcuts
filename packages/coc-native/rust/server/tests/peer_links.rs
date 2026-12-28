@@ -19,7 +19,10 @@ struct Got(Mutex<Vec<(String, String)>>);
 impl Inbound for Got {
     fn handle(&self, sender: &str, event: PeerEvent) -> HandleFuture {
         self.0.lock().unwrap().push((sender.to_owned(), event.payload_json.clone()));
-        let answer = format!("\"{} done\"", event.r#type);
+        let answer = match event.r#type.as_str() {
+            "big" => format!("\"{}\"", "x".repeat(5000)),
+            kind => format!("\"{kind} done\""),
+        };
         Box::pin(async move { Ok(Some(answer)) })
     }
 }
@@ -109,6 +112,16 @@ async fn events_and_requests_go_down_the_stream_of_a_server_this_one_cannot_dial
     let unknown = links.request("nobody", "ask", "{}", Duration::from_secs(1)).await;
     let why = "server nobody cannot be reached from here and has no connection open to this server";
     assert_eq!(unknown.unwrap_err(), why);
+}
+
+/// The answer of a server that dials in comes back as a request of its own
+/// (`Answer`): packed, as this server's stream showed that it reads gzip.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_large_answer_of_a_server_that_dials_in_is_read_here() {
+    let Pair { links, other, .. } = pair().await;
+    eventually(|| other.status().first().filter(|link| link.connected).cloned()).await;
+    let answer = links.request("there", "big", "\"q\"", Duration::from_secs(5)).await.unwrap();
+    assert_eq!(answer, Some(format!("\"{}\"", "x".repeat(5000))));
 }
 
 #[tokio::test(flavor = "multi_thread")]

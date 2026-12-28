@@ -108,6 +108,7 @@ export function CommentsSidebar({ comments, selectedThreadId, onThreadSelect, on
                 </div>
             )}
 
+            {/* Only a failed read of the list takes its place; a failed action is shown above the list. */}
             {comments.error && !comments.loading && (
                 <div className="px-3 py-2" data-testid="comments-error">
                     <span className="text-xs text-red-500 dark:text-red-400">{comments.error}</span>
@@ -119,6 +120,23 @@ export function CommentsSidebar({ comments, selectedThreadId, onThreadSelect, on
                         }}
                     >
                         {tr('common.retry')}
+                    </button>
+                </div>
+            )}
+
+            {comments.actionError && !comments.loading && !comments.error && (
+                <div className="flex items-start gap-2 px-3 py-2" role="alert" data-testid="comments-action-error">
+                    <span className="flex-1 text-xs text-red-500 dark:text-red-400">{comments.actionError}</span>
+                    <button
+                        className="text-xs text-ink-faint hover:opacity-70"
+                        aria-label={tr('tasks.dismissError')}
+                        data-testid="comments-action-error-dismiss"
+                        onMouseDown={e => {
+                            e.preventDefault();
+                            comments.dismissActionError();
+                        }}
+                    >
+                        ×
                     </button>
                 </div>
             )}
@@ -149,11 +167,12 @@ export function CommentsSidebar({ comments, selectedThreadId, onThreadSelect, on
                             }}
                             onResolve={() => { void comments.resolveThread(thread.id); }}
                             onUnresolve={() => { void comments.reopenThread(thread.id); }}
-                            onEdit={text => { void comments.editComment(thread.id, thread.id, text); }}
+                            onEdit={text => comments.editComment(thread.id, thread.id, text)}
                             onDelete={() => { void comments.deleteThread(thread.id); }}
-                            onReply={text => { void comments.addComment(thread.id, text); }}
-                            onEditReply={(replyId, text) => { void comments.editComment(thread.id, replyId, text); }}
+                            onReply={text => comments.addComment(thread.id, text)}
+                            onEditReply={(replyId, text) => comments.editComment(thread.id, replyId, text)}
                             onDeleteReply={replyId => { void comments.deleteComment(thread.id, replyId); }}
+                            waitForSave
                         />
                     ))}
                 </div>

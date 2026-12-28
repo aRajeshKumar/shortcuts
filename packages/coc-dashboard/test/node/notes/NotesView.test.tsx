@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, fireEvent, screen, cleanup, act } from '@testing-library/react';
+import { render, fireEvent, screen, cleanup, act, waitFor } from '@testing-library/react';
 import { NotesView } from '../../../src/react/features/notes/NotesView';
 import type { UseCommentsReturn, CommentFilter } from '../../../src/react/features/notes/editor/useComments';
 
@@ -23,9 +23,11 @@ vi.mock('../../../src/react/layout/Router', () => ({
 // Mock NoteEditor to avoid pulling in the entire Tiptap dependency tree
 let capturedOnEditorReady: ((ed: any) => void) | undefined;
 let capturedOnThreadSelect: ((id: string | null) => void) | undefined;
+let capturedOnCommentCreate: (() => void) | undefined;
 vi.mock('../../../src/react/features/notes/editor/NoteEditor', () => ({
     NoteEditor: (props: any) => {
         capturedOnEditorReady = props.onEditorReady;
+        capturedOnCommentCreate = props.onCommentCreate;
         return (
             <>
                 <div
@@ -96,15 +98,17 @@ function makeMockComments(overrides: Partial<UseCommentsReturn> = {}): UseCommen
         filter: 'all' as CommentFilter,
         loading: false,
         error: null,
+        actionError: null,
+        dismissActionError: vi.fn(),
         totalCount: 0,
         openCount: 0,
         resolvedCount: 0,
         setFilter: vi.fn(),
         selectThread: vi.fn(),
         createThread: vi.fn().mockResolvedValue({ id: 'server-1', anchor: {}, status: 'open', comments: [], createdAt: '' }),
-        resolveThread: vi.fn(),
-        reopenThread: vi.fn(),
-        deleteThread: vi.fn(),
+        resolveThread: vi.fn().mockResolvedValue(true),
+        reopenThread: vi.fn().mockResolvedValue(true),
+        deleteThread: vi.fn().mockResolvedValue(true),
         addComment: vi.fn(),
         editComment: vi.fn(),
         deleteComment: vi.fn(),
@@ -137,6 +141,7 @@ describe('NotesView — comments integration', () => {
         capturedComments = undefined;
         capturedOnEditorReady = undefined;
         capturedOnThreadSelect = undefined;
+        capturedOnCommentCreate = undefined;
         mockFindAnchorInDoc.mockReturnValue({ from: 1, to: 5 });
         mockApplyCommentMark.mockClear();
         mockRevealCommentThread.mockClear();
@@ -254,13 +259,18 @@ describe('NotesView — comments integration', () => {
     // ── delete/resolve/reopen mark bridging ─────────────────────────────────
 
     function renderWithEditor() {
+        const chain: any = {};
+        for (const step of ['setTextSelection', 'setComment']) chain[step] = vi.fn(() => chain);
+        chain.run = vi.fn();
         const mockEditor = {
             commands: {
                 unsetComment: vi.fn(),
             },
             state: {
                 doc: { textContent: 'Hello world' },
+                selection: { empty: false, from: 1, to: 5 },
             },
+            chain: () => chain,
         };
 
         localStorage.setItem('coc-notes-comments-panel-open', 'true');
@@ -269,8 +279,111 @@ describe('NotesView — comments integration', () => {
         // Simulate editor ready
         act(() => { capturedOnEditorReady?.(mockEditor as any); });
 
-        return { mockEditor, comments: capturedComments! };
+        return { mockEditor, chain, comments: capturedComments! };
     }
+
+    // ── a failed action leaves the highlight as it is ───────────────────────
+
+    it('a failed delete keeps the highlight', async () => {
+        mockCommentsReturn = makeMockComments({ deleteThread: vi.fn().mockResolvedValue(false) });
+
+        const { mockEditor, comments } = renderWithEditor();
+        await act(async () => { await comments.deleteThread('thread-1'); });
+
+        expect(mockCommentsReturn.deleteThread).toHaveBeenCalledWith('thread-1');
+        expect(mockEditor.commands.unsetComment).not.toHaveBeenCalled();
+    });
+
+    it('a failed resolve keeps the highlight', async () => {
+        mockCommentsReturn = makeMockComments({ resolveThread: vi.fn().mockResolvedValue(false) });
+
+        const { mockEditor, comments } = renderWithEditor();
+        await act(async () => { await comments.resolveThread('thread-2'); });
+
+        expect(mockEditor.commands.unsetComment).not.toHaveBeenCalled();
+    });
+
+    it('a failed reopen adds no highlight', async () => {
+        const anchor = { quotedText: 'world', prefix: 'Hello ', suffix: '' };
+        mockCommentsReturn = makeMockComments({
+            reopenThread: vi.fn().mockResolvedValue(false),
+            threads: [{ id: 'thread-3', anchor, status: 'resolved', comments: [], createdAt: '' }],
+        });
+
+        const { comments } = renderWithEditor();
+        await act(async () => { await comments.reopenThread('thread-3'); });
+
+        expect(mockApplyCommentMark).not.toHaveBeenCalled();
+    });
+
+    // ── add comment dialog ──────────────────────────────────────────────────
+
+    function openAddCommentDialog() {
+        const editor = renderWithEditor();
+        act(() => { capturedOnCommentCreate?.(); });
+        fireEvent.change(screen.getByTestId('add-comment-dialog-textarea'), { target: { value: 'My comment' } });
+        return editor;
+    }
+
+    it('closes the dialog and marks the text once the comment is saved', async () => {
+        const { chain } = openAddCommentDialog();
+
+        fireEvent.click(screen.getByTestId('add-comment-dialog-confirm'));
+
+        await waitFor(() => expect(screen.queryByTestId('add-comment-dialog-textarea')).not.toBeInTheDocument());
+        expect(mockCommentsReturn.createThread).toHaveBeenCalledTimes(1);
+        expect(mockCommentsReturn.createThread).toHaveBeenCalledWith(expect.anything(), 'My comment');
+        expect(chain.setComment).toHaveBeenCalledWith('server-1');
+    });
+
+    it('keeps the dialog open with the text and the reason when saving fails; a retry sends once', async () => {
+        const createThread = vi.fn()
+            .mockRejectedValueOnce(new Error('Connection lost'))
+            .mockResolvedValueOnce({ id: 'server-2', anchor: {}, status: 'open', comments: [], createdAt: '' });
+        mockCommentsReturn = makeMockComments({ createThread });
+        const { chain } = openAddCommentDialog();
+
+        fireEvent.click(screen.getByTestId('add-comment-dialog-confirm'));
+
+        expect(await screen.findByTestId('add-comment-dialog-error')).toHaveTextContent('Connection lost');
+        expect(screen.getByTestId('add-comment-dialog-textarea')).toHaveValue('My comment');
+        expect(chain.setComment).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getByTestId('add-comment-dialog-confirm'));
+
+        await waitFor(() => expect(screen.queryByTestId('add-comment-dialog-textarea')).not.toBeInTheDocument());
+        expect(createThread).toHaveBeenCalledTimes(2);
+        expect(chain.setComment).toHaveBeenCalledTimes(1);
+        expect(chain.setComment).toHaveBeenCalledWith('server-2');
+    });
+
+    it('does not send twice while a save is running', async () => {
+        let release!: (t: unknown) => void;
+        const createThread = vi.fn(() => new Promise(r => { release = r; }));
+        mockCommentsReturn = makeMockComments({ createThread: createThread as any });
+        openAddCommentDialog();
+
+        fireEvent.click(screen.getByTestId('add-comment-dialog-confirm'));
+        fireEvent.click(screen.getByTestId('add-comment-dialog-confirm'));
+        fireEvent.keyDown(screen.getByTestId('add-comment-dialog-textarea'), { key: 'Enter' });
+
+        expect(createThread).toHaveBeenCalledTimes(1);
+        expect(screen.getByTestId('add-comment-dialog-textarea')).toBeInTheDocument();
+
+        await act(async () => { release({ id: 'server-1', anchor: {}, status: 'open', comments: [], createdAt: '' }); });
+        await waitFor(() => expect(screen.queryByTestId('add-comment-dialog-textarea')).not.toBeInTheDocument());
+    });
+
+    it('adds no highlight when another note was opened while the comment saved', async () => {
+        mockCommentsReturn = makeMockComments({ createThread: vi.fn().mockResolvedValue(null) });
+        const { chain } = openAddCommentDialog();
+
+        fireEvent.click(screen.getByTestId('add-comment-dialog-confirm'));
+
+        await waitFor(() => expect(mockCommentsReturn.createThread).toHaveBeenCalled());
+        await act(async () => {});
+        expect(chain.setComment).not.toHaveBeenCalled();
+    });
 
     // ── sidebar card click → reveal in editor ───────────────────────────────
 
@@ -303,7 +416,7 @@ describe('NotesView — comments integration', () => {
 
     it('deleteThread calls unsetComment to remove the mark from the editor', async () => {
         mockCommentsReturn = makeMockComments({
-            deleteThread: vi.fn().mockResolvedValue(undefined),
+            deleteThread: vi.fn().mockResolvedValue(true),
         });
 
         const { mockEditor, comments } = renderWithEditor();
@@ -315,7 +428,7 @@ describe('NotesView — comments integration', () => {
 
     it('resolveThread calls unsetComment to remove the highlight', async () => {
         mockCommentsReturn = makeMockComments({
-            resolveThread: vi.fn().mockResolvedValue(undefined),
+            resolveThread: vi.fn().mockResolvedValue(true),
         });
 
         const { mockEditor, comments } = renderWithEditor();
@@ -328,7 +441,7 @@ describe('NotesView — comments integration', () => {
     it('reopenThread re-applies the comment mark via applyCommentMark', async () => {
         const anchor = { quotedText: 'world', prefix: 'Hello ', suffix: '' };
         mockCommentsReturn = makeMockComments({
-            reopenThread: vi.fn().mockResolvedValue(undefined),
+            reopenThread: vi.fn().mockResolvedValue(true),
             threads: [
                 { id: 'thread-3', anchor, status: 'resolved', comments: [], createdAt: '' },
             ],
@@ -347,7 +460,7 @@ describe('NotesView — comments integration', () => {
     it('reopenThread does nothing if anchor is not found in document', async () => {
         const anchor = { quotedText: 'missing', prefix: '', suffix: '' };
         mockCommentsReturn = makeMockComments({
-            reopenThread: vi.fn().mockResolvedValue(undefined),
+            reopenThread: vi.fn().mockResolvedValue(true),
             threads: [
                 { id: 'thread-4', anchor, status: 'resolved', comments: [], createdAt: '' },
             ],
@@ -363,7 +476,7 @@ describe('NotesView — comments integration', () => {
 
     it('deleteThread works gracefully when no editor is set', async () => {
         mockCommentsReturn = makeMockComments({
-            deleteThread: vi.fn().mockResolvedValue(undefined),
+            deleteThread: vi.fn().mockResolvedValue(true),
         });
 
         localStorage.setItem('coc-notes-comments-panel-open', 'true');

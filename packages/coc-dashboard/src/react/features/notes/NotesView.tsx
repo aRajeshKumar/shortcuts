@@ -347,33 +347,37 @@ export function NotesView({
         root: rootParam,
     });
 
-    // Reset active comment when switching notes
+    // Reset active comment and a comment being written when switching notes
     useEffect(() => {
         setActiveCommentId(null);
+        setPendingComment(null);
     }, [selectedPath]);
 
     // ── Wrapped delete/resolve/reopen that also update editor marks ─────────
+    // The highlight changes only when the action worked on the note still open.
 
     const handleDeleteThread = useCallback(async (threadId: string) => {
-        await comments.deleteThread(threadId);
-        editorRef.current?.commands.unsetComment(threadId);
+        const ok = await comments.deleteThread(threadId);
+        if (ok) editorRef.current?.commands.unsetComment(threadId);
+        return ok;
     }, [comments]);
 
     const handleResolveThread = useCallback(async (threadId: string) => {
-        await comments.resolveThread(threadId);
-        editorRef.current?.commands.unsetComment(threadId);
+        const ok = await comments.resolveThread(threadId);
+        if (ok) editorRef.current?.commands.unsetComment(threadId);
+        return ok;
     }, [comments]);
 
     const handleReopenThread = useCallback(async (threadId: string) => {
-        await comments.reopenThread(threadId);
+        const ok = await comments.reopenThread(threadId);
         const editor = editorRef.current;
-        if (!editor) return;
         const thread = comments.threads.find(t => t.id === threadId);
-        if (!thread) return;
+        if (!ok || !editor || !thread) return ok;
         const result = findAnchorInDoc(editor.state.doc, thread.anchor);
         if (result) {
             applyCommentMark(editor, threadId, result.from, result.to);
         }
+        return ok;
     }, [comments]);
 
     // Expose the wrapped comments for the sidebar
@@ -398,12 +402,15 @@ export function NotesView({
         // Panel opens only after the user confirms the dialog
     }, [selectedPath]);
 
+    // The dialog stays open while saving and shows the reason if it fails (createThread rejects).
     const handleCommentDialogConfirm = useCallback(async (text: string) => {
-        if (!pendingComment) return;
-        const { anchor, from, to } = pendingComment;
-        setPendingComment(null);
+        const pending = pendingComment;
+        if (!pending) return;
+        const { anchor, from, to } = pending;
 
-        const created = await comments.createThread(anchor, text).catch(() => null);
+        const created = await comments.createThread(anchor, text);
+        setPendingComment(current => current === pending ? null : current);
+        // Null: another note was opened meanwhile, so its editor must not get this highlight.
         if (!created) return;
 
         const ed = editorRef.current;

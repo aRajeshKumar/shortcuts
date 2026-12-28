@@ -493,6 +493,32 @@ describe('CommentCard — shared card options', () => {
         expect(onDeleteReply).toHaveBeenCalledWith('r1');
     });
 
+    it('without waitForSave clears the reply at once, even if the handler returns a promise', () => {
+        const onReply = vi.fn(() => new Promise<void>(() => {}));
+        render(<CommentCard comment={generic} onDelete={noop} onClick={noop} onReply={onReply} />);
+        const input = screen.getByTestId('comment-reply-input-g1') as HTMLInputElement;
+        fireEvent.change(input, { target: { value: 'thanks' } });
+        fireEvent.keyDown(input, { key: 'Enter' });
+        expect(input.value).toBe('');
+    });
+
+    it('with waitForSave keeps the reply until it is saved, and keeps it with the reason if saving fails', async () => {
+        let fail!: (e: Error) => void;
+        const onReply = vi.fn(() => new Promise<void>((_, reject) => { fail = reject; }));
+        render(<CommentCard comment={generic} onDelete={noop} onClick={noop} onReply={onReply} waitForSave />);
+        const input = screen.getByTestId('comment-reply-input-g1') as HTMLInputElement;
+        fireEvent.change(input, { target: { value: 'thanks' } });
+        fireEvent.keyDown(input, { key: 'Enter' });
+        fireEvent.keyDown(input, { key: 'Enter' });
+
+        expect(onReply).toHaveBeenCalledTimes(1);
+        expect(input.value).toBe('thanks');
+
+        await act(async () => { fail(new Error('Connection lost')); });
+        expect(input.value).toBe('thanks');
+        expect(screen.getByTestId('comment-save-error').textContent).toBe('Connection lost');
+    });
+
     it('does not save an unchanged reply edit', () => {
         const onEditReply = vi.fn();
         render(<CommentCard comment={generic} onDelete={noop} onClick={noop} onEditReply={onEditReply} />);

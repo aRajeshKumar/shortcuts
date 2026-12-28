@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, fireEvent, screen, cleanup } from '@testing-library/react';
+import { render, fireEvent, screen, cleanup, waitFor } from '@testing-library/react';
 import { CommentsSidebar } from '../../../src/react/features/notes/editor/CommentsSidebar';
 import type { UseCommentsReturn, CommentFilter } from '../../../src/react/features/notes/editor/useComments';
 import type { CommentThread } from '../../../src/react/features/notes/noteCommentsApi';
@@ -44,18 +44,20 @@ function makeMockComments(overrides: Partial<UseCommentsReturn> = {}): UseCommen
         filter: 'all' as CommentFilter,
         loading: false,
         error: null,
+        actionError: null,
+        dismissActionError: vi.fn(),
         totalCount: 0,
         openCount: 0,
         resolvedCount: 0,
         setFilter: vi.fn(),
         selectThread: vi.fn(),
         createThread: vi.fn(),
-        resolveThread: vi.fn(),
-        reopenThread: vi.fn(),
-        deleteThread: vi.fn(),
-        addComment: vi.fn(),
-        editComment: vi.fn(),
-        deleteComment: vi.fn(),
+        resolveThread: vi.fn().mockResolvedValue(true),
+        reopenThread: vi.fn().mockResolvedValue(true),
+        deleteThread: vi.fn().mockResolvedValue(true),
+        addComment: vi.fn().mockResolvedValue(undefined),
+        editComment: vi.fn().mockResolvedValue(undefined),
+        deleteComment: vi.fn().mockResolvedValue(true),
         reload: vi.fn(),
         resolveWithAI: vi.fn(),
         resolveWithAILoading: false,
@@ -299,8 +301,67 @@ describe('CommentsSidebar', () => {
         });
     });
 
+    describe('failed actions', () => {
+        it('shows the reason above the list and keeps the list', () => {
+            const comments = makeMockComments({
+                threads: [THREAD_OPEN], totalCount: 1, openCount: 1, actionError: 'Delete failed',
+            });
+            renderSidebar(comments);
+
+            expect(screen.getByTestId('comments-action-error')).toHaveTextContent('Delete failed');
+            expect(screen.getByTestId('comments-thread-list')).toBeInTheDocument();
+            expect(screen.getByTestId('comment-card-thread-1')).toBeInTheDocument();
+            expect(screen.queryByTestId('comments-error')).not.toBeInTheDocument();
+        });
+
+        it('dismisses the reason', () => {
+            const comments = makeMockComments({ threads: [THREAD_OPEN], totalCount: 1, openCount: 1, actionError: 'Delete failed' });
+            renderSidebar(comments);
+
+            fireEvent.mouseDown(screen.getByTestId('comments-action-error-dismiss'));
+            expect(comments.dismissActionError).toHaveBeenCalled();
+        });
+
+        it('shows no reason line when nothing failed', () => {
+            renderSidebar(makeMockComments({ threads: [THREAD_OPEN], totalCount: 1, openCount: 1 }));
+            expect(screen.queryByTestId('comments-action-error')).not.toBeInTheDocument();
+        });
+
+        it('keeps a failed edit open with its text and the reason', async () => {
+            const comments = makeMockComments({ threads: [THREAD_OPEN], totalCount: 1, openCount: 1 });
+            vi.mocked(comments.editComment).mockRejectedValueOnce(new Error('Edit failed'));
+            renderSidebar(comments);
+
+            fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+            fireEvent.change(screen.getByTestId('comment-edit-textarea'), { target: { value: 'Edited text' } });
+            fireEvent.click(screen.getByText('Save'));
+
+            expect(await screen.findByTestId('comment-save-error')).toHaveTextContent('Edit failed');
+            expect(screen.getByTestId('comment-edit-textarea')).toHaveValue('Edited text');
+
+            fireEvent.click(screen.getByText('Save'));
+            await waitFor(() => expect(screen.queryByTestId('comment-edit-textarea')).not.toBeInTheDocument());
+            expect(comments.editComment).toHaveBeenCalledTimes(2);
+            expect(screen.queryByTestId('comment-save-error')).not.toBeInTheDocument();
+        });
+
+        it('keeps a failed reply edit open with its text and the reason', async () => {
+            const comments = makeMockComments({ threads: [THREAD_OPEN], totalCount: 1, openCount: 1 });
+            vi.mocked(comments.editComment).mockRejectedValueOnce(new Error('Edit failed'));
+            renderSidebar(comments);
+
+            fireEvent.click(screen.getByTestId('edit-reply-c2'));
+            const input = screen.getByTestId('edit-reply-input-c2');
+            fireEvent.change(input, { target: { value: 'Edited reply' } });
+            fireEvent.keyDown(input, { key: 'Enter' });
+
+            expect(await screen.findByTestId('comment-save-error')).toHaveTextContent('Edit failed');
+            expect(screen.getByTestId('edit-reply-input-c2')).toHaveValue('Edited reply');
+        });
+    });
+
     describe('replies', () => {
-        it('adds a reply on Enter and clears the input', () => {
+        it('adds a reply on Enter and clears the input', async () => {
             const comments = makeMockComments({ threads: [THREAD_OPEN], totalCount: 1, openCount: 1 });
             renderSidebar(comments);
 
@@ -309,7 +370,25 @@ describe('CommentsSidebar', () => {
             fireEvent.keyDown(input, { key: 'Enter' });
 
             expect(comments.addComment).toHaveBeenCalledWith('thread-1', 'My reply');
-            expect(input.value).toBe('');
+            await waitFor(() => expect(input.value).toBe(''));
+        });
+
+        it('keeps a failed reply in its input with the reason, and sends it again once', async () => {
+            const comments = makeMockComments({ threads: [THREAD_OPEN], totalCount: 1, openCount: 1 });
+            vi.mocked(comments.addComment).mockRejectedValueOnce(new Error('Connection lost'));
+            renderSidebar(comments);
+
+            const input = screen.getByTestId('comment-reply-input-thread-1') as HTMLInputElement;
+            fireEvent.change(input, { target: { value: 'My reply' } });
+            fireEvent.keyDown(input, { key: 'Enter' });
+
+            expect(await screen.findByTestId('comment-save-error')).toHaveTextContent('Connection lost');
+            expect(input.value).toBe('My reply');
+
+            fireEvent.keyDown(input, { key: 'Enter' });
+            await waitFor(() => expect(input.value).toBe(''));
+            expect(comments.addComment).toHaveBeenCalledTimes(2);
+            expect(screen.queryByTestId('comment-save-error')).not.toBeInTheDocument();
         });
 
         it('does not submit an empty reply', () => {

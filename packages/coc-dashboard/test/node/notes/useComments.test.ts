@@ -331,6 +331,126 @@ describe('useComments', () => {
 
             expect(result.current.selectedThreadId).toBe('thread-new');
         });
+
+        it('rejects with the reason and leaves the list as it was when saving fails', async () => {
+            mockCreate.mockRejectedValueOnce(new Error('Connection lost'));
+            const { result } = renderHook(() =>
+                useComments({ workspaceId: 'ws1', notePath: 'Notebook1/Page1' }),
+            );
+            await waitFor(() => expect(result.current.loading).toBe(false));
+
+            await act(async () => {
+                await expect(result.current.createThread({ quotedText: 'text', prefix: '', suffix: '' }, 'comment'))
+                    .rejects.toThrow('Connection lost');
+            });
+
+            expect(result.current.threads.length).toBe(2);
+            expect(result.current.error).toBe(null);
+            expect(result.current.actionError).toBe(null);
+        });
+
+        it('does not add the comment to another note opened while it saved', async () => {
+            let release!: (t: CommentThread) => void;
+            mockCreate.mockImplementationOnce(() => new Promise(r => { release = r; }));
+            const { result, rerender } = renderHook(
+                ({ path }) => useComments({ workspaceId: 'ws1', notePath: path }),
+                { initialProps: { path: 'Notebook1/Page1' } },
+            );
+            await waitFor(() => expect(result.current.loading).toBe(false));
+
+            const anchor = { quotedText: 'text', prefix: '', suffix: '' };
+            let pending!: Promise<CommentThread | null>;
+            act(() => { pending = result.current.createThread(anchor, 'comment'); });
+            mockList.mockResolvedValue([THREAD_OPEN_OLDER]);
+            rerender({ path: 'Notebook1/Page2' });
+            await waitFor(() => expect(result.current.loading).toBe(false));
+
+            let created: CommentThread | null | undefined;
+            await act(async () => {
+                release({ id: 'thread-new', anchor, status: 'open', createdAt: new Date().toISOString(), comments: [] });
+                created = await pending;
+            });
+
+            expect(created).toBe(null);
+            expect(result.current.threads.map(t => t.id)).toEqual(['thread-3']);
+            expect(result.current.selectedThreadId).toBe(null);
+        });
+    });
+
+    // ── Failed actions and note switches ───────────────────────────────────
+
+    describe('action errors', () => {
+        it('clears the reason with the next action that works', async () => {
+            mockSetStatus.mockRejectedValueOnce(new Error('Network error'));
+            const { result } = renderHook(() =>
+                useComments({ workspaceId: 'ws1', notePath: 'Notebook1/Page1' }),
+            );
+            await waitFor(() => expect(result.current.loading).toBe(false));
+
+            await act(async () => { await result.current.resolveThread('thread-1'); });
+            expect(result.current.actionError).toBe('Network error');
+
+            let ok: boolean | undefined;
+            await act(async () => { ok = await result.current.resolveThread('thread-1'); });
+            expect(ok).toBe(true);
+            expect(result.current.actionError).toBe(null);
+        });
+
+        it('clears the reason when dismissed', async () => {
+            mockDelete.mockRejectedValueOnce(new Error('Delete failed'));
+            const { result } = renderHook(() =>
+                useComments({ workspaceId: 'ws1', notePath: 'Notebook1/Page1' }),
+            );
+            await waitFor(() => expect(result.current.loading).toBe(false));
+
+            await act(async () => { await result.current.deleteThread('thread-1'); });
+            expect(result.current.actionError).toBe('Delete failed');
+
+            act(() => { result.current.dismissActionError(); });
+            expect(result.current.actionError).toBe(null);
+        });
+
+        it('puts neither the old list nor the reason into another note opened while it ran', async () => {
+            let fail!: (e: Error) => void;
+            mockDelete.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
+            const { result, rerender } = renderHook(
+                ({ path }) => useComments({ workspaceId: 'ws1', notePath: path }),
+                { initialProps: { path: 'Notebook1/Page1' } },
+            );
+            await waitFor(() => expect(result.current.loading).toBe(false));
+
+            let pending!: Promise<boolean>;
+            act(() => { pending = result.current.deleteThread('thread-1'); });
+            mockList.mockResolvedValue([THREAD_OPEN_OLDER]);
+            rerender({ path: 'Notebook1/Page2' });
+            await waitFor(() => expect(result.current.loading).toBe(false));
+
+            let ok: boolean | undefined;
+            await act(async () => { fail(new Error('Delete failed')); ok = await pending; });
+
+            expect(ok).toBe(false);
+            expect(result.current.threads.map(t => t.id)).toEqual(['thread-3']);
+            expect(result.current.actionError).toBe(null);
+        });
+
+        it('reports false for an action that worked after another note was opened', async () => {
+            let done!: () => void;
+            mockSetStatus.mockImplementationOnce(() => new Promise<void>(r => { done = r; }));
+            const { result, rerender } = renderHook(
+                ({ path }) => useComments({ workspaceId: 'ws1', notePath: path }),
+                { initialProps: { path: 'Notebook1/Page1' } },
+            );
+            await waitFor(() => expect(result.current.loading).toBe(false));
+
+            let pending!: Promise<boolean>;
+            act(() => { pending = result.current.resolveThread('thread-1'); });
+            rerender({ path: 'Notebook1/Page2' });
+            await waitFor(() => expect(result.current.loading).toBe(false));
+
+            let ok: boolean | undefined;
+            await act(async () => { done(); ok = await pending; });
+            expect(ok).toBe(false);
+        });
     });
 
     // ── resolveThread ──────────────────────────────────────────────────────
@@ -375,12 +495,15 @@ describe('useComments', () => {
 
             await waitFor(() => expect(result.current.loading).toBe(false));
 
-            await act(async () => { await result.current.resolveThread('thread-1'); });
+            let ok: boolean | undefined;
+            await act(async () => { ok = await result.current.resolveThread('thread-1'); });
 
-            // Should revert to open
+            // Should revert to open; the reason shows above the list, which stays
             const thread = result.current.threads.find(t => t.id === 'thread-1');
             expect(thread?.status).toBe('open');
-            expect(result.current.error).toBe('Network error');
+            expect(ok).toBe(false);
+            expect(result.current.actionError).toBe('Network error');
+            expect(result.current.error).toBe(null);
         });
     });
 
@@ -421,11 +544,14 @@ describe('useComments', () => {
 
             await waitFor(() => expect(result.current.loading).toBe(false));
 
-            await act(async () => { await result.current.reopenThread('thread-2'); });
+            let ok: boolean | undefined;
+            await act(async () => { ok = await result.current.reopenThread('thread-2'); });
 
             const thread = result.current.threads.find(t => t.id === 'thread-2');
             expect(thread?.status).toBe('resolved');
-            expect(result.current.error).toBe('Server down');
+            expect(ok).toBe(false);
+            expect(result.current.actionError).toBe('Server down');
+            expect(result.current.error).toBe(null);
         });
     });
 
@@ -482,10 +608,13 @@ describe('useComments', () => {
 
             await waitFor(() => expect(result.current.loading).toBe(false));
 
-            await act(async () => { await result.current.deleteThread('thread-1'); });
+            let ok: boolean | undefined;
+            await act(async () => { ok = await result.current.deleteThread('thread-1'); });
 
             expect(result.current.threads.find(t => t.id === 'thread-1')).toBeDefined();
-            expect(result.current.error).toBe('Delete failed');
+            expect(ok).toBe(false);
+            expect(result.current.actionError).toBe('Delete failed');
+            expect(result.current.error).toBe(null);
         });
     });
 
@@ -531,11 +660,14 @@ describe('useComments', () => {
 
             const commentCountBefore = result.current.threads.find(t => t.id === 'thread-1')!.comments.length;
 
-            await act(async () => { await result.current.addComment('thread-1', 'Will fail'); });
+            await act(async () => {
+                await expect(result.current.addComment('thread-1', 'Will fail')).rejects.toThrow('Add failed');
+            });
 
             const commentCountAfter = result.current.threads.find(t => t.id === 'thread-1')!.comments.length;
             expect(commentCountAfter).toBe(commentCountBefore);
-            expect(result.current.error).toBe('Add failed');
+            // The caller shows the reason next to the kept text; the list is not replaced
+            expect(result.current.error).toBe(null);
         });
     });
 
@@ -577,12 +709,14 @@ describe('useComments', () => {
 
             await waitFor(() => expect(result.current.loading).toBe(false));
 
-            await act(async () => { await result.current.editComment('thread-1', 'c1', 'Will fail'); });
+            await act(async () => {
+                await expect(result.current.editComment('thread-1', 'c1', 'Will fail')).rejects.toThrow('Edit failed');
+            });
 
             const thread = result.current.threads.find(t => t.id === 'thread-1')!;
             const comment = thread.comments.find(c => c.id === 'c1')!;
             expect(comment.content).toBe('This needs review'); // original
-            expect(result.current.error).toBe('Edit failed');
+            expect(result.current.error).toBe(null);
         });
     });
 
@@ -643,7 +777,8 @@ describe('useComments', () => {
             await act(async () => { await result.current.deleteComment('thread-1', 'c1'); });
 
             expect(result.current.threads.find(t => t.id === 'thread-1')!.comments.length).toBe(commentCountBefore);
-            expect(result.current.error).toBe('Delete comment failed');
+            expect(result.current.actionError).toBe('Delete comment failed');
+            expect(result.current.error).toBe(null);
         });
     });
 
@@ -787,7 +922,8 @@ describe('useComments', () => {
                 await expect(result.current.resolveWithAI('document body')).rejects.toThrow('No open comments to resolve');
             });
 
-            expect(result.current.error).toBe('No open comments to resolve');
+            expect(result.current.actionError).toBe('No open comments to resolve');
+            expect(result.current.error).toBe(null);
             expect(result.current.resolveWithAILoading).toBe(false);
         });
     });

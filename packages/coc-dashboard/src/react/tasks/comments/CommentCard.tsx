@@ -8,7 +8,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { cn, Button } from '../../ui';
-import { CommentReply } from './CommentReply';
+import { CommentReply, CommentSaveError, runCommentSave, type CommentSave } from './CommentReply';
 import { MarkdownView } from '../../shared/MarkdownView';
 import { renderMarkdown } from '../../../shared/markdown/renderMarkdown';
 import { AICommandMenu } from './AICommandMenu';
@@ -37,7 +37,7 @@ export interface CommentCardProps {
     comment: CardComment;
     onResolve?: () => void;
     onUnresolve?: () => void;
-    onEdit?: (text: string) => void;
+    onEdit?: (text: string) => CommentSave;
     onDelete: () => void;
     onAskAI?: (commandId: string, customQuestion?: string) => void;
     onClick: () => void;
@@ -46,8 +46,13 @@ export interface CommentCardProps {
     /** Highlights the card (e.g. the comment selected in the document). */
     selected?: boolean;
     /** Adds a reply box. */
-    onReply?: (text: string) => void;
-    onEditReply?: (replyId: string, text: string) => void;
+    onReply?: (text: string) => CommentSave;
+    onEditReply?: (replyId: string, text: string) => CommentSave;
+    /**
+     * Reply and edit wait for their handler's promise: the input stays while it saves and closes or clears only
+     * when it worked. If it rejects, the text stays in the input with the reason.
+     */
+    waitForSave?: boolean;
     onDeleteReply?: (replyId: string) => void;
     aiLoading?: boolean;
     aiError?: string | null;
@@ -84,6 +89,7 @@ export function CommentCard({
     onReply,
     onEditReply,
     onDeleteReply,
+    waitForSave,
 }: CommentCardProps) {
     const [replyText, setReplyText] = useState('');
     const [editing, setEditing] = useState(false);
@@ -92,6 +98,10 @@ export function CommentCard({
     const [showAllReplies, setShowAllReplies] = useState(false);
     const [aiExpanded, setAiExpanded] = useState(false);
     const [promptFeedback, setPromptFeedback] = useState<string | null>(null);
+    const [savingEdit, setSavingEdit] = useState(false);
+    const [editError, setEditError] = useState<string | null>(null);
+    const [savingReply, setSavingReply] = useState(false);
+    const [replyError, setReplyError] = useState<string | null>(null);
 
     useEffect(() => {
         if (!promptFeedback) return;
@@ -109,12 +119,21 @@ export function CommentCard({
     const replies = comment.replies || [];
     const visibleReplies = showAllReplies || replies.length <= 2 ? replies : replies.slice(-2);
 
+    const closeEdit = () => { setEditing(false); setEditError(null); };
+
     const handleSave = () => {
+        if (savingEdit) return;
         const trimmed = editText.trim();
-        if (trimmed && trimmed !== comment.comment) {
-            onEdit?.(trimmed);
-        }
-        setEditing(false);
+        const edit = onEdit;
+        if (!edit || !trimmed || trimmed === comment.comment) { closeEdit(); return; }
+        void runCommentSave(waitForSave, () => edit(trimmed), closeEdit, setSavingEdit, setEditError);
+    };
+
+    const handleReply = () => {
+        const text = replyText.trim();
+        const reply = onReply;
+        if (!reply || !text || savingReply) return;
+        void runCommentSave(waitForSave, () => reply(text), () => setReplyText(''), setSavingReply, setReplyError);
     };
 
     return (
@@ -164,9 +183,10 @@ export function CommentCard({
                         rows={3}
                         data-testid="comment-edit-textarea"
                     />
+                    <CommentSaveError error={editError} />
                     <div className="flex gap-1 justify-end">
-                        <Button size="sm" variant="secondary" onClick={() => setEditing(false)}>{tr('common.cancel')}</Button>
-                        <Button size="sm" onClick={handleSave}>{tr('common.save')}</Button>
+                        <Button size="sm" variant="secondary" onClick={closeEdit}>{tr('common.cancel')}</Button>
+                        <Button size="sm" loading={savingEdit} onClick={handleSave}>{tr('common.save')}</Button>
                     </div>
                 </div>
             ) : (
@@ -221,6 +241,7 @@ export function CommentCard({
                             reply={r}
                             onEdit={onEditReply ? text => onEditReply(r.id, text) : undefined}
                             onDelete={onDeleteReply ? () => onDeleteReply(r.id) : undefined}
+                            waitForSave={waitForSave}
                         />
                     ))}
                 </div>
@@ -231,12 +252,12 @@ export function CommentCard({
                     <input
                         type="text"
                         value={replyText}
+                        readOnly={savingReply}
                         onChange={e => setReplyText(e.target.value)}
                         onKeyDown={e => {
                             if (e.key === 'Enter' && replyText.trim()) {
                                 e.preventDefault();
-                                onReply(replyText.trim());
-                                setReplyText('');
+                                handleReply();
                             }
                         }}
                         placeholder={tr('tasks.reply')}
@@ -246,6 +267,7 @@ export function CommentCard({
                     />
                 </div>
             )}
+            <CommentSaveError error={replyError} />
 
             {/* Compact icon-only action row */}
             <div className="flex items-center gap-0.5 pt-1 border-t border-line dark:border-line-dark" onClick={e => e.stopPropagation()}>

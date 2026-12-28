@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { noteCommentsApi, type CommentThread, type Comment } from '../noteCommentsApi';
 import type { TextAnchor } from '@plusplusoneplusplus/tiptap-kit/text-anchor';
-import { tr } from '../../../../i18n';
+import { tr, type MessageKey } from '../../../../i18n';
 
 export type CommentFilter = 'all' | 'open' | 'resolved';
 
@@ -19,7 +19,11 @@ export interface UseCommentsReturn {
     selectedThreadId: string | null;
     filter: CommentFilter;
     loading: boolean;
+    /** Why the list could not be read; the list cannot be shown. */
     error: string | null;
+    /** Why the last resolve, reopen, delete or AI resolve failed. The list stays; the next action that works clears it. */
+    actionError: string | null;
+    dismissActionError: () => void;
 
     totalCount: number;
     openCount: number;
@@ -27,19 +31,29 @@ export interface UseCommentsReturn {
 
     setFilter: (filter: CommentFilter) => void;
     selectThread: (threadId: string | null) => void;
-    createThread: (anchor: TextAnchor, initialComment: string) => Promise<CommentThread>;
-    resolveThread: (threadId: string) => Promise<void>;
-    reopenThread: (threadId: string) => Promise<void>;
-    deleteThread: (threadId: string) => Promise<void>;
+    /**
+     * Rejects with the reason when saving fails, so the caller keeps the typed text.
+     * Resolves to null when another note was opened meanwhile: the comment is saved but not added here.
+     */
+    createThread: (anchor: TextAnchor, initialComment: string) => Promise<CommentThread | null>;
+    /** These resolve to true when the change worked and the same note is still open; on failure they set `actionError`. */
+    resolveThread: (threadId: string) => Promise<boolean>;
+    reopenThread: (threadId: string) => Promise<boolean>;
+    deleteThread: (threadId: string) => Promise<boolean>;
+    deleteComment: (threadId: string, commentId: string) => Promise<boolean>;
+    /** Reject with the reason when saving fails, so the caller keeps the typed text. */
     addComment: (threadId: string, content: string) => Promise<void>;
     editComment: (threadId: string, commentId: string, content: string) => Promise<void>;
-    deleteComment: (threadId: string, commentId: string) => Promise<void>;
     reload: () => Promise<void>;
 
     /** Enqueue an AI batch-resolve task for all open comment threads. */
     resolveWithAI: (documentContent: string, userContext?: string) => Promise<{ taskId?: string } | void>;
     /** True while the resolveWithAI request is in flight. */
     resolveWithAILoading: boolean;
+}
+
+function failure(e: any, fallbackKey: MessageKey): Error {
+    return new Error(e?.message || tr(fallbackKey));
 }
 
 function sortThreads(threads: CommentThread[]): CommentThread[] {
@@ -66,6 +80,7 @@ export function useComments(options: UseCommentsOptions): UseCommentsReturn {
     const [filter, setFilter] = useState<CommentFilter>('all');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [actionError, setActionError] = useState<string | null>(null);
     const [resolveWithAILoading, setResolveWithAILoading] = useState(false);
 
     // Refs for stale-closure prevention
@@ -81,6 +96,12 @@ export function useComments(options: UseCommentsOptions): UseCommentsReturn {
     rootRef.current = root;
     onThreadSelectRef.current = onThreadSelect;
     threadsRef.current = allThreads;
+
+    /** Returns a check that is true while the note open now is still open, so a late answer never lands in another note. */
+    const sameNoteCheck = useCallback(() => {
+        const ws = workspaceIdRef.current, path = notePathRef.current, r = rootRef.current;
+        return () => workspaceIdRef.current === ws && notePathRef.current === path && rootRef.current === r;
+    }, []);
 
     const fetchThreads = useCallback(async (targetPath: string) => {
         setLoading(true);
@@ -101,12 +122,14 @@ export function useComments(options: UseCommentsOptions): UseCommentsReturn {
             setAllThreads([]);
             setSelectedThreadId(null);
             setError(null);
+            setActionError(null);
             setLoading(false);
             lastFetchedPathRef.current = null;
             return;
         }
         if (lastFetchedPathRef.current === notePath) return;
         lastFetchedPathRef.current = notePath;
+        setActionError(null);
         fetchThreads(notePath);
     }, [notePath, fetchThreads]);
 
@@ -122,114 +145,130 @@ export function useComments(options: UseCommentsOptions): UseCommentsReturn {
         onThreadSelectRef.current?.(threadId);
     }, []);
 
-    const createThread = useCallback(async (anchor: TextAnchor, initialComment: string): Promise<CommentThread> => {
+    const createThread = useCallback(async (anchor: TextAnchor, initialComment: string): Promise<CommentThread | null> => {
         const wsId = workspaceIdRef.current;
         const path = notePathRef.current;
         if (!path) throw new Error(tr('notes.noNotePath'));
+        const sameNote = sameNoteCheck();
 
+        let created: CommentThread;
         try {
-            const created = await noteCommentsApi.create(wsId, path, anchor, initialComment, rootRef.current);
-            setAllThreads(prev => sortThreads([...prev, created]));
-            setSelectedThreadId(created.id);
-            onThreadSelectRef.current?.(created.id);
-            return created;
+            created = await noteCommentsApi.create(wsId, path, anchor, initialComment, rootRef.current);
         } catch (e: any) {
-            setError(e?.message ?? tr('notes.failedToCreateComment'));
-            throw e;
+            throw failure(e, 'notes.failedToCreateComment');
         }
-    }, []);
+        if (!sameNote()) return null;
+        setAllThreads(prev => sortThreads([...prev, created]));
+        setActionError(null);
+        setSelectedThreadId(created.id);
+        onThreadSelectRef.current?.(created.id);
+        return created;
+    }, [sameNoteCheck]);
 
-    const resolveThread = useCallback(async (threadId: string) => {
+    /**
+     * Shows `next` at once and saves it with `save`. On failure puts the old list back and returns the reason.
+     * An answer that comes after another note was opened changes nothing.
+     */
+    const saveOptimistic = useCallback(async <T,>(
+        next: CommentThread[], save: () => Promise<T>, fallbackKey: MessageKey,
+    ): Promise<{ ok: true; value: T } | { ok: false; error?: Error }> => {
         const prev = threadsRef.current;
-        setAllThreads(sortThreads(prev.map(t => t.id === threadId ? { ...t, status: 'resolved' as const } : t)));
+        const sameNote = sameNoteCheck();
+        setAllThreads(next);
+        let value: T;
         try {
-            await noteCommentsApi.setStatus(workspaceIdRef.current, notePathRef.current!, threadId, 'resolved', rootRef.current);
+            value = await save();
         } catch (e: any) {
-            setAllThreads(prev);
-            setError(e.message ?? tr('notes.failedToResolveThread'));
+            if (sameNote()) setAllThreads(prev);
+            return { ok: false, error: failure(e, fallbackKey) };
         }
-    }, []);
+        if (!sameNote()) return { ok: false };
+        setActionError(null);
+        return { ok: true, value };
+    }, [sameNoteCheck]);
 
-    const reopenThread = useCallback(async (threadId: string) => {
-        const prev = threadsRef.current;
-        setAllThreads(sortThreads(prev.map(t => t.id === threadId ? { ...t, status: 'open' as const } : t)));
-        try {
-            await noteCommentsApi.setStatus(workspaceIdRef.current, notePathRef.current!, threadId, 'open', rootRef.current);
-        } catch (e: any) {
-            setAllThreads(prev);
-            setError(e.message ?? tr('notes.failedToReopenThread'));
-        }
-    }, []);
+    /** For resolve, reopen and delete: a failure is shown above the list. */
+    const runAction = useCallback(async (
+        next: CommentThread[], save: () => Promise<unknown>, fallbackKey: MessageKey,
+    ): Promise<boolean> => {
+        const sameNote = sameNoteCheck();
+        const result = await saveOptimistic(next, save, fallbackKey);
+        if (!result.ok && result.error && sameNote()) setActionError(result.error.message);
+        return result.ok;
+    }, [saveOptimistic, sameNoteCheck]);
 
-    const deleteThread = useCallback(async (threadId: string) => {
-        const prev = threadsRef.current;
-        setAllThreads(prev.filter(t => t.id !== threadId));
+    const setStatus = useCallback((threadId: string, status: 'open' | 'resolved') => runAction(
+        sortThreads(threadsRef.current.map(t => t.id === threadId ? { ...t, status } : t)),
+        () => noteCommentsApi.setStatus(workspaceIdRef.current, notePathRef.current!, threadId, status, rootRef.current),
+        status === 'resolved' ? 'notes.failedToResolveThread' : 'notes.failedToReopenThread',
+    ), [runAction]);
+
+    const resolveThread = useCallback((threadId: string) => setStatus(threadId, 'resolved'), [setStatus]);
+    const reopenThread = useCallback((threadId: string) => setStatus(threadId, 'open'), [setStatus]);
+
+    const deleteThread = useCallback((threadId: string) => {
         setSelectedThreadId(current => current === threadId ? null : current);
-        try {
-            await noteCommentsApi.delete(workspaceIdRef.current, notePathRef.current!, threadId, rootRef.current);
-        } catch (e: any) {
-            setAllThreads(prev);
-            setError(e.message ?? tr('notes.failedToDeleteThread'));
-        }
-    }, []);
+        return runAction(
+            threadsRef.current.filter(t => t.id !== threadId),
+            () => noteCommentsApi.delete(workspaceIdRef.current, notePathRef.current!, threadId, rootRef.current),
+            'notes.failedToDeleteThread',
+        );
+    }, [runAction]);
 
     const addComment = useCallback(async (threadId: string, content: string) => {
-        const prev = threadsRef.current;
         const tempComment: Comment = {
             id: `temp-c-${Date.now()}`,
             content,
             createdAt: new Date().toISOString(),
         };
-        setAllThreads(prev.map(t =>
-            t.id === threadId ? { ...t, comments: [...t.comments, tempComment] } : t,
-        ));
-        try {
-            const reply = await noteCommentsApi.addReply(workspaceIdRef.current, notePathRef.current!, threadId, content, rootRef.current);
-            // Replace temp comment with server response
-            setAllThreads(current =>
-                current.map(t =>
-                    t.id === threadId
-                        ? { ...t, comments: t.comments.map(c => c.id === tempComment.id ? reply : c) }
-                        : t,
-                ),
-            );
-        } catch (e: any) {
-            setAllThreads(prev);
-            setError(e.message ?? tr('notes.failedToAddComment'));
+        const result = await saveOptimistic(
+            threadsRef.current.map(t => t.id === threadId ? { ...t, comments: [...t.comments, tempComment] } : t),
+            () => noteCommentsApi.addReply(workspaceIdRef.current, notePathRef.current!, threadId, content, rootRef.current),
+            'notes.failedToAddComment',
+        );
+        if (!result.ok) {
+            if (result.error) throw result.error;
+            return;
         }
-    }, []);
+        // Replace temp comment with server response
+        const reply = result.value;
+        setAllThreads(current =>
+            current.map(t =>
+                t.id === threadId
+                    ? { ...t, comments: t.comments.map(c => c.id === tempComment.id ? reply : c) }
+                    : t,
+            ),
+        );
+    }, [saveOptimistic]);
 
     const editComment = useCallback(async (threadId: string, commentId: string, content: string) => {
-        const prev = threadsRef.current;
-        setAllThreads(prev.map(t =>
-            t.id === threadId
-                ? { ...t, comments: t.comments.map(c => c.id === commentId ? { ...c, content, updatedAt: new Date().toISOString() } : c) }
-                : t,
-        ));
-        try {
-            await noteCommentsApi.editMessage(workspaceIdRef.current, notePathRef.current!, threadId, commentId, content, rootRef.current);
-        } catch (e: any) {
-            setAllThreads(prev);
-            setError(e.message ?? tr('notes.failedToEditComment'));
-        }
-    }, []);
+        const result = await saveOptimistic(
+            threadsRef.current.map(t =>
+                t.id === threadId
+                    ? { ...t, comments: t.comments.map(c => c.id === commentId ? { ...c, content, updatedAt: new Date().toISOString() } : c) }
+                    : t,
+            ),
+            () => noteCommentsApi.editMessage(workspaceIdRef.current, notePathRef.current!, threadId, commentId, content, rootRef.current),
+            'notes.failedToEditComment',
+        );
+        if (!result.ok && result.error) throw result.error;
+    }, [saveOptimistic]);
 
     const deleteComment = useCallback(async (threadId: string, commentId: string) => {
         // The first message is the comment itself: deleting it deletes the thread.
         if (commentId === threadId) return deleteThread(threadId);
-        const prev = threadsRef.current;
-        setAllThreads(prev.map(t =>
-            t.id === threadId
-                ? { ...t, comments: t.comments.filter(c => c.id !== commentId) }
-                : t,
-        ));
-        try {
-            await noteCommentsApi.deleteReply(workspaceIdRef.current, notePathRef.current!, threadId, commentId, rootRef.current);
-        } catch (e: any) {
-            setAllThreads(prev);
-            setError(e.message ?? tr('notes.failedToDeleteComment'));
-        }
-    }, [deleteThread]);
+        return runAction(
+            threadsRef.current.map(t =>
+                t.id === threadId
+                    ? { ...t, comments: t.comments.filter(c => c.id !== commentId) }
+                    : t,
+            ),
+            () => noteCommentsApi.deleteReply(workspaceIdRef.current, notePathRef.current!, threadId, commentId, rootRef.current),
+            'notes.failedToDeleteComment',
+        );
+    }, [deleteThread, runAction]);
+
+    const dismissActionError = useCallback(() => setActionError(null), []);
 
     const reload = useCallback(async () => {
         const path = notePathRef.current;
@@ -245,21 +284,22 @@ export function useComments(options: UseCommentsOptions): UseCommentsReturn {
         if (!path) throw new Error(tr('notes.noNotePath'));
 
         setResolveWithAILoading(true);
-        setError(null);
+        const sameNote = sameNoteCheck();
         try {
             // Always enqueue through the server. A chat follow-up cannot carry the resolve-comments context or the
             // `resolve_comment` tool (both are selected per queued task), and the prompt is built server-side from
             // the stored comments so it keeps comment IDs, anchor context, and replies instead of a thinner
             // client-assembled copy.
             const result = await noteCommentsApi.resolveWithAI(wsId, path, documentContent, userContext, rootRef.current);
+            if (sameNote()) setActionError(null);
             return { taskId: result.taskId };
         } catch (e: any) {
-            setError(e.message ?? tr('notes.failedToResolveWithAi'));
+            if (sameNote()) setActionError(e.message ?? tr('notes.failedToResolveWithAi'));
             throw e;
         } finally {
             setResolveWithAILoading(false);
         }
-    }, []);
+    }, [sameNoteCheck]);
 
     return {
         threads: filteredAndSorted,
@@ -268,6 +308,8 @@ export function useComments(options: UseCommentsOptions): UseCommentsReturn {
         filter,
         loading,
         error,
+        actionError,
+        dismissActionError,
         totalCount,
         openCount,
         resolvedCount,

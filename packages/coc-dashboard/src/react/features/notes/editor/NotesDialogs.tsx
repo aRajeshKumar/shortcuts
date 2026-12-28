@@ -263,18 +263,23 @@ const MAX_QUOTE_DISPLAY = 120;
 export interface AddCommentDialogProps {
     open: boolean;
     quotedText: string;
-    onConfirm: (text: string) => void;
+    /** Saves the comment. The dialog waits for it; if it rejects, the dialog keeps the text and shows the reason. */
+    onConfirm: (text: string) => Promise<void>;
     onClose: () => void;
 }
 
 export function AddCommentDialog({ open, quotedText, onConfirm, onClose }: AddCommentDialogProps) {
     const [text, setText] = useState('');
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState<string | null>(null);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
 
     // Reset text whenever the dialog opens
     useEffect(() => {
         if (open) {
             setText('');
+            setSaving(false);
+            setError(null);
             // Defer focus so the dialog is fully mounted in the DOM
             setTimeout(() => textareaRef.current?.focus(), 0);
         }
@@ -283,15 +288,24 @@ export function AddCommentDialog({ open, quotedText, onConfirm, onClose }: AddCo
     const trimmed = text.trim();
     const isValid = trimmed.length > 0;
 
-    const handleConfirm = useCallback(() => {
-        if (isValid) onConfirm(trimmed);
-    }, [isValid, trimmed, onConfirm]);
+    const handleConfirm = useCallback(async () => {
+        if (!isValid || saving) return;
+        setSaving(true);
+        setError(null);
+        try {
+            await onConfirm(trimmed);
+        } catch (e: any) {
+            setError(e?.message || tr('notes.failedToCreateComment'));
+        } finally {
+            setSaving(false);
+        }
+    }, [isValid, saving, trimmed, onConfirm]);
 
     const handleKeyDown = useCallback(
         (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
             if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
-                handleConfirm();
+                void handleConfirm();
             }
         },
         [handleConfirm],
@@ -314,6 +328,7 @@ export function AddCommentDialog({ open, quotedText, onConfirm, onClose }: AddCo
                     </Button>
                     <Button
                         variant="primary"
+                        loading={saving}
                         disabled={!isValid}
                         onClick={handleConfirm}
                         data-testid="add-comment-dialog-confirm"
@@ -343,6 +358,11 @@ export function AddCommentDialog({ open, quotedText, onConfirm, onClose }: AddCo
                     onKeyDown={handleKeyDown}
                     data-testid="add-comment-dialog-textarea"
                 />
+                {error && (
+                    <span className="text-xs text-red-500 dark:text-red-400" role="alert" data-testid="add-comment-dialog-error">
+                        {error}
+                    </span>
+                )}
             </div>
         </Dialog>
     );

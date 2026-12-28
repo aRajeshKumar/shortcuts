@@ -586,7 +586,7 @@ fn error(id: Option<&str>, message: &str) -> Value {
 fn is_page_message(message: &Value) -> bool {
     let of_session = message["sessionId"].is_string();
     match message["type"].as_str().unwrap_or_default() {
-        "terminal-create" => true,
+        "terminal-create" | "ping" => true,
         "terminal-attach" | "terminal-close" => of_session,
         "terminal-input" => of_session && message["data"].is_string(),
         "terminal-resize" => of_session && size(message, false).is_ok(),

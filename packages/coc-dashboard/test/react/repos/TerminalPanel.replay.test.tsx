@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(function () { return ({
     write: vi.fn(),
+    reset: vi.fn(),
     terminalOptions: [] as any[],
     onMessage: null as null | ((msg: any) => void),
 }); });
@@ -24,6 +25,7 @@ vi.mock('@xterm/xterm', function () { return ({
             open: vi.fn(),
             dispose: vi.fn(),
             write: mocks.write,
+            reset: mocks.reset,
             onData: vi.fn(function () { return ({ dispose: vi.fn() }); }),
             attachCustomKeyEventHandler: vi.fn(),
             getSelection: vi.fn(function () { return ''; }),
@@ -82,6 +84,7 @@ function renderPanel() {
 describe('TerminalPanel scrollback replay (AC-03)', function () {
     beforeEach(function () {
         mocks.write.mockClear();
+        mocks.reset.mockClear();
         mocks.terminalOptions.length = 0;
         mocks.onMessage = null;
         (globalThis as any).ResizeObserver = MockResizeObserver;
@@ -128,6 +131,16 @@ describe('TerminalPanel scrollback replay (AC-03)', function () {
         mocks.onMessage!({ type: 'terminal-output', sessionId: 'server-1', data: 'new' });
 
         expect(mocks.write.mock.calls.map(function (c) { return c[0]; })).toEqual(['old', 'new']);
+    });
+
+    it('resets the existing screen before replay, including the truncation marker', function () {
+        renderPanel();
+        mocks.onMessage!({ type: 'terminal-output', sessionId: 'server-1', data: 'old' });
+        mocks.onMessage!({ type: 'terminal-replay', sessionId: 'server-1', data: 'old', truncated: true });
+
+        expect(mocks.reset).toHaveBeenCalledOnce();
+        expect(mocks.write.mock.invocationCallOrder[0]).toBeLessThan(mocks.reset.mock.invocationCallOrder[0]);
+        expect(mocks.reset.mock.invocationCallOrder[0]).toBeLessThan(mocks.write.mock.invocationCallOrder[1]);
     });
 
     it('AC-07: renders a client notice as a dim line, not an error', function () {

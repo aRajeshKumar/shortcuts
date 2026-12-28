@@ -158,6 +158,17 @@ async fn restarts_and_deletes_what_a_stop_left() {
 }
 
 #[tokio::test]
+async fn ignores_legacy_page_ping_without_replying() {
+    let (data, root) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let front = Front::with_terminals(Terminals::default(), context(&data, &root)).await;
+    let mut page = Page::open(&front, &[]).await.unwrap();
+    page.send(json!({ "type": "ping" })).await;
+    assert!(tokio::time::timeout(Duration::from_millis(200), page.0.next()).await.is_err());
+    page.send(json!({ "type": "terminal-attach", "sessionId": "none" })).await;
+    assert_eq!(page.json().await["message"], "Terminal session not found");
+}
+
+#[tokio::test]
 async fn refuses_what_node_refuses() {
     let (data, root) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let front = Front::with_terminals(Terminals::default(), context(&data, &root)).await;

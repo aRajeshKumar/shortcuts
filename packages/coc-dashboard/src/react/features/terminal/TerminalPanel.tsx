@@ -1,6 +1,6 @@
 /** Single-terminal component. */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
@@ -91,7 +91,11 @@ const LIGHT_THEME: ITheme = {
     brightWhite: '#ffffff',
 };
 
-export function TerminalPanel({
+export interface TerminalPanelHandle {
+    closePendingCreate: (onCreated: (id: string) => void) => void;
+}
+
+export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>(function TerminalPanel({
     sessionId,
     serverSessionId,
     connectionMode = 'create',
@@ -105,13 +109,13 @@ export function TerminalPanel({
     onTitleChange,
     onServerSessionCreated,
     onConnected,
-}: TerminalPanelProps) {
+}, ref) {
     const termRef = useRef<HTMLDivElement>(null);
     const xtermRef = useRef<Terminal | null>(null);
     const fitAddonRef = useRef<FitAddon | null>(null);
     const attachSessionId = connectionMode === 'attach' ? serverSessionId : undefined;
 
-    const { connect, disconnect, sendInput, sendResize, initialConnectionFailed } = useTerminalWebSocket({
+    const { connect, disconnect, closePendingCreate, sendInput, sendResize, initialConnectionFailed } = useTerminalWebSocket({
         routingRef,
         onConnect: onConnected,
         onMessage: (msg) => {
@@ -123,6 +127,7 @@ export function TerminalPanel({
                     onServerSessionCreated?.(msg.session);
                     break;
                 case 'terminal-replay':
+                    term.reset();
                     // Server-side scrollback for a session we just attached to. Arrives before any live output, so
                     // writing it straight in restores the screen exactly as it was.
                     if (msg.truncated) {
@@ -148,6 +153,8 @@ export function TerminalPanel({
             }
         },
     });
+
+    useImperativeHandle(ref, () => ({ closePendingCreate }), [closePendingCreate]);
 
     const getTerminal = useCallback(() => xtermRef.current, []);
     const clipboard = useTerminalClipboard({ getTerminal, sendInput });
@@ -363,4 +370,4 @@ export function TerminalPanel({
             )}
         </>
     );
-}
+});

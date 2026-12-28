@@ -3,7 +3,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '../../ui/cn';
-import { TerminalPanel } from './TerminalPanel';
+import { TerminalPanel, type TerminalPanelHandle } from './TerminalPanel';
 import { useCocClient } from '../../repos/cloneRouting';
 import { ServerService } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient, rpcTargetOf } from '../../api/rpc';
@@ -61,6 +61,7 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
     // socket itself is routed inside useTerminalWebSocket via the same registry.
     const client = useCocClient(routingRef === null ? undefined : routingRef ?? workspaceId);
     const [terminals, setTerminals] = useState<TerminalTab[]>([]);
+    const panels = useRef(new Map<string, TerminalPanelHandle>());
     const [activeId, setActiveId] = useState<string>('');
     const [editingId, setEditingId] = useState<string | null>(null);
     const [editValue, setEditValue] = useState('');
@@ -171,8 +172,20 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
 
     // The tab's ✕ is the explicit kill: panel unmount only detaches now, so the server session has to be ended here
     // or the PTY would outlive its tab.
+    const deleteSession = useCallback((id: string) => {
+        createRpcClient(ServerService, rpcTargetOf(client)).deleteTerminal({ repoId: workspaceId, id }).catch(err => {
+            if (isTerminalNotFound(err)) return;
+            console.error('Failed to close terminal session:', err);
+        });
+    }, [client, workspaceId]);
+
     const closeTerminal = useCallback((id: string) => {
         const serverSessionId = terminals.find(t => t.id === id)?.serverSessionId;
+        if (serverSessionId) {
+            deleteSession(serverSessionId);
+        } else {
+            panels.current.get(id)?.closePendingCreate(deleteSession);
+        }
         setTerminals(prev => {
             const next = prev.filter(t => t.id !== id);
             if (next.length === 0) {
@@ -182,14 +195,7 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
             }
             return next;
         });
-        if (serverSessionId) {
-            createRpcClient(ServerService, rpcTargetOf(client)).deleteTerminal({ repoId: workspaceId, id: serverSessionId }).catch(err => {
-                // A 404 just means the session is already gone — nothing to kill.
-                if (isTerminalNotFound(err)) return;
-                console.error('Failed to close terminal session:', err);
-            });
-        }
-    }, [activeId, client, terminals, workspaceId]);
+    }, [activeId, deleteSession, terminals]);
 
     // A PTY that ends leaves a server-side tombstone, so the tab stays in the list — badged, read-only, and
     // restartable — instead of dying.
@@ -514,6 +520,10 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
                         className="absolute inset-0"
                     >
                         <TerminalPanel
+                            ref={(panel) => {
+                                if (panel) panels.current.set(tab.id, panel);
+                                else panels.current.delete(tab.id);
+                            }}
                             sessionId={tab.id}
                             serverSessionId={tab.serverSessionId}
                             connectionMode={tab.connectionMode}

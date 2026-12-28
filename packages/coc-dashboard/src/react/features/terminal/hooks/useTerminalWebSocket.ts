@@ -65,6 +65,8 @@ export interface UseTerminalWebSocketReturn {
     disconnect: () => void;
     /** Explicit user action: ends the server-side PTY, then closes the socket. */
     killSession: () => void;
+    /** Keep an in-flight create connected long enough to delete its resulting session. */
+    closePendingCreate: (onCreated: (id: string) => void) => void;
     sendInput: (data: string) => void;
     sendResize: (cols: number, rows: number) => void;
 }
@@ -95,8 +97,9 @@ export function useTerminalWebSocket({
     const sessionIdRef = useRef<string | null>(null);
     const reconnectDelayRef = useRef(1000);
     const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const pingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const manualCloseRef = useRef(false);
+    const awaitingCreateRef = useRef(false);
+    const closePendingRef = useRef<((id: string) => void) | null>(null);
     /**
      * True once a create-mode tab has adopted the session id the server handed back. Only an adopted attach may fall
      * back to creating a new shell — an attach the caller asked for explicitly keeps failing loudly.
@@ -114,10 +117,6 @@ export function useTerminalWebSocket({
     useEffect(() => { onDisconnectRef.current = onDisconnect; }, [onDisconnect]);
 
     const cleanup = useCallback(() => {
-        if (pingIntervalRef.current) {
-            clearInterval(pingIntervalRef.current);
-            pingIntervalRef.current = null;
-        }
         if (reconnectTimerRef.current) {
             clearTimeout(reconnectTimerRef.current);
             reconnectTimerRef.current = null;
@@ -167,6 +166,7 @@ export function useTerminalWebSocket({
                 }));
             } else {
                 // Spawn a PTY session on the server
+                awaitingCreateRef.current = true;
                 ws.send(JSON.stringify({
                     type: 'terminal-create',
                     workspaceId: params.workspaceId,
@@ -174,11 +174,6 @@ export function useTerminalWebSocket({
                     rows: params.rows,
                 }));
             }
-            pingIntervalRef.current = setInterval(() => {
-                if (ws.readyState === WebSocket.OPEN) {
-                    ws.send(JSON.stringify({ type: 'ping' }));
-                }
-            }, 30000);
             onConnectRef.current?.();
         };
 
@@ -186,6 +181,14 @@ export function useTerminalWebSocket({
             try {
                 const msg = JSON.parse(event.data);
                 if (msg.type === 'terminal-created' && msg.session?.id) {
+                    awaitingCreateRef.current = false;
+                    if (closePendingRef.current) {
+                        const close = closePendingRef.current;
+                        closePendingRef.current = null;
+                        close(msg.session.id);
+                        ws.close();
+                        return;
+                    }
                     sessionIdRef.current = msg.session.id;
                     // Adopt the session the server just spawned, so a dropped socket reattaches to it rather than
                     // creating a second PTY behind the same tab.
@@ -194,6 +197,13 @@ export function useTerminalWebSocket({
                         params.sessionId = msg.session.id;
                         adoptedRef.current = true;
                     }
+                }
+                if (msg.type === 'terminal-error' && closePendingRef.current) {
+                    closePendingRef.current = null;
+                    awaitingCreateRef.current = false;
+                    console.error('Failed to create terminal session:', msg.message);
+                    ws.close();
+                    return;
                 }
                 if (
                     msg.type === 'terminal-error'
@@ -214,6 +224,7 @@ export function useTerminalWebSocket({
                         message: tr('terminal.previousTerminalSessionIsGoneStarted'),
                     });
                     if (ws.readyState === WebSocket.OPEN) {
+                        awaitingCreateRef.current = true;
                         ws.send(JSON.stringify({
                             type: 'terminal-create',
                             workspaceId: params.workspaceId,
@@ -228,10 +239,8 @@ export function useTerminalWebSocket({
         };
 
         ws.onclose = () => {
-            if (pingIntervalRef.current) {
-                clearInterval(pingIntervalRef.current);
-                pingIntervalRef.current = null;
-            }
+            awaitingCreateRef.current = false;
+            closePendingRef.current = null;
             setStatus('closed');
             if (!hasConnectedRef.current) setInitialConnectionFailed(true);
             onDisconnectRef.current?.();
@@ -262,7 +271,7 @@ export function useTerminalWebSocket({
     const disconnect = useCallback(() => {
         manualCloseRef.current = true;
         cleanup();
-        if (wsRef.current) {
+        if (wsRef.current && !closePendingRef.current) {
             wsRef.current.close();
             wsRef.current = null;
         }
@@ -282,6 +291,16 @@ export function useTerminalWebSocket({
         disconnect();
     }, [disconnect]);
 
+    const closePendingCreate = useCallback((onCreated: (id: string) => void) => {
+        if (sessionIdRef.current) {
+            onCreated(sessionIdRef.current);
+        } else if (awaitingCreateRef.current && wsRef.current?.readyState === WebSocket.OPEN) {
+            manualCloseRef.current = true;
+            cleanup();
+            closePendingRef.current = onCreated;
+        }
+    }, [cleanup]);
+
     const sendInput = useCallback((data: string) => {
         if (wsRef.current?.readyState === WebSocket.OPEN && sessionIdRef.current) {
             wsRef.current.send(JSON.stringify({ type: 'terminal-input', sessionId: sessionIdRef.current, data }));
@@ -298,12 +317,12 @@ export function useTerminalWebSocket({
         return () => {
             manualCloseRef.current = true;
             cleanup();
-            if (wsRef.current) {
+            if (wsRef.current && !closePendingRef.current) {
                 wsRef.current.close();
                 wsRef.current = null;
             }
         };
     }, [cleanup]);
 
-    return { status, hasConnected, initialConnectionFailed, connect, disconnect, killSession, sendInput, sendResize };
+    return { status, hasConnected, initialConnectionFailed, connect, disconnect, killSession, closePendingCreate, sendInput, sendResize };
 }

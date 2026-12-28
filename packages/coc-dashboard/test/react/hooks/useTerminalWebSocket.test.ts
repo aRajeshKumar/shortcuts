@@ -490,16 +490,45 @@ describe('useTerminalWebSocket', () => {
         expect(MockWebSocket.last.close).toHaveBeenCalled();
     });
 
-    it('sends ping every 30s when connected', () => {
+    it('does not send application pings while connected', () => {
         const { result } = renderHook(() =>
             useTerminalWebSocket({ onMessage: vi.fn() }),
         );
         act(() => { result.current.connect('ws-123', 80, 24); });
         act(() => { MockWebSocket.last._open(); });
 
-        act(() => { vi.advanceTimersByTime(30000); });
-        expect(MockWebSocket.last.send).toHaveBeenCalledWith(
-            JSON.stringify({ type: 'ping' })
-        );
+        MockWebSocket.last.send.mockClear();
+        act(() => { vi.advanceTimersByTime(90000); });
+        expect(MockWebSocket.last.send).not.toHaveBeenCalled();
+    });
+
+    it('keeps an explicitly closed pending create until its ID arrives', () => {
+        const onCreated = vi.fn();
+        const { result, unmount } = renderHook(() => useTerminalWebSocket({ onMessage: vi.fn() }));
+        act(() => { result.current.connect('ws-123', 80, 24); MockWebSocket.last._open(); });
+        const socket = MockWebSocket.last;
+        act(() => { result.current.closePendingCreate(onCreated); result.current.disconnect(); unmount(); });
+        expect(socket.close).not.toHaveBeenCalled();
+
+        act(() => { socket._message({ type: 'terminal-created', session: { id: 'sess-late' } }); });
+        expect(onCreated).toHaveBeenCalledOnce();
+        expect(onCreated).toHaveBeenCalledWith('sess-late');
+        expect(socket.close).toHaveBeenCalledOnce();
+    });
+
+    it('deletes an ID already received before the tab state updates', () => {
+        const onCreated = vi.fn();
+        const { result } = connectAndCreate();
+        act(() => { result.current.closePendingCreate(onCreated); });
+        expect(onCreated).toHaveBeenCalledWith('sess-abc');
+    });
+
+    it('detaches normally if a pending create was not explicitly closed', () => {
+        const { result, unmount } = renderHook(() => useTerminalWebSocket({ onMessage: vi.fn() }));
+        act(() => { result.current.connect('ws-123', 80, 24); MockWebSocket.last._open(); });
+        const socket = MockWebSocket.last;
+        unmount();
+        expect(socket.close).toHaveBeenCalledOnce();
+        expect(socket.send).not.toHaveBeenCalledWith(expect.stringContaining('terminal-close'));
     });
 });

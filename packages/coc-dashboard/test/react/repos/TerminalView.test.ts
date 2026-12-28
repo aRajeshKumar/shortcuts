@@ -7,10 +7,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TerminalView } from '../../../src/react/features/terminal/TerminalView';
 import { registerCloneBaseUrls, resetCloneRegistryForTests } from '../../../src/react/repos/cloneRegistry';
 
+const pendingClose = vi.hoisted(() => ({ callback: null as null | ((id: string) => void) }));
+
 vi.mock('../../../src/react/features/terminal/TerminalPanel', async () => {
     const React = await import('react');
     return {
-        TerminalPanel: (props: {
+        TerminalPanel: React.forwardRef((props: {
             sessionId: string;
             serverSessionId?: string;
             connectionMode?: 'create' | 'attach';
@@ -19,7 +21,11 @@ vi.mock('../../../src/react/features/terminal/TerminalPanel', async () => {
             onRestart?: () => void;
             onConnected?: () => void;
             onServerSessionCreated?: (session: typeof runningSession) => void;
-        }) => React.createElement('div', {
+        }, ref: React.ForwardedRef<{ closePendingCreate: (callback: (id: string) => void) => void }>) => {
+            React.useImperativeHandle(ref, () => ({
+                closePendingCreate: callback => { pendingClose.callback = callback; },
+            }));
+            return React.createElement('div', {
             'data-testid': `mock-terminal-panel-${props.sessionId}`,
             'data-server-session-id': props.serverSessionId ?? '',
             'data-connection-mode': props.connectionMode ?? 'create',
@@ -27,6 +33,7 @@ vi.mock('../../../src/react/features/terminal/TerminalPanel', async () => {
             'data-read-only': String(props.readOnly ?? false),
             onKeyDown: () => props.onRestart?.(),
             onClick: () => props.onConnected?.(),
+            });
         }),
     };
 });
@@ -71,6 +78,7 @@ function mockFetchSessions(sessions: unknown[]) {
 
 describe('TerminalView', () => {
     afterEach(() => {
+        pendingClose.callback = null;
         cleanup();
         resetCloneRegistryForTests();
         vi.unstubAllGlobals();
@@ -242,6 +250,23 @@ describe('TerminalView', () => {
     });
 
     describe('tab lifecycle', () => {
+        it('deletes a session created after its tab was closed', async () => {
+            const fetchMock = rpcFetch({ [LIST]: () => ({ terminals: [] }), [DELETE]: () => ({}) });
+            vi.stubGlobal('fetch', fetchMock);
+            vi.stubGlobal('crypto', { randomUUID: vi.fn(() => 'client-tab-id') });
+            render(React.createElement(TerminalView, { workspaceId: 'ws-123' }));
+            await waitFor(() => expect(callsTo(fetchMock, LIST)).not.toHaveLength(0));
+            fireEvent.click(screen.getByTestId('terminal-new-btn'));
+            fireEvent.click(screen.getByTestId('terminal-picker-btn'));
+            fireEvent.click(screen.getByTestId('terminal-tab-close-client-tab-id'));
+            expect(screen.queryByTestId('mock-terminal-panel-client-tab-id')).toBeNull();
+            expect(callsTo(fetchMock, DELETE)).toHaveLength(0);
+            expect(pendingClose.callback).not.toBeNull();
+            act(() => pendingClose.callback!('sess-late'));
+            await waitFor(() => expect(callsTo(fetchMock, DELETE).map(c => c.body))
+                .toEqual([{ repoId: 'ws-123', id: 'sess-late' }]));
+        });
+
         it('AC-02: closing a tab kills the server session over DeleteTerminal', async () => {
             const fetchMock = rpcFetch({ [LIST]: () => ({ terminals: [runningSession] }), [DELETE]: () => ({}) });
             vi.stubGlobal('fetch', fetchMock);

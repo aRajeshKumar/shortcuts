@@ -24,7 +24,8 @@ use coc_api::v1::{
     RemoveReviewerRequest, RemoveReviewerResponse, ListPeopleRequest, ListPeopleResponse,
     UpdateReviewCommentRequest, UpdateReviewCommentResponse, DeleteReviewCommentRequest,
     DeleteReviewCommentResponse, ListPullRequestReactionsRequest, ListPullRequestReactionsResponse,
-    PullRequestCommentReactions, PullRequestReaction, SetPullRequestReactionRequest,
+    ListPullRequestEventsRequest, ListPullRequestEventsResponse, PullRequestCommentReactions,
+    PullRequestEvent, PullRequestReaction, SetPullRequestReactionRequest,
     SetPullRequestReactionResponse, UpdateReviewThreadRequest,
     UpdateReviewThreadResponse, UpdateReviewerRequest, UpdateReviewerResponse,
 };
@@ -80,6 +81,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     method(registry, &actions, "DeleteReviewComment", delete_review_comment);
     method(registry, &actions, "ListPullRequestReactions", reactions);
     method(registry, &actions, "SetPullRequestReaction", set_reaction);
+    method(registry, &actions, "ListPullRequestEvents", events);
     if let Some(chats) = &context.stores.chats {
         pull_request_state::register(registry, &context.node, chats);
     }
@@ -619,6 +621,33 @@ async fn set_reaction(
     let content = js_trim(&req.content).to_owned();
     let now = actions.set_reaction(&req.repo_id, &number, place, content, req.reacted).await?;
     Ok(SetPullRequestReactionResponse { reactions: now.iter().map(reaction).collect() })
+}
+
+async fn events(
+    actions: Actions,
+    req: ListPullRequestEventsRequest,
+) -> Result<ListPullRequestEventsResponse, Answer> {
+    let number = needed_pull_request(&req.repo_id, req.number)?;
+    let found = actions.events(&req.repo_id, &number).await?;
+    let someone = |who: &provider::Identity| {
+        (!who.id.is_empty() || !who.display_name.is_empty()).then(|| person(who))
+    };
+    let events = found
+        .iter()
+        .map(|e| PullRequestEvent {
+            kind: e.kind.clone(),
+            actor: someone(&e.actor),
+            created_at: time(&e.created_at),
+            person: someone(&e.person),
+            label: e.label.clone(),
+            from: e.from.clone(),
+            to: e.to.clone(),
+            commit_sha: e.commit_sha.clone(),
+            text: e.text.clone(),
+            iteration: i32::try_from(e.iteration).unwrap_or(0),
+        })
+        .collect();
+    Ok(ListPullRequestEventsResponse { events })
 }
 
 fn reaction(reaction: &provider::Reaction) -> PullRequestReaction {

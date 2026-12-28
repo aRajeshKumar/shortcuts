@@ -1671,6 +1671,32 @@ impl PullRequestsService for AdoPullRequests {
             .await?)
     }
 
+    async fn list_events(
+        &self,
+        repository_id: &str,
+        id: &Id,
+    ) -> ProviderResult<Vec<PullRequestEvent>> {
+        let (repo, number) = (self.effective(repository_id), num(id)?);
+        let iterations = self.rest.get_pull_request_iterations(repo, number, true, None).await?;
+        // Each iteration is a push (the first one opened the pull request).
+        let events = iterations
+            .iter()
+            .map(|it| {
+                // Reasons are flags; 1 = forcePush.
+                let forced = get_i64(it, "reason").is_some_and(|r| r & 1 == 1);
+                PullRequestEvent {
+                    kind: if forced { "force-pushed" } else { "pushed" }.into(),
+                    actor: map_identity(get(it, "author")),
+                    created_at: date_or_epoch(it, "createdDate"),
+                    commit_sha: iteration_commit(Some(it), "sourceRefCommit").unwrap_or_default(),
+                    iteration: get_i64(it, "id").unwrap_or(0),
+                    ..Default::default()
+                }
+            })
+            .collect();
+        Ok(events)
+    }
+
     async fn list_reactions(&self, repository_id: &str, id: &Id) -> ProviderResult<Reactions> {
         let threads = self.rest.get_threads(self.effective(repository_id), num(id)?).await?;
         let viewer = self.current_user_id().await;

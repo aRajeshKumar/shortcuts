@@ -95,6 +95,10 @@ service PullRequestService {
   // subject's reactions afterwards. Azure DevOps: content "like" on comments
   // only, FailedPrecondition otherwise.
   rpc SetPullRequestReaction(SetPullRequestReactionRequest) returns (SetPullRequestReactionResponse);
+  // ListPullRequestEvents reads the timeline's events besides comments and
+  // reviews, oldest first: commits, pushes, review requests, labels, renames,
+  // state changes on GitHub; each push (iteration) on Azure DevOps.
+  rpc ListPullRequestEvents(ListPullRequestEventsRequest) returns (ListPullRequestEventsResponse);
 }
 
 // Error detail on Unauthenticated answers when the repo's provider has no
@@ -784,4 +788,34 @@ message SetPullRequestReactionRequest {
 
 message SetPullRequestReactionResponse {
   repeated PullRequestReaction reactions = 1;
+}
+
+message PullRequestEvent {
+  // committed, pushed, force-pushed, review-requested, review-request-removed,
+  // labeled, unlabeled, renamed, closed, reopened, merged, ready-for-review,
+  // converted-to-draft, base-changed or head-branch-deleted.
+  string kind = 1;
+  // Who did it; unset for a commit (its author is person).
+  Person actor = 2;
+  google.protobuf.Timestamp created_at = 3;
+  // The reviewer asked or taken off, or a commit's author.
+  Person person = 4;
+  string label = 5;
+  // The old and new title (renamed) or base branch (base-changed).
+  string from = 6;
+  string to = 7;
+  string commit_sha = 8;
+  // A commit's subject line.
+  string text = 9;
+  // Azure DevOps: the iteration a push made; 0 on GitHub.
+  int32 iteration = 10;
+}
+
+message ListPullRequestEventsRequest {
+  string repo_id = 1;
+  int32 number = 2;
+}
+
+message ListPullRequestEventsResponse {
+  repeated PullRequestEvent events = 1;
 }

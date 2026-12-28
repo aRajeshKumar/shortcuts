@@ -543,3 +543,23 @@ async fn likes_are_the_only_ado_reaction() {
         "Azure DevOps has no reactions on a pull request's description"
     );
 }
+
+#[tokio::test]
+async fn ado_events_are_its_iterations() {
+    let f = fixture();
+    f.route(
+        "git.getPullRequestIterations",
+        vec![ok(json!({ "count": 2, "value": [
+            { "id": 1, "reason": "create", "createdDate": "2026-12-01T00:00:00Z",
+              "author": { "id": "me", "displayName": "Me" }, "sourceRefCommit": { "commitId": "aaa" } },
+            { "id": 2, "reason": "forcePush", "createdDate": "2026-12-02T00:00:00Z",
+              "author": { "id": "me", "displayName": "Me" }, "sourceRefCommit": { "commitId": "bbb" } },
+        ] }))],
+    );
+    let events = voter(&f).list_events("repo", &id(42)).await.unwrap();
+    let got: Vec<_> =
+        events.iter().map(|e| (e.kind.as_str(), e.iteration, e.commit_sha.as_str())).collect();
+    assert_eq!(got, [("pushed", 1, "aaa"), ("force-pushed", 2, "bbb")]);
+    assert_eq!(events[1].actor.display_name, "Me");
+    assert!(events[1].created_at.starts_with("2026-12-02"), "{}", events[1].created_at);
+}

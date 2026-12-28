@@ -81,6 +81,32 @@ pub struct Comment {
     pub url: Option<String>,
 }
 
+/// Something that happened to a pull request, for its timeline beside the
+/// comments and reviews. `kind` is one of `committed`, `pushed`,
+/// `force-pushed`, `review-requested`, `review-request-removed`, `labeled`,
+/// `unlabeled`, `renamed`, `closed`, `reopened`, `merged`,
+/// `ready-for-review`, `converted-to-draft`, `base-changed` or
+/// `head-branch-deleted`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PullRequestEvent {
+    pub kind: String,
+    /// Who did it; empty for a commit (its author is in `person`).
+    pub actor: Identity,
+    pub created_at: String,
+    /// The reviewer asked or taken off, or a commit's author.
+    pub person: Identity,
+    pub label: String,
+    /// The old and new title, or base branch.
+    pub from: String,
+    pub to: String,
+    pub commit_sha: String,
+    /// A commit's subject line.
+    pub text: String,
+    /// Azure DevOps: the iteration a push made; 0 on GitHub.
+    pub iteration: i64,
+}
+
 /// One kind of reaction on a comment or a description. `content` is GitHub's
 /// REST name (`+1`, `-1`, `laugh`, `hooray`, `confused`, `heart`, `rocket`,
 /// `eyes`) or `like` on Azure DevOps.

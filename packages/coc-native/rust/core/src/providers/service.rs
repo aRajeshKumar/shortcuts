@@ -183,6 +183,14 @@ pub trait PullRequestsService {
     ) -> ProviderResult<()> {
         unsupported()
     }
+    /// The pull request's timeline events, oldest first.
+    async fn list_events(
+        &self,
+        _repository_id: &str,
+        _pull_request_id: &Id,
+    ) -> ProviderResult<Vec<PullRequestEvent>> {
+        unsupported()
+    }
     async fn list_reactions(
         &self,
         _repository_id: &str,

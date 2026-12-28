@@ -519,6 +519,79 @@ fn discussion_id(thread_id: &str, what: &str) -> ProviderResult<Json> {
     Ok(Json::Num(thread_id.parse::<f64>().unwrap_or(f64::NAN)))
 }
 
+/// One entry of GitHub's issue timeline, or `None` for what the timeline
+/// shows elsewhere (comments, reviews) or CoC doesn't show.
+fn map_timeline_event(e: &Value) -> Option<PullRequestEvent> {
+    let event = fstr(e, "event")?;
+    let mut out = PullRequestEvent {
+        actor: map_user(e.get("actor")),
+        created_at: date(e, "created_at"),
+        ..Default::default()
+    };
+    out.kind = match event {
+        "committed" => {
+            let author = e.get("author");
+            out.actor = Identity::default();
+            out.person = Identity {
+                display_name: author.and_then(|a| fstr(a, "name")).unwrap_or("").to_string(),
+                email: author.and_then(|a| fstr(a, "email")).map(str::to_string),
+                ..Default::default()
+            };
+            out.created_at =
+                author.and_then(|a| fstr(a, "date")).and_then(iso).unwrap_or_else(epoch_iso);
+            out.commit_sha = fstr(e, "sha").unwrap_or("").to_string();
+            out.text = first_line(fstr(e, "message").unwrap_or("")).to_string();
+            "committed"
+        }
+        "head_ref_force_pushed" => {
+            out.commit_sha = fstr(e, "commit_id").unwrap_or("").to_string();
+            "force-pushed"
+        }
+        "review_requested" | "review_request_removed" => {
+            let who = e.get("requested_reviewer").or_else(|| e.get("requested_team"));
+            out.person = match who {
+                Some(team) if team.get("slug").is_some() => Identity {
+                    id: fstr(team, "slug").unwrap_or("").to_string(),
+                    display_name: fstr(team, "name").unwrap_or("").to_string(),
+                    ..Default::default()
+                },
+                other => map_user(other),
+            };
+            if event == "review_requested" {
+                "review-requested"
+            } else {
+                "review-request-removed"
+            }
+        }
+        "labeled" | "unlabeled" => {
+            out.label = e.pointer("/label/name").and_then(Value::as_str).unwrap_or("").to_string();
+            if event == "labeled" {
+                "labeled"
+            } else {
+                "unlabeled"
+            }
+        }
+        "renamed" => {
+            out.from = e.pointer("/rename/from").and_then(Value::as_str).unwrap_or("").to_string();
+            out.to = e.pointer("/rename/to").and_then(Value::as_str).unwrap_or("").to_string();
+            "renamed"
+        }
+        "closed" => "closed",
+        "reopened" => "reopened",
+        "merged" => {
+            out.commit_sha = fstr(e, "commit_id").unwrap_or("").to_string();
+            "merged"
+        }
+        "ready_for_review" => "ready-for-review",
+        "convert_to_draft" => "converted-to-draft",
+        "base_ref_changed" => "base-changed",
+        "head_ref_deleted" => "head-branch-deleted",
+        _ => return None,
+    }
+    .to_string();
+    Some(out)
+}
+
 /// GraphQL's reaction contents, by GitHub's REST names.
 const REACTIONS: &[(&str, &str)] = &[
     ("+1", "THUMBS_UP"),
@@ -1585,6 +1658,20 @@ impl PullRequestsService for GitHubPullRequests {
         };
         self.api.request(route.0, self.params(vec![("comment_id", Some(route.1))])).await?;
         Ok(())
+    }
+
+    async fn list_events(
+        &self,
+        _repository_id: &str,
+        pull_request_id: &Id,
+    ) -> ProviderResult<Vec<PullRequestEvent>> {
+        let number = pull_request_id.as_number().unwrap_or(0);
+        let timeline =
+            self.read_all_pages("issues.listEventsForTimeline", "issue_number", number).await?;
+        let mut events: Vec<PullRequestEvent> =
+            timeline.iter().filter_map(map_timeline_event).collect();
+        events.sort_by_key(|e| millis(&e.created_at).unwrap_or(0));
+        Ok(events)
     }
 
     async fn list_reactions(

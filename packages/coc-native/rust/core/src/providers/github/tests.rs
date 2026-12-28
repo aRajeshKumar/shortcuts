@@ -1058,6 +1058,45 @@ async fn reacts_by_the_subjects_node_id() {
     assert_eq!(log[3].body_json()["variables"]["id"], "PR_node");
 }
 
+#[tokio::test]
+async fn reads_timeline_events_and_leaves_out_comments() {
+    let timeline = json!([
+        { "event": "commented", "actor": user(2, "bob"), "created_at": "2026-01-01T00:00:01Z" },
+        { "event": "committed", "sha": "abc", "message": "Fix it\n\nbody",
+          "author": { "name": "Ann", "email": "ann@x", "date": "2026-01-01T00:00:00Z" } },
+        { "event": "head_ref_force_pushed", "actor": user(1, "alice"), "commit_id": "def", "created_at": "2026-01-01T00:00:02Z" },
+        { "event": "review_requested", "actor": user(1, "alice"), "requested_reviewer": user(2, "bob"), "created_at": "2026-01-01T00:00:03Z" },
+        { "event": "labeled", "actor": user(1, "alice"), "label": { "name": "bug" }, "created_at": "2026-01-01T00:00:04Z" },
+        { "event": "renamed", "actor": user(1, "alice"), "rename": { "from": "A", "to": "B" }, "created_at": "2026-01-01T00:00:05Z" },
+        { "event": "convert_to_draft", "actor": user(1, "alice"), "created_at": "2026-01-01T00:00:06Z" },
+        { "event": "subscribed", "actor": user(1, "alice"), "created_at": "2026-01-01T00:00:07Z" },
+    ]);
+    let (base, log) = serve(move |_| ok(timeline.clone()));
+    let events = prs(&base).list_events("o/r", &Id::Num(7)).await.unwrap();
+    let kinds: Vec<_> = events.iter().map(|e| e.kind.as_str()).collect();
+    assert_eq!(
+        kinds,
+        [
+            "committed",
+            "force-pushed",
+            "review-requested",
+            "labeled",
+            "renamed",
+            "converted-to-draft"
+        ]
+    );
+    let commit = &events[0];
+    assert_eq!((commit.commit_sha.as_str(), commit.text.as_str()), ("abc", "Fix it"));
+    assert_eq!(
+        (commit.person.display_name.as_str(), commit.actor.display_name.as_str()),
+        ("Ann", "")
+    );
+    assert_eq!(events[2].person.login.as_deref(), Some("bob"));
+    assert_eq!(events[3].label, "bug");
+    assert_eq!((events[4].from.as_str(), events[4].to.as_str()), ("A", "B"));
+    assert_eq!(paths(&log), ["GET /repos/o/r/issues/7/timeline?per_page=100&page=1"]);
+}
+
 fn threads_server() -> (String, Log) {
     serve(|req| match req.route().as_str() {
         "GET /repos/o/r/pulls/7/comments" => ok(json!([

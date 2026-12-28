@@ -32,7 +32,7 @@ use coc_native_core::providers::factory::{detect_provider_type, RemoteServices};
 use coc_native_core::providers::{
     CheckLog, Comment, CommentThread, CreateReviewThreadInput, Id, Identity, MergePullRequestInput,
     MergePullRequestResult, ProviderError, ProviderResult, ProviderType, PullRequest,
-    PullRequestCheck, PullRequestCommit, PullRequestsService, Reaction, Reactions, Reviewer,
+    PullRequestCheck, PullRequestCommit, PullRequestEvent, PullRequestsService, Reaction, Reactions, Reviewer,
     SearchCriteria,
     SubmitReviewInput, SubmittedReview, UpdatePullRequestInput, Viewer,
 };
@@ -1199,6 +1199,16 @@ impl Actions {
                 Ok(provider!(service, delete_comment(&repo, &pr, &thread, &comment))?)
             });
         write.await.map(|_| ())
+    }
+
+    /// Timeline events of `number`, read fresh each time (they aren't cached).
+    pub async fn events(&self, repo_id: &str, number: &str) -> Outcome<Vec<PullRequestEvent>> {
+        let repo = self.repo(repo_id).await?;
+        let service = self.service(&repo).await?;
+        let pr = id(number);
+        let found: ProviderResult<Vec<PullRequestEvent>> =
+            provider!(service, list_events(&repo.id, &pr));
+        found.map_err(|error| Failure::from(error).of_provider(false))
     }
 
     /// Reactions on `number`, read fresh each time (they aren't cached).

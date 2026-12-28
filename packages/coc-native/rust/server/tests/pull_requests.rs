@@ -73,6 +73,12 @@ async fn github() -> (String, Calls) {
                 "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-1\n+2\n".to_owned()
             }
             "/repos/acme/app/pulls/7" => pull.to_string(),
+            "/repos/acme/app/issues/7/timeline" => json!([
+                { "event": "labeled", "actor": { "id": 1, "login": "me" }, "label": { "name": "ui" },
+                  "created_at": "2026-01-02T00:00:00Z" },
+                { "event": "subscribed", "actor": { "id": 1, "login": "me" } },
+            ])
+            .to_string(),
             "/graphql" => json!({ "data": { "repository": { "pullRequest": { "reactionGroups": [
                 { "content": "HEART", "viewerHasReacted": true, "reactors": { "totalCount": 1 } },
             ] } } } })
@@ -185,6 +191,17 @@ async fn reads_and_writes_go_to_the_provider_and_only_the_repo_is_nodes() {
     assert_eq!(taken(&calls), ["/repos/acme/app/issues/comments/5"; 2]);
     let blank = rpc("UpdateReviewComment", place).await;
     assert_eq!(blank["code"], "invalid_argument");
+    // Timeline events come from GitHub's issue timeline, read fresh.
+    let events = rpc("ListPullRequestEvents", seven.clone()).await;
+    let labeled = &events["events"][0];
+    assert_eq!(
+        (&labeled["kind"], &labeled["label"]),
+        (&json!("labeled"), &json!("ui")),
+        "{events}"
+    );
+    assert_eq!(labeled["actor"]["login"], "me");
+    assert_eq!(events["events"].as_array().unwrap().len(), 1);
+    assert_eq!(taken(&calls), ["/repos/acme/app/issues/7/timeline"]);
     // Reactions are read in one GraphQL query; a reaction needs both ids or neither.
     let reactions = rpc("ListPullRequestReactions", seven.clone()).await;
     let heart = json!([{ "content": "heart", "count": 1, "viewerReacted": true }]);

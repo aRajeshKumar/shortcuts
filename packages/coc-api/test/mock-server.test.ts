@@ -698,6 +698,12 @@ describe('mock CoC server', () => {
         await expect(prs.setPullRequestReaction({ repoId, number: 1312, threadId: 't12-1', content: '+1', reacted: true })).rejects.toMatchObject({ code: Code.InvalidArgument });
         await expect(prs.setPullRequestReaction({ repoId, number: 1312, content: 'wave', reacted: true })).rejects.toMatchObject({ code: Code.InvalidArgument });
 
+        // Timeline events: each commit, then the labels.
+        const events = (await prs.listPullRequestEvents({ repoId, number: 1316 })).events;
+        expect(events.filter(e => e.kind === 'committed').map(e => e.text)).toEqual(['coc-api: PullRequestService']);
+        const labels = (await prs.getPullRequest({ repoId, number: 1316 })).pullRequest?.labels;
+        expect(events.filter(e => e.kind === 'labeled').map(e => e.label)).toEqual(labels);
+
         const log = await prs.getCheckLog({ repoId, number: 1310, checkId: 'ck3', tailLines: 3 });
         expect(log.lines).toHaveLength(3);
         expect(log.lines.at(-1)).toContain('exit code 1');

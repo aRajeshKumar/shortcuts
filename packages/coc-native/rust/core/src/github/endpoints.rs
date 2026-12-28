@@ -15,6 +15,7 @@ pub const ENDPOINTS: &[(&str, &str)] = &[
     ("issues.getComment", "GET /repos/{owner}/{repo}/issues/comments/{comment_id}"),
     ("issues.listAssignees", "GET /repos/{owner}/{repo}/assignees"),
     ("issues.listComments", "GET /repos/{owner}/{repo}/issues/{issue_number}/comments"),
+    ("issues.listEventsForTimeline", "GET /repos/{owner}/{repo}/issues/{issue_number}/timeline"),
     ("issues.setLabels", "PUT /repos/{owner}/{repo}/issues/{issue_number}/labels"),
     ("issues.update", "PATCH /repos/{owner}/{repo}/issues/{issue_number}"),
     ("issues.updateComment", "PATCH /repos/{owner}/{repo}/issues/comments/{comment_id}"),

@@ -4,9 +4,9 @@ import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import {
     AutoMergeState, CheckSchema, CheckState, ChecksState, Mergeability, PullRequestFilter, PullRequestSchema,
     PullRequestService, PullRequestState, ReviewCommentSchema, ReviewEvent, ReviewThreadKind, ReviewThreadSchema, ReviewVote,
-    RecentPullRequestSchema, ReviewProgressSchema,
+    RecentPullRequestSchema, ReviewProgressSchema, PullRequestEventSchema,
     type Check, type PullRequest, type PullRequestChat, type PullRequestCommit, type RecentPullRequest, type ReviewProgress, type ReviewThread,
-    type Person, type ReviewCommentPosition,
+    type Person, type PullRequestEvent, type ReviewCommentPosition,
 } from '../gen/coc/v1/pull_request_pb';
 import {
     checkLogTailLines, validateCreateReviewComment, validateUpdateReviewThread, validateSubmitReview,
@@ -548,6 +548,16 @@ export function createMockPullRequestService(repos: Record<string, MockPullReque
             byContent.set(req.content.trim(), who);
             if (req.reacted) {who.add(MOCK_ME.id);} else {who.delete(MOCK_ME.id);}
             return { reactions: reactionsOf(key) };
+        },
+        listPullRequestEvents(req) {
+            const { pullRequest: p, commits } = one(req.repoId, positive(req.number));
+            const event = (fields: Omit<Partial<PullRequestEvent>, '$typeName'>): PullRequestEvent => create(PullRequestEventSchema, fields);
+            // Each commit, then a label event per label, as GitHub's timeline shows them.
+            const events = [
+                ...commits.map(c => event({ kind: 'committed', createdAt: c.authoredAt, person: c.author, commitSha: c.sha, text: c.subject })),
+                ...p.labels.map(label => event({ kind: 'labeled', createdAt: p.createdAt, actor: p.author, label })),
+            ];
+            return { events };
         },
         setAutoMerge(req) {
             const p = one(req.repoId, req.number).pullRequest;

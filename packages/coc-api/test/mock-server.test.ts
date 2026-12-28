@@ -745,6 +745,10 @@ describe('mock CoC server', () => {
             [ReviewThreadKind.REVIEW_SUMMARY, '', 0, false, false],
             [ReviewThreadKind.COMMENT, '', 0, false, false],
         ]);
+        // Only the mock user's own comments are marked as theirs.
+        const wrote = richThreads.flatMap(t => t.comments).map(c => [c.author?.id, c.viewerWrote]);
+        expect(wrote.every(([id, mine]) => mine === (id === 'u1'))).toBe(true);
+        expect(wrote.some(([, mine]) => mine)).toBe(true);
         expect((await prs.getPullRequest({ repoId, number: 1312 })).pullRequest?.viewerIsAuthor).toBe(true);
         expect((await prs.getPullRequest({ repoId, number: 1310 })).pullRequest?.viewerIsAuthor).toBe(false);
         expect((await prs.getPullRequest({ repoId, number: 1312 })).pullRequest?.description.split('\n').filter(l => l.startsWith('- '))).toHaveLength(5);

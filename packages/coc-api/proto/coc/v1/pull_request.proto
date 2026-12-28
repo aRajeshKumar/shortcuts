@@ -356,6 +356,9 @@ message ReviewComment {
   string body = 3;
   google.protobuf.Timestamp created_at = 4;
   string url = 5;
+  // Written by the account the server acts under, so it can be edited and
+  // deleted. False when the server can't tell who that is.
+  bool viewer_wrote = 6;
 }
 
 message ReviewThread {

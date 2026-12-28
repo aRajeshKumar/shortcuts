@@ -73,6 +73,13 @@ async fn github() -> (String, Calls) {
                 "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-1\n+2\n".to_owned()
             }
             "/repos/acme/app/pulls/7" => pull.to_string(),
+            "/repos/acme/app/issues/7/comments" => json!([
+                { "id": 5, "body": "mine", "user": { "id": 1, "login": "me" },
+                  "created_at": "2026-01-02T00:00:00Z", "updated_at": "2026-01-02T00:00:00Z" },
+                { "id": 6, "body": "theirs", "user": { "id": 2, "login": "bob" },
+                  "created_at": "2026-01-03T00:00:00Z", "updated_at": "2026-01-03T00:00:00Z" },
+            ])
+            .to_string(),
             "/repos/acme/app/issues/7/timeline" => json!([
                 { "event": "labeled", "actor": { "id": 1, "login": "me" }, "label": { "name": "ui" },
                   "created_at": "2026-01-02T00:00:00Z" },
@@ -191,6 +198,18 @@ async fn reads_and_writes_go_to_the_provider_and_only_the_repo_is_nodes() {
     assert_eq!(taken(&calls), ["/repos/acme/app/issues/comments/5"; 2]);
     let blank = rpc("UpdateReviewComment", place).await;
     assert_eq!(blank["code"], "invalid_argument");
+    // Each comment says whether the server's own account wrote it.
+    let threads = rpc("ListReviewThreads", seven.clone()).await;
+    let wrote: Vec<_> = threads["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|thread| thread["comments"].as_array().unwrap().clone())
+        .map(|comment| (comment["body"].clone(), comment["viewerWrote"].clone()))
+        .collect();
+    assert!(wrote.contains(&(json!("mine"), json!(true))), "{threads}");
+    assert!(wrote.contains(&(json!("theirs"), Value::Null)), "{threads}");
+    taken(&calls);
     // Timeline events come from GitHub's issue timeline, read fresh.
     let events = rpc("ListPullRequestEvents", seven.clone()).await;
     let labeled = &events["events"][0];

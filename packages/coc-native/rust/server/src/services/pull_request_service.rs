@@ -291,7 +291,16 @@ async fn threads(
 ) -> Result<ListReviewThreadsResponse, Answer> {
     let number = pull_request(&req.repo_id, req.number)?;
     let threads = actions.threads(&req.repo_id, &number).await?;
-    Ok(ListReviewThreadsResponse { threads: threads.iter().map(thread).collect() })
+    let mut out: Vec<ReviewThread> = threads.iter().map(thread).collect();
+    // An account that is not known leaves every comment unmarked.
+    if let Some(viewer) = actions.viewer_in(&req.repo_id).await {
+        for (found, thread) in threads.iter().zip(out.iter_mut()) {
+            for (found, comment) in found.comments.iter().zip(thread.comments.iter_mut()) {
+                comment.viewer_wrote = is_author(&viewer, &found.author);
+            }
+        }
+    }
+    Ok(ListReviewThreadsResponse { threads: out })
 }
 
 async fn diff(
@@ -874,6 +883,7 @@ fn comment(comment: &provider::Comment) -> ReviewComment {
         body: comment.body.clone(),
         created_at: time(&comment.created_at),
         url: text(&comment.url),
+        viewer_wrote: false,
     }
 }
 

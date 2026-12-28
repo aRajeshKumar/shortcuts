@@ -766,6 +766,12 @@ impl Actions {
     }
 
     /// The account the server uses for `repo`; `None` when that is not known.
+    /// The account the server acts under in a repo; None when that can't be read.
+    pub async fn viewer_in(&self, repo_id: &str) -> Option<Arc<Viewer>> {
+        let repo = self.repo(repo_id).await.ok()?;
+        self.viewer(&repo).await
+    }
+
     pub async fn viewer(&self, repo: &Repo) -> Option<Arc<Viewer>> {
         let cache = &self.caches.viewers;
         if let Some(viewer) = cache.fresh(repo.origin()) {

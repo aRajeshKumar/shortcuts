@@ -363,7 +363,9 @@ export function createMockPullRequestService(repos: Record<string, MockPullReque
         },
         listReviewThreads(req) {
             const ms = (t: ReviewThread) => (t.createdAt ? Number(t.createdAt.seconds) * 1000 + t.createdAt.nanos / 1e6 : 0);
-            return { threads: [...one(req.repoId, req.number).threads].sort((a, b) => ms(a) - ms(b)) };
+            const threads = [...one(req.repoId, req.number).threads].sort((a, b) => ms(a) - ms(b));
+            for (const t of threads) {for (const c of t.comments) {c.viewerWrote = c.author?.id === MOCK_ME.id;}}
+            return { threads };
         },
         getPullRequestDiff(req) {
             const pr = one(req.repoId, req.number);

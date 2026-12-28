@@ -86,8 +86,8 @@ service ServerService {
   // fixes, names or code-like words from `context` that were split or
   // mis-cased, then misheard words and typos found by a small AI model (unless
   // voice.aiFixes is off, the model is unavailable or it takes over 4 seconds).
-  // Also returns those terms, for an engine's custom vocabulary. Works while
-  // dictation is off.
+  // Also returns those terms and learned fixes, so an app that corrects words
+  // itself can ask with an empty text. Works while dictation is off.
   rpc FixDictation(FixDictationRequest) returns (FixDictationResponse);
   // RecordDictationFix compares dictated text with what was sent and counts
   // the words the user corrected; a correction made twice is applied from
@@ -240,6 +240,14 @@ message FixDictationResponse {
   string text = 1;
   // Names and code-like words from the context, most frequent first.
   repeated string terms = 2;
+  // The learned fixes in use, in the order to apply them.
+  repeated LearnedDictationFix learned = 3;
+}
+
+message LearnedDictationFix {
+  // Whole words to replace, in any case.
+  string heard = 1;
+  string meant = 2;
 }
 
 message RecordDictationFixRequest {

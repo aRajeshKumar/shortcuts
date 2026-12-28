@@ -76,6 +76,11 @@ async fn transcribes_with_the_learned_fixes_and_the_terms_around() {
     assert_eq!(recorded, json!({ "recorded": 1 }));
     let twice = front.rpc("ServerService/TranscribeVoice", json!({ "audio": wav(64) })).await;
     assert_eq!(twice, json!({ "text": "push the CoC app to get hub" }));
+    // An app that corrects words itself asks without a text.
+    let known = json!({ "context": "The PR is on GitHub." });
+    let known = front.rpc("ServerService/FixDictation", known).await;
+    let learned = json!([{ "heard": "cock", "meant": "CoC" }]);
+    assert_eq!(known, json!({ "terms": ["GitHub"], "learned": learned }));
 }
 
 #[tokio::test]

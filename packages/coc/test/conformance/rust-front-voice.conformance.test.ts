@@ -35,7 +35,8 @@ describe.skipIf(why !== undefined)(`Rust front voice${why ? ` [skipped: ${why}]`
     it('learns corrections from either side', async () => {
         // Each side records it once in both encodings.
         await same('recordDictationFix', { dictated: 'open the cock app', sent: 'open the CoC app' });
-        expect(await same('fixDictation', { context: 'We use TypeScript.' })).toEqual({ terms: ['TypeScript'] });
+        expect(await same('fixDictation', { context: 'We use TypeScript.' }))
+            .toEqual({ terms: ['TypeScript'], learned: [{ heard: 'cock', meant: 'CoC' }] });
         const { text } = await client().fixDictation({ text: 'restart cock' });
         expect(text).toBe('restart CoC');
     });

@@ -14,7 +14,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use coc_api::v1::{
     DeleteVoiceModelRequest, DeleteVoiceModelResponse, FixDictationRequest, FixDictationResponse,
-    InstallVoiceRequest, InstallVoiceResponse, RecordDictationFixRequest,
+    InstallVoiceRequest, InstallVoiceResponse, LearnedDictationFix, RecordDictationFixRequest,
     RecordDictationFixResponse, TranscribeVoiceRequest, TranscribeVoiceResponse,
     Voice as VoiceMessage, VoiceDownload, VoiceInstall, VoiceModel,
 };
@@ -23,7 +23,7 @@ use coc_native_core::schedules::js_trim;
 use coc_native_core::voice::engine::{self, TranscribeError, VoiceConfig};
 use coc_native_core::voice::{
     apply_dictation_edits, apply_dictation_fixes, build_dictation_fix_prompt, install, models,
-    parse_dictation_edits, whisper, DictationFixStore, DICTATION_AI_MAX_TEXT_CHARS,
+    parse_dictation_edits, whisper, DictationFixStore, LearnedFix, DICTATION_AI_MAX_TEXT_CHARS,
     DICTATION_AI_TIMEOUT_MS,
 };
 use serde::Deserialize;
@@ -112,6 +112,7 @@ impl From<Refusal> for Answer {
 struct Fixed {
     text: String,
     terms: Vec<String>,
+    learned: Vec<LearnedFix>,
     /// What the AI model should know for its pass; `None` when there is none.
     known: Option<Vec<String>>,
 }
@@ -261,21 +262,21 @@ impl Voice {
     /// Everything of `FixDictation` but the AI model's pass.
     fn fix(&self, context: Context, text: String, around: &str) -> Fixed {
         let terms = engine::context_terms(Some(around));
+        let learned = self.with_fixes(&context.data_dir, DictationFixStore::active);
         if js_trim(&text).is_empty() {
-            return Fixed { text, terms, known: None };
+            return Fixed { text, terms, learned, known: None };
         }
-        let fixes = self.with_fixes(&context.data_dir, DictationFixStore::active);
-        let text = apply_dictation_fixes(&text, &terms, &fixes);
+        let text = apply_dictation_fixes(&text, &terms, &learned);
         let known = (context.config.ai_fixes != Some(false)).then(|| {
             let mut known: Vec<String> = Vec::new();
-            for word in fixes.into_iter().map(|fix| fix.meant).chain(terms.iter().cloned()) {
+            for word in learned.iter().map(|fix| fix.meant.clone()).chain(terms.iter().cloned()) {
                 if !known.contains(&word) {
                     known.push(word);
                 }
             }
             known
         });
-        Fixed { text, terms, known }
+        Fixed { text, terms, learned, known }
     }
 
     /// Counts the user's corrections; 0 when they could not be saved.
@@ -379,11 +380,16 @@ impl Service {
     async fn fix(&self, req: FixDictationRequest) -> Result<FixDictationResponse, Answer> {
         let around = req.context.clone();
         let fix = move |voice: &Voice, context| voice.fix(context, req.text, &around);
-        let Fixed { mut text, terms, known } = self.run("fixing the dictation", fix).await?;
+        let Fixed { mut text, terms, learned, known } =
+            self.run("fixing the dictation", fix).await?;
         if let Some(known) = known {
             text = self.ask_ai(text, &req.context, &known).await;
         }
-        Ok(FixDictationResponse { text, terms })
+        let learned = learned
+            .into_iter()
+            .map(|LearnedFix { heard, meant }| LearnedDictationFix { heard, meant })
+            .collect();
+        Ok(FixDictationResponse { text, terms, learned })
     }
 
     /// `text` with the words the AI model says were misheard fixed. The method's

@@ -542,6 +542,13 @@ fn a_plain_word_is_a_term_only_when_it_is_written_like_code() {
 }
 
 #[test]
+fn chinese_beside_a_split_term_is_kept() {
+    let out =
+        voice::apply_dictation_fixes("把 get hub 上的 PR 合并了", &["GitHub".to_owned()], &[]);
+    assert_eq!(out, "把 GitHub 上的 PR 合并了");
+}
+
+#[test]
 fn only_words_that_sound_alike_are_swapped() {
     for (heard, meant) in [
         ("there", "their"),

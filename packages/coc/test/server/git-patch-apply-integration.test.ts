@@ -7,6 +7,7 @@ import { execFileSync } from 'child_process';
 import { createRouter, type Route } from './helpers/test-routes';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import { closeGitServers, repoStore } from './helpers/git-server';
+import { safeRm } from '../helpers/safe-rm';
 
 function request(
     url: string,
@@ -154,7 +155,7 @@ describe('git patch apply API integration', () => {
     afterEach(async () => {
         await new Promise<void>((resolve) => server.close(() => resolve()));
         await closeGitServers();
-        await fs.rm(tmpRoot, { recursive: true, force: true });
+        await safeRm(tmpRoot);
     });
 
     async function exportSourcePatch(): Promise<any> {

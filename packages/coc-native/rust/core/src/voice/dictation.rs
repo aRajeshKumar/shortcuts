@@ -37,7 +37,9 @@ static LETTER: LazyLock<Regex> = LazyLock::new(|| js::regex(r"\p{L}", "u"));
 static NUMBER: LazyLock<Regex> = LazyLock::new(|| js::regex(r"\p{N}", "u"));
 static CAPITALISED: LazyLock<Regex> = LazyLock::new(|| js::regex(r"^\p{Lu}\p{Ll}+$", "u"));
 static NAME_BEFORE: LazyLock<Regex> = LazyLock::new(|| js::regex(r"[\p{L}\p{N},;:)]\s+$", "u"));
-static TOKEN_RE: LazyLock<Regex> = LazyLock::new(|| js::regex(r"[\p{L}\p{N}']+", "gu"));
+// Chinese beside a split term is not part of it: 把 get hub 合并.
+static TOKEN_RE: LazyLock<Regex> =
+    LazyLock::new(|| js::regex(r"(?:(?!\p{Script=Han})[\p{L}\p{N}'])+", "gu"));
 static BARE_EDGES: LazyLock<Regex> =
     LazyLock::new(|| js::regex(r"^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$", "gu"));
 static NOT_LETTER_OR_NUMBER: LazyLock<Regex> = LazyLock::new(|| js::regex(r"[^\p{L}\p{N}]", "gu"));

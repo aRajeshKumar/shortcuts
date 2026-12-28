@@ -28,7 +28,7 @@ import { notPushedLine, panelThreads, threadStatusLine } from './ProjectView';
 import { ThreadPrList } from './ThreadPrChip';
 import type { ThreadItem } from './ThreadList';
 import { isLocalSandboxChat, remoteChatNote } from './RemoteProjectChats';
-import { chatHash, chatTitle, isThreadResolved, remoteChatHash, summaryStageInput, threadState, timeAgo, type ProcessSummaryLike, type ShellProject, type ThreadState } from './projectsModel';
+import { GLOBAL_WORKSPACE_ID, chatHash, chatTitle, isThreadResolved, remoteChatHash, summaryStageInput, threadState, timeAgo, type ProcessSummaryLike, type ShellProject, type ThreadState } from './projectsModel';
 import { startLiveRead } from '../../api/liveRead';
 import { locale, tr } from '../../../i18n';
 
@@ -348,7 +348,7 @@ export function InboxView({ items, projects, read, unreachable = [], unreadable 
                     const href = thread
                         ? remoteChatHash(thread.project.selectionId, thread.linkId, thread.processId)
                         : chatHash(workspaceId, summary!.id);
-                    const owner = thread ? thread.project.name : names.get(workspaceId) ?? (loose ? tr('projects.sandbox') : workspaceId);
+                    const owner = thread ? thread.project.name : names.get(workspaceId) ?? (loose ? tr('projects.sandbox') : workspaceId === GLOBAL_WORKSPACE_ID ? tr('projects.noProject') : tr('projects.workspaceNoLongerListed'));
                     const ago = timeAgo(item.activityAt);
                     const prs = (item.pullRequests ?? []).map(pr => ({ key: pr.url, ref: { url: pr.url, name: pr.name, state: pr.state } }));
                     return (

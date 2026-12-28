@@ -295,6 +295,15 @@ describe('Not pushed yet', () => {
 describe('InboxView sandbox rows', () => {
     const items: InboxItem[] = buildInbox([], NOW, [{ project: coc, links: [remoteLink('dictation', { sandboxChats: [{ chatId: 'queue_child', title: 'Child', status: 'running' }] })] }]);
 
+    it('names global, missing, listed project and repo, and unlinked sandbox chat places', () => {
+        const repo = { workspaceId: 'repo-one', selectionId: 'repo-one', name: 'Repo one', kind: 'repo' } as ShellProject;
+        const summaries: ProcessSummaryLike[] = ['global-workspace-00', 'group-gone', 'group-coc', 'repo-one', 'sandbox-loose']
+            .map((workspaceId, i) => ({ id: `chat-${i}`, workspaceId, status: 'running' }));
+        render(<InboxView items={buildInbox(summaries, NOW)} projects={[coc, repo]} />);
+        expect(screen.getAllByTestId('projects-inbox-owner').map(el => el.textContent))
+            .toEqual(['No project', 'Workspace no longer listed', 'CoC', 'Repo one', 'Sandbox']);
+    });
+
     it('names the owning project, says where it runs, and opens the project sandbox thread', () => {
         render(<InboxView items={items} projects={[coc]} />);
         expect(screen.getAllByTestId('projects-inbox-owner').map(el => el.textContent)).toEqual(['CoC', 'CoC']);

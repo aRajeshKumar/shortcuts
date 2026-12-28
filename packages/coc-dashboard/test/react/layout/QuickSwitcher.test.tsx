@@ -179,6 +179,24 @@ describe('QuickSwitcher', () => {
         expect(window.location.hash).toBe('#repos/ws-b/chats/content');
     });
 
+    it('names global, sandbox, missing, and listed workspaces in chat search results', async () => {
+        search.mockResolvedValue({ results: [
+            { processId: 'global', workspaceId: 'global-workspace-00', processTitle: 'Needle global', snippet: '', startTime: '', promptPreview: '' },
+            { processId: 'sandbox', workspaceId: 'sandbox-remote', processTitle: 'Needle sandbox', snippet: '', startTime: '', promptPreview: '' },
+            { processId: 'gone', workspaceId: 'group-gone', processTitle: 'Needle gone', snippet: '', startTime: '', promptPreview: '' },
+            { processId: 'listed', workspaceId: 'ws-b', processTitle: 'Needle listed', snippet: '', startTime: '', promptPreview: '' },
+        ] });
+        render(<QuickSwitcher />);
+        pressCtrlK();
+        fireEvent.change(screen.getByRole('combobox'), { target: { value: 'needle' } });
+        await waitFor(() => expect(screen.getByText('Needle gone')).toBeTruthy());
+        const detail = (title: string) => screen.getByText(title).closest('[role="option"]')?.querySelector('[data-testid="quick-switcher-detail"]')?.textContent;
+        expect(detail('Needle global')).toContain('No project');
+        expect(detail('Needle sandbox')).toContain('Sandbox');
+        expect(detail('Needle gone')).toContain('Workspace no longer listed');
+        expect(detail('Needle listed')).toContain('beta');
+    });
+
     it('shows an older chat whose title matches though it was not loaded, before message matches', async () => {
         search.mockResolvedValue({ results: [
             { processId: 'old', workspaceId: 'ws-b', processTitle: 'Quarterly ledger cleanup', snippet: '', startTime: '2024-01-05T00:00:00Z', promptPreview: '' },

@@ -249,7 +249,7 @@ export function QuickSwitcherDialog({ onClose }: { onClose: () => void }) {
                     item: asProjectChat({
                         key: `chat:${hit.processId}`, kind: 'chat', label: hit.processTitle || hit.promptPreview || tr('layout.untitledChat'),
                         hash: chatHash(hit.workspaceId, hit.processId),
-                        detail: [workspace?.label ?? (hit.workspaceId === 'global-workspace-00' ? tr('layout.noProject') : hit.workspaceId), getHostname()].filter(Boolean).join(' · '),
+                        detail: [workspace?.label ?? (hit.workspaceId === 'global-workspace-00' ? tr('layout.noProject') : hit.workspaceId.startsWith('sandbox-') ? tr('projects.sandbox') : tr('projects.workspaceNoLongerListed')), getHostname()].filter(Boolean).join(' · '),
                         ...(Number.isFinite(started) ? { recency: started, recencyIsStart: true } : {}),
                     }, hit.workspaceId, projectChats, localProjects.get(hit.workspaceId), projectsShell),
                 });

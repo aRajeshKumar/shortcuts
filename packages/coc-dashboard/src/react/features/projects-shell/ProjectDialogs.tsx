@@ -46,24 +46,27 @@ function RepoAndFolderPicker({ exclude, picked, onToggle, folder, onFolder }: Pi
     );
 }
 
-function usePicker(open: boolean) {
+function usePicker(open: boolean, resetOnOpen = true) {
     const [picked, setPicked] = useState<Set<string>>(new Set());
     const [folder, setFolder] = useState('');
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     useEffect(() => {
         if (!open) return;
-        setPicked(new Set());
-        setFolder('');
         setError(null);
-        setBusy(false);
-    }, [open]);
+        if (resetOnOpen) {
+            setPicked(new Set());
+            setFolder('');
+            setBusy(false);
+        }
+    }, [open, resetOnOpen]);
+    const reset = () => { setPicked(new Set()); setFolder(''); };
     const toggle = (id: string) => setPicked(prev => {
         const next = new Set(prev);
         if (next.has(id)) next.delete(id); else next.add(id);
         return next;
     });
-    return { picked, toggle, folder, setFolder, error, setError, busy, setBusy };
+    return { picked, toggle, folder, setFolder, error, setError, busy, setBusy, reset };
 }
 
 /** Pick ids plus an optional new folder; registers the folder and returns every id to add. */
@@ -79,17 +82,17 @@ async function collectMembers(picked: Set<string>, folder: string, dispatch: (ac
 
 export function NewProjectDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (selectionId: string) => void }) {
     const { dispatch } = useApp();
-    const picker = usePicker(open);
+    const picker = usePicker(open, false);
     const [name, setName] = useState('');
     const [goal, setGoal] = useState('');
     const [files, setFiles] = useState<File[]>([]);
     const [startCoordinator, setStartCoordinator] = useState(true);
     const [showRepos, setShowRepos] = useState(false);
     const [dragging, setDragging] = useState(false);
-    useEffect(() => {
-        if (!open) return;
+    const resetDraft = () => {
         setName(''); setGoal(''); setFiles([]); setStartCoordinator(true); setShowRepos(false); setDragging(false);
-    }, [open]);
+        picker.reset();
+    };
     const empty = useMemo(() => new Set<string>(), []);
     const addFiles = (list: FileList | null) => {
         if (!list || list.length === 0) return;
@@ -108,16 +111,19 @@ export function NewProjectDialog({ open, onClose, onCreated }: { open: boolean; 
             dispatch({ type: 'WORKSPACE_REGISTERED', workspace: ws });
             created = ws.id;
             if (startCoordinator && goal.trim()) await startProjectWithGoal(ws.id, goal, files);
+            resetDraft();
             onCreated(ws.id);
         } catch (err) {
             const message = getSpaCocClientErrorMessage(err, tr('projects.couldNotCreateTheProject'));
             if (created) {
                 // The project exists; only the goal hand-off failed. Open it anyway.
+                resetDraft();
                 picker.setError(tr('projects.theProjectWasCreatedButIts', { message }));
                 onCreated(created);
                 return;
             }
             picker.setError(message);
+        } finally {
             picker.setBusy(false);
         }
     };
@@ -126,7 +132,7 @@ export function NewProjectDialog({ open, onClose, onCreated }: { open: boolean; 
     return (
         <Dialog open={open} onClose={onClose} title={tr('projects.newProject')} id="projects-new-project-dialog"
             footer={<>
-                <Button variant="secondary" onClick={onClose}>{tr('common.cancel')}</Button>
+                <Button variant="secondary" onClick={() => { resetDraft(); onClose(); }}>{tr('common.cancel')}</Button>
                 <Button variant="primary" onClick={submit} disabled={picker.busy} data-testid="projects-create-submit">{submitLabel}</Button>
             </>}>
             <div className="flex flex-col gap-3 text-[13px]">

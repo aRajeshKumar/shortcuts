@@ -87,14 +87,14 @@ function subscribe(listener: () => void): () => void {
 
 function getVersion(): number { return version; }
 
-/** Replace the registry snapshot. Returns true when any server's status changed (or a server came or went). */
-export function setRemoteServerStatuses(entries: readonly RemoteServerConnectionEntry[]): boolean {
+/** Replace the registry snapshot. Returns the ids of the servers whose status changed, came or went. */
+export function setRemoteServerStatuses(entries: readonly RemoteServerConnectionEntry[]): string[] {
     const next = new Map(entries.map(entry => [entry.serverId, entry]));
     let changed = next.size !== servers.size;
-    let statusChanged = changed;
+    const statusChanged = [...servers.keys()].filter(id => !next.has(id));
     for (const [id, entry] of next) {
         const prev = servers.get(id);
-        if (!prev || prev.status !== entry.status) statusChanged = true;
+        if (!prev || prev.status !== entry.status) statusChanged.push(id);
         if (!prev || prev.status !== entry.status || prev.label !== entry.label || prev.kind !== entry.kind
             || prev.baseUrl !== entry.baseUrl || prev.tunnelUrl !== entry.tunnelUrl || prev.lastChecked !== entry.lastChecked
             || prev.lastError !== entry.lastError) changed = true;

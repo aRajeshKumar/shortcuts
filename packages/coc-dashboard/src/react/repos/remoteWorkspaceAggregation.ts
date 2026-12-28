@@ -417,12 +417,23 @@ export function probeRemoteServer(baseUrl: string): Promise<boolean> {
     return probeHealth(`${dashboardRemoteBaseUrl(baseUrl, globalThis.location?.origin)}/api/health`);
 }
 
-/** Aggregate remote workspaces across all configured servers. */
-export async function aggregateRemoteWorkspaces(options: { includeGit?: boolean } = {}): Promise<AggregatedRemoteWorkspaces> {
+/** Each server's newest load (the one started last), kept while its status and address stay the same. */
+const lastLoads = new Map<string, { status?: string; url?: string; seq: number; result: SourceResult }>();
+let loadSeq = 0;
+
+/**
+ * Aggregate remote workspaces across all configured servers. With `only`, read just those servers: the others keep
+ * their last load while their status and address stay the same, so one server's status change asks no other server.
+ * Calls may overlap: each returns every server's newest load when it ends, so a late answer never brings back older
+ * rows of a server another call read meanwhile.
+ */
+export async function aggregateRemoteWorkspaces(options: { includeGit?: boolean; only?: ReadonlySet<string> } = {}): Promise<AggregatedRemoteWorkspaces> {
     let servers: RemoteServer[];
     try {
         servers = await fetchRemoteServers();
-    } catch {
+    } catch (error) {
+        // A read of some servers fails as a whole, so the caller keeps every server's last rows.
+        if (options.only) throw error;
         // Registry unavailable: nothing to aggregate. Local flow is unaffected.
         registerCloneBaseUrls([]);
         remoteWorkspaceSnapshot = [];
@@ -432,13 +443,27 @@ export async function aggregateRemoteWorkspaces(options: { includeGit?: boolean 
 
     const cache = loadRemoteWorkspaceCache();
 
-    const results = await Promise.all(servers.map(async (server): Promise<SourceResult> => {
-        if (isServerOnline(server)) {
-            return loadOnlineSource(server, cache, options.includeGit !== false);
+    const read = await Promise.all(servers.map(async (server): Promise<SourceResult | undefined> => {
+        const last = lastLoads.get(server.id);
+        if (options.only && !options.only.has(server.id) && last
+            && last.status === server.status && last.url === server.effectiveUrl) {
+            return undefined;
         }
-        const offline = offlineSourceFromCache(server, cache);
-        return offline ? { source: offline } : {};
+        const seq = ++loadSeq;
+        let result: SourceResult;
+        if (isServerOnline(server)) {
+            result = await loadOnlineSource(server, cache, options.includeGit !== false);
+        } else {
+            const offline = offlineSourceFromCache(server, cache);
+            result = offline ? { source: offline } : {};
+        }
+        const newest = lastLoads.get(server.id);
+        if (!newest || newest.seq < seq) lastLoads.set(server.id, { status: server.status, url: server.effectiveUrl, seq, result });
+        return result;
     }));
+    const listed = new Set(servers.map(server => server.id));
+    for (const id of [...lastLoads.keys()]) if (!listed.has(id)) lastLoads.delete(id);
+    const results = servers.map((server, index) => lastLoads.get(server.id)?.result ?? read[index] ?? {});
 
     const sources = results.flatMap(result => (result.source ? [result.source] : []));
     const warnings = results.flatMap(result => (result.warning ? [result.warning] : []));

@@ -46,6 +46,31 @@ describe('dedupeRpcReads', () => {
         expect(base.fn).toHaveBeenCalledTimes(2);
     });
 
+    it('ends only the signalling server\'s sharing when invalidated for one server', async () => {
+        const base = deferredFetch();
+        const f = dedupeRpcReads(base.fn);
+        const local = '/rpc/coc.v1.ProjectService/ListRepos';
+        const remote = 'http://arm:4000/rpc/coc.v1.ProjectService/ListRepos';
+        f(local, init('{"all":true}'));
+        f(remote, init('{"all":true}'));
+        expect(base.fn).toHaveBeenCalledTimes(2);
+
+        invalidateRpcReads('http://arm:4000');
+        f(local, init('{"all":true}'));
+        expect(base.fn).toHaveBeenCalledTimes(2);
+        f(remote, init('{"all":true}'));
+        expect(base.fn).toHaveBeenCalledTimes(3);
+        f(remote, init('{"all":true}'));
+        expect(base.fn).toHaveBeenCalledTimes(3);
+
+        invalidateRpcReads('');
+        f(local, init('{"all":true}'));
+        expect(base.fn).toHaveBeenCalledTimes(4);
+        f(remote, init('{"all":true}'));
+        expect(base.fn).toHaveBeenCalledTimes(4);
+        await settled(base);
+    });
+
     it('asks again after a write, a change signal, a refresh body or a failed response', async () => {
         const base = deferredFetch();
         const f = dedupeRpcReads(base.fn);

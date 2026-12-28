@@ -66,6 +66,21 @@ describe('RemoteConnectionPoller server signals', () => {
         expect(fetchRemoteServers).toHaveBeenCalledTimes(2);
     });
 
+    it('names only the servers whose status changed, and nothing on the first read', async () => {
+        const server = (id: string, status: string) => ({ id, label: id, kind: 'url', url: `http://${id}`, status });
+        fetchRemoteServers.mockResolvedValue([server('arm', 'online'), server('mac', 'online')] as never);
+        const onStatusChanged = vi.fn();
+        render(<RemoteConnectionPoller onStatusChanged={onStatusChanged} />);
+        await advance(0);
+        expect(onStatusChanged).not.toHaveBeenCalled();
+
+        fetchRemoteServers.mockResolvedValue([server('arm', 'offline'), server('mac', 'online')] as never);
+        await advance(REMOTE_CONNECTION_POLL_MS);
+        expect(onStatusChanged).toHaveBeenLastCalledWith(['arm']);
+        await advance(REMOTE_CONNECTION_POLL_MS);
+        expect(onStatusChanged).toHaveBeenCalledTimes(1);
+    });
+
     it('stops listening on unmount', async () => {
         const { unmount } = render(<RemoteConnectionPoller />);
         await advance(0);

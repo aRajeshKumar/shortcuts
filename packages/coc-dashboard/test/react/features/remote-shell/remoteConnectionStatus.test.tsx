@@ -31,13 +31,16 @@ describe('deriveConnectionDot', () => {
 describe('remote connection store', () => {
     beforeEach(() => resetRemoteConnectionStoreForTests());
 
-    it('reports whether a poll changed any status', () => {
-        expect(setRemoteServerStatuses([{ serverId: 'a', label: 'arm', status: 'connecting' }])).toBe(true);
-        expect(setRemoteServerStatuses([{ serverId: 'a', label: 'arm', status: 'connecting' }])).toBe(false);
+    it('reports the servers whose status a poll changed', () => {
+        expect(setRemoteServerStatuses([{ serverId: 'a', label: 'arm', status: 'connecting' }])).toEqual(['a']);
+        expect(setRemoteServerStatuses([{ serverId: 'a', label: 'arm', status: 'connecting' }])).toEqual([]);
         // A label change re-renders but is not a status change.
-        expect(setRemoteServerStatuses([{ serverId: 'a', label: 'ARM', status: 'connecting' }])).toBe(false);
-        expect(setRemoteServerStatuses([{ serverId: 'a', label: 'ARM', status: 'online' }])).toBe(true);
-        expect(setRemoteServerStatuses([])).toBe(true);
+        expect(setRemoteServerStatuses([{ serverId: 'a', label: 'ARM', status: 'connecting' }])).toEqual([]);
+        expect(setRemoteServerStatuses([
+            { serverId: 'a', label: 'ARM', status: 'online' },
+            { serverId: 'b', label: 'mac', status: 'online' },
+        ])).toEqual(['a', 'b']);
+        expect(setRemoteServerStatuses([{ serverId: 'b', label: 'mac', status: 'online' }])).toEqual(['a']);
     });
 
     it('prefers the registry over the fallback and folds in the live link by base URL', () => {

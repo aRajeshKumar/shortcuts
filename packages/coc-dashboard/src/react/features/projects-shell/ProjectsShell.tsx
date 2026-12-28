@@ -103,7 +103,7 @@ function PluginsPage() {
 
 export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const { state, dispatch } = useApp();
-    const { repos, loading: reposLoading, loadError: reposLoadError = false, remoteGroupWorkspaces, remoteFailures = NO_REMOTE_FAILURES, fetchRepos } = useRepos();
+    const { repos, loading: reposLoading, loadError: reposLoadError = false, remoteGroupWorkspaces, remoteFailures = NO_REMOTE_FAILURES, fetchRepos, reloadServers } = useRepos();
     const listState = projectListState(reposLoading, reposLoadError);
     const retryProjectServer = useCallback(async (serverId?: string) => {
         const server = getRemoteServerEntry(serverId);
@@ -438,7 +438,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         <div className={cn('flex h-full min-h-0 bg-white text-ink dark:bg-page-dark dark:text-ink-dark', macTitleBar && !isMobile && 'mac-titlebar-shell relative isolate')}
             data-testid="projects-shell">
             {activityProjects.map(p => <ProjectActivityFeed key={p.selectionId} project={p} onChange={reportStatus} />)}
-            <RemoteConnectionPoller onStatusChanged={() => { void fetchRepos(); }} refreshKey={remoteConnectionKey} />
+            <RemoteConnectionPoller onStatusChanged={serverIds => { void reloadServers(serverIds); }} refreshKey={remoteConnectionKey} />
             {macTitleBar && !isMobile && (
                 // The window's drag area: the top row of the window, behind the headers that start there (chat
                 // header, Threads | Context tabs). Painted beneath them (-z) so clicks still reach their controls,

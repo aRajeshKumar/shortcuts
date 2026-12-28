@@ -9,7 +9,8 @@
  * - "Load more" follows the server cursor. A cursor rejected as stale (409, after a membership or filter change) or a
  *   page with a new membership key restarts from the first page instead of mixing orderings.
  * - Chat/queue change signals of any source workspace from the owning server schedule a debounced refresh that keeps
- *   the loaded depth, as does that server's change stream reconnecting.
+ *   the loaded depth, as does that server's change stream reconnecting (not its first connect, which follows the
+ *   feed's own first read).
  *
  * Read-only: the hook never mutates chats or queues.
  */
@@ -249,7 +250,8 @@ export function useRepoGroupChatFeed(options: UseRepoGroupChatFeedOptions): Repo
             subscribeServerChanges(client, 'queue', onChange('queue')),
             // Group membership (workspace topology).
             subscribeServerChanges(client, 'repos', onChange('repos')),
-            subscribeServerConnected(client, scheduleRefresh),
+            // The first connect follows this feed's own read; a reconnect follows unsignalled changes.
+            subscribeServerConnected(client, reconnect => { if (reconnect) scheduleRefresh(); }),
         ];
         window.addEventListener('coc-group-chat-seen', onSeen);
         return () => {

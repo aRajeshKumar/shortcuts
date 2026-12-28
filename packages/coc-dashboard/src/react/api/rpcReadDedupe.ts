@@ -54,7 +54,7 @@ function isReusable(url: string, body: string): boolean {
 
 interface Shared {
     response: Promise<Response>;
-    generation: number;
+    generation: string;
     /** The response arrived. */
     settled?: boolean;
 }
@@ -62,10 +62,27 @@ interface Shared {
 /** In-flight and just-arrived reads per underlying fetch, by URL and body. */
 const sharedByFetch = new WeakMap<object, Map<string, Shared>>();
 let generation = 0;
+/** Per RPC base (`''` = this page's server): bumped when that server alone says something changed. */
+const serverGenerations = new Map<string, number>();
 
-/** Ends all sharing: reads started after this call reach the server. Call when the server says something changed. */
-export function invalidateRpcReads(): void {
-    generation++;
+/** The RPC base a call URL goes to: what comes before `/rpc/`. */
+function rpcBaseOf(url: string): string {
+    const at = url.indexOf('/rpc/');
+    return at < 0 ? url : url.slice(0, at);
+}
+
+function generationOf(url: string): string {
+    return `${generation}.${serverGenerations.get(rpcBaseOf(url)) ?? 0}`;
+}
+
+/**
+ * Ends sharing: reads started after this call reach the server. Call when the server says something changed. With
+ * `rpcBase` (as `rpcBaseFromApiBase` gives it) only that server's reads end, so another server's signal or reconnect
+ * leaves this one's shared reads alone.
+ */
+export function invalidateRpcReads(rpcBase?: string): void {
+    if (rpcBase === undefined) {generation++;}
+    else {serverGenerations.set(rpcBase, (serverGenerations.get(rpcBase) ?? 0) + 1);}
 }
 
 /**
@@ -85,7 +102,9 @@ let sharedCount = 0;
 /** Ends the sharing around a state change that did not go through the RPC wrapper (for example a REST write). */
 export function trackWrite<T>(write: Promise<T>): Promise<T> {
     invalidateRpcReads();
-    write.then(invalidateRpcReads, invalidateRpcReads);
+    // Every server's reads end: a write's result is not a server.
+    const invalidateAll = () => invalidateRpcReads();
+    write.then(invalidateAll, invalidateAll);
     return write;
 }
 
@@ -144,15 +163,16 @@ export function dedupeRpcReads(base?: FetchFn, ownerOf?: () => object): FetchFn 
             sharedByFetch.set(owner, shares);
         }
         const key = `${url}\n${body}`;
+        const current = generationOf(url);
         let shared = shares.get(key);
-        if (shared && (shared.generation !== generation || (shared.settled && FORCES_FRESH.test(body)))) {
+        if (shared && (shared.generation !== current || (shared.settled && FORCES_FRESH.test(body)))) {
             shared = undefined;
         }
         if (!shared) {
             // The shared request runs without any one caller's signal, so a caller
             // that gives up doesn't cancel it for the others.
             const { signal: _signal, ...rest } = init ?? {};
-            const created: Shared = { response: fetchImpl(input, rest), generation };
+            const created: Shared = { response: fetchImpl(input, rest), generation: current };
             shared = created;
             const map = shares;
             sharedCount++;
@@ -165,7 +185,7 @@ export function dedupeRpcReads(base?: FetchFn, ownerOf?: () => object): FetchFn 
             };
             created.response.then(res => {
                 created.settled = true;
-                if (res.ok && created.generation === generation && isReusable(url.split('?')[0], body)) {
+                if (res.ok && created.generation === generationOf(url) && isReusable(url.split('?')[0], body)) {
                     const timer = setTimeout(drop, READ_REUSE_MS);
                     (timer as { unref?: () => void }).unref?.();
                 } else {drop();}

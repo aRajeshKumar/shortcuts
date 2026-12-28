@@ -187,6 +187,23 @@ describe('useRepoGroupChatFeed', () => {
         await waitFor(() => expect(getRepoGroupChats).toHaveBeenCalledTimes(3));
     });
 
+    it('reads once when its owner comes back: not again on the stream\'s first connect', async () => {
+        getRepoGroupChats.mockResolvedValue(page());
+        const { rerender } = renderHook(({ available }) => useRepoGroupChatFeed({
+            groupId: 'grp', serverKey: 'arm', baseUrl: 'http://remote:4000', ownerAvailable: available, enabled: true,
+        }), { initialProps: { available: false } });
+        await act(async () => { await new Promise(resolve => setTimeout(resolve, REPO_GROUP_CHAT_FEED_REFRESH_DEBOUNCE_MS + 20)); });
+        expect(getRepoGroupChats).not.toHaveBeenCalled();
+
+        rerender({ available: true });
+        await waitFor(() => expect(getRepoGroupChats).toHaveBeenCalledTimes(1));
+        act(() => emitServerConnected('http://remote:4000', false));
+        await act(async () => { await new Promise(resolve => setTimeout(resolve, REPO_GROUP_CHAT_FEED_REFRESH_DEBOUNCE_MS + 20)); });
+        expect(getRepoGroupChats).toHaveBeenCalledTimes(1);
+        act(() => emitServerConnected('http://remote:4000', true));
+        await waitFor(() => expect(getRepoGroupChats).toHaveBeenCalledTimes(2));
+    });
+
     it('reads the local group from the local server', async () => {
         getRepoGroupChats.mockResolvedValue(page({ history: [{ id: 'p1', ownerWorkspaceId: 'ws-a' }] }));
         const { result } = renderHook(() => useRepoGroupChatFeed({ groupId: 'grp', serverKey: 'local', enabled: true }));

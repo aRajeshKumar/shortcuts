@@ -7,7 +7,7 @@
 import { Code, ConnectError } from '@connectrpc/connect';
 import { CHANGE_TOPICS, type ChangeTopic } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from './coc-client';
-import { rpcTargetOf as targetOf } from './rpc';
+import { rpcBaseFromApiBase, rpcTargetOf as targetOf } from './rpc';
 import { nextWatchRetryMs, watchPageEvents } from './pageWatch';
 import { invalidateRpcReads } from './rpcReadDedupe';
 
@@ -40,6 +40,8 @@ interface Feed {
 const feeds = new Map<string, Feed>();
 
 function run(key: string, client: CocClient, feed: Feed): void {
+    // Only this server's shared reads end on its signals and reconnects.
+    const invalidate = () => invalidateRpcReads(rpcBaseFromApiBase(key));
     let retryMs = CHANGES_RETRY_MS;
     let failures = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -72,7 +74,7 @@ function run(key: string, client: CocClient, feed: Feed): void {
                         feed.live = true;
                         retryMs = CHANGES_RETRY_MS;
                         failures = 0;
-                        invalidateRpcReads();
+                        invalidate();
                         for (const listener of [...feed.connectListeners]) listener(true);
                         for (const topic of CHANGE_TOPICS) {
                             for (const listener of [...feed.listeners]) listener(topic, { workspaceIds: [], ids: [] });
@@ -87,13 +89,13 @@ function run(key: string, client: CocClient, feed: Feed): void {
                         failures = 0;
                         // The first connect follows reads made seconds ago; a reconnect follows unsignalled changes.
                         const reconnect = feed.everSynced === true;
-                        if (reconnect) invalidateRpcReads();
+                        if (reconnect) invalidate();
                         feed.everSynced = true;
                         for (const listener of [...feed.connectListeners]) listener(reconnect);
                     } else if (event.case === 'changed') {
                         const topic = event.value.topic as ChangeTopic;
                         const change = { workspaceIds: event.value.workspaceIds, ids: event.value.ids };
-                        invalidateRpcReads();
+                        invalidate();
                         for (const listener of [...feed.listeners]) listener(topic, change);
                     } else if (event.case === 'ended') {
                         if (UNSUPPORTED.has(event.value.code)) feed.unsupported = true;

@@ -480,7 +480,9 @@ describe('ReposContext', () => {
             counts: { total: 20, running: 0, queued: 0, history: 20, byOwner: {},
                 unread: baseUrl ? 7 : localUnread, partial: false },
         }));
-        render(<Wrapper><ReposProvider><AttentionConsumer /></ReposProvider></Wrapper>);
+        let reloadServers: ((serverIds: readonly string[]) => Promise<void>) | undefined;
+        function Reload() { reloadServers = useRepos().reloadServers; return null; }
+        render(<Wrapper><ReposProvider><AttentionConsumer /><Reload /></ReposProvider></Wrapper>);
         const counts = () => JSON.parse(screen.getByTestId('attention').textContent!);
         await waitFor(() => expect(counts().badgeCounts).toMatchObject({ [groupId]: 3, [remoteKey]: 7 }));
         expect(counts().badgePartial).toMatchObject({ [groupId]: false, [remoteKey]: false });
@@ -505,7 +507,8 @@ describe('ReposContext', () => {
                 ...workspace, remote: { ...workspace.remote, offline: true, connection: 'offline' },
             })),
         });
-        await act(async () => emitServerChange('repos', [], [], ''));
+        // The remote server's status changed.
+        await act(async () => { await reloadServers!(['srv-1']); });
         await waitFor(() => expect(counts().badgePartial[remoteKey]).toBe(true));
         expect(counts().badgeCounts).toMatchObject({ [groupId]: 1, [remoteKey]: 7 });
         expect(groupBadgeMocks.getRepoGroupChats.mock.calls.filter(call => call[2] === 'https://owner.test')).toHaveLength(1);
@@ -859,6 +862,163 @@ describe('ReposContext', () => {
         await waitFor(() => expect(repositoryServiceMocks.listWorkspaces).toHaveBeenCalledTimes(3));
     });
 
+    it('shares one read between signals that come together, and reads once more for those during a read', async () => {
+        repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('ws-1')]);
+        render(<ProviderWithConsumer />);
+        await waitFor(() => expect(screen.getByTestId('repo-ws-1')).toBeTruthy());
+        expect(repositoryServiceMocks.listWorkspaces).toHaveBeenCalledTimes(1);
+
+        act(() => {
+            emitServerChange('repos', [], [], '');
+            emitServerChange('chats', [], [], '');
+        });
+        await waitFor(() => expect(repositoryServiceMocks.listWorkspaces).toHaveBeenCalledTimes(2));
+
+        let release!: () => void;
+        repositoryServiceMocks.listWorkspaces.mockImplementationOnce(() => new Promise(resolve => {
+            release = () => resolve([makeWorkspace('ws-1')]);
+        }));
+        act(() => emitServerChange('repos', [], [], ''));
+        await waitFor(() => expect(repositoryServiceMocks.listWorkspaces).toHaveBeenCalledTimes(3));
+        act(() => {
+            emitServerChange('repos', [], [], '');
+            emitServerChange('chats', [], [], '');
+            emitServerChange('repos', [], [], '');
+        });
+        expect(repositoryServiceMocks.listWorkspaces).toHaveBeenCalledTimes(3);
+        await act(async () => { release(); });
+        await waitFor(() => expect(repositoryServiceMocks.listWorkspaces).toHaveBeenCalledTimes(4));
+        await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+        expect(repositoryServiceMocks.listWorkspaces).toHaveBeenCalledTimes(4);
+        // The local server's signals never read the remote servers.
+        expect(aggregateRemoteWorkspacesMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows one remote server\'s status change while another one hangs, and keeps it when that one answers', async () => {
+        const armUrl = 'http://127.0.0.1:4200';
+        const macUrl = 'http://127.0.0.1:4300';
+        const rows = (id: string, url: string, offline: boolean) => tagRemoteWorkspaces({ id, label: id }, url,
+            [{ id: `${id}-1`, name: `${id}-1`, rootPath: `/repos/${id}-1` }], offline, { connection: offline ? 'offline' : 'online' });
+        const aggregate = (armOffline: boolean, macOffline: boolean): AggregatedRemoteWorkspaces => ({
+            ...emptyAggregate(), workspaces: [...rows('arm', armUrl, armOffline), ...rows('mac', macUrl, macOffline)],
+        });
+        repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('ws-1')]);
+        aggregateRemoteWorkspacesMock.mockResolvedValue(aggregate(false, false));
+        let api: ReturnType<typeof useRepos> | undefined;
+        function Api() { api = useRepos(); return null; }
+        render(<Wrapper><ReposProvider><Api /></ReposProvider></Wrapper>);
+        await waitFor(() => expect(api?.repos).toHaveLength(3));
+        const offline = () => Object.fromEntries(api!.repos.map(repo =>
+            [repo.workspace.id, (repo.workspace as { remote?: { offline?: boolean } }).remote?.offline ?? false]));
+
+        let answerArm!: (value: AggregatedRemoteWorkspaces) => void;
+        aggregateRemoteWorkspacesMock.mockImplementation(async (options?: { only?: ReadonlySet<string> }) => (options?.only?.has('arm')
+            ? new Promise<AggregatedRemoteWorkspaces>(resolve => { answerArm = resolve; })
+            : aggregate(false, true)));
+        let armRead!: Promise<void>;
+        act(() => { armRead = api!.reloadServers(['arm']); });
+        await act(async () => { await api!.reloadServers(['mac']); });
+        expect(offline()).toEqual({ 'ws-1': false, 'arm-1': false, 'mac-1': true });
+
+        // The late answer still carries mac as it was when that read began: mac's newer row stays.
+        await act(async () => { answerArm(aggregate(true, false)); await armRead; });
+        expect(offline()).toEqual({ 'ws-1': false, 'arm-1': true, 'mac-1': true });
+    });
+
+    describe('a remote server whose status flips', () => {
+        const armUrl = 'http://127.0.0.1:4200';
+        const armRow = [{ id: 'arm-1', name: 'arm-1', rootPath: '/repos/arm-1' }];
+        const online = (): AggregatedRemoteWorkspaces => remoteAggregate('arm', armUrl, 'arm-1');
+        const offline = (): AggregatedRemoteWorkspaces => ({
+            ...emptyAggregate(),
+            workspaces: tagRemoteWorkspaces({ id: 'arm', label: 'arm' }, armUrl, armRow, true, { connection: 'offline' }),
+        });
+        let api: ReturnType<typeof useRepos> | undefined;
+        function Api() { api = useRepos(); return null; }
+        const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+        /** What one read of the server asked, per kind. */
+        const calls = () => ({
+            local: repositoryServiceMocks.listWorkspaces.mock.calls.length,
+            summaries: repositoryServiceMocks.listProcessSummaries.mock.calls.length,
+            queue: repositoryServiceMocks.listQueueRepos.mock.calls.length,
+            remote: aggregateRemoteWorkspacesMock.mock.calls.map(([options]) => [...(options?.only ?? ['all'])]),
+            badges: vi.mocked(fetchBadgeCounts).mock.calls.map(([baseUrl, ids]) => [baseUrl ?? 'local', ...ids]),
+            git: vi.mocked(listRepoGit).mock.calls.map(([, ids]) => ids),
+        });
+        const flip = async (aggregate: AggregatedRemoteWorkspaces, read: () => Promise<unknown> | void) => {
+            aggregateRemoteWorkspacesMock.mockResolvedValue(aggregate);
+            vi.clearAllMocks();
+            await act(async () => { await read(); });
+            await settle();
+            return calls();
+        };
+
+        beforeEach(async () => {
+            repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('ws-1')]);
+            aggregateRemoteWorkspacesMock.mockResolvedValue(online());
+            vi.mocked(fetchBadgeCounts).mockResolvedValue(new Map());
+            vi.mocked(listRepoGit).mockImplementation(async (_client, ids, options) => {
+                for (const id of ids) options?.onResult?.(id, null);
+                return Object.fromEntries(ids.map(id => [id, null]));
+            });
+            render(<Wrapper><ReposProvider><Api /></ReposProvider></Wrapper>);
+            await waitFor(() => expect(api?.repos.map(repo => repo.workspace.id)).toEqual(['ws-1', 'arm-1']));
+            await settle();
+            expect(calls().git).toEqual(expect.arrayContaining([['ws-1'], ['arm-1']]));
+        });
+        afterEach(() => { vi.mocked(fetchBadgeCounts).mockReset(); api = undefined; });
+
+        it('reads only that server, asks nothing while it is offline, and asks the same each flip', async () => {
+            const down = await flip(offline(), () => api!.reloadServers(['arm']));
+            expect(down).toEqual({ local: 0, summaries: 0, queue: 0, remote: [['arm']], badges: [], git: [] });
+            const up = await flip(online(), () => api!.reloadServers(['arm']));
+            expect(up).toEqual({ local: 0, summaries: 0, queue: 0, remote: [['arm']], badges: [[armUrl, 'arm-1']], git: [['arm-1']] });
+            expect(api!.repos.map(repo => repo.workspace.id)).toEqual(['ws-1', 'arm-1']);
+            for (let i = 0; i < 3; i++) {
+                expect(await flip(offline(), () => api!.reloadServers(['arm']))).toEqual(down);
+                expect(await flip(online(), () => api!.reloadServers(['arm']))).toEqual(up);
+            }
+        });
+
+        it('shows a local change at once while a remote answers late, and keeps it when the remote answers', async () => {
+            let answer!: (aggregate: AggregatedRemoteWorkspaces) => void;
+            aggregateRemoteWorkspacesMock.mockImplementation(() => new Promise(resolve => { answer = resolve; }));
+            let armRead!: Promise<void>;
+            act(() => { armRead = api!.reloadServers(['arm']); });
+            await waitFor(() => expect(aggregateRemoteWorkspacesMock).toHaveBeenCalled());
+
+            repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('ws-1'), makeWorkspace('ws-2')]);
+            act(() => emitServerChange('repos', [], [], ''));
+            await waitFor(() => expect(api!.repos.map(repo => repo.workspace.id)).toEqual(['ws-1', 'ws-2', 'arm-1']));
+
+            const grown = remoteAggregate('arm', armUrl, 'arm-1');
+            grown.workspaces = tagRemoteWorkspaces({ id: 'arm', label: 'arm' }, armUrl,
+                [...armRow, { id: 'arm-2', name: 'arm-2', rootPath: '/repos/arm-2' }], false, { connection: 'online' });
+            await act(async () => { answer(grown); await armRead; });
+            expect(api!.repos.map(repo => repo.workspace.id)).toEqual(['ws-1', 'ws-2', 'arm-1', 'arm-2']);
+        });
+
+        it('reads only that server on its repos signal, and one read for a status change and the signal together', async () => {
+            // A list signal says nothing about git, which has its own signal.
+            const signalled = await flip(online(), () => { emitServerChange('repos', [], [], armUrl); });
+            expect(signalled).toEqual({ local: 0, summaries: 0, queue: 0, remote: [['arm']], badges: [[armUrl, 'arm-1']], git: [] });
+            const together = await flip(online(), () => {
+                void api!.reloadServers(['arm']);
+                emitServerChange('repos', [], [], armUrl);
+            });
+            expect(together).toEqual({ ...signalled, git: [['arm-1']] });
+        });
+
+        it('reads git only for new rows on a list signal', async () => {
+            const grown = remoteAggregate('arm', armUrl, 'arm-1');
+            grown.workspaces = tagRemoteWorkspaces({ id: 'arm', label: 'arm' }, armUrl,
+                [...armRow, { id: 'arm-2', name: 'arm-2', rootPath: '/repos/arm-2' }], false, { connection: 'online' });
+            expect((await flip(grown, () => { emitServerChange('repos', [], [], armUrl); })).git).toEqual([['arm-2']]);
+            expect((await flip(grown, () => { emitServerChange('chats', [], [], ''); })).git).toEqual([]);
+            expect(api!.repos.every(repo => !repo.gitInfoLoading)).toBe(true);
+        });
+    });
+
     it('shows empty list when workspaces API returns empty array', async () => {
         repositoryServiceMocks.listWorkspaces.mockResolvedValueOnce(makeWorkspacesResponse([]).workspaces);
 
@@ -1088,7 +1248,8 @@ describe('ReposContext', () => {
             let release!: (workspaces: ReturnType<typeof makeWorkspace>[]) => void;
             repositoryServiceMocks.listWorkspaces.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
             let pending!: Promise<void>;
-            act(() => { pending = refresh(); });
+            // The read starts once the request's microtask runs.
+            await act(async () => { pending = refresh(); });
             act(() => select(selectedId));
             await act(async () => {
                 release([makeWorkspace('original')]);

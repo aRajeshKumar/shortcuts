@@ -36,6 +36,8 @@ interface RemoteResponse {
     workspaces?: WorkspaceInfo[];
     gitInfo?: Record<string, unknown>;
     listError?: Error;
+    /** The list answers only once this settles. */
+    gate?: Promise<void>;
     /** Canned `/api/queue/repos` rows for this base URL (AC-05). */
     queueRepos?: QueueRepoEntry[];
     /** When set, queue.repos() rejects (queue fetch must stay resilient). */
@@ -63,6 +65,7 @@ vi.mock('../../../src/react/api/coc-client', async (importOriginal) => {
             const resp = remoteResponses.get(this.baseUrl) ?? {};
             this.workspaces = {
                 list: async () => {
+                    await resp.gate;
                     if (resp.listError) throw resp.listError;
                     return { workspaces: resp.workspaces ?? [] };
                 },
@@ -277,6 +280,52 @@ describe('aggregateRemoteWorkspaces — online merge', () => {
         } finally {
             Object.defineProperty(window, 'location', { value: original, configurable: true, writable: true });
         }
+    });
+
+    it('reads only the named servers and keeps the others\' last load while their status stays the same', async () => {
+        serversList.mockResolvedValue([
+            onlineServer('arm', 'ARM', 'http://127.0.0.1:4000'),
+            onlineServer('mac', 'Mac', 'http://127.0.0.1:4001'),
+        ]);
+        remoteResponses.set('http://127.0.0.1:4000', { workspaces: [ws('a1')] });
+        remoteResponses.set('http://127.0.0.1:4001', { workspaces: [ws('m1')] });
+        await aggregateRemoteWorkspaces({ includeGit: false });
+        expect(constructedBaseUrls).toEqual(['http://127.0.0.1:4000', 'http://127.0.0.1:4001']);
+
+        constructedBaseUrls.length = 0;
+        remoteResponses.set('http://127.0.0.1:4000', { workspaces: [ws('a1'), ws('a2')] });
+        const scoped = await aggregateRemoteWorkspaces({ includeGit: false, only: new Set(['arm']) });
+        expect(constructedBaseUrls).toEqual(['http://127.0.0.1:4000']);
+        expect(scoped.workspaces.map(repo => repo.id)).toEqual(['a1', 'a2', 'm1']);
+
+        // A server whose status changed since its last load is read even when not named.
+        constructedBaseUrls.length = 0;
+        serversList.mockResolvedValue([
+            offlineServer('arm', 'ARM', 'http://127.0.0.1:4000'),
+            onlineServer('mac', 'Mac', 'http://127.0.0.1:4002'),
+        ]);
+        remoteResponses.set('http://127.0.0.1:4002', { workspaces: [ws('m1')] });
+        await aggregateRemoteWorkspaces({ includeGit: false, only: new Set(['arm']) });
+        expect(constructedBaseUrls).toEqual(['http://127.0.0.1:4002']);
+    });
+
+    it('returns each server\'s newest load when reads of different servers overlap', async () => {
+        serversList.mockResolvedValue([
+            onlineServer('arm', 'ARM', 'http://127.0.0.1:4000'),
+            onlineServer('mac', 'Mac', 'http://127.0.0.1:4001'),
+        ]);
+        remoteResponses.set('http://127.0.0.1:4000', { workspaces: [ws('a1')] });
+        remoteResponses.set('http://127.0.0.1:4001', { workspaces: [ws('m1')] });
+        await aggregateRemoteWorkspaces({ includeGit: false });
+
+        let release!: () => void;
+        remoteResponses.set('http://127.0.0.1:4000', { workspaces: [ws('a1'), ws('a2')], gate: new Promise(resolve => { release = resolve; }) });
+        remoteResponses.set('http://127.0.0.1:4001', { workspaces: [ws('m1'), ws('m2')] });
+        const slow = aggregateRemoteWorkspaces({ includeGit: false, only: new Set(['arm']) });
+        const fast = await aggregateRemoteWorkspaces({ includeGit: false, only: new Set(['mac']) });
+        expect(fast.workspaces.map(repo => repo.id)).toEqual(['a1', 'm1', 'm2']);
+        release();
+        expect((await slow).workspaces.map(repo => repo.id)).toEqual(['a1', 'a2', 'm1', 'm2']);
     });
 
     it('fetches each online server at its effectiveUrl and merges tagged workspaces + git-info', async () => {

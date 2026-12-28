@@ -57,6 +57,22 @@ describe('ProjectSidebar', () => {
         expect(screen.getAllByTestId('projects-project-row').map(r => r.textContent)).toEqual(['Empty project', 'Remote project']);
     });
 
+    it('separates navigation from the project list when messages and pins are present', () => {
+        renderSidebar({ messagesUnread: 1, pinned: ['project:group-p'] });
+        const divider = screen.getByTestId('projects-nav-divider');
+        expect(divider.previousElementSibling).toContainElement(screen.getByTestId('projects-messages'));
+        expect(divider.nextElementSibling).toContainElement(screen.getByTestId('projects-pinned'));
+        expect(divider).toHaveClass('border-t', 'border-line', 'dark:border-line-dark');
+        expect(divider).toHaveAttribute('aria-hidden', 'true');
+    });
+
+    it('keeps the divider between Plugins & Skills and Projects without optional items', () => {
+        renderSidebar();
+        const divider = screen.getByTestId('projects-nav-divider');
+        expect(divider.previousElementSibling?.lastElementChild).toBe(screen.getByTestId('projects-plugins'));
+        expect(divider.nextElementSibling).toContainElement(screen.getByTestId('projects-new-project'));
+    });
+
     it('places the role-determined hierarchy icon immediately beside CoC', () => {
         renderSidebar();
         const icon = screen.getByTestId('chat-title-topic-icon');

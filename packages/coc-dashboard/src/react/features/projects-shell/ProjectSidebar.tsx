@@ -422,6 +422,7 @@ export function ProjectSidebar({
                 )}
             </div>
 
+            <div aria-hidden="true" data-testid="projects-nav-divider" className="mx-2 mt-1 flex-none border-t border-line dark:border-line-dark" />
             <div className="mt-1 min-h-0 flex-1 overflow-y-auto px-2 pb-2">
                 {(pinnedEntries.length > 0 || pinnedThreads.length > 0) && (
                     <div data-testid="projects-pinned">

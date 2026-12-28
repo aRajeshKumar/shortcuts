@@ -60,6 +60,11 @@ pub struct Options {
     pub unconfirmed: Duration,
     /// Between two checks of an SSH tunnel someone else started.
     pub adopted_check: Duration,
+    /// How long a remote CoC may take to answer a call.
+    pub answer: Duration,
+    /// How long a remote CoC whose answers run late stays online after it
+    /// last answered.
+    pub silence: Duration,
 }
 
 impl Default for Options {
@@ -73,6 +78,8 @@ impl Default for Options {
             poll: Duration::from_millis(500),
             unconfirmed: Duration::from_secs(3),
             adopted_check: Duration::from_secs(5),
+            answer: Duration::from_secs(20),
+            silence: Duration::from_secs(60),
         }
     }
 }
@@ -447,11 +454,15 @@ impl RemoteServers {
             ("publicUrl", runtime.prop("publicUrl")),
             ("lastError", runtime.prop("lastError")),
         ]);
-        let mut health = self.check_health(target).await;
+        let health = self.check_health(target).await;
         // A change, a removal or a newer probe revokes this answer.
         if !self.runtime().is_current(&id, probe) {
             return health;
         }
+        let answered = health.prop("status") == Js::str("online");
+        let seen = answered.then(|| filled(&health, "serverIdentity")).flatten();
+        let silence = self.inner.options.silence.as_millis() as f64;
+        let mut health = self.runtime().counted(&id, health, silence);
         let before = self.runtime_of(server);
         if kind == "ssh" {
             let gone = |error: &str| {
@@ -468,9 +479,13 @@ impl RemoteServers {
                 self.runtime().end_probe(&id, None);
                 return gone("The SSH connection changed during the health check.");
             }
-            let online = health.prop("status") == Js::str("online");
-            let seen = online.then(|| filled(&health, "serverIdentity")).flatten();
-            if !self.observe_adopted(&id, seen.as_deref()).await {
+            // When nothing answered, the adopted tunnel's own checks tell
+            // whether CoC is down there.
+            let kept = match seen {
+                Some(seen) => self.observe_adopted(&id, Some(seen.as_str())).await,
+                None => true,
+            };
+            if !kept {
                 health =
                     gone("The existing SSH tunnel no longer reaches the saved server identity.");
             }
@@ -622,6 +637,7 @@ impl RemoteServers {
             return Err(Refusal::Unavailable(message));
         };
         let restarted = self.ask(&url, "RestartServer").await.map_err(|error| {
+            let error = error.message;
             Refusal::Unavailable(format!("Failed to restart remote server \"{label}\": {error}"))
         });
         restarted.map(|_| self.decorate(&server))

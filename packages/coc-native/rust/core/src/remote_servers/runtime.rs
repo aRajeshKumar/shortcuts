@@ -157,6 +157,23 @@ impl RemoteServerRuntime {
         self.probes.get(id) == Some(&probe)
     }
 
+    /// The health a probe's answer counts as. One marked `late` (no answer in
+    /// time) keeps the last online answer from the same endpoint while that is
+    /// younger than `silence_ms`: the line or the remote is slow, which says
+    /// nothing about it being down.
+    pub fn counted(&self, id: &str, health: Js, silence_ms: f64) -> Js {
+        if health.prop("late") != Js::Bool(true) {
+            return health;
+        }
+        let checked = |health: &Js| health.prop("lastChecked").to_number();
+        let last = self.health.get(id).filter(|last| {
+            last.prop("status") == Js::str("online")
+                && last.prop("effectiveUrl") == health.prop("effectiveUrl")
+                && checked(&health) - checked(last) < silence_ms
+        });
+        last.cloned().unwrap_or(health)
+    }
+
     /// Ends the current probe, keeping its answer when there is one.
     pub fn end_probe(&mut self, id: &str, health: Option<Js>) {
         self.probes.remove(id);

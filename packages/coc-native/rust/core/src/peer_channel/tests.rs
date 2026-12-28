@@ -328,6 +328,78 @@ fn read_requests_leave_no_seen_row_but_queued_reads_keep_their_record_and_cursor
     assert_eq!(channel.shared.store.inbox("remote").unwrap(), ("after-restart".into(), 1));
 }
 
+/// Notes each call as it begins; one whose id starts with `held` waits for
+/// `release`, the others answer at once.
+struct Held {
+    begun: Arc<Mutex<Vec<String>>>,
+    release: Arc<tokio::sync::Notify>,
+}
+
+impl Inbound for Held {
+    fn handle(&self, _: &str, event: PeerEvent) -> HandleFuture {
+        self.begun.lock().push(event.id.clone());
+        let release = self.release.clone();
+        Box::pin(async move {
+            if event.id.starts_with("held") {
+                release.notified().await;
+            }
+            Ok(Some("answer".to_owned()))
+        })
+    }
+}
+
+fn rpc_call(id: &str, path: &str) -> PeerEvent {
+    let mut call = event(id, 0);
+    call.r#type = "rpc.call".into();
+    call.payload_json = serde_json::json!({ "path": path, "body": "", "header": {} }).to_string();
+    call
+}
+
+/// A channel whose calls go to [`Held`]; what began, and the release.
+fn held_channel() -> (Arc<PeerChannel>, Arc<Mutex<Vec<String>>>, Arc<tokio::sync::Notify>) {
+    let (begun, release) = (Arc::new(Mutex::new(Vec::new())), Arc::new(tokio::sync::Notify::new()));
+    let held = Held { begun: begun.clone(), release: release.clone() };
+    (Arc::new(PeerChannel::open(options(None), Arc::new(held)).unwrap()), begun, release)
+}
+
+#[test]
+fn a_read_is_answered_while_another_read_of_the_same_sender_hangs() {
+    let (channel, begun, _release) = held_channel();
+    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+    let hanging = channel.clone();
+    let read = rpc_call("held-read", "/coc.v1.ChatService/GetChat");
+    runtime.spawn(async move { hanging.receive("remote", read).await });
+    wait_for("the first read to begin", || begun.lock().len() == 1);
+
+    let read = rpc_call("read", "/coc.v1.ChatService/ListChats");
+    let answer = runtime.block_on(async {
+        tokio::time::timeout(Duration::from_secs(5), channel.receive("remote", read)).await
+    });
+    let answer = answer.expect("an answer while the first read hangs").unwrap();
+    assert_eq!(answer.as_deref(), Some("answer"));
+    assert_eq!(*begun.lock(), ["held-read", "read"]);
+}
+
+#[test]
+fn changing_calls_of_one_sender_still_run_one_after_the_other() {
+    let (channel, begun, release) = held_channel();
+    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+    let send = |id: &str| {
+        let (channel, call) = (channel.clone(), rpc_call(id, "/coc.v1.ChatService/SendMessage"));
+        runtime.spawn(async move { channel.receive("remote", call).await })
+    };
+    let first = send("held-send");
+    wait_for("the first call to begin", || begun.lock().len() == 1);
+    let second = send("send");
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(*begun.lock(), ["held-send"], "the second call ran beside the first");
+
+    release.notify_one();
+    assert_eq!(runtime.block_on(first).unwrap().unwrap().as_deref(), Some("answer"));
+    assert_eq!(runtime.block_on(second).unwrap().unwrap().as_deref(), Some("answer"));
+    assert_eq!(*begun.lock(), ["held-send", "send"]);
+}
+
 #[test]
 fn a_lost_changing_call_answer_is_replayed_without_running_it_again_even_after_restart() {
     struct ChangingCall(Mutex<u32>);

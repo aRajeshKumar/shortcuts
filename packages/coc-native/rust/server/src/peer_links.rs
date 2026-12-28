@@ -610,6 +610,8 @@ impl PeerLinks {
         if out.send(beat()).await.is_err() {
             return Ok(());
         }
+        // A wake-up that sends nothing must not put off the next beat.
+        let mut beat_at = tokio::time::Instant::now() + heartbeat;
         loop {
             let woken = wake.notified();
             tokio::pin!(woken);
@@ -635,6 +637,9 @@ impl PeerLinks {
                 }
                 sent = true;
             }
+            if sent {
+                beat_at = tokio::time::Instant::now() + heartbeat;
+            }
             let waiting = answering
                 && lock(&self.inner.streams).get(&peer).is_some_and(|e| !e.requests.is_empty());
             if full || waiting {
@@ -642,11 +647,14 @@ impl PeerLinks {
             }
             let woken = tokio::select! {
                 () = &mut woken => true,
-                () = tokio::time::sleep(heartbeat) => false,
+                () = tokio::time::sleep_until(beat_at) => false,
                 () = out.closed() => return Ok(()),
             };
-            if !woken && !sent && out.send(beat()).await.is_err() {
-                return Ok(());
+            if !woken {
+                if out.send(beat()).await.is_err() {
+                    return Ok(());
+                }
+                beat_at = tokio::time::Instant::now() + heartbeat;
             }
         }
     }
@@ -690,4 +698,38 @@ pub fn register(registry: &mut Registry, links: &PeerLinks) {
             ended.map_err(|error| streams::end_with(&error))
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn steady_wake_ups_that_send_nothing_do_not_put_off_the_heartbeat() {
+        let heartbeat = Duration::from_millis(200);
+        let links = PeerLinks::default();
+        links.open_at("here", None, Some(heartbeat)).unwrap();
+        let (to, mut items) = mpsc::channel(16);
+        let request = PeerServiceStreamRequest { peer: "there".into(), ..Default::default() };
+        let streaming = links.clone();
+        tokio::spawn(async move { streaming.stream(request, to).await });
+        let next = async |items: &mut mpsc::Receiver<PeerServiceStreamResponse>| {
+            let item = tokio::time::timeout(heartbeat * 4, items.recv()).await;
+            item.expect("a heartbeat in time").expect("the stream is open").item
+        };
+        assert_eq!(next(&mut items).await, Some(StreamItem::Heartbeat(true)));
+
+        // Nothing is queued for `there`: each wake-up finds nothing to send.
+        let waking = links.clone();
+        let wakes = tokio::spawn(async move {
+            loop {
+                waking.wake("there");
+                tokio::time::sleep(heartbeat / 8).await;
+            }
+        });
+        for _ in 0..3 {
+            assert_eq!(next(&mut items).await, Some(StreamItem::Heartbeat(true)));
+        }
+        wakes.abort();
+    }
 }

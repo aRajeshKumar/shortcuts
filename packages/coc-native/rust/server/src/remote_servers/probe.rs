@@ -7,9 +7,29 @@ use coc_native_core::ralph::json::Js;
 use coc_native_core::remote_connectors::health::HealthWait;
 use serde_json::Value;
 
-use super::{filled, now, RemoteServers};
+use super::{filled, now, text, RemoteServers};
 
 const REQUEST: Duration = Duration::from_secs(5);
+
+/// Why a remote did not answer well. `late` when it only did not answer in
+/// time: the line or the remote is slow, which says nothing about it being
+/// down.
+pub(super) struct Unanswered {
+    pub(super) message: String,
+    pub(super) late: bool,
+}
+
+impl From<reqwest::Error> for Unanswered {
+    fn from(error: reqwest::Error) -> Self {
+        Self { late: error.is_timeout(), message: describe(error) }
+    }
+}
+
+impl From<String> for Unanswered {
+    fn from(message: String) -> Self {
+        Self { message, late: false }
+    }
+}
 
 /// What went wrong, down to its cause (`connection refused`).
 pub(super) fn describe(error: reqwest::Error) -> String {
@@ -25,44 +45,56 @@ pub(super) fn describe(error: reqwest::Error) -> String {
 
 impl RemoteServers {
     /// Calls a `ServerService` method without arguments; answers its body.
-    pub(super) async fn ask(&self, url: &str, method: &str) -> Result<String, String> {
+    pub(super) async fn ask(&self, url: &str, method: &str) -> Result<String, Unanswered> {
         let answer = self
             .inner
             .http
             .post(format!("{url}/rpc/coc.v1.ServerService/{method}"))
             .header("Content-Type", "application/json")
             .body("{}")
-            .timeout(REQUEST)
+            .timeout(self.inner.options.answer)
             .send()
-            .await
-            .map_err(describe)?;
+            .await?;
         if !answer.status().is_success() {
-            return Err(format!("HTTP {}", answer.status().as_u16()));
+            return Err(format!("HTTP {}", answer.status().as_u16()).into());
         }
-        answer.text().await.map_err(describe)
+        Ok(answer.text().await?)
     }
 
-    /// Asks a remote's `GetServer` how it is.
+    /// Asks a remote's `GetServer` how it is. A health that is only late
+    /// says `late: true`.
     pub(super) async fn check_health(&self, target: Js) -> Js {
         let mut op = Js::obj(vec![("op", Js::str("healthReport"))]);
+        let mut late = false;
         if let Some(url) = filled(&target, "baseUrl") {
             let answer = self.ask(&url, "GetServer").await.and_then(|body| {
-                serde_json::from_str::<Value>(&body).map_err(|error| error.to_string())
+                serde_json::from_str::<Value>(&body).map_err(|error| error.to_string().into())
             });
             match answer {
                 Ok(body) => op.set("server", Js::from_value(&body["server"])),
-                Err(error) => op.set("error", Js::Str(error)),
+                Err(error) => {
+                    late = error.late;
+                    op.set("error", Js::Str(error.message));
+                }
             }
         }
         op.set("target", target);
         op.set("now", Js::Num(now()));
-        coc_native_core::remote_servers::run(&op).expect("a known operation")
+        let mut health = coc_native_core::remote_servers::run(&op).expect("a known operation");
+        if late {
+            health.set("late", Js::Bool(true));
+        }
+        health
     }
 
-    /// The durable identity of the CoC at `url`, if one answers.
-    pub(super) async fn identity_at(&self, url: &str) -> Option<String> {
+    /// The durable identity of the CoC at `url`, or why none answered.
+    pub(super) async fn identity_at(&self, url: &str) -> Result<String, Unanswered> {
         let target = Js::obj(vec![("baseUrl", Js::str(url)), ("kind", Js::str("ssh"))]);
-        filled(&self.check_health(target).await, "serverIdentity")
+        let health = self.check_health(target).await;
+        filled(&health, "serverIdentity").ok_or_else(|| Unanswered {
+            message: text(&health, "error"),
+            late: health.prop("late") == Js::Bool(true),
+        })
     }
 
     /// Asks `/api/health` until `accept` takes an answer (whether it was

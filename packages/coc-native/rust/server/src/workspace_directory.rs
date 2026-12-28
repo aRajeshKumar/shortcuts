@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use coc_api::v1::{
     Chat, ChatView, GetChatRequest, GetChatResponse, ListChatsRequest, ListChatsResponse,
@@ -30,6 +30,28 @@ use crate::remote_servers::RemoteServers;
 pub const LIST_WAIT: Duration = Duration::from_secs(4);
 /// How long another server may take to start or stop a chat.
 pub const START_WAIT: Duration = Duration::from_secs(15);
+/// The pause before a read or a send that ran out of time is asked again.
+const AGAIN: Duration = Duration::from_millis(200);
+
+/// How patient the reads before an act on another server are, and the act.
+/// A slow line is not a lost server: what a person asked for must not be
+/// dropped because one answer came late.
+#[derive(Clone, Copy, Debug)]
+pub struct Waits {
+    /// One read before an act.
+    pub read: Duration,
+    /// One try of the act.
+    pub act: Duration,
+    /// All the reads before one act, and all the tries of one send: each is
+    /// asked again after a timeout while the server counts as online.
+    pub patience: Duration,
+}
+
+impl Default for Waits {
+    fn default() -> Self {
+        Self { read: Duration::from_secs(20), act: START_WAIT, patience: Duration::from_secs(60) }
+    }
+}
 
 const LIST_REPOS: &str = "coc.v1.ProjectService/ListRepos";
 const GET_PROJECT: &str = "coc.v1.ProjectService/GetProject";
@@ -123,7 +145,7 @@ fn http_status(error: &CallError) -> Option<u16> {
     }))
 }
 
-fn is_timeout(error: &CallError) -> bool {
+pub(crate) fn is_timeout(error: &CallError) -> bool {
     error.code.as_deref() == Some("deadline_exceeded")
         || error.message.starts_with("no answer in time")
 }
@@ -273,6 +295,7 @@ pub struct Directory {
     peers: PeerLinks,
     /// What each server listed last, shown while it can't be reached.
     listed: Arc<Mutex<HashMap<String, Js>>>,
+    waits: Waits,
 }
 
 impl Directory {
@@ -281,7 +304,12 @@ impl Directory {
         peers: PeerLinks,
         listed: Arc<Mutex<HashMap<String, Js>>>,
     ) -> Self {
-        Self { servers, peers, listed }
+        Self { servers, peers, listed, waits: Waits::default() }
+    }
+
+    /// With other waits (tests).
+    pub fn with_waits(self, waits: Waits) -> Self {
+        Self { waits, ..self }
     }
 
     pub fn client(&self, server: &Js, wait: Duration) -> Result<PeerClient, CallError> {
@@ -290,6 +318,40 @@ impl Directory {
 
     fn server(&self, id: &str) -> Option<Js> {
         self.servers.list().into_iter().find(|server| server.prop("id") == Js::str(id))
+    }
+
+    /// Whether `server` still leads to the same place and counts as online.
+    fn still_online(&self, server: &Js) -> bool {
+        let now = self.servers.with_connection(&server.prop("id").js_string());
+        self.unchanged(server) && now.is_some_and(|now| now.prop("status") == Js::str("online"))
+    }
+
+    /// A read before an act: asked again after a timeout while `server`
+    /// still counts as online, until `until`. Each try waits at most
+    /// `waits.read`.
+    async fn read_before_acting(
+        &self,
+        server: &Js,
+        method: &str,
+        body: &serde_json::Value,
+        until: Instant,
+    ) -> Result<Js, CallError> {
+        loop {
+            let left = until.saturating_duration_since(Instant::now());
+            let client = self.client(server, self.waits.read.min(left))?;
+            match client.json(method, body).await {
+                Err(error) if self.again(server, &error, until) => {
+                    tokio::time::sleep(AGAIN).await;
+                }
+                answer => return answer,
+            }
+        }
+    }
+
+    /// Whether a call that failed with `error` is asked again: it only ran
+    /// late, `until` has not come and the server still counts as online.
+    fn again(&self, server: &Js, error: &CallError, until: Instant) -> bool {
+        is_timeout(error) && Instant::now() + AGAIN < until && self.still_online(server)
     }
 
     /// Whether `server` still leads to the same place.
@@ -404,8 +466,8 @@ impl Directory {
     /// `features`, read from the config its `CreateChat` checks).
     pub async fn auto_routing(&self, id: &str) -> Result<bool, String> {
         let server = self.reachable(id)?;
-        let client = self.client(&server, LIST_WAIT).map_err(|error| error.message)?;
-        match client.json(GET_SERVER, &json!({})).await {
+        let until = Instant::now() + self.waits.patience;
+        match self.read_before_acting(&server, GET_SERVER, &json!({}), until).await {
             Ok(answer) => {
                 let on =
                     answer.prop("server").prop("features").prop("autoAgentProviderRoutingEnabled");
@@ -425,9 +487,10 @@ impl Directory {
     /// Fails unless server `id` has `provider` on and ready.
     pub async fn validate_provider(&self, id: &str, provider: &str) -> Result<(), String> {
         let server = self.reachable(id)?;
-        let client = self.client(&server, LIST_WAIT).map_err(|error| error.message)?;
         let kinds = json!({ "kinds": ["EXTENSION_KIND_PROVIDER"] });
-        let listed = client.json(LIST_EXTENSIONS, &kinds).await.map_err(|error| error.message)?;
+        let until = Instant::now() + self.waits.patience;
+        let listed = self.read_before_acting(&server, LIST_EXTENSIONS, &kinds, until).await;
+        let listed = listed.map_err(|error| error.message)?;
         let wanted = Js::Str(format!("provider:{provider}"));
         let found =
             items(&listed.prop("extensions")).iter().find(|one| one.prop("id") == wanted).cloned();
@@ -562,14 +625,15 @@ impl Directory {
         let not_started = |error: CallError| {
             Failed::not_started(format!("{}. The chat was not started.", error.message))
         };
-        let lists = self.client(&server, LIST_WAIT).map_err(not_started)?;
-        let starts = self.client(&server, START_WAIT).map_err(not_started)?;
+        let starts = self.client(&server, self.waits.act).map_err(not_started)?;
         let (kind, body) = (request.prop("kind"), request.prop("body"));
         let ralph = kind == Js::str("ralph");
         let grilling = ralph && body.prop("entryPoint") == Js::str("grill");
         if grilling {
             let asked = json!({ "ralph": { "capabilities": {} } });
-            let capabilities = lists.json(CREATE_AUTOMATION, &asked).await;
+            let until = Instant::now() + self.waits.patience;
+            let capabilities =
+                self.read_before_acting(&server, CREATE_AUTOMATION, &asked, until).await;
             let can = match &capabilities {
                 Ok(answer) => {
                     let capabilities = answer.prop("ralph").prop("capabilities");
@@ -662,11 +726,13 @@ impl Directory {
         let tier = text(request, "effortTier").filter(|tier| !tier.is_empty());
         let mut effort = None;
         let mut step = "server health";
+        let until = Instant::now() + self.waits.patience;
         let checked = async {
-            let lists = self.client(&server, LIST_WAIT)?;
+            self.client(&server, self.waits.read)?;
             step = "ChatService.GetChat";
             let asked = json!({ "id": chat, "view": "CHAT_VIEW_RECORD", "workspaceId": workspace });
-            let found = lists.json(GET_CHAT, &asked).await?.prop("chat");
+            let found = self.read_before_acting(&server, GET_CHAT, &asked, until).await?;
+            let found = found.prop("chat");
             if !self.unchanged(&server) {
                 return Err(CallError::from(
                     "Remote destination changed during discovery".to_owned(),
@@ -696,7 +762,8 @@ impl Directory {
                 // Read the owning server's configured mapping, never this one's.
                 step = "ExtensionService.GetExtension";
                 let asked = json!({ "id": format!("provider:{provider}") });
-                let extension = lists.json(GET_EXTENSION, &asked).await?;
+                let extension =
+                    self.read_before_acting(&server, GET_EXTENSION, &asked, until).await?;
                 if !self.unchanged(&server) {
                     return Err(CallError::from(
                         "Remote destination changed during discovery".to_owned(),
@@ -757,18 +824,26 @@ impl Directory {
         options.insert("deliveryMode".into(), json!(if enqueue { "enqueue" } else { "immediate" }));
         // SendMessage (`delivery_only`): the answer is the message handler's
         // acknowledgment. The key makes a resend of this one request land
-        // once; nothing here resends on its own.
+        // once, so a late answer is asked for again with the same key: the
+        // other server answers what became of the message it took.
         let asked = json!({
             "chatId": chat, "text": request.prop("content").js_string(), "workspaceId": workspace,
             "deliveryOnly": true, "idempotencyKey": uuid::Uuid::new_v4().to_string(), "options": options,
         });
-        let starts = self.client(&server, START_WAIT).map_err(|error| {
+        let starts = self.client(&server, self.waits.act).map_err(|error| {
             Failed::not_started(format!("{}. No follow-up was sent.", error.message))
         })?;
-        let sent = starts
-            .json(SEND_MESSAGE, &asked)
-            .await
-            .map_err(|error| Failed::refused(None, http_status(&error), true, mode.is_some()))?;
+        let until = Instant::now() + self.waits.patience;
+        let sent = loop {
+            match starts.json(SEND_MESSAGE, &asked).await {
+                Err(error) if self.again(&server, &error, until) => {
+                    tokio::time::sleep(AGAIN).await;
+                }
+                sent => break sent,
+            }
+        };
+        let sent =
+            sent.map_err(|error| Failed::refused(None, http_status(&error), true, mode.is_some()))?;
         let delivery = sent.prop("delivery");
         let turn = delivery.prop("turnIndex");
         let whole = matches!(turn, Js::Num(n) if n.fract() == 0.0 && n >= -1.0 && n.abs() <= 9_007_199_254_740_991.0);

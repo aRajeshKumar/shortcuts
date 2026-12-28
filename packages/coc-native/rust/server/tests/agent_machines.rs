@@ -3,7 +3,8 @@
 //! nothing. What an agent reads is recorded in coc's
 //! `test/conformance/rust-front-agent-machines.conformance.test.ts`.
 
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::common;
@@ -20,7 +21,7 @@ use coc_server::peer_links::PeerLinks;
 use coc_server::remote_servers::RemoteServers;
 use coc_server::sandboxes::Sandboxes;
 use coc_server::stores::Stores;
-use coc_server::workspace_directory::{Directory, Failed};
+use coc_server::workspace_directory::{Directory, Failed, Waits};
 use serde_json::{json, Value};
 
 /// The other server: `GetSandboxCapacity` is one an older CoC does not take.
@@ -488,8 +489,11 @@ async fn chats_are_started_and_followed_up_on_another_server_over_the_channel() 
     let input = json!({ "input": { "kind": "url", "label": "Far box", "url": address } });
     let added = server.front.store("remote_servers/create", input).await;
     let id = added["result"]["value"]["id"].as_str().unwrap().to_owned();
+    // A send that is late is asked again for at most a second.
+    let waits = Waits { patience: Duration::from_secs(1), ..Waits::default() };
     let directory =
-        Directory::new(server.servers.clone(), server.links.clone(), Default::default());
+        Directory::new(server.servers.clone(), server.links.clone(), Default::default())
+            .with_waits(waits);
     let mut options = Options::new("there", None);
     options.retry_max = Duration::from_millis(200);
     let chats = Arc::new(Chats::default());
@@ -577,6 +581,145 @@ async fn chats_are_started_and_followed_up_on_another_server_over_the_channel() 
     assert_eq!(ended.dispatch.as_deref(), Some("rejected"));
     let lost = directory.post_chat(&post("codex1", "lost", json!({}))).await.unwrap_err();
     assert_eq!(lost.dispatch.as_deref(), Some("uncertain"));
+}
+
+/// How late a late send is answered: after the caller's limit (`act`).
+const LATE_ANSWER: Duration = Duration::from_millis(700);
+
+/// Another server on a slow line, with chat `c1` in `ws1`: the next
+/// `late_reads` reads of it get no answer, and with `silent` no read does.
+/// It takes each message once by its key, as `SendMessage` does; the next
+/// `late_sends` sends are answered only after [`LATE_ANSWER`].
+#[derive(Default)]
+struct Slow {
+    late_reads: AtomicUsize,
+    late_sends: AtomicUsize,
+    silent: AtomicBool,
+    /// The keys of the messages it took.
+    taken: Mutex<Vec<String>>,
+}
+
+impl Slow {
+    /// Whether this call is one of the `late` ones.
+    fn late(late: &AtomicUsize) -> bool {
+        late.try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok()
+    }
+}
+
+impl Inbound for Slow {
+    fn handle(&self, _: &str, event: PeerEvent) -> HandleFuture {
+        let call: Value = serde_json::from_str(&event.payload_json).unwrap();
+        let body = BASE64_STANDARD.decode(call["body"].as_str().unwrap()).unwrap();
+        let body: Value = serde_json::from_slice(&body).unwrap();
+        let method = call["path"].as_str().unwrap().rsplit('/').next().unwrap().to_owned();
+        let never = || -> HandleFuture {
+            Box::pin(std::future::pending::<Result<Option<String>, String>>())
+        };
+        let mut delay = Duration::ZERO;
+        let answer = match method.as_str() {
+            "GetServer" => {
+                json!({ "server": { "features": { "autoAgentProviderRoutingEnabled": true } } })
+            }
+            "GetChat" => {
+                if self.silent.load(Ordering::SeqCst) || Self::late(&self.late_reads) {
+                    return never();
+                }
+                let metadata = json!({ "workspaceId": body["workspaceId"] });
+                json!({ "chat": { "id": body["id"], "metadata": metadata, "detail": { "type": "chat" } } })
+            }
+            "SendMessage" => {
+                let key = body["idempotencyKey"].as_str().unwrap().to_owned();
+                let mut taken = self.taken.lock().unwrap();
+                if !taken.contains(&key) {
+                    taken.push(key);
+                }
+                if Self::late(&self.late_sends) {
+                    delay = LATE_ANSWER;
+                }
+                json!({ "delivery": { "processId": body["chatId"], "turnIndex": 3 } })
+            }
+            _ => {
+                let why = format!("{method} cannot be called from another server");
+                return Box::pin(async move { Err(why) });
+            }
+        };
+        let body = BASE64_STANDARD.encode(answer.to_string());
+        let answer = json!({ "status": 200, "header": {}, "trailer": {}, "body": body });
+        Box::pin(async move {
+            tokio::time::sleep(delay).await;
+            Ok(Some(answer.to_string()))
+        })
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_follow_up_on_a_slow_line_is_sent_once_and_only_a_server_that_never_answers_drops_it() {
+    let server = start().await;
+    let remote = Remote::start("there").await;
+    server.front.store("remote_servers/open", json!({})).await;
+    let address = format!("http://127.0.0.1:{}", remote.port);
+    let input = json!({ "input": { "kind": "url", "label": "Far box", "url": address } });
+    let added = server.front.store("remote_servers/create", input).await;
+    let id = added["result"]["value"]["id"].as_str().unwrap().to_owned();
+    // Room for a few tries each, also on a slow machine.
+    let waits = Waits {
+        read: Duration::from_millis(500),
+        act: Duration::from_millis(500),
+        patience: Duration::from_secs(5),
+    };
+    let directory =
+        Directory::new(server.servers.clone(), server.links.clone(), Default::default())
+            .with_waits(waits);
+    let mut options = Options::new("there", None);
+    options.retry_max = Duration::from_millis(200);
+    let slow = Arc::new(Slow::default());
+    let other = PeerChannel::open(options, slow.clone()).unwrap();
+    other.set_peers(vec![Peer { identity: "here".into(), url: server.front.url() }]);
+    let mut ready = false;
+    for _ in 0..500 {
+        ready = directory.auto_routing(&id).await == Ok(true);
+        if ready {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(ready);
+    let post = |content: &str| {
+        let asked =
+            json!({ "serverId": id, "workspaceId": "ws1", "processId": "c1", "content": content });
+        coc_native_core::ralph::json::Js::parse(&asked.to_string()).unwrap()
+    };
+    let taken = || slow.taken.lock().unwrap().len();
+    let posted = |result: coc_native_core::ralph::json::Js| -> Value {
+        serde_json::from_str(&result.to_json()).unwrap()
+    };
+    let delivered = json!({ "serverIdentity": "there", "processId": "c1", "turnIndex": 3 });
+
+    // The chat's read runs out of time once; asked again, it answers.
+    slow.late_reads.store(1, Ordering::SeqCst);
+    let sent = directory.post_chat(&post("first")).await.unwrap();
+    assert_eq!(posted(sent), delivered);
+    assert_eq!(taken(), 1);
+
+    // The send's answer is late: asked again with its key, the message arrives once.
+    slow.late_sends.store(1, Ordering::SeqCst);
+    let sent = directory.post_chat(&post("second")).await.unwrap();
+    assert_eq!(posted(sent), delivered);
+    assert_eq!(taken(), 2);
+
+    // Never an answer: today's error, and nothing is sent.
+    slow.silent.store(true, Ordering::SeqCst);
+    let dropped = directory.post_chat(&post("third")).await.unwrap_err();
+    assert_eq!(dropped.dispatch.as_deref(), Some("not-started"));
+    assert!(
+        dropped
+            .message
+            .starts_with("Remote follow-up verification timed out at ChatService.GetChat"),
+        "{}",
+        dropped.message
+    );
+    assert!(dropped.message.ends_with("No follow-up was sent."), "{}", dropped.message);
+    assert_eq!(taken(), 2);
 }
 
 #[tokio::test(flavor = "multi_thread")]

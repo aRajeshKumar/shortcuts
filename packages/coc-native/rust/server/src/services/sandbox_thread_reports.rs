@@ -9,7 +9,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use coc_api::v1::{
     Chat, ChatView, DeleteSandboxRequest, DeleteSandboxResponse, GetChatRequest, GetChatResponse,
@@ -39,6 +39,7 @@ use crate::peer_links::PeerLinks;
 use crate::peer_rpc_client::{CallError, PeerClient};
 use crate::remote_servers::RemoteServers;
 use crate::rpc::{query_and_wait, send_event};
+use crate::workspace_directory::is_timeout;
 
 const LIST_SANDBOXES: &str = "coc.v1.SandboxService/ListSandboxes";
 const DELETE_SANDBOX: &str = "coc.v1.SandboxService/DeleteSandbox";
@@ -51,6 +52,9 @@ const EVERY: Duration = Duration::from_secs(10);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 /// A host that answered before and is slower than this shows its last answer.
 pub const LISTING_WAIT: Duration = Duration::from_millis(1_500);
+/// A host whose reads run out of time shows its last answer until it has not
+/// answered for this long: a slow line is not a lost host.
+const SILENCE: Duration = Duration::from_secs(60);
 /// How long a run a listing names is awaited as its server's `thread.run`.
 const RUN_EVENT_WAIT_MS: i64 = 30_000;
 const LOCAL_LABEL: &str = "This computer";
@@ -83,6 +87,8 @@ type Read = Shared<BoxFuture<'static, Option<Arc<Listing>>>>;
 struct Cached {
     read: Option<Read>,
     last: Option<Arc<Listing>>,
+    /// When the host last answered.
+    answered: Option<Instant>,
 }
 
 /// What a listing of a host gave a caller that can't wait long.
@@ -326,25 +332,26 @@ impl ThreadReports {
     // ── Listing ──────────────────────────────────────────────────────────
 
     /// The sandboxes of `origin` on `host`.
-    async fn list(&self, host: &Host, origin: &str) -> Result<Vec<Js>, String> {
+    async fn list(&self, host: &Host, origin: &str) -> Result<Vec<Js>, CallError> {
         match host {
             Host::Here => {
                 let reads = self.reads()?;
                 let store = reads.store().map_err(|_| "the sandboxes can't be read".to_owned())?;
                 let context = Context::ask(&reads.node, &Default::default()).await;
-                let context = context.map_err(|_| "it is not known what the chats are doing")?;
+                let context =
+                    context.map_err(|_| "it is not known what the chats are doing".to_owned())?;
                 let origin = origin.to_owned();
                 blocking(move || {
                     let records = store.of_origin(&origin)?;
                     records.iter().map(|record| store.with_chats(record, &context.last_output)).collect()
                 })
                 .await
+                .map_err(CallError::from)
             }
             Host::There(server) => {
                 let asked = ListSandboxesRequest { origin: origin.to_owned() };
                 let client = self.client(server)?;
-                let answer = client.call::<ListSandboxesResponse>(LIST_SANDBOXES, &asked).await;
-                let answer = answer.map_err(|error| error.message)?;
+                let answer = client.call::<ListSandboxesResponse>(LIST_SANDBOXES, &asked).await?;
                 Ok(answer.sandboxes.iter().map(sandbox_json).collect())
             }
         }
@@ -368,13 +375,20 @@ impl ThreadReports {
                     let number = self.state().next();
                     let (reports, host, key) = (self.clone(), host.clone(), key.clone());
                     let task = tokio::spawn(async move {
-                        let listed = reports.list(&host, &origin).await.ok();
-                        let listed = listed.map(|sandboxes| Arc::new(Listing { read: number, sandboxes }));
+                        let listed = reports.list(&host, &origin).await;
                         let mut listings = guard(&reports.0.listings);
                         let cached = listings.entry(key).or_default();
-                        cached.last = listed.clone();
                         cached.read = None;
-                        listed
+                        let quiet = cached.answered.is_none_or(|at| at.elapsed() >= SILENCE);
+                        match listed {
+                            Ok(sandboxes) => {
+                                cached.last = Some(Arc::new(Listing { read: number, sandboxes }));
+                                cached.answered = Some(Instant::now());
+                            }
+                            Err(error) if is_timeout(&error) && !quiet => {}
+                            Err(_) => cached.last = None,
+                        }
+                        cached.last.clone()
                     });
                     let read = async move { task.await.ok().flatten() }.boxed().shared();
                     cached.read = Some(read.clone());

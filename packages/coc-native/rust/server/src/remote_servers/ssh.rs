@@ -24,6 +24,7 @@ use coc_native_core::remote_connectors::ssh_output::{
 use coc_native_core::remote_connectors::ConnectorEffect;
 use tokio::sync::watch;
 
+use super::probe::Unanswered;
 use super::{ended, filled, now, number, text, RemoteServers, Shell};
 
 /// How long the last output of an ended child is waited for.
@@ -299,7 +300,7 @@ impl RemoteServers {
         if !confirmed(attempt.forward.as_ref()) {
             return Ok(());
         }
-        let Some(identity) = self.identity_at(&attempt.url).await else { return Ok(()) };
+        let Ok(identity) = self.identity_at(&attempt.url).await else { return Ok(()) };
         if confirmed(attempt.forward.as_ref()) {
             attempt.server.set("expectedIdentity", Js::str(&identity));
             if let Some(server) = self.ssh().servers.get_mut(&attempt.id) {
@@ -319,7 +320,7 @@ impl RemoteServers {
         let expected = filled(&server, "expectedIdentity");
         if failed(forward.as_ref()) || is_forward_bind_error(&message) {
             // Something else holds the port: the same server, or a stranger.
-            let found = self.identity_at(&attempt.url).await;
+            let found = self.identity_at(&attempt.url).await.ok();
             if let Some(identity) = found.clone().filter(|_| found == expected) {
                 let mut ssh = self.ssh();
                 let outcome = ssh.core.attempt_succeeded(&id, generation, now());
@@ -410,7 +411,10 @@ impl RemoteServers {
     }
 
     /// Uses the tunnel someone else started, for as long as it reaches the
-    /// same server.
+    /// same server. A closed port is a lost tunnel. Behind an open one, CoC is
+    /// down once two checks in a row find the connection refused or closed,
+    /// or nothing answered for `silence`: a late answer only says that the
+    /// line is slow.
     fn adopt_ssh(&self, ssh: &mut State, server: Js, identity: String, generation: u32) {
         let token = ssh.token();
         let id = text(&server, "id");
@@ -419,13 +423,17 @@ impl RemoteServers {
         ssh.adopted.insert(id.clone(), Adopted { token, server, identity, generation });
         let servers = self.clone();
         tokio::spawn(async move {
+            let (check, silence) =
+                (servers.inner.options.adopted_check, servers.inner.options.silence);
+            let mut answered = Instant::now();
+            let mut refused = 0;
             loop {
-                tokio::time::sleep(servers.inner.options.adopted_check).await;
+                tokio::time::sleep(check).await;
                 if servers.adopted_ssh(&id) != Some(token) {
                     return;
                 }
                 let seen = servers.identity_at(&url).await;
-                let closed = seen.is_none() && port_closed(port).await;
+                let closed = seen.is_err() && port_closed(port).await;
                 if servers.adopted_ssh(&id) != Some(token) {
                     return;
                 }
@@ -435,6 +443,21 @@ impl RemoteServers {
                     servers.reconnect_ssh_now(&mut ssh, &id, &adopted.server);
                     return;
                 }
+                let seen = match seen {
+                    Ok(identity) => {
+                        (answered, refused) = (Instant::now(), 0);
+                        Some(identity)
+                    }
+                    Err(Unanswered { late: true, .. }) if answered.elapsed() < silence => continue,
+                    Err(Unanswered { late: true, .. }) => None,
+                    Err(_) => {
+                        refused += 1;
+                        if refused < 2 {
+                            continue;
+                        }
+                        None
+                    }
+                };
                 if !servers.observe_adopted(&id, seen.as_deref()).await {
                     return;
                 }

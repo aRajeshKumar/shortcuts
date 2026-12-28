@@ -4,9 +4,11 @@
 //! connection rules are tested in coc-native-core.
 #![cfg(unix)]
 
+use std::collections::VecDeque;
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::common;
 use crate::common::remote::Remote;
@@ -18,6 +20,8 @@ use bytes::Bytes;
 use coc_server::chat_database::ChatDatabase;
 use coc_server::remote_servers::{Options, RemoteServers};
 use serde_json::{json, Value};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
 
 struct Setup {
     dir: tempfile::TempDir,
@@ -28,6 +32,11 @@ struct Setup {
 impl Setup {
     /// A front whose `ssh` and `devtunnel` run these shell scripts.
     async fn new(ssh: &str, devtunnel: &str) -> Self {
+        Self::timed(ssh, devtunnel, Options::default()).await
+    }
+
+    /// [`Self::new`], with the `answer` and `silence` of `times`.
+    async fn timed(ssh: &str, devtunnel: &str, times: Options) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let program = |name: &str, body: &str| {
             let file = dir.path().join(name);
@@ -40,6 +49,8 @@ impl Setup {
             devtunnel: program("devtunnel", devtunnel),
             poll: Duration::from_millis(20),
             adopted_check: Duration::from_millis(50),
+            answer: times.answer,
+            silence: times.silence,
             ..Options::default()
         };
         let chats = ChatDatabase::default();
@@ -270,6 +281,214 @@ async fn a_tunnel_that_was_there_is_used_while_it_reaches_the_same_server() {
         remote.port
     );
     setup.shows("lastError", &error).await;
+}
+
+/// What the far CoC does with one request.
+#[derive(Clone, Copy)]
+enum Step {
+    /// Answers as `box-1` after this long.
+    Answer(Duration),
+    /// Keeps the connection open and never answers.
+    Hang,
+    /// Closes the connection without an answer, as `ssh` does when nothing
+    /// listens behind its forward.
+    Close,
+}
+
+/// The CoC behind an SSH tunnel's local port, whose answers a test plans.
+struct Far {
+    port: u16,
+    /// The steps of the next requests, then the one of every request after them.
+    plan: Arc<Mutex<(VecDeque<Step>, Step)>>,
+    requests: Arc<AtomicUsize>,
+    accept: tokio::task::JoinHandle<()>,
+}
+
+impl Far {
+    async fn start() -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let plan = Arc::new(Mutex::new((VecDeque::new(), Step::Answer(Duration::ZERO))));
+        let requests = Arc::new(AtomicUsize::new(0));
+        let (planned, counted) = (plan.clone(), requests.clone());
+        let accept = tokio::spawn(async move {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                let (plan, requests) = (planned.clone(), counted.clone());
+                tokio::spawn(async move {
+                    // A check whether the port is open sends nothing.
+                    if !read_request(&mut stream).await {
+                        return;
+                    }
+                    requests.fetch_add(1, Ordering::SeqCst);
+                    let step = {
+                        let mut plan = plan.lock().unwrap();
+                        let after = plan.1;
+                        plan.0.pop_front().unwrap_or(after)
+                    };
+                    match step {
+                        Step::Answer(delay) => {
+                            tokio::time::sleep(delay).await;
+                            let body = r#"{"server":{"identity":"box-1"}}"#;
+                            let answer = format!(
+                                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                                body.len()
+                            );
+                            let _ = stream.write_all(answer.as_bytes()).await;
+                        }
+                        // Until the caller gives up.
+                        Step::Hang => while let Ok(1..) = stream.read(&mut [0; 64]).await {},
+                        Step::Close => {}
+                    }
+                });
+            }
+        });
+        Self { port, plan, requests, accept }
+    }
+
+    fn plan(&self, steps: &[Step], after: Step) {
+        *self.plan.lock().unwrap() = (steps.iter().copied().collect(), after);
+    }
+
+    fn requests(&self) -> usize {
+        self.requests.load(Ordering::SeqCst)
+    }
+
+    /// Closes its port.
+    fn stop(&self) {
+        self.accept.abort();
+    }
+}
+
+/// Reads one HTTP request; false when the connection sent none.
+async fn read_request(stream: &mut TcpStream) -> bool {
+    let mut seen = Vec::new();
+    let mut chunk = [0; 4096];
+    loop {
+        if let Some(end) = seen.windows(4).position(|four| four == b"\r\n\r\n") {
+            let head = String::from_utf8_lossy(&seen[..end]).to_lowercase();
+            let length = head.lines().find_map(|line| line.strip_prefix("content-length:"));
+            let length = length.and_then(|length| length.trim().parse().ok()).unwrap_or(0);
+            if seen.len() >= end + 4 + length {
+                return true;
+            }
+        }
+        match stream.read(&mut chunk).await {
+            Ok(0) | Err(_) => return false,
+            Ok(read) => seen.extend_from_slice(&chunk[..read]),
+        }
+    }
+}
+
+async fn until(done: impl Fn() -> bool) {
+    for _ in 0..500 {
+        if done() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("it never happened");
+}
+
+const ONLINE: &str = "REMOTE_SERVER_STATUS_ONLINE";
+const NOT_ANSWERING: &str = "Connected to Box, but CoC isn't answering there.";
+
+/// A front that uses an SSH tunnel to `far` it did not start, with nothing
+/// told yet. Its `ssh` writes a line to `runs` each time it runs.
+async fn adopted(far: &Far, times: Options) -> Setup {
+    let ssh = format!(
+        "echo run >> runs\nif [ -f taken ]; then echo 'bind [127.0.0.1]: Address already in use' >&2; exit 255; fi\n{SSH}"
+    );
+    let setup = Setup::timed(&ssh, "", times).await;
+    std::fs::write(setup.dir.path().join("port"), far.port.to_string()).unwrap();
+    let id = setup.add("SSH", "box", far.port).await["id"].as_str().unwrap().to_owned();
+    std::fs::write(setup.dir.path().join("taken"), "").unwrap();
+    let run = json!({ "id": id, "action": "REMOTE_SERVER_ACTION_RECONNECT" });
+    let server = setup.rpc("RunRemoteServer", run).await["server"].clone();
+    assert_eq!(server["lastError"], "Using an existing SSH tunnel.", "{server}");
+    // Listing checks the server, at most once in this test.
+    setup.shows("serverIdentity", "box-1").await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    setup.announced();
+    setup
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_adopted_tunnel_whose_answers_are_slow_stays_online() {
+    let far = Far::start().await;
+    let times = Options { answer: Duration::from_secs(2), ..Options::default() };
+    let setup = adopted(&far, times).await;
+    far.plan(&[], Step::Answer(Duration::from_millis(500)));
+    let asked = far.requests();
+    until(|| far.requests() >= asked + 4).await;
+    assert_eq!(setup.listed().await["status"], ONLINE);
+    assert_eq!(setup.announced(), Vec::<String>::new());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_adopted_tunnel_that_never_answers_is_down_after_the_silence_and_back_at_once() {
+    let far = Far::start().await;
+    let silence = Duration::from_secs(2);
+    let times = Options { answer: Duration::from_millis(300), silence, ..Options::default() };
+    let setup = adopted(&far, times).await;
+    far.plan(&[], Step::Hang);
+    let hung = Instant::now();
+    let down = setup.shows("status", "REMOTE_SERVER_STATUS_FAILED").await;
+    assert!(hung.elapsed() >= silence - Duration::from_millis(200), "{:?}", hung.elapsed());
+    assert_eq!(down["lastError"], NOT_ANSWERING);
+    assert_eq!(setup.announced(), ["connection 1"]);
+
+    far.plan(&[], Step::Answer(Duration::ZERO));
+    let answering = Instant::now();
+    setup.shows("status", ONLINE).await;
+    assert!(answering.elapsed() < silence, "{:?}", answering.elapsed());
+    assert_eq!(setup.announced(), ["connection 1"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_adopted_tunnel_whose_coc_stopped_is_down_once_a_second_check_agrees() {
+    let far = Far::start().await;
+    let setup = adopted(&far, Options::default()).await;
+    // One connection closed without an answer is not believed.
+    far.plan(&[Step::Close], Step::Answer(Duration::ZERO));
+    let asked = far.requests();
+    until(|| far.requests() >= asked + 3).await;
+    assert_eq!(setup.listed().await["status"], ONLINE);
+    assert_eq!(setup.announced(), Vec::<String>::new());
+
+    // Long before the silence ends.
+    far.plan(&[], Step::Close);
+    let asked = far.requests();
+    let down = setup.shows("status", "REMOTE_SERVER_STATUS_FAILED").await;
+    assert!(far.requests() >= asked + 2);
+    assert_eq!(down["lastError"], NOT_ANSWERING);
+    assert_eq!(setup.announced(), ["connection 1"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_adopted_tunnel_whose_port_closes_is_connected_again_at_once() {
+    let far = Far::start().await;
+    let setup = adopted(&far, Options::default()).await;
+    let runs = setup.file("runs").lines().count();
+    far.stop();
+    until(|| setup.file("runs").lines().count() > runs).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_adopted_tunnel_whose_answers_are_late_now_and_then_tells_nothing() {
+    let far = Far::start().await;
+    let times = Options {
+        answer: Duration::from_millis(300),
+        silence: Duration::from_secs(3),
+        ..Options::default()
+    };
+    let setup = adopted(&far, times).await;
+    let late_and_good = [Step::Hang, Step::Answer(Duration::ZERO)];
+    let steps: Vec<Step> = late_and_good.into_iter().cycle().take(12).collect();
+    far.plan(&steps, Step::Answer(Duration::ZERO));
+    let asked = far.requests();
+    until(|| far.requests() >= asked + 12).await;
+    assert_eq!(setup.listed().await["status"], ONLINE);
+    assert_eq!(setup.announced(), Vec::<String>::new());
 }
 
 #[tokio::test(flavor = "multi_thread")]

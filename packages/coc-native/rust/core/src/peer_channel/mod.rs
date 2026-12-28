@@ -161,7 +161,8 @@ struct Shared {
     client: Client,
     inbound: Arc<dyn Inbound>,
     status: Mutex<HashMap<String, LinkStatus>>,
-    /// One event per sender runs at a time, whichever path brought it.
+    /// One event per sender runs at a time, whichever path brought it; reads
+    /// that keep no record run beside them.
     receivers: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     data: data::DataDir,
     /// Held while a piece of incoming data is written.
@@ -497,6 +498,11 @@ async fn receive(
     sender: &str,
     event: PeerEvent,
 ) -> Result<Option<String>, String> {
+    // A read that keeps no record is neither admitted nor committed, so it
+    // needs no turn: one that is slow must not hold up the sender's others.
+    if rpc::unrecorded_read(&event) {
+        return shared.inbound.handle(sender, event).await;
+    }
     let lock = shared.receivers.lock().entry(sender.to_owned()).or_default().clone();
     let _turn = lock.lock().await;
     let store = &shared.store;

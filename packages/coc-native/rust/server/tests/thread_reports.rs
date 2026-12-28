@@ -48,6 +48,8 @@ struct Far {
     messages: Vec<Value>,
     /// The methods it does not answer now.
     silent: Vec<&'static str>,
+    /// The methods whose answers are too late now.
+    late: Vec<&'static str>,
 }
 
 /// The other server, whose chat `c1` failed.
@@ -64,7 +66,8 @@ impl There {
             "branch": "coc/fix", "createdAt": before_end(3600000),
             "origin": { "server": "here", "project": "group-p" },
         });
-        let far = Far { sandbox, chat: Value::Null, messages: vec![], silent: vec![] };
+        let far =
+            Far { sandbox, chat: Value::Null, messages: vec![], silent: vec![], late: vec![] };
         let there = Self { calls: Arc::default(), far: Arc::new(Mutex::new(far)) };
         there.ran(ended(), "failed", Some("It broke."), "boom");
         there
@@ -112,6 +115,10 @@ impl There {
     fn silent(&self, methods: &[&'static str]) {
         self.far.lock().unwrap().silent = methods.to_vec();
     }
+
+    fn late(&self, methods: &[&'static str]) {
+        self.far.lock().unwrap().late = methods.to_vec();
+    }
 }
 
 const PR: &str = "https://github.com/acme/app/pull/12";
@@ -127,6 +134,11 @@ impl Inbound for There {
         let far = self.far.lock().unwrap();
         if far.silent.contains(&method.as_str()) {
             return Box::pin(async { Err("not now".to_owned()) });
+        }
+        if far.late.contains(&method.as_str()) {
+            // What the channel says of an answer that did not come in time.
+            let late = "no answer in time; the request may or may not have been handled";
+            return Box::pin(async move { Err(late.to_owned()) });
         }
         let answer = match method.as_str() {
             "ListSandboxes" if far.sandbox.is_null() => json!({ "sandboxes": [] }),
@@ -695,6 +707,25 @@ async fn a_thread_wrongly_taken_for_removed_goes_on_when_its_sandbox_is_listed_a
     server.patch(json!({ "reportKey": null, "reportedRuns": null }));
     assert!(server.pass().await.is_empty());
     assert_eq!(server.link()["report"]["reason"], "The thread was resolved.");
+}
+
+#[tokio::test]
+async fn a_host_whose_listing_is_late_keeps_its_threads_online_and_one_that_fails_does_not() {
+    let server = watching().await;
+    let threads =
+        || server.front.rpc("SandboxService/ListSandboxThreads", json!({ "projectId": "group-p" }));
+    server.there.late(&["ListSandboxes"]);
+    let asked = server.asked("ListSandboxes").len();
+    for _ in 0..3 {
+        let listed = threads().await;
+        assert_eq!(listed["threads"][0]["online"], true, "{listed}");
+    }
+    assert!(server.asked("ListSandboxes").len() > asked);
+
+    server.there.late(&[]);
+    server.there.silent(&["ListSandboxes"]);
+    let listed = threads().await;
+    assert_ne!(listed["threads"][0]["online"], true, "{listed}");
 }
 
 #[tokio::test]

@@ -141,6 +141,35 @@ fn only_the_newest_probe_counts_and_listing_probes_rarely() {
 }
 
 #[test]
+fn a_late_answer_keeps_the_last_online_one_until_the_silence_ends() {
+    let mut known = RemoteServerRuntime::default();
+    let health = |json: &str| Js::parse(json).unwrap();
+    let late = |at: u32| {
+        health(&format!(
+            r#"{{"status":"offline","effectiveUrl":"http://a","lastChecked":{at},"error":"This operation was aborted","late":true}}"#
+        ))
+    };
+    // Nothing answered before: the late answer is all there is.
+    assert_eq!(known.counted("s", late(1), 100.0), late(1));
+
+    let online = health(
+        r#"{"status":"online","effectiveUrl":"http://a","lastChecked":10,"serverIdentity":"box"}"#,
+    );
+    known.begin_probe("s");
+    known.end_probe("s", Some(online.clone()));
+    assert_eq!(known.counted("s", late(109), 100.0), online);
+    assert_eq!(known.counted("s", late(110), 100.0), late(110));
+    // A refusal, or a late answer from another endpoint, counts as itself.
+    let refused = health(
+        r#"{"status":"offline","effectiveUrl":"http://a","lastChecked":20,"error":"fetch failed: connection refused"}"#,
+    );
+    assert_eq!(known.counted("s", refused.clone(), 100.0), refused);
+    let elsewhere =
+        health(r#"{"status":"offline","effectiveUrl":"http://b","lastChecked":20,"late":true}"#);
+    assert_eq!(known.counted("s", elsewhere.clone(), 100.0), elsewhere);
+}
+
+#[test]
 fn a_connected_tunnel_that_keeps_failing_is_reconnected() {
     let mut known = RemoteServerRuntime::default();
     assert!(!known.tunnel_probed("t", false, true));

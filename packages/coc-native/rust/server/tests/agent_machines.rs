@@ -292,7 +292,8 @@ impl Inbound for Chats {
                 assert_eq!(body, json!({ "kinds": ["EXTENSION_KIND_PROVIDER"] }));
                 let on = json!({ "id": "provider:copilot", "enabled": true, "agentProvider": { "available": true } });
                 let off = json!({ "id": "provider:claude", "enabled": true, "agentProvider": { "available": false } });
-                (200, json!({ "extensions": [on, off] }))
+                let disabled = json!({ "id": "provider:codex", "enabled": false, "agentProvider": { "available": true } });
+                (200, json!({ "extensions": [on, off, disabled] }))
             }
             "CreateChat" if body["task"]["payload"]["prompt"] == "refuse" => {
                 (400, json!({ "code": "invalid_argument", "message": "bad task" }))
@@ -428,7 +429,11 @@ async fn chats_on_another_server_are_stopped_and_its_providers_read_over_the_cha
     assert_eq!(directory.validate_provider(&id, "copilot").await, Ok(()));
     assert_eq!(
         directory.validate_provider(&id, "claude").await.unwrap_err(),
-        "Provider 'claude' is not available on remote server \"Far box\"."
+        "Provider 'claude' is not available on \"Far box\". Available providers: copilot."
+    );
+    assert_eq!(
+        directory.validate_provider(&id, "codex").await.unwrap_err(),
+        "Provider 'codex' is not available on \"Far box\". Available providers: copilot."
     );
     assert_eq!(
         directory.auto_routing("nobody").await.unwrap_err(),

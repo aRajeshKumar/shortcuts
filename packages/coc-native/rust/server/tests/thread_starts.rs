@@ -48,6 +48,10 @@ struct Server {
 
 /// A server that knows `Far box` and is linked to it.
 async fn start() -> Server {
+    start_with_host(false).await
+}
+
+async fn start_with_host(hosting: bool) -> Server {
     let data = tempfile::tempdir().unwrap();
     let chats = ChatDatabase::default();
     chats.open(data.path().to_str().unwrap()).unwrap();
@@ -72,9 +76,38 @@ async fn start() -> Server {
         thread_starts: Some(starts),
         ..Stores::default()
     };
-    let off = json!({ "host": true, "enabled": false });
-    let answers = Answers::from([("sandbox-context", off.into())]);
+    let off = json!({ "host": true, "enabled": hosting });
+    let answers = Answers::from([
+        ("sandbox-context", off.into()),
+        (
+            "sandbox-host",
+            crate::common::NodeAnswer::reply(|body| {
+                let body: Value = serde_json::from_str(body).unwrap();
+                let request: Value =
+                    serde_json::from_str(body["request"].as_str().unwrap()).unwrap();
+                let value = match request["op"].as_str().unwrap() {
+                    "settings" => json!({ "maxSandboxes": 10 }),
+                    "now" => json!("2026-01-01T00:00:00.000Z"),
+                    _ => Value::Null,
+                };
+                json!({ "result": json!({ "ok": value }).to_string() }).to_string()
+            }),
+        ),
+        (
+            "sandbox-thread-provider",
+            crate::common::NodeAnswer::reply(|body| {
+                let body: Value = serde_json::from_str(body).unwrap();
+                let result = if body["provider"] == "claude" || body["provider"] == "auto" {
+                    json!({ "allowed": false, "message": "Provider 'claude' is not available on \"Desk\". Available providers: copilot." })
+                } else {
+                    json!({ "allowed": true })
+                };
+                json!({ "result": result }).to_string()
+            }),
+        ),
+    ]);
     let front = Front::start_with("SandboxService", stores, answers, None).await;
+    front.stores.sandboxes.as_ref().unwrap().engine(data.path().to_str().unwrap()).unwrap();
 
     let remote = Remote::start("there").await;
     front.store("remote_servers/open", json!({})).await;
@@ -229,4 +262,77 @@ async fn a_server_that_does_not_host_sandboxes_refuses_the_thread() {
     assert_eq!(answer["refused"]["status"], 403, "{answer}");
     let wrong = ask(json!("no object")).await.unwrap_err();
     assert!(wrong.to_string().contains("malformed thread start"), "{wrong}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn receiving_server_refuses_an_unavailable_provider_before_making_a_sandbox() {
+    let server = start_with_host(true).await;
+    server.linked().await;
+    let before = server.threads.list("group-p").unwrap();
+    let body = json!({
+        "requestId": "r", "repos": [], "origin": { "server": "me" },
+        "firstChat": { "content": "Go", "provider": "claude" }
+    });
+    let answer = server
+        .other
+        .request("here", THREAD_START, &body.to_string(), Duration::from_secs(5))
+        .await
+        .unwrap()
+        .unwrap();
+    let answer: Value = serde_json::from_str(&answer).unwrap();
+    assert_eq!(answer["refused"]["status"], 409);
+    assert_eq!(
+        answer["refused"]["message"],
+        "Provider 'claude' is not available on \"Desk\". Available providers: copilot."
+    );
+    assert_eq!(server.threads.list("group-p").unwrap(), before);
+    let db = server.front.stores.chats.as_ref().unwrap().get().unwrap();
+    let sandboxes = Documents::new(db, "sandboxes").unwrap();
+    assert!(sandboxes.list("_server").unwrap().is_empty());
+    let enabled = json!({
+        "requestId": "r2", "repos": [], "origin": { "server": "me" },
+        "firstChat": { "content": "Go", "provider": "copilot" }
+    });
+    let answer = server
+        .other
+        .request("here", THREAD_START, &enabled.to_string(), Duration::from_secs(5))
+        .await
+        .unwrap()
+        .unwrap();
+    let answer: Value = serde_json::from_str(&answer).unwrap();
+    assert_eq!(answer["refused"]["status"], 400, "{answer}");
+
+    let automatic = json!({
+        "requestId": "r3", "repos": [], "origin": { "server": "me" },
+        "firstChat": { "content": "Go", "provider": "auto" }
+    });
+    let answer = server
+        .other
+        .request("here", THREAD_START, &automatic.to_string(), Duration::from_secs(5))
+        .await
+        .unwrap()
+        .unwrap();
+    let answer: Value = serde_json::from_str(&answer).unwrap();
+    assert_eq!(answer["refused"]["status"], 400, "{answer}");
+
+    sandboxes
+        .put(
+            "_server",
+            "sb-existing",
+            &json!({
+                "id": "sb-existing", "workspaceId": "sandbox-sb-existing",
+                "status": "ready", "requestId": "r", "createdAt": "2026-01-01T00:00:00.000Z"
+            })
+            .to_string(),
+            0,
+        )
+        .unwrap();
+    let answer = server
+        .other
+        .request("here", THREAD_START, &body.to_string(), Duration::from_secs(5))
+        .await
+        .unwrap()
+        .unwrap();
+    let answer: Value = serde_json::from_str(&answer).unwrap();
+    assert_eq!(answer["sandbox"]["id"], "sb-existing", "{answer}");
 }

@@ -918,6 +918,24 @@ async fn starting_front(known: Value, extras: Value) -> (Front, tempfile::TempDi
         ("sandbox-host", NodeAnswer::reply(full_host)),
         ("sandbox-thread-host", NodeAnswer::from(known)),
         ("sandbox-thread-extras", NodeAnswer::from(extras)),
+        (
+            "sandbox-thread-provider",
+            NodeAnswer::reply(|body| {
+                let body: Value = serde_json::from_str(body).unwrap();
+                if body["provider"] == "unreadable" {
+                    return json!({ "error": "provider list unavailable" }).to_string();
+                }
+                let machine = if body["serverId"] == "local" { "Desk" } else { "Laptop" };
+                let answer = if body["provider"] == "claude" {
+                    json!({ "allowed": false, "message": format!(
+                    "Provider 'claude' is not available on \"{machine}\". Available providers: copilot."
+                ) })
+                } else {
+                    json!({ "allowed": true })
+                };
+                json!({ "result": answer }).to_string()
+            }),
+        ),
     ];
     let (front, data, db) = open_on(Front::start_answering("SandboxService", answers).await).await;
     engine(&front, data.path(), "ensureReady", json!({ "id": "none" })).await;
@@ -932,6 +950,38 @@ async fn starting_front(known: Value, extras: Value) -> (Front, tempfile::TempDi
     });
     std::fs::write(folder.join("group.json"), group.to_string()).unwrap();
     (front, data, db)
+}
+
+#[tokio::test]
+async fn unreadable_remote_provider_list_leaves_the_thread_to_its_host() {
+    let (front, _data, db) = starting_front(far(json!({})), json!({ "extras": "{}" })).await;
+    let answer = front
+        .rpc(
+            START,
+            json!({
+                "projectId": "group-p1", "content": "Go", "provider": "unreadable"
+            }),
+        )
+        .await;
+    let [link] = &stored_threads(&db)[..] else { panic!("one thread: {answer}") };
+    assert_eq!(answer["thread"]["id"], link["id"]);
+    assert_eq!(link["ask"]["body"]["firstChat"]["provider"], "unreadable");
+}
+
+#[tokio::test]
+async fn auto_provider_is_kept_for_the_host_without_a_provider_list_check() {
+    let (front, _data, db) = starting_front(far(json!({})), json!({ "extras": "{}" })).await;
+    let answer = front
+        .rpc(
+            START,
+            json!({
+                "projectId": "group-p1", "content": "Go", "provider": "auto"
+            }),
+        )
+        .await;
+    let [link] = &stored_threads(&db)[..] else { panic!("one thread: {answer}") };
+    assert_eq!(link["ask"]["body"]["firstChat"]["provider"], "auto");
+    assert!(!asked(&front).iter().any(|(name, _)| name == "sandbox-thread-provider"));
 }
 
 fn far(over: Value) -> Value {
@@ -1000,7 +1050,7 @@ async fn a_thread_on_another_server_takes_its_files_skills_and_first_message_alo
     assert_eq!(link["ask"], ask);
     let asked = asked(&front);
     let names: Vec<_> = asked.iter().map(|(name, _)| name.as_str()).collect();
-    assert_eq!(names, ["sandbox-thread-host", "sandbox-thread-extras"]);
+    assert_eq!(names, ["sandbox-thread-host", "sandbox-thread-provider", "sandbox-thread-extras"]);
 
     // Started again with its own options, without the files sent with it.
     let again = front.rpc(AGAIN, json!({ "projectId": "group-p1", "id": id })).await;
@@ -1010,6 +1060,32 @@ async fn a_thread_on_another_server_takes_its_files_skills_and_first_message_alo
     let chat = &next["ask"]["body"]["firstChat"];
     assert_eq!(chat["provider"], "codex");
     assert_eq!(chat["attachments"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn unavailable_provider_refuses_a_local_or_remote_thread_before_it_is_stored() {
+    for (server, machine) in [("local", "Desk"), ("far", "Laptop")] {
+        let extras = json!({ "extras": "{}" });
+        let (front, data, db) = starting_front(far(json!({})), extras).await;
+        let group = data.path().join("repos").join("group-p1").join("group.json");
+        let mut settings: Value = serde_json::from_slice(&std::fs::read(&group).unwrap()).unwrap();
+        settings["runOn"]["serverId"] = json!(server);
+        std::fs::write(group, settings.to_string()).unwrap();
+        let request = json!({
+            "projectId": "group-p1", "content": "Go", "provider": "claude"
+        });
+        let answer = front.rpc(START, request).await;
+        assert_eq!(answer["code"], "failed_precondition", "{answer}");
+        assert_eq!(
+            answer["message"],
+            format!(
+            "Provider 'claude' is not available on \"{machine}\". Available providers: copilot."
+        )
+        );
+        assert!(stored_threads(&db).is_empty());
+        let records = Documents::new(db.clone(), "sandboxes").unwrap();
+        assert!(records.list("_server").unwrap().is_empty());
+    }
 }
 
 /// A refusal of its server is in `thread_starts.rs`.

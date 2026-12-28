@@ -175,6 +175,16 @@ impl Host for EngineHost {
                 "putRecord" => self.put(args).await,
                 "git" => git(&args).await,
                 "credentialHeader" => self.credential_header(&args).await,
+                "validateThreadProvider" => {
+                    let provider = args.first().map(Js::js_string).unwrap_or_default();
+                    let body = json!({ "serverId": "local", "provider": provider });
+                    let answer =
+                        rpc::query_and_wait(&self.node().await?, "sandbox-thread-provider", &body)
+                            .await
+                            .map_err(|error| ToolError::new(error.to_string()))?;
+                    Js::parse(&answer.to_string())
+                        .ok_or_else(|| ToolError::new("The provider's availability is not JSON"))
+                }
                 "pullRequestState" => {
                     let url = args.first().map(Js::js_string).unwrap_or_default();
                     let state = state(&self.credentials, &self.scope().await?, &url).await;

@@ -104,6 +104,8 @@ pub(super) struct Asked {
     pub extras: Extras,
     /// Its first chat as it was sent, not checked yet.
     pub first_chat: Option<Js>,
+    /// A thread's explicitly selected provider, if any.
+    pub thread_provider: Js,
     /// For this server's own project, which needs no hosting switch: the
     /// ignored files to copy in, one entry per repo.
     pub copy: Option<Js>,
@@ -166,6 +168,7 @@ impl Reads {
             origin: origin.unwrap_or(Js::Undef),
             extras,
             first_chat: request.first_chat.map(first_chats::sent),
+            thread_provider: Js::Undef,
             copy: None,
         };
         detached(async move {
@@ -191,6 +194,9 @@ impl Reads {
         let first_chat = asked.first_chat.map(first_chats::read).transpose();
         let first_chat = first_chat.map_err(NotMade::invalid)?;
         let mut options = vec![];
+        if asked.thread_provider.truthy() {
+            options.push(("threadProvider", asked.thread_provider));
+        }
         if asked.origin.truthy() {
             let args = Js::obj(vec![
                 ("origin", asked.origin),

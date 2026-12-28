@@ -250,6 +250,8 @@ impl Reads {
 
         let away = server != Js::str(LOCAL);
         let plan = self.plan(project, request, group, &place, away).await?;
+        let provider = text(&plan.repos.prop("request").prop("provider"));
+        self.check_thread_provider(&server.js_string(), &provider).await?;
         let (snapshot, extensions) = self.extras(project, away).await?;
         // The name the server is told this one goes by.
         let machine = known["machine"].as_str().unwrap_or_default();
@@ -476,6 +478,7 @@ fn new_link(
         ("projectExtensions", extensions),
         ("pluginSnapshot", snapshot.prop("snapshot")),
         ("firstChat", first_chat),
+        ("threadProvider", if on_host.truthy() { Js::Undef } else { request.prop("provider") }),
     ]);
     let ask = Js::obj(vec![
         ("body", body),

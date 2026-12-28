@@ -67,6 +67,7 @@ use crate::running_work::{head, RunningWork};
 use crate::services::chat_context::ChatContext;
 use crate::services::project_service::registered_repos;
 use crate::services::queue_rows::QUEUE_PREFIX;
+use crate::services::server_info::server_name;
 use crate::services::{failed, Answer, Registry};
 use crate::stores::Stores;
 use crate::turn_after::known_provider;
@@ -74,6 +75,7 @@ use crate::turn_context::TurnPlaces;
 use crate::turn_end::to_value;
 use crate::turn_start::TurnStarts;
 use crate::usage_limits::UsageLimits;
+use crate::workspace_directory::{check_provider, Directory};
 
 /// `API_VERSION` of coc-api's `src/api-version.ts`.
 const API_VERSION: i32 = 55;
@@ -375,6 +377,43 @@ impl OwnAnswers {
         tokio::time::sleep(FLUSH).await;
     }
 
+    async fn thread_provider(&self, body: &Value) -> Result<Value, String> {
+        let provider = body["provider"].as_str().ok_or("provider is missing")?;
+        let server = body["serverId"].as_str().ok_or("server is missing")?;
+        let result = if server == "local" {
+            let config = self
+                .stores
+                .settings
+                .as_ref()
+                .and_then(|settings| settings.snapshot())
+                .ok_or("settings are not open")?
+                .config;
+            let machine = server_name(&config, &hostname());
+            let listed = self.providers.all(&self.config_file, false)?;
+            let providers = listed["providers"].as_array().ok_or("provider list is missing")?;
+            let entries = providers.iter().filter_map(|entry| {
+                Some((
+                    entry["id"].as_str()?.to_owned(),
+                    entry["enabled"].as_bool()?,
+                    entry["available"].as_bool()?,
+                ))
+            });
+            check_provider(provider, &machine, entries)
+        } else {
+            let servers =
+                self.stores.remote_servers.clone().ok_or("remote servers are unavailable")?;
+            let peers =
+                self.stores.peer_channel.clone().ok_or("the peer channel is unavailable")?;
+            Directory::new(servers, peers, Default::default())
+                .probe_provider(server, provider)
+                .await?
+        };
+        Ok(match result {
+            Ok(()) => json!({ "allowed": true }),
+            Err(message) => json!({ "allowed": false, "message": message }),
+        })
+    }
+
     /// The answer to the query `name`; `None` for an unknown one.
     pub async fn answer(&self, name: &str, body: &Value) -> Option<Result<Value, String>> {
         Some(match name {
@@ -495,6 +534,7 @@ impl OwnAnswers {
                 })
             }
             "agent-providers" => self.providers.all(&self.config_file, body["checkSdk"] == true),
+            "sandbox-thread-provider" => return Some(self.thread_provider(body).await),
             "provider-install" => {
                 Ok(self.providers.install_plan(body["provider"].as_str().unwrap_or_default()))
             }

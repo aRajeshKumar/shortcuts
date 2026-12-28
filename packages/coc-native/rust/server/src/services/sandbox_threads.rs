@@ -10,6 +10,7 @@
 //! of pull requests that a sandbox no longer tracks (`sandbox-threads-listed`).
 
 use std::collections::HashMap;
+use std::time::Duration;
 
 use coc_api::v1::{
     DeleteSandboxRequest, DeleteSandboxThreadRequest, DeleteSandboxThreadResponse,
@@ -163,6 +164,49 @@ impl Reads {
     pub async fn ask_threads(&self, name: &str, body: Value) -> Result<Value, Answer> {
         let answer = query_and_wait(&self.node, name, &body).await;
         answer.map_err(|error| query_failed("looking up the project's threads", error))
+    }
+
+    pub(super) async fn check_thread_provider(
+        &self,
+        server: &str,
+        provider: &str,
+    ) -> Result<(), Answer> {
+        if provider.is_empty() || provider == "auto" {
+            return Ok(());
+        }
+        let body = json!({ "serverId": server, "provider": provider });
+        let query = self.ask_threads("sandbox-thread-provider", body);
+        let answer = if server == LOCAL {
+            query.await?
+        } else {
+            match tokio::time::timeout(Duration::from_secs(5), query).await {
+                Ok(Ok(answer)) => answer,
+                Ok(Err(error)) => {
+                    eprintln!("[coc-server] Could not read providers on {server}: {error:?}; its host will check the thread.");
+                    return Ok(());
+                }
+                Err(_) => {
+                    eprintln!("[coc-server] Reading providers on {server} timed out; its host will check the thread.");
+                    return Ok(());
+                }
+            }
+        };
+        match answer["allowed"].as_bool() {
+            Some(true) => Ok(()),
+            Some(false) => match answer["message"].as_str() {
+                Some(message) if !message.is_empty() => Err(super::sandbox_writes::refusal(409, message)),
+                _ if server != LOCAL => {
+                    eprintln!("[coc-server] Invalid provider response from {server}; its host will check the thread.");
+                    Ok(())
+                }
+                _ => Err(failed("checking the thread's provider", "no refusal message")),
+            },
+            None if server != LOCAL => {
+                eprintln!("[coc-server] Invalid provider response from {server}; its host will check the thread.");
+                Ok(())
+            }
+            None => Err(failed("checking the thread's provider", "no provider availability answer")),
+        }
     }
 }
 

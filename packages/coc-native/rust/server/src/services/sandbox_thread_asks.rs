@@ -167,6 +167,11 @@ pub(super) fn asked(body: &Js, copy: Option<Js>) -> Result<Asked, Answer> {
     let snapshot = body.prop("pluginSnapshot").stringify().unwrap_or_default();
     let extensions = Some(body.prop("projectExtensions")).filter(Js::truthy);
     let first_chat = body.prop("firstChat");
+    let thread_provider = if first_chat.truthy() {
+        first_chat.prop("provider")
+    } else {
+        body.prop("threadProvider")
+    };
     Ok(Asked {
         repos: body.prop("repos"),
         available: body.prop("available"),
@@ -178,6 +183,7 @@ pub(super) fn asked(body: &Js, copy: Option<Js>) -> Result<Asked, Answer> {
         origin: body.prop("origin"),
         extras: Extras::read(&snapshot, extensions),
         first_chat: (first_chat != Js::Undef).then_some(first_chat),
+        thread_provider,
         copy,
     })
 }

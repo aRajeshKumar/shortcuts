@@ -14,6 +14,7 @@
 //!   minFreeBytes?, maxBusy?, minAvailableMemBytes?, prewarm?, maxPreparing?,
 //!   parkDays?, cacheDays?, checksCredentials?, authHosts? }`, read anew each time.
 //! - `prepareLocation()`: an error says why no sandbox can be made now (503).
+//! - `validateThreadProvider(provider)`: whether a thread's provider is ready.
 //! - `now()`: ISO time.
 //! - `record(id)`, `records()`, `putRecord(record)`: the record store.
 //! - `isBusy(record)`, `isAutoBusy(record)`, `lastActivity(record)` (ms, null
@@ -825,6 +826,17 @@ impl<H: Host + Send + Sync + 'static> Engine<H> {
             });
             if let Some(earlier) = earlier {
                 return Ok(earlier.clone());
+            }
+        }
+        let provider = options.prop("threadProvider");
+        if provider.truthy() && !is(&provider, "auto") {
+            let checked = inner.ask_host("validateThreadProvider", vec![provider]).await?;
+            match checked.prop("allowed") {
+                Js::Bool(true) => {}
+                Js::Bool(false) if !text(&checked, "message").is_empty() => {
+                    return Err(refuse(409, text(&checked, "message")));
+                }
+                _ => return Err(refuse(503, "The provider's availability could not be read")),
             }
         }
         let bad = |error| refuse(400, error);

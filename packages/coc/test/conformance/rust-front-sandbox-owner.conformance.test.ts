@@ -352,11 +352,11 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
         }
         setProject({
             runOn: { serverId: 'local' }, environmentId: environment.id, instructions: 'Be kind', repoPins: { 'ws-app': ['README.md'] },
-            sandboxSetup: { 'ws-app': { copy: ['.env'] } }, remoteRepos: [{ url: URL_LIB, readOnly: true }], models: { threads: { provider: 'claude', effortTier: 'low' } },
+            sandboxSetup: { 'ws-app': { copy: ['.env'] } }, remoteRepos: [{ url: URL_LIB, readOnly: true }], models: { threads: { provider: 'copilot', effortTier: 'low' } },
         });
         const one = (await begin({ attachments: [attachment] })).thread;
         seen.threadStarted = await started(one, 'THREAD1');
-        const two2 = (await begin({ title: ' Named ', mode: 'ask', provider: 'codex', model: 'gpt-5', reasoningEffort: 'high' })).thread;
+        const two2 = (await begin({ title: ' Named ', mode: 'ask', provider: 'copilot', model: 'gpt-5', reasoningEffort: 'high' })).thread;
         seen.threadNamed = await started(two2, 'THREAD2');
         seen.restartRefused = [
             await refusal(client.restartSandboxThread({ projectId: '', id: one!.id })), await refusal(client.restartSandboxThread({ projectId: 'group-p', id: 'a-b' })),

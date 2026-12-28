@@ -86,6 +86,24 @@ fn items(value: &Js) -> &[Js] {
     }
 }
 
+pub(crate) fn check_provider(
+    provider: &str,
+    machine: &str,
+    entries: impl IntoIterator<Item = (String, bool, bool)>,
+) -> Result<(), String> {
+    let available: Vec<String> = entries
+        .into_iter()
+        .filter_map(|(id, enabled, ready)| (enabled && ready).then_some(id))
+        .collect();
+    if available.iter().any(|id| id == provider) {
+        return Ok(());
+    }
+    let choices = if available.is_empty() { "none".to_owned() } else { available.join(", ") };
+    Err(format!(
+        "Provider '{provider}' is not available on \"{machine}\". Available providers: {choices}."
+    ))
+}
+
 fn text(value: &Js, key: &str) -> Option<String> {
     match value.prop(key) {
         Js::Str(text) => Some(text),
@@ -486,25 +504,36 @@ impl Directory {
 
     /// Fails unless server `id` has `provider` on and ready.
     pub async fn validate_provider(&self, id: &str, provider: &str) -> Result<(), String> {
+        self.probe_provider(id, provider).await?
+    }
+
+    /// An unreadable list is distinct from a list that refuses the provider.
+    pub(crate) async fn probe_provider(
+        &self,
+        id: &str,
+        provider: &str,
+    ) -> Result<Result<(), String>, String> {
         let server = self.reachable(id)?;
         let kinds = json!({ "kinds": ["EXTENSION_KIND_PROVIDER"] });
         let until = Instant::now() + self.waits.patience;
         let listed = self.read_before_acting(&server, LIST_EXTENSIONS, &kinds, until).await;
         let listed = listed.map_err(|error| error.message)?;
-        let wanted = Js::Str(format!("provider:{provider}"));
-        let found =
-            items(&listed.prop("extensions")).iter().find(|one| one.prop("id") == wanted).cloned();
-        let ready = found.is_some_and(|found| {
-            found.prop("enabled") == Js::Bool(true)
-                && found.prop("agentProvider").prop("available") == Js::Bool(true)
+        let extensions = listed.prop("extensions");
+        let extensions = match extensions {
+            Js::Arr(extensions) => extensions,
+            Js::Undef => Vec::new(),
+            _ => return Err(format!("Could not read the providers on \"{}\".", name(&server))),
+        };
+        let entries = extensions.into_iter().filter_map(|entry| {
+            let id = text(&entry, "id")?;
+            let id = id.strip_prefix("provider:")?.to_owned();
+            Some((
+                id,
+                entry.prop("enabled") == Js::Bool(true),
+                entry.prop("agentProvider").prop("available") == Js::Bool(true),
+            ))
         });
-        match ready {
-            true => Ok(()),
-            false => Err(format!(
-                "Provider '{provider}' is not available on remote server \"{}\".",
-                name(&server)
-            )),
-        }
+        Ok(check_provider(provider, &name(&server), entries))
     }
 
     async fn chat_state(

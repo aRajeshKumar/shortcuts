@@ -34,7 +34,7 @@ test.beforeAll(async () => {
     script = result.outputFiles[0].text;
 });
 
-test('steered status stays compact, readable and separate from queued delivery', async ({ page }, testInfo) => {
+test('steered messages have no label and queued delivery remains visible', async ({ page }, testInfo) => {
     await page.route('http://steered.test/**', route => route.fulfill(
         new URL(route.request().url()).pathname === '/'
             ? { contentType: 'text/html', body: '<html><body style="margin:0"><main id="fixture" class="p-4 bg-white dark:bg-page-dark"></main></body></html>' }
@@ -43,9 +43,7 @@ test('steered status stays compact, readable and separate from queued delivery',
     await page.goto('http://steered.test/');
     await page.addStyleTag({ content: css });
     await page.addScriptTag({ content: script });
-    const label = page.getByTestId('steered-label');
-    await expect(label).toHaveText('Follow-up sent during reply');
-    await expect(label).toHaveCount(1);
+    await expect(page.getByTestId('steered-label')).toHaveCount(0);
     await expect(page.getByTestId('queued-label')).toHaveText('Queued · 1');
     await expect(page.getByTestId('user-plain-text').first()).toHaveText('Please check the attached screenshot and keep the message content intact.');
     await expect(page.getByTestId('image-gallery').locator('img')).toBeVisible();
@@ -54,35 +52,15 @@ test('steered status stays compact, readable and separate from queued delivery',
         await page.setViewportSize({ width, height: 700 });
         for (const dark of [false, true]) {
             await page.locator('html').evaluate((el, enabled) => el.classList.toggle('dark', enabled), dark);
-            const metrics = await label.evaluate(el => {
-                const style = getComputedStyle(el);
+            const metrics = await page.getByTestId('user-plain-text').first().evaluate(el => {
                 const card = el.closest('.turn-bubble')!;
-                const luminance = (color: string) => {
-                    const channels = color.match(/\d+/g)!.slice(0, 3).map(v => {
-                        const c = Number(v) / 255;
-                        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-                    });
-                    return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
-                };
-                const fg = luminance(style.color);
-                const bg = luminance(getComputedStyle(card).backgroundColor);
                 return {
-                    contrast: (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05),
-                    height: el.getBoundingClientRect().height,
                     overflow: document.documentElement.scrollWidth - innerWidth,
                     cardOverflow: card.scrollWidth - card.clientWidth,
-                    padding: style.padding, border: style.borderWidth, font: style.fontFamily,
-                    interactive: el.matches('button, a, [role="button"], [tabindex]'),
                 };
             });
-            expect(metrics.contrast).toBeGreaterThanOrEqual(4.5);
-            expect(metrics.height).toBe(16);
             expect(metrics.overflow).toBeLessThanOrEqual(0);
             expect(metrics.cardOverflow).toBeLessThanOrEqual(0);
-            expect(metrics.padding).toBe('0px');
-            expect(metrics.border).toBe('0px');
-            expect(metrics.font).not.toContain('monospace');
-            expect(metrics.interactive).toBe(false);
             await page.screenshot({ path: testInfo.outputPath(`steered-${width}-${dark ? 'dark' : 'light'}.png`) });
         }
     }

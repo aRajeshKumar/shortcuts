@@ -1,6 +1,6 @@
 /**
  * AI emoji reactions (`react` tool): read from the reply's tool calls and
- * shown under the user's message bubble.
+ * shown overlapping the user's message bubble.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { render } from '@testing-library/react';
@@ -76,7 +76,7 @@ describe('getUserTurnReaction', () => {
 });
 
 describe('ConversationTurnBubble reaction pill', () => {
-    it('keeps the reaction under a user bubble when saved history replaces the live reply', () => {
+    it('keeps the reaction overlapping the user bubble when saved history replaces the live reply', () => {
         const userTurn = user('done all');
         const liveReply = reply([call('🎉')]);
         const { getByTestId, rerender } = render(<ConversationTurnBubble turn={userTurn} reaction={getUserTurnReaction([userTurn, liveReply], 0)} />);
@@ -84,6 +84,9 @@ describe('ConversationTurnBubble reaction pill', () => {
         rerender(<ConversationTurnBubble turn={userTurn} reaction={getUserTurnReaction([userTurn, savedReply], 0)} />);
         expect(getByTestId('turn-reaction').textContent).toBe('🎉1');
         expect(getByTestId('turn-reaction').getAttribute('aria-label')).toBe('AI reacted with 🎉');
+        expect(getByTestId('turn-reaction').className).toContain('bottom-0');
+        expect(getByTestId('turn-reaction').className).toContain('translate-y-1/2');
+        expect(getByTestId('turn-reaction').closest('.turn-bubble')).toBeTruthy();
     });
 
     it('shows nothing without a reaction', () => {

@@ -93,13 +93,10 @@ describe('ConversationTurnBubble turnSource badge', () => {
 });
 
 describe('ConversationTurnBubble steered label', () => {
-    it('labels a user turn that was steered into the running turn', () => {
+    it('does not label a user turn that was steered into the running turn', () => {
         const { container } = render(<ConversationTurnBubble turn={makeTurn({ steered: true })} />);
-        const label = container.querySelector('[data-testid="steered-label"]');
-        expect(label?.textContent).toBe('Follow-up sent during reply');
-        expect(label?.closest('.turn-bubble')).toBeTruthy();
-        expect(label?.getAttribute('role')).toBeNull();
-        expect(label?.getAttribute('tabindex')).toBeNull();
+        expect(container.querySelector('[data-testid="steered-label"]')).toBeNull();
+        expect(container.textContent).not.toContain('Follow-up sent during reply');
         expect(container.querySelector('[data-testid="user-plain-text"]')?.textContent).toBe('Hello');
     });
 

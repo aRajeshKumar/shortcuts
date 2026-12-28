@@ -302,8 +302,8 @@ describe('ConversationTurnBubble — hover action bar', () => {
         fireEvent.click(more);
         expect(more.getAttribute('aria-expanded')).toBe('true');
         expect(menu.className).not.toContain('hidden');
-        expect(within(menu as HTMLElement).getByText('Pin')).toBeTruthy();
-        expect(within(menu as HTMLElement).getByText('Archive')).toBeTruthy();
+        expect(within(menu as HTMLElement).queryByText('Pin')).toBeNull();
+        expect(within(menu as HTMLElement).queryByText('Archive')).toBeNull();
         // Copy is on the bar, so the menu does not repeat it.
         expect(within(menu as HTMLElement).queryByText('Copy')).toBeNull();
 
@@ -311,14 +311,12 @@ describe('ConversationTurnBubble — hover action bar', () => {
         expect(menu.className).toContain('hidden');
     });
 
-    it('runs a ⋯ menu action and closes the menu', () => {
-        const onPin = vi.fn();
-        const { container } = render(<ConversationTurnBubble turn={makeTurn()} turnIndex={4} onPinTurn={onPin} />);
+    it('also hides Unpin and Unarchive in the ⋯ menu', () => {
+        const { container } = render(<ConversationTurnBubble turn={makeTurn({ pinnedAt: '2026-04-20T07:32:43Z', archived: true })} turnIndex={4} onPinTurn={vi.fn()} onArchiveTurn={vi.fn()} />);
         fireEvent.click(container.querySelector('[data-testid="bubble-more-btn"]')!);
         const menu = container.querySelector('[data-testid="turn-more-menu"]') as HTMLElement;
-        fireEvent.click(within(menu).getByText('Pin'));
-        expect(onPin).toHaveBeenCalledWith(4, true);
-        expect(menu.className).toContain('hidden');
+        expect(within(menu).queryByText('Unpin')).toBeNull();
+        expect(within(menu).queryByText('Unarchive')).toBeNull();
     });
 
     it('Reply quotes the whole message through onAttachContext', () => {

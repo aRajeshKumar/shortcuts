@@ -26,7 +26,7 @@ import { QuickAskTurnLayer } from '../quick-ask/QuickAskTurnLayer';
 import type { ClientSideNote, QuickAskSelection } from '../quick-ask/types';
 import { getSpaCocClient } from '../../../api/cocClient';
 import { lookupCloneBaseUrl } from '../../../repos/cloneRegistry';
-import { copyHtmlToClipboard, copyImageToClipboard, splitMarkdownSections, copyText, isInsecureContext } from '../../../utils/format';
+import { copyHtmlToClipboard, copyImageToClipboard, splitMarkdownSections, copyText, isInsecureContext, formatRelativeTime } from '../../../utils/format';
 import { embedMathCssForCopy } from '../../../utils/snapshot-copy-utils';
 import { getLinkHrefFromEventTarget } from '@plusplusoneplusplus/tiptap-kit/link';
 import { openLink } from '../../../utils/link-handler';
@@ -1417,11 +1417,6 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
             ? [...assistantRender.toolById.values()].filter(call => !assistantRender.toolParentById.has(call.id)) : []),
         [assistantRender],
     );
-    // A finished reply with no text of its own (only tool calls), like a thread
-    // working between messages from the orchestrator.
-    const toolOnlyReply = !isUser && !turn.streaming && !turn.isError && !!assistantRender
-        && assistantRender.chunks.length > 0
-        && !assistantRender.chunks.some(chunk => chunk.kind === 'content' && !!chunk.html?.replace(/<[^>]*>/g, '').trim());
     const injectedBlocks = useMemo(
         () => isUser ? extractInjectedBlocks(copyTurnContent(turn)) : { text: '' },
         [isUser, turn.content],
@@ -1642,16 +1637,17 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
             : (editTurnDisabledReason ?? null);
 
     const [moreOpen, setMoreOpen] = useState(false);
+    const [relativeTimeNow, setRelativeTimeNow] = useState(() => Date.now());
     // Open the ⋯ menu upward when the bar sits near the bottom of the window.
     const [moreOpensUp, setMoreOpensUp] = useState(false);
     // Narrow panes: keep the right-aligned menu from running off the left edge.
     const [moreWidth, setMoreWidth] = useState(256);
     const actionBarRef = useRef<HTMLDivElement>(null);
     useDismiss(moreOpen, [actionBarRef], () => setMoreOpen(false));
-    const moreMenuItems = useMemo(
-        () => contextMenuItems.filter(item => !item.separator && !item.children && !BAR_OWNED_MENU_LABELS.has(item.label)),
-        [contextMenuItems],
-    );
+    const moreMenuItems = useMemo(() => {
+        const hiddenLabels = new Set([tr('chat.pin'), tr('chat.unpin'), tr('common.archive'), tr('chat.unarchive')]);
+        return contextMenuItems.filter(item => !item.separator && !item.children && !BAR_OWNED_MENU_LABELS.has(item.label) && !hiddenLabels.has(item.label));
+    }, [contextMenuItems]);
     const turnTimestamp = turn.timestamp ? (() => {
         const d = new Date(turn.timestamp);
         return (
@@ -1832,7 +1828,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
             turn.interrupted && 'interrupted',
             turn.archived && 'opacity-50',
             'py-1.5',
-            isUser && reaction && 'pb-9'
+            isUser && reaction && 'pb-4'
         )}
             {...(wsId ? { 'data-ws-id': wsId } : {})}
             {...(taskId ? { 'data-chat-id': taskId } : {})}
@@ -1868,15 +1864,12 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                                 ? 'bg-[#fff8c5] dark:bg-[#3a3520] border border-[#f0d878] dark:border-[#a08020]'
                                 : 'bg-[#f3f4f6] dark:bg-[#2a2a2c]'
                         )
-                        : cn('turn-body flex-1 min-w-0 [container-type:inline-size] [container-name:turn-body]',
-                            // Room under the reply for its hover bar, so the bar never covers the reply's first row (a tool-calls bar).
-                            // A reply that is only tool calls floats its bar on its top edge instead, so runs of them sit close together.
-                            !isScript && !toolOnlyReply && 'pb-6')
+                        : 'turn-body flex-1 min-w-0 [container-type:inline-size] [container-name:turn-body]'
                 )}
+                onMouseEnter={() => setRelativeTimeNow(Date.now())}
+                onFocusCapture={() => setRelativeTimeNow(Date.now())}
             >
-                {/* Claude-style hover action bar: Reply, Copy, Edit (user) and a ⋯ menu holding the reply's details
-                    (provider, model, time, tokens) and the less common actions. Script output keeps an inline header
-                    because its exit status is part of the result. */}
+                {/* Script output keeps an inline header because its exit status is part of the result. */}
                 <div
                     ref={actionBarRef}
                     className={cn(
@@ -1885,12 +1878,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                             ? 'relative mb-1 flex min-h-[16px] flex-wrap items-center gap-1.5'
                             : cn(
                                 'turn-action-bar absolute z-20 flex flex-nowrap items-center rounded-lg p-0.5',
-                                // User bubbles float the bar on their top edge; replies keep it on the row under the text, like the Claude app.
-                                isUser
-                                    ? '-top-4 right-2 border border-line bg-white shadow-sm dark:border-line-dark dark:bg-panel-dark'
-                                    : toolOnlyReply
-                                        ? '-top-4 right-10 border border-line bg-white shadow-sm dark:border-line-dark dark:bg-panel-dark'
-                                        : 'bottom-0 left-0',
+                                '-top-4 right-2 border border-line bg-white shadow-sm dark:border-line-dark dark:bg-panel-dark',
                                 'transition-opacity',
                                 moreOpen
                                     ? 'opacity-100'
@@ -1996,6 +1984,15 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                         <MoreIcon />
                     </button>
                     </span>
+                    {!isScript && turn.timestamp && (
+                        <span
+                            className="shrink-0 whitespace-nowrap px-1 text-ink-faint"
+                            title={new Date(turn.timestamp).toLocaleString(locale)}
+                            data-testid="turn-relative-time"
+                        >
+                            {formatRelativeTime(turn.timestamp, relativeTimeNow)}
+                        </span>
+                    )}
                     {/* The details and view actions stay mounted (hidden) so the raw toggle and stats keep their
                         state; the context-menu actions mount only while open. */}
                     <div
@@ -2003,7 +2000,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                         aria-label={tr('chat.messageActions')}
                         className={cn(
                             'turn-more-menu absolute z-30',
-                            isUser ? 'right-0' : 'left-0',
+                            'right-0',
                             'rounded-lg border border-line bg-white py-1 text-left text-[13px] leading-5 text-ink shadow-lg dark:border-line-dark dark:bg-panel-dark dark:text-ink-dark',
                             moreOpensUp ? 'bottom-full mb-1' : 'top-full mt-1',
                             !moreOpen && 'hidden'
@@ -2155,14 +2152,6 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                                     /{skill}
                                 </span>
                             ))}
-                        </div>
-                    )}
-                    {isUser && turn.steered && (
-                        <div
-                            className="text-[11px] leading-4 text-gh-ink-strong dark:text-ink-dark-soft"
-                            data-testid="steered-label"
-                        >
-                            {tr('chat.followUpSentDuringReply')}
                         </div>
                     )}
                     {isUser && turn.turnSource && turn.turnSource.source !== 'chat' && (
@@ -2449,7 +2438,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                 </div>
                 {isUser && reaction && (
                     <span
-                        className="turn-reaction absolute top-full right-2 mt-1.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-sm leading-5 select-none bg-[#f3f4f6] text-gh-ink-strong dark:bg-[#2a2a2c] dark:text-[#9aa0a6] border border-[#e5e7eb] dark:border-line-dark"
+                        className="turn-reaction absolute bottom-0 right-2 translate-y-1/2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-sm leading-5 select-none bg-white text-gh-ink-strong dark:bg-panel-dark dark:text-ink-dark-soft border border-line dark:border-line-dark"
                         data-testid="turn-reaction"
                         title={tr('chat.aiReactedWithReaction', { reaction })}
                         aria-label={tr('chat.aiReactedWithReaction', { reaction })}

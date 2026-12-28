@@ -104,6 +104,20 @@ impl Setup {
             })
             .collect()
     }
+
+    /// [`Self::announced`] once `count` events came: a change seen in the list
+    /// is sent to the rest of the server right after, not with it.
+    async fn heard(&self, count: usize) -> Vec<String> {
+        let mut heard = self.announced();
+        for _ in 0..250 {
+            if heard.len() >= count {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            heard.extend(self.announced());
+        }
+        heard
+    }
 }
 
 impl Drop for Setup {
@@ -435,13 +449,13 @@ async fn an_adopted_tunnel_that_never_answers_is_down_after_the_silence_and_back
     let down = setup.shows("status", "REMOTE_SERVER_STATUS_FAILED").await;
     assert!(hung.elapsed() >= silence - Duration::from_millis(200), "{:?}", hung.elapsed());
     assert_eq!(down["lastError"], NOT_ANSWERING);
-    assert_eq!(setup.announced(), ["connection 1"]);
+    assert_eq!(setup.heard(1).await, ["connection 1"]);
 
     far.plan(&[], Step::Answer(Duration::ZERO));
     let answering = Instant::now();
     setup.shows("status", ONLINE).await;
     assert!(answering.elapsed() < silence, "{:?}", answering.elapsed());
-    assert_eq!(setup.announced(), ["connection 1"]);
+    assert_eq!(setup.heard(1).await, ["connection 1"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -461,7 +475,7 @@ async fn an_adopted_tunnel_whose_coc_stopped_is_down_once_a_second_check_agrees(
     let down = setup.shows("status", "REMOTE_SERVER_STATUS_FAILED").await;
     assert!(far.requests() >= asked + 2);
     assert_eq!(down["lastError"], NOT_ANSWERING);
-    assert_eq!(setup.announced(), ["connection 1"]);
+    assert_eq!(setup.heard(1).await, ["connection 1"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]

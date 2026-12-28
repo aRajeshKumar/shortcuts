@@ -16,10 +16,10 @@ use tokio_util::sync::CancellationToken;
 use super::annotation::Mode;
 use super::chromium::Chromium;
 use super::frames::Frames;
-use super::page::Page;
+use super::page::{self, Outcome, Page};
 use super::public_proxy;
 use super::screencast::Cast;
-use super::{js, number, platform, text};
+use super::{js, json_text, number, platform, text};
 
 pub const BLANK: &str = "about:blank";
 /// How long an agent's command may take.
@@ -29,6 +29,16 @@ const STEP: Duration = Duration::from_millis(25);
 const NAVIGATION_STEPS: u32 = 80;
 /// A blinking caret would repaint, and so send, every focused page twice a second.
 const STEADY_CARET: &str = "const sheet = new CSSStyleSheet(); sheet.replaceSync(':root { caret-animation: manual }'); document.adoptedStyleSheets.push(sheet);";
+/// Pastes text into a page where nothing has the focus, and says whether it did.
+const PASTE: &str = "text => {
+    const { activeElement, body } = document;
+    if (activeElement && activeElement !== body) return false;
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', text);
+    const paste = new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true });
+    (body ?? document).dispatchEvent(paste);
+    return true;
+}";
 
 /// The pages a window's tabs may show at the top level: this machine's, plus
 /// the sites whose sign-in was shared with it; or only public websites.
@@ -150,6 +160,8 @@ pub struct Tab {
     /// Chromium moves the page's view to the clip while it takes a picture, so
     /// two at once spoil each other's.
     pictures: Queue<()>,
+    /// Whose turn it is to play an input.
+    inputs: Queue<()>,
     closed: Cancel,
     pub(super) frames: Mutex<Frames>,
     pub(super) cast: Mutex<Cast>,
@@ -200,6 +212,7 @@ impl Tab {
             state: Mutex::new(state),
             queue: Arc::default(),
             pictures: Queue::default(),
+            inputs: Queue::default(),
             closed: Cancel::default(),
             frames: Mutex::default(),
             cast: Mutex::default(),
@@ -406,14 +419,60 @@ impl Tab {
         self.cdp("Emulation.setDeviceMetricsOverride", self.metrics()).await.map(drop)
     }
 
-    /// Plays one input of a viewer.
+    /// Plays one input of a viewer, after those before it. A shortcut brings
+    /// the press of its Cmd or Ctrl key, which viewers never send on its own:
+    /// some pages, such as an iPhone Simulator's, go by that press.
     pub async fn input(&self, input: &Js) -> Result<(), String> {
+        // Held until the input is on its way, not until the page took it.
+        let turn = self.inputs.lock().await;
+        let is = |key: &str, value: &str| text(input, key) == Some(value);
+        if is("kind", "text") && self.paste(&input.prop("text")).await? {
+            return Ok(());
+        }
+        let shortcut = is("kind", "key") && is("event", "down") && input.prop("primary").truthy();
+        let played = if shortcut {
+            let (key, code, number) = match platform() {
+                "darwin" => ("Meta", "MetaLeft", 91.0),
+                _ => ("Control", "ControlLeft", 17.0),
+            };
+            let press = |down: bool| {
+                js!({
+                    "kind": "key", "event": if down { "down" } else { "up" }, "key": key,
+                    "code": code, "keyCode": number, "primary": down,
+                })
+            };
+            vec![self.play(&press(true))?, self.play(input)?, self.play(&press(false))?]
+        } else {
+            vec![self.play(input)?]
+        };
+        drop(turn);
+        for played in join_all(played.into_iter().flatten()).await {
+            played?;
+        }
+        Ok(())
+    }
+
+    /// Hands text to a page where nothing has the focus as a paste, as a
+    /// browser does. False when an element has it and takes the text itself.
+    async fn paste(&self, pasted: &Js) -> Result<bool, String> {
+        let script = format!("({PASTE})({})", json_text(pasted));
+        match page::evaluate(self, &script, None, None, false).await? {
+            Outcome::Value(pasted) => Ok(pasted == Some(Js::Bool(true))),
+            Outcome::Threw(error) => Err(error),
+        }
+    }
+
+    /// Sends one input to the page at once; `None` for one that plays nothing.
+    fn play(
+        &self,
+        input: &Js,
+    ) -> Result<Option<impl Future<Output = Result<Js, String>> + Send + 'static>, String> {
         let (width, height) = self.size();
         let size = js!({ "width": width, "height": height });
         let op = js!({ "op": "inputCall", "input": input, "size": size, "platform": platform() });
-        let Js::Arr(call) = server_browser::run(&op)? else { return Ok(()) };
-        let [Js::Str(method), params] = call.as_slice() else { return Ok(()) };
-        self.send(method, params, None).await.map(drop)
+        let Js::Arr(call) = server_browser::run(&op)? else { return Ok(None) };
+        let [Js::Str(method), params] = call.as_slice() else { return Ok(None) };
+        Ok(Some(self.send(method, params, None)))
     }
 
     pub async fn navigate(&self, url: &str) -> Result<(), String> {

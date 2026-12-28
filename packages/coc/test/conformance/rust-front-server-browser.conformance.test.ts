@@ -59,6 +59,12 @@ const PAGES: Record<string, string> = {
     '/tall': '<title>Tall</title><style>body{margin:0;height:3000px} div{position:absolute;top:1200px;left:50px;width:80px;height:40px;background:#00c800}</style><div id="target" onclick="document.title=\'Clicked\'"></div>',
     '/form': `<title>Form</title><style>body{margin:0} button,input{position:absolute;left:0;width:100px;height:40px} button{top:0} input{top:50px} a{position:absolute;top:100px;height:40px}</style>
         <button onclick="document.title='Clicked'">Click</button><input oninput="document.title='Typed '+this.value"><a href="/second" target="_blank">Popup</a>`,
+    // Takes keys and pastes without a field, as the page of an iPhone Simulator does.
+    '/keys': `<title>Keys</title><script>
+        const add = text => { document.title += ' ' + text; };
+        for (const type of ['keydown', 'keyup']) {addEventListener(type, event => add((type === 'keydown' ? '+' : '-') + (event.code || event.key)));}
+        addEventListener('paste', event => add(event.clipboardData.getData('text/plain')));
+    </script>`,
 };
 
 /** A viewer once the browser is on: the setting's answer comes before the browser has heard of it. */
@@ -222,7 +228,7 @@ async function start(browser: string): Promise<Server> {
     const chats = createCocClient(ChatService, transport);
     const dbPath = path.join(front.dataDir, 'processes.db');
     const store = new SqliteProcessStore({ dbPath });
-    for (const id of ['agent', 'viewer', 'comments', 'both', 'other', 'shared', 'last', 'outside', 'app', 'app2', 'app3']) {
+    for (const id of ['agent', 'viewer', 'keys', 'comments', 'both', 'other', 'shared', 'last', 'outside', 'app', 'app2', 'app3']) {
         await store.addProcess({ id, type: 'chat', promptPreview: id, fullPrompt: id, status: 'completed', startTime: new Date(), workingDirectory: folder, metadata: { type: 'chat', workspaceId: 'ws' }, conversationTurns: [] } as unknown as AIProcess);
     }
     store.close();
@@ -571,6 +577,20 @@ exec '${executable}' --no-sandbox --no-proxy-server --ignore-certificate-errors 
         });
         expect(seen[1]).toEqual(['7 400x300', '7 800x600']);
     }, 180_000);
+
+    it('presses the shortcut key and pastes on a page without a field', async () => {
+        const viewer = server.view('keys');
+        await viewer.shows([]);
+        viewer.send({ type: 'open', tab: 'v', url: `${base}/keys` });
+        await viewer.shows(['Keys']);
+        viewer.send({ type: 'watch', seq: 1, tab: 'v', width: 400, height: 300, scale: 1 });
+        viewer.key('v', 'a', { primary: true });
+        viewer.key('v', 'b');
+        viewer.send({ type: 'input', tab: 'v', input: { kind: 'text', text: 'pasted "é"' } });
+        const held = process.platform === 'darwin' ? 'MetaLeft' : 'ControlLeft';
+        await viewer.shows([`Keys +${held} +a -${held} -a +b -b pasted "é"`]);
+        viewer.close();
+    }, 90_000);
 
     it('takes comments and shows pins', async () => {
         const got = await logged(async () => {

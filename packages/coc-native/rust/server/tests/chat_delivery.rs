@@ -815,8 +815,23 @@ async fn what_a_person_sends_waits_for_a_broken_queue() {
 
 #[tokio::test]
 async fn what_a_person_sends_waits_behind_other_work() {
-    let data = folder(|_| {});
+    // Another chat with a message that a restart left without a task.
+    let data = folder(|database| {
+        let chat = get_process_json(database, CHAT).unwrap().unwrap();
+        let mut chat: Value = serde_json::from_str(&chat).unwrap();
+        chat["id"] = json!("queue_b");
+        insert_process_json(database, &chat.to_string(), "[]").unwrap();
+        let waits = json!({ "id": "left", "content": "Left", "createdAt": "now" }).to_string();
+        edit_pending_messages(database, "queue_b", PendingMessageEdit::Append(&waits)).unwrap();
+        let receipts = Documents::new(database.clone(), "chat-message-receipts").unwrap();
+        let kept = json!({ "chatId": "queue_b" }).to_string();
+        receipts.put("ws", "left", &kept, now_ms() as i64).unwrap();
+    });
     let server = start(&data, answers(true)).await;
+    // The start-up pass reads what waits only once. It has when that message has
+    // its task, so it cannot take up what is sent from here on.
+    let left = server.asked_for_one().await;
+    assert_eq!(left["id"], "pending-queue_b-left");
     let task = json!({ "id": "t", "type": "chat", "processId": CHAT, "repoId": "ws",
         "priority": "normal", "payload": { "kind": "chat" }, "config": {} });
     server.queue("enqueue", json!([task])).await;
@@ -826,7 +841,7 @@ async fn what_a_person_sends_waits_behind_other_work() {
     assert_eq!(server.waiting().len(), 1);
     // The end of the task that waits gives it its turn.
     server.settle().await;
-    assert_eq!(server.asked(), Vec::<Value>::new());
+    assert_eq!(server.asked(), [left]);
 
     server.queue("markStarted", json!(["t"])).await;
     assert!(matches!(server.deliver("", &typed("Now", "codex")).await, Delivered::Runs(_)));

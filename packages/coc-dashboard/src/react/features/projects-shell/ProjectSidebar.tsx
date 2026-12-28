@@ -20,6 +20,7 @@ import { RemoteSectionBoundary, ServerOfflineNote } from './RemoteSectionStatus'
 import { OFFLINE_SETTLE_MS } from '../remote-shell/useDelayedFlag';
 import { useProjectChats } from './useProjectChats';
 import type { PinnedThread } from './usePinnedThreads';
+import { ChatTitleIcon } from './ChatTitleIcon';
 import {
     GLOBAL_WORKSPACE_ID,
     ARTIFACTS_HASH,
@@ -383,7 +384,10 @@ export function ProjectSidebar({
                     data-testid="projects-sidebar-titlebar">{titleBarNav ?? tr('projects.coC')}</div>
             ) : (
                 <div className="drag-region flex items-center px-4 pb-1 pt-3 text-[15px] font-bold text-ink dark:text-[#e0e0e0]">
-                    <span className="min-w-0 flex-1 truncate">{tr('projects.coC')}</span>
+                    <span className="flex min-w-0 flex-1 items-center gap-2">
+                        <ChatTitleIcon orchestrator />
+                        <span className="truncate">{tr('projects.coC')}</span>
+                    </span>
                     {titleBarNav}
                 </div>
             )}

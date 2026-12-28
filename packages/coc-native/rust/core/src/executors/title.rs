@@ -12,6 +12,61 @@ pub const SCRIPT_TITLE_MAX_LEN: usize = 60;
 /// How much of each first message the title prompt quotes, in UTF-16 units.
 pub const TITLE_PROMPT_EXCERPT_LEN: usize = 400;
 
+/// The finite topic vocabulary stored with an AI-generated chat title.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TitleTopic {
+    #[default]
+    General,
+    Bug,
+    Feature,
+    Research,
+    Design,
+    Security,
+    Release,
+    Testing,
+    Documentation,
+    Infrastructure,
+}
+
+impl TitleTopic {
+    pub fn parse(value: &str) -> Option<Self> {
+        Some(match value {
+            "general" => Self::General,
+            "bug" => Self::Bug,
+            "feature" => Self::Feature,
+            "research" => Self::Research,
+            "design" => Self::Design,
+            "security" => Self::Security,
+            "release" => Self::Release,
+            "testing" => Self::Testing,
+            "documentation" => Self::Documentation,
+            "infrastructure" => Self::Infrastructure,
+            _ => return None,
+        })
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::General => "general",
+            Self::Bug => "bug",
+            Self::Feature => "feature",
+            Self::Research => "research",
+            Self::Design => "design",
+            Self::Security => "security",
+            Self::Release => "release",
+            Self::Testing => "testing",
+            Self::Documentation => "documentation",
+            Self::Infrastructure => "infrastructure",
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct GeneratedTitle {
+    pub title: Vec<u16>,
+    pub topic: TitleTopic,
+}
+
 fn units(text: &str) -> Vec<u16> {
     text.encode_utf16().collect()
 }
@@ -90,6 +145,39 @@ pub fn clean_title(text: &[u16]) -> Vec<u16> {
         _ => text,
     };
     text.to_vec()
+}
+
+/// Parse the structured title response. A provider that returns the legacy
+/// plain title still works, while an absent or unknown topic safely becomes
+/// general.
+pub fn generated_title(text: &[u16]) -> GeneratedTitle {
+    let answer = String::from_utf16_lossy(text);
+    let trimmed = answer.trim();
+    let looks_structured = trimmed.starts_with('{') || trimmed.starts_with("```");
+    let candidate = trimmed
+        .strip_prefix("```json")
+        .or_else(|| trimmed.strip_prefix("```"))
+        .and_then(|body| body.strip_suffix("```"))
+        .map(str::trim)
+        .unwrap_or(trimmed);
+    if let Some(object) = candidate.find('{').map(|at| &candidate[at..]) {
+        if let Some(Ok(value)) =
+            serde_json::Deserializer::from_str(object).into_iter::<serde_json::Value>().next()
+        {
+            if let Some(title) = value.get("title").and_then(serde_json::Value::as_str) {
+                let topic = value
+                    .get("topic")
+                    .and_then(serde_json::Value::as_str)
+                    .and_then(TitleTopic::parse)
+                    .unwrap_or_default();
+                return GeneratedTitle { title: clean_title(&units(title)), topic };
+            }
+        }
+    }
+    GeneratedTitle {
+        title: if looks_structured { Vec::new() } else { clean_title(text) },
+        topic: TitleTopic::General,
+    }
 }
 
 /// A chat's title policy: the provider that names it, with its cheapest

@@ -578,10 +578,10 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
     for (const chat of source) {
         const isOrchestrator = !!options.orchestratorId && chat.summary.id === options.orchestratorId;
         if (group && !isOrchestrator) {
-            items.push(pausedItem({ id: chat.summary.id, title: chat.title, ...tasksOf(chat.summary.id, chat.summary.upNextCount, !!chat.summary.upNextHeld, hereHost), subtitle: subtitleFor(chat.summary), state: chat.state, lastOutputAt: chat.summary.lastOutputAt, activityAt: chat.summary.activityAt ?? chat.summary.startTime, startedAt: chat.summary.startTime, resolution: chat.summary.resolution, location: here, ...onHost, ...pinOf(chat.summary.pinnedAt) }, chat.summary.id));
+            items.push(pausedItem({ id: chat.summary.id, title: chat.title, topic: chat.summary.topic, ...tasksOf(chat.summary.id, chat.summary.upNextCount, !!chat.summary.upNextHeld, hereHost), subtitle: subtitleFor(chat.summary), state: chat.state, lastOutputAt: chat.summary.lastOutputAt, activityAt: chat.summary.activityAt ?? chat.summary.startTime, startedAt: chat.summary.startTime, resolution: chat.summary.resolution, location: here, ...onHost, ...pinOf(chat.summary.pinnedAt) }, chat.summary.id));
         }
         for (const t of chat.threads) {
-            items.push(pausedItem({ id: t.summary.id, title: t.title, ...tasksOf(t.summary.id, t.summary.upNextCount, !!t.summary.upNextHeld, hereHost), subtitle: subtitleFor(t.summary), state: t.state, lastOutputAt: t.summary.lastOutputAt, activityAt: t.summary.activityAt ?? t.summary.startTime, startedAt: t.summary.startTime, resolution: t.summary.resolution, location: here, ...onHost, ...pinOf(t.summary.pinnedAt) }, t.summary.id));
+            items.push(pausedItem({ id: t.summary.id, title: t.title, topic: t.summary.topic, ...tasksOf(t.summary.id, t.summary.upNextCount, !!t.summary.upNextHeld, hereHost), subtitle: subtitleFor(t.summary), state: t.state, lastOutputAt: t.summary.lastOutputAt, activityAt: t.summary.activityAt ?? t.summary.startTime, startedAt: t.summary.startTime, resolution: t.summary.resolution, location: here, ...onHost, ...pinOf(t.summary.pinnedAt) }, t.summary.id));
         }
     }
     if (group) {
@@ -802,6 +802,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     const open: ThreadItem | null = listedOpen ?? (unlistedChat ? {
         id: unlistedChat,
         title: chatDisplayTitle(openMeta?.metadataProcess) || tr('projects.untitledChat'),
+        topic: openMeta?.metadataProcess?.topic,
         subtitle: '',
         state: openMeta?.metadataProcess ? summaryStageInput(openMeta.metadataProcess).state : 'done',
     } : null);
@@ -893,7 +894,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     const threadView = open && (
         <div className="flex min-h-0 flex-1 flex-col outline-none" data-testid="projects-panel-thread" tabIndex={-1}
             onKeyDown={event => backOnEscape(event, back)}>
-            <ThreadPanelHeader title={open.title} stage={itemStage(open)} failed={open.state === 'failed'} meta={openMeta} onBack={back} location={open.location}
+            <ThreadPanelHeader title={open.title} topic={open.topic ?? openMeta?.metadataProcess?.topic} stage={itemStage(open)} failed={open.state === 'failed'} meta={openMeta} onBack={back} location={open.location}
                 pinned={!!open.pinnedAt} onTogglePin={rows.some(r => r.id === open.id) ? () => pinThread(open.id, !open.pinnedAt) : undefined}
                 actionsRef={open.linkId ? setHeaderActions : undefined}
                 outputs={<ThreadOutputsBar item={open} onOpenArtifact={actions.onOpenArtifact} />}

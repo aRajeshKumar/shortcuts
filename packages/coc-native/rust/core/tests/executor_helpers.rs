@@ -390,3 +390,31 @@ fn generated_title_cleanup_preserves_inner_punctuation() {
         );
     }
 }
+
+#[test]
+fn generated_titles_validate_and_default_their_topics() {
+    use coc_native_core::executors::title::{generated_title, TitleTopic};
+    let text_units = |text: &str| text.encode_utf16().collect::<Vec<_>>();
+
+    let structured =
+        generated_title(&text_units(r#"{"title":"Fix flaky tests.","topic":"testing"}"#));
+    assert_eq!(structured.title, text_units("Fix flaky tests"));
+    assert_eq!(structured.topic, TitleTopic::Testing);
+
+    let unknown = generated_title(&text_units(r#"{"title":"Fix flaky tests","topic":"surprise"}"#));
+    assert_eq!(unknown.topic, TitleTopic::General);
+
+    let prefixed = generated_title(&text_units(
+        "Here is the result:\n{\"title\":\"Fix flaky tests.\",\"topic\":\"bug\"}\nDone.",
+    ));
+    assert_eq!(prefixed.title, text_units("Fix flaky tests"));
+    assert_eq!(prefixed.topic, TitleTopic::Bug);
+
+    for unusable in [r#"{"title":"Fix flaky tests""#, "```json\n{\"topic\":\"bug\"}\n```"] {
+        assert!(generated_title(&text_units(unusable)).title.is_empty(), "{unusable}");
+    }
+
+    let legacy = generated_title(&text_units("Legacy plain title."));
+    assert_eq!(legacy.title, text_units("Legacy plain title"));
+    assert_eq!(legacy.topic, TitleTopic::General);
+}

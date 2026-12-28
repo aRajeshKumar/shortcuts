@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import { create } from '@bufbuild/protobuf';
 import { formatResidualTasksStatus } from '@plusplusoneplusplus/coc-shared/coc';
-import { SandboxPullRequestState, SandboxState, SandboxThreadState, ThreadMarkSchema, UpNextHold } from '@plusplusoneplusplus/coc-api';
+import { ChatTopic, SandboxPullRequestState, SandboxState, SandboxThreadState, ThreadMarkSchema, UpNextHold } from '@plusplusoneplusplus/coc-api';
 import { sandboxThread as thread, ts } from '../../../helpers/sandbox-rpc';
 import { filterRepoChats, groupThreads, panelThreads, prLabel, relayThreadGroup, sandboxChatState, sandboxChildThreads, sandboxThreadState, scopeHasThreads, threadQuestionsSource, threadStatusLine, timeAgo, type ThreadItem } from '../../../../src/react/features/projects-shell/ProjectView';
 import { canResolve } from '../../../../src/react/features/projects-shell/ThreadList';
@@ -41,7 +41,7 @@ describe('panelThreads', () => {
 
     it('counts the tasks that wait, and needs the user while something holds them', () => {
         const waiting = buildChats([
-            { id: 'c1', title: 'Retry', status: 'completed', upNextCount: 2, upNextHeld: true, startTime: '2026-12-10T10:00:00Z' },
+            { id: 'c1', title: 'Retry', topic: ChatTopic.BUG, status: 'completed', upNextCount: 2, upNextHeld: true, startTime: '2026-12-10T10:00:00Z' },
             { id: 'c2', title: 'Tests', status: 'running', upNextCount: 1, startTime: '2026-12-10T09:00:00Z' },
         ]);
         const link = thread({ id: 'l1', chatId: 'p1', chatStatus: 'completed', upNext: ['Docs'], upNextHold: UpNextHold.BLOCKED,
@@ -50,6 +50,7 @@ describe('panelThreads', () => {
         expect(items.map(item => [item.upNext?.chatId, item.upNext?.count, item.state])).toEqual([
             ['c1', 2, 'needs-you'], ['c2', 1, 'working'], ['p1', 1, 'needs-you'], ['p2', 2, 'needs-you'],
         ]);
+        expect(items[0].topic).toBe(ChatTopic.BUG);
         // What holds them may be settled by resolving the thread.
         expect(items.map(canResolve)).toEqual([true, false, true, true]);
     });

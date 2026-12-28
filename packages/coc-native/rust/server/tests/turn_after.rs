@@ -725,9 +725,10 @@ async fn a_chat_is_named_by_its_provider_s_cheapest_model_and_its_task_after_it(
     let turns = json!([user(0, "Fix the build", json!({})), assistant(1, json!([]))]);
     let setup = start(json!({}), turns).await;
     setup.queue.change("enqueue", json!([queued_task()]));
-    let (providers, asked) = namer("codex", "\"Fix the build.\"", None);
+    let (providers, asked) = namer("codex", r#"{"title":"Fix the build.","topic":"bug"}"#, None);
     setup.name(providers, naming()).await;
     assert_eq!(setup.chat()["title"], "Fix the build");
+    assert_eq!(setup.chat()["metadata"]["topic"], "bug");
     assert!(setup.told_changed());
     let asked = asked.lock().unwrap();
     assert_eq!(asked.len(), 1);
@@ -736,6 +737,7 @@ async fn a_chat_is_named_by_its_provider_s_cheapest_model_and_its_task_after_it(
     assert_eq!(asked[0].environment.as_ref().unwrap()["CODEX_KEY"], "k");
     assert!(!asked[0].work);
     assert!(asked[0].prompt.contains("Fix the build"));
+    assert!(asked[0].prompt.contains("\"topic\""));
     assert_eq!(
         setup.asked(),
         [("updateTask".to_owned(), json!(["a", { "displayName": "Fix the build" }]))]

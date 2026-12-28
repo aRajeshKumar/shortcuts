@@ -108,6 +108,21 @@ enum ChatKind {
   CHAT_KIND_THREAD = 3;
 }
 
+// The primary subject of a chat, chosen with its generated title.
+enum ChatTopic {
+  CHAT_TOPIC_UNSPECIFIED = 0;
+  CHAT_TOPIC_GENERAL = 1;
+  CHAT_TOPIC_BUG = 2;
+  CHAT_TOPIC_FEATURE = 3;
+  CHAT_TOPIC_RESEARCH = 4;
+  CHAT_TOPIC_DESIGN = 5;
+  CHAT_TOPIC_SECURITY = 6;
+  CHAT_TOPIC_RELEASE = 7;
+  CHAT_TOPIC_TESTING = 8;
+  CHAT_TOPIC_DOCUMENTATION = 9;
+  CHAT_TOPIC_INFRASTRUCTURE = 10;
+}
+
 // Computed by the server from the chat's activity.
 enum ChatState {
   CHAT_STATE_UNSPECIFIED = 0;
@@ -360,6 +375,9 @@ message ChatListDetail {
   // Running chats only: the last stream output (now while a tool call is open).
   // Unset when none was seen since the server started.
   google.protobuf.Timestamp last_output_at = 47;
+  // Stable primary subject chosen with the generated title. Unspecified on
+  // older servers and chats that predate topic selection.
+  ChatTopic topic = 48;
 }
 
 message ChatCompaction {

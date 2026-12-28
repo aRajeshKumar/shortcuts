@@ -10,6 +10,7 @@ import { describe, expect, it, vi, afterEach } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { ThreadPanelHeader, backOnEscape } from '../../../../src/react/features/projects-shell/ThreadPanelHeader';
 import { ThreadOutputsBar } from '../../../../src/react/features/projects-shell/ThreadList';
+import { ChatTopic } from '@plusplusoneplusplus/coc-api';
 
 afterEach(cleanup);
 
@@ -29,6 +30,20 @@ describe('ThreadPanelHeader', () => {
         expect(screen.getByRole('img', { name: 'Idle' }).getAttribute('title')).toBe('Idle');
         expect(screen.getByTestId('projects-thread-pr').getAttribute('href')).toBe('https://github.com/o/r/pull/12');
         expect(screen.getByTestId('projects-panel-open-full').getAttribute('href')).toBe('#repos/p/chats/t1');
+    });
+
+    it('places a validated topic icon between the separate stage dot and title', () => {
+        render(<ThreadPanelHeader title="Fix the crash" topic={ChatTopic.BUG} stage="working" href="#x" meta={null} onBack={vi.fn()} />);
+        const icon = screen.getByTestId('chat-title-topic-icon');
+        const title = screen.getByTestId('projects-panel-thread-title');
+        expect(icon.getAttribute('data-topic')).toBe('bug');
+        expect(icon.nextElementSibling).toBe(title);
+        expect(screen.getByRole('img', { name: 'Working' }).nextElementSibling).toBe(icon);
+    });
+
+    it('uses the general icon for older or unknown topic values', () => {
+        render(<ThreadPanelHeader title="Older chat" topic={999 as ChatTopic} stage="idle" href="#x" meta={null} onBack={vi.fn()} />);
+        expect(screen.getByTestId('chat-title-topic-icon').getAttribute('data-topic')).toBe('general');
     });
 
     it('gives an embedded chat a slot for its actions in the same row', () => {

@@ -23,10 +23,13 @@ import { loadLinkChip, readLinkChip, useLinkChipsVersion } from '../../shared/li
 import { useDismiss } from '../../hooks/ui/useDismiss';
 import { locale, tr } from '../../../i18n';
 import type { SandboxFileLinkOrigin } from '../../shared/file-path/SandboxFileLinkOrigin';
+import type { ChatTopic } from '@plusplusoneplusplus/coc-api';
 
 export interface ThreadItem {
     id: string;
     title: string;
+    /** Stable primary subject selected with the generated title. */
+    topic?: ChatTopic;
     /** Second line: the latest reply (the live status line), else the opening prompt or which chat started this thread. */
     subtitle: string;
     state: ShellChat['state'];

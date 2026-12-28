@@ -1413,7 +1413,7 @@ exports[`agent tools > and the answers are as in the snapshot 1`] = `
   {
     "content": [
       {
-        "text": "{"mode":"search","results":[{"processId":"<other>","title":"echo: Assistant: \\"echo: striped horse\\"","snippet":"striped horse","status":"completed","startTime":"<time>"},{"processId":"<other>","title":"echo: Assistant: \\"echo: striped horse\\"","snippet":"echo: striped horse","status":"completed","startTime":"<time>"}],"total":2,"query":"striped","limit":10,"offset":0}",
+        "text": "{"mode":"search","results":[{"processId":"<other>","title":"echo: topic must be exactly one of: general, bug, feature, research, design, security, release, testing, documentation, infrastructure","snippet":"striped horse","status":"completed","startTime":"<time>"},{"processId":"<other>","title":"echo: topic must be exactly one of: general, bug, feature, research, design, security, release, testing, documentation, infrastructure","snippet":"echo: striped horse","status":"completed","startTime":"<time>"}],"total":2,"query":"striped","limit":10,"offset":0}",
         "type": "text",
       },
     ],
@@ -1422,7 +1422,7 @@ exports[`agent tools > and the answers are as in the snapshot 1`] = `
   {
     "content": [
       {
-        "text": "{"processId":"<other>","title":"echo: Assistant: \\"echo: striped horse\\"","status":"completed","startTime":"<time>","totalTurns":2,"returnedTurns":2,"truncated":false,"compactionLevel":0,"transcript":"[User]: striped horse\\n\\n[Assistant]: echo: striped horse"}",
+        "text": "{"processId":"<other>","title":"echo: topic must be exactly one of: general, bug, feature, research, design, security, release, testing, documentation, infrastructure","status":"completed","startTime":"<time>","totalTurns":2,"returnedTurns":2,"truncated":false,"compactionLevel":0,"transcript":"[User]: striped horse\\n\\n[Assistant]: echo: striped horse"}",
         "type": "text",
       },
     ],

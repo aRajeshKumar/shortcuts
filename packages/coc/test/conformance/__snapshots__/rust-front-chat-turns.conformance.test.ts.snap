@@ -30326,7 +30326,12 @@ exports[`what follows a turn > asks claude for a title as text only 1`] = `
 [
   "/0/0 {"method":"start","params":["--model=haiku","--tools","","--safe-mode","--strict-mcp-config","--no-session-persistence","--permission-mode=default","--include-partial-messages","--session-id=<id>","--output-format","stream-json","--verbose","--input-format","stream-json"]}",
   "/0/1 {"method":"initialize","params":{"request_id":"1","type":"control_request","request":{"subtype":"initialize","hooks":{},"systemPrompt":["Reply with exactly the text the request asks for, and nothing else."]}}}",
-  "/0/2 {"method":"user","params":{"message":{"content":"Summarise the following conversation as a short title (max 8 words, no quotes or final period).\\nKeep file names, versions and commands exactly as they are.\\nFocus on what was actually done or discussed, not on the instruction itself.\\n\\nUser: \\"hello\\"\\nAssistant: \\"echo: hello\\"","role":"user"},"parent_tool_use_id":null,"type":"user","uuid":"<id>"}}",
+  "/0/2/method "user"",
+  "/0/2/params/message/content "Summarise the following conversation as a short title (max 8 words, no quotes or final period).\\nKeep file names, versions and commands exactly as they are.\\nFocus on what was actually done or discussed, not on the instruction itself.\\n\\nUser: \\"hello\\"\\nAssistant: \\"echo: hello\\"\\n\\nRespond only as JSON: {\\"title\\":\\"short title\\",\\"topic\\":\\"topic\\"}.\\ntopic must be exactly one of: general, bug, feature, research, design, security, release, testing, documentation, infrastructure."",
+  "/0/2/params/message/role "user"",
+  "/0/2/params/parent_tool_use_id null",
+  "/0/2/params/type "user"",
+  "/0/2/params/uuid "<id>"",
 ]
 `;
 
@@ -30336,7 +30341,7 @@ exports[`what follows a turn > asks codex for a title as text only 1`] = `
   "/0/1 "initialize {\\"clientInfo\\":{\\"name\\":\\"coc\\",\\"title\\":\\"Copilot of Copilot\\",\\"version\\":\\"0.1.0\\"},\\"capabilities\\":null}"",
   "/0/2 "initialized {}"",
   "/0/3 "thread/start config {\\"cwd\\":\\"/tmp\\",\\"model\\":\\"gpt-6-luna\\",\\"approvalPolicy\\":\\"never\\",\\"sandbox\\":\\"read-only\\",\\"config\\":{\\"web_search\\":\\"disabled\\",\\"project_doc_max_bytes\\":0,\\"developer_instructions\\":\\"\\",\\"notify\\":[],\\"include_permissions_instructions\\":false,\\"include_apps_instructions\\":false,\\"include_environment_context\\":false,\\"include_collaboration_mode_instructions\\":false,\\"skills\\":{\\"include_instructions\\":false},\\"agents\\":{\\"enabled\\":false},\\"features\\":{\\"shell_tool\\":false,\\"unified_exec\\":false,\\"apps\\":false,\\"plugins\\":false,\\"multi_agent\\":false,\\"view_image\\":false,\\"image_generation\\":false,\\"tool_suggest\\":false,\\"skill_search\\":false,\\"hooks\\":false,\\"browser_use\\":false,\\"computer_use\\":false,\\"goals\\":false,\\"sleep_tool\\":false},\\"mcp_servers\\":{}},\\"baseInstructions\\":\\"Reply with exactly the text the request asks for, and nothing else.\\",\\"ephemeral\\":true}"",
-  "/0/4 "turn/start {\\"threadId\\":\\"side-1\\",\\"input\\":[{\\"type\\":\\"text\\",\\"text\\":\\"Summarise the following conversation as a short title (max 8 words, no quotes or final period).\\\\nKeep file names, versions and commands exactly as they are.\\\\nFocus on what was actually done or discussed, not on the instruction itself.\\\\n\\\\nUser: \\\\\\"hello\\\\\\"\\\\nAssistant: \\\\\\"echo: hello\\\\\\"\\",\\"text_elements\\":[]}],\\"approvalPolicy\\":\\"never\\",\\"model\\":\\"gpt-6-luna\\",\\"effort\\":\\"low\\"}"",
+  "/0/4 "turn/start {\\"threadId\\":\\"side-1\\",\\"input\\":[{\\"type\\":\\"text\\",\\"text\\":\\"Summarise the following conversation as a short title (max 8 words, no quotes or final period).\\\\nKeep file names, versions and commands exactly as they are.\\\\nFocus on what was actually done or discussed, not on the instruction itself.\\\\n\\\\nUser: \\\\\\"hello\\\\\\"\\\\nAssistant: \\\\\\"echo: hello\\\\\\"\\\\n\\\\nRespond only as JSON: {\\\\\\"title\\\\\\":\\\\\\"short title\\\\\\",\\\\\\"topic\\\\\\":\\\\\\"topic\\\\\\"}.\\\\ntopic must be exactly one of: general, bug, feature, research, design, security, release, testing, documentation, infrastructure.\\",\\"text_elements\\":[]}],\\"approvalPolicy\\":\\"never\\",\\"model\\":\\"gpt-6-luna\\",\\"effort\\":\\"low\\"}"",
 ]
 `;
 

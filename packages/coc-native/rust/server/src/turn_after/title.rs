@@ -12,12 +12,12 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use coc_native_core::executors::title::{
-    clean_title, title_generation_policy, title_model_mismatch, title_prompt, TitlePolicy,
+    generated_title, title_generation_policy, title_model_mismatch, title_prompt, TitlePolicy,
 };
 use coc_native_core::queue_ops::create::provider as chat_provider;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::shared_chat::visible_prompt_text;
-use coc_native_core::store::process_ops::{get_process_json, update_process_json};
+use coc_native_core::store::process_ops::{change_process_json, get_process_json};
 use serde_json::{json, Map, Value};
 
 use super::TurnAfter;
@@ -112,7 +112,13 @@ fn plan(chat: &Js, turn_provider: &str) -> Plan {
         return Plan::NoModel(provider);
     };
     let prompt = title_prompt(&units(&user), &units(&first(&turns, "assistant")));
-    Plan::Ask { policy, prompt: String::from_utf16_lossy(&prompt) }
+    let prompt = format!(
+        "{}\n\nRespond only as JSON: {{\"title\":\"short title\",\"topic\":\"topic\"}}.\n\
+         topic must be exactly one of: general, bug, feature, research, design, security, \
+         release, testing, documentation, infrastructure.",
+        String::from_utf16_lossy(&prompt)
+    );
+    Plan::Ask { policy, prompt }
 }
 
 impl TurnAfter {
@@ -176,14 +182,27 @@ impl TurnAfter {
         if let Some(mismatch) = title_model_mismatch(answer.model.as_deref(), policy.model) {
             return Err(mismatch);
         }
-        let title = String::from_utf16_lossy(&clean_title(&units(&answer.text)));
+        let generated = generated_title(&units(&answer.text));
+        let title = String::from_utf16_lossy(&generated.title);
         if title.is_empty() {
             return Ok(());
         }
         let database = self.0.chats.get().ok_or("the chat database is not open")?;
-        let update = json!({ "title": title }).to_string();
-        update_process_json(&database, chat, &update, &["title".to_owned()])
-            .map_err(|error| error.to_string())?;
+        let made_from = match record.prop("metadata") {
+            metadata @ Js::Obj(_) => metadata,
+            _ => Js::Obj(Vec::new()),
+        };
+        let metadata = made_from.spread(vec![("topic", Js::str(generated.topic.as_str()))]);
+        let update =
+            Js::obj(vec![("title", Js::str(title.clone())), ("metadata", metadata)]).to_json();
+        change_process_json(
+            &database,
+            chat,
+            &update,
+            &["title".to_owned(), "metadata".to_owned()],
+            &made_from.to_json(),
+        )
+        .map_err(|error| error.to_string())?;
         let changed = json!({ "chatId": chat, "change": "updated" });
         rpc::send_event(node, "chat-changed", &changed).await;
         let named = read()?;
@@ -245,8 +264,14 @@ mod tests {
         }));
         let Plan::Ask { policy, prompt } = plan(&session, "copilot") else { panic!() };
         assert_eq!(policy, title_generation_policy("claude").unwrap());
-        let expected = title_prompt(&units("Fix the build"), &units("Done"));
-        assert_eq!(prompt, String::from_utf16_lossy(&expected));
+        let title = title_prompt(&units("Fix the build"), &units("Done"));
+        let expected = format!(
+            "{}\n\nRespond only as JSON: {{\"title\":\"short title\",\"topic\":\"topic\"}}.\n\
+             topic must be exactly one of: general, bug, feature, research, design, security, \
+             release, testing, documentation, infrastructure.",
+            String::from_utf16_lossy(&title)
+        );
+        assert_eq!(prompt, expected);
         let metadata = chat(json!({
             "metadata": { "provider": "codex" }, "conversationTurns": turns("Fix", None),
         }));

@@ -7,6 +7,7 @@ import { isRepoGroupWorkspaceId, isVirtualWorkspaceId } from '../../repos/virtua
 import { decodeSegment, decodeSegments, encodeSegment, hashSegments, invalidExplorerOwner } from '../../layout/routePath';
 import { parseProcessLink } from '../../shared/dashboard-discovery/process-link';
 import { tr } from '../../../i18n';
+import type { ChatTopic } from '@plusplusoneplusplus/coc-api';
 
 export type ProjectKind = 'repo' | 'group';
 
@@ -206,6 +207,7 @@ export interface ProcessSummaryLike {
     status?: string;
     parentProcessId?: string;
     title?: string;
+    topic?: ChatTopic;
     customTitle?: string;
     promptPreview?: string;
     startTime?: string;

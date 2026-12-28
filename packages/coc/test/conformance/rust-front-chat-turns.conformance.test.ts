@@ -156,13 +156,14 @@ class Host {
 
     /** All that the database has of a chat, with its JSON read. */
     stored(id: string, racy = false): unknown {
-        // A title comes later, on its own; how often a live reply was stored decides the turns' ids.
+        // A title and its topic come later, on their own; how often a live reply was stored decides the turns' ids.
         const chat = { ...this.chat(id), title: undefined };
-        if (racy) {
+        if (chat.metadata) {
+            const metadata = JSON.parse(String(chat.metadata)) as Record<string, unknown>;
+            delete metadata.topic;
             // A first turn's style record and a write of the chat's title at
             // about the same time can lose it, whichever server ran the turn.
-            const metadata = JSON.parse(String(chat.metadata)) as Record<string, unknown>;
-            delete metadata.chatStyleContext;
+            if (racy) {delete metadata.chatStyleContext;}
             chat.metadata = JSON.stringify(metadata);
         }
         const rows = [chat, ...this.turns(id).map(turn => ({

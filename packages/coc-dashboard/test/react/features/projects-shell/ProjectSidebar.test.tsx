@@ -57,6 +57,13 @@ describe('ProjectSidebar', () => {
         expect(screen.getAllByTestId('projects-project-row').map(r => r.textContent)).toEqual(['Empty project', 'Remote project']);
     });
 
+    it('places the role-determined hierarchy icon immediately beside CoC', () => {
+        renderSidebar();
+        const icon = screen.getByTestId('chat-title-topic-icon');
+        expect(icon.getAttribute('data-topic')).toBe('orchestrator');
+        expect(icon.nextElementSibling?.textContent).toBe('CoC');
+    });
+
     it('hides sidebar pins on touch and makes hidden desktop pins non-interactive', () => {
         renderSidebar();
         const pin = screen.getAllByTestId('projects-pin-toggle')[0];

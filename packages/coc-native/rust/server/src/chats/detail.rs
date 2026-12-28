@@ -4,7 +4,7 @@ use std::sync::LazyLock;
 
 use coc_api::v1::{
     ChatBotControl, ChatDecision, ChatDecisionOption, ChatListDetail, ChatProviderSession,
-    ChatRalphInfo, ChatResolution, ChatTaskGroup,
+    ChatRalphInfo, ChatResolution, ChatTaskGroup, ChatTopic,
 };
 use coc_native_core::agent_contract::{AgentCostSource, TokenUsage};
 use coc_native_core::copilot::request::is_model_unavailable_error;
@@ -30,6 +30,22 @@ use crate::services::failed;
 static UNAVAILABLE_MODEL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::with_flags(r#"model "([^"]+)" is not available"#, "i").expect("a pattern")
 });
+
+fn chat_topic(value: &str) -> i32 {
+    (match value {
+        "general" => ChatTopic::General,
+        "bug" => ChatTopic::Bug,
+        "feature" => ChatTopic::Feature,
+        "research" => ChatTopic::Research,
+        "design" => ChatTopic::Design,
+        "security" => ChatTopic::Security,
+        "release" => ChatTopic::Release,
+        "testing" => ChatTopic::Testing,
+        "documentation" => ChatTopic::Documentation,
+        "infrastructure" => ChatTopic::Infrastructure,
+        _ => ChatTopic::Unspecified,
+    }) as i32
+}
 
 /// Fields of a process record with a place of their own in `Chat` or
 /// `ChatListDetail`. Every other field goes into `extra`.
@@ -199,6 +215,7 @@ impl Entry<'_> {
             pending_question_count: waiting,
             open_decision_count: deciding,
             workspace_id: self.own_or_noted("workspaceId"),
+            topic: chat_topic(&self.own_or_noted("topic")),
             duration_ms: number(record, "duration"),
             usage_limit_retry_at: retry.map_or(Ok(None), |retry| retry_at(self.status, retry))?,
             ..Default::default()
@@ -303,6 +320,7 @@ impl Entry<'_> {
             last_message_preview: self.own("lastMessagePreview"),
             parent_process_id: self.own("parentProcessId"),
             mode: text_or_empty(meta, "mode")?.to_owned(),
+            topic: chat_topic(text(meta, "topic")),
             ..Default::default()
         })
     }
@@ -328,6 +346,7 @@ impl Entry<'_> {
             session_category: self.own("sessionCategory"),
             parent_process_id: self.own("parentProcessId"),
             mode: self.own("mode"),
+            topic: chat_topic(&self.own_or_noted("topic")),
             ..Default::default()
         })
     }

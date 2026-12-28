@@ -10,9 +10,12 @@ import { ThreadStageDot } from './ThreadStateDot';
 import type { ThreadStage } from './projectsModel';
 import { RunLocationIcon, type RunLocation } from './RunLocationIcon';
 import { tr } from '../../../i18n';
+import type { ChatTopic } from '@plusplusoneplusplus/coc-api';
+import { ChatTitleIcon } from './ChatTitleIcon';
 
 export interface ThreadPanelHeaderProps {
     title: string;
+    topic?: ChatTopic;
     /** The thread's stage, in the same words as the list's groups. */
     stage: ThreadStage;
     /** The last run failed: the dot stays red. */
@@ -58,7 +61,7 @@ function PinIcon({ filled }: { filled: boolean }) {
 
 const ICON_BUTTON = 'flex h-7 w-7 flex-none items-center justify-center rounded-md text-ink-soft no-underline hover:bg-[#ececec] hover:text-ink dark:text-ink-dark-soft dark:hover:bg-hover-dark dark:hover:text-white';
 
-export function ThreadPanelHeader({ title, stage, failed = false, href, meta, onBack, outputs, location, actionsRef, pinned = false, onTogglePin }: ThreadPanelHeaderProps) {
+export function ThreadPanelHeader({ title, topic, stage, failed = false, href, meta, onBack, outputs, location, actionsRef, pinned = false, onTogglePin }: ThreadPanelHeaderProps) {
     return (
         <div className="flex flex-none flex-col gap-0.5 border-b border-line px-1.5 py-1.5 dark:border-[#2b2b2b]" data-testid="projects-panel-thread-header">
             <div className="flex min-w-0 flex-wrap items-center gap-x-1.5">
@@ -67,6 +70,7 @@ export function ThreadPanelHeader({ title, stage, failed = false, href, meta, on
                         {BACK_ICON}
                     </button>
                     <ThreadStageDot stage={stage} failed={failed} className="mt-2.5" />
+                    <ChatTitleIcon topic={topic} className="mt-1.5" />
                     <span className="min-w-0 flex-1 break-words py-1 text-[13px] font-semibold text-ink dark:text-[#e0e0e0]" title={title} data-testid="projects-panel-thread-title">{title}</span>
                 </div>
                 <div className="ml-auto flex flex-none items-center gap-1.5">

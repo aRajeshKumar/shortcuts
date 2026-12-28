@@ -344,6 +344,105 @@ fn install_reports_missing_homebrew_and_unsupported_platforms() {
     );
 }
 
+#[test]
+fn install_finds_the_windows_asset_on_a_build_prerelease() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_str().unwrap();
+    let src = dir.path().join("src").join("Release");
+    fs::create_dir_all(&src).unwrap();
+    fs::write(src.join("whisper-cli.exe"), "test binary").unwrap();
+    let archive = dir.path().join("bundle.tar");
+    assert!(std::process::Command::new("tar")
+        .arg("-cf")
+        .arg(&archive)
+        .arg("-C")
+        .arg(src.parent().unwrap())
+        .arg("Release")
+        .status()
+        .unwrap()
+        .success());
+    let bytes = fs::read(&archive).unwrap();
+    let download = http_fixture(move |path| {
+        assert_eq!(path, "/b5907/whisper-bin-x64.zip");
+        (200, bytes.clone())
+    });
+    let releases = serde_json::json!([
+        { "draft": false, "prerelease": false, "assets": [] },
+        { "draft": true, "assets": [
+            { "name": "whisper-bin-x64.zip", "browser_download_url": "http://invalid.test/draft" }
+        ] },
+        { "draft": false, "prerelease": true, "assets": [
+            { "name": "whisper-bin-Win32.zip", "browser_download_url": "http://invalid.test/win32" },
+            { "name": "whisper-bin-x64.zip",
+              "browser_download_url": format!("{download}/b5907/whisper-bin-x64.zip") }
+        ] },
+        { "draft": false, "assets": [
+            { "name": "whisper-bin-x64.zip", "browser_download_url": "http://invalid.test/older" }
+        ] }
+    ]);
+    let base = http_requests(move |path, request| {
+        assert_eq!(path, "/releases?per_page=100");
+        assert!(request.to_lowercase().contains("user-agent: coc-whisper-install"));
+        assert!(request.contains("application/vnd.github+json"));
+        (200, serde_json::to_vec(&releases).unwrap())
+    });
+    install::start_whisper_install(
+        root,
+        install::InstallOptions {
+            platform: Some("win32".into()),
+            releases_url: Some(format!("{base}/releases?per_page=100")),
+            ..Default::default()
+        },
+    )
+    .unwrap()
+    .join()
+    .unwrap();
+    let state = install::whisper_install_state(root).unwrap();
+    assert_eq!((state.status, state.error), ("done", None));
+    let binary = whisper::find_managed_whisper_binary(root, true).unwrap();
+    assert_eq!(fs::read_to_string(binary).unwrap(), "test binary");
+    assert_eq!(state.received_bytes, state.total_bytes);
+}
+
+#[test]
+fn install_reports_release_lookup_failures() {
+    for (status, body, expected) in [
+        (403, "", "Release lookup failed: HTTP 403"),
+        (200, "{}", "Invalid whisper.cpp release metadata:"),
+        (200, "[]", "No whisper-bin-x64.zip found in the latest whisper.cpp releases"),
+        (
+            200,
+            r#"[{"draft":false,"assets":[{"name":"whisper-bin-Win32.zip","browser_download_url":"http://invalid.test/win32"}]}]"#,
+            "No whisper-bin-x64.zip found in the latest whisper.cpp releases",
+        ),
+        (
+            200,
+            r#"[{"draft":false,"assets":[{"name":"whisper-bin-x64.zip","browser_download_url":""}]}]"#,
+            "The whisper.cpp Windows asset has no download URL",
+        ),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_str().unwrap();
+        let base = http_fixture(move |_| (status, body.as_bytes().to_vec()));
+        install::start_whisper_install(
+            root,
+            install::InstallOptions {
+                platform: Some("win32".into()),
+                releases_url: Some(base),
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .join()
+        .unwrap();
+        let state = install::whisper_install_state(root).unwrap();
+        assert_eq!(state.status, "failed");
+        assert!(state.error.as_deref().unwrap().starts_with(expected), "{state:?}");
+        assert!(!Path::new(&whisper::managed_whisper_dir(root)).exists());
+        assert_eq!(fs::read_dir(dir.path().join("voice")).unwrap().count(), 0);
+    }
+}
+
 #[cfg(unix)]
 fn script(dir: &Path, name: &str, body: &str) -> String {
     let path = dir.join(name);

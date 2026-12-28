@@ -1,8 +1,8 @@
 //! One-click whisper.cpp install for Admin > Voice.
 //!
-//! - Windows: download the official `whisper-bin-x64.zip` from the latest
-//!   whisper.cpp GitHub release into `<dataDir>/voice/bin` and unzip it with
-//!   the `tar` that ships with Windows 10 and later. No admin rights needed.
+//! - Windows: download the official `whisper-bin-x64.zip` from the newest
+//!   whisper.cpp GitHub release that includes it. Unzip it into `<dataDir>/voice/bin`
+//!   with the `tar` that ships with Windows 10 and later. No admin rights needed.
 //! - macOS: whisper.cpp publishes no command-line binary for macOS, so run
 //!   `brew install whisper-cpp`. Without Homebrew the install reports the
 //!   Homebrew install command instead.
@@ -19,12 +19,14 @@ use std::sync::{Arc, LazyLock, Mutex};
 use std::thread;
 use std::time::Duration;
 
+use serde::Deserialize;
+
 use super::proc::{self, RunOutcome, Tail, FETCH_FAILED};
 use super::whisper::{find_managed_whisper_binary, managed_whisper_dir};
 use crate::forge_skills::node_path;
 
-pub const WHISPER_WINDOWS_ZIP_URL: &str =
-    "https://github.com/ggml-org/whisper.cpp/releases/latest/download/whisper-bin-x64.zip";
+const WHISPER_RELEASES_URL: &str =
+    "https://api.github.com/repos/ggml-org/whisper.cpp/releases?per_page=100";
 pub const HOMEBREW_INSTALL_COMMAND: &str =
     "/bin/bash -c \"$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)\"";
 const BREW_CANDIDATES: [&str; 2] = ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"];
@@ -96,6 +98,8 @@ pub struct InstallOptions {
     pub platform: Option<String>,
     /// The Windows zip's URL.
     pub zip_url: Option<String>,
+    /// The GitHub releases endpoint used to find the Windows zip.
+    pub releases_url: Option<String>,
     /// The `brew` to run; `Some(None)` means Homebrew is missing.
     pub brew: Option<Option<String>>,
     /// The `tar` that unpacks the zip.
@@ -135,6 +139,48 @@ fn windows_tar() -> String {
     } else {
         "tar".into()
     }
+}
+
+fn resolve_windows_zip_url(url: &str) -> Result<String, String> {
+    #[derive(Deserialize)]
+    struct Release {
+        draft: bool,
+        assets: Vec<Asset>,
+    }
+    #[derive(Deserialize)]
+    struct Asset {
+        name: String,
+        browser_download_url: String,
+    }
+
+    proc::runtime()?.block_on(async {
+        let client = proc::http_client(false, Some(Duration::from_secs(30)))?;
+        let res = client
+            .get(url)
+            .header(reqwest::header::USER_AGENT, "coc-whisper-install")
+            .header(reqwest::header::ACCEPT, "application/vnd.github+json")
+            .header("X-GitHub-Api-Version", "2022-11-28")
+            .send()
+            .await
+            .map_err(|_| format!("Release lookup failed: {FETCH_FAILED}"))?;
+        if !res.status().is_success() {
+            return Err(format!("Release lookup failed: HTTP {}", res.status().as_u16()));
+        }
+        let bytes = res.bytes().await.map_err(|_| "Release lookup failed: terminated")?;
+        let releases: Vec<Release> = serde_json::from_slice(&bytes)
+            .map_err(|e| format!("Invalid whisper.cpp release metadata: {e}"))?;
+        // Windows binaries are published on build prereleases, not necessarily on /latest.
+        let asset = releases
+            .into_iter()
+            .filter(|release| !release.draft)
+            .flat_map(|release| release.assets)
+            .find(|asset| asset.name == "whisper-bin-x64.zip")
+            .ok_or("No whisper-bin-x64.zip found in the latest whisper.cpp releases")?;
+        if asset.browser_download_url.is_empty() {
+            return Err("The whisper.cpp Windows asset has no download URL".into());
+        }
+        Ok(asset.browser_download_url)
+    })
 }
 
 fn download(url: &str, to: &str, job: &Job) -> Result<(), String> {
@@ -178,9 +224,18 @@ fn install_from_zip(
     let _ = fs::remove_dir_all(&staging);
     fs::create_dir_all(&staging).map_err(|e| e.to_string())?;
     let result = (|| {
+        let url = match &options.zip_url {
+            Some(url) => url.clone(),
+            None => {
+                update(job, |s| s.step = "Finding whisper.cpp release".into());
+                resolve_windows_zip_url(
+                    options.releases_url.as_deref().unwrap_or(WHISPER_RELEASES_URL),
+                )?
+            }
+        };
         update(job, |s| s.step = "Downloading whisper.cpp".into());
         let zip = node_path::join(&[&staging, "whisper-bin-x64.zip"]);
-        download(options.zip_url.as_deref().unwrap_or(WHISPER_WINDOWS_ZIP_URL), &zip, job)?;
+        download(&url, &zip, job)?;
         update(job, |s| s.step = "Unpacking".into());
         let tar = options.tar.clone().unwrap_or_else(windows_tar);
         run_command(&tar, &["-xf".into(), zip.clone(), "-C".into(), staging.clone()], None)?;

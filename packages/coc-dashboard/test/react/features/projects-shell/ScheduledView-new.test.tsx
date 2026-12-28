@@ -33,6 +33,10 @@ vi.mock('../../../../src/react/api/providerModels', () => ({
     listProviderModels: vi.fn().mockResolvedValue({ models: [] }),
 }));
 
+vi.mock('../../../../src/react/hooks/useAgentProviders', () => ({
+    useAgentProviders: () => ({ providers: [], loading: false, error: null }),
+}));
+
 import { ScheduledView, type ScheduleTarget } from '../../../../src/react/features/projects-shell/ScheduledView';
 import { ProjectListStatusContext } from '../../../../src/react/features/projects-shell/ProjectListStatus';
 
@@ -116,6 +120,7 @@ describe('ScheduledView: New schedule', () => {
         expect(screen.queryByTestId('prompt-schedule-form')).toBeNull();
         pick('ws-a');
         expect(screen.getByTestId('prompt-schedule-form')).toBeTruthy();
+        expect(within(panel).getAllByText('New schedule')).toHaveLength(1);
     });
 
     it('preselects the only target', async () => {

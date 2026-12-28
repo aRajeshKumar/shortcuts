@@ -6,10 +6,13 @@ import { type RepoEventTrigger, type ScheduleChatPolicy } from '@plusplusoneplus
 import { AUTOMATION_TEMPLATES, type AutomationTemplate } from './automationTemplates';
 import { Button, cn } from '../../ui';
 import { SegmentedControl } from '../../ui/SegmentedControl';
-import { useCocClient } from '../../repos/cloneRouting';
+import { useCocClient, useResolveCloneBaseUrl } from '../../repos/cloneRouting';
 import { getCocClientFor } from '../../api/cocClient';
+import { getServerConfig } from '../../api/settings';
+import { subscribeServerChanges, subscribeServerConnected } from '../../api/serverChanges';
 import { getActiveProvider } from '../../utils/config';
-import type { ConcreteChatProvider } from '../../utils/providerSelection';
+import { isConcreteChatProvider, isSelectableProvider, type ConcreteChatProvider } from '../../utils/providerSelection';
+import { useAgentProviders } from '../../hooks/useAgentProviders';
 import { ScheduleTriggerPanel } from './ScheduleTriggerPanel';
 import { describeClockNote, describeScheduleClock } from './scheduleClock';
 import { useServerTimeZone } from './useServerTimeZone';
@@ -44,13 +47,37 @@ export interface ScheduleFormValues {
     onFailure?: string;
 }
 
-/** Selectable AI providers for a scheduled routine. Empty value = server default. */
-const SCHEDULE_PROVIDERS: ReadonlyArray<{ value: ConcreteChatProvider; label: string }> = [
-    { value: 'copilot', label: 'Copilot' },
-    { value: 'codex', label: 'Codex' },
-    { value: 'claude', label: 'Claude' },
-    { value: 'freehand', label: 'Freehand' },
-];
+function ScheduleProviderSelect({ baseUrl, value, onChange }: {
+    baseUrl?: string;
+    value: ConcreteChatProvider | '';
+    onChange: (value: ConcreteChatProvider | '') => void;
+}) {
+    const { providers, loading, error } = useAgentProviders(baseUrl);
+    const choices = loading || error ? [] : providers.filter(p =>
+        isConcreteChatProvider(p.id) && isSelectableProvider(p.id, providers));
+    const selected = providers.find(p => p.id === value);
+    const showSaved = value !== '' && !choices.some(p => p.id === value);
+    const savedLabel = selected?.label ?? (value.charAt(0).toUpperCase() + value.slice(1));
+    const savedStatus = !loading && !error && selected && !selected.enabled
+        ? tr('schedules.providerSwitchedOff', { provider: savedLabel })
+        : tr('schedules.providerUnavailable', { provider: savedLabel });
+
+    return (
+        <select
+            className="px-1.5 py-0.5 border border-line-strong dark:border-line-dark-strong rounded bg-white dark:bg-hover-dark-soft text-ink dark:text-ink-dark text-[10px]"
+            value={value}
+            onChange={e => {
+                const next = e.target.value;
+                if (next === '' || isConcreteChatProvider(next)) onChange(next);
+            }}
+            data-testid="prompt-provider-select"
+        >
+            <option value="">{tr('common.default')}</option>
+            {showSaved && <option value={value} disabled>{savedStatus}</option>}
+            {choices.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
+        </select>
+    );
+}
 
 function defaultOutputFolder(workspaceId: string): string {
     return `~/.coc/repos/${workspaceId}/tasks`;
@@ -106,6 +133,8 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
 }) {
     // Schedule create/update/disable target the selected clone's server.
     const workspaceClient = useCocClient(workspaceId);
+    const resolveCloneBaseUrl = useResolveCloneBaseUrl();
+    const owningBaseUrl = baseUrl ?? resolveCloneBaseUrl(workspaceId);
     const cloneClient = baseUrl ? getCocClientFor(baseUrl) : workspaceClient;
     const serverZone = useServerTimeZone(cloneClient);
     // Infer preset from the existing cron on edit; an edited schedule without one is 'manual'.
@@ -124,6 +153,7 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
     const [outputFolder, setOutputFolder] = useState(initialValues?.outputFolder ?? defaultOutputFolder(workspaceId));
     const [onFailure, setOnFailure] = useState(initialValues?.onFailure ?? 'notify');
     const [models, setModels] = useState<string[]>([]);
+    const [modelError, setModelError] = useState(false);
     const [preset, setPreset] = useState<PromptSchedulePreset>(inferred?.preset ?? 'daily');
     // Repo-event triggers from a starter template (create only; edit them in the Triggers card).
     const [events, setEvents] = useState<RepoEventTrigger[]>([]);
@@ -209,17 +239,34 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
             )
             .then(result => result.refined);
 
-    // Load available models for the selected provider (or the server default when no provider override is chosen), so
-    // the Model dropdown always matches the provider the routine will actually run under.
     useEffect(() => {
         let cancelled = false;
-        listProviderModels(provider || getActiveProvider(), baseUrl ? providerTargetFor(baseUrl) : undefined)
-            .then(data => {
-                if (!cancelled) setModels(Array.isArray(data.models) ? data.models.map((m: any) => m.id ?? m) : []);
-            })
-            .catch(() => { /* model override stays optional */ });
-        return () => { cancelled = true; };
-    }, [provider]);
+        let version = 0;
+        const remoteClient = owningBaseUrl ? getCocClientFor(owningBaseUrl) : undefined;
+        const load = async () => {
+            const current = ++version;
+            setModels([]);
+            setModelError(false);
+            try {
+                const defaultProvider = !provider && remoteClient
+                    ? (await getServerConfig(remoteClient)).resolved?.defaultProvider
+                    : undefined;
+                if (!provider && remoteClient && !isConcreteChatProvider(defaultProvider)) {
+                    throw new Error('Remote default provider unavailable');
+                }
+                if (cancelled || current !== version) return;
+                const data = await listProviderModels(provider || defaultProvider || getActiveProvider(), owningBaseUrl ? providerTargetFor(owningBaseUrl) : undefined);
+                if (!cancelled && current === version) setModels(Array.isArray(data.models) ? data.models.map(m => m.id) : []);
+            } catch {
+                if (!cancelled && current === version) setModelError(true);
+            }
+        };
+        void load();
+        const stops = !provider && remoteClient
+            ? [subscribeServerChanges(remoteClient, 'config', load), subscribeServerConnected(remoteClient, load)]
+            : [];
+        return () => { cancelled = true; stops.forEach(stop => stop()); };
+    }, [provider, owningBaseUrl]);
 
     // Switching provider clears any model override — model ids are provider-scoped,
     // so a stale override would no longer be valid under the new provider.
@@ -243,7 +290,7 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
     const cronBlocked = preset === 'custom' && customTimingMode === 'cron' && !cronUnchanged && (!customCron.trim() || cronCheck.state !== 'ok');
 
     const validate = (): string | null => {
-        if (!name.trim()) return tr('schedules.giveYourRoutineAName');
+        if (!name.trim()) return tr('schedules.giveYourScheduleAName');
         if (!instructions.trim()) return isScript ? tr('schedules.enterTheCommandToRun') : tr('schedules.writeThePromptInstructions');
         if (preset === 'custom') {
             const cronExpr = customTimingMode === 'interval'
@@ -344,7 +391,7 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
     return (
         <form onSubmit={handleSubmit} className="flex flex-col gap-4" data-testid="prompt-schedule-form">
             {/* Local-only notice */}
-            {!baseUrl && (
+            {!owningBaseUrl && (
                 <div className="flex items-start gap-2 px-3 py-2 rounded bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-xs text-amber-700 dark:text-amber-300" data-testid="local-notice">
                     <span className="flex-shrink-0 mt-0.5">🕐</span>
                     <span>{tr('schedules.localSchedulesOnlyRunWhileThis')}</span>
@@ -371,9 +418,7 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
 
             {/* Header */}
             <div className="flex items-center justify-between">
-                <div className="text-sm font-medium text-ink dark:text-ink-dark">
-                    {formMode === 'edit' ? tr('schedules.editRoutine') : tr('schedules.newRoutine')}
-                </div>
+                {formMode === 'edit' && <div className="text-sm font-medium text-ink dark:text-ink-dark">{tr('schedules.editSchedule')}</div>}
                 <SegmentedControl
                     label={tr('schedules.runs')}
                     value={kind}
@@ -470,15 +515,7 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
                     />
                     <label className="flex items-center gap-1 text-xs">
                         <span className="text-ink-soft dark:text-ink-dark-faint">{tr('schedules.provider')}</span>
-                        <select
-                            className="px-1.5 py-0.5 border border-line-strong dark:border-line-dark-strong rounded bg-white dark:bg-hover-dark-soft text-ink dark:text-ink-dark text-[10px]"
-                            value={provider}
-                            onChange={e => handleProviderChange(e.target.value as ConcreteChatProvider | '')}
-                            data-testid="prompt-provider-select"
-                        >
-                            <option value="">{tr('common.default')}</option>
-                            {SCHEDULE_PROVIDERS.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
-                        </select>
+                        <ScheduleProviderSelect key={owningBaseUrl ?? ''} baseUrl={owningBaseUrl} value={provider} onChange={handleProviderChange} />
                     </label>
                     <label className="flex items-center gap-1 text-xs">
                         <span className="text-ink-soft dark:text-ink-dark-faint">{tr('common.model')}</span>
@@ -492,6 +529,7 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
                             {models.map(m => <option key={m} value={m}>{m}</option>)}
                         </select>
                     </label>
+                    {modelError && <span className="text-xs text-danger dark:text-danger-dark" role="status">{tr('servers.failedToLoadModels')}</span>}
                 </div>}
 
                 {/* AI refine flow — only available when there is text to refine */}

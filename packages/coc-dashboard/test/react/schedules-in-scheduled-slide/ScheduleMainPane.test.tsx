@@ -30,6 +30,9 @@ import {
 
 // Schedules: the SchedulesApi fake on the client each call was made through.
 vi.mock('../../../src/react/api/automations', () => ({ schedulesApi: (client: { schedules: unknown }) => client.schedules }));
+vi.mock('../../../src/react/hooks/useAgentProviders', () => ({
+    useAgentProviders: () => ({ providers: [], loading: false, error: null }),
+}));
 
 const { mockSchedulesClient } = vi.hoisted(() => ({
     mockSchedulesClient: {

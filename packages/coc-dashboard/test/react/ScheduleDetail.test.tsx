@@ -1,4 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+vi.mock('../../src/react/hooks/useAgentProviders', () => ({
+    useAgentProviders: () => ({ providers: [], loading: false, error: null }),
+}));
+vi.mock('../../src/react/api/settings', async original => ({
+    ...await original<object>(),
+    getServerConfig: vi.fn().mockResolvedValue({ resolved: { defaultProvider: 'copilot' } }),
+}));
+vi.mock('../../src/react/api/serverChanges', async original => ({
+    ...await original<object>(),
+    subscribeServerChanges: () => () => {},
+    subscribeServerConnected: () => () => {},
+}));
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { AppProvider } from '../../src/react/contexts/AppContext';

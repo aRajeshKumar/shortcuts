@@ -267,7 +267,7 @@ test.describe('Schedule Management - Edit, Delete & Run History', () => {
 
         // Click the Edit button in the detail toolbar: the single schedule form opens in edit mode.
         await page.locator('[data-testid="edit-btn"]').click();
-        await expect(page.getByText('Edit Routine')).toBeVisible({ timeout: 5_000 });
+        await expect(page.getByTestId('prompt-schedule-form').getByText('Edit schedule', { exact: true })).toBeVisible({ timeout: 5_000 });
 
         // '5 4 * * *' loads as the Daily preset; pick Custom to edit the cron expression.
         await page.locator('[data-testid="prompt-preset-custom"]').click();
@@ -283,7 +283,7 @@ test.describe('Schedule Management - Edit, Delete & Run History', () => {
         await page.getByRole('button', { name: 'Save', exact: true }).click();
 
         // Edit form should close and detail view return
-        await expect(page.getByText('Edit Routine')).not.toBeVisible({ timeout: 8_000 });
+        await expect(page.getByTestId('prompt-schedule-form').getByText('Edit schedule', { exact: true })).not.toBeVisible({ timeout: 8_000 });
         await expect(page.locator('[data-testid="schedule-detail"]')).toBeVisible();
 
         // Updated cron is displayed in the schedule info section
@@ -303,13 +303,13 @@ test.describe('Schedule Management - Edit, Delete & Run History', () => {
         await clickScheduleItem(page, 'Cancel Edit Test');
 
         await page.locator('[data-testid="edit-btn"]').click();
-        await expect(page.getByText('Edit Routine')).toBeVisible({ timeout: 5_000 });
+        await expect(page.getByTestId('prompt-schedule-form').getByText('Edit schedule', { exact: true })).toBeVisible({ timeout: 5_000 });
 
         // Click Cancel instead of Save
         await page.getByRole('button', { name: 'Cancel', exact: true }).click();
 
         // Detail view should return with the original cron intact
-        await expect(page.getByText('Edit Routine')).not.toBeVisible({ timeout: 5_000 });
+        await expect(page.getByTestId('prompt-schedule-form').getByText('Edit schedule', { exact: true })).not.toBeVisible({ timeout: 5_000 });
         await expect(page.locator('[data-testid="schedule-detail"]')).toBeVisible();
         await expect(page.locator('[data-testid="trigger-timer"]')).toContainText('5 4 * * *');
     });

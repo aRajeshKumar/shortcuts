@@ -7,11 +7,12 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { registerCloneBaseUrls, resetCloneRegistryForTests } from '../../../src/react/repos/cloneRegistry';
 
 // Schedules: the SchedulesApi fake on the client each call was made through.
 vi.mock('../../../src/react/api/automations', () => ({ schedulesApi: (client: { schedules: unknown }) => client.schedules }));
 
-const { mockSchedulesClient, mockRemoteSchedulesClient, mockModelsClient, mockAgentProvidersClient } = vi.hoisted(() => ({
+const { mockSchedulesClient, mockRemoteSchedulesClient, mockModelsClient, mockAgentProvidersClient, mockRemoteAgentProvidersClient, mockUseAgentProviders, mockGetServerConfig } = vi.hoisted(() => ({
     mockSchedulesClient: {
         create: vi.fn(),
         update: vi.fn(),
@@ -29,6 +30,22 @@ const { mockSchedulesClient, mockRemoteSchedulesClient, mockModelsClient, mockAg
     mockAgentProvidersClient: {
         listModels: vi.fn(),
     },
+    mockRemoteAgentProvidersClient: {
+        listModels: vi.fn(),
+    },
+    mockUseAgentProviders: vi.fn(),
+    mockGetServerConfig: vi.fn(),
+}));
+
+vi.mock('../../../src/react/hooks/useAgentProviders', () => ({ useAgentProviders: mockUseAgentProviders }));
+vi.mock('../../../src/react/api/settings', async original => ({
+    ...await original<object>(),
+    getServerConfig: mockGetServerConfig,
+}));
+vi.mock('../../../src/react/api/serverChanges', async original => ({
+    ...await original<object>(),
+    subscribeServerChanges: () => () => {},
+    subscribeServerConnected: () => () => {},
 }));
 
 // Keep the AI refine panel light — stub the diff viewer/generator it renders.
@@ -50,7 +67,7 @@ vi.mock('../../../src/react/utils/config', () => ({
 vi.mock('../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({ schedules: mockSchedulesClient, models: mockModelsClient, agentProviders: mockAgentProvidersClient }),
     getCocClientFor: (baseUrl?: string) => baseUrl
-        ? { schedules: mockRemoteSchedulesClient, models: mockModelsClient, agentProviders: mockAgentProvidersClient }
+        ? { schedules: mockRemoteSchedulesClient, models: mockModelsClient, agentProviders: mockRemoteAgentProvidersClient }
         : ({ schedules: mockSchedulesClient, models: mockModelsClient, agentProviders: mockAgentProvidersClient }),
 }));
 
@@ -73,6 +90,18 @@ async function renderPromptForm(overrides: Partial<Parameters<typeof import('../
 
 beforeEach(() => {
     vi.clearAllMocks();
+    resetCloneRegistryForTests();
+    mockGetServerConfig.mockResolvedValue({ resolved: { defaultProvider: 'copilot' } });
+    mockUseAgentProviders.mockReturnValue({
+        providers: [
+            { id: 'copilot', label: 'Copilot', enabled: true, available: true },
+            { id: 'codex', label: 'Codex', enabled: true, available: true },
+            { id: 'claude', label: 'Claude', enabled: true, available: true },
+            { id: 'freehand', label: 'Freehand', enabled: true, available: true },
+        ],
+        loading: false,
+        error: null,
+    });
     // `create` resolves to `{ schedule }` (matches the coc-client contract), so
     // the new id is at `result.schedule.id`.
     mockSchedulesClient.create.mockResolvedValue({ schedule: { id: 'new-sched-1' } });
@@ -86,6 +115,7 @@ beforeEach(() => {
     mockRemoteSchedulesClient.update.mockResolvedValue({});
     mockModelsClient.list.mockResolvedValue([]);
     mockAgentProvidersClient.listModels.mockResolvedValue({ models: [] });
+    mockRemoteAgentProvidersClient.listModels.mockResolvedValue({ models: [] });
 });
 
 describe('ScheduleForm — default rendering', () => {
@@ -344,6 +374,114 @@ describe('ScheduleForm — provider selection', () => {
         expect(within(sel).getByText('Claude')).toBeTruthy();
     });
 
+    it('does not offer switched-off or unavailable providers', async () => {
+        mockUseAgentProviders.mockReturnValue({
+            providers: [
+                { id: 'copilot', label: 'Copilot', enabled: true, available: true },
+                { id: 'claude', label: 'Claude', enabled: false, available: true },
+                { id: 'codex', label: 'Codex', enabled: true, available: false },
+            ],
+            loading: false,
+            error: null,
+        });
+        await renderPromptForm();
+        const select = screen.getByTestId('prompt-provider-select');
+        expect(within(select).getByText('Copilot')).toBeTruthy();
+        expect(within(select).queryByText('Claude')).toBeNull();
+        expect(within(select).queryByText('Codex')).toBeNull();
+    });
+
+    it('uses the owning server provider list', async () => {
+        mockUseAgentProviders.mockImplementation((baseUrl?: string) => ({
+            providers: baseUrl === 'https://remote.test'
+                ? [{ id: 'codex', label: 'Codex', enabled: true, available: true }]
+                : [{ id: 'claude', label: 'Claude', enabled: true, available: true }],
+            loading: false,
+            error: null,
+        }));
+        await renderPromptForm({ baseUrl: 'https://remote.test' });
+        const select = screen.getByTestId('prompt-provider-select');
+        expect(mockUseAgentProviders).toHaveBeenCalledWith('https://remote.test');
+        expect(within(select).getByText('Codex')).toBeTruthy();
+        expect(within(select).queryByText('Claude')).toBeNull();
+    });
+
+    it('resolves a remote workspace without a baseUrl prop for providers and default models', async () => {
+        registerCloneBaseUrls([{ workspaceId: 'ws-test', baseUrl: 'https://remote.test' }]);
+        mockUseAgentProviders.mockImplementation((baseUrl?: string) => ({
+            providers: baseUrl === 'https://remote.test'
+                ? [
+                    { id: 'codex', label: 'Codex', enabled: true, available: true },
+                    { id: 'freehand', label: 'Freehand', enabled: true, available: true },
+                ]
+                : [{ id: 'claude', label: 'Claude', enabled: true, available: true }],
+            loading: false,
+            error: null,
+        }));
+        mockGetServerConfig.mockResolvedValue({ resolved: { defaultProvider: 'codex' } });
+        mockRemoteAgentProvidersClient.listModels.mockResolvedValue({ models: [{ id: 'remote-codex-model' }] });
+        await renderPromptForm();
+        const select = screen.getByTestId('prompt-provider-select');
+        expect(mockUseAgentProviders).toHaveBeenCalledWith('https://remote.test');
+        expect(within(select).getByText('Codex')).toBeTruthy();
+        expect(within(select).queryByText('Claude')).toBeNull();
+        await waitFor(() => expect(mockRemoteAgentProvidersClient.listModels).toHaveBeenCalledWith('codex'));
+        expect(mockGetServerConfig).toHaveBeenCalledWith(expect.objectContaining({ schedules: mockRemoteSchedulesClient }));
+        expect(mockAgentProvidersClient.listModels).not.toHaveBeenCalled();
+        expect(await within(screen.getByTestId('prompt-model-select')).findByText('remote-codex-model')).toBeTruthy();
+        await userEvent.setup().selectOptions(select, 'freehand');
+        await waitFor(() => expect(mockRemoteAgentProvidersClient.listModels).toHaveBeenCalledWith('freehand'));
+        expect(mockAgentProvidersClient.listModels).not.toHaveBeenCalled();
+    });
+
+    it('does not use the local default provider when remote settings fail', async () => {
+        mockGetServerConfig.mockRejectedValue(new Error('Offline'));
+        await renderPromptForm({ baseUrl: 'https://remote.test' });
+        expect(await screen.findByText('Failed to load models')).toBeTruthy();
+        expect(mockRemoteAgentProvidersClient.listModels).not.toHaveBeenCalled();
+        expect(mockAgentProvidersClient.listModels).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        { loading: true, error: null },
+        { loading: false, error: 'Could not load providers' },
+    ])('keeps Default usable when provider status is loading or failed', async state => {
+        mockUseAgentProviders.mockReturnValue({
+            providers: [{ id: 'claude', label: 'Claude', enabled: true, available: true }],
+            ...state,
+        });
+        await renderPromptForm();
+        const select = screen.getByTestId('prompt-provider-select') as HTMLSelectElement;
+        expect(select.value).toBe('');
+        expect([...select.options].map(option => option.value)).toEqual(['']);
+        expect(select.disabled).toBe(false);
+    });
+
+    it('keeps a saved switched-off provider selected when saving', async () => {
+        mockUseAgentProviders.mockReturnValue({
+            providers: [
+                { id: 'copilot', label: 'Copilot', enabled: true, available: true },
+                { id: 'claude', label: 'Claude', enabled: false, available: false },
+            ],
+            loading: false,
+            error: null,
+        });
+        const user = userEvent.setup();
+        const { onCreated } = await renderPromptForm({
+            mode: 'edit',
+            scheduleId: 'sched-off',
+            initialValues: { name: 'Existing', target: 'Do work', provider: 'claude' },
+        });
+        const select = screen.getByTestId('prompt-provider-select') as HTMLSelectElement;
+        expect(select.value).toBe('claude');
+        expect((within(select).getByText('Claude (switched off)') as HTMLOptionElement).disabled).toBe(true);
+        await user.click(screen.getByRole('button', { name: /save/i }));
+        await waitFor(() => expect(onCreated).toHaveBeenCalled());
+        expect(mockSchedulesClient.update).toHaveBeenCalledWith('ws-test', 'sched-off', expect.objectContaining({ provider: 'claude' }));
+        await user.selectOptions(select, '');
+        expect(within(select).queryByText('Claude (switched off)')).toBeNull();
+    });
+
     it('loads models for the default active provider on mount', async () => {
         await renderPromptForm();
         await waitFor(() => expect(mockAgentProvidersClient.listModels).toHaveBeenCalledWith('copilot'));
@@ -428,7 +566,7 @@ describe('ScheduleForm — edit mode', () => {
         expect(screen.getByTestId('prompt-preset-weekdays').className).toContain('border-accent');
         expect(screen.getByTestId('prompt-mode-ask').className).toContain('bg-accent');
         expect(screen.queryByTestId('prompt-mode-plan')).toBeNull();
-        expect(screen.getByText('Edit Routine')).toBeTruthy();
+        expect(screen.getByText('Edit schedule')).toBeTruthy();
     });
 
     it('calls update API in edit mode', async () => {

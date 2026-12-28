@@ -239,6 +239,7 @@ impl Receiver {
 /// Why an entry can be discarded, checked independently of other receivers.
 /// A remote project's deletion is acknowledged by the existing peer handler;
 /// only local project/thread existence can be checked on this server.
+/// A deleted host chat does not invalidate its already captured runs.
 fn discard(
     database: &Database,
     folder: &Option<PathBuf>,
@@ -249,10 +250,6 @@ fn discard(
         return Ok(Some("expired after 24 hours"));
     }
     let payload = entry.prop("payload");
-    let process = process_of(&payload);
-    if get_process_head_json(database, &process, true).map_err(|e| e.to_string())?.is_none() {
-        return Ok(Some("the thread is gone"));
-    }
     match Receiver::of(entry) {
         Receiver::Peer(peer) => {
             let servers = registered.as_ref().map_err(Clone::clone)?;

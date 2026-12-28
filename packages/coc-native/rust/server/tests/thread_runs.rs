@@ -329,6 +329,54 @@ async fn two_quick_runs_survive_restart_then_reach_a_peer_that_was_away_in_order
 }
 
 #[tokio::test]
+async fn deleted_chat_keeps_its_captured_runs_for_the_remote_project() {
+    let setup = setup();
+    end(&setup.chats, FIRST, "completed", "One").await;
+    let database = setup.chats.get().unwrap();
+    next_run(&database);
+    end(&setup.chats, SECOND, "completed", "Two").await;
+    coc_native_core::store::process::delete_process(&database, "c1").unwrap();
+
+    let links = PeerLinks::default();
+    links.open_at("here", None, Some(Duration::from_millis(50))).unwrap();
+    let front = Front::with_peer_links(links.clone(), Answers::new()).await;
+    let stores =
+        Stores { chats: Some(setup.chats.clone()), peer_channel: Some(links), ..Stores::default() };
+    let mut sender = thread_runs::Sender::new(stores);
+    sender.drain().await.unwrap();
+    assert_eq!(outbox(&database).len(), 2, "the offline project is still owed both runs");
+
+    let got = Arc::new(Received::default());
+    let other = PeerChannel::open(Options::new("there", None), got.clone()).unwrap();
+    other.set_peers(vec![Peer { identity: "here".into(), url: front.url() }]);
+    connected(&other).await;
+    sender.drain().await.unwrap();
+    let reports = received(&got, 2).await;
+    assert_eq!(
+        reports.iter().map(|report| report["result"]["reply"].clone()).collect::<Vec<_>>(),
+        vec![json!("One"), json!("Two")]
+    );
+    assert!(outbox(&database).is_empty());
+    other.close();
+}
+
+#[tokio::test]
+async fn deleted_chat_keeps_its_captured_run_for_a_linked_local_thread() {
+    let setup = setup();
+    add_thread(&setup, "local", "sb-local", "here", true, false);
+    end_process(&setup.chats, "local", FIRST, "completed", "Local result").await;
+    let database = setup.chats.get().unwrap();
+    coc_native_core::store::process::delete_process(&database, "local").unwrap();
+    let links = PeerLinks::default();
+    links.open_at("here", None, None).unwrap();
+    thread_runs::Sender::new(stores(&setup.chats, &links)).drain().await.unwrap();
+    let threads = Documents::new(database, "remote-project-chats").unwrap();
+    let link: Value =
+        serde_json::from_str(&threads.get("group-p", "local").unwrap().unwrap()).unwrap();
+    assert_eq!(link["reportPendingRuns"][0]["report"]["summary"], "Local result");
+}
+
+#[tokio::test]
 async fn stopped_and_failed_runs_are_captured_using_the_ended_run_reply_rules() {
     for (status, reply) in
         [("cancelled", "Partial work"), ("failed", "Partial work"), ("cancelled", "")]

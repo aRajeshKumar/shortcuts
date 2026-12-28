@@ -14,8 +14,8 @@ use coc_native_core::remote_servers::identity::get_or_create;
 use coc_native_core::store::documents::Documents;
 use coc_native_core::store::process::delete_process;
 use coc_native_core::store::process_ops::{
-    edit_pending_messages, get_process_head_json, insert_process_json, update_process_json,
-    PendingMessageEdit,
+    edit_pending_messages, get_process_head_json, insert_process_json, register_workspace_json,
+    update_process_json, PendingMessageEdit,
 };
 use coc_server::inner_calls::answered_by;
 use coc_server::own_answers::OwnAnswers;
@@ -145,6 +145,47 @@ fn request(payload: Value) -> Value {
 
 fn asks(tools: &[&str]) -> Value {
     json!({ "config": {}, "preferences": { "approvalRequiredLlmTools": tools } })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_extension_listing_failure_does_not_stop_the_turn() {
+    let server = setup(&json!({ "config": { "canvasExtensions": { "enabled": true } } })).await;
+    let root = server.dir.path().join("repos").join("ws");
+    let extensions = root.join(".github").join("extensions");
+    let good = extensions.join("good");
+    let bad = extensions.join("bad");
+    std::fs::create_dir_all(&good).unwrap();
+    std::fs::create_dir_all(bad.join("package.json")).unwrap();
+    std::fs::write(good.join("extension.mjs"), "").unwrap();
+    std::fs::write(bad.join("extension.mjs"), "").unwrap();
+    let database = server.stores.chats.as_ref().unwrap().get().unwrap();
+    let workspace = json!({ "id": "ws", "name": "ws", "rootPath": root });
+    register_workspace_json(&database, &workspace.to_string()).unwrap();
+
+    let answer = server.open("t", &request(json!({}))).await;
+    assert!(answer["error"].is_null(), "{answer}");
+    let tools = answer["tools"].as_array().unwrap();
+    assert!(tools.iter().any(|tool| tool["name"] == "get_conversation"), "{answer}");
+    assert_eq!(
+        answer["told"]["canvasExtensions"],
+        json!([{ "extensionKey": "ws:good", "description": null }])
+    );
+    let notice = answer["told"]["guidance"].as_str().unwrap();
+    assert!(notice.contains(&bad.join("package.json").to_string_lossy().to_string()), "{notice}");
+    assert!(notice.contains("EISDIR"), "{notice}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_whole_extension_listing_failure_is_told_without_stopping_the_turn() {
+    let server = setup(&json!({ "config": {} })).await;
+    let answer = server.open("t", &request(json!({}))).await;
+    assert!(answer["error"].is_null(), "{answer}");
+    let tools = answer["tools"].as_array().unwrap();
+    assert!(tools.iter().any(|tool| tool["name"] == "get_conversation"), "{answer}");
+    assert_eq!(answer["told"]["canvasExtensions"], json!([]));
+    let notice = answer["told"]["guidance"].as_str().unwrap();
+    assert!(notice.contains("no canvas extension could be listed"), "{notice}");
+    assert!(notice.contains("server is still starting"), "{notice}");
 }
 
 /// What the agent is told when a call was refused.

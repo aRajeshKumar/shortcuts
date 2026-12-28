@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use coc_native_core::canvas_extensions::discovery::discover_directory;
+use coc_native_core::canvas_extensions::discovery::discover_directory_partial;
 use coc_native_core::canvas_extensions::generated::{list_generated_packages, SourceContext};
 use coc_native_core::canvas_extensions::instances::{
     list_instances, read_instance, resolve_instance, Record, EXTENSION_CANVAS_TYPE,
@@ -89,7 +89,10 @@ impl CanvasExtensions {
     /// The extensions a chat can use: its workspace's, the user's, and those an
     /// agent made in it. None while extensions are off.
     pub(super) async fn resolve(&self, owner: &Owner) -> Done<Vec<Extension>> {
-        let mut found = self.installed(&owner.workspace_id).await?;
+        let (mut found, failures) = self.installed(&owner.workspace_id).await?;
+        for failure in failures {
+            eprintln!("[coc-server] a canvas extension is left out: {failure}");
+        }
         let (data_dir, owner) = (self.data_dir()?, owner.clone());
         for package in off_thread(move || list_generated_packages(&data_dir, &owner)).await?? {
             let package = to_js(&package);
@@ -101,7 +104,7 @@ impl CanvasExtensions {
     }
 
     /// The extensions of the workspace and the user.
-    pub(super) async fn installed(&self, workspace: &str) -> Done<Vec<Extension>> {
+    pub(super) async fn installed(&self, workspace: &str) -> Done<(Vec<Extension>, Vec<String>)> {
         self.check_enabled()?;
         let query = json!({ "repoId": workspace });
         let folders: Vec<Folder> = rpc::query_as(self.node()?, "canvas-extension-folders", &query)
@@ -109,13 +112,17 @@ impl CanvasExtensions {
             .map_err(|error| Fail::from(format!("the CoC server did not answer: {error}")))?;
         let found = off_thread(move || {
             let mut found = Vec::new();
+            let mut failures = Vec::new();
             for folder in &folders {
                 let (id, root) = (&folder.owner_workspace_id, folder.repo_root.as_deref());
-                found.extend(discover_directory(Flavor::host(), &folder.directory, id, root)?);
+                let discovered =
+                    discover_directory_partial(Flavor::host(), &folder.directory, id, root);
+                found.extend(discovered.extensions);
+                failures.extend(discovered.failures.into_iter().map(|error| error.message));
             }
-            Ok::<_, Failure>(found.into_iter().map(Extension::from).collect())
+            (found.into_iter().map(Extension::from).collect(), failures)
         });
-        Ok(found.await??)
+        found.await
     }
 
     /// Waits for the chat's changes before this one.

@@ -150,7 +150,7 @@ export const CONFIG_SPEC = {
         "foundryModel": setting({ "default": "whisper-tiny", "value": {"kind":"string"} })
     },
     "canvasExtensions": {
-        "enabled": setting({ "default": false, "runtime": "live", "ui": {"badge":"experimental","group":"review","hint":"Allows Node code from opened repos, ~/.copilot/extensions and conversation-generated packages. This grants filesystem and network access; a guest view is not a Node sandbox.","label":"Copilot canvas extensions","order":61.5,"testId":"toggle-canvas-extensions-enabled"}, "value": {"kind":"boolean"} })
+        "enabled": setting({ "default": true, "runtime": "live", "ui": {"badge":"experimental","group":"review","hint":"Allows Node code from opened repos, ~/.copilot/extensions and conversation-generated packages. This grants filesystem and network access; a guest view is not a Node sandbox.","label":"Copilot canvas extensions","order":61.5,"testId":"toggle-canvas-extensions-enabled"}, "value": {"kind":"boolean"} })
     },
     "plugins": {
         "enabled": setting({ "default": true, "runtime": "live", "ui": {"advanced":true,"group":"review","hint":"Install Claude Code and Copilot plugins from GitHub marketplaces, including private repos, with your connected GitHub accounts (Admin > Plugins). Claude and Copilot chats then load only these plugins, not ones installed straight into the CLIs. Plugins can run hooks and MCP servers on this machine.","label":"Plugins","order":61.7,"tab":"ai","testId":"toggle-plugins-enabled"}, "value": {"kind":"boolean"} })

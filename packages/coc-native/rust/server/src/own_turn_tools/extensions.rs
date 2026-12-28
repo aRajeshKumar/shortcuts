@@ -38,8 +38,37 @@ impl OwnTurnTools {
         else {
             return Ok(());
         };
-        let found = extensions.told(workspace).await?.into_iter();
+        let listed = extensions.told(workspace).await;
+        let (found, failures, listing_error) = match listed {
+            Ok((found, failures)) => (found, failures, None),
+            Err(error) => {
+                eprintln!(
+                    "[coc-server] the canvas extensions are not listed in this turn: {error}"
+                );
+                (Vec::new(), Vec::new(), Some(error))
+            }
+        };
+        if listing_error.is_some() || !failures.is_empty() {
+            for failure in &failures {
+                eprintln!("[coc-server] a canvas extension is left out: {failure}");
+            }
+            let notice = match listing_error {
+                Some(error) => format!(
+                    "\n\nCanvas extension notice: tell the user that no canvas extension could be listed: {error}"
+                ),
+                None => format!(
+                    "\n\nCanvas extension notice: tell the user that these locations could not be read:\n- {}",
+                    failures.join("\n- ")
+                ),
+            };
+            answer["told"]["guidance"] = json!(format!(
+                "{}{}",
+                answer["told"]["guidance"].as_str().unwrap_or_default(),
+                notice
+            ));
+        }
         answer["told"]["canvasExtensions"] = found
+            .into_iter()
             .map(|(key, description)| json!({ "extensionKey": key, "description": description }))
             .collect();
         if turn.place.orchestrator {

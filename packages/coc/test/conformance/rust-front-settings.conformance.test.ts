@@ -202,4 +202,20 @@ describe.skipIf(why !== undefined)(`Rust front settings${why ? ` [skipped: ${why
             expect(answer.code).toBe(code);
         }
     });
+
+    it('defaults canvas extensions on and preserves an explicit opt-out', async () => {
+        const read = async () => {
+            const response = await post('SettingService', 'GetSettings', { scope: SERVER, keys: ['canvasExtensions.enabled'] });
+            return await response.json() as { values: Record<string, unknown> };
+        };
+        expect((await read()).values['canvasExtensions.enabled']).toBe(true);
+        await post('SettingService', 'UpdateSettings', {
+            scope: SERVER, values: { 'canvasExtensions.enabled': false },
+        });
+        expect((await read()).values['canvasExtensions.enabled']).toBe(false);
+        await post('SettingService', 'UpdateSettings', {
+            scope: SERVER, removeKeys: ['canvasExtensions.enabled'],
+        });
+        expect((await read()).values['canvasExtensions.enabled']).toBe(true);
+    });
 });

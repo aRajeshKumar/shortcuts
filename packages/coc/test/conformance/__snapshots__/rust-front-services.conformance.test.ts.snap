@@ -350,10 +350,10 @@ exports[`Rust front services > answers CheckClaudeProxy 1`] = `
 exports[`Rust front services > answers LLM tool settings and plugin reads 1`] = `
 [
   "ListExtensions {} | 400 {"code":"failed_precondition","message":"plugins are turned off (plugins.enabled)"}",
-  "ListExtensions {"kinds":["EXTENSION_KIND_LLM_TOOL"],"repoId":"$REPO"} | 200 15639 characters, a5af8d22279c68dd571621b747ef19c6fe894bfafdb465dc6648fa74446cad02",
-  "ListExtensions {"kinds":["EXTENSION_KIND_LLM_TOOL"],"repoId":"$REPO"} | 200 13935 characters, 5a077d96f7e667d60f65719ccdc05e612ddd7b71cdf8806a4c3e933a2f5ba5c8",
+  "ListExtensions {"kinds":["EXTENSION_KIND_LLM_TOOL"],"repoId":"$REPO"} | 200 17599 characters, 3de1e3ba9a1c16d3c47454f75ff6d0567cc30ef6fc09dcf649f71dcd44d599ce",
+  "ListExtensions {"kinds":["EXTENSION_KIND_LLM_TOOL"],"repoId":"$REPO"} | 200 15895 characters, cf64a0c8a5c6539f19016181866d7206085deccdb98341ce214f1a7627b4ced5",
   "UpdateExtension {"extension":{"kind":"EXTENSION_KIND_LLM_TOOL","llmToolPolicy":{"disabled":["web_search","nope","create_bug"],"approvalRequired":["ask_user","react","web_search","web_search"]}},"updateMask":"llmToolPolicy.disabled,llmToolPolicy.approvalRequired","repoId":"$REPO"} | 200 {}",
-  "ListExtensions {"kinds":["EXTENSION_KIND_LLM_TOOL"],"repoId":"$REPO"} | 200 13984 characters, 185a92f0983fe0c654f3e04a2a0cebebf351642feda37302c3d2f4cea797bf49",
+  "ListExtensions {"kinds":["EXTENSION_KIND_LLM_TOOL"],"repoId":"$REPO"} | 200 15944 characters, 97e3c2ad2d6ce5ac13aa9e6b000fe6de310ee4f214bf5e2df2396a1167e6f286",
   "UpdateExtension {"extension":{"kind":"EXTENSION_KIND_LLM_TOOL","llmToolPolicy":{"approvalRequired":["mcp_call","web_search"]}},"updateMask":"llmToolPolicy.approvalRequired","repoId":"$REPO"} | 200 {}",
   "GetSettings {"scope":{"kind":"SETTING_SCOPE_KIND_WORKSPACE","id":"$REPO"}} | 200 {"values":{"approvalOptOutLlmTools":[],"approvalRequiredLlmTools":["mcp_call","web_search"],"disabledLlmTools":["web_search","nope"]}}",
   "UpdateExtension {"extension":{"kind":"EXTENSION_KIND_LLM_TOOL","llmToolPolicy":{"approvalRequired":["web_search"]}},"updateMask":"llmToolPolicy.approvalRequired","repoId":"$REPO"} | 200 {}",
@@ -361,7 +361,7 @@ exports[`Rust front services > answers LLM tool settings and plugin reads 1`] = 
   "UpdateExtension {"extension":{"kind":"EXTENSION_KIND_LLM_TOOL","llmToolPolicy":{"approvalRequired":[]}},"updateMask":"llmToolPolicy.approvalRequired","repoId":"$REPO"} | 200 {}",
   "GetSettings {"scope":{"kind":"SETTING_SCOPE_KIND_WORKSPACE","id":"$REPO"}} | 200 {"values":{"approvalOptOutLlmTools":[],"approvalRequiredLlmTools":[],"disabledLlmTools":["web_search","nope"]}}",
   "UpdateExtension {"extension":{"kind":"EXTENSION_KIND_LLM_TOOL","llmToolPolicy":{"disabled":[]}},"updateMask":"llmToolPolicy.disabled","repoId":"$REPO"} | 200 {}",
-  "ListExtensions {"kinds":["EXTENSION_KIND_LLM_TOOL"],"repoId":"$REPO"} | 200 13918 characters, 410172914779e5e4ebcfb597a7fe1927bff4a2525d6bc6c4c0fe64a143fe2a79",
+  "ListExtensions {"kinds":["EXTENSION_KIND_LLM_TOOL"],"repoId":"$REPO"} | 200 15878 characters, 8f6e8a4d597a028acca18d8f1253bd092bd1a9e377c9b74cc46eb62e019947e2",
   "GetSettings {"scope":{"kind":"SETTING_SCOPE_KIND_WORKSPACE","id":"$REPO"}} | 200 {"values":{"approvalOptOutLlmTools":[],"approvalRequiredLlmTools":[],"disabledLlmTools":[]}}",
   "UpdateExtension {"extension":{"kind":"EXTENSION_KIND_LLM_TOOL","llmToolPolicy":{}},"updateMask":"llmToolPolicy.disabled","repoId":"gone"} | 404 {"code":"not_found","message":"workspace gone not found"}",
   "UpdateExtension {"extension":{"kind":"EXTENSION_KIND_LLM_TOOL","llmToolPolicy":{}},"updateMask":"llmToolPolicy.disabled","repoId":""} | 400 {"code":"invalid_argument","message":"repo id is required"}",
@@ -1045,14 +1045,14 @@ exports[`Rust front services > saves settings 1`] = `
   "["GetSettings","repo",{}] | 200 {"values":{"defaultModel":" m ","disabledLlmTools":["web_search","web_search"],"maxRalphIterations":7}}",
   "["UpdateSettings","repo",{"values":{}}] | 400 {"code":"invalid_argument","message":"no settings given"}",
   "["GetSettings","repo",{}] | 200 {"values":{"defaultModel":" m ","disabledLlmTools":["web_search","web_search"],"maxRalphIterations":7}}",
-  "["UpdateSettings","server",{"values":{"toolCompactness":2,"model":"m"}}] | 200 14331 characters, fd6f20084722d201cb26924394c615053007ca2153e675e2940dde5f33e4b889",
-  "["GetSettings","server",{"keys":["toolCompactness","model","timeout"]}] | 200 10601 characters, b9dc9ecfc7cef26095116124b278d6c553df745d5c69030df4cc5e5ae10714e3",
+  "["UpdateSettings","server",{"values":{"toolCompactness":2,"model":"m"}}] | 200 14329 characters, 36fc25fc220fe477429d6ba79df0d29bdcc131d1fa1ed72c2c64dc6f8ba5f884",
+  "["GetSettings","server",{"keys":["toolCompactness","model","timeout"]}] | 200 10600 characters, dfa2e99bd4427823b4431984904e90f33ec32ec03945c7da34c1f6cee47136d5",
   "["UpdateSettings","server",{"values":{"toolCompactness":"many"}}] | 400 {"code":"invalid_argument","message":"toolCompactness must be 0, 1, 2, or 3"}",
-  "["GetSettings","server",{"keys":["toolCompactness","model","timeout"]}] | 200 10601 characters, b9dc9ecfc7cef26095116124b278d6c553df745d5c69030df4cc5e5ae10714e3",
+  "["GetSettings","server",{"keys":["toolCompactness","model","timeout"]}] | 200 10600 characters, dfa2e99bd4427823b4431984904e90f33ec32ec03945c7da34c1f6cee47136d5",
   "["UpdateSettings","server",{"values":{"nope":1}}] | 400 {"code":"invalid_argument","message":"not editable settings: nope"}",
-  "["GetSettings","server",{"keys":["toolCompactness","model","timeout"]}] | 200 10601 characters, b9dc9ecfc7cef26095116124b278d6c553df745d5c69030df4cc5e5ae10714e3",
-  "["UpdateSettings","server",{"values":{"timeout":60},"removeKeys":["model"]}] | 200 14332 characters, f190f3bf0a46ab5f185d7ed348db8dc0b7ad0eb23ef00874ba88a33b157ef713",
-  "["GetSettings","server",{"keys":["toolCompactness","model","timeout"]}] | 200 10602 characters, fa4efbf41663ec2d5a7d5ef8fb72a388ab23b7ac0768c197c255d9d45a3c3d22",
+  "["GetSettings","server",{"keys":["toolCompactness","model","timeout"]}] | 200 10600 characters, dfa2e99bd4427823b4431984904e90f33ec32ec03945c7da34c1f6cee47136d5",
+  "["UpdateSettings","server",{"values":{"timeout":60},"removeKeys":["model"]}] | 200 14330 characters, 897e0129badb5db161273f47d94c159b3c4c6f62de9d0877b3e4f832e4874e06",
+  "["GetSettings","server",{"keys":["toolCompactness","model","timeout"]}] | 200 10601 characters, 60ab1dced3016710b8fd99ba86d109ddbcde7dafe9ad50bcac171780652ce715",
 ]
 `;
 

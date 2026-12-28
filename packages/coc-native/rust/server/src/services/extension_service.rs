@@ -22,7 +22,9 @@ use coc_api::v1::{
     ListExtensionsRequest, ListExtensionsResponse, LlmTool, LlmToolParam, LlmToolPolicy,
     UpdateExtensionRequest, UpdateExtensionResponse,
 };
-use coc_native_core::canvas_extensions::discovery::{discover_directory, DiscoveredExtension};
+use coc_native_core::canvas_extensions::discovery::{
+    discover_directory_partial, DiscoveredExtension,
+};
 use coc_native_core::canvas_extensions::{paths::Flavor, Failure};
 use coc_native_core::forge_skills::node_path;
 use coc_native_core::llm_tool_registry::{self, RegistryFlags};
@@ -344,9 +346,14 @@ async fn list_canvas_extensions(
         let mut found = Vec::new();
         for folder in &folders {
             let owner = &folder.owner_workspace_id;
-            found.extend(discover_directory(Flavor::host(), &folder.directory, owner, None)?);
+            let discovered =
+                discover_directory_partial(Flavor::host(), &folder.directory, owner, None);
+            found.extend(discovered.extensions);
+            for failure in discovered.failures {
+                eprintln!("[coc-server] a canvas extension is left out: {}", failure.message);
+            }
         }
-        Ok(found)
+        Ok::<_, Failure>(found)
     });
     let found = scan.await.map_err(|error| failed(SCAN, error))?;
     let found = found.map_err(|error: Failure| failed(SCAN, error.message))?;

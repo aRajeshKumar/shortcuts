@@ -28,6 +28,11 @@ pub struct DiscoveredExtension {
     pub content_hash: String,
 }
 
+pub struct Discovery {
+    pub extensions: Vec<DiscoveredExtension>,
+    pub failures: Vec<Failure>,
+}
+
 fn is_missing(error: &io::Error) -> bool {
     error.kind() == ErrorKind::NotFound || error.kind() == ErrorKind::NotADirectory
 }
@@ -75,15 +80,49 @@ pub fn discover_directory(
     owner_workspace_id: &str,
     repo_root: Option<&str>,
 ) -> Result<Vec<DiscoveredExtension>, Failure> {
+    let found = discover_directory_partial(flavor, directory, owner_workspace_id, repo_root);
+    match found.failures.into_iter().next() {
+        Some(error) => Err(error),
+        None => Ok(found.extensions),
+    }
+}
+
+pub fn discover_directory_partial(
+    flavor: Flavor,
+    directory: &str,
+    owner_workspace_id: &str,
+    repo_root: Option<&str>,
+) -> Discovery {
     let entries = match fs::read_dir(directory) {
         Ok(entries) => entries,
-        Err(e) if is_missing(&e) => return Ok(Vec::new()),
-        Err(e) => return Err(Failure::io(&e, "scandir", directory, None)),
+        Err(e) if is_missing(&e) => {
+            return Discovery { extensions: Vec::new(), failures: Vec::new() };
+        }
+        Err(e) => {
+            return Discovery {
+                extensions: Vec::new(),
+                failures: vec![Failure::io(&e, "scandir", directory, None)],
+            };
+        }
     };
     let mut folders = Vec::new();
+    let mut failures = Vec::new();
     for entry in entries {
-        let entry = entry.map_err(|e| Failure::io(&e, "scandir", directory, None))?;
-        let kind = entry.file_type().map_err(|e| Failure::io(&e, "scandir", directory, None))?;
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                failures.push(Failure::io(&error, "scandir", directory, None));
+                continue;
+            }
+        };
+        let kind = match entry.file_type() {
+            Ok(kind) => kind,
+            Err(error) => {
+                let path = entry.path().to_string_lossy().into_owned();
+                failures.push(Failure::io(&error, "stat", &path, None));
+                continue;
+            }
+        };
         folders.push((
             entry.file_name().to_string_lossy().into_owned(),
             kind.is_dir() || kind.is_symlink(),
@@ -97,12 +136,22 @@ pub fn discover_directory(
             continue;
         }
         let folder = paths::join(flavor, &[directory, &name]);
-        let Some((extension_path, source)) = read_entry(flavor, &folder)? else { continue };
+        let (extension_path, source) = match read_entry(flavor, &folder) {
+            Ok(Some(entry)) => entry,
+            Ok(None) => continue,
+            Err(error) => {
+                failures.push(error);
+                continue;
+            }
+        };
         let package = paths::join(flavor, &[&folder, "package.json"]);
         let metadata = match read_file(&package) {
             Ok(bytes) => Some(bytes),
             Err(e) if is_missing(&e) => None,
-            Err(e) => return Err(read_failure(&e, &package)),
+            Err(e) => {
+                failures.push(read_failure(&e, &package));
+                continue;
+            }
         };
         let mut hash = Sha256::new();
         hash.update(source.len().to_string());
@@ -120,5 +169,5 @@ pub fn discover_directory(
             content_hash: hex(&hash.finalize()),
         });
     }
-    Ok(extensions)
+    Discovery { extensions, failures }
 }

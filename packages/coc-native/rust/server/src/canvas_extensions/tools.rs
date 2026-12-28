@@ -222,9 +222,11 @@ impl CanvasExtensions {
     pub(crate) async fn told(
         &self,
         workspace: &str,
-    ) -> Result<Vec<(String, Option<String>)>, String> {
-        let installed = self.installed(workspace).await.map_err(|error| error.message)?;
-        Ok(installed.into_iter().map(|found| (found.key, found.description)).collect())
+    ) -> Result<(Vec<(String, Option<String>)>, Vec<String>), String> {
+        let (installed, failures) =
+            self.installed(workspace).await.map_err(|error| error.message)?;
+        let installed = installed.into_iter().map(|found| (found.key, found.description)).collect();
+        Ok((installed, failures))
     }
 
     /// The key and name of each extension of the chat, with the tools it brings

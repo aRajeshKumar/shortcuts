@@ -81,21 +81,21 @@ describe('useAdminFeatureSettings', () => {
         expect(view.result.current.featureValues[key]).toBe(false);
     });
 
-    it('defaults canvas extensions off and saves the explicit opt-in on Features', async () => {
+    it('defaults canvas extensions on and saves the explicit opt-out on Features', async () => {
         const definition = FEATURES_CARD_SETTINGS.find(d => d.key === 'canvasExtensions.enabled');
         expect(definition?.ui?.hint).toContain('Allows Node code from opened repos');
         expect(definition?.ui?.hint).toContain('a guest view is not a Node sandbox');
         const { view } = renderController();
         act(() => view.result.current.hydrate({}));
-        expect(view.result.current.featureValues['canvasExtensions.enabled']).toBe(false);
-        act(() => view.result.current.setFeatureValues(prev => ({ ...prev, 'canvasExtensions.enabled': true })));
+        expect(view.result.current.featureValues['canvasExtensions.enabled']).toBe(true);
+        act(() => view.result.current.setFeatureValues(prev => ({ ...prev, 'canvasExtensions.enabled': false })));
         expect(view.result.current.isTabDirty('features')).toBe(true);
         await act(async () => { await view.result.current.handleSaveTab('features'); });
-        expect(updateConfig).toHaveBeenCalledWith(expect.objectContaining({ 'canvasExtensions.enabled': true }));
+        expect(updateConfig).toHaveBeenCalledWith(expect.objectContaining({ 'canvasExtensions.enabled': false }));
         expect(view.result.current.isTabDirty('features')).toBe(false);
-        act(() => view.result.current.setFeatureValues(prev => ({ ...prev, 'canvasExtensions.enabled': false })));
+        act(() => view.result.current.setFeatureValues(prev => ({ ...prev, 'canvasExtensions.enabled': true })));
         act(() => view.result.current.handleCancelTab('features'));
-        expect(view.result.current.featureValues['canvasExtensions.enabled']).toBe(true);
+        expect(view.result.current.featureValues['canvasExtensions.enabled']).toBe(false);
     });
 
     it.each(['tab', 'all'])('preserves an invalid compliance draft and displays a validation error on %s save', async scope => {

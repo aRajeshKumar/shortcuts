@@ -93,7 +93,7 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
             fs.mkdirSync(path.join(root, 'node_modules/@plusplusoneplusplus'), { recursive: true });
             fs.symlinkSync(COC, path.join(root, 'node_modules/@plusplusoneplusplus/coc'), 'junction');
             agent = await ScriptedAgent.start();
-            front = await startWithoutNode(root, ws, { disabledLlmTools: [] }, 'canvasExtensions:\n  enabled: true\n', { ...agent.env, COC_CANVAS_EXT_IDLE_TTL_MS: '1500' });
+            front = await startWithoutNode(root, ws, { disabledLlmTools: [] }, '', { ...agent.env, COC_CANVAS_EXT_IDLE_TTL_MS: '1500' });
             const transport = createCocTransport({ baseUrl: front.url });
             chats = createCocClient(ChatService, transport);
             files = createCocClient(FileService, transport);
@@ -111,7 +111,7 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
             fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
         }, 60_000);
 
-        it('lists, opens, uses, closes and reopens a canvas of the repo', async () => {
+        it('defaults to enabled and lists, opens, uses, closes and reopens a canvas of the repo', async () => {
             const { canvases } = await call('list_canvas_capabilities');
             expect(canvases).toEqual([expect.objectContaining({ id: COUNTER_ID, extensionKey: `${ws}:counter`, displayName: 'Counter' })]);
             const opened = await open({ instanceId: 'one', input: { zebra: 1, count: 5 } });

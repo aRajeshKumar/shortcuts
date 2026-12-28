@@ -257,6 +257,15 @@ mod tests {
     }
 
     #[test]
+    fn canvas_extensions_are_on_by_default_but_can_be_turned_off() {
+        let defaults = default_config();
+        assert_eq!(value_at(defaults, "canvasExtensions.enabled"), Some(Js::Bool(true)));
+        let off = js(r#"{"canvasExtensions":{"enabled":false}}"#);
+        let merged = merge(defaults, Some(&off));
+        assert_eq!(value_at(&merged, "canvasExtensions.enabled"), Some(Js::Bool(false)));
+    }
+
+    #[test]
     fn a_change_keeps_the_rest_of_the_file() {
         let text = "mine: 1\nchat:\n  own: x\n  askUser:\n    enabled: false\ntimeout: 3\n";
         let config = parse(text, "f").unwrap().config;

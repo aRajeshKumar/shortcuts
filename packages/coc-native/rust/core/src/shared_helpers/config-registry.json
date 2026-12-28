@@ -1245,7 +1245,7 @@
     },
     {
       "key": "canvasExtensions.enabled",
-      "default": false,
+      "default": true,
       "runtime": "live",
       "ui": {
         "badge": "experimental",

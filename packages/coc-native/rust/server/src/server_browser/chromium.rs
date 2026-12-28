@@ -73,6 +73,26 @@ pub struct Chromium {
 }
 
 impl Chromium {
+    #[cfg(test)]
+    pub(super) fn fake() -> (Arc<Self>, mpsc::UnboundedReceiver<String>) {
+        let (write, received) = mpsc::unbounded_channel();
+        let this = Arc::new(Self {
+            calls: Mutex::default(),
+            write,
+            kill: Notify::new(),
+            cleaned: watch::Sender::new(false),
+            events: Box::new(|_, _, _, _| {}),
+            on_exit: Box::new(|_, _| {}),
+        });
+        (this, received)
+    }
+
+    #[cfg(test)]
+    pub(super) fn answer(self: &Arc<Self>, command: &Js, result: Js) {
+        let reply = js!({ "id": command.prop("id"), "result": result });
+        self.receive(&reply.stringify().unwrap());
+    }
+
     pub async fn start(
         executable: String,
         switches: &[String],

@@ -234,6 +234,20 @@ impl Tab {
         self.send(method, &params, None)
     }
 
+    /// The document coordinates of the visible viewport.
+    pub(super) async fn viewport_position(&self) -> Result<(f64, f64), String> {
+        let metrics = self.cdp("Page.getLayoutMetrics", js!({})).await?;
+        let shown = metrics
+            .get("cssVisualViewport")
+            .or(metrics.get("visualViewport"))
+            .ok_or("Browser viewport unavailable")?;
+        let position = (number(shown, "pageX"), number(shown, "pageY"));
+        if !position.0.is_finite() || !position.1.is_finite() {
+            return Err("Browser viewport unavailable".into());
+        }
+        Ok(position)
+    }
+
     /// Takes a picture, once those asked for before are done: its base64 data.
     pub async fn picture(&self, params: Js) -> Result<String, String> {
         let _one = self.pictures.lock().await;

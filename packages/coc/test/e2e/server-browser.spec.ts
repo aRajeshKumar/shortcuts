@@ -18,6 +18,11 @@ const PAGE = `<!doctype html><title>Dev app</title>
 <button id="go" onclick="this.style.background='#0f0';document.title='Clicked'"></button>
 <input oninput="document.title='Typed '+this.value">
 <a href="/popup" target="_blank"></a>`;
+const SCROLL_COLORS = ['0ff', 'ff0', 'f0f', '0f0', '00f', 'f00'];
+const SCROLL_PAGE = `<!doctype html><title>Scroll page 0</title>
+<style>body{margin:0} div{height:200px}</style>
+${Array.from({ length: 20 }, (_, i) => `<div style="background:#${SCROLL_COLORS[i % SCROLL_COLORS.length]}">Line ${i}</div>`).join('')}
+<script>addEventListener('scroll', () => { document.title = 'Scroll page ' + scrollY; });</script>`;
 
 // Compiled dist, like the server fixture.
 const { findChromium } = require('@plusplusoneplusplus/coc-native') as { findChromium(): string };
@@ -35,6 +40,7 @@ function streamedColor(page: Page, x: number, y: number): Promise<string> {
 test.describe('Server browser', () => {
     // The wrapper that turns off Chromium's sandbox, which CI containers cannot run, is a shell script.
     test.skip(process.platform === 'win32', 'needs a shell wrapper');
+    test.use({ deviceScaleFactor: 2 });
 
     test("streams the remote server's page into the panel and drives it", async ({ page, serverUrl }) => {
         test.setTimeout(90_000);
@@ -47,7 +53,7 @@ test.describe('Server browser', () => {
         const app = http.createServer((request, response) => {
             agents.push(request.headers['user-agent'] ?? '');
             response.setHeader('Content-Type', 'text/html');
-            response.end(request.url === '/popup' ? '<title>Popup page</title>' : PAGE);
+            response.end(request.url === '/popup' ? '<title>Popup page</title>' : request.url === '/scroll' ? SCROLL_PAGE : PAGE);
         });
         await new Promise<void>(resolve => app.listen(0, '127.0.0.1', resolve));
         const { port } = app.address() as AddressInfo;
@@ -98,10 +104,27 @@ test.describe('Server browser', () => {
             await expect(activeTab).toContainText('Dev app');
             await expect.poll(() => streamedColor(page, 20, 20)).toBe('f00');
 
+            const visibleAddress = panel.getByLabel('Address').locator('visible=true');
+            await visibleAddress.fill(`localhost:${port}/scroll`);
+            await visibleAddress.press('Enter');
+            await expect(activeTab).toContainText('Scroll page 0');
+            await expect.poll(() => streamedColor(page, 20, 40)).toBe(SCROLL_COLORS[0]);
+            const scrollPosition = async () => Number((await activeTab.innerText()).match(/Scroll page (\d+(?:\.\d+)?)/)![1]);
+            await expect.poll(() => canvas.evaluate(node => (node as HTMLCanvasElement).width / node.clientWidth)).toBeGreaterThan(1.8);
+            await canvas.hover({ position: { x: 20, y: 20 } });
+            for (let scroll = 0; scroll < 2; scroll++) {
+                const before = await scrollPosition();
+                await page.mouse.wheel(0, 600);
+                await expect.poll(scrollPosition).toBeGreaterThan(before);
+                await expect.poll(() => canvas.evaluate(node => (node as HTMLCanvasElement).width / node.clientWidth)).toBeGreaterThan(1.8);
+                await page.waitForTimeout(700);
+                const band = Math.floor((await scrollPosition() + 40) / 200);
+                await expect.poll(() => streamedColor(page, 20, 40)).toBe(SCROLL_COLORS[band % SCROLL_COLORS.length]);
+            }
+
             // Outside pages open on this computer instead.
-            const popupAddress = panel.getByLabel('Address').locator('visible=true');
-            await popupAddress.fill('https://example.com/');
-            await popupAddress.press('Enter');
+            await visibleAddress.fill('https://example.com/');
+            await visibleAddress.press('Enter');
             await expect(panel.getByTestId('browser-web-fallback')).toBeVisible();
         } finally {
             await remote.cleanup();

@@ -189,15 +189,121 @@ impl Tab {
             (scales.fold(1.0, f64::max), cast.latest.clone())
         };
         let (width, height) = self.size();
-        let clip = js!({ "x": 0.0, "y": 0.0, "width": width, "height": height, "scale": scale });
+        let Ok((x, y)) = self.viewport_position().await else { return };
+        let clip = js!({ "x": x, "y": y, "width": width, "height": height, "scale": scale });
         let picture = js!({ "format": "jpeg", "quality": 80.0, "clip": clip });
         // Fails when the page went away or is navigating; its next frame shows it.
         let Ok(data) = self.picture(picture).await else { return };
         let Ok(sharp) = BASE64_STANDARD.decode(data) else { return };
+        let Ok(position) = self.viewport_position().await else { return };
         let mut cast = self.cast();
         // A page that moved on meanwhile gets its own sharp picture once it is still.
-        if cast.latest == shown {
+        if cast.still != still || cast.latest != shown || cast.viewers.is_empty() {
+            return;
+        }
+        if position == (x, y) && self.size() == (width, height) {
             cast.offer(&Bytes::from(sharp));
+        } else {
+            self.sharpen_when_still(&mut cast);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::server_browser::chromium::Chromium;
+    use crate::server_browser::tab::Policy;
+    use tokio::sync::mpsc::{self, UnboundedReceiver};
+
+    struct Fake {
+        chromium: Arc<Chromium>,
+        commands: UnboundedReceiver<String>,
+        tab: Arc<Tab>,
+        frames: UnboundedReceiver<Message>,
+    }
+
+    impl Fake {
+        fn new() -> Self {
+            let (chromium, commands) = Chromium::fake();
+            let (changed, _) = mpsc::unbounded_channel();
+            let tab = Tab::new(
+                Arc::clone(&chromium),
+                "tab",
+                "session",
+                "chat",
+                Arc::new(Policy::default()),
+                changed,
+            );
+            let (send, frames) = mpsc::unbounded_channel();
+            let viewer = Arc::new(FrameViewer { scale: 2.0, mark: 7, send });
+            let mut cast = tab.cast();
+            cast.viewers.push(Watching { viewer, busy: false, next: None });
+            cast.latest = Some(Bytes::from_static(b"frame"));
+            cast.still = 1;
+            drop(cast);
+            Self { chromium, commands, tab, frames }
+        }
+
+        async fn command(&mut self, method: &str) -> Js {
+            let command = tokio::time::timeout(Duration::from_secs(2), self.commands.recv())
+                .await
+                .unwrap()
+                .unwrap();
+            let command = Js::parse(&command).unwrap();
+            assert_eq!(text(&command, "method"), Some(method));
+            command
+        }
+
+        fn viewport(&self, command: &Js, x: f64, y: f64) {
+            let shown = js!({ "pageX": x, "pageY": y });
+            self.chromium.answer(command, js!({ "cssVisualViewport": shown }));
+        }
+    }
+
+    async fn capture(fake: &mut Fake) -> tokio::task::JoinHandle<()> {
+        let tab = Arc::clone(&fake.tab);
+        let task = tokio::spawn(async move { tab.sharpen(1).await });
+        let metrics = fake.command("Page.getLayoutMetrics").await;
+        fake.viewport(&metrics, 12.0, 640.0);
+        let picture = fake.command("Page.captureScreenshot").await;
+        let clip = picture.prop("params").prop("clip");
+        assert_eq!(
+            (
+                number(&clip, "x"),
+                number(&clip, "y"),
+                number(&clip, "width"),
+                number(&clip, "height"),
+                number(&clip, "scale")
+            ),
+            (12.0, 640.0, 1280.0, 800.0, 2.0)
+        );
+        fake.chromium.answer(&picture, js!({ "data": "c2hhcnA=" }));
+        task
+    }
+
+    #[tokio::test]
+    async fn sharp_picture_uses_the_scrolled_viewport() {
+        let mut fake = Fake::new();
+        let task = capture(&mut fake).await;
+        let metrics = fake.command("Page.getLayoutMetrics").await;
+        fake.viewport(&metrics, 12.0, 640.0);
+        task.await.unwrap();
+        assert_eq!(fake.frames.try_recv().unwrap().into_data().as_ref(), b"\x07sharp");
+    }
+
+    #[tokio::test]
+    async fn sharp_picture_is_discarded_if_the_page_moves_on() {
+        for changed_frame in [false, true] {
+            let mut fake = Fake::new();
+            let task = capture(&mut fake).await;
+            let metrics = fake.command("Page.getLayoutMetrics").await;
+            if changed_frame {
+                fake.tab.cast().latest = Some(Bytes::from_static(b"new frame"));
+            }
+            fake.viewport(&metrics, 12.0, if changed_frame { 640.0 } else { 900.0 });
+            task.await.unwrap();
+            assert!(fake.frames.try_recv().is_err());
         }
     }
 }

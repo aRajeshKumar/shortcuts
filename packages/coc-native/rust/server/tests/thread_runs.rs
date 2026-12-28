@@ -329,6 +329,82 @@ async fn two_quick_runs_survive_restart_then_reach_a_peer_that_was_away_in_order
 }
 
 #[tokio::test]
+async fn oversized_captured_and_older_runs_do_not_block_the_next_run() {
+    for older in [false, true] {
+        let setup = setup();
+        let database = setup.chats.get().unwrap();
+        let sandboxes = Documents::new(database.clone(), "sandboxes").unwrap();
+        let mut sandbox: Value =
+            serde_json::from_str(&sandboxes.get("_server", "sb1").unwrap().unwrap()).unwrap();
+        let output = format!("{}LAST LINE", "\\\"\n".repeat(100_000));
+        if !older {
+            sandbox["repos"] =
+                json!([{ "name": "repo", "setup": { "ok": false, "output": output } }]);
+            sandboxes.put("_server", "sb1", &sandbox.to_string(), 0).unwrap();
+        }
+        end(&setup.chats, FIRST, "completed", "First result").await;
+        if !older {
+            sandbox["repos"] = json!([]);
+            sandboxes.put("_server", "sb1", &sandbox.to_string(), 0).unwrap();
+        }
+        next_run(&database);
+        end(&setup.chats, SECOND, "completed", "Second result").await;
+
+        let entries = Documents::new(database.clone(), "thread-run-outbox").unwrap();
+        if older {
+            let (key, entry) = &entries.list("").unwrap()[0];
+            let mut entry: Value = serde_json::from_str(entry).unwrap();
+            entry["payload"]["sandbox"]["repos"] =
+                json!([{ "name": "repo", "setup": { "ok": false, "output": output } }]);
+            assert!(
+                entry["payload"].to_string().len()
+                    > coc_api_core::peer_delivery::MAX_EVENT_BYTES as usize
+            );
+            entries.put("", key, &entry.to_string(), 0).unwrap();
+        } else {
+            let first = &outbox(&database)[0]["payload"];
+            assert!(
+                first.to_string().len() <= coc_api_core::peer_delivery::MAX_EVENT_BYTES as usize
+            );
+        }
+
+        let links = PeerLinks::default();
+        links.open_at("here", None, Some(Duration::from_millis(50))).unwrap();
+        let front = Front::with_peer_links(links.clone(), Answers::new()).await;
+        let stores = Stores {
+            chats: Some(setup.chats.clone()),
+            peer_channel: Some(links),
+            ..Stores::default()
+        };
+        let mut sender = thread_runs::Sender::new(stores);
+        sender.drain().await.unwrap();
+        let pending = outbox(&database);
+        assert_eq!(pending.len(), 2);
+        assert!(
+            pending[0]["payload"].to_string().len()
+                <= coc_api_core::peer_delivery::MAX_EVENT_BYTES as usize
+        );
+        assert_eq!(pending[0]["payload"]["result"]["reply"], "First result");
+        sender.drain().await.unwrap();
+        assert_eq!(outbox(&database), pending);
+
+        let got = Arc::new(Received::default());
+        let other = PeerChannel::open(Options::new("there", None), got.clone()).unwrap();
+        other.set_peers(vec![Peer { identity: "here".into(), url: front.url() }]);
+        connected(&other).await;
+        sender.drain().await.unwrap();
+        let reports = received(&got, 2).await;
+        assert_eq!(reports[0]["result"]["reply"], "First result");
+        assert_eq!(reports[1]["result"]["reply"], "Second result");
+        let shortened = reports[0]["sandbox"]["repos"][0]["setup"]["output"].as_str().unwrap();
+        assert!(shortened.starts_with("[... truncated ...]\n"));
+        assert!(shortened.ends_with("LAST LINE"));
+        assert!(outbox(&database).is_empty());
+        other.close();
+    }
+}
+
+#[tokio::test]
 async fn deleted_chat_keeps_its_captured_runs_for_the_remote_project() {
     let setup = setup();
     end(&setup.chats, FIRST, "completed", "One").await;
@@ -415,6 +491,29 @@ async fn a_run_that_failed_before_a_reply_still_sends_its_error() {
     let entries = outbox(&database);
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0]["payload"]["result"], json!({ "reply": "", "error": "No such model" }));
+}
+
+#[tokio::test]
+async fn captured_replies_and_errors_keep_the_existing_utf16_limit() {
+    let first = setup();
+    let reply = format!("{}extra", "😀".repeat(16_000));
+    end(&first.chats, FIRST, "completed", &reply).await;
+    let entries = outbox(&first.chats.get().unwrap());
+    assert_eq!(entries[0]["payload"]["result"]["reply"], "😀".repeat(16_000));
+
+    let setup = setup();
+    let database = setup.chats.get().unwrap();
+    let error = format!("{}extra", "😀".repeat(16_000));
+    update_process_json(
+        &database,
+        "c1",
+        &json!({ "status": "failed", "endTime": FIRST, "error": error }).to_string(),
+        &["status".into(), "endTime".into(), "error".into()],
+    )
+    .unwrap();
+    assert!(thread_runs::capture(&database, "c1").unwrap());
+    let entries = outbox(&database);
+    assert_eq!(entries[0]["payload"]["result"]["error"], "😀".repeat(16_000));
 }
 
 #[tokio::test]

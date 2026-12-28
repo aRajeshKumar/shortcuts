@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use coc_api_core::peer_delivery::MAX_EVENT_BYTES;
 use coc_native_core::canvas::js::utf16_prefix;
 use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::ralph::json::Js;
@@ -18,6 +19,7 @@ use coc_native_core::repo_groups::{file, values::is_group_id};
 use coc_native_core::sqlite::{Database, Error};
 use coc_native_core::store::documents::Documents;
 use coc_native_core::store::process_ops::{get_process_head_json, get_turns_json};
+use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
 use crate::own_peers::THREAD_RUN;
@@ -31,6 +33,129 @@ const HEADS: &str = "thread-run-heads";
 const TEXT_MAX: usize = 32_000;
 const EVERY: Duration = Duration::from_secs(30);
 const KEPT_MS: i64 = 24 * 60 * 60 * 1000;
+const CUT: &str = "[... truncated ...]\n";
+
+fn payload_size(payload: &Value) -> Result<usize, String> {
+    Js::from_value(payload).stringify().map(|text| text.len()).ok_or("invalid event".into())
+}
+
+/// Shorten a string at character boundaries, counting its JSON-encoded bytes.
+fn shorten(payload: &mut Value, path: &str, tail: bool) -> Result<(), String> {
+    let Some(text) = payload.pointer(path).and_then(Value::as_str).map(str::to_owned) else {
+        return Ok(());
+    };
+    if text.len() <= CUT.len() {
+        return Ok(());
+    }
+    let mut boundaries: Vec<usize> = text.char_indices().map(|(index, _)| index).collect();
+    boundaries.push(text.len());
+    let count = boundaries.len() - 1;
+    let make = |keep: usize| {
+        if tail {
+            format!("{CUT}{}", &text[boundaries[count - keep]..])
+        } else {
+            format!("{}{CUT}", &text[..boundaries[keep]])
+        }
+    };
+    let mut low = 0;
+    let mut high = count;
+    *payload.pointer_mut(path).ok_or("missing event field")? = Value::String(make(0));
+    if payload_size(payload)? > MAX_EVENT_BYTES as usize {
+        return Ok(());
+    }
+    while low < high {
+        let mid = low + (high - low).div_ceil(2);
+        *payload.pointer_mut(path).ok_or("missing event field")? = Value::String(make(mid));
+        if payload_size(payload)? <= MAX_EVENT_BYTES as usize {
+            low = mid;
+        } else {
+            high = mid - 1;
+        }
+    }
+    *payload.pointer_mut(path).ok_or("missing event field")? = Value::String(make(low));
+    Ok(())
+}
+
+/// Fit the exact event sent by the channel, keeping the reply until other
+/// context has been reduced. The routing and run keys must remain unchanged.
+fn fit_event(event: &Js) -> Result<Js, String> {
+    let encoded = event.stringify().ok_or("the thread run event is not JSON")?;
+    if encoded.len() <= MAX_EVENT_BYTES as usize {
+        return Ok(event.clone());
+    }
+    let mut payload: Value = serde_json::from_str(&encoded).map_err(|e| e.to_string())?;
+    let repos = payload.pointer("/sandbox/repos").and_then(Value::as_array).map_or(0, Vec::len);
+    for index in 0..repos {
+        shorten(&mut payload, &format!("/sandbox/repos/{index}/setup/output"), true)?;
+        if payload_size(&payload)? <= MAX_EVENT_BYTES as usize {
+            return Ok(Js::from_value(&payload));
+        }
+    }
+
+    // A sandbox record can also contain arbitrary repository and chat metadata.
+    // Keep only what the receiver uses to identify and report this run.
+    if let Some(sandbox) = payload.get_mut("sandbox").and_then(Value::as_object_mut) {
+        sandbox.retain(|key, _| {
+            matches!(
+                key.as_str(),
+                "id" | "requestId" | "status" | "branch" | "keptBranches" | "repos" | "chats"
+            )
+        });
+        if let Some(repos) = sandbox.get_mut("repos").and_then(Value::as_array_mut) {
+            for repo in repos {
+                if let Some(repo) = repo.as_object_mut() {
+                    repo.retain(|key, _| matches!(key.as_str(), "name" | "setup" | "pullRequest"));
+                    if let Some(setup) = repo.get_mut("setup").and_then(Value::as_object_mut) {
+                        setup.retain(|key, _| matches!(key.as_str(), "ok" | "output"));
+                    }
+                    if let Some(pr) = repo.get_mut("pullRequest").and_then(Value::as_object_mut) {
+                        pr.retain(|key, _| matches!(key.as_str(), "url" | "state"));
+                    }
+                }
+            }
+        }
+        if let Some(chats) = sandbox.get_mut("chats").and_then(Value::as_array_mut) {
+            chats.truncate(1);
+            if let Some(chat) = chats.first_mut().and_then(Value::as_object_mut) {
+                chat.retain(|key, _| {
+                    matches!(
+                        key.as_str(),
+                        "processId" | "status" | "endTime" | "activityAt" | "resolvedAt"
+                    )
+                });
+            }
+        }
+    }
+    if payload_size(&payload)? > MAX_EVENT_BYTES as usize {
+        if let Some(sandbox) = payload.get_mut("sandbox").and_then(Value::as_object_mut) {
+            sandbox.remove("keptBranches");
+            sandbox.remove("branch");
+        }
+        let mut minimum = payload.clone();
+        for path in ["/result/error", "/result/reply"] {
+            if let Some(value) = minimum.pointer_mut(path) {
+                if value.is_string() {
+                    *value = Value::String(CUT.into());
+                }
+            }
+        }
+        if payload_size(&minimum)? > MAX_EVENT_BYTES as usize {
+            if let Some(sandbox) = payload.get_mut("sandbox").and_then(Value::as_object_mut) {
+                sandbox.remove("repos");
+            }
+        }
+    }
+    for path in ["/result/error", "/result/reply"] {
+        if payload_size(&payload)? <= MAX_EVENT_BYTES as usize {
+            break;
+        }
+        shorten(&mut payload, path, false)?;
+    }
+    if payload_size(&payload)? > MAX_EVENT_BYTES as usize {
+        return Err("thread run routing fields exceed the peer event limit".into());
+    }
+    Ok(Js::from_value(&payload))
+}
 
 fn sql_error(error: impl std::fmt::Display) -> Error {
     Error::InvalidArgument(error.to_string())
@@ -125,8 +250,12 @@ fn capture_inner(database: &Database, process: &str) -> Result<bool, Error> {
             .collect(),
     );
     record.set("chats", Js::Arr(vec![chat.clone()]));
-    let event =
-        Js::obj(vec![("project", origin.prop("project")), ("sandbox", record), ("result", result)]);
+    let event = fit_event(&Js::obj(vec![
+        ("project", origin.prop("project")),
+        ("sandbox", record),
+        ("result", result),
+    ]))
+    .map_err(sql_error)?;
     let event_id = format!("{sandbox}:{id}:{key}");
     let now = now_millis();
     let entry = Js::obj(vec![
@@ -368,7 +497,7 @@ impl Sender {
         .await?;
         let (mut waiting, mut discarded) = (HashMap::new(), HashMap::new());
         for (key, entry) in entries {
-            let Some(entry) = Js::parse(&entry) else {
+            let Some(mut entry) = Js::parse(&entry) else {
                 let outbox = outbox.clone();
                 blocking(move || outbox.delete("", &key).map_err(|e| e.to_string())).await?;
                 eprintln!("[coc-server] discarded an invalid thread run; the listing will find its result");
@@ -391,6 +520,26 @@ impl Sender {
             // Later entries for a waiting receiver stay behind its first one.
             if waiting.contains_key(&receiver) {
                 continue;
+            }
+            if reason.is_none() {
+                let payload = entry.prop("payload");
+                match fit_event(&payload) {
+                    Ok(fitted) if fitted != payload => {
+                        entry.set("payload", fitted);
+                        let updated = entry.stringify().ok_or("the thread run is not JSON")?;
+                        let outbox = outbox.clone();
+                        let key = key.clone();
+                        blocking(move || {
+                            outbox.put("", &key, &updated, now_millis()).map_err(|e| e.to_string())
+                        })
+                        .await?;
+                    }
+                    Err(error) => {
+                        waiting.insert(receiver, error);
+                        continue;
+                    }
+                    _ => {}
+                }
             }
             let outcome = match reason {
                 Some(reason) => Err(reason),
@@ -468,6 +617,67 @@ pub async fn start(stores: Stores, stop: CancellationToken) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn oversized_events_keep_the_result_until_other_context_is_reduced() {
+        let reply = "\"😀".repeat(12_000);
+        let output = format!("{}LAST LINE", "\\\"\n".repeat(100_000));
+        let event = Js::from_value(&serde_json::json!({
+            "project": "group-p",
+            "sandbox": {
+                "id": "sb1",
+                "chats": [{ "processId": "c1", "status": "completed", "endTime": "2026-01-01" }],
+                "repos": [{ "name": "repo", "setup": { "ok": false, "output": output } }]
+            },
+            "result": { "reply": reply }
+        }));
+        let fitted = fit_event(&event).unwrap();
+        assert!(fitted.stringify().unwrap().len() <= MAX_EVENT_BYTES as usize);
+        assert_eq!(fitted.prop("result").prop("reply"), Js::str(reply));
+        let Js::Arr(repos) = fitted.prop("sandbox").prop("repos") else { panic!("missing repos") };
+        let text = repos[0].prop("setup").prop("output").js_string();
+        assert!(text.starts_with(CUT));
+        assert!(text.ends_with("LAST LINE"));
+        assert_eq!(fit_event(&fitted).unwrap(), fitted);
+    }
+
+    #[test]
+    fn a_large_reply_is_shortened_on_utf8_and_json_boundaries() {
+        let event = Js::from_value(&serde_json::json!({
+            "project": "group-p",
+            "sandbox": {
+                "id": "sb1",
+                "chats": [{ "processId": "c1", "status": "completed", "endTime": "2026-01-01" }],
+                "unneeded": "x".repeat(300_000)
+            },
+            "result": { "reply": "\"😀\n".repeat(100_000) }
+        }));
+        let fitted = fit_event(&event).unwrap();
+        assert!(fitted.stringify().unwrap().len() <= MAX_EVENT_BYTES as usize);
+        assert_eq!(fitted.prop("sandbox").prop("id"), Js::str("sb1"));
+        let reply = fitted.prop("result").prop("reply").js_string();
+        assert!(reply.ends_with(CUT));
+        assert!(reply.starts_with("\"😀\n"));
+        assert_eq!(fit_event(&fitted).unwrap(), fitted);
+    }
+
+    #[test]
+    fn setup_truncation_remains_visible_when_the_reply_also_needs_cutting() {
+        let event = Js::from_value(&serde_json::json!({
+            "project": "group-p",
+            "sandbox": {
+                "id": "sb1",
+                "chats": [{ "processId": "c1", "status": "completed", "endTime": "2026-01-01" }],
+                "repos": [{ "name": "repo", "setup": { "ok": false, "output": "x".repeat(300_000) } }]
+            },
+            "result": { "reply": "y".repeat(300_000) }
+        }));
+        let fitted = fit_event(&event).unwrap();
+        assert!(fitted.stringify().unwrap().len() <= MAX_EVENT_BYTES as usize);
+        let Js::Arr(repos) = fitted.prop("sandbox").prop("repos") else { panic!("missing repos") };
+        assert_eq!(repos[0].prop("setup").prop("output"), Js::str(CUT));
+        assert!(fitted.prop("result").prop("reply").js_string().ends_with(CUT));
+    }
 
     #[test]
     fn receiver_problems_are_logged_only_at_the_start_and_end() {

@@ -50,7 +50,9 @@ export function inferPresetFromCron(cron: string): InferredPreset {
     const inferred = readPresetFromCron(cron);
     if (inferred.preset === 'custom') return inferred;
     const written = presetToCron(inferred.preset, inferred.hour, inferred.minute, inferred.dayOfWeek);
-    return written === cron.trim().split(/\s+/).join(' ') ? inferred : { ...inferred, preset: 'custom' };
+    const normalized = cron.trim().split(/\s+/);
+    if (normalized.length === 5 && normalized[4] === '7') normalized[4] = '0';
+    return written === normalized.join(' ') ? inferred : { ...inferred, preset: 'custom' };
 }
 
 function readPresetFromCron(cron: string): InferredPreset {
@@ -76,7 +78,7 @@ function readPresetFromCron(cron: string): InferredPreset {
     if (dom === '*' && mon === '*') {
         if (dow === '*') return { preset: 'daily', hour: parsedHr, minute: parsedMin, dayOfWeek: '1' };
         if (dow === '1-5') return { preset: 'weekdays', hour: parsedHr, minute: parsedMin, dayOfWeek: '1' };
-        if (/^[0-7]$/.test(dow)) return { preset: 'weekly', hour: parsedHr, minute: parsedMin, dayOfWeek: dow };
+        if (/^[0-7]$/.test(dow)) return { preset: 'weekly', hour: parsedHr, minute: parsedMin, dayOfWeek: dow === '7' ? '0' : dow };
     }
 
     return { preset: 'custom', hour: parsedHr, minute: parsedMin, dayOfWeek: '1' };

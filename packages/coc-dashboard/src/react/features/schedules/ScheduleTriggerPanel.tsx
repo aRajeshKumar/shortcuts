@@ -41,7 +41,7 @@ export function ScheduleTriggerPanel({
     serverZone,
     check,
 }: ScheduleTriggerPanelProps) {
-    const cronDescription = check?.state === 'ok' ? describeScheduleClock(check.text, { serverZone: check.timeZone || serverZone }) : '';
+    const cronDescription = check?.state === 'ok' ? describeScheduleClock(check.text, { serverZone: check.timeZone || serverZone, nextRun: check.nextRun }) : '';
     const nextRun = check?.state === 'ok' && check.nextRun
         ? new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date(check.nextRun))
         : '';

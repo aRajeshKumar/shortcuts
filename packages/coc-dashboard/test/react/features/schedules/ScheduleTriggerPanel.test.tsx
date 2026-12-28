@@ -76,6 +76,21 @@ describe('ScheduleTriggerPanel — cron mode', () => {
         expect(screen.queryByTestId('cron-error')).toBeNull();
     });
 
+    it('uses the next run date when describing a cron across a daylight saving change', async () => {
+        await renderPanel({
+            mode: 'cron',
+            cron: '0 9 * * 1',
+            serverZone: 'America/Los_Angeles',
+            check: {
+                state: 'ok',
+                text: 'Every Monday at 09:00',
+                nextRun: '2027-03-15T16:00:00Z',
+                timeZone: 'America/Los_Angeles',
+            },
+        });
+        expect(screen.getByTestId('cron-description').textContent).toContain('4:00 PM your time');
+    });
+
     it('shows the reason and no description for a wrong expression', async () => {
         await renderPanel({ mode: 'cron', cron: '0 25 * * *', check: { state: 'invalid', error: 'Hour must be 0 to 23' } });
         expect(screen.getByTestId('cron-error').textContent).toBe('Hour must be 0 to 23');

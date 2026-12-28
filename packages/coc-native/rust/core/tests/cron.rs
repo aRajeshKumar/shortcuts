@@ -74,7 +74,7 @@ fn descriptions_match_typescript() {
 }
 
 #[test]
-fn next_times_match_typescript_in_every_zone() {
+fn next_times_match_the_fixture_in_every_zone() {
     let golden = golden();
     let mut checked = 0;
     for zone in golden["next"].as_array().unwrap() {
@@ -98,6 +98,29 @@ fn next_times_match_typescript_in_every_zone() {
         }
     }
     assert!(checked > 20_000, "only {checked} cases");
+}
+
+#[test]
+fn next_times_in_a_repeated_hour_are_always_after_the_input() {
+    let tz = resolve_time_zone("America/New_York");
+    let first = 1_793_509_200_000; // 2026-11-01 05:00 UTC, 01:00 EDT.
+    let end = 1_793_516_400_000; // 2026-11-01 07:00 UTC, 02:00 EST.
+    for expr in ["* * * * *", "*/30 * * * *"] {
+        let mut after = first;
+        while after < end {
+            let next = next_cron_time(expr, after, &tz).unwrap().unwrap();
+            assert!(next > after, "{expr} returned {next} after {after}");
+            after += 60_000;
+        }
+    }
+    assert_eq!(
+        next_cron_time("* * * * *", 1_793_512_800_000, &tz).unwrap(),
+        Some(1_793_512_860_000)
+    );
+    assert_eq!(
+        next_cron_time("*/30 * * * *", 1_793_512_800_000, &tz).unwrap(),
+        Some(1_793_514_600_000)
+    );
 }
 
 #[test]

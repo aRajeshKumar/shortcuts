@@ -66,6 +66,11 @@ describe('inferPresetFromCron', () => {
         expect(result.dayOfWeek).toBe('5');
     });
 
+    it('reads Sunday written as 7 as the Sunday preset', () => {
+        const result = inferPresetFromCron('0 9 * * 7');
+        expect(result).toEqual({ preset: 'weekly', hour: 9, minute: 0, dayOfWeek: '0' });
+    });
+
     it('opens as custom a cron its preset would rewrite when saved', () => {
         for (const cron of ['*/15 * * * *', '0/15 * * * *', '1,60 * * * *', '0 9 * * 1,8']) {
             expect(inferPresetFromCron(cron).preset, cron).toBe('custom');

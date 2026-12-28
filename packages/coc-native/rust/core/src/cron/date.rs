@@ -79,6 +79,7 @@ impl Local {
 
 struct JsDate<'a> {
     t: i64,
+    after_ms: i64,
     tz: &'a TimeZone,
 }
 
@@ -106,7 +107,15 @@ impl JsDate<'_> {
         .map_err(|_| CronError::OutOfRange)?;
         let offset = match self.tz.to_ambiguous_timestamp(civil).offset() {
             AmbiguousOffset::Unambiguous { offset } => offset,
-            AmbiguousOffset::Gap { before, .. } | AmbiguousOffset::Fold { before, .. } => before,
+            AmbiguousOffset::Gap { before, .. } => before,
+            AmbiguousOffset::Fold { before, after } => {
+                let earlier = local_ms - i64::from(before.seconds()) * 1000;
+                if earlier > self.after_ms {
+                    before
+                } else {
+                    after
+                }
+            }
         };
         self.t = local_ms - i64::from(offset.seconds()) * 1000;
         Ok(())
@@ -154,7 +163,7 @@ pub(super) fn next_after(
     tz: &TimeZone,
 ) -> Result<Option<i64>, CronError> {
     let limit = after_ms + 366 * MS_PER_DAY;
-    let mut candidate = JsDate { t: after_ms, tz };
+    let mut candidate = JsDate { t: after_ms, after_ms, tz };
     candidate.clear_seconds()?;
     candidate.next_minute(true)?;
 

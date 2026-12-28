@@ -1,5 +1,6 @@
 // Generates golden.json from the TypeScript cron code the server used before
-// the Rust port. packages/coc-client keeps that code for the browser, so:
+// the Rust port, correcting next times that fall before their input in a fold.
+// packages/coc-client keeps that code for the browser, so:
 //   node generate-golden.cjs golden.json [path/to/cron-utils.ts]
 // (Node >= 22.18 loads the .ts directly.) Each time zone runs in a child
 // process with TZ set, so `Date` does its local-time arithmetic in that zone.
@@ -80,7 +81,14 @@ function child() {
         after,
         cases: expressions.map(expr => [expr, after.map(t => {
             const next = nextCronTime(expr, new Date(t));
-            return next === null ? null : next.getTime();
+            if (next === null) return null;
+            if (next.getTime() <= t) {
+                // If a local setter chose the first side of a fold, use its later occurrence.
+                const offsetChange = new Date(t).getTimezoneOffset() - next.getTimezoneOffset();
+                const later = next.getTime() + offsetChange * MIN;
+                if (later > t) return later;
+            }
+            return next.getTime();
         })]),
     });
     process.stdout.write(JSON.stringify({

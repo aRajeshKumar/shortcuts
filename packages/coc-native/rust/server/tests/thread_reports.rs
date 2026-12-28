@@ -970,6 +970,29 @@ async fn a_pull_request_is_told_when_it_opens_and_merges_once_each() {
 }
 
 #[tokio::test]
+async fn a_pull_request_the_user_asked_the_thread_for_is_only_noted() {
+    let server = watching().await;
+    assert_eq!(server.pass().await.len(), 1, "the thread's first result");
+    // The user typed in the thread, and its run opens a pull request.
+    let typed = json!({ "id": "typed", "turn": {
+        "role": "TURN_ROLE_USER", "content": "Open a PR", "turnIndex": 2, "timestamp": ended(),
+    } });
+    server.there.far.lock().unwrap().messages.push(typed);
+    server.there.lists(json!({ "status": "running", "endTime": null }));
+    server.there.pull_request("OPEN");
+    assert!(server.pass().await.is_empty());
+    let note = server.link()["note"].clone();
+    assert_eq!(note["asked"], "Open a PR");
+    assert_eq!(note["pullRequests"], json!([{ "url": PR, "state": "open" }]));
+    server.there.pull_request("MERGED");
+    assert!(server.pass().await.is_empty());
+    assert_eq!(server.link()["note"]["pullRequests"][0]["state"], "merged");
+    // Its question still goes to the project chat.
+    server.there.lists(json!({ "pendingQuestions": 1, "pendingQuestionBatch": "b1" }));
+    assert_eq!(each(&server.pass().await, "outcome"), ["waiting"]);
+}
+
+#[tokio::test]
 async fn a_resolved_thread_still_tells_the_merge_of_a_pull_request_it_told() {
     let server = watching().await;
     server.there.pull_request("OPEN");

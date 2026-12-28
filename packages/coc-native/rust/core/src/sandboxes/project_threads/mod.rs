@@ -11,11 +11,12 @@ mod advance;
 mod ask;
 pub(super) mod links;
 mod listing;
+mod quiet;
 mod report;
 mod runs;
 mod start;
 
-use crate::llm_tools::{ToolError, ToolResult};
+use crate::llm_tools::{items, ToolError, ToolResult};
 use crate::ralph::json::Js;
 
 /// The server id of sandboxes on this computer.
@@ -54,7 +55,9 @@ pub fn run(op: &str, args: &Js, ctx: &Js) -> ToolResult {
         "found" => Ok(report::found(args)),
         "nextReport" => Ok(report::next_report(args)),
         "offered" => report::offered(args, ctx),
-        "pullRequestEvent" => Ok(report::pull_request_event(args)),
+        "opensPullRequest" => Ok(Js::Bool(report::opens_pull_request(args))),
+        "lastAsked" => Ok(quiet::asked(items(&args.prop("turns")))),
+        "pullRequestEvent" => report::pull_request_event(args, ctx),
         "pullRequestEventDelivered" => Ok(report::pull_request_event_delivered(args)),
         "stopWatching" => {
             Ok(report::stop_watching(&args.prop("link"), &args.prop("reason").js_string()))

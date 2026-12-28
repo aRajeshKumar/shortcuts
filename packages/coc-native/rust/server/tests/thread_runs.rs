@@ -701,3 +701,69 @@ async fn deleted_local_threads_and_projects_do_not_keep_entries_waiting() {
         assert!(outbox(&database).is_empty());
     }
 }
+
+/// Stores the message of the next run of the thread `local`; typed by the user
+/// unless `source` says otherwise.
+fn ask_local(database: &Database, index: u32, content: &str, source: Value) {
+    update_process_json(database, "local", r#"{"status":"running"}"#, &["status".into()]).unwrap();
+    let turn = json!({
+        "role": "user", "content": content, "timestamp": format!("2026-12-25T10:{index:02}:30.000Z"),
+        "turnIndex": index, "turnSource": source,
+    });
+    insert_turn_json(database, "local", &turn.to_string()).unwrap();
+}
+
+#[tokio::test]
+async fn only_the_project_chats_own_task_goes_back_from_a_thread_the_user_goes_on_with() {
+    let setup = setup();
+    add_thread(&setup, "local", "sb-local", "here", true, false);
+    let links = PeerLinks::default();
+    links.open_at("here", None, None).unwrap();
+    let link = |chats: &ChatDatabase| -> Value {
+        let threads = Documents::new(chats.get().unwrap(), "remote-project-chats").unwrap();
+        serde_json::from_str(&threads.get("group-p", "local").unwrap().unwrap()).unwrap()
+    };
+    // The project chat's task, which the user steers while it runs.
+    let steer = json!({
+        "role": "user", "content": "In blue", "timestamp": "2026-12-25T10:00:30.000Z",
+        "turnIndex": 1, "steered": true,
+    });
+    insert_turn_json(&setup.chats.get().unwrap(), "local", &steer.to_string()).unwrap();
+    end_process(&setup.chats, "local", FIRST, "completed", "Built in blue").await;
+    let database = setup.chats.get().unwrap();
+    ask_local(&database, 3, "Rounder corners", Value::Null);
+    end_process(&setup.chats, "local", "2026-12-25T10:04:00.000Z", "completed", "Rounded").await;
+
+    // A restart before anything was handed over, then more of the user's work.
+    let chats = ChatDatabase::default();
+    chats.open(setup.data.path().to_str().unwrap()).unwrap();
+    let mut sender = thread_runs::Sender::new(stores(&chats, &links));
+    sender.drain().await.unwrap();
+    for index in [5, 7, 9, 11] {
+        ask_local(&chats.get().unwrap(), index, "Finish it", Value::Null);
+        let at = format!("2026-12-25T10:{:02}:00.000Z", index + 1);
+        end_process(&chats, "local", &at, "completed", &format!("Done {index}")).await;
+        sender.drain().await.unwrap();
+    }
+    assert!(outbox(&chats.get().unwrap()).is_empty());
+    let told = link(&chats);
+    let waiting = told["reportPendingRuns"].as_array().unwrap();
+    assert_eq!(waiting.len(), 1, "{told}");
+    assert_eq!(waiting[0]["report"]["summary"], "Built in blue");
+    assert_eq!(
+        (&told["note"]["asked"], &told["note"]["reply"]),
+        (&json!("Finish it"), &json!("Done 11"))
+    );
+
+    // The project chat's next task, and a failure of the user's, go back again.
+    let chat = json!({ "source": "chat", "chatId": "p1", "role": "orchestrator" });
+    ask_local(&chats.get().unwrap(), 13, "Ship it", chat);
+    end_process(&chats, "local", "2026-12-25T10:14:00.000Z", "completed", "Shipped").await;
+    ask_local(&chats.get().unwrap(), 15, "One more", Value::Null);
+    end_process(&chats, "local", "2026-12-25T10:16:00.000Z", "failed", "").await;
+    sender.drain().await.unwrap();
+    let told = link(&chats);
+    let waiting = told["reportPendingRuns"].as_array().unwrap().iter();
+    let outcomes: Vec<_> = waiting.map(|run| run["report"]["outcome"].clone()).collect();
+    assert_eq!(outcomes, ["completed", "completed", "failed"]);
+}

@@ -24,7 +24,7 @@ pub const KNOWN_CHAT_KEYS: [&str; 8] = [
 ];
 
 /// Link fields only this server uses.
-const PRIVATE_KEYS: [&str; 18] = [
+const PRIVATE_KEYS: [&str; 19] = [
     "ask",
     "pending",
     "firstChatOnHost",
@@ -38,6 +38,7 @@ const PRIVATE_KEYS: [&str; 18] = [
     "reportRecoveredKeys",
     "reportReadRetry",
     "reportPullRequests",
+    "quietPullRequests",
     "seenPullRequests",
     "startRequest",
     "reopenedAt",

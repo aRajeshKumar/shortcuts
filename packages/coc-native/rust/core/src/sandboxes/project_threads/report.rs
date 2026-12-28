@@ -32,7 +32,7 @@ use super::links::{
     pr_state, public_link, pull_requests_of, setup_failures, stopped_as, track_removal,
     was_reported, without, REMOVED_REASON, RESOLVED_REASON,
 };
-use super::LOCAL_SERVER;
+use super::{quiet, LOCAL_SERVER};
 use crate::devtunnel::js::utf16_prefix;
 use crate::forge_utils::final_reply::final_reply_text;
 use crate::llm_tools::{is, items, now_ms, or, some, when, ToolError};
@@ -591,7 +591,8 @@ pub fn resolved(args: &Js, ctx: &Js) -> Js {
 /// What a read of the finished run `key` leads to, for `{ link, key, result?,
 /// sandbox, serverIdentity?, told? }` with `link` as stored now: `{ put?, run?
 /// }`, where `run` is to be delivered. `told` means its host sent the run, so
-/// there is no other read, and it counts for a thread no longer watched.
+/// there is no other read, and it counts for a thread no longer watched. Work
+/// the user typed into the thread only leaves a note there ([`quiet`]).
 pub fn result_read(args: &Js, ctx: &Js) -> Result<Js, ToolError> {
     let (link, key, result) = (args.prop("link"), args.prop("key"), args.prop("result"));
     let sandbox = args.prop("sandbox");
@@ -616,21 +617,28 @@ pub fn result_read(args: &Js, ctx: &Js) -> Result<Js, ToolError> {
     let initial = !has_handled_result(&link)
         && !held_runs(&link).iter().any(|run| !is_passing(&run.prop("report").prop("key")));
     let (reply, error) = (result.prop("reply"), result.prop("error"));
+    let later = is(&status, "completed") && !initial && !error.truthy();
+    // Work the user gave in the thread themselves: a note is enough.
+    let by_user = later && quiet::by_user(&result.prop("asked"));
     // A later run that says nothing and changed nothing is not worth a turn.
-    if is(&status, "completed")
-        && !initial
+    let empty = later
         && matches!(&reply, Js::Str(text) if js_trim(text).is_empty())
-        && !error.truthy()
         && setup_failures(&sandbox).is_empty()
-        && !has_untold_pull_requests(&link, &pull_requests)
-    {
+        && !has_untold_pull_requests(&link, &pull_requests);
+    if empty || by_user {
         if !next.prop("reportKey").strict_eq(&key) {
             let report =
                 given(vec![("state", Js::str("suppressed")), ("reportedAt", now_iso(ctx)?)]);
-            next = without(&next, &["reportRetry", "reportReadRetry"]).spread(vec![
+            next = without(&next, &["reportRetry", "reportReadRetry"]);
+            next = if empty {
+                next.spread(vec![("reportPullRequests", told_with(&link, &pull_requests))])
+            } else {
+                let next = quiet::with_opened(&next, &pull_requests);
+                quiet::with_note(&next, &result.prop("asked"), &reply, &pull_requests, ctx)?
+            };
+            next = next.spread(vec![
                 ("reportedRuns", handled_with(&link, &key, ctx)),
                 ("reportKey", key),
-                ("reportPullRequests", told_with(&link, &pull_requests)),
                 ("report", if watched { report } else { link.prop("report") }),
             ]);
         }
@@ -678,7 +686,7 @@ fn listed_pull_requests(link: &Js, sandbox: &Js) -> Vec<Js> {
 
 /// The pull requests the parent chat knows once it was told `listed`. Ones it
 /// heard of before stay known, though the sandbox may not list them any more.
-fn told_with(link: &Js, listed: &[Js]) -> Js {
+pub(super) fn told_with(link: &Js, listed: &[Js]) -> Js {
     Js::Arr(merge_pull_requests(items(&link.prop("reportPullRequests")), listed, true))
 }
 
@@ -942,7 +950,7 @@ pub fn offered(args: &Js, ctx: &Js) -> Result<Js, ToolError> {
 
 /// What happened to a pull request since the parent chat last heard. A draft
 /// turning ready is not news.
-fn change_of(pr: &Js, told: &Js) -> Option<&'static str> {
+pub(super) fn change_of(pr: &Js, told: &Js) -> Option<&'static str> {
     // A repeated URL counts with its last state.
     let before =
         items(told).iter().rev().find(|known| known.prop("url").strict_eq(&pr.prop("url")));
@@ -976,7 +984,9 @@ fn change_line(kind: &str, pr: &Js) -> String {
 /// report?, pullRequests?, pending? }`. While a run of the thread waits to be
 /// reported the event waits too (`pending`): that result lists the pull
 /// requests itself.
-pub fn pull_request_event(args: &Js) -> Js {
+/// `asked` is who asked for the work that opened the new ones: those of the
+/// user's own work only change the link's note ([`quiet`]).
+pub fn pull_request_event(args: &Js, ctx: &Js) -> Result<Js, ToolError> {
     let (link, current, sandbox) = (args.prop("link"), args.prop("current"), args.prop("sandbox"));
     let pull_requests = listed_pull_requests(&link, &sandbox);
     let told = link.prop("reportPullRequests");
@@ -985,7 +995,7 @@ pub fn pull_request_event(args: &Js) -> Js {
         // now rather than announce it all again.
         let track = current.truthy() && !pull_requests.is_empty();
         let next = current.spread(vec![("reportPullRequests", Js::Arr(pull_requests))]);
-        return given(vec![("put", when(track, next))]);
+        return Ok(given(vec![("put", when(track, next))]));
     }
     let terminal_only = args.prop("terminalOnly").truthy();
     let changes: Vec<(&str, &Js)> = pull_requests
@@ -993,11 +1003,24 @@ pub fn pull_request_event(args: &Js) -> Js {
         .filter_map(|pr| Some((change_of(pr, &told)?, pr)))
         .filter(|(kind, _)| !terminal_only || *kind != "opened")
         .collect();
+    let asked = args.prop("asked");
+    let known = if quiet::by_user(&asked) && !terminal_only {
+        quiet::with_opened(&current, &pull_requests)
+    } else {
+        current.clone()
+    };
+    let (own, changes): (Vec<_>, Vec<_>) =
+        changes.into_iter().partition(|(_, pr)| quiet::is_quiet(&known, pr));
+    let put = if own.is_empty() || !current.truthy() {
+        Js::Undef
+    } else {
+        quiet::with_note(&known, &asked, &Js::Undef, &pull_requests, ctx)?
+    };
     if changes.is_empty() {
-        return given(vec![]);
+        return Ok(given(vec![("put", put)]));
     }
     if !held_runs(&current).is_empty() {
-        return given(vec![("pending", Js::Bool(true))]);
+        return Ok(given(vec![("put", put), ("pending", Js::Bool(true))]));
     }
     let mut states: Vec<String> = changes
         .iter()
@@ -1032,7 +1055,14 @@ pub fn pull_request_event(args: &Js) -> Js {
         ("serverIdentity", args.prop("serverIdentity")),
         ("knownPullRequests", told_pull_requests(&link)),
     ]);
-    given(vec![("report", report), ("pullRequests", Js::Arr(pull_requests))])
+    Ok(given(vec![("put", put), ("report", report), ("pullRequests", Js::Arr(pull_requests))]))
+}
+
+/// Whether a pull request event for `{ link, sandbox }` needs to know who
+/// asked for the work that opened one.
+pub fn opens_pull_request(args: &Js) -> bool {
+    let link = args.prop("link");
+    quiet::opens(&link, &listed_pull_requests(&link, &args.prop("sandbox")))
 }
 
 /// The link after a pull request event was offered, for `{ link, key,
@@ -1111,7 +1141,8 @@ pub fn finished_run(args: &Js) -> Js {
 /// stopped stores its reply as it winds down (2.5 s seen).
 const LATE_REPLY_MS: f64 = 10_000.0;
 
-/// The reply and error of the run `chat` lists as ended, for `{ process,
+/// The reply and error of the run `chat` lists as ended, and who `asked` for it
+/// when that was only the user ([`quiet::asked`]), for `{ process,
 /// after?, chat, turns }`: `process` is the chat as stored before `turns` were
 /// read, `after` as stored after (when the reads were apart), and `turns` its
 /// stored turns, oldest first (all, or the newest ones back to the last reply
@@ -1149,13 +1180,18 @@ pub fn ended_run(args: &Js) -> Js {
             _ => Js::Undef,
         }
     } else {
-        match reply.as_ref().map(|(_, reason)| reason.clone()) {
+        match reply.map(|index| turns[index].prop("interruptionReason")) {
             Some(Js::Str(reason)) if failed && !reason.is_empty() => Js::Str(reason),
             _ => Js::Undef,
         }
     };
-    match reply {
-        Some((reply, _)) => given(vec![("reply", Js::Str(reply)), ("error", error)]),
+    let text = reply.and_then(|index| Some((index, final_reply_text(&values(&turns[..=index]))?)));
+    match text {
+        Some((index, reply)) => given(vec![
+            ("reply", Js::Str(reply)),
+            ("error", error),
+            ("asked", quiet::asked(&turns[..index])),
+        ]),
         None => {
             when(failed && error.truthy(), given(vec![("reply", Js::str("")), ("error", error)]))
         }
@@ -1179,13 +1215,13 @@ fn standing(process: &Js, chat: &Js, ended: f64) -> Option<bool> {
 }
 
 /// Whether `turn` is one of the chat's own turns that counts for a run.
-fn own_turn(turn: &Js) -> bool {
+pub(super) fn own_turn(turn: &Js) -> bool {
     !turn.prop("displayOnly").truthy()
         && !turn.prop("historical").truthy()
         && !turn.prop("deletedAt").truthy()
 }
 
-fn is_reply(turn: &Js) -> bool {
+pub(super) fn is_reply(turn: &Js) -> bool {
     own_turn(turn) && is(&turn.prop("role"), "assistant")
 }
 
@@ -1209,8 +1245,8 @@ fn ends_as(turn: &Js, status: &str) -> bool {
     }
 }
 
-/// The final text of the run that ended at `ended` as `status`, and its
-/// reply's interruption reason; `None` when its reply can't be told apart.
+/// The turn with the final reply of the run that ended at `ended` as `status`;
+/// `None` when it can't be told apart.
 ///
 /// Every run's message is stored before the chat runs it, and a reply after
 /// its message, but a run's reply can be stored after it ended (a stopped run
@@ -1220,7 +1256,7 @@ fn ends_as(turn: &Js, status: &str) -> bool {
 /// them and whether the chat has moved on (a later message is stored then);
 /// where both are still possible, X by being stored just before the end and
 /// Y just after it, each ending as the run did, nothing is returned.
-fn run_reply(turns: &[Js], ended: f64, stands: bool, status: &str) -> Option<(String, Js)> {
+fn run_reply(turns: &[Js], ended: f64, stands: bool, status: &str) -> Option<usize> {
     let at = |turn: &Js| date_ms(&turn.prop("timestamp"));
     let next = |from: usize, test: fn(&Js) -> bool| {
         turns[from..].iter().position(test).map_or(turns.len(), |index| from + index)
@@ -1232,7 +1268,7 @@ fn run_reply(turns: &[Js], ended: f64, stands: bool, status: &str) -> Option<(St
     let start = x.map_or(0, |x| x + 1);
     let first_message = next(start, is_message);
     let x_reply = x.and_then(|x| last_reply(x, first_message));
-    let chosen = if first_message == turns.len() {
+    if first_message == turns.len() {
         // Nothing asked since X: X is the run's (with what it stored late,
         // while no later run can have added to it).
         match x {
@@ -1272,9 +1308,7 @@ fn run_reply(turns: &[Js], ended: f64, stands: bool, status: &str) -> Option<(St
                 _ => None,
             }
         }
-    }?;
-    let reply = final_reply_text(&values(&turns[..=chosen]))?;
-    Some((reply, turns[chosen].prop("interruptionReason")))
+    }
 }
 
 fn values(turns: &[Js]) -> Vec<serde_json::Value> {

@@ -1294,6 +1294,11 @@ impl ThreadReports {
         identity: Js,
         terminal: Js,
     ) -> Result<bool, String> {
+        let of = Js::obj(vec![("link", link.clone()), ("sandbox", sandbox.clone())]);
+        let asked = match !terminal.truthy() && rule("threads.opensPullRequest", of)?.truthy() {
+            true => self.last_asked(link).await.unwrap_or(Js::Undef),
+            false => Js::Undef,
+        };
         let id = text(&link.prop("id"));
         let label = self.host(&text(&link.prop("serverId"))).map_or(Js::Undef, |host| Js::Str(host.label()));
         let (before, sandbox) = (link.clone(), sandbox.clone());
@@ -1306,10 +1311,11 @@ impl ThreadReports {
                     ("current", current.unwrap_or(Js::Undef)),
                     ("sandbox", sandbox),
                     ("terminalOnly", terminal),
+                    ("asked", asked),
                     ("serverIdentity", identity),
                     ("label", label),
                 ]);
-                let event = rule("threads.pullRequestEvent", args)?;
+                let event = rule_at("threads.pullRequestEvent", args, &now())?;
                 store(&threads, &of, &before, &event.prop("put"))?;
                 Ok(event)
             })
@@ -1395,6 +1401,26 @@ impl ThreadReports {
             Ok(chat.as_deref().and_then(Js::parse))
         })
         .await
+    }
+
+    /// Who asked for the thread's latest work (core's `lastAsked`), from the
+    /// newest messages of its chat. `None` when they can't be read.
+    async fn last_asked(&self, link: &Js) -> Option<Js> {
+        let process = text(&link.prop("processId"));
+        let turns = match self.host(&text(&link.prop("serverId")))? {
+            Host::Here => self.local_chat(&process).await.ok()??.prop("conversationTurns"),
+            Host::There(server) => {
+                let page = ListMessagesRequest {
+                    chat_id: process,
+                    page_size: REPLY_PAGE_SIZE,
+                    view: MessageView::Full as i32,
+                    ..Default::default()
+                };
+                let page = self.client(&server).ok()?.call::<ListMessagesResponse>(LIST_MESSAGES, &page).await.ok()?;
+                turns_of(&page)
+            }
+        };
+        rule("threads.lastAsked", Js::obj(vec![("turns", turns)])).ok()
     }
 
     /// The final reply and error of the run `chat` lists as ended, read from
@@ -1535,7 +1561,14 @@ fn process_of(chat: &Chat) -> Js {
     ])
 }
 
-/// The fields of a stored turn (`turnFromProto`) its final reply is read from.
+/// The stored turns of a page of messages, oldest first.
+fn turns_of(page: &ListMessagesResponse) -> Js {
+    let turns = page.messages.iter().filter_map(|message| message.turn.as_ref()).map(turn_record);
+    Js::from_value(&turns.collect())
+}
+
+/// The fields of a stored turn (`turnFromProto`) that who asked for its run and
+/// its final reply are read from.
 fn turn_record(turn: &Turn) -> Value {
     let role = if turn.role() == TurnRole::User { "user" } else { "assistant" };
     let call_json = |call: &TurnToolCall| {
@@ -1578,6 +1611,8 @@ fn turn_record(turn: &Turn) -> Value {
         "historical": turn.historical,
         "displayOnly": turn.display_only,
         "steered": turn.steered,
+        "turnIndex": turn.turn_index,
+        "turnSource": turn.turn_source.as_ref().map(|from| json!({ "source": from.source })),
     })
 }
 

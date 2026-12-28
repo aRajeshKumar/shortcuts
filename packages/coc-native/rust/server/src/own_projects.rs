@@ -494,17 +494,18 @@ fn tell_threads(
         let saved = metadata.get("projectThreadsDigest");
         let compaction = metadata.get("compaction");
         let full = project_threads_digest_full(saved, carries_history, &turns, compaction);
+        let previous = saved.map_or(Js::Undef, |saved| Js::from_value(&saved["entries"]));
+        let previous = vec![("previous", previous)];
         let (text, state) = if full {
             let state = json!({
                 "entries": to_value(&entries),
                 "fullAt": iso_from_millis(now),
                 "fullTurnCount": turns.len(),
             });
-            (list_rule("threads.digest", rows, Vec::new(), now)?, state)
+            (list_rule("threads.digest", rows, previous, now)?, state)
         } else {
             let mut state = saved.cloned().unwrap_or_default();
-            let previous = Js::from_value(&state["entries"]);
-            let text = list_rule("threads.digestDelta", rows, vec![("previous", previous)], now)?;
+            let text = list_rule("threads.digestDelta", rows, previous, now)?;
             state["entries"] = to_value(&entries);
             (text, state)
         };

@@ -604,8 +604,18 @@ async fn a_projects_chat_starts_with_its_threads() {
     assert!(changed.starts_with("[Project threads that changed"), "{changed}");
     assert!(changed.contains("Plain and done") && !changed.contains("boxed"), "{changed}");
     assert_eq!(digest(&of_project(false, true)).await, "");
+    // What the user had a thread do directly is noted once.
+    let links = Documents::new(database.clone(), "remote-project-chats").unwrap();
+    let mut link: Value =
+        serde_json::from_str(&links.get("group-app", "here").unwrap().unwrap()).unwrap();
+    link["note"] = json!({ "at": "2026-12-28T10:00:00.000Z", "asked": "Go", "reply": "Went" });
+    links.put("group-app", "here", &link.to_string(), 0).unwrap();
+    let noted = digest(&of_project(false, true)).await;
+    assert!(noted.contains("worked here directly. Asked: \"Go\" Reply: \"Went\""), "{noted}");
+    assert_eq!(digest(&of_project(false, true)).await, "");
     // A session without the earlier turns gets it whole.
-    assert!(digest(&of_project(false, false)).await.contains("boxed"));
+    let whole = digest(&of_project(false, false)).await;
+    assert!(whole.contains("boxed") && !whole.contains("worked here"), "{whole}");
     // What else the chat's record holds is still there.
     let head = get_process_head_json(&database, CHAT, true).unwrap().unwrap();
     let head: Value = serde_json::from_str(&head).unwrap();

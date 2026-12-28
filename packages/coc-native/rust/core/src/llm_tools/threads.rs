@@ -297,6 +297,7 @@ impl Rows {
             ("pullRequests", when(has_pull_requests, pull_requests)),
             ("error", when(shows_error, some(link.prop("error")))),
             ("report", some(link.prop("report"))),
+            ("note", some(link.prop("note"))),
         ])
     }
 
@@ -364,7 +365,8 @@ fn digest_rows(rows: &Js, now: f64) -> Vec<&Js> {
 }
 
 /// One listed thread as the orchestrator last saw it, which a later turn
-/// compares with: `{ id, title, state }`.
+/// compares with: `{ id, title, state, note? }`, where `note` is when the
+/// thread's note was written.
 fn digest_entry(row: &Js) -> Js {
     let title = row.prop("title").js_string();
     let title = regex(r"\s+", "").replace_all(&title, " ");
@@ -375,19 +377,53 @@ fn digest_entry(row: &Js) -> Js {
             "state",
             if row.prop("resolved").truthy() { Js::str("resolved") } else { row.prop("status") },
         ),
+        ("note", row.prop("note").prop("at")),
     ])
 }
 
-fn digest_line(row: &Js, now: f64) -> String {
+fn told_before<'a>(previous: &'a Js, entry: &Js) -> Option<&'a Js> {
+    items(previous).iter().rfind(|prior| prior.prop("id") == entry.prop("id"))
+}
+
+/// What the user had the thread do directly, once: `previous` is what the last
+/// list had.
+fn note_text(row: &Js, entry: &Js, previous: &Js) -> String {
+    let at = entry.prop("note");
+    if !at.truthy() || told_before(previous, entry).is_some_and(|prior| prior.prop("note") == at) {
+        return String::new();
+    }
+    let note = row.prop("note");
+    let mut text = " The user worked here directly.".to_owned();
+    for (key, label) in [("asked", "Asked"), ("reply", "Reply")] {
+        if note.prop(key).truthy() {
+            text += &format!(" {label}: \"{}\"", note.prop(key).js_string());
+        }
+    }
+    let pull_requests = note.prop("pullRequests");
+    let pull_requests: Vec<String> = items(&pull_requests)
+        .iter()
+        .map(|pr| {
+            let state = or(pr.prop("state"), Js::str("open"));
+            format!("{} ({})", pr.prop("url").js_string(), state.js_string())
+        })
+        .collect();
+    if !pull_requests.is_empty() {
+        text += &format!(" Pull requests: {}", pull_requests.join(", "));
+    }
+    text
+}
+
+fn digest_line(row: &Js, now: f64, previous: &Js) -> String {
     let entry = digest_entry(row);
     let at = activity_ms(row);
     let ago =
         if at == 0.0 { String::new() } else { format!(", active {} ago", format_ago(now - at)) };
     format!(
-        "- \"{}\" (thread: {}; {}{ago})",
+        "- \"{}\" (thread: {}; {}{ago}){}",
         entry.prop("title").js_string(),
         entry.prop("id").js_string(),
-        entry.prop("state").js_string()
+        entry.prop("state").js_string(),
+        note_text(row, &entry, previous)
     )
 }
 
@@ -413,10 +449,11 @@ pub(super) fn digest_entries(args: &Js) -> Js {
 
 /// A short list of the project's threads for the start of an orchestrator
 /// turn, so it sees what it could continue before it starts a new thread.
-/// Empty when the project has no such threads.
+/// Empty when the project has no such threads. `args.previous` is the list
+/// before, if any: its notes are not told again.
 pub(super) fn digest(args: &Js) -> Js {
     let now = args.prop("now").to_number();
-    let rows = args.prop("rows");
+    let (rows, previous) = (args.prop("rows"), args.prop("previous"));
     let listed = digest_rows(&rows, now);
     if listed.is_empty() {
         return Js::str("");
@@ -426,12 +463,12 @@ pub(super) fn digest(args: &Js) -> Js {
          whether this message continues one of them; if so, send it there with `send_message` \
          `thread`.]"
             .to_owned()];
-    lines.extend(listed.into_iter().map(|row| digest_line(row, now)));
+    lines.extend(listed.into_iter().map(|row| digest_line(row, now, &previous)));
     Js::Str(lines.join("\n"))
 }
 
 /// Only what changed since `args.previous`, the list the chat already has:
-/// threads that are new or whose title or state changed, and threads that
+/// threads that are new or whose title, state or note changed, and threads that
 /// dropped off. Empty when nothing changed. Every turn stays in the chat's
 /// context, so repeating the whole list would grow it by that list each time.
 pub(super) fn digest_delta(args: &Js) -> Js {
@@ -439,15 +476,13 @@ pub(super) fn digest_delta(args: &Js) -> Js {
     let (rows, previous) = (args.prop("rows"), args.prop("previous"));
     let listed: Vec<(&Js, Js)> =
         digest_rows(&rows, now).into_iter().map(|row| (row, digest_entry(row))).collect();
-    let previous = items(&previous);
     let changed = listed.iter().filter(|(_, entry)| {
-        let prior = previous.iter().rfind(|prior| prior.prop("id") == entry.prop("id"));
-        !prior.is_some_and(|prior| {
-            ["title", "state"].iter().all(|key| prior.prop(key) == entry.prop(key))
+        !told_before(&previous, entry).is_some_and(|prior| {
+            ["title", "state", "note"].iter().all(|key| prior.prop(key) == entry.prop(key))
         })
     });
-    let mut lines: Vec<String> = changed.map(|(row, _)| digest_line(row, now)).collect();
-    let dropped = previous
+    let mut lines: Vec<String> = changed.map(|(row, _)| digest_line(row, now, &previous)).collect();
+    let dropped = items(&previous)
         .iter()
         .filter(|prior| !listed.iter().any(|(_, entry)| entry.prop("id") == prior.prop("id")));
     lines.extend(dropped.map(|entry| {

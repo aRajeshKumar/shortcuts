@@ -58,11 +58,13 @@ pub const MOVE_THREAD_GUIDANCE: &str = concat!(
 /// leaves the thread Idle, so the user never sees it waits on them.
 pub const THREAD_BLOCKED_GUIDANCE: &str = thread_blocked_guidance!();
 
-/// A project thread's final reply goes back to the project chat as its
-/// result, and the orchestrator relays it to the user: short by default,
-/// like the orchestrator's own replies.
+/// The final reply to work from the project chat goes back there as the
+/// thread's result, and the orchestrator relays it to the user; to work the
+/// user typed in the thread, they read it there. Short by default, like the
+/// orchestrator's own replies.
 pub const THREAD_REPLY_GUIDANCE: &str = concat!(
-    "Final reply: your last reply goes back to the project chat as this thread's result, and the user reads it there. ",
+    "Final reply: when the project chat gave you the work, your last reply goes back there as this thread's result, and the user reads it there. ",
+    "When the user typed the message in this thread, they read your reply here and the project chat gets only a short note, so do not send it there yourself unless they ask you to. ",
     "Keep it short by default: 2-4 plain sentences on what changed, the PR link and its state (for example auto-merge on), and anything the user must do. ",
     "No headings or long bullet lists; detail belongs in the PR description or an artifact. ",
     "If the user asked for short updates, keep it shorter still; write a longer report only when the user asks for one. ",

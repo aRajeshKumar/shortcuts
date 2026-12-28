@@ -7,6 +7,7 @@ use coc_native_core::linked_prs::plans::Plan;
 use coc_native_core::llm_tools::{definitions, run, run_ready, Host, HostFuture, ToolError};
 use coc_native_core::ralph::json::Js;
 use regex::{Captures, Regex};
+use serde_json::{json, Value};
 
 /// Answers operations from a golden case and records the calls.
 struct GoldenHost<'a> {
@@ -251,7 +252,7 @@ fn canonical(value: &Js) -> String {
     let text = value.stringify().unwrap_or_default();
     let text = IDS.replace_all(&text, "$1<id>");
     let text = UUIDS.replace_all(&text, "<id>");
-    serde_json::from_str::<serde_json::Value>(&text).map(|v| v.to_string()).unwrap_or_default()
+    serde_json::from_str::<Value>(&text).map(|v| v.to_string()).unwrap_or_default()
 }
 
 #[test]
@@ -627,4 +628,39 @@ fn a_conversation_that_is_not_here_is_said_so() {
     let unnamed = get(r#"{}"#, r#"{"chats.turns":[]}"#);
     assert_eq!(unnamed.prop("note"), Js::Undef);
     assert_eq!(unnamed.prop("totalTurns"), Js::Num(0.0));
+}
+
+fn answer(op: &str, args: &Value) -> Value {
+    let args = Js::from_value(args);
+    let answers = Js::obj(vec![]);
+    let host = GoldenHost { answers: &answers, reads: &[], calls: Mutex::default() };
+    let answer = run_ready(op, &args, &Js::obj(vec![]), &host).unwrap().unwrap();
+    serde_json::from_str(&answer.stringify().unwrap()).unwrap()
+}
+
+#[test]
+fn a_note_is_told_once_in_the_list_of_threads() {
+    let note = |at: &str| {
+        json!({ "at": at, "asked": "Make it blue", "reply": "Blue",
+                "pullRequests": [{ "url": "https://x/pull/1", "state": "merged" }] })
+    };
+    let rows = |note: Value| {
+        json!([{ "title": "Fix", "threadId": "t1", "status": "completed", "note": note },
+               { "title": "Other", "threadId": "t2", "status": "running" }])
+    };
+    let list = |op: &str, rows: Value, previous: Value| {
+        let args = json!({ "rows": rows, "previous": previous, "now": 0 });
+        answer(&format!("threads.{op}"), &args)
+    };
+    let told = "The user worked here directly. Asked: \"Make it blue\" Reply: \"Blue\" \
+                Pull requests: https://x/pull/1 (merged)";
+    let before = list("digestEntries", rows(Value::Null), Value::Null);
+    let text = list("digestDelta", rows(note("1")), before);
+    assert!(text.as_str().unwrap().contains(told), "{text}");
+    assert!(!text.as_str().unwrap().contains("Other"));
+    let after = list("digestEntries", rows(note("1")), Value::Null);
+    assert_eq!(list("digestDelta", rows(note("1")), after.clone()), "");
+    let full = list("digest", rows(note("1")), after.clone());
+    assert!(!full.as_str().unwrap().contains("worked here"), "{full}");
+    assert!(list("digest", rows(note("2")), after).as_str().unwrap().contains(told));
 }

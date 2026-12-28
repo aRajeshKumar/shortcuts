@@ -397,10 +397,15 @@ fn turn(role: &str, at: &str, content: &str) -> Value {
     json!({ "role": role, "content": content, "timestamp": at, "timeline": [] })
 }
 
-/// The reply of the run `chat` lists as ended, from `turns` as the chat stores them now.
+/// The reply of the run `chat` lists as ended, from `turns` as the chat stores
+/// them now. Who asked for it has tests of its own.
 fn ended_run(process: Value, end: &str, status: &str, turns: Value) -> Value {
     let chat = json!({ "processId": "c1", "status": status, "endTime": end });
-    thread("endedRun", json!({ "process": process, "chat": chat, "turns": turns }))
+    let mut ended = thread("endedRun", json!({ "process": process, "chat": chat, "turns": turns }));
+    if let Some(ended) = ended.as_object_mut() {
+        ended.remove("asked");
+    }
+    ended
 }
 
 #[test]
@@ -662,4 +667,195 @@ fn a_reply_that_cant_be_read_is_said_plainly() {
     assert_eq!(report["summary"], "");
     assert_eq!(report["reason"], UNREAD);
     assert!(!report.to_string().contains("Could not verify"));
+}
+
+/// Turns of a thread whose first message came from the project chat, then
+/// `more` as `(role, content, extra fields)`, one minute apart.
+fn talk(more: &[(&str, &str, Value)]) -> Value {
+    let first = [
+        ("user", "Build it", json!({ "turnSource": { "source": "chat", "role": "orchestrator" } })),
+        ("assistant", "Built", json!({})),
+    ];
+    let turns = first.iter().chain(more).enumerate().map(|(index, (role, content, extra))| {
+        let mut turn = turn(role, &format!("2026-12-25T14:{index:02}:00.000Z"), content);
+        turn["turnIndex"] = json!(index);
+        for (key, value) in extra.as_object().unwrap() {
+            turn[key] = value.clone();
+        }
+        turn
+    });
+    json!(turns.collect::<Vec<_>>())
+}
+
+#[test]
+fn a_run_is_the_users_only_when_nobody_else_had_a_part_in_it() {
+    let asked = |more: &[(&str, &str, Value)]| {
+        thread("lastAsked", json!({ "turns": talk(more) }))["text"].clone()
+    };
+    let none = || json!({});
+    let chat = || json!({ "turnSource": { "source": "chat", "role": "orchestrator" } });
+    let fix = || json!({ "turnSource": { "source": "trigger" } });
+    let steered = |mut turn: Value| {
+        turn["steered"] = json!(true);
+        turn
+    };
+    let answers = "<coc-ask-user-resume>\nx\n</coc-ask-user-resume>\n\n1. Yes";
+    let typed = ("user", "Make it\nblue", none());
+    let done = ("assistant", "Blue", none());
+
+    assert_eq!(asked(&[]), Value::Null, "the project chat's own task");
+    assert_eq!(asked(std::slice::from_ref(&typed)), "Make it blue");
+    assert_eq!(asked(&[("user", "Next", chat())]), Value::Null);
+    // Steering: whoever adds to a run has a part in it.
+    assert_eq!(asked(&[typed.clone(), ("user", "Also", steered(chat()))]), Value::Null);
+    assert_eq!(asked(&[("user", "Next", chat()), ("user", "No", steered(none()))]), Value::Null);
+    assert_eq!(asked(&[typed.clone(), ("user", "Dark", steered(none()))]), "Dark");
+    // What nobody typed goes on with the work before it.
+    for follow in [("user", "Fix CI", fix()), ("user", answers, none())] {
+        assert_eq!(asked(&[typed.clone(), done.clone(), follow.clone()]), "Make it blue");
+        assert_eq!(asked(&[follow]), Value::Null);
+    }
+    // So does the run after one that was cut off.
+    let cut = ("assistant", "", json!({ "interrupted": true }));
+    let given = [("user", "Next", chat()), cut.clone(), typed.clone()];
+    assert_eq!(asked(&given), Value::Null);
+    assert_eq!(asked(&[typed.clone(), cut, ("user", "Go on", none())]), "Go on");
+    // Not far enough back to tell.
+    let turns = json!([turn("assistant", "2026-12-25T14:00:00.000Z", "x")]);
+    assert_eq!(thread("lastAsked", json!({ "turns": turns })), Value::Null);
+    // The first message of a thread is the one it was started with.
+    let first = json!([{ "role": "user", "content": "Fix", "turnIndex": 0 }]);
+    assert_eq!(thread("lastAsked", json!({ "turns": first })), Value::Null);
+}
+
+#[test]
+fn a_run_the_user_asked_for_says_so() {
+    let end = "2026-12-25T14:03:00.000Z";
+    let turns = talk(&[("user", "Make it blue", json!({})), ("assistant", "Blue", json!({}))]);
+    let args = json!({
+        "process": { "status": "completed", "endTime": end },
+        "chat": { "processId": "c1", "status": "completed", "endTime": end },
+        "turns": turns,
+    });
+    let asked = json!({ "by": "user", "text": "Make it blue" });
+    assert_eq!(thread("endedRun", args), json!({ "reply": "Blue", "asked": asked }));
+}
+
+/// `runEnded` for a thread that told its first result, with `result` asked by
+/// the user and the pull requests its sandbox lists.
+fn typed_run(link: &Value, end: &str, status: &str, reply: &str, listed: Value) -> Value {
+    let (_, mut args) = told_run(end, reply, json!({}));
+    args["link"] = link.clone();
+    args["sandbox"]["chats"][0]["status"] = json!(status);
+    args["sandbox"]["repos"] = listed;
+    args["result"]["asked"] = json!({ "by": "user", "text": "Make it blue" });
+    if status == "failed" {
+        args["result"]["error"] = json!("boom");
+    }
+    thread("runEnded", args)
+}
+
+fn told_link() -> Value {
+    told_run(
+        "",
+        "",
+        json!({
+            "report": { "state": "reported" }, "reportPullRequests": [],
+            "reportKey": "run:completed:2026-12-12T10:00:00.000Z",
+        }),
+    )
+    .0
+}
+
+fn listed(number: u32, state: &str) -> Value {
+    let url = format!("https://github.com/acme/app/pull/{number}");
+    json!({ "name": "app", "pullRequest": { "url": url, "state": state } })
+}
+
+#[test]
+fn work_the_user_typed_leaves_one_note_and_no_result() {
+    let mut link = told_link();
+    for minute in 1..=5 {
+        let end = format!("2026-12-12T10:0{minute}:00.000Z");
+        link = typed_run(&link, &end, "completed", &format!("Reply {minute}"), json!([]));
+        assert_eq!(thread("nextReport", json!({ "link": link })), Value::Null);
+        assert_eq!(link["report"]["state"], "suppressed");
+        // The same run, listed or told again, is not news.
+        assert_eq!(typed_run(&link, &end, "completed", "Again", json!([])), Value::Null);
+    }
+    assert_eq!(link["note"]["asked"], "Make it blue");
+    assert_eq!(link["note"]["reply"], "Reply 5");
+    let long =
+        typed_run(&link, "2026-12-12T10:06:00.000Z", "completed", &"é\n".repeat(500), json!([]));
+    assert_eq!(long["note"]["reply"].as_str().unwrap().chars().count(), 161);
+}
+
+#[test]
+fn failures_first_results_and_unknown_askers_still_go_back() {
+    let end = "2026-12-12T10:01:00.000Z";
+    let report = |link: Value| thread("nextReport", json!({ "link": link }));
+    let failed = report(typed_run(&told_link(), end, "failed", "", json!([])));
+    assert_eq!((&failed["outcome"], &failed["reason"]), (&json!("failed"), &json!("boom")));
+    let (first, _) = told_run(end, "", json!({}));
+    assert_eq!(report(typed_run(&first, end, "completed", "One", json!([])))["summary"], "One");
+    // From an older server, which does not say who asked.
+    let (_, mut args) = told_run(end, "Two", json!({}));
+    args["link"] = told_link();
+    assert_eq!(report(thread("runEnded", args))["summary"], "Two");
+}
+
+#[test]
+fn a_run_told_without_its_text_is_quiet_once_read() {
+    let (_, mut args) = told_run("2026-12-12T10:01:00.000Z", "", json!({}));
+    args["link"] = told_link();
+    args.as_object_mut().unwrap().remove("result");
+    let link = thread("runEnded", args);
+    let result = json!({ "reply": "Blue", "asked": { "by": "user", "text": "Make it blue" } });
+    let link = thread("unreadRead", json!({ "link": link, "result": result }))["put"].clone();
+    assert_eq!(thread("nextReport", json!({ "link": link })), Value::Null);
+    assert_eq!(link["note"]["reply"], "Blue");
+}
+
+#[test]
+fn news_of_a_pull_request_follows_the_work_that_opened_it() {
+    let event = |link: &Value, repos: Value, asked: Value| {
+        let sandbox = json!({ "id": "s1", "status": "ready", "repos": repos });
+        let args = json!({ "link": link, "current": link, "sandbox": sandbox, "asked": asked });
+        (thread("opensPullRequest", args.clone()), thread("pullRequestEvent", args))
+    };
+    let user = || json!({ "by": "user", "text": "Open one" });
+
+    // Opened while the user's own run still runs, then merged.
+    let (opens, opened) = event(&told_link(), json!([listed(1, "open")]), user());
+    assert_eq!((opens, &opened["report"]), (json!(true), &Value::Null));
+    let link = opened["put"].clone();
+    assert_eq!(link["note"]["asked"], "Open one");
+    assert_eq!(link["note"]["pullRequests"][0]["state"], "open");
+    assert_eq!(event(&link, json!([listed(1, "open")]), Value::Null), (json!(false), json!({})));
+    let (_, merged) = event(&link, json!([listed(1, "merged")]), Value::Null);
+    assert_eq!(merged["report"], Value::Null);
+    assert_eq!(merged["put"]["note"]["pullRequests"][0]["state"], "merged");
+    let (_, again) = event(&merged["put"], json!([listed(1, "merged")]), Value::Null);
+    assert_eq!(again, json!({}));
+
+    // First seen when the run has ended: the same.
+    let end = "2026-12-12T10:01:00.000Z";
+    let link = typed_run(&told_link(), end, "completed", "Opened", json!([listed(1, "open")]));
+    let (_, merged) = event(&link, json!([listed(1, "merged")]), Value::Null);
+    assert_eq!(merged["report"], Value::Null);
+    assert_eq!(merged["put"]["note"]["reply"], "Opened");
+
+    // The project chat's own pull request still reports, also when the user's
+    // work merges it.
+    let (_, opened) = event(&told_link(), json!([listed(2, "open")]), Value::Null);
+    assert!(opened["report"]["summary"].as_str().unwrap().starts_with("Opened pull request"));
+    let mut link = told_link();
+    link["reportPullRequests"] =
+        json!([{ "name": "app", "url": listed(2, "")["pullRequest"]["url"], "state": "open" }]);
+    let both = json!([listed(2, "merged"), listed(3, "open")]);
+    let link = typed_run(&link, end, "completed", "Merged", both.clone());
+    assert_eq!(link["note"]["pullRequests"].as_array().unwrap().len(), 1);
+    let (_, merged) = event(&link, both, Value::Null);
+    let summary = merged["report"]["summary"].as_str().unwrap();
+    assert!(summary.contains("app#2 merged") && !summary.contains("app#3"), "{summary}");
 }

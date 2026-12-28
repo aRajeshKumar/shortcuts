@@ -70,17 +70,35 @@ describe('useDictationDraft', () => {
         expect(c.api().phantomStart).toBeNull();
     });
 
-    it('stop() cancels the recording and clears the phantom', () => {
+    it('waits for the final transcript before returning the draft', async () => {
         const c = setup('');
-        const cancel = vi.fn();
-        c.api().controlRef.current = { cancel };
+        let finish!: (ok: boolean) => void;
+        const stop = vi.fn(() => new Promise<boolean>(resolve => { finish = resolve; }));
+        c.api().controlRef.current = { stop, isActive: () => true };
         act(() => c.api().onActiveChange(true));
         act(() => c.api().onPartial('hello'));
-        act(() => c.api().stop());
-        expect(cancel).toHaveBeenCalledTimes(1);
+        let result: Awaited<ReturnType<ReturnType<typeof useDictationDraft>['stop']>> = null;
+        let pending!: Promise<void>;
+        act(() => { pending = Promise.resolve(c.api().stop()).then(value => { result = value; }); });
+        expect(stop).toHaveBeenCalledTimes(1);
+        expect(c.api().phantomStart).not.toBeNull();
+        await act(async () => {
+            c.api().onTranscript('hello world');
+            finish(true);
+            await pending;
+        });
         expect(c.api().phantomStart).toBeNull();
-        // The draft keeps what was shown; the composer sends it.
-        expect(c.value()).toBe('hello');
+        expect(result).toEqual({ text: 'hello world', wasActive: true });
+    });
+
+    it('does not send if the final transcription fails', async () => {
+        const c = setup('typed');
+        c.api().controlRef.current = { stop: async () => false, isActive: () => true };
+        act(() => c.api().onActiveChange(true));
+        let result: unknown;
+        await act(async () => { result = await c.api().stop(); });
+        expect(result).toBeNull();
+        expect(c.value()).toBe('typed');
     });
 
     it('gives the draft before the dictation as context', () => {
@@ -118,28 +136,28 @@ describe('useDictationDraft', () => {
         expect(c.value()).toBe('hello');
     });
 
-    it('reports the words corrected after dictation when the message is sent', () => {
+    it('reports the words corrected after dictation when the message is sent', async () => {
         vi.mocked(recordDictationFix).mockClear();
         const c = setup('');
         act(() => c.api().onActiveChange(true));
         act(() => c.api().onTranscript('open the cock dashboard'));
         act(() => c.api().onActiveChange(false));
         c.type('open the CoC dashboard');
-        act(() => c.api().stop());
+        await act(async () => { await c.api().stop(); });
         expect(recordDictationFix).toHaveBeenCalledWith('open the cock dashboard', 'open the CoC dashboard');
     });
 
-    it('reports nothing when the dictated draft was sent unchanged or while dictating', () => {
+    it('reports nothing when the dictated draft was sent unchanged or while dictating', async () => {
         vi.mocked(recordDictationFix).mockClear();
         const c = setup('');
         act(() => c.api().onActiveChange(true));
         act(() => c.api().onTranscript('hello'));
         act(() => c.api().onActiveChange(false));
-        act(() => c.api().stop());
+        await act(async () => { await c.api().stop(); });
         act(() => c.api().onActiveChange(true));
         act(() => c.api().onTranscript('more'));
         c.type('hello edited');
-        act(() => c.api().stop());
+        await act(async () => { await c.api().stop(); });
         expect(recordDictationFix).not.toHaveBeenCalled();
     });
 
@@ -164,7 +182,7 @@ describe('useDictationDraft', () => {
             expect(c.value()).toBe('Please sync the repo');
             // The fix is not taken for the user's own correction.
             vi.mocked(recordDictationFix).mockClear();
-            act(() => c.api().stop());
+            await act(async () => { await c.api().stop(); });
             expect(recordDictationFix).not.toHaveBeenCalled();
         });
 
@@ -177,7 +195,7 @@ describe('useDictationDraft', () => {
 
         it('does not write into the composer after the message was sent', async () => {
             const c = dictate('', 'sink the repo');
-            act(() => c.api().stop());
+            await act(async () => { await c.api().stop(); });
             c.type('');
             await c.answer('sync the repo');
             expect(c.value()).toBe('');

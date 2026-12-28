@@ -11,7 +11,7 @@ import React from 'react';
 
 // ── Hoisted mocks ──────────────────────────────────────────────────────────
 
-const { mockRalphRepos, mockQueueDispatch, mockInheritDraftPanelTabs, mockAppState, mockFetch, mockAppDispatch, mockEnqueueBaseUrls, mockModelCommand, mockSlashCommands, mockEnqueueTask, mockDraftStore, mockDefaultModelResult, mockRalphEnabled, mockSessionContextAttachmentsEnabled, mockGetLlmToolsConfig, mockAgentProvidersResponse, mockEffortLevelsEnabled, mockEffortTiers, mockDefaultChatStyle, mockRepoPrefs, mockPatchRepo } = vi.hoisted(() => ({
+const { mockRalphRepos, mockQueueDispatch, mockInheritDraftPanelTabs, mockAppState, mockFetch, mockAppDispatch, mockEnqueueBaseUrls, mockModelCommand, mockSlashCommands, mockEnqueueTask, mockDraftStore, mockDefaultModelResult, mockRalphEnabled, mockSessionContextAttachmentsEnabled, mockGetLlmToolsConfig, mockAgentProvidersResponse, mockEffortLevelsEnabled, mockEffortTiers, mockDefaultChatStyle, mockRepoPrefs, mockPatchRepo, mockVoiceEnabled } = vi.hoisted(() => ({
     mockRalphRepos: { value: [] as any[] },
     mockQueueDispatch: vi.fn(),
     mockInheritDraftPanelTabs: vi.fn(),
@@ -59,6 +59,7 @@ const { mockRalphRepos, mockQueueDispatch, mockInheritDraftPanelTabs, mockAppSta
         effectiveModelName: undefined as string | undefined,
     },
     mockRalphEnabled: { value: false },
+    mockVoiceEnabled: { value: false },
     mockSessionContextAttachmentsEnabled: { value: false },
     mockEffortLevelsEnabled: { value: false },
     mockDefaultChatStyle: { value: 'default' as string },
@@ -132,7 +133,9 @@ vi.mock('../../../src/react/contexts/ReposContext', () => ({
 }));
 
 vi.mock('../../../src/react/utils/config', () => ({
-    isVoiceDictationEnabled: () => false,
+    isVoiceDictationEnabled: () => mockVoiceEnabled.value,
+    isVoiceSoundsEnabled: () => false,
+    getRawApiBase: () => '',
     getApiBase: () => '/api',
     getConfig: () => ({ apiBasePath: '/api' }),
     getFeatureValue: () => false,
@@ -412,6 +415,7 @@ beforeEach(() => {
     mockHistory.reset = vi.fn();
     mockDraftStore.getDraft.mockReturnValue(null);
     mockRalphEnabled.value = false;
+    mockVoiceEnabled.value = false;
     mockSessionContextAttachmentsEnabled.value = false;
     mockEffortLevelsEnabled.value = false;
     mockDefaultChatStyle.value = 'default';
@@ -443,6 +447,52 @@ afterEach(() => {
 });
 
 describe('NewChatArea', () => {
+    it('sends the final dictated phrase when the new-chat draft is still empty', async () => {
+        mockVoiceEnabled.value = true;
+        let processor!: { onaudioprocess: ((event: any) => void) | null; connect: () => void; disconnect: () => void };
+        class FakeAudioContext {
+            sampleRate = 16000;
+            destination = {};
+            createMediaStreamSource() { return { connect: vi.fn(), disconnect: vi.fn() }; }
+            createScriptProcessor() {
+                processor = { onaudioprocess: null, connect: vi.fn(), disconnect: vi.fn() };
+                return processor;
+            }
+            close() { return Promise.resolve(); }
+        }
+        let finish!: (response: Response) => void;
+        const mediaDevices = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
+        vi.stubGlobal('AudioContext', FakeAudioContext);
+        Object.defineProperty(navigator, 'mediaDevices', {
+            configurable: true,
+            value: { getUserMedia: vi.fn(async () => ({ getTracks: () => [{ stop: vi.fn() }] })) },
+        });
+        mockFetch.mockImplementation((url: string) => String(url).endsWith('/TranscribeVoice')
+            ? new Promise<Response>(resolve => { finish = resolve; })
+            : Promise.resolve({ ok: true, json: async () => ({}) }));
+        try {
+            const onSubmit = vi.fn().mockResolvedValue('created');
+            render(<InitialChatComposer workspaceId="ws-1" onSubmit={onSubmit} />);
+            await act(async () => { fireEvent.click(screen.getByTestId('new-chat-voice-btn')); });
+            act(() => { processor.onaudioprocess!({ inputBuffer: { getChannelData: () => new Float32Array(4000).fill(0.1) } }); });
+            const send = screen.getByTestId('new-chat-send-btn');
+            expect(send).toBeEnabled();
+            fireEvent.click(send);
+            fireEvent.click(send);
+            await waitFor(() => expect(finish).toBeDefined());
+            expect(onSubmit).not.toHaveBeenCalled();
+            await act(async () => {
+                finish(new Response(JSON.stringify({ text: 'finished phrase' }), { headers: { 'content-type': 'application/json' } }));
+            });
+            await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+            expect(onSubmit.mock.calls[0][0].prompt).toBe('finished phrase');
+        } finally {
+            vi.unstubAllGlobals();
+            if (mediaDevices) Object.defineProperty(navigator, 'mediaDevices', mediaDevices);
+            else Reflect.deleteProperty(navigator, 'mediaDevices');
+        }
+    });
+
     function annotationFixture(routingRef = 'ws-1', comment = 'Fix the selected area') {
         const owner = newChatBrowserAnnotationOwner('ws-1', routingRef);
         const session = new BrowserAnnotationSession({ supported: true, start: vi.fn(async () => true),

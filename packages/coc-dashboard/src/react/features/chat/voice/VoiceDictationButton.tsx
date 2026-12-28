@@ -36,12 +36,12 @@ export interface VoiceDictationButtonProps {
 
 export function VoiceDictationButton({ onTranscript, onPartial, getContext, getChatContext, onFinal, onActiveChange, controlRef, disabled, testIdPrefix, className, autoStart }: VoiceDictationButtonProps) {
     const enabled = useVoiceDictationEnabled();
-    const { state, error, downloadPercent, start, toggle, cancel, subscribeLevels } = useVoiceDictation({ onTranscript, onPartial, getContext, getChatContext, onFinal });
+    const { state, error, downloadPercent, start, stop, isActive, toggle, subscribeLevels } = useVoiceDictation({ onTranscript, onPartial, getContext, getChatContext, onFinal });
     useEffect(() => {
         if (!controlRef) return;
-        controlRef.current = { cancel };
-        return () => { if (controlRef.current?.cancel === cancel) controlRef.current = null; };
-    }, [controlRef, cancel]);
+        controlRef.current = { stop, isActive };
+        return () => { if (controlRef.current?.stop === stop) controlRef.current = null; };
+    }, [controlRef, stop, isActive]);
     const active = state !== 'idle';
     const onActiveChangeRef = useRef(onActiveChange);
     onActiveChangeRef.current = onActiveChange;

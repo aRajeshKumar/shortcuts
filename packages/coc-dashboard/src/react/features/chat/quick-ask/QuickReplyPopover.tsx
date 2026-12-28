@@ -69,9 +69,17 @@ export function QuickReplyPopover({ rect, quote, onSend, onCancel, autoDictate }
 
     const dictation = useDictationDraft(() => valueRef.current, setValue);
 
+    const sendInFlight = useRef(false);
     const send = () => {
-        if (!value.trim()) return;
-        onSend(value);
+        if (sendInFlight.current) return;
+        sendInFlight.current = true;
+        const submit = (result: { text: string } | null) => {
+            if (result?.text.trim()) onSend(result.text);
+            sendInFlight.current = false;
+        };
+        const result = dictation.stop();
+        if (result instanceof Promise) void result.then(submit);
+        else submit(result);
     };
 
     return ReactDOM.createPortal(
@@ -128,6 +136,7 @@ export function QuickReplyPopover({ rect, quote, onSend, onCancel, autoDictate }
                     getChatContext={dictation.getChatContext}
                     onFinal={dictation.onFinal}
                     onActiveChange={dictation.onActiveChange}
+                    controlRef={dictation.controlRef}
                     className="w-6 h-6 rounded-full"
                 />
                 <button
@@ -135,7 +144,7 @@ export function QuickReplyPopover({ rect, quote, onSend, onCancel, autoDictate }
                     data-testid="quick-reply-send"
                     onMouseDown={e => e.preventDefault()}
                     onClick={send}
-                    disabled={!value.trim()}
+                    disabled={!value.trim() && dictation.phantomStart === null}
                     className="shrink-0 inline-flex items-center justify-center w-6 h-6 rounded-full text-[#5a5a5a] dark:text-ink-dark-faint hover:bg-panel dark:hover:bg-[#2d2d2e] disabled:opacity-40 disabled:hover:bg-transparent transition-colors"
                     title={tr('chat.sendReplyEnter')}
                     aria-label={tr('chat.sendReply')}

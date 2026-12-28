@@ -2,9 +2,9 @@
  * useVoiceDictation — record from the microphone and transcribe on the CoC server that serves this dashboard (never a
  * remote clone).
  *
- * Text arrives while you speak: each pause ends a phrase, which is transcribed and committed (`onTranscript`). When
- * the server says live previews are available, the phrase being spoken is also re-transcribed about once a second and
- * handed to `onPartial`; the next partial or the phrase's commit replaces it.
+ * Text arrives while you speak: each pause ends a phrase, which is transcribed and committed (`onTranscript`).
+ * The phrase being spoken is also re-transcribed about once a second and handed to `onPartial`; the next partial or
+ * the phrase's commit replaces it. Slower engines may take longer to return a preview.
  *
  * Each clip is sent with a prompt: the text before the dictation (`getContext`) and the phrases already committed, so
  * whisper hears every phrase in context instead of on its own.
@@ -47,6 +47,7 @@ interface Recorder {
     committed: string[];
     /** The chat around the composer, read once when recording starts. */
     chatContext: string;
+    failed: boolean;
 }
 
 /** How often the phrase being spoken is re-transcribed for the live preview. */
@@ -57,15 +58,6 @@ const MIN_PREVIEW_MS = 500;
 /** Dictation always talks to the local server: the machine with the microphone. */
 const localServer = () => createRpcClient(ServerService, { apiBase: getRawApiBase() });
 const getVoice = async () => (await localServer().getServer({ readMask: { paths: ['voice'] } })).server?.voice;
-
-/** Whether the server offers live previews (whisper.cpp with whisper-server). */
-export async function fetchLiveSupported(): Promise<boolean> {
-    try {
-        return (await getVoice())?.live ?? false;
-    } catch {
-        return false;
-    }
-}
 
 export async function transcribeWav(wav: ArrayBuffer, prompt = '', context = ''): Promise<string> {
     try {
@@ -124,6 +116,9 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
     const [error, setError] = useState<string | null>(null);
     const [downloadPercent, setDownloadPercent] = useState<number | null>(null);
     const recorderRef = useRef<Recorder | null>(null);
+    const startingRef = useRef<object | null>(null);
+    const stoppingRef = useRef<Promise<boolean> | null>(null);
+    const isActive = useCallback(() => !!startingRef.current || !!recorderRef.current || !!stoppingRef.current, []);
     const cbRef = useRef<VoiceDictationCallbacks>(typeof callbacks === 'function' ? { onTranscript: callbacks } : callbacks);
     cbRef.current = typeof callbacks === 'function' ? { onTranscript: callbacks } : callbacks;
     /** Committed phrases transcribe one after another, in order. */
@@ -193,6 +188,7 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
                 setError(null);
             } catch (err) {
                 if (generation !== generationRef.current) return;
+                rec.failed = true;
                 cbRef.current.onPartial?.('');
                 setError(err instanceof Error ? err.message : String(err));
                 playDictationCue('error');
@@ -237,9 +233,13 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
         }
     };
 
-    const stop = useCallback(async (discard = false) => {
+    const stop = useCallback((discard = false): Promise<boolean> => {
+        if (stoppingRef.current) return stoppingRef.current;
         const rec = recorderRef.current;
-        if (!rec) return;
+        if (!rec) {
+            startingRef.current = null;
+            return Promise.resolve(true);
+        }
         recorderRef.current = null;
         release(rec);
         if (discard) cbRef.current.onPartial?.('');
@@ -247,18 +247,27 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
             playDictationCue('stop');
             commit(rec, true);
         }
-        if (pendingRef.current > 0) {
-            setState('transcribing');
-            await chainRef.current;
-        }
-        if (!discard) await finalPass(rec);
-        setState('idle');
+        const generation = generationRef.current;
+        const stopping = (async () => {
+            if (pendingRef.current > 0) {
+                setState('transcribing');
+                await chainRef.current;
+            }
+            if (!discard && !rec.failed && generation === generationRef.current) await finalPass(rec);
+            if (generation === generationRef.current) setState('idle');
+            return !discard && !rec.failed && generation === generationRef.current;
+        })();
+        stoppingRef.current = stopping;
+        void stopping.finally(() => { if (stoppingRef.current === stopping) stoppingRef.current = null; });
+        return stopping;
     }, [release, commit]);
     abortRef.current = () => { void stop(true); };
 
     /** End dictation at once and drop anything not yet in the draft, with no further callbacks. */
     const cancel = useCallback(() => {
         generationRef.current++;
+        startingRef.current = null;
+        stoppingRef.current = null;
         const rec = recorderRef.current;
         recorderRef.current = null;
         if (rec) {
@@ -270,21 +279,30 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
     }, [release]);
 
     const start = useCallback(async () => {
-        if (recorderRef.current) return;
+        if (startingRef.current || recorderRef.current || stoppingRef.current) return;
         setError(null);
         if (!navigator.mediaDevices?.getUserMedia) {
             setError(tr(isInsecureContext() ? 'chat.microphoneNeedsHttps' : 'chat.microphoneAccessIsNotAvailableHere'));
             playDictationCue('error');
             return;
         }
+        const starting = {};
+        startingRef.current = starting;
         let stream: MediaStream;
         try {
             stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
         } catch {
+            if (startingRef.current !== starting) return;
+            startingRef.current = null;
             setError(tr('chat.microphoneAccessWasDeniedAllowIt'));
             playDictationCue('error');
             return;
         }
+        if (startingRef.current !== starting) {
+            stream.getTracks().forEach(t => t.stop());
+            return;
+        }
+        startingRef.current = null;
         const context = new AudioContext();
         const source = context.createMediaStreamSource(stream);
         const processor = context.createScriptProcessor(4096, 1, 1);
@@ -301,6 +319,7 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
             clips: [],
             committed: [],
             chatContext: cbRef.current.getChatContext?.() ?? '',
+            failed: false,
         };
         processor.onaudioprocess = (e) => {
             const chunk = new Float32Array(e.inputBuffer.getChannelData(0));
@@ -316,7 +335,7 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
         processor.connect(context.destination);
         recorderRef.current = rec;
         setState('recording');
-        if (cbRef.current.onPartial && await fetchLiveSupported() && recorderRef.current === rec) {
+        if (cbRef.current.onPartial) {
             rec.previewTimer = setInterval(() => { void preview(rec); }, PREVIEW_INTERVAL_MS);
         }
     }, [stop, commit, preview]);
@@ -327,10 +346,12 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
     }, [start, stop, state]);
 
     useEffect(() => () => {
+        generationRef.current++;
+        startingRef.current = null;
         const rec = recorderRef.current;
         recorderRef.current = null;
         if (rec) release(rec);
     }, [release]);
 
-    return { state, error, downloadPercent, start, stop, cancel, toggle, subscribeLevels, clearError: () => setError(null) };
+    return { state, error, downloadPercent, start, stop, isActive, cancel, toggle, subscribeLevels, clearError: () => setError(null) };
 }

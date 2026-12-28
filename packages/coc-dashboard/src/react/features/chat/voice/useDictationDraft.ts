@@ -15,8 +15,9 @@ import { useCallback, useRef, useState } from 'react';
 
 /** What the composer's mic button registers so the composer can end dictation. */
 export interface DictationControl {
-    /** End the recording now and drop phrases not yet in the draft. */
-    cancel: () => void;
+    /** Finish recording and wait for its transcription. */
+    stop: () => Promise<boolean>;
+    isActive: () => boolean;
 }
 import { replaceLiveText } from './live-dictation';
 import { fixDictation, recordDictationFix } from './useVoiceDictation';
@@ -96,18 +97,25 @@ export function useDictationDraft(getDraft: () => string, setDraft: (next: strin
 
     /** End dictation now, e.g. because the message was sent. */
     const stop = useCallback(() => {
-        const dictated = dictatedRef.current;
-        dictatedRef.current = null;
-        // Sent while still dictating: the draft is as dictation left it, nothing was corrected.
-        if (dictated && !recordingRef.current) {
-            const sent = current();
-            if (sent.trim() && sent !== dictated) recordDictationFix(dictated, sent);
-        }
-        controlRef.current?.cancel();
-        recordingRef.current = null;
-        suffixRef.current = '';
-        lastRef.current = null;
-        setPhantomStart(null);
+        const control = controlRef.current;
+        const wasActive = !!control?.isActive() || recordingRef.current !== null;
+        const finish = (ok: boolean) => {
+            if (!ok) return null;
+            const dictated = dictatedRef.current;
+            dictatedRef.current = null;
+            // Sent while still dictating: the draft is as dictation left it, nothing was corrected.
+            if (dictated && !recordingRef.current) {
+                const sent = current();
+                if (sent.trim() && sent !== dictated) recordDictationFix(dictated, sent);
+            }
+            const text = current();
+            recordingRef.current = null;
+            suffixRef.current = '';
+            lastRef.current = null;
+            setPhantomStart(null);
+            return { text, wasActive };
+        };
+        return control?.isActive() ? control.stop().then(finish) : finish(true);
     }, [current]);
 
     const onPartial = useCallback((text: string) => {

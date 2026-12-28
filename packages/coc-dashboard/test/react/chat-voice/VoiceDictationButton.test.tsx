@@ -164,7 +164,7 @@ describe('VoiceDictationButton live preview', () => {
         }
     });
 
-    it('sends no previews when the server has no live support', async () => {
+    it('shows previews even when the server has no warm live engine', async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         try {
             applyRuntimeConfigPatch({ voiceDictationEnabled: true });
@@ -179,16 +179,16 @@ describe('VoiceDictationButton live preview', () => {
                 for (let i = 0; i < 8; i++) processor.onaudioprocess!({ inputBuffer: { getChannelData: () => new Float32Array(1600).fill(0.2) } });
             });
             await act(async () => { await vi.advanceTimersByTimeAsync(2500); });
-            expect(fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/TranscribeVoice'))).toHaveLength(0);
+            expect(fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/TranscribeVoice')).length).toBeGreaterThan(0);
+            expect(onPartial).toHaveBeenCalledWith('done');
             await act(async () => { fireEvent.click(btn); });
             await waitFor(() => expect(onTranscript).toHaveBeenCalledWith('done'));
-            expect(onPartial).not.toHaveBeenCalledWith('done');
         } finally {
             vi.useRealTimers();
         }
     });
 
-    it('cancel via controlRef ends the recording and drops phrases still transcribing', async () => {
+    it('stop via controlRef waits for an already transcribing recording', async () => {
         applyRuntimeConfigPatch({ voiceDictationEnabled: true });
         let resolveTranscribe!: (r: Response) => void;
         vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('/GetServer')
@@ -196,7 +196,7 @@ describe('VoiceDictationButton live preview', () => {
             : new Promise<Response>(r => { resolveTranscribe = r; })));
         const onTranscript = vi.fn();
         const onActiveChange = vi.fn();
-        const controlRef: { current: { cancel: () => void } | null } = { current: null };
+        const controlRef: { current: { stop: () => Promise<boolean>; isActive: () => boolean } | null } = { current: null };
         render(<VoiceDictationButton testIdPrefix="t" onTranscript={onTranscript} onActiveChange={onActiveChange} controlRef={controlRef} />);
         const btn = screen.getByTestId('t-voice-btn');
         expect(controlRef.current).not.toBeNull();
@@ -211,13 +211,69 @@ describe('VoiceDictationButton live preview', () => {
         await act(async () => { fireEvent.click(btn); });
         await waitFor(() => expect(btn.getAttribute('data-state')).toBe('transcribing'));
 
-        // The message is sent: dictation ends now and the late text is dropped.
-        act(() => controlRef.current!.cancel());
-        expect(btn.getAttribute('data-state')).toBe('idle');
+        let completed = false;
+        let stopped!: Promise<boolean>;
+        act(() => { stopped = controlRef.current!.stop(); void stopped.then(() => { completed = true; }); });
+        expect(completed).toBe(false);
+        await act(async () => {
+            resolveTranscribe(new Response(JSON.stringify({ text: 'late' }), { status: 200, headers: JSON_HEADERS }));
+            expect(await stopped).toBe(true);
+        });
+        expect(onTranscript).toHaveBeenCalledWith('late');
         expect(onActiveChange).toHaveBeenLastCalledWith(false);
-        await act(async () => { resolveTranscribe(new Response(JSON.stringify({ text: 'late' }), { status: 200, headers: JSON_HEADERS })); });
-        await new Promise(r => setTimeout(r, 0));
-        expect(onTranscript).not.toHaveBeenCalled();
+    });
+
+    it('waits for the whole-recording pass after the phrases finish', async () => {
+        applyRuntimeConfigPatch({ voiceDictationEnabled: true });
+        let finalResponse!: (response: Response) => void;
+        let calls = 0;
+        vi.stubGlobal('fetch', vi.fn((url: string) => {
+            if (!url.endsWith('/TranscribeVoice')) return Promise.resolve(new Response('{}', { headers: JSON_HEADERS }));
+            calls++;
+            if (calls === 3) return new Promise<Response>(resolve => { finalResponse = resolve; });
+            return Promise.resolve(new Response(JSON.stringify({ text: `phrase ${calls}` }), { headers: JSON_HEADERS }));
+        }));
+        const onTranscript = vi.fn();
+        const onFinal = vi.fn();
+        const controlRef: { current: { stop: () => Promise<boolean>; isActive: () => boolean } | null } = { current: null };
+        render(<VoiceDictationButton testIdPrefix="t" onTranscript={onTranscript} onFinal={onFinal} controlRef={controlRef} />);
+        await act(async () => { fireEvent.click(screen.getByTestId('t-voice-btn')); });
+        const phrase = () => act(() => {
+            for (let i = 0; i < 16; i++) {
+                processor.onaudioprocess!({ inputBuffer: { getChannelData: () => new Float32Array(1600).fill(i < 8 ? 0.2 : 0) } });
+            }
+        });
+        phrase();
+        phrase();
+        await waitFor(() => expect(onTranscript).toHaveBeenCalledTimes(2));
+        let finished = false;
+        let stopped!: Promise<boolean>;
+        act(() => { stopped = controlRef.current!.stop(); void stopped.then(() => { finished = true; }); });
+        await waitFor(() => expect(finalResponse).toBeDefined());
+        expect(finished).toBe(false);
+        await act(async () => {
+            finalResponse(new Response(JSON.stringify({ text: 'complete transcript' }), { headers: JSON_HEADERS }));
+            await stopped;
+        });
+        expect(onFinal).toHaveBeenCalledWith('complete transcript');
+    });
+
+    it('does not open the microphone after send cancels a pending permission request', async () => {
+        applyRuntimeConfigPatch({ voiceDictationEnabled: true });
+        let grant!: (stream: MediaStream) => void;
+        const trackStop = vi.fn();
+        Object.defineProperty(navigator, 'mediaDevices', {
+            configurable: true,
+            value: { getUserMedia: vi.fn(() => new Promise<MediaStream>(resolve => { grant = resolve; })) },
+        });
+        const controlRef: { current: { stop: () => Promise<boolean>; isActive: () => boolean } | null } = { current: null };
+        render(<VoiceDictationButton testIdPrefix="t" onTranscript={() => {}} controlRef={controlRef} />);
+        fireEvent.click(screen.getByTestId('t-voice-btn'));
+        expect(controlRef.current!.isActive()).toBe(true);
+        await act(async () => { expect(await controlRef.current!.stop()).toBe(true); });
+        await act(async () => { grant({ getTracks: () => [{ stop: trackStop }] } as unknown as MediaStream); });
+        expect(trackStop).toHaveBeenCalledOnce();
+        expect(screen.getByTestId('t-voice-btn').getAttribute('data-state')).toBe('idle');
     });
 
     it('shows a live waveform while recording, then freezes it until transcription ends', async () => {

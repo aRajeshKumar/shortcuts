@@ -302,12 +302,27 @@ export function FollowUpInputArea({
     const followUpInputRef = useRef(followUpInput);
     followUpInputRef.current = followUpInput;
     const dictation = useDictationDraft(() => followUpInputRef.current, setFollowUpInput, getDictationContext);
+    const dictationSendRef = useRef(false);
+    const dictationOwnerRef = useRef({ workspaceId, currentProcessId });
+    dictationOwnerRef.current = { workspaceId, currentProcessId };
     function onSend(content?: string, mode?: SendDelivery): Promise<void> {
         // The recording note below says why; the draft stays in the composer.
-        if (demoCapturing || settingsPending) return Promise.resolve();
-        // Sending ends voice dictation; the draft as shown is what goes out.
-        dictation.stop();
-        return mode === undefined ? send(content) : send(content, mode);
+        if (demoCapturing || settingsPending || dictationSendRef.current) return Promise.resolve();
+        dictationSendRef.current = true;
+        const owner = dictationOwnerRef.current;
+        const hash = location.hash;
+        const submit = (result: { text: string; wasActive: boolean } | null) => {
+            dictationSendRef.current = false;
+            if (!result || dictationOwnerRef.current.workspaceId !== owner.workspaceId
+                || dictationOwnerRef.current.currentProcessId !== owner.currentProcessId || location.hash !== hash) return Promise.resolve();
+            const text = content ?? (result.wasActive ? result.text : undefined);
+            return mode === undefined ? send(text) : send(text, mode);
+        };
+        const result = dictation.stop();
+        return result instanceof Promise ? result.then(submit, error => {
+            dictationSendRef.current = false;
+            throw error;
+        }) : submit(result);
     }
     const inputWrapperRef = useRef<HTMLDivElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);

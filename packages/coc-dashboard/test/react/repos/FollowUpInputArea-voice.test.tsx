@@ -6,8 +6,8 @@
 /* @vitest-environment jsdom */
 import { llmToolsOptions } from '../../helpers/rpc-fetch';
 import { metadataPatchVia } from '../../helpers/metadata-patch-rpc';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React, { createRef } from 'react';
 
 const { voice, width } = vi.hoisted(() => ({
@@ -29,6 +29,8 @@ vi.mock('../../../src/react/utils/config', () => ({
     getFeatureValue: () => false,
     isBrowserControlEnabled: () => false,
     isVoiceDictationEnabled: () => voice.enabled,
+    isVoiceSoundsEnabled: () => false,
+    getRawApiBase: () => '',
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
     isRalphEnabled: () => false,
     isSessionContextAttachmentsEnabled: () => false,
@@ -101,6 +103,8 @@ describe('FollowUpInputArea mic button', () => {
         Element.prototype.scrollIntoView = vi.fn();
     });
 
+    afterEach(() => { vi.unstubAllGlobals(); });
+
     it.each([300, 500, 700, 1000])('shows the mic at a %ipx toolbar when dictation is on', (w) => {
         width.value = w;
         render(<FollowUpInputArea {...makeProps()} />);
@@ -119,5 +123,45 @@ describe('FollowUpInputArea mic button', () => {
         voice.enabled = false;
         render(<FollowUpInputArea {...makeProps()} />);
         expect(screen.queryByTestId('follow-up-voice-btn')).toBeNull();
+    });
+
+    it('waits for the last phrase before sending, even with an empty draft', async () => {
+        let processor!: { onaudioprocess: ((event: any) => void) | null; connect: () => void; disconnect: () => void };
+        class FakeAudioContext {
+            sampleRate = 16000;
+            destination = {};
+            createMediaStreamSource() { return { connect: vi.fn(), disconnect: vi.fn() }; }
+            createScriptProcessor() {
+                processor = { onaudioprocess: null, connect: vi.fn(), disconnect: vi.fn() };
+                return processor;
+            }
+            close() { return Promise.resolve(); }
+        }
+        vi.stubGlobal('AudioContext', FakeAudioContext);
+        Object.defineProperty(navigator, 'mediaDevices', {
+            configurable: true,
+            value: { getUserMedia: vi.fn(async () => ({ getTracks: () => [{ stop: vi.fn() }] })) },
+        });
+        let finish!: (response: Response) => void;
+        vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('/TranscribeVoice')
+            ? new Promise<Response>(resolve => { finish = resolve; })
+            : Promise.resolve(new Response('{}', { headers: { 'content-type': 'application/json' } }))));
+        const send = vi.fn().mockResolvedValue(undefined);
+        function Host() {
+            const [text, setText] = React.useState('');
+            return <FollowUpInputArea {...makeProps()} followUpInput={text} setFollowUpInput={setText} onSend={send} />;
+        }
+        render(<Host />);
+        await act(async () => { fireEvent.click(screen.getByTestId('follow-up-voice-btn')); });
+        act(() => { processor.onaudioprocess!({ inputBuffer: { getChannelData: () => new Float32Array(4000).fill(0.1) } }); });
+        fireEvent.click(screen.getByTestId('activity-chat-send-btn'));
+        fireEvent.click(screen.getByTestId('activity-chat-send-btn'));
+        await waitFor(() => expect(finish).toBeDefined());
+        expect(send).not.toHaveBeenCalled();
+        await act(async () => {
+            finish(new Response(JSON.stringify({ text: 'finished phrase' }), { headers: { 'content-type': 'application/json' } }));
+        });
+        await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+        expect(send).toHaveBeenCalledWith('finished phrase', 'enqueue');
     });
 });

@@ -982,13 +982,22 @@ export function InitialChatComposer({
         }
     });
 
-    async function handleSend() {
+    const dictationSendRef = useRef(false);
+    function handleSend() {
+        if (sending || sendInFlight.current || dictationSendRef.current) return;
+        dictationSendRef.current = true;
+        const isCurrent = captureSubmissionOwner();
+        const submit = (result: { text: string } | null) =>
+            result && isCurrent() ? handleSendDraft(result.text.trim()) : Promise.resolve();
+        const result = dictation.stop();
+        void (result instanceof Promise ? result.then(submit) : submit(result))
+            .finally(() => { dictationSendRef.current = false; });
+    }
+
+    async function handleSendDraft(trimmed: string) {
         const annotationSnapshot = getBrowserAnnotationChips(browserAnnotationOwner);
-        const trimmed = input.trim();
         const contextItems = attachedContext.getItems();
         if ((!trimmed && attachments.length === 0 && contextItems.length === 0 && annotationSnapshot.length === 0 && !hasPendingPrefixContent) || sending || sendInFlight.current) return;
-        // Sending ends voice dictation; the draft as shown is what goes out.
-        dictation.stop();
         // Generic pre-submit command interception (e.g. the Notes /new and /clear reset commands). When the adapter
         // consumes the raw input as a local command, clear only the typed text and its draft and skip submission —
         // pending attachments, attached context, and the pending prefix are intentionally preserved so the command
@@ -1613,6 +1622,7 @@ export function InitialChatComposer({
     const hasPendingPrefixContent = (pendingPrefix ?? '').trim().length > 0;
     const composerInputEmpty =
         !input.trim()
+        && dictation.phantomStart === null
         && attachments.length === 0
         && attachedContext.items.length === 0
         && annotationChips.length === 0

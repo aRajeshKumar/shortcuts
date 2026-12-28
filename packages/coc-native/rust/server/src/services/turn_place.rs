@@ -51,6 +51,13 @@ pub async fn find(chats: &ChatDatabase, asked: Asked) -> Result<Found, Answer> {
     .await
 }
 
+/// The model a turn without its own choice gets in this workspace.
+pub(crate) fn default_model(data_dir: &str, id: &str, slot: &str) -> Option<String> {
+    let path = repo_data_path(data_dir, id, "preferences.json");
+    let preferences = read_repo_preferences(&path, &ToolPolicy::current());
+    resolve_default_model(&preferences, Some(slot))
+}
+
 fn read(database: &Database, known: &Known, asked: &Asked) -> Result<Found, Answer> {
     let id = asked.repo_id.as_str();
     if id.is_empty() {

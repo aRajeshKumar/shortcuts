@@ -15,6 +15,7 @@
 //!   parkDays?, cacheDays?, checksCredentials?, authHosts? }`, read anew each time.
 //! - `prepareLocation()`: an error says why no sandbox can be made now (503).
 //! - `validateThreadProvider(provider)`: whether a thread's provider is ready.
+//! - `validateThreadImages(chat)`: whether the thread's model can take its images.
 //! - `now()`: ISO time.
 //! - `record(id)`, `records()`, `putRecord(record)`: the record store.
 //! - `isBusy(record)`, `isAutoBusy(record)`, `lastActivity(record)` (ms, null
@@ -839,6 +840,22 @@ impl<H: Host + Send + Sync + 'static> Engine<H> {
                 _ => return Err(refuse(503, "The provider's availability could not be read")),
             }
         }
+        // With prewarming off, this fresh id is the workspace the first turn uses.
+        // With prewarming on, the id is unknown until a spare is claimed.
+        let fresh_id = (!settings.prewarm).then(new_id);
+        let images = options.prop("threadImages");
+        if images.truthy() {
+            let workspace =
+                fresh_id.as_ref().map_or(Js::Undef, |id| Js::Str(format!("sandbox-{id}")));
+            let checked = inner.ask_host("validateThreadImages", vec![images, workspace]).await?;
+            match checked.prop("allowed") {
+                Js::Bool(true) => {}
+                Js::Bool(false) if !text(&checked, "message").is_empty() => {
+                    return Err(refuse(409, text(&checked, "message")));
+                }
+                _ => return Err(refuse(503, "Image support could not be checked")),
+            }
+        }
         let bad = |error| refuse(400, error);
         let plan = plan_repos(to_value(&request.prop("repos")).as_ref()).map_err(bad)?;
         let available =
@@ -858,7 +875,9 @@ impl<H: Host + Send + Sync + 'static> Engine<H> {
 
         // A spare checkout of one of the repos lends the sandbox its id and folder.
         let warm = inner.take_spare(&settings, &planned).await?;
-        let id = warm.as_ref().map_or_else(new_id, |(_, spare)| spare.id.clone());
+        let id = warm
+            .as_ref()
+            .map_or_else(|| fresh_id.unwrap_or_else(new_id), |(_, spare)| spare.id.clone());
         let title = request.prop("title");
         let title = if let Js::Str(title) = &title { Some(title.as_str()) } else { None };
         let title = rules::record_title(title, &planned[0].parsed.name);

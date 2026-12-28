@@ -52,6 +52,10 @@ async fn start() -> Server {
 }
 
 async fn start_with_host(hosting: bool) -> Server {
+    start_with_providers(hosting, false).await
+}
+
+async fn start_with_providers(hosting: bool, claude_available: bool) -> Server {
     let data = tempfile::tempdir().unwrap();
     let chats = ChatDatabase::default();
     chats.open(data.path().to_str().unwrap()).unwrap();
@@ -95,12 +99,28 @@ async fn start_with_host(hosting: bool) -> Server {
         ),
         (
             "sandbox-thread-provider",
-            crate::common::NodeAnswer::reply(|body| {
+            crate::common::NodeAnswer::reply(move |body| {
                 let body: Value = serde_json::from_str(body).unwrap();
-                let result = if body["provider"] == "claude" || body["provider"] == "auto" {
+                let result = if (body["provider"] == "claude" && !claude_available)
+                    || body["provider"] == "auto"
+                {
                     json!({ "allowed": false, "message": "Provider 'claude' is not available on \"Desk\". Available providers: copilot." })
                 } else {
                     json!({ "allowed": true })
+                };
+                json!({ "result": result }).to_string()
+            }),
+        ),
+        (
+            "sandbox-thread-images",
+            crate::common::NodeAnswer::reply(|body| {
+                let body: Value = serde_json::from_str(body).unwrap();
+                let chat: Value = serde_json::from_str(body["chat"].as_str().unwrap()).unwrap();
+                let allowed = chat["provider"] != "copilot" || chat["model"] == "eyes";
+                let result = if allowed {
+                    json!({ "allowed": true })
+                } else {
+                    json!({ "allowed": false, "message": "Image support could not be confirmed. Available Copilot models with vision: eyes." })
                 };
                 json!({ "result": result }).to_string()
             }),
@@ -335,4 +355,44 @@ async fn receiving_server_refuses_an_unavailable_provider_before_making_a_sandbo
         .unwrap();
     let answer: Value = serde_json::from_str(&answer).unwrap();
     assert_eq!(answer["sandbox"]["id"], "sb-existing", "{answer}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn receiving_server_checks_images_before_making_a_sandbox() {
+    let server = start_with_providers(true, true).await;
+    server.linked().await;
+    let db = server.front.stores.chats.as_ref().unwrap().get().unwrap();
+    let sandboxes = Documents::new(db, "sandboxes").unwrap();
+    let image = json!({
+        "name": "picture.png", "mimeType": "image/png", "size": 8,
+        "dataUrl": "data:image/png;base64,iVBORw0KGgo="
+    });
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    for (id, provider, model, attachments, refused) in [
+        ("r-image", "copilot", "", json!([image.clone()]), true),
+        ("r-vision", "copilot", "eyes", json!([image.clone()]), false),
+        ("r-text", "copilot", "", json!([]), false),
+        ("r-auto", "auto", "", json!([image.clone()]), false),
+        ("r-codex", "codex", "", json!([image.clone()]), false),
+        ("r-claude", "claude", "", json!([image]), false),
+    ] {
+        let body = json!({
+            "requestId": id, "repos": [{ "url": format!("http://127.0.0.1:{port}/test/{id}") }], "origin": { "server": "me" },
+            "firstChat": { "content": "Go", "provider": provider, "model": model, "attachments": attachments }
+        });
+        let answer = server
+            .other
+            .request("here", THREAD_START, &body.to_string(), Duration::from_secs(5))
+            .await
+            .unwrap()
+            .unwrap();
+        let answer: Value = serde_json::from_str(&answer).unwrap();
+        if refused {
+            assert_eq!(answer["refused"]["status"], 409, "{answer}");
+            assert!(answer["refused"]["message"].as_str().unwrap().contains("eyes"), "{answer}");
+            assert!(sandboxes.list("_server").unwrap().is_empty());
+        } else {
+            assert!(answer["sandbox"]["id"].as_str().is_some(), "{answer}");
+        }
+    }
 }

@@ -25,6 +25,7 @@ use coc_native_core::workspaces::project_files;
 use serde_json::{json, Value};
 
 use super::chat_create::{attachments, MAX_ATTACHMENT_BYTES};
+use super::sandbox_first_chats::has_images;
 use super::sandbox_messages::{items, text, thread_message};
 use super::sandbox_reads::{rule, rule_at, unreadable, Reads};
 use super::sandbox_results::THREADS;
@@ -438,6 +439,10 @@ fn new_link(
 ) -> Result<Js, Answer> {
     let on_host = host.prop("firstChatOnHost");
     let request = plan.repos.prop("request");
+    let path_image = items(&plan.paths).iter().any(|path| {
+        coc_native_core::executors::chat_image::is_image_path(&text(path))
+    });
+    let images = !plan.images.is_empty() || has_images(&request.prop("attachments")) || path_image;
     let (mut first_chat, mut warning) = (Js::Undef, Js::Undef);
     let broken = |error| failed(STARTING, error);
     if on_host.truthy() {
@@ -479,6 +484,7 @@ fn new_link(
         ("pluginSnapshot", snapshot.prop("snapshot")),
         ("firstChat", first_chat),
         ("threadProvider", if on_host.truthy() { Js::Undef } else { request.prop("provider") }),
+        ("threadImages", if images { request.spread(vec![("attachments", Js::Undef)]) } else { Js::Undef }),
     ]);
     let ask = Js::obj(vec![
         ("body", body),

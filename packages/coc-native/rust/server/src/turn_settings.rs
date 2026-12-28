@@ -235,11 +235,8 @@ fn has_images(attachments: &[Value]) -> bool {
 }
 
 /// Copilot takes images only for a model known to see them.
-async fn check_sees_images(node: &Upstream, model: Option<&str>) -> Result<(), String> {
-    let known = match model {
-        Some(_) => catalog_entry(node, "copilot", model, true).await?.0,
-        None => None,
-    };
+pub(crate) fn copilot_images(model: Option<&str>, models: &[Value]) -> Result<(), String> {
+    let known = models.iter().find(|entry| entry["id"].as_str() == model);
     let known = known.map(
         |known| json!({ "id": known["id"], "vision": known["capabilities"]["supports"]["vision"] }),
     );
@@ -247,7 +244,25 @@ async fn check_sees_images(node: &Upstream, model: Option<&str>) -> Result<(), S
     let Some(failure) = chat_image::copilot_model_failure(model, known.as_ref()) else {
         return Ok(());
     };
-    Err(chat_image::failure_text(failure).to_owned())
+    let mut message = chat_image::failure_text(failure).to_owned();
+    let names: Vec<_> = models
+        .iter()
+        .filter(|entry| entry["capabilities"]["supports"]["vision"] == true)
+        .filter_map(|entry| entry["id"].as_str().filter(|id| !id.is_empty()))
+        .collect();
+    if !names.is_empty() {
+        message.push_str(&format!(" Available Copilot models with vision: {}.", names.join(", ")));
+    }
+    Err(message)
+}
+
+async fn check_sees_images(node: &Upstream, model: Option<&str>) -> Result<(), String> {
+    let answer = ask_node(node, "turn-image-model", &json!({})).await?;
+    if let Some(error) = text(&answer, "error") {
+        return Err(error.to_owned());
+    }
+    let models = answer["models"].as_array().ok_or("Image support could not be checked.")?;
+    copilot_images(model, models)
 }
 
 /// The provider's entry for the model, when it has one; with `own`, only from
@@ -269,7 +284,7 @@ async fn catalog_entry(
 
 /// The model to run, and whether it is the repo's default. A name somebody
 /// `chose` that the provider can't run is an error; any other is dropped.
-fn model(
+pub(crate) fn model(
     provider: &str,
     asked: Option<&str>,
     chose: bool,

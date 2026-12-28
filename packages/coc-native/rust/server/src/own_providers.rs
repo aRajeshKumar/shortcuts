@@ -98,6 +98,12 @@ impl OwnProviders {
         Ok(self.catalog.models(provider, &launch).await)
     }
 
+    /// This computer's Copilot catalog, for the shared image policy.
+    pub async fn image_models(&self) -> Result<Vec<Value>, String> {
+        let models = self.models("copilot").await?;
+        Ok(models.iter().map(value).collect())
+    }
+
     /// How much of the enabled providers' plans is used, read now.
     pub async fn usage(&self) -> Result<Quota, String> {
         let mut asked = Vec::new();

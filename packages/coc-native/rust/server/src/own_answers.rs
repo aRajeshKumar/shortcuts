@@ -414,6 +414,86 @@ impl OwnAnswers {
         })
     }
 
+    async fn thread_images(&self, body: &Value) -> Result<Value, String> {
+        let chat = body["chat"].as_str().and_then(Js::parse).ok_or("chat is missing")?;
+        let config = self
+            .stores
+            .settings
+            .as_ref()
+            .and_then(|settings| settings.snapshot())
+            .ok_or("settings are not open")?
+            .config;
+        if !Self::checks_copilot_images(&chat, &config) {
+            return Ok(json!({ "allowed": true }));
+        }
+        let workspace = body["workspaceId"].as_str().filter(|id| !id.is_empty());
+        let slot = if chat.prop("mode") == Js::str("ask") { "ask" } else { "task" };
+        let default = workspace
+            .map(|id| crate::services::turn_place::default_model(&self.data_dir, id, slot));
+        let models = self.providers.image_models().await?;
+        Ok(
+            match Self::thread_image_model(
+                &chat,
+                &config,
+                &models,
+                default.as_ref().map(Option::as_deref),
+            ) {
+                Ok(()) => json!({ "allowed": true }),
+                Err(message) => json!({ "allowed": false, "message": message }),
+            },
+        )
+    }
+
+    fn checks_copilot_images(chat: &Js, config: &Js) -> bool {
+        match chat.prop("provider") {
+            Js::Str(provider) if provider == "auto" => false,
+            Js::Str(provider) if !provider.is_empty() => provider == "copilot",
+            _ if config.prop("features").prop("autoAgentProviderRouting") == Js::Bool(true) => {
+                false
+            }
+            _ => match config.prop("defaultProvider") {
+                Js::Str(provider) if !provider.is_empty() => provider == "copilot",
+                _ => true,
+            },
+        }
+    }
+
+    fn thread_image_model(
+        chat: &Js,
+        config: &Js,
+        models: &[Value],
+        default: Option<Option<&str>>,
+    ) -> Result<(), String> {
+        use coc_native_core::queue_ops::create::{apply_tier, Settings};
+
+        let settings = Settings {
+            auto_routing: false,
+            default_provider: "copilot".into(),
+            browser: false,
+            tiers: config.prop("models").prop("providers").prop("copilot").prop("effortTiers"),
+            models: Some(Js::from_value(&json!(models))),
+        };
+        let payload = Js::obj(vec![("kind", Js::str("chat")), ("provider", Js::str("copilot"))]);
+        let mut chosen = Js::obj(vec![
+            ("model", chat.prop("model")),
+            ("effortTier", chat.prop("effortTier")),
+            ("reasoningEffort", chat.prop("reasoningEffort")),
+        ]);
+        apply_tier(&payload, &mut chosen, &settings)?;
+        let model = chosen.prop("model");
+        let asked = match &model {
+            Js::Str(model) if !model.is_empty() => Some(model.as_str()),
+            _ => None,
+        };
+        let chosen_explicitly = chosen.prop("modelIsDefault") != Js::Bool(true);
+        let (model, _) =
+            crate::turn_settings::model("copilot", asked, chosen_explicitly, default.flatten())?;
+        if model.is_none() && default.is_none() {
+            return Ok(());
+        }
+        crate::turn_settings::copilot_images(model.as_deref(), models)
+    }
+
     /// The answer to the query `name`; `None` for an unknown one.
     pub async fn answer(&self, name: &str, body: &Value) -> Option<Result<Value, String>> {
         Some(match name {
@@ -510,6 +590,9 @@ impl OwnAnswers {
             }
             "page-comments-send" => own_comments::send_page(self.served.get(), body).await,
             "turn-model" => Ok(self.providers.turn_model(body).await),
+            "turn-image-model" => {
+                self.providers.image_models().await.map(|models| json!({ "models": models }))
+            }
             "copilot-transform" => self.providers.copilot_transform(body),
             "agent-launch" => Ok(self.providers.agent_launch(body)),
             "claude-cli" => Ok(self.providers.claude_cli()),
@@ -535,6 +618,7 @@ impl OwnAnswers {
             }
             "agent-providers" => self.providers.all(&self.config_file, body["checkSdk"] == true),
             "sandbox-thread-provider" => return Some(self.thread_provider(body).await),
+            "sandbox-thread-images" => return Some(self.thread_images(body).await),
             "provider-install" => {
                 Ok(self.providers.install_plan(body["provider"].as_str().unwrap_or_default()))
             }
@@ -1385,6 +1469,90 @@ const ICU_NAMES: &[(&str, &str)] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_threads_model_uses_the_turns_image_policy() {
+        let models = vec![
+            json!({ "id": "eyes", "capabilities": { "supports": { "vision": true } } }),
+            json!({ "id": "blind", "capabilities": { "supports": { "vision": false } } }),
+        ];
+        let config = Js::obj(vec![]);
+        let chat = |model: Js| Js::obj(vec![("model", model)]);
+        let check =
+            |model| OwnAnswers::thread_image_model(&chat(model), &config, &models, Some(None));
+        assert!(check(Js::str("eyes")).is_ok());
+        for model in [Js::Undef, Js::str("blind"), Js::str("unknown")] {
+            let message = check(model).unwrap_err();
+            assert!(message.contains("eyes"), "{message}");
+            assert!(!message.contains("blind."), "{message}");
+        }
+        assert!(OwnAnswers::thread_image_model(
+            &chat(Js::Undef),
+            &config,
+            &models,
+            Some(Some("eyes"))
+        )
+        .is_ok());
+        assert!(OwnAnswers::thread_image_model(&chat(Js::Undef), &config, &models, None).is_ok());
+
+        let dir = tempfile::tempdir().unwrap();
+        let file = coc_native_core::storage_snapshot::layout::repo_data_path(
+            dir.path().to_str().unwrap(),
+            "sandbox-test",
+            "preferences.json",
+        );
+        std::fs::create_dir_all(Path::new(&file).parent().unwrap()).unwrap();
+        std::fs::write(&file, r#"{"defaultModels":{"ask":"eyes"}}"#).unwrap();
+        let default = crate::services::turn_place::default_model(
+            dir.path().to_str().unwrap(),
+            "sandbox-test",
+            "ask",
+        );
+        assert!(OwnAnswers::thread_image_model(
+            &chat(Js::Undef),
+            &config,
+            &models,
+            Some(default.as_deref())
+        )
+        .is_ok());
+        let default = crate::services::turn_place::default_model(
+            dir.path().to_str().unwrap(),
+            "sandbox-test",
+            "task",
+        );
+        let refused = OwnAnswers::thread_image_model(
+            &chat(Js::Undef),
+            &config,
+            &models,
+            Some(default.as_deref()),
+        )
+        .unwrap_err();
+        assert!(refused.contains("eyes"), "{refused}");
+    }
+
+    #[test]
+    fn auto_provider_waits_until_the_turn_to_check_images() {
+        let auto = Js::obj(vec![("provider", Js::str("auto"))]);
+        let unnamed = Js::obj(vec![]);
+        let on = Js::obj(vec![(
+            "features",
+            Js::obj(vec![("autoAgentProviderRouting", Js::Bool(true))]),
+        )]);
+        let off = Js::obj(vec![]);
+        assert!(!OwnAnswers::checks_copilot_images(&auto, &off));
+        assert!(!OwnAnswers::checks_copilot_images(&unnamed, &on));
+        assert!(OwnAnswers::checks_copilot_images(&unnamed, &off));
+        assert!(OwnAnswers::checks_copilot_images(
+            &Js::obj(vec![("provider", Js::str("copilot"))]),
+            &on
+        ));
+        for provider in ["claude", "codex"] {
+            assert!(!OwnAnswers::checks_copilot_images(
+                &Js::obj(vec![("provider", Js::str(provider))]),
+                &off
+            ));
+        }
+    }
 
     #[test]
     fn a_zone_has_the_name_node_gives_it() {

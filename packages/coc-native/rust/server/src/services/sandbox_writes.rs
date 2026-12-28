@@ -106,6 +106,8 @@ pub(super) struct Asked {
     pub first_chat: Option<Js>,
     /// A thread's explicitly selected provider, if any.
     pub thread_provider: Js,
+    /// The options of a thread whose first message has images.
+    pub thread_images: Js,
     /// For this server's own project, which needs no hosting switch: the
     /// ignored files to copy in, one entry per repo.
     pub copy: Option<Js>,
@@ -169,6 +171,7 @@ impl Reads {
             extras,
             first_chat: request.first_chat.map(first_chats::sent),
             thread_provider: Js::Undef,
+            thread_images: Js::Undef,
             copy: None,
         };
         detached(async move {
@@ -196,6 +199,18 @@ impl Reads {
         let mut options = vec![];
         if asked.thread_provider.truthy() {
             options.push(("threadProvider", asked.thread_provider));
+        }
+        let images = if let Some(chat) = &first_chat {
+            if first_chats::has_images(&chat.prop("attachments")) {
+                chat.spread(vec![("attachments", Js::Undef)])
+            } else {
+                Js::Undef
+            }
+        } else {
+            asked.thread_images
+        };
+        if images.truthy() {
+            options.push(("threadImages", images));
         }
         if asked.origin.truthy() {
             let args = Js::obj(vec![

@@ -25,6 +25,17 @@ use super::sandbox_service::{blocking, invalid, NoHost};
 use super::{failed, Answer, Code};
 use crate::sandboxes::RECORDS_KEY;
 
+/// Whether the first message carries an image as an upload or a file.
+pub(super) fn has_images(files: &Js) -> bool {
+    items(files).iter().any(|file| {
+        let url = text(&file.prop("dataUrl"));
+        let path = text(&file.prop("path"));
+        coc_native_core::attachments::is_image_data_url(&url)
+            || (file.prop("type") == Js::str("file")
+                && coc_native_core::executors::chat_image::is_image_path(&path))
+    })
+}
+
 /// The first chat of a call, as another server sends it.
 pub fn sent(asked: SandboxFirstChat) -> Js {
     let auto_compact = asked.auto_compact.map(|settings| {

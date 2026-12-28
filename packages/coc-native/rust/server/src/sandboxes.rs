@@ -185,6 +185,20 @@ impl Host for EngineHost {
                     Js::parse(&answer.to_string())
                         .ok_or_else(|| ToolError::new("The provider's availability is not JSON"))
                 }
+                "validateThreadImages" => {
+                    let chat = args.first().cloned().unwrap_or(Js::Undef);
+                    let workspace = args.get(1).and_then(|id| match id {
+                        Js::Str(id) => Some(id.as_str()),
+                        _ => None,
+                    });
+                    let body = json!({ "chat": chat.stringify().unwrap_or_default(), "workspaceId": workspace });
+                    let answer =
+                        rpc::query_and_wait(&self.node().await?, "sandbox-thread-images", &body)
+                            .await
+                            .map_err(|error| ToolError::new(error.to_string()))?;
+                    Js::parse(&answer.to_string())
+                        .ok_or_else(|| ToolError::new("The image support answer is not JSON"))
+                }
                 "pullRequestState" => {
                     let url = args.first().map(Js::js_string).unwrap_or_default();
                     let state = state(&self.credentials, &self.scope().await?, &url).await;

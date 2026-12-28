@@ -54,6 +54,11 @@ async fn setup(context: Value, models: Value) -> Setup {
         }
         json!({ "result": answer }).to_string()
     };
+    let image_models = models.clone();
+    let image_models = move |_body: &str| {
+        let models = image_models.as_array().cloned().unwrap_or_default();
+        json!({ "result": { "models": models } }).to_string()
+    };
     let model = move |body: &str| {
         let asked: Value = serde_json::from_str(body).unwrap();
         if let Some(why) = models.as_str() {
@@ -63,8 +68,11 @@ async fn setup(context: Value, models: Value) -> Setup {
         let model = models.find(|model| model["id"] == asked["model"]);
         json!({ "result": { "model": model } }).to_string()
     };
-    let answers =
-        [("turn-context", NodeAnswer::reply(answer)), ("turn-model", NodeAnswer::reply(model))];
+    let answers = [
+        ("turn-context", NodeAnswer::reply(answer)),
+        ("turn-model", NodeAnswer::reply(model)),
+        ("turn-image-model", NodeAnswer::reply(image_models)),
+    ];
     let (node, seen) = node_answering(answers);
     Setup { dir, chats, node, seen }
 }
@@ -275,9 +283,14 @@ async fn images_need_a_model_that_sees_them_and_leave_nothing_behind() {
     assert!(std::path::Path::new(file).starts_with(&dir) && std::path::Path::new(file).exists());
     std::fs::remove_dir_all(dir).unwrap();
 
-    for (model, says) in [("blind", "cannot receive image"), ("other", "could not be confirmed")] {
+    for (model, says) in [
+        ("blind", "cannot receive image"),
+        ("other", "could not be confirmed"),
+        ("", "could not be confirmed"),
+    ] {
         let refused = run(model).await.unwrap_err();
         assert!(refused.contains(says), "{refused}");
+        assert!(refused.contains("eyes"), "{refused}");
         let asked = setup.asked("turn-context");
         let dir = asked.last().unwrap()["attachmentsDir"].as_str().unwrap();
         assert!(!std::path::Path::new(dir).exists());

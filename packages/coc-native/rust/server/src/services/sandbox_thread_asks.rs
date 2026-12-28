@@ -184,6 +184,7 @@ pub(super) fn asked(body: &Js, copy: Option<Js>) -> Result<Asked, Answer> {
         extras: Extras::read(&snapshot, extensions),
         first_chat: (first_chat != Js::Undef).then_some(first_chat),
         thread_provider,
+        thread_images: body.prop("threadImages"),
         copy,
     })
 }

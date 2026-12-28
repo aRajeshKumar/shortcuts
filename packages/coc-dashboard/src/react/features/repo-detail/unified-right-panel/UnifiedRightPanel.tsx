@@ -723,7 +723,7 @@ export function UnifiedRightPanel({
                                         url={tab.browserUrl}
                                         relatedEngine={tab.browserEngine}
                                         active={tab.id === activeId}
-                                        visible={isOpen}
+                                        visible={isOpen && hostActive === null && !navigatorCoversPanel}
                                         nativeCovered={menuOpen || quickOpenVisible || exactOpenVisible || pendingClose !== null || pendingDirty !== null}
                                         onOpenHistoryUrl={openBrowserFromShortcut}
                                         resolveCocPage={address => resolveCocPage(address, tab)}

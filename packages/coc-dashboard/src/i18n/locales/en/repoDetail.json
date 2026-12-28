@@ -835,5 +835,8 @@
     "appRun": "Run",
     "appRestart": "Restart",
     "appOutput": "Output",
-    "appPreviewsAreTurnedOff": "The chat's server can't run apps. It needs \"Preview a chat's app\" turned on (Admin > Browser) and the browser that coc-server runs (COC_STORE_OWNER_SERVER_BROWSER=server)."
+    "appPreviewsAreTurnedOff": "The chat's server can't run apps. It needs \"Preview a chat's app\" turned on (Admin > Browser) and the browser that coc-server runs (COC_STORE_OWNER_SERVER_BROWSER=server).",
+    "simulator": "iPhone Simulator",
+    "simulatorHide": "Hide until the App tab was open or the app starts again",
+    "simulatorOpen": "Open in the App tab"
 }

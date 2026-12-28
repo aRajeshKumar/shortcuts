@@ -60,6 +60,16 @@ export interface BrowserStreamApp {
     url?: string;
     /** Why it failed. */
     error?: string;
+    /** It runs in an iPhone Simulator, and its page shows that one's screen. */
+    simulator?: boolean;
+}
+
+export interface BrowserStreamScreen {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    page: { width: number; height: number };
 }
 
 /** The view, and so the tab id, that shows a chat's app. */
@@ -108,6 +118,8 @@ export type BrowserStreamServerMessage =
     | ({ type: 'app' } & BrowserStreamApp)
     /** The app's output: `more` follows on from the last message, anything else replaces it. */
     | { type: 'appOutput'; text: string; more: boolean }
+    /** Where the watched page shows its simulator's screen, in points of a page of size `page`. */
+    | ({ type: 'screen'; tab: string } & BrowserStreamScreen)
     | { type: 'annotation'; tab: string; requestId: string; event:
         | { type: 'started'; active: boolean }
         | { type: 'events'; events: BrowserAnnotationDeliveryEvent[] }

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BROWSER_STREAM_OFF, type BrowserStreamClientMessage, type BrowserStreamServerMessage, type PageComment } from '@plusplusoneplusplus/coc-shared/coc';
 import { BrowserTab } from '../../../src/react/features/repo-detail/unified-right-panel/ServerBrowserTab';
 import { UnifiedPanelHostProvider } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
+import { SimulatorPhone } from '../../../src/react/features/repo-detail/unified-right-panel/SimulatorPhone';
 import { useServerBrowserChat } from '../../../src/react/features/repo-detail/unified-right-panel/useServerBrowserChat';
 import { bindServerBrowserPage, closeServerBrowserPage, shownServerBrowserChat } from '../../../src/react/features/repo-detail/unified-right-panel/serverBrowser';
 import { readUnifiedPanelState } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
@@ -423,6 +424,55 @@ describe('useServerBrowserChat', () => {
         ws.receive({ type: 'tabs', tabs: [], apps: true });
         ws.receive({ type: 'app', status: 'running', command: 'npm start', url: 'http://localhost:3000/' });
         expect(ws.sent.at(-1)).toEqual({ type: 'open', tab: viewId, url: 'http://localhost:3000/' });
+    });
+
+    it('shows the phone of a running iPhone app over the chat until the App tab has it', async () => {
+        mocks.apps = true;
+        const ChatWithPhone = () => {
+            const app = useServerBrowserChat('ws', 'remote:srv:ws', 'phone');
+            return app && <SimulatorPhone {...app} />;
+        };
+        const revealed = vi.fn();
+        const stop = subscribeWorkspaceDockReveal('scope', revealed);
+        render(ui(null, <ChatWithPhone />));
+        const ws = await socket();
+        const view = 'app:phone' as const;
+        const run = (status: 'running' | 'stopped', simulator?: true) => ws.receive({ type: 'app', status, command: 'x', simulator });
+        ws.receive({ type: 'tabs', tabs: [], apps: true });
+        run('running');
+        expect(screen.queryByTestId('simulator-phone')).toBeNull();
+
+        run('running', true);
+        ws.receive({ type: 'tabs', tabs: [page(view)], apps: true });
+        // Its tab waits in the panel.
+        expect(readUnifiedPanelState('scope').workspaceTabs.map(tab => tab.resourceId)).toContain(view);
+        expect(revealed).not.toHaveBeenCalled();
+        const phone = await screen.findByTestId('simulator-phone');
+        const own = FakeSocket.all.at(-1)!;
+        expect(own).not.toBe(ws);
+        act(() => own.onopen?.());
+        expect(own.sent.at(-1)).toMatchObject({ type: 'watch', tab: view, width: 402, height: 874 });
+        // Only the screen is shown, wherever the page puts it, once the page has the phone's size.
+        const at = { type: 'screen', tab: view, x: 40.2, y: 87.4, width: 201, height: 437 } as const;
+        own.receive({ ...at, page: { width: 900, height: 874 } });
+        expect(phone).toHaveClass('invisible');
+        own.receive({ ...at, page: { width: 402, height: 874 } });
+        expect(phone).not.toHaveClass('invisible');
+        const shown = screen.getByTestId('server-browser-view').parentElement!.style;
+        expect([shown.left, shown.top, shown.width, shown.height].map(parseFloat)).toEqual([-20, -20, 200, 200].map(value => expect.closeTo(value)));
+
+        fireEvent.click(screen.getByLabelText('Open in the App tab'));
+        expect(revealed).toHaveBeenCalled();
+        fireEvent.click(screen.getByLabelText(/^Hide/));
+        expect(screen.queryByTestId('simulator-phone')).toBeNull();
+        expect(own.readyState).toBe(3);
+        // A new run shows it again.
+        run('stopped', true);
+        run('running', true);
+        expect(await screen.findByTestId('simulator-phone')).toBeInTheDocument();
+        stop();
+        cleanup();
+        closeServerBrowserPage(view);
     });
 
     it('shows pages the agent opens, quietly when they were already open', async () => {

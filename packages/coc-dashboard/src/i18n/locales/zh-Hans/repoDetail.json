@@ -814,5 +814,8 @@
     "appRun": "运行",
     "appRestart": "重启",
     "appOutput": "输出",
-    "appPreviewsAreTurnedOff": "对话所在的服务器无法运行应用。该服务器需要打开“预览对话的应用”（管理 > 浏览器），并使用由 coc-server 运行的浏览器（COC_STORE_OWNER_SERVER_BROWSER=server）。"
+    "appPreviewsAreTurnedOff": "对话所在的服务器无法运行应用。该服务器需要打开“预览对话的应用”（管理 > 浏览器），并使用由 coc-server 运行的浏览器（COC_STORE_OWNER_SERVER_BROWSER=server）。",
+    "simulator": "iPhone 模拟器",
+    "simulatorHide": "隐藏，直到打开“应用”标签页或应用重新启动",
+    "simulatorOpen": "在“应用”标签页中打开"
 }

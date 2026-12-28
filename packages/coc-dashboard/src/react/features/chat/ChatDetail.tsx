@@ -49,6 +49,7 @@ import { publishUnifiedCanvasEvent, routeUnifiedCanvasUpdate } from '../repo-det
 import { publishUnifiedChatCanvasActions, withdrawUnifiedChatCanvasActions, type UnifiedChatCanvasActions } from '../repo-detail/unified-right-panel/unifiedChatCanvasActions';
 import { usePublishBrowserAnnotationSend } from '../../shared/file-path/browser-annotation-chips';
 import { usePublishCurrentChatSend } from '../repo-detail/unified-right-panel/currentChatSend';
+import { SimulatorPhone } from '../repo-detail/unified-right-panel/SimulatorPhone';
 import { useServerBrowserChat } from '../repo-detail/unified-right-panel/useServerBrowserChat';
 import { WhisperSkillDetailDialogProvider } from './conversation/tool-calls/WhisperSkillDetailDialog';
 import { ToolOutputLoaderProvider, createToolOutputLoader } from './conversation/ToolOutputLoader';
@@ -576,7 +577,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         taskId, workspaceId, sourceSelectionId, canvasPid, turns, workspaceRootPath, chatTitle, fileLinksCover, addToast,
     });
     useBrowserControlScope(unifiedPanelHost || isPopOut ? browserRoutingRef : null, unifiedPanelHost?.workspaceId);
-    useServerBrowserChat(browserWorkspaceId, browserRoutingRef, processId);
+    const ownApp = useServerBrowserChat(browserWorkspaceId, browserRoutingRef, processId);
     usePublishChatToPanel({ unifiedPanelHost, taskId, processId, workspaceId, owningWorkspaceId, workspaceRootPath, turns, loading });
 
     // Keep refs in sync with state for stale-closure-safe draft saves
@@ -2185,6 +2186,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         searchHighlightQuery={searchHighlightQuery}
                     />
                     </DecisionHostProvider>
+                    {ownApp && <SimulatorPhone {...ownApp} />}
                     {chatPadEnabled && processId && !loading && (
                         <ChatPadCard
                             pad={chatPad.pad}

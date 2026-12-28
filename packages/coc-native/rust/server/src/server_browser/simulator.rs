@@ -21,6 +21,14 @@ const NAME: &str = "CoC Preview";
 const BOOT_LIMIT: Duration = Duration::from_secs(10 * 60);
 /// The agent is told the same one (`app_preview` in `definitions.json`).
 const VIEWER: &str = "npx --yes serve-sim@0.1.50";
+/// Where that page shows the phone's screen, or null on any other page.
+pub const SCREEN: &str = r"(() => {
+    const screen = document.querySelector('[data-device-screen]')?.getBoundingClientRect();
+    return screen?.width && screen.height ? {
+        x: screen.x, y: screen.y, width: screen.width, height: screen.height,
+        page: { width: innerWidth, height: innerHeight },
+    } : null;
+})()";
 
 /// The Mac's one place for a simulator.
 pub struct Simulators {

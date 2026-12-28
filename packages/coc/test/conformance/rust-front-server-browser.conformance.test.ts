@@ -824,6 +824,13 @@ exec '${executable}' --no-sandbox --no-proxy-server --ignore-certificate-errors 
         const [button] = elements(await server.run({ action: 'snapshot' }, { chat: 'app' }));
         expect((await server.run({ action: 'click', ref: button.ref }, { chat: 'app' })).text).toContain('"Pressed"');
 
+        // A page that shows a phone tells its viewers where.
+        viewer.send({ type: 'watch', seq: 1, tab: 'app:app', width: 402, height: 874 });
+        await server.run({ action: 'eval', js: `document.body.innerHTML = '<div data-device-screen style="position:absolute;left:32px;top:59px;width:300px;height:600px"></div>'` }, { chat: 'app' });
+        await expect.poll(() => viewer.got.filter(message => message.type === 'screen'), { timeout: 10_000 }).toEqual([
+            { type: 'screen', tab: 'app:app', x: 32, y: 59, width: 300, height: 600, page: { width: 402, height: 874 } },
+        ]);
+
         // The user runs it again: same address, same tab.
         viewer.send({ type: 'app', action: 'start', tab: 'app:app' });
         await expect.poll(() => says(viewer).slice(3).map(message => message.url ?? message.status).slice(-2), { timeout: 30_000 }).toEqual(['starting', started.url]);

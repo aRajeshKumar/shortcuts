@@ -12,6 +12,7 @@ import { BrowserAddressBar } from './BrowserAddressBar';
 import { NativeViewNavButtons, nativeViewToolbar, nativeViewToolbarButton } from './NativeViewTab';
 import { ServerBrowserView } from './ServerBrowserView';
 import { acquireServerBrowser, appViewId, bindServerBrowserPage, boundServerBrowserChat, closeServerBrowserPage, shownServerBrowserChat, signInServerName, subscribeShownServerBrowserChats, type ServerBrowserChat, type ServerBrowserConnection } from './serverBrowser';
+import { useServerBrowser } from './useServerBrowserChat';
 import { serverBrowserAnnotation } from './serverBrowserAnnotation';
 import { UnifiedBrowserTab, type UnifiedBrowserTabProps } from './UnifiedBrowserTab';
 import { resolveTypedBrowserAddress } from './unifiedBrowserTabs';
@@ -55,16 +56,6 @@ export function BrowserTab({ panelScope, ...props }: UnifiedBrowserTabProps & { 
         onNavigate(tabId, address);
         return true;
     }} />;
-}
-
-function useServerBrowser(chat: ServerBrowserChat): ServerBrowserConnection | null {
-    const [connection, setConnection] = useState<ServerBrowserConnection | null>(null);
-    useEffect(() => {
-        const held = acquireServerBrowser(chat);
-        setConnection(held.connection);
-        return held.release;
-    }, [chat]);
-    return connection;
 }
 
 type ServerBrowserTabProps = UnifiedBrowserTabProps & {

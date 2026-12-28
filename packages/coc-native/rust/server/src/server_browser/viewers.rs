@@ -19,7 +19,9 @@ use super::annotation::Mode;
 use super::apps::{Apps, Seen, APP_VIEW};
 use super::browser::Browser;
 use super::cookie_windows::CookieWindows;
+use super::page::{self, Outcome};
 use super::screencast::FrameViewer;
+use super::simulator::SCREEN;
 use super::tab::{Policy, Tab, BLANK};
 use super::{chat_key, js, json_text, length, number, pins, text, ToJs, CHAT_QUERY};
 use crate::rpc::{self, Upstream};
@@ -30,7 +32,8 @@ const CONNECT_WAIT: Duration = Duration::from_secs(10);
 const HEARTBEAT: Duration = Duration::from_secs(30);
 /// Page events come in bursts; viewers get one tab list for each.
 const TABS_DELAY: Duration = Duration::from_millis(30);
-/// Pages change their title without any event, so a watched one is asked.
+/// Pages change their title, or move a phone's screen, without any event, so a
+/// watched one is asked.
 const TITLES: Duration = Duration::from_secs(1);
 const MOST_COOKIES: usize = 500;
 const SHORTEST_KEY: usize = 32;
@@ -703,11 +706,26 @@ async fn watch(viewer: &Arc<Viewer>, tab: &Arc<Tab>, message: &Js) -> Result<(),
         if state.gone {
             return Ok(());
         }
-        let followed = Arc::clone(tab);
+        let (followed, told) = (Arc::clone(tab), viewer.send.clone());
         let titles = tokio::spawn(async move {
+            let mut before = Js::Null;
             loop {
                 tokio::time::sleep(TITLES).await;
                 followed.follow().await;
+                if !followed.view().starts_with(APP_VIEW) {
+                    continue;
+                }
+                let found = page::evaluate(&followed, SCREEN, None, None, false).await;
+                let Ok(Outcome::Value(Some(found @ Js::Obj(_)))) = found else { continue };
+                if found == before {
+                    continue;
+                }
+                let mut screen = js!({ "type": "screen", "tab": followed.view() });
+                for (key, value) in found.spread_entries() {
+                    screen.set(&key, value);
+                }
+                let _ = told.send(Message::text(json_text(&screen)));
+                before = found;
             }
         });
         state.watching = Some(Watching {

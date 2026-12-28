@@ -10,17 +10,20 @@ const LINE_PX = 40;
 const BUTTONS = ['left', 'middle', 'right'] as const;
 
 /** One page of a server's browser, drawn from its frames. Mouse and keyboard go straight to the page. */
-export function ServerBrowserView({ connection, tab, shown }: {
+export function ServerBrowserView({ connection, tab, shown, page }: {
     connection: ServerBrowserConnection;
     tab: string;
     /** The view is on screen; nothing is streamed otherwise. */
     shown: boolean;
+    /** The page's own size, else that of the view. */
+    page?: { width: number; height: number };
 }) {
     const box = useRef<HTMLDivElement>(null);
     const canvas = useRef<HTMLCanvasElement>(null);
     const keyboard = useRef<HTMLTextAreaElement>(null);
     const mac = isMacPlatform();
-    const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+    const [viewSize, setSize] = useState<{ width: number; height: number } | null>(null);
+    const size = page ?? viewSize;
     const [windowShown, setWindowShown] = useState(() => !document.hidden);
 
     useEffect(() => {

@@ -35,6 +35,8 @@ export interface ServerBrowserSnapshot {
     outside: boolean;
     /** The chat's app; null until the server knows one. */
     app: BrowserStreamApp | null;
+    /** The page this dashboard shows in the chat's panel. */
+    watched?: string;
 }
 
 export interface ServerBrowserWatch {
@@ -132,10 +134,12 @@ export class ServerBrowserConnection {
     watch(watch: ServerBrowserWatch): () => void {
         this.watching = watch;
         this.sendWatch();
+        this.update({ watched: watch.tab });
         return () => {
             if (this.watching !== watch) return;
             this.watching = undefined;
             this.sendWatch();
+            this.update({ watched: undefined });
         };
     }
 

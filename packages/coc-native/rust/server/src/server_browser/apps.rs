@@ -141,7 +141,7 @@ impl App {
         format!("http://localhost:{}/", self.port)
     }
 
-    /// `{ status, command, url?, error? }`.
+    /// `{ status, command, url?, error?, simulator? }`.
     fn shown(&self) -> Js {
         let (status, error) = match &*self.status.borrow() {
             Status::Starting => ("starting", None),
@@ -150,7 +150,11 @@ impl App {
             Status::Failed(error) => ("failed", Some(error.clone())),
         };
         let url = (status == "running").then_some(self.url());
-        js!({ "status": status, "command": self.command, "url": url, "error": error })
+        let simulator = self.simulator.get().map(|_| true);
+        js!({
+            "status": status, "command": self.command, "url": url, "error": error,
+            "simulator": simulator,
+        })
     }
 
     /// Ends it, and waits for its processes to be gone.

@@ -14,6 +14,8 @@ import type { ShellProject } from '../../../../src/react/features/projects-shell
 import type { SandboxThread } from '@plusplusoneplusplus/coc-api';
 import { SandboxPullRequestState, SandboxThreadState } from '@plusplusoneplusplus/coc-api';
 import { sandboxThread } from '../../../helpers/sandbox-rpc';
+import { groupProject } from '../../../helpers/project-rpc';
+import { updateProjectThreads } from '../../../../src/react/repos/repoGroupService';
 
 const newlyCreated = vi.hoisted(() => ({ active: false, links: [] as SandboxThread[] }));
 
@@ -94,6 +96,7 @@ function setWide(wide: boolean) {
 beforeEach(() => {
     newlyCreated.active = false;
     newlyCreated.links = [];
+    vi.mocked(updateProjectThreads).mockReset().mockResolvedValue({});
     window.location.hash = '#repos/group-p/project';
     setWide(true);
 });
@@ -188,6 +191,64 @@ describe('Projects look — hovering a thread link in the project chat', () => {
         fireEvent.mouseEnter(link.closest('a')!);
         const card = await screen.findByTestId('link-chip-chat-card', {}, { timeout: 2000 });
         expect(card.textContent).toMatch(/^Idle·1 merged·.*The button works in Safari\.$/);
+    });
+
+    async function openThreadLink() {
+        renderProject();
+        const link = (await screen.findByText('Export thread')).closest('a')!;
+        await waitFor(() => expect(link.dataset.linkChipState).toBe('idle'));
+        fireEvent.mouseEnter(link);
+        const card = await screen.findByTestId('link-chip-chat-card', {}, { timeout: 2000 });
+        await screen.findByTestId('projects-panel-thread-row');
+        return { link, card };
+    }
+
+    function markFromRow() {
+        fireEvent.click(screen.getByTestId('projects-thread-menu-btn'));
+        fireEvent.click(screen.getByTestId('projects-thread-menu-resolve'));
+    }
+
+    it('updates the link, icon and open card on Resolve and Reopen', async () => {
+        const saved = groupProject({ threadMarks: { 'sandbox:link1': { resolved: true, at: new Date().toISOString() } } });
+        vi.mocked(updateProjectThreads).mockResolvedValueOnce({ threadMarks: saved.threadMarks }).mockResolvedValueOnce({ threadMarks: {} });
+        const { link, card } = await openThreadLink();
+        markFromRow();
+        await waitFor(() => {
+            expect(link.dataset.linkChipState).toBe('resolved');
+            expect(link.querySelector('path[d="M5.3 8.2l1.8 1.8 3.6-3.8"]')).toBeTruthy();
+            expect(card.textContent).toMatch(/^Resolved·/);
+            expect(screen.getByRole('button', { name: /Resolved · 1/ })).toBeTruthy();
+        });
+        fireEvent.click(screen.getByRole('button', { name: /Resolved · 1/ }));
+        markFromRow();
+        await waitFor(() => {
+            expect(link.dataset.linkChipState).toBe('idle');
+            expect(link.querySelector('path[d="M5.3 8.2l1.8 1.8 3.6-3.8"]')).toBeNull();
+            expect(card.textContent).toMatch(/^Idle·/);
+            expect(screen.getByRole('button', { name: /Idle · 1/ })).toBeTruthy();
+        });
+        expect(updateProjectThreads).toHaveBeenNthCalledWith(1, 'group-p', { threadId: 'sandbox:link1', resolved: true }, undefined);
+        expect(updateProjectThreads).toHaveBeenNthCalledWith(2, 'group-p', { threadId: 'sandbox:link1', resolved: false }, undefined);
+    });
+
+    it('restores both the list and the link when Resolve fails', async () => {
+        let rejectSave!: (error: Error) => void;
+        vi.mocked(updateProjectThreads).mockReturnValueOnce(new Promise((_, reject) => { rejectSave = reject; }));
+        const { link, card } = await openThreadLink();
+        markFromRow();
+        await waitFor(() => {
+            expect(link.dataset.linkChipState).toBe('resolved');
+            expect(link.querySelector('path[d="M5.3 8.2l1.8 1.8 3.6-3.8"]')).toBeTruthy();
+            expect(card.textContent).toMatch(/^Resolved·/);
+            expect(screen.getByRole('button', { name: /Resolved · 1/ })).toBeTruthy();
+        });
+        await act(async () => rejectSave(new Error('Save failed')));
+        await waitFor(() => {
+            expect(link.dataset.linkChipState).toBe('idle');
+            expect(link.querySelector('path[d="M5.3 8.2l1.8 1.8 3.6-3.8"]')).toBeNull();
+            expect(card.textContent).toMatch(/^Idle·/);
+            expect(screen.getByRole('button', { name: /Idle · 1/ })).toBeTruthy();
+        });
     });
 });
 

@@ -226,8 +226,8 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
     }, [groupId, baseUrl, tick, refreshKey]);
     /** Resolve or reopen one thread. */
     const markThread = useCallback((threadId: string, resolved: boolean) => {
-        if (!groupId) return;
-        updateProjectThreads(groupId, { threadId, resolved }, baseUrl).then(setThreadsState).catch(() => { /* keep the old stage */ });
+        if (!groupId) return Promise.reject(new Error('No project'));
+        return updateProjectThreads(groupId, { threadId, resolved }, baseUrl).then(setThreadsState);
     }, [groupId, baseUrl]);
     /** Set a thread aside for `days` (0 cancels its reminder). */
     const remindThread = useCallback((threadId: string, days: number) => {
@@ -235,18 +235,37 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
         const remindAt = days > 0 ? new Date(Date.now() + days * 86_400_000).toISOString() : undefined;
         updateProjectThreads(groupId, { threadId, resolved: false, ...(remindAt ? { remindAt } : {}) }, baseUrl).then(setThreadsState).catch(() => { /* keep the old stage */ });
     }, [groupId, baseUrl]);
-    return { members, runServerId, orchestratorId, sandboxSetup, models, instructions, threadsState, paused, markThread, remindThread, error, reload: useCallback(() => setTick(t => t + 1), []) };
+    const reload = useCallback(() => setTick(t => t + 1), []);
+    return useMemo(() => ({ members, runServerId, orchestratorId, sandboxSetup, models, instructions, threadsState, paused, markThread, remindThread, error, reload }),
+        [members, runServerId, orchestratorId, sandboxSetup, models, instructions, threadsState, paused, markThread, remindThread, error, reload]);
 }
 
 /** Resolve / Reopen for this server's chats; the returned marks apply until the chat list catches up. */
-export function useChatResolutions(): [Record<string, ThreadResolution>, (id: string, resolved: boolean) => void] {
+export function useChatResolutions(): [Record<string, ThreadResolution>, (id: string, resolved: boolean, save?: () => Promise<void>) => void] {
     const [marks, setMarks] = useState<Record<string, ThreadResolution>>({});
-    const mark = useCallback((id: string, resolved: boolean) => {
-        setMarks(prev => ({ ...prev, [id]: { resolved, at: new Date().toISOString() } }));
-        setChatResolved(id, resolved)
-            .catch(() => setMarks(prev => { const next = { ...prev }; delete next[id]; return next; }));
-    }, []);
-    return [marks, mark];
+    const marksRef = useRef(marks);
+    const toast = useContext(ToastContext);
+    const mark = useCallback((id: string, resolved: boolean, save?: () => Promise<void>) => {
+        const previous = marksRef.current[id];
+        const nextMark = { resolved, at: new Date().toISOString() };
+        marksRef.current = { ...marksRef.current, [id]: nextMark };
+        setMarks(marksRef.current);
+        const restore = (value: ThreadResolution | undefined) => {
+            if (marksRef.current[id] !== nextMark) return;
+            const next = { ...marksRef.current };
+            if (value) next[id] = value;
+            else delete next[id];
+            marksRef.current = next;
+            setMarks(next);
+        };
+        (save ? save() : setChatResolved(id, resolved).then(() => undefined))
+            .then(() => { if (save) restore(undefined); })
+            .catch(err => {
+                restore(previous);
+                toast?.addToast(getSpaCocClientErrorMessage(err, tr('common.saveFailed')), 'error');
+            });
+    }, [toast]);
+    return useMemo(() => [marks, mark], [marks, mark]);
 }
 
 // ── Side panel ───────────────────────────────────────────────────────────────
@@ -710,10 +729,22 @@ export interface ChatsLoad {
 /** Finds a project's panel thread for a chat id (see `projectThreadIdForChat`), or null; set by the Threads tab. */
 export type ThreadLookup = (chatId: string) => string | null;
 
-export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, taskId, lookupRef, openRequest = 0 }: {
+type ThreadsPaneProps = {
     scope: ChatScope; chats: ShellChat[]; chatsTruncated?: boolean; chatsLoad?: ChatsLoad; taskId: string | null; lookupRef?: MutableRefObject<ThreadLookup | null>;
     /** Bumped when a link or chip asks the panel for a thread (even the one already open), so an open artifact gives way. */
     openRequest?: number;
+};
+
+export function ThreadsPane(props: ThreadsPaneProps) {
+    const project = props.scope.kind === 'project' ? props.scope.project : null;
+    const groupData = useGroupMembers(scopeHasThreads(props.scope) ? project : null, props.chats.length);
+    const chatResolutions = useChatResolutions();
+    return <ProjectThreadsPane {...props} groupData={groupData} chatResolutions={chatResolutions} />;
+}
+
+function ProjectThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, taskId, lookupRef, openRequest = 0, groupData, chatResolutions }: ThreadsPaneProps & {
+    groupData: ReturnType<typeof useGroupMembers>;
+    chatResolutions: ReturnType<typeof useChatResolutions>;
 }) {
     const [openId, setOpenId] = usePanelThread();
     const [openArtifact, setOpenArtifact] = useState<ThreadArtifact | null>(null);
@@ -729,13 +760,13 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     const project = scope.kind === 'project' ? scope.project : null;
     const serverOffline = useServerOffline(project?.baseUrl ? project : {});
     const group = scopeHasThreads(scope);
-    const { orchestratorId, threadsState, paused, markThread, remindThread, members, runServerId } = useGroupMembers(group ? project : null, chats.length);
+    const { orchestratorId, threadsState, paused, markThread, remindThread, members, runServerId } = groupData;
     const sandbox = useRemoteProjectChats(group && project ? project.workspaceId : null, project?.baseUrl);
     // Starts a sandbox thread without the project chat: only where this project's own threads run in sandboxes.
     const newThread = group && project && !project.baseUrl && runServerId
         ? <NewThreadButton project={project} serverId={runServerId === LOCAL_SANDBOX_SERVER_ID ? undefined : runServerId} serverLabel={runServerLabel(runServerId, sandbox.chats)} />
         : null;
-    const [resolutions, markChat] = useChatResolutions();
+    const [resolutions, markChat] = chatResolutions;
     const [resolveTasks, setResolveTasks] = useState<ResolveTasksAsk | null>(null);
     // Pins and unpins show at once, ahead of the next chat list or sandbox listing read.
     const [pinOverrides, setPinOverrides] = useState<Record<string, string | null>>({});
@@ -848,7 +879,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
         ...(group ? { onRemind: remindThread } : {}),
         ...(local ? {
             onMark: (id: string, resolved: boolean) => {
-                const mark = () => (id.startsWith('sandbox:') ? markThread(id, resolved) : markChat(id, resolved));
+                const mark = () => markChat(id, resolved, id.startsWith('sandbox:') ? () => markThread(id, resolved) : undefined);
                 const tasks = resolved ? rows.find(row => row.id === id)?.upNext : undefined;
                 if (tasks) setResolveTasks({ ...tasks, ...(group && project ? { startThread: text => startProjectThread(project.workspaceId, text) } : {}), resolve: mark });
                 else mark();
@@ -975,6 +1006,8 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
 
 interface PanelProps {
     scope: ChatScope; chats: ShellChat[]; chatsTruncated?: boolean; chatsLoad?: ChatsLoad; taskId: string | null; choices: ProjectChoice[]; onClose: () => void;
+    groupData: ReturnType<typeof useGroupMembers>;
+    chatResolutions: ReturnType<typeof useChatResolutions>;
     /** Filled by the Threads tab so chat links can open a thread in it. */
     threadLookupRef?: MutableRefObject<ThreadLookup | null>;
     /** Bumped to select the Threads tab (a "View thread" link was clicked). */
@@ -1003,10 +1036,10 @@ export function scopeHasThreads(scope: ChatScope): boolean {
  * The classic right panel, with Threads and Context as its first two tabs (local and remote projects alike: a remote
  * one routes through its server).
  */
-function ResourcePanel({ scope, chats, chatsTruncated, chatsLoad, taskId, choices, onClose, open, panelChatId = taskId, layoutWidth, threadLookupRef, threadsRequest = 0, covers = false }: PanelProps & { open: boolean; covers?: boolean; panelChatId?: string | null; layoutWidth?: number }) {
+function ResourcePanel({ scope, chats, chatsTruncated, chatsLoad, taskId, choices, onClose, open, panelChatId = taskId, layoutWidth, threadLookupRef, threadsRequest = 0, covers = false, groupData, chatResolutions }: PanelProps & { open: boolean; covers?: boolean; panelChatId?: string | null; layoutWidth?: number }) {
     const workspaceId = scopeWorkspace(scope);
     const project = scope.kind === 'project' ? scope.project : null;
-    const { members } = useGroupMembers(project);
+    const { members } = groupData;
     // A project's own folder holds only its settings, so the panel browses its
     // repos and folders; with none attached (or none reachable) it has no files.
     const targets = useMemo(() => (project?.kind === 'group' && members
@@ -1041,9 +1074,9 @@ function ResourcePanel({ scope, chats, chatsTruncated, chatsLoad, taskId, choice
         match,
     }), [workspaceId, project?.kind, project?.baseUrl, panelChatId]);
     const hostTabs = useMemo<UnifiedPanelHostTab[] | undefined>(() => !withThreads ? undefined : [
-        { id: 'threads', label: tr('projects.threads'), icon: THREADS_ICON, content: <ThreadsPane scope={scope} chats={chats} chatsTruncated={chatsTruncated} chatsLoad={chatsLoad} taskId={taskId} lookupRef={threadLookupRef} openRequest={threadsRequest} /> },
+        { id: 'threads', label: tr('projects.threads'), icon: THREADS_ICON, content: <ProjectThreadsPane scope={scope} chats={chats} chatsTruncated={chatsTruncated} chatsLoad={chatsLoad} taskId={taskId} lookupRef={threadLookupRef} openRequest={threadsRequest} groupData={groupData} chatResolutions={chatResolutions} /> },
         { id: 'context', label: tr('projects.context'), icon: CONTEXT_ICON, content: <div className="min-h-0 flex-1 overflow-y-auto bg-[#fafafa] dark:bg-[#1b1b1b]"><ContextTab scope={scope} taskId={taskId} choices={choices} /></div> },
-    ], [withThreads, scope, chats, chatsTruncated, chatsLoad, taskId, choices, threadLookupRef, threadsRequest]);
+    ], [withThreads, scope, chats, chatsTruncated, chatsLoad, taskId, choices, threadLookupRef, threadsRequest, groupData, chatResolutions]);
     const hostActiveRequest = useMemo(() => (withThreads && threadsRequest > 0 ? { id: 'threads', seq: threadsRequest } : null), [withThreads, threadsRequest]);
     // Without host tabs the panel shows and hides itself, as in the classic look.
     return (
@@ -1603,7 +1636,10 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
     // On a project's landing page the orchestrator is the open chat, so its
     // Automation tab, artifacts and chat-scoped tabs show in the panel.
     const groupScope = scope.kind === 'project' && scope.project.kind === 'group' ? scope.project : null;
-    const { orchestratorId: projectChatId, threadsState, paused, members } = useGroupMembers(groupScope, chats.length);
+    const groupData = useGroupMembers(groupScope, chats.length);
+    const { orchestratorId: projectChatId, threadsState, paused, members } = groupData;
+    const chatResolutions = useChatResolutions();
+    const [resolutions] = chatResolutions;
     const orchestratorId = remoteChatId ? null : projectChatId;
     // A chat link to the project's own chat (old links, Search) opens the
     // project page instead, which shows that chat under the project's header.
@@ -1738,8 +1774,8 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
     // Relay row thread chips ("Sent to ‹thread›", "Result from ‹thread›"): named from the project's
     // threads when the message didn't carry a title, and opened in the panel like a Threads row.
     const listedThreads = useMemo(() => (groupScope
-        ? panelThreads(chats, scope, null, { orchestratorId: projectChatId, sandbox: sandboxLinks, threads: threadsState, ...(paused ? { pausedChatIds: paused.chatIds } : {}) })
-        : []), [groupScope, chats, scope, projectChatId, sandboxLinks, threadsState, paused]);
+        ? panelThreads(chats, scope, null, { orchestratorId: projectChatId, sandbox: sandboxLinks, threads: threadsState, resolutions, ...(paused ? { pausedChatIds: paused.chatIds } : {}) })
+        : []), [groupScope, chats, scope, projectChatId, sandboxLinks, threadsState, resolutions, paused]);
     const relayThreadHost: RelayThreadHost | null = hasThreads ? {
         listedThread: chatId => {
             const id = projectThreadIdForChat(chatId, listedThreads, sandboxLinks ?? []);
@@ -1838,7 +1874,7 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
                         : <NewChatPane scope={scope} chats={chats} chatsLoad={chatsLoad} choices={choices} />}
                 </div>
                 {showPanel && <ResourcePanel scope={scope} chats={chats} chatsTruncated={chatsTruncated} chatsLoad={chatsLoad} taskId={taskId} panelChatId={panelChatId} choices={choices} open={wide ? panelOpen : narrowPanelOpen} onClose={wide ? () => setPanelOpen(false) : closeNarrowPanel} covers={!wide} layoutWidth={rowWidth || undefined}
-                    threadLookupRef={threadLookupRef} threadsRequest={threadsRequest} />}
+                    threadLookupRef={threadLookupRef} threadsRequest={threadsRequest} groupData={groupData} chatResolutions={chatResolutions} />}
                 {hasThreads && !panelOpen && (
                     <button type="button" onClick={() => setPanelOpen(true)} data-testid="projects-panel-open"
                         className="absolute right-3 top-14 z-10 hidden rounded-full border border-[#d4d4d4] bg-white px-3 py-1 text-[12px] shadow-sm hover:border-[#a0a0a0] lg:block dark:border-line-dark dark:bg-panel-dark">

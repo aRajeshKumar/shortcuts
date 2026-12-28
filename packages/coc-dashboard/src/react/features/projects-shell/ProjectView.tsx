@@ -919,16 +919,14 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
         const panel = (
             <SandboxFileLinkOriginProvider origin={openArtifact.fileLinkOrigin ?? null}>
                 <CanvasPanel key={`${artifactSource.baseUrl ?? ''}|${artifactSource.workspaceId}|${openArtifact.id}`} workspaceId={artifactSource.workspaceId}
-                    routingRef={artifactSource.baseUrl ? undefined : null} canvasId={openArtifact.id} liveEvent={null} />
+                    routingRef={artifactSource.baseUrl ? undefined : null} canvasId={openArtifact.id} liveEvent={null}
+                    titleFallback={openArtifact.title || tr('projects.untitled')}
+                    headerLeading={<button type="button" onClick={() => setOpenArtifact(null)} aria-label={tr('projects.backToThreads')} data-testid="projects-panel-back"
+                        className="flex-none rounded-md px-1.5 text-[16px] leading-none text-ink-soft dark:text-ink-dark-soft hover:bg-[#ececec] dark:hover:bg-hover-dark max-md:inline-flex max-md:min-h-10 max-md:min-w-10 max-md:items-center max-md:justify-center">‹</button>} />
             </SandboxFileLinkOriginProvider>
         );
         return (
             <div className="flex min-h-0 flex-1 flex-col" data-testid="projects-panel-artifact">
-                <div className="flex flex-none items-center gap-2 border-b border-line px-2 py-1.5 text-[12.5px] dark:border-[#2b2b2b]">
-                    <button type="button" onClick={() => setOpenArtifact(null)} aria-label={tr('projects.backToThreads')} data-testid="projects-panel-back"
-                        className="rounded-md px-1.5 text-[16px] leading-none text-ink-soft dark:text-ink-dark-soft hover:bg-[#ececec] dark:hover:bg-hover-dark">‹</button>
-                    <span className="min-w-0 flex-1 truncate font-medium">{openArtifact.title || tr('projects.untitled')}</span>
-                </div>
                 <div className="flex min-h-0 flex-1 flex-col">
                     {artifactSource.baseUrl
                         ? <WorkspaceOwnerContext.Provider value={{ workspaceId: artifactSource.workspaceId, baseUrl: artifactSource.baseUrl, selectionId: artifactSource.selectionId ?? artifactSource.workspaceId }}>{panel}</WorkspaceOwnerContext.Provider>

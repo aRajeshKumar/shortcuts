@@ -96,7 +96,15 @@ export interface CanvasPanelProps {
 export function CanvasPanel(props: CanvasPanelProps) {
     const target = props.routingRef === null ? null : props.routingRef ?? props.workspaceId;
     const pendingServer = useUnresolvedRemoteServer(target);
-    if (pendingServer) return <RemoteServerPending serverId={pendingServer} />;
+    if (pendingServer) return props.headerLeading ? (
+        <div className="flex h-full min-h-0 flex-col">
+            <div className="flex flex-none items-center gap-2 border-b border-line px-2 py-1.5 dark:border-line-dark">
+                {props.headerLeading}
+                <span className="min-w-0 truncate text-xs font-semibold" title={props.titleFallback}>{props.titleFallback}</span>
+            </div>
+            <RemoteServerPending serverId={pendingServer} />
+        </div>
+    ) : <RemoteServerPending serverId={pendingServer} />;
     return <CanvasPanelBody {...props} />;
 }
 

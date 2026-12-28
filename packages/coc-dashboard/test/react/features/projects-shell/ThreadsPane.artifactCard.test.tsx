@@ -5,7 +5,7 @@
  * @vitest-environment jsdom
  */
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ShellProject } from '../../../../src/react/features/projects-shell/projectsModel';
@@ -58,9 +58,11 @@ vi.mock('../../../../src/react/features/canvas/CanvasPanel', async () => {
     const { useContext } = await import('react');
     const { WorkspaceOwnerContext } = await import('../../../../src/react/repos/workspaceOwnerContext');
     return {
-        CanvasPanel: (props: { workspaceId: string; canvasId: string }) => {
+        CanvasPanel: (props: { workspaceId: string; canvasId: string; headerLeading?: ReactNode; titleFallback?: string }) => {
             const owner = useContext(WorkspaceOwnerContext);
-            return <div data-testid="mock-canvas-panel" data-ws={props.workspaceId} data-canvas={props.canvasId} data-base-url={owner?.baseUrl ?? ''} />;
+            return <div data-testid="mock-canvas-panel" data-ws={props.workspaceId} data-canvas={props.canvasId} data-base-url={owner?.baseUrl ?? ''}>
+                <div data-testid="mock-canvas-header">{props.headerLeading}<span>{props.titleFallback}</span></div>
+            </div>;
         },
     };
 });
@@ -92,6 +94,8 @@ describe('Threads panel: a thread\'s documents open in the panel viewer', () => 
         const viewer = await screen.findByTestId('mock-canvas-panel');
         expect(viewer.dataset).toMatchObject({ ws, canvas: 'doc-1', baseUrl });
         expect(screen.getByTestId('projects-panel-artifact')).toHaveTextContent('The doc');
+        expect(screen.getByTestId('mock-canvas-header')).toContainElement(screen.getByTestId('projects-panel-back'));
+        expect(screen.getAllByText('The doc')).toHaveLength(1);
         fireEvent.click(screen.getByTestId('projects-panel-back'));
         expect(await screen.findByTestId('artifact-card')).toBeTruthy();
     });

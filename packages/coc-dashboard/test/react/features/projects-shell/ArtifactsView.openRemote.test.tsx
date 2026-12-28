@@ -8,7 +8,7 @@
  * repos, not a sandbox's hidden workspace, and the read went to this machine.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 vi.mock('../../../../src/react/features/repo-detail/explorer/MonacoFileEditor', () => ({
     getMonacoLanguage: () => 'plaintext',
@@ -19,6 +19,7 @@ const listServers = vi.hoisted(() => vi.fn());
 vi.mock('../../../../src/react/utils/serverRegistry', async orig => ({ ...(await orig<object>()), fetchRemoteServers: listServers }));
 
 import { ArtifactsView } from '../../../../src/react/features/projects-shell/ArtifactsView';
+import { CanvasPanel } from '../../../../src/react/features/canvas/CanvasPanel';
 import { registerCloneBaseUrls, resetCloneRegistryForTests } from '../../../../src/react/repos/cloneRegistry';
 import { REMOTE_SERVER_WAIT_MS } from '../../../../src/react/features/canvas/components/RemoteServerPending';
 
@@ -65,6 +66,17 @@ describe('Artifacts page — opening a sandbox artifact on a connected server', 
         render(<ArtifactsView sources={[]} open={open} />);
         await act(async () => { await vi.advanceTimersByTimeAsync(REMOTE_SERVER_WAIT_MS + 1); });
         expect(screen.getByTestId('canvas-remote-pending').textContent).toBe("ubuntu-arm can't be reached.");
+        expect(fetched).toEqual([]);
+    });
+
+    it('keeps the host back control and title when the server is unknown', () => {
+        const back = vi.fn();
+        render(<CanvasPanel workspaceId="sandbox-s1" routingRef={open.selectionId} canvasId="a1" liveEvent={null}
+            titleFallback="Report" headerLeading={<button onClick={back}>Back</button>} />);
+        expect(screen.getByText('Report')).toBeTruthy();
+        expect(screen.getByTestId('canvas-remote-pending')).toBeTruthy();
+        fireEvent.click(screen.getByText('Back'));
+        expect(back).toHaveBeenCalledOnce();
         expect(fetched).toEqual([]);
     });
 

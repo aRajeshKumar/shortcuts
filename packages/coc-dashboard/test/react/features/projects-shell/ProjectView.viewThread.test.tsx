@@ -77,7 +77,7 @@ vi.mock('../../../../src/react/features/projects-shell/ArtifactStrip', async imp
     ),
 }));
 vi.mock('../../../../src/react/features/canvas/CanvasPanel', () => ({
-    CanvasPanel: (props: { canvasId: string }) => <div data-testid="mock-canvas-panel">{props.canvasId}</div>,
+    CanvasPanel: (props: { canvasId: string; headerLeading?: React.ReactNode }) => <div data-testid="mock-canvas-panel">{props.headerLeading}{props.canvasId}</div>,
 }));
 vi.mock('../../../../src/react/features/projects-shell/useSeenMap', () => ({ useSeenMap: () => null }));
 vi.mock('../../../../src/react/features/projects-shell/useThreadPrBindings', () => ({ useThreadPrBindings: () => new Map() }));

@@ -728,6 +728,11 @@ async fn chats_are_started_and_followed_up_on_another_server_over_the_channel() 
         options,
         json!({ "mode": "ask", "modeBoundary": true, "model": "gpt-x", "reasoningEffort": "high", "deliveryMode": "immediate" })
     );
+    // An unqualified remote follow-up leaves both choices to the owner.
+    directory.post_chat(&post("codex1", "more", json!({}))).await.unwrap();
+    let sent = chats.0.lock().unwrap().last().cloned().unwrap();
+    let options: Value = serde_json::from_str(sent.strip_prefix("sent ").unwrap()).unwrap();
+    assert_eq!(options, json!({ "deliveryMode": "immediate" }));
     // A model the chat's provider can't run is never sent.
     let wrong =
         directory.post_chat(&post("codex1", "more", json!({ "model": "claude-opus-4" }))).await;

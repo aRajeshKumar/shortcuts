@@ -116,7 +116,8 @@ async fn start_with_providers(hosting: bool, claude_available: bool) -> Server {
             crate::common::NodeAnswer::reply(|body| {
                 let body: Value = serde_json::from_str(body).unwrap();
                 let chat: Value = serde_json::from_str(body["chat"].as_str().unwrap()).unwrap();
-                let allowed = chat["provider"] != "copilot" || chat["model"] == "eyes";
+                let allowed = chat["provider"] != "copilot"
+                    || ["", "auto", "eyes"].contains(&chat["model"].as_str().unwrap_or_default());
                 let result = if allowed {
                     json!({ "allowed": true })
                 } else {
@@ -369,7 +370,9 @@ async fn receiving_server_checks_images_before_making_a_sandbox() {
     });
     let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     for (id, provider, model, attachments, refused) in [
-        ("r-image", "copilot", "", json!([image.clone()]), true),
+        ("r-missing", "copilot", "missing", json!([image.clone()]), true),
+        ("r-image", "copilot", "", json!([image.clone()]), false),
+        ("r-router", "copilot", "auto", json!([image.clone()]), false),
         ("r-vision", "copilot", "eyes", json!([image.clone()]), false),
         ("r-text", "copilot", "", json!([]), false),
         ("r-auto", "auto", "", json!([image.clone()]), false),

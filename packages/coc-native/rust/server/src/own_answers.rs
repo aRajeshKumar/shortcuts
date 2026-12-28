@@ -434,6 +434,17 @@ impl OwnAnswers {
         let slot = if chat.prop("mode") == Js::str("ask") { "ask" } else { "task" };
         let default = workspace
             .map(|id| crate::services::turn_place::default_model(&self.data_dir, id, slot));
+        let asked = chat.prop("model");
+        let asked = match &asked {
+            Js::Str(model) if !model.is_empty() => Some(model.as_str()),
+            _ => None,
+        };
+        let model = asked.or_else(|| default.as_ref().and_then(|model| model.as_deref()));
+        if (asked.is_some() || !chat.prop("effortTier").truthy())
+            && coc_native_core::executors::chat_image::copilot_model_failure(model, None).is_none()
+        {
+            return Ok(json!({ "allowed": true }));
+        }
         let models = self.providers.image_models().await?;
         Ok(
             match Self::thread_image_model(
@@ -1498,7 +1509,9 @@ mod tests {
         let check =
             |model| OwnAnswers::thread_image_model(&chat(model), &config, &models, Some(None));
         assert!(check(Js::str("eyes")).is_ok());
-        for model in [Js::Undef, Js::str("blind"), Js::str("unknown")] {
+        assert!(check(Js::Undef).is_ok());
+        assert!(check(Js::str("auto")).is_ok());
+        for model in [Js::str("blind"), Js::str("unknown")] {
             let message = check(model).unwrap_err();
             assert!(message.contains("eyes"), "{message}");
             assert!(!message.contains("blind."), "{message}");
@@ -1510,6 +1523,14 @@ mod tests {
             Some(Some("eyes"))
         )
         .is_ok());
+        assert!(OwnAnswers::thread_image_model(
+            &chat(Js::Undef),
+            &config,
+            &models,
+            Some(Some("blind"))
+        )
+        .unwrap_err()
+        .starts_with("This model cannot receive image attachments."));
         assert!(OwnAnswers::thread_image_model(&chat(Js::Undef), &config, &models, None).is_ok());
 
         let dir = tempfile::tempdir().unwrap();
@@ -1537,14 +1558,13 @@ mod tests {
             "sandbox-test",
             "task",
         );
-        let refused = OwnAnswers::thread_image_model(
+        assert!(OwnAnswers::thread_image_model(
             &chat(Js::Undef),
             &config,
             &models,
             Some(default.as_deref()),
         )
-        .unwrap_err();
-        assert!(refused.contains("eyes"), "{refused}");
+        .is_ok());
     }
 
     #[test]

@@ -653,7 +653,24 @@
     {
       "modelId": null,
       "model": null,
-      "out": "unknownModel"
+      "out": null
+    },
+    {
+      "modelId": "auto",
+      "model": null,
+      "out": null
+    },
+    {
+      "modelId": "auto",
+      "model": {
+        "id": "auto",
+        "capabilities": {
+          "supports": {
+            "vision": false
+          }
+        }
+      },
+      "out": null
     },
     {
       "modelId": "gpt-5",
@@ -670,7 +687,7 @@
           }
         }
       },
-      "out": "unknownModel"
+      "out": null
     },
     {
       "modelId": "gpt-5",

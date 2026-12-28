@@ -56,10 +56,13 @@ pub fn is_image_attachment(attachment: &AttachmentRef) -> bool {
 }
 
 /// `assertCopilotImageModel`: the `FAILURE_TEXT` key of the refusal, or
-/// `None` when the model takes images. `model` is the catalog entry's id and
-/// `capabilities.supports.vision`.
+/// `None` when the model takes images or Copilot chooses it. `model` is the
+/// catalog entry's id and `capabilities.supports.vision`.
 pub fn copilot_model_failure(model_id: Option<&str>, model: Option<&Json>) -> Option<&'static str> {
     let model_id = model_id.filter(|id| !id.is_empty());
+    if matches!(model_id, None | Some(crate::copilot::request::AUTO_MODEL)) {
+        return None;
+    }
     let id = model.and_then(|m| m.get("id"));
     let vision = model.and_then(|m| m.get("vision"));
     match (model_id, id, vision) {

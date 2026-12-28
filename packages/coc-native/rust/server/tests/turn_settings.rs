@@ -283,18 +283,75 @@ async fn images_need_a_model_that_sees_them_and_leave_nothing_behind() {
     assert!(std::path::Path::new(file).starts_with(&dir) && std::path::Path::new(file).exists());
     std::fs::remove_dir_all(dir).unwrap();
 
-    for (model, says) in [
-        ("blind", "cannot receive image"),
-        ("other", "could not be confirmed"),
-        ("", "could not be confirmed"),
-    ] {
+    for (model, says) in [("blind", "cannot receive image"), ("other", "could not be confirmed")] {
         let refused = run(model).await.unwrap_err();
         assert!(refused.contains(says), "{refused}");
+        if model == "blind" {
+            assert!(refused.starts_with("This model cannot receive image attachments. Select a model with vision support and send the images again."), "{refused}");
+        }
         assert!(refused.contains("eyes"), "{refused}");
         let asked = setup.asked("turn-context");
         let dir = asked.last().unwrap()["attachmentsDir"].as_str().unwrap();
         assert!(!std::path::Path::new(dir).exists());
     }
+    let settings = run("").await.unwrap();
+    assert!(settings.model.is_none());
+    std::fs::remove_dir_all(settings.attachments_dir.unwrap()).unwrap();
+    assert_eq!(setup.asked("turn-image-model").len(), 3);
+}
+
+#[tokio::test]
+async fn an_image_follow_up_inherits_the_chats_model_and_effort_unless_overridden() {
+    let capabilities = json!({ "supports": { "vision": true, "reasoningEffort": true } });
+    let models = json!([
+        { "id": "eyes", "capabilities": capabilities, "supportedReasoningEfforts": ["low", "high"] },
+        { "id": "other", "capabilities": capabilities, "supportedReasoningEfforts": ["low", "high"] }
+    ]);
+    let setup = setup(json!({}), models).await;
+    let path = setup.dir.path().join("image.png");
+    std::fs::write(&path, b"image").unwrap();
+    let payload = json!({
+        "kind": "chat", "processId": "p", "prompt": "Look", "mode": "ask",
+        "attachments": [{ "type": "file", "path": path }],
+        "relayRequestId": "remote-message"
+    });
+    let chat = chat(
+        &setup.root(),
+        "copilot",
+        json!({
+            "model": "eyes", "reasoningEffort": "high"
+        }),
+    );
+
+    let inherited = setup.resolve(payload.clone(), json!({}), chat.clone()).await.unwrap();
+    assert_eq!(inherited.model.as_deref(), Some("eyes"));
+    assert_eq!(inherited.reasoning_effort.as_deref(), Some("high"));
+    let checks = setup.asked("turn-image-model");
+    assert_eq!(checks.len(), 1);
+
+    let mut overridden = payload;
+    overridden["model"] = json!("other");
+    overridden["reasoningEffort"] = json!("low");
+    let overridden = setup.resolve(overridden, json!({}), chat).await.unwrap();
+    assert_eq!(overridden.model.as_deref(), Some("other"));
+    assert_eq!(overridden.reasoning_effort.as_deref(), Some("low"));
+}
+
+#[tokio::test]
+async fn an_image_follow_up_uses_the_chats_auto_router() {
+    let setup = setup(json!({}), json!([])).await;
+    let path = setup.dir.path().join("image.png");
+    std::fs::write(&path, b"image").unwrap();
+    let payload = json!({
+        "kind": "chat", "processId": "p", "prompt": "Look", "mode": "ask",
+        "attachments": [{ "type": "file", "path": path }],
+        "relayRequestId": "remote-message"
+    });
+    let chat = chat(&setup.root(), "copilot", json!({ "model": "auto" }));
+    let settings = setup.resolve(payload, json!({}), chat).await.unwrap();
+    assert_eq!(settings.model.as_deref(), Some("auto"));
+    assert_eq!(settings.attachments.len(), 1);
+    assert!(setup.asked("turn-image-model").is_empty());
 }
 
 #[tokio::test]

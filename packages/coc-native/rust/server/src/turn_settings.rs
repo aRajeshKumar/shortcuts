@@ -247,7 +247,7 @@ fn has_images(attachments: &[Value]) -> bool {
     })
 }
 
-/// Copilot takes images only for a model known to see them.
+/// Named Copilot models must be known to see images.
 pub(crate) fn copilot_images(model: Option<&str>, models: &[Value]) -> Result<(), String> {
     let known = models.iter().find(|entry| entry["id"].as_str() == model);
     let known = known.map(
@@ -270,6 +270,9 @@ pub(crate) fn copilot_images(model: Option<&str>, models: &[Value]) -> Result<()
 }
 
 async fn check_sees_images(node: &Upstream, model: Option<&str>) -> Result<(), String> {
+    if chat_image::copilot_model_failure(model, None).is_none() {
+        return Ok(());
+    }
     let answer = ask_node(node, "turn-image-model", &json!({})).await?;
     if let Some(error) = text(&answer, "error") {
         return Err(error.to_owned());

@@ -130,24 +130,18 @@ describe('ProjectSidebar', () => {
         expect(onRetryProjects).toHaveBeenCalledOnce();
     });
 
-    const groupP = projectSections[0].projects.find(p => p.selectionId === 'group-p')!;
-    const pinnedChat: PinnedThread = { key: 'p1', threadId: 'p1', title: 'Plan the week', state: 'done', pinnedAt: '2026-12-11T10:00:00Z', project: null, href: '#repos/global-workspace-00/chats/p1' };
-    const pinnedSandbox: PinnedThread = {
-        key: 'group-p|sandbox:l1', threadId: 'sandbox:l1', title: 'Fix the build', state: 'working', pinnedAt: '2026-12-10T10:00:00Z', project: groupP,
-        href: '#repos/group-p/project?thread=sandbox%3Al1',
-    };
+    const pinnedChat: PinnedThread = { key: 'p1', threadId: 'p1', title: 'Plan the week', state: 'done', pinnedAt: '2026-12-11T10:00:00Z', href: '#repos/global-workspace-00/chats/p1' };
 
     it('links Artifacts and shows pinned projects, then pinned threads, out of Recents', () => {
-        renderSidebar({ pinned: ['chat:p1', 'project:group-p', 'chat:gone'], pinnedThreads: [pinnedChat, pinnedSandbox] });
+        renderSidebar({ pinned: ['chat:p1', 'project:group-p', 'chat:gone'], pinnedThreads: [pinnedChat] });
         expect(screen.getByTestId('projects-artifacts').getAttribute('href')).toBe('#artifacts');
         expect(screen.getByTestId('projects-scheduled').getAttribute('href')).toBe('#scheduled');
         const pinnedRows = screen.getAllByTestId('projects-pinned-row');
         expect(pinnedRows.map(r => r.textContent)).toEqual(['Empty project']);
         expect(pinnedRows[0].getAttribute('href')).toBe('#repos/group-p/project');
         const threads = screen.getAllByTestId('projects-pinned-thread');
-        expect(threads.map(r => r.getAttribute('href'))).toEqual(['#repos/global-workspace-00/chats/p1', '#repos/group-p/project?thread=sandbox%3Al1']);
+        expect(threads.map(r => r.getAttribute('href'))).toEqual(['#repos/global-workspace-00/chats/p1']);
         expect(threads[0].textContent).toBe('Plan the week');
-        expect(within(threads[1]).getByTestId('projects-pinned-thread-project').textContent).toBe('Empty project');
         expect(screen.getAllByTestId('projects-recent-row').map(r => r.textContent)).toEqual(['Why is CI slow']);
     });
 
@@ -163,24 +157,14 @@ describe('ProjectSidebar', () => {
     it('pins and unpins from the row buttons', () => {
         const onPinChat = vi.fn();
         const onUnpinThread = vi.fn();
-        const props = renderSidebar({ pinned: ['project:group-p'], pinnedThreads: [pinnedSandbox], onPinChat, onUnpinThread });
+        const props = renderSidebar({ pinned: ['project:group-p'], pinnedThreads: [pinnedChat], onPinChat, onUnpinThread });
         fireEvent.click(screen.getByRole('button', { name: 'Pin Why is CI slow' }));
         expect(onPinChat).toHaveBeenCalledWith('p2');
-        fireEvent.click(within(screen.getByTestId('projects-pinned')).getByRole('button', { name: 'Unpin Fix the build' }));
-        expect(onUnpinThread).toHaveBeenCalledWith(pinnedSandbox);
+        fireEvent.click(within(screen.getByTestId('projects-pinned')).getByRole('button', { name: 'Unpin Plan the week' }));
+        expect(onUnpinThread).toHaveBeenCalledWith(pinnedChat);
         fireEvent.click(within(screen.getByTestId('projects-pinned')).getByRole('button', { name: 'Unpin Empty project' }));
         expect(props.onTogglePin).toHaveBeenLastCalledWith('project:group-p');
         expect(screen.getAllByRole('button', { name: 'Unpin Empty project' })).toHaveLength(1);
-    });
-
-    it('marks the pinned thread open in its project', () => {
-        window.location.hash = '#repos/group-p/project?thread=sandbox%3Al1';
-        try {
-            renderSidebar({ pinnedThreads: [pinnedSandbox], activeSelectionId: 'group-p', route: { kind: 'project', selectionId: 'group-p' } });
-            expect(screen.getByTestId('projects-pinned-thread').className).toContain('font-semibold');
-        } finally {
-            window.location.hash = '';
-        }
     });
 
     it('shows a pinned project only under Pinned, as a single row with no children', () => {

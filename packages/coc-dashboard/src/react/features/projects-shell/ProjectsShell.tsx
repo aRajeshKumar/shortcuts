@@ -331,8 +331,8 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const [inboxRead, setInboxRead] = useState<InboxReadState | undefined>(undefined);
     const inbox = useInbox(allProjects, route.kind === 'inbox', setInboxRead);
     const projectStatuses = useMemo(() => mergeProjectStatuses(feedStatuses, inbox, inboxRead?.activity), [feedStatuses, inbox, inboxRead?.activity]);
-    // Pinned threads (sidebar Pinned): chats pinned here, and pinned sandbox threads from the Inbox's listings.
-    const pinnedThreads = usePinnedThreads(allProjects, inboxRead?.sandboxes, inboxRead?.retry);
+    // The sidebar only shows pinned chats outside projects.
+    const pinnedThreads = usePinnedThreads();
     const unpinThread = useCallback((thread: PinnedThread) => {
         setMenuError(null);
         pinnedThreads.unpin(thread).catch(err => setMenuError(getSpaCocClientErrorMessage(err, tr('projects.couldNotUnpinTheThread'))));

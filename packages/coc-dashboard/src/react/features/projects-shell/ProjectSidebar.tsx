@@ -31,7 +31,6 @@ import {
     SCHEDULED_HASH,
     SEARCH_HASH,
     chatHash,
-    panelThreadFromHash,
     pinKey,
     projectHash,
     reorderIds,
@@ -261,10 +260,7 @@ export function ProjectSidebar({
     // A pinned chat shows only under Pinned.
     const unpinnedRecents = recents.filter(chat => !chat.summary.pinnedAt && !pinnedChatIds.has(chat.summary.id)
         && !isPinned(pinKey({ kind: 'chat', taskId: chat.summary.id })));
-    const panelThread = panelThreadFromHash(typeof window === 'undefined' ? '' : window.location.hash);
-    const isActiveThread = (t: PinnedThread) => (t.project
-        ? activeSelectionId === t.project.selectionId && (panelThread === t.threadId || taskId === t.threadId)
-        : taskId === t.threadId);
+    const isActiveThread = (t: PinnedThread) => taskId === t.threadId;
     // A pinned project shows only under Pinned, as a single row.
     const unpinnedSections = projectSections.map(section => ({
         ...section, projects: section.projects.filter(project => !isPinned(pinKey({ kind: 'project', selectionId: project.selectionId }))),
@@ -443,7 +439,6 @@ export function ProjectSidebar({
                                     className={cn(ROW, 'pr-8', isActiveThread(thread) && ACTIVE)}>
                                     <Icon name="chat" />
                                     <span className="min-w-0 flex-1 truncate">{thread.title}</span>
-                                    {thread.project && <span data-testid="projects-pinned-thread-project" className="max-w-[40%] flex-none truncate text-[11px] text-[#8a8a8a]">{thread.project.name}</span>}
                                     {thread.state !== 'done' && <ThreadStateDot state={thread.state} />}
                                 </a>
                                 {onUnpinThread && <PinButton pinned label={thread.title} onClick={() => onUnpinThread(thread)} />}

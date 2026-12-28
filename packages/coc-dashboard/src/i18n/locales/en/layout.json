@@ -1,7 +1,8 @@
 {
     "mobileNavigation": "Mobile navigation",
     "artifact": "Artifact",
-    "readOnlyChatOpenItsProject": "Read-only chat. Open its project thread to send a message.",
+    "readOnlyChat": "Read-only chat.",
+    "readOnlyChatOpenItsProject": "Read-only chat. <link>Open its project thread in {{project}}</link> to send a message.",
     "loadingChat": "Loading chat…",
     "checkingReferencedChatOrArtifact": "Checking referenced chat or artifact…",
     "thisChatsWorkspaceIsNoLonger": "This chat's workspace is no longer on {{goneFrom}}. Its sandbox may have been closed. Threads of a project open from the project's Threads tab.",

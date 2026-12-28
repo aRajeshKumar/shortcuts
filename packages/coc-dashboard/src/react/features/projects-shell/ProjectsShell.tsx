@@ -376,7 +376,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         main = <ProcessLinkRoute key={route.hash} hash={route.hash} resolveHref={resolveProcessHref} />;
     } else if (route.kind === 'chat-reference') {
         // A chat link from another chat: find the chat, then open it like the classic look does.
-        main = <DashboardChatReferenceRoute key={route.hash} hash={route.hash} />;
+        main = <DashboardChatReferenceRoute key={route.hash} hash={route.hash} sandboxes={inboxRead?.sandboxes} />;
     } else if (!scope && reposLoading) {
         // Opened straight from a link: the project list is still loading, so it is not "missing" yet.
         main = <div className="flex h-full items-center justify-center text-[13px] text-ink-soft dark:text-ink-dark-soft" data-testid="projects-loading">{tr('common.loading')}</div>;

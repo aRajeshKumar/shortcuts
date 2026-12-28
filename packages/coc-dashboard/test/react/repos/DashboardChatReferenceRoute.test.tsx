@@ -9,6 +9,8 @@ import { buildDashboardArtifactReference } from '@plusplusoneplusplus/coc-shared
 import { openUnifiedPanelTab } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelOpen';
 import { useWorkspaceOwner } from '../../../src/react/repos/workspaceOwnerContext';
 import { useChatPrefs } from '../../../src/react/contexts/ChatPreferencesContext';
+import { sandboxThread } from '../../helpers/sandbox-rpc';
+import type { ProjectSandboxThreads } from '../../../src/react/features/projects-shell/InboxView';
 
 vi.mock('../../../src/react/features/chat/ChatDetail', () => ({
     ChatDetail: (props: Record<string, unknown>) => {
@@ -97,6 +99,70 @@ describe('qualified artifact reference navigation', () => {
 });
 
 describe('chat reference to a workspace its server no longer lists', () => {
+    it.each(['linked', 'child'] as const)('links a listed %s chat to its project thread without another read', async kind => {
+        const href = '#chat-references/destination/sandbox-released/queue_saved';
+        window.history.replaceState(null, '', href);
+        const fetcher = serve();
+        fetcher.mockImplementation(async (input: RequestInfo | URL) => {
+            const url = new URL(String(input), 'http://localhost:4000');
+            return json(url.pathname.endsWith('/GetServer') ? { server: { identity: 'destination' } }
+                : { process: { id: 'queue_saved', type: 'chat', metadata: { workspaceId: 'sandbox-released' } } });
+        });
+        const sandboxes: ProjectSandboxThreads[] = [{
+            project: { kind: 'group', workspaceId: 'group-project', selectionId: 'group-project', name: 'My project' },
+            links: [sandboxThread({ id: 'link one', serverId: 'new-alias', workspaceId: 'sandbox-released',
+                chatId: kind === 'linked' ? 'queue_saved' : 'queue_parent',
+                sandboxChats: kind === 'child' ? [{ chatId: 'queue_saved' }] : [] })],
+        }];
+        const view = render(<DashboardChatReferenceRoute hash={href} sandboxes={[]} />);
+        await screen.findByTestId('referenced-transcript');
+        expect(screen.getByTestId('chat-reference-transcript').textContent).toContain('Read-only chat.');
+        expect(screen.queryByRole('link', { name: /project thread/i })).toBeNull();
+        view.rerender(<DashboardChatReferenceRoute hash={href} sandboxes={sandboxes} />);
+        const link = screen.getByRole('link', { name: 'Open its project thread in My project' });
+        expect(link.getAttribute('href')).toBe(`#repos/group-project/remote-chats/link%20one${kind === 'child' ? '/queue_saved' : ''}`);
+        expect(fetcher).toHaveBeenCalledTimes(3);
+        expect(JSON.parse(screen.getByTestId('referenced-transcript').textContent!)).toMatchObject({ readOnly: true, workspaceClosed: true });
+    });
+
+    it.each(['server', 'workspace', 'chat'] as const)('does not link a different %s', async mismatch => {
+        const href = '#chat-references/destination/sandbox-released/queue_saved';
+        window.history.replaceState(null, '', href);
+        const fetcher = serve();
+        fetcher.mockImplementation(async (input: RequestInfo | URL) => json(String(input).endsWith('/GetServer')
+            ? { server: { identity: 'destination' } }
+            : { process: { id: 'queue_saved', type: 'chat', metadata: { workspaceId: 'sandbox-released' } } }));
+        const sandboxes: ProjectSandboxThreads[] = [{
+            project: { kind: 'group', workspaceId: 'group-project', selectionId: 'group-project', name: 'My project' },
+            links: [sandboxThread({ id: 'link', serverId: mismatch === 'server' ? 'other' : 'new-alias',
+                workspaceId: mismatch === 'workspace' ? 'sandbox-other' : 'sandbox-released',
+                chatId: mismatch === 'chat' ? 'queue_other' : 'queue_saved' })],
+        }];
+        render(<DashboardChatReferenceRoute hash={href} sandboxes={sandboxes} />);
+        await screen.findByTestId('referenced-transcript');
+        const banner = screen.getByTestId('chat-reference-transcript').querySelector('p');
+        expect(banner?.textContent).toBe('Read-only chat.');
+        expect(screen.queryByRole('link', { name: /project thread/i })).toBeNull();
+        expect(fetcher).toHaveBeenCalledTimes(3);
+    });
+
+    it('matches a thread hosted on the project server itself', async () => {
+        const href = '#chat-references/destination/sandbox-released/queue_saved';
+        window.history.replaceState(null, '', href);
+        publishDashboardTopology('same', [local], 'destination');
+        const fetcher = serve();
+        fetcher.mockImplementation(async (input: RequestInfo | URL) => json(String(input).endsWith('/GetServer')
+            ? { server: { identity: 'destination' } }
+            : { process: { id: 'queue_saved', type: 'chat', metadata: { workspaceId: 'sandbox-released' } } }));
+        const sandboxes: ProjectSandboxThreads[] = [{
+            project: { kind: 'group', workspaceId: 'group-project', selectionId: 'group-project', name: 'My project' },
+            links: [sandboxThread({ id: 'link', serverId: 'local', workspaceId: 'sandbox-released', chatId: 'queue_saved' })],
+        }];
+        render(<DashboardChatReferenceRoute hash={href} sandboxes={sandboxes} />);
+        expect((await screen.findByRole('link', { name: 'Open its project thread in My project' })).getAttribute('href'))
+            .toBe('#repos/group-project/remote-chats/link');
+    });
+
     it.each(['local', 'remote'] as const)('cold-opens a retained %s sandbox transcript through the public hash', async kind => {
         const workspaceId = 'sandbox-released';
         const processId = 'queue_saved';

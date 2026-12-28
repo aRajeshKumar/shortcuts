@@ -4,13 +4,17 @@ import { getDashboardTopology, subscribeDashboardTopology } from '../shared/dash
 import { openUnifiedPanelTab } from '../features/repo-detail/unified-right-panel/unifiedPanelOpen';
 import { WORKSPACE_PREVIEW_PREFIX } from '../shared/file-viewer/workspacePreview';
 import { isSandboxWorkspaceId } from '../repos/virtualWorkspaceIds';
+import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-shared/coc';
+import type { ProjectSandboxThreads } from '../features/projects-shell/InboxView';
+import { projectThreadPageHash } from '../features/projects-shell/projectsModel';
 import { tr } from '../../i18n';
+import { Tr } from '../../i18n/Tr';
 
 const WorkspaceChatView = lazy(() => import('../repos/UnlistedWorkspaceChat').then(module => ({ default: module.WorkspaceChatView })));
 type ResolvedReference = Awaited<ReturnType<typeof resolveDashboardChatReference>>;
 
 /** Hold direct links outside workspace rendering until their exact destination is verified. */
-export function DashboardChatReferenceRoute({ hash }: { hash: string }) {
+export function DashboardChatReferenceRoute({ hash, sandboxes = [] }: { hash: string; sandboxes?: readonly ProjectSandboxThreads[] }) {
     const [attempt, setAttempt] = useState(0);
     const [checking, setChecking] = useState(true);
     const topology = useSyncExternalStore(subscribeDashboardTopology, getDashboardTopology);
@@ -89,12 +93,25 @@ export function DashboardChatReferenceRoute({ hash }: { hash: string }) {
     }, [hash, attempt, topology]);
 
     if (resolved?.hash === hash && resolved.topology === topology && resolved.target.unlistedOwner) {
-        const { processId, unlistedOwner } = resolved.target;
+        const { processId, workspaceId, unlistedOwner } = resolved.target;
+        const reference = parseDashboardChatReference(hash);
+        const server = topology.servers.find(s => s.serverIdentity === reference?.serverIdentity);
+        const serverId = server?.serverKind === 'local' ? LOCAL_SANDBOX_SERVER_ID : server?.serverId;
+        const projectThread = serverId && sandboxes.flatMap(({ project, links }) => {
+            const matching = links.filter(link => link.serverId === serverId && link.workspaceId === workspaceId);
+            const href = projectThreadPageHash(project.selectionId, processId, [], matching);
+            return href ? [{ name: project.name, href }] : [];
+        })[0];
         // A retained chat does not prove its checkout exists. Reading must not restore
         // a sandbox, select an unrelated workspace, or enable execution controls.
         return (
             <div className="flex min-h-0 flex-1 flex-col" data-testid="chat-reference-transcript">
-                <p className="m-0 px-4 py-2 text-[12px] text-ink-soft dark:text-ink-dark-soft">{tr('layout.readOnlyChatOpenItsProject')}</p>
+                <p className="m-0 px-4 py-2 text-[12px] text-ink-soft dark:text-ink-dark-soft">
+                    {projectThread
+                        ? <Tr k="layout.readOnlyChatOpenItsProject" vars={{ project: projectThread.name }}
+                            tags={{ link: <a href={projectThread.href} className="text-accent underline" /> }} />
+                        : tr('layout.readOnlyChat')}
+                </p>
                 <Suspense fallback={<div role="status" className="p-6">{tr('layout.loadingChat')}</div>}>
                     <WorkspaceChatView key={`${hash}|${topology.revision}`} taskId={processId}
                         owner={unlistedOwner} readOnly />

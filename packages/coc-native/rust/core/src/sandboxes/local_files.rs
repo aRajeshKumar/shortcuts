@@ -3,7 +3,7 @@
 //! side restores what the other saved).
 //!
 //! `<dataDir>/sandbox-local-files/<id>/` holds `manifest.json`, the JSON list
-//! of `{ path, mode, link? }` in UTF-16 order, and the files under `files/`.
+//! of `{ path, mode, link?, linkIsDir? }` in UTF-16 order, and the files under `files/`.
 //! Files that could not go back stay in `<id>-conflicts`. Generated folders,
 //! compiled files and binaries are left out; more than 5 MB in one file or
 //! 50 MB in all is refused, so nothing is dropped silently.
@@ -121,6 +121,7 @@ struct Entry {
     path: String,
     mode: u32,
     link: Option<String>,
+    link_is_dir: Option<bool>,
 }
 
 impl Entry {
@@ -129,6 +130,9 @@ impl Entry {
             Js::obj(vec![("path", Js::str(&self.path)), ("mode", Js::Num(f64::from(self.mode)))]);
         if let Some(link) = &self.link {
             entry.set("link", Js::str(link));
+        }
+        if let Some(directory) = self.link_is_dir {
+            entry.set("linkIsDir", Js::Bool(directory));
         }
         entry
     }
@@ -148,6 +152,10 @@ fn read_manifest(backup: &str) -> Result<Vec<Entry>, String> {
             path: entry.prop("path").js_string(),
             mode: entry.prop("mode").to_number() as u32,
             link: entry.get("link").map(Js::js_string),
+            link_is_dir: match entry.get("linkIsDir") {
+                Some(Js::Bool(directory)) => Some(*directory),
+                _ => None,
+            },
         })
         .collect())
 }
@@ -215,15 +223,20 @@ fn write_new(file: &str, content: &[u8]) -> Result<(), String> {
         .map_err(|e| node_error(&e, "open", Some(file), None))
 }
 
-fn symlink(link: &str, target: &str) -> Result<(), String> {
+fn symlink(
+    link: &str,
+    target: &str,
+    #[allow(unused_variables)] directory: Option<bool>,
+) -> Result<(), String> {
     #[cfg(unix)]
     let made = std::os::unix::fs::symlink(link, target);
     #[cfg(windows)]
-    let made = if Path::new(&resolve(&dirname(target), &[link])).is_dir() {
-        std::os::windows::fs::symlink_dir(link, target)
-    } else {
-        std::os::windows::fs::symlink_file(link, target)
-    };
+    let made =
+        if directory.unwrap_or_else(|| Path::new(&resolve(&dirname(target), &[link])).is_dir()) {
+            std::os::windows::fs::symlink_dir(link, target)
+        } else {
+            std::os::windows::fs::symlink_file(link, target)
+        };
     made.map_err(|e| node_error(&e, "symlink", Some(link), Some(target)))
 }
 
@@ -425,11 +438,16 @@ impl<'a> Stage<'a> {
                 return Ok(());
             }
             _ if self.leave_out.contains(&self.slashed(path)) => return Ok(()),
-            Kind::Symlink(link) => {
+            Kind::Symlink(link, link_is_dir) => {
                 if !self.hold(path, boundary, link.len() as u64)? {
                     return Ok(());
                 }
-                self.entries.push(Entry { path: path.to_owned(), mode: 0, link: Some(link) });
+                self.entries.push(Entry {
+                    path: path.to_owned(),
+                    mode: 0,
+                    link: Some(link),
+                    link_is_dir,
+                });
                 return Ok(());
             }
             Kind::Other => return Ok(()),
@@ -453,7 +471,7 @@ impl<'a> Stage<'a> {
             write_new(&target, &content)
                 .map_err(|error| local_file_error(path, &error, "saved"))?;
         }
-        self.entries.push(Entry { path: path.to_owned(), mode, link: None });
+        self.entries.push(Entry { path: path.to_owned(), mode, link: None, link_is_dir: None });
         Ok(())
     }
 
@@ -659,7 +677,7 @@ pub fn restore(data_dir: &str, id: &str, root_path: &str) -> Result<bool, String
         let file = join(&[&batch, "files", &entry.path]);
         make_dirs(&dirname(&file))?;
         match &entry.link {
-            Some(link) => symlink(link, &file)?,
+            Some(link) => symlink(link, &file, entry.link_is_dir)?,
             None => write_new(&file, &read(&join(&[&backup, "files", &entry.path]))?)?,
         }
     }
@@ -693,10 +711,13 @@ fn place(disk: &Disk, root: &str, entry: &Entry) -> Result<Option<String>, Strin
 fn restore_one(disk: &Disk, backup: &str, root: &str, entry: &Entry) -> Result<bool, String> {
     let Some(target) = place(disk, root, entry)? else { return Ok(false) };
     if let Some(link) = &entry.link {
-        return match disk.symlink(link, &target) {
+        return match disk.symlink(link, &target, entry.link_is_dir) {
             Ok(()) => Ok(true),
             Err(error) => match disk.stat(&target)? {
-                Kind::Symlink(found) => Ok(&found == link),
+                Kind::Symlink(found, directory) => Ok(&found == link
+                    && (entry.link_is_dir.is_none()
+                        || directory.is_none()
+                        || entry.link_is_dir == directory)),
                 _ if disk.exists(&target)? => Ok(false),
                 _ => Err(error),
             },
@@ -806,7 +827,7 @@ pub fn unpack(from: &str, root: &str) -> Result<(), String> {
             continue;
         }
         if let Some(target) = place(&disk, &root, &entry)? {
-            if matches!(disk.stat(&target)?, Kind::File { .. } | Kind::Symlink(_)) {
+            if matches!(disk.stat(&target)?, Kind::File { .. } | Kind::Symlink(..)) {
                 disk.remove_file(&target)?;
             }
         }
@@ -921,6 +942,43 @@ mod tests {
         assert!(names(&join(&[&sandbox.data(), "sandbox-local-files"])).unwrap().is_empty());
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn restores_directory_links_before_their_targets_and_when_dangling() {
+        use std::os::windows::fs::{symlink_dir, symlink_file, FileTypeExt};
+
+        let sandbox = Fixture::new();
+        let target = join(&[&sandbox.root, "z-target"]);
+        let link = join(&[&sandbox.root, "a-link"]);
+        let dangling = join(&[&sandbox.root, "b-dangling"]);
+        let file_link = join(&[&sandbox.root, "c-file-link"]);
+        make_dirs(&target).unwrap();
+        fs::write(join(&[&target, "saved.txt"]), "saved").unwrap();
+        symlink_dir("z-target", &link).unwrap();
+        symlink_dir("missing", &dangling).unwrap();
+        symlink_file(r"app\.env", &file_link).unwrap();
+        assert_eq!(sandbox.save(&["app"], false), Ok(5));
+
+        fs::remove_dir_all(&sandbox.root).unwrap();
+        make_dirs(&sandbox.root).unwrap();
+        assert_eq!(restore(&sandbox.data(), ID, &sandbox.root), Ok(false));
+        assert_eq!(restore(&sandbox.data(), ID, &sandbox.root), Ok(false));
+        assert!(fs::symlink_metadata(&link).unwrap().file_type().is_symlink_dir());
+        assert!(fs::symlink_metadata(&dangling).unwrap().file_type().is_symlink_dir());
+        assert!(fs::symlink_metadata(&file_link).unwrap().file_type().is_symlink_file());
+        assert_eq!(fs::read_dir(&link).unwrap().count(), 1);
+        assert_eq!(fs::read_to_string(join(&[&link, "saved.txt"])).unwrap(), "saved");
+
+        let packed = join(&[&sandbox.data(), "packed"]);
+        pack(&sandbox.root, &[], &|_, _| Ok(String::new()), &[], &packed).unwrap();
+        let there = join(&[&sandbox.data(), "sb9"]);
+        make_dirs(&there).unwrap();
+        let wrong_type = join(&[&there, "c-file-link"]);
+        symlink_dir(r"app\.env", &wrong_type).unwrap();
+        unpack(&packed, &there).unwrap();
+        assert!(fs::symlink_metadata(&wrong_type).unwrap().file_type().is_symlink_file());
+    }
+
     #[test]
     fn refuses_a_checkout_outside_the_sandbox_and_leaves_no_stage() {
         let sandbox = Fixture::new();
@@ -1010,7 +1068,7 @@ mod tests {
         make_dirs(&there).unwrap();
         make_dirs(&outside).unwrap();
         fs::write(join(&[&outside, ".env"]), "not ours").unwrap();
-        symlink(&outside, &join(&[&there, "app"])).unwrap();
+        symlink(&outside, &join(&[&there, "app"]), None).unwrap();
         assert!(unpack(&packed, &there).is_err());
         assert_eq!(fs::read_to_string(join(&[&outside, ".env"])).unwrap(), "not ours");
     }
@@ -1106,7 +1164,7 @@ mod tests {
         let content = [0, 255, 10, 17, 128, 10];
         fs::write(&env, content).unwrap();
         chmod(&env, 0o640).unwrap();
-        symlink(".env", &link).unwrap();
+        symlink(".env", &link, None).unwrap();
         fs::write(join(&[&sandbox.root, "a.so"]), "x").unwrap();
         fs::write(join(&[&sandbox.root, "tool"]), b"\x7fELF...").unwrap();
         make_dirs(&join(&[&sandbox.root, "notes", "node_modules"])).unwrap();

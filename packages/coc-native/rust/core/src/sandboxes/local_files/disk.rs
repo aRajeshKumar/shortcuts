@@ -21,7 +21,7 @@ pub(super) enum Disk {
 pub(super) enum Kind {
     Directory,
     File { mode: u32, size: u64 },
-    Symlink(String),
+    Symlink(String, Option<bool>),
     Other,
 }
 
@@ -105,7 +105,7 @@ impl Disk {
         let said = text(distro.script(STAT, &[file], &[])?);
         let rest = said.get(1..).unwrap_or_default();
         Ok(match said.chars().next() {
-            Some('L') => Kind::Symlink(rest.to_owned()),
+            Some('L') => Kind::Symlink(rest.to_owned(), None),
             Some('D') => Kind::Directory,
             Some('F') => {
                 let (mode, size) = rest.split_once(' ').unwrap_or_default();
@@ -173,9 +173,9 @@ impl Disk {
         }
     }
 
-    pub fn symlink(&self, link: &str, target: &str) -> Result<(), String> {
+    pub fn symlink(&self, link: &str, target: &str, directory: Option<bool>) -> Result<(), String> {
         match self {
-            Disk::Here => symlink(link, target),
+            Disk::Here => symlink(link, target, directory),
             Disk::Wsl(distro) => {
                 distro.script(r#"ln -s -T -- "$1" "$2""#, &[link, target], &[]).map(drop)
             }
@@ -195,6 +195,16 @@ impl Disk {
     pub fn remove_file(&self, file: &str) -> Result<(), String> {
         match self {
             Disk::Here => {
+                #[cfg(windows)]
+                {
+                    use std::os::windows::fs::FileTypeExt;
+                    if fs::symlink_metadata(file)
+                        .is_ok_and(|meta| meta.file_type().is_symlink_dir())
+                    {
+                        return fs::remove_dir(file)
+                            .map_err(|e| node_error(&e, "unlink", Some(file), None));
+                    }
+                }
                 fs::remove_file(file).map_err(|e| node_error(&e, "unlink", Some(file), None))
             }
             Disk::Wsl(distro) => distro.script(r#"rm -- "$1""#, &[file], &[]).map(drop),
@@ -226,7 +236,14 @@ fn stat(file: &str) -> Result<Kind, String> {
     };
     Ok(if meta.file_type().is_symlink() {
         let link = fs::read_link(file).map_err(|e| node_error(&e, "readlink", Some(file), None))?;
-        Kind::Symlink(link.to_string_lossy().into_owned())
+        #[cfg(windows)]
+        let directory = {
+            use std::os::windows::fs::FileTypeExt;
+            Some(meta.file_type().is_symlink_dir())
+        };
+        #[cfg(not(windows))]
+        let directory = None;
+        Kind::Symlink(link.to_string_lossy().into_owned(), directory)
     } else if meta.is_dir() {
         Kind::Directory
     } else if meta.is_file() {

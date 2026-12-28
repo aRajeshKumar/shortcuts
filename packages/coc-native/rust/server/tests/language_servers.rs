@@ -1,6 +1,6 @@
 //! The front runs the language servers: their sessions, `/ws/language-server`, and the same operations for
-//! Node and for ExtensionService. What the host itself does is tested in coc
-//! (`test/server/language-servers`).
+//! ExtensionService. What the host itself does is tested in core
+//! (`tests/language_server_host.rs`), and with real servers in coc (`test/server/language-servers`).
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -80,7 +80,7 @@ impl Repo {
         let folder = repo.data.path().join("repos/ws");
         std::fs::create_dir_all(&folder).unwrap();
         let echo = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../../coc/test/server/language-servers/fixtures/echo-language-server.mjs");
+            .join("../../test/fixtures/lsp/echo-language-server.mjs");
         let definition = json!({
             "id": "echo", "displayName": "Echo", "languageIds": ["fixture"],
             "filePatterns": ["**/*.fixture"], "command": "node",

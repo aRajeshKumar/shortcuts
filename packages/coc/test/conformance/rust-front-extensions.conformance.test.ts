@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import type { JsonObject } from '@bufbuild/protobuf';
 import { ExtensionService, ProjectService, SettingService } from '@plusplusoneplusplus/coc-api';
-import { createRepoGroup, languageServerConfigPath } from '@plusplusoneplusplus/coc-native';
+import { createRepoGroup } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore } from '../helpers/chat-store';
 import { expectLogged, loggedAnswer } from './answer-log';
 import { oneServiceAnswer, sameServiceAnswer } from './front-parity';
@@ -20,7 +20,7 @@ import { rustFrontUnavailable, startRustFront, type RustFront } from './targets'
 const selected = (process.env.COC_CONFORMANCE_TARGET ?? '').split(',').map(n => n.trim().toLowerCase()).includes('rust-front');
 const why = !selected ? 'COC_CONFORMANCE_TARGET does not include rust-front' : rustFrontUnavailable();
 
-const ECHO_SERVER = path.join(__dirname, '../server/language-servers/fixtures/echo-language-server.mjs');
+const ECHO_SERVER = path.join(__dirname, '../../../coc-native/test/fixtures/lsp/echo-language-server.mjs');
 
 interface Session { id: string; definitionId: string; status: string; lastAttemptAt?: string }
 interface Answer { languageServers?: JsonObject & { installable: string[]; sessions?: Session[] }; code?: string; message?: string }
@@ -46,7 +46,7 @@ describe.skipIf(why !== undefined)(`Rust front extensions${why ? ` [skipped: ${w
     const get = async (id = repoId) => (await same('getLanguageServers', { repoId: id })).languageServers!;
     /** Runs a change through Node, then straight from the same start; the answers and the saved files must match. */
     async function save(request: JsonObject): Promise<Answer> {
-        const file = languageServerConfigPath(front.dataDir, repoId);
+        const file = path.join(front.dataDir, 'repos', repoId, 'language-servers.json');
         const read = () => fs.existsSync(file) ? fs.readFileSync(file, 'utf-8') : undefined;
         const before = read();
         const fromNode = await one('updateLanguageServers', { repoId, ...request }, true);
@@ -136,7 +136,7 @@ chmod +x "$root/node_modules/.bin/yaml-language-server"
         }
         await get();
 
-        fs.writeFileSync(languageServerConfigPath(front.dataDir, repoId), '{nope');
+        fs.writeFileSync(path.join(front.dataDir, 'repos', repoId, 'language-servers.json'), '{nope');
         expect(await get()).toMatchObject({ status: 'invalid' });
         await save({ languageServers: { disabled: ['go'] }, updateMask: 'disabled' });
         await save({});

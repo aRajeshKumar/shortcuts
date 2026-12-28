@@ -317,33 +317,6 @@ export declare class NativeDreamStoreHandle {
 }
 
 /**
- * Every language server on this machine and the sockets attached to them.
- * Dropping it kills what still runs; the `dispose` call stops it properly.
- */
-export declare class NativeLanguageServerHost {
-  /**
-   * `resolveBundled` is asked once per package CoC ships for its path.
-   * Events do not keep Node running.
-   */
-  constructor(options: LanguageServerHostOptions, resolveBundled: (arg: string) => string | null, onEvent: (arg: LanguageServerHostEvent) => void)
-  /** A socket connected to a known workspace. */
-  clientOpen(client: string, workspaceId: string, workspaceRoot: string, editingSessionId: string): void
-  /**
-   * A message arrived on a socket. The limits are the live bounds on
-   * sessions, across workspaces and in one.
-   */
-  clientText(client: string, text: string, maxSessions: number, maxSessionsPerWorkspace: number): void
-  /** A socket is gone. */
-  clientClosed(client: string): void
-  /**
-   * Ask the host something; the answer is the `reply` event for `call`:
-   * `states` and `retry` (`workspaceId`, `sessionId`), `configChanged` and
-   * `disposeWorkspace` (`workspaceId`), or `dispose`.
-   */
-  call(call: number, op: string, workspaceId?: string | undefined | null, sessionId?: string | undefined | null): void
-}
-
-/**
  * Note chat bindings over one shared `NativeDatabaseHandle`. Synchronous on
  * the writer connection, so calls join an enclosing transaction.
  */
@@ -1418,12 +1391,6 @@ export declare function hasMermaidBlocks(content: string): boolean
  */
 export declare function initializeProcessDatabase(database: NativeDatabaseHandle): void
 
-/**
- * Installs a definition's server into CoC's data folder. Resolves with null,
- * or the message to show when it failed.
- */
-export declare function installLanguageServer(dataDir: string, definitionId: string, facts: LanguageServerHostFacts): Promise<string | null>
-
 export declare function isBlockquote(line: string): boolean
 
 /** Whether a browser action only looks at the page. */
@@ -1486,80 +1453,6 @@ export declare function isWslPath(pathLike: string): boolean
 
 export declare function isWslUncPath(p: string): boolean
 
-/** Built-in definitions as a JSON array, in preset order. */
-export declare function languageServerBuiltInDefinitions(): string
-
-/** `<dataDir>/repos/<workspaceId>/language-servers.json`. */
-export declare function languageServerConfigPath(dataDir: string, workspaceId: string): string
-
-/**
- * What settings render for a workspace, as JSON text. `runtimes` is what the
- * host's `states` call answered.
- */
-export declare function languageServerConfigResponse(dataDir: string, workspaceId: string, runtimes: string, facts: LanguageServerHostFacts): string
-
-/** One inherited environment variable, in key order. */
-export interface LanguageServerEnvEntry {
-  key: string
-  value?: string
-}
-
-/**
- * One thing the host tells Node, in order:
- *
- * - `send`: `client`, `text`, a message for that socket.
- * - `warn`: `text`, a problem for the server log.
- * - `reply`: `call`, and `text` (JSON) or `error`, the answer to a call.
- */
-export interface LanguageServerHostEvent {
-  kind: string
-  client?: string
-  text?: string
-  call?: number
-  error?: string
-}
-
-/** What only Node knows about this machine. */
-export interface LanguageServerHostFacts {
-  /** `process.execPath`. */
-  nodePath: string
-  /** `os.homedir()`. */
-  homeDir: string
-  /** The bundled `coc-symbols-lsp`, when built for this platform. */
-  symbolsBinary?: string
-}
-
-/** Timeouts are milliseconds; omitted ones take the host's defaults. */
-export interface LanguageServerHostOptions {
-  dataDir: string
-  facts: LanguageServerHostFacts
-  startTimeoutMs?: number
-  requestTimeoutMs?: number
-  idleTimeoutMs?: number
-  killGraceMs?: number
-}
-
-/**
- * The `PATH` entry a server environment sets, or undefined when the
- * workspace adds no folders.
- */
-export declare function languageServerPathEntry(searchPaths: Array<string>, win32: boolean, env: Array<LanguageServerEnvEntry>, homeDir: string): LanguageServerPathEntry | null
-
-/** The `PATH` variable a server environment sets. */
-export interface LanguageServerPathEntry {
-  key: string
-  value: string
-}
-
-/**
- * Answers one adapter question (`op`, e.g. `prepare`, `resolveRoot`,
- * `rust.resolve`, `installer.plan`) for a JSON request. Probes named in
- * `injected` call `host(JSON.stringify([probe, ...args]))`, which answers
- * `{"value": ..}` or `{"thrown": true}`. Returns `{"value": ..}`, or
- * `{"thrown": true}` when a probe threw.
- */
-export declare function languageServerRuntime(op: string, request: string, injected: Array<string>, host: (arg: string) => string): string
-
 export declare function levenshteinDistance(a: string, b: string): number
 
 export interface LineColumn {
@@ -1613,9 +1506,6 @@ export interface MarkdownHighlightResult {
   isCodeFenceStart?: boolean
   isCodeFenceEnd?: boolean
 }
-
-/** True when the workspace-relative path matches the glob pattern. */
-export declare function matchesLanguageServerPattern(pattern: string, filePath: string): boolean
 
 /** Maximum number of additional notes roots per workspace. */
 export declare function maxAdditionalNotesRoots(): number
@@ -2355,9 +2245,6 @@ export interface RalphSessionPaths {
  */
 export declare function ralphSessionStoreRun(dataDir: string, opJson: string, nowIso: string): Promise<string>
 
-/** The stored configuration as JSON text: `{ value, status, warnings }`. */
-export declare function readLanguageServerConfig(dataDir: string, workspaceId: string): string
-
 /** `{ global? }` from the global preferences file, `{}` when missing or bad. */
 export declare function readPreferencesFile(filePath: string): string
 
@@ -2730,14 +2617,6 @@ export interface WindowsExecutionContext {
 }
 
 export declare function windowsPathToWslPath(p: string): string | null
-
-/**
- * Validates and stores a configuration (`{ definitions?, searchPaths?,
- * disabled? }` as JSON text). An omitted part keeps what is stored with
- * `keepOmitted`, and is emptied without. Answers `{ ok: true, config }`, or
- * `{ ok: false, errors }` with nothing written.
- */
-export declare function writeLanguageServerConfig(dataDir: string, workspaceId: string, config: string, keepOmitted?: boolean | undefined | null): string
 
 /** Writes the data as given, pretty-printed, through a temp file. */
 export declare function writePreferencesFile(filePath: string, dataJson: string): void

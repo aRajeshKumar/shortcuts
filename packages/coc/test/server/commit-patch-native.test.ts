@@ -4,11 +4,9 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as http from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loadCommitShowPatch } from '@plusplusoneplusplus/coc-native';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import { withGitRpc } from './helpers/git-rpc';
 import { type Route, createRouter } from './helpers/test-routes';
-import { forgetGitReads } from '@plusplusoneplusplus/coc-native';
 import { repoStore } from './helpers/git-server';
 
 const roots: string[] = [];
@@ -17,7 +15,6 @@ afterEach(async () => {
     await Promise.all(servers.splice(0).map(server => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); })));
     // Windows can hold a just-exited textconv helper's handles for a moment.
     roots.splice(0).forEach(root => fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
-    forgetGitReads();
 });
 function git(root: string, ...args: string[]) {
     return execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).replace(/\r?\n$/, '');
@@ -99,9 +96,14 @@ const timer = setInterval(() => {
             fs.writeFileSync(release, '');
             await new Promise(resolve => setTimeout(resolve, 2000));
             expect(fs.existsSync(finished), 'the helper Git started still ran after the call was cancelled').toBe(false);
-            // Stopping the call must not dispose the shared native store.
+            // The server goes on answering for the repo.
             fs.rmSync(path.join(repo.root, '.gitattributes'));
-            expect((await loadCommitShowPatch(repo.root, repo.head)).files).toHaveLength(2);
+            const next = await fetch(`http://127.0.0.1:${(server.address() as import('node:net').AddressInfo).port}/rpc/coc.v1.GitService/Diff`, {
+                method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ repoId: 'one', commitSha: repo.head }),
+            });
+            const answer = await next.text();
+            expect(next.status, answer).toBe(200);
+            for (const file of ['[ab].txt', 'a.txt']) {expect(answer).toContain(file);}
         } finally {
             client.destroy();
             fs.writeFileSync(release, '');

@@ -1,26 +1,20 @@
 /**
- * What is left running after language support goes away.
- *
- * The rest of the server suites prove behavior while things are up; this one
- * proves the opposite end — closing every document, removing a workspace and
- * shutting CoC down each leave no process, timer, listener or pending request
- * behind. Every case runs real fixture processes and watches their real pids
- * disappear, because a session object the host has forgotten says nothing
- * about the child process it started.
+ * Removing a repo and stopping CoC leave no language server behind: a real
+ * fixture process runs, and its process id goes away. The host's own rules
+ * are tested in Rust (`core/tests/language_server_host.rs`).
  */
 
-import { LanguageServerHost, writeLanguageServerConfig, type LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as http from 'http';
-import { AddressInfo } from 'net';
 import { WebSocket } from 'ws';
-import { LanguageServerWebSocketServer, HEARTBEAT_INTERVAL_MS } from '../../helpers/language-server-sockets';
-import { echoDefinition as fixtureDefinition, FIXTURE_SERVER, HostHarness, waitFor, type HostClient, type Message } from './host-harness';
 import { safeRm } from '../../helpers/safe-rm';
 import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest } from '../../helpers/rust-server';
+import { waitFor, writeLanguageServers } from './session';
+
+const FIXTURE_SERVER = path.resolve(__dirname, '../../../../coc-native/test/fixtures/lsp/echo-language-server.mjs');
 
 const cleanups: (() => Promise<void> | void)[] = [];
 const tempDirs: string[] = [];
@@ -31,7 +25,6 @@ afterEach(async () => {
     for (const cleanup of cleanups.splice(0).reverse()) {
         await cleanup();
     }
-    vi.restoreAllMocks();
     for (const pid of spawned.splice(0)) {
         if (isRunning(pid)) {
             try {
@@ -50,19 +43,6 @@ function tempDir(prefix: string): string {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
     tempDirs.push(dir);
     return dir;
-}
-
-/**
- * A definition whose process writes its pid where the test can find it.
- * `--stubborn` additionally makes it refuse `exit`, a closed stdin and
- * SIGTERM, which is the only way to exercise the escalation path.
- */
-function echoDefinition(
-    pidFile: string,
-    overrides: Partial<LanguageServerDefinition> = {},
-    extraArgs: string[] = [],
-): LanguageServerDefinition {
-    return fixtureDefinition({ args: [FIXTURE_SERVER, '--pid-file', pidFile, ...extraArgs], ...overrides });
 }
 
 function isRunning(pid: number): boolean {
@@ -87,217 +67,7 @@ function pidPath(): string {
     return path.join(tempDir('coc-lsp-teardown-pid-'), 'server.pid');
 }
 
-// ============================================================================
-// The host
-// ============================================================================
-
-describe('LanguageServerHost teardown', () => {
-    function createHarness(options?: ConstructorParameters<typeof HostHarness>[0]): HostHarness {
-        const harness = new HostHarness(options);
-        cleanups.push(() => harness.dispose());
-        return harness;
-    }
-
-    /** One workspace with one document attached and its server up. */
-    async function running(harness: HostHarness, definition: LanguageServerDefinition, workspaceId = 'ws-a'): Promise<{ client: HostClient; attachment: Message }> {
-        harness.configure(workspaceId, [definition]);
-        const client = harness.connect(workspaceId, harness.tempDir());
-        const attachment = await client.attach('notes.txt');
-        await client.status(attachment, 'ready');
-        return { client, attachment };
-    }
-
-    // Regression: stopping used to send SIGTERM and return without waiting, so
-    // a server that traps the signal outlived the CoC process that started it.
-    it('kills a server that ignores shutdown, a closed stdin and SIGTERM', async () => {
-        const pidFile = pidPath();
-        // The host also gives up on a killed process after this long, and a busy
-        // machine can take over 100 ms to report that it is gone.
-        const harness = createHarness({ killGraceMs: 1_000 });
-        await running(harness, echoDefinition(pidFile, {}, ['--stubborn']));
-        const pid = await readPid(pidFile);
-
-        await harness.host.dispose();
-
-        expect(isRunning(pid)).toBe(false);
-    });
-
-    it('stops the process once the last document releases the session', async () => {
-        const pidFile = pidPath();
-        const harness = createHarness({ idleTimeoutMs: 30 });
-        const { client, attachment } = await running(harness, echoDefinition(pidFile));
-        const pid = await readPid(pidFile);
-
-        client.detach(attachment);
-
-        await waitFor(async () => (await harness.host.listStates())[0].status === 'disabled', 'the idle session to stop');
-        expect(isRunning(pid)).toBe(false);
-    });
-
-    // The restart timer is the one timer that survives a crash, so disposal
-    // has to cancel it: a restart afterwards would spawn a process nothing
-    // owns and nothing would ever stop it.
-    it('never lets a scheduled restart fire after dispose', async () => {
-        const pidFile = pidPath();
-        const harness = createHarness();
-        const { client, attachment } = await running(harness, echoDefinition(pidFile));
-        const pid = await readPid(pidFile);
-
-        client.notify(attachment, 'crash');
-        await client.status(attachment, 'reconnecting');
-        await harness.host.dispose();
-
-        // The first restart is due a second after the crash.
-        await new Promise((resolve) => setTimeout(resolve, 1_500));
-        expect(Number.parseInt(fs.readFileSync(pidFile, 'utf8').trim(), 10)).toBe(pid);
-    });
-
-    it('ends the removed workspace’s process and leaves the other one running', async () => {
-        const [fileA, fileB] = [pidPath(), pidPath()];
-        const harness = createHarness();
-        await running(harness, echoDefinition(fileA), 'ws-a');
-        await running(harness, echoDefinition(fileB), 'ws-b');
-        const [pidA, pidB] = [await readPid(fileA), await readPid(fileB)];
-
-        await harness.host.disposeWorkspace('ws-a');
-
-        // No polling on purpose: the call resolves only once the child is gone.
-        expect(isRunning(pidA)).toBe(false);
-        expect(isRunning(pidB)).toBe(true);
-        expect(await harness.host.listStates()).toHaveLength(1);
-    });
-
-    it('ends every process on shutdown and fails the requests still in flight', async () => {
-        const pidFile = pidPath();
-        const harness = createHarness();
-        const { client, attachment } = await running(harness, echoDefinition(pidFile));
-        const pid = await readPid(pidFile);
-        // `slow` never answers, so only the teardown can settle this.
-        const inFlight = client.exchange(attachment, 'slow');
-
-        await harness.host.dispose();
-
-        expect((await inFlight).error).toBeDefined();
-        expect(isRunning(pid)).toBe(false);
-        expect(await harness.host.listStates()).toEqual([]);
-    });
-});
-
-// ============================================================================
-// The bridge
-// ============================================================================
-
-describe('LanguageServerWebSocketServer teardown', () => {
-    interface BridgeHarness {
-        bridge: LanguageServerWebSocketServer;
-        host: LanguageServerHost;
-        connect: () => Promise<{ socket: WebSocket; next: (type: string) => Promise<any>; send: (msg: unknown) => void }>;
-    }
-
-    async function createBridgeHarness(pidFile: string): Promise<BridgeHarness> {
-        const dataDir = tempDir('coc-lsp-teardown-bridge-data-');
-        const workspaceRoot = tempDir('coc-lsp-teardown-bridge-repo-');
-        const write = writeLanguageServerConfig(dataDir, 'ws-a', {
-            definitions: [echoDefinition(pidFile)],
-        });
-        expect(write.ok).toBe(true);
-        const host = new LanguageServerHost({ dataDir, idleTimeoutMs: 30, startTimeoutMs: 10_000, requestTimeoutMs: 30_000 });
-        const bridge = new LanguageServerWebSocketServer(
-            { getWorkspaces: async () => [{ id: 'ws-a', rootPath: workspaceRoot }] } as never,
-            host,
-        );
-        const server = http.createServer();
-        bridge.attach(server);
-        await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-        const port = (server.address() as AddressInfo).port;
-        cleanups.push(async () => {
-            bridge.closeAll();
-            await host.dispose();
-            await new Promise<void>((resolve) => server.close(() => resolve()));
-        });
-
-        const connect = async (): Promise<{
-            socket: WebSocket;
-            next: (type: string) => Promise<any>;
-            send: (msg: unknown) => void;
-        }> => {
-            const socket = new WebSocket(`ws://127.0.0.1:${port}/ws/language-server?workspaceId=ws-a&editingSessionId=session-1`);
-            const received: Message[] = [];
-            let waiters: { type: string; resolve: (msg: any) => void }[] = [];
-            socket.on('message', (raw: Buffer) => {
-                const message = JSON.parse(raw.toString('utf-8')) as Message;
-                received.push(message);
-                waiters = waiters.filter((waiter) => {
-                    if (waiter.type !== message.type) {
-                        return true;
-                    }
-                    waiter.resolve(message);
-                    return false;
-                });
-            });
-            await new Promise<void>((resolve, reject) => {
-                socket.once('open', () => resolve());
-                socket.once('error', reject);
-            });
-            cleanups.push(() => { socket.close(); });
-            return {
-                socket,
-                send: (msg) => socket.send(JSON.stringify(msg)),
-                next: (type) => {
-                    const buffered = received.find((msg) => msg.type === type);
-                    if (buffered) {
-                        return Promise.resolve(buffered);
-                    }
-                    return new Promise((resolve, reject) => {
-                        const timer = setTimeout(() => reject(new Error(`Timed out waiting for ${type}`)), 15_000);
-                        waiters.push({ type, resolve: (msg) => { clearTimeout(timer); resolve(msg); } });
-                    });
-                },
-            };
-        };
-        return { bridge, host, connect };
-    }
-
-    it('runs one heartbeat for every socket and clears it on closeAll', async () => {
-        const started = vi.spyOn(globalThis, 'setInterval');
-        const cleared = vi.spyOn(globalThis, 'clearInterval');
-        const harness = await createBridgeHarness(pidPath());
-        const first = await harness.connect();
-        await first.next('lsp-welcome');
-        const second = await harness.connect();
-        await second.next('lsp-welcome');
-
-        const heartbeats = started.mock.calls
-            .map((call, index) => ({ delay: call[1], handle: started.mock.results[index].value }))
-            .filter((entry) => entry.delay === HEARTBEAT_INTERVAL_MS);
-        expect(heartbeats).toHaveLength(1);
-
-        harness.bridge.closeAll();
-
-        expect(cleared.mock.calls.map((call) => call[0])).toContain(heartbeats[0].handle);
-        expect(harness.bridge.clientCount).toBe(0);
-    });
-
-    it('releases every session reference the sockets held', async () => {
-        const pidFile = pidPath();
-        const harness = await createBridgeHarness(pidFile);
-        const client = await harness.connect();
-        await client.next('lsp-welcome');
-        client.send({ type: 'lsp-attach', requestId: 'r1', path: 'notes.txt' });
-        await client.next('lsp-attached');
-        const pid = await readPid(pidFile);
-
-        harness.bridge.closeAll();
-
-        await waitFor(() => !isRunning(pid), 'the idle server to stop');
-    });
-});
-
-// ============================================================================
-// The composed server
-// ============================================================================
-
-describe('language-server teardown on a composed execution server', () => {
+describe('language servers when coc-server lets them go', () => {
     function httpRequest(url: string, options: { method?: string; body?: string } = {}): Promise<{ status: number }> {
     if (isWorkspaceWireRequest(url, options.method)) {return workspaceRequest(url, options) as never;}
         return new Promise((resolve, reject) => {
@@ -334,10 +104,18 @@ describe('language-server teardown on a composed execution server', () => {
     }> {
         const dataDir = tempDir('coc-lsp-teardown-server-data-');
         const pidFile = pidPath();
-        const write = writeLanguageServerConfig(dataDir, workspaceId, {
-            definitions: [echoDefinition(pidFile, {}, extraArgs)],
+        // `--stubborn` ignores `exit`, a closed stdin and SIGTERM.
+        writeLanguageServers(dataDir, workspaceId, {
+            definitions: [{
+                id: 'echo',
+                displayName: 'Echo Test Server',
+                languageIds: ['plaintext'],
+                filePatterns: ['**/*.txt'],
+                command: process.execPath,
+                args: [FIXTURE_SERVER, '--pid-file', pidFile, ...extraArgs],
+                rootMarkers: ['package.json'],
+            }],
         });
-        expect(write.ok).toBe(true);
         const workspaceRoot = tempDir('coc-lsp-teardown-server-repo-');
         fs.writeFileSync(path.join(workspaceRoot, 'notes.txt'), 'hello\n');
 

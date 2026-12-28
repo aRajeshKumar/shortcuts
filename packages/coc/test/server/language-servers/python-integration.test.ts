@@ -4,19 +4,18 @@
  * missing.
  */
 
-import { languageServerPreset, type LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
+import type { LanguageServerDefinition } from '@plusplusoneplusplus/coc-shared/coc';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
-import { resolvePythonRuntime } from '@plusplusoneplusplus/coc-native';
-import { HostSession } from './host-harness';
+import { languageServerPreset, LanguageServerSession } from './session';
 import { safeRm } from '../../helpers/safe-rm';
 
 let root: string;
-let session: HostSession;
+let session: LanguageServerSession;
 const diagnostics = new Map<string, Diagnostic[]>();
 let mainVersion = 1;
 
@@ -247,7 +246,7 @@ beforeAll(async () => {
     fs.writeFileSync(path.join(root, 'unopened.py'), 'broken: int = "not an int"\n');
 
     const enabled: LanguageServerDefinition = { ...languageServerPreset('python') };
-    session = new HostSession({
+    session = new LanguageServerSession({
         definition: enabled,
         rootPath: root,
         document: 'main.py',
@@ -282,16 +281,6 @@ afterAll(async () => {
 });
 
 describe('packaged Python runtime', () => {
-    it('resolves the Pyright entry point packaged with CoC', () => {
-        const runtime = resolvePythonRuntime(languageServerPreset('python'), root);
-
-        expect(runtime.origin).toBe('bundled');
-        expect(runtime.command).toBe(process.execPath);
-        expect(runtime.args[0]).toMatch(/[\\/]pyright[\\/]langserver\.index\.js$/);
-        expect(fs.existsSync(runtime.args[0])).toBe(true);
-        expect(runtime.args[1]).toBe('--stdio');
-    });
-
     it('reaches ready without a separate Python language-server install', () => {
         const state = session.getState();
 
@@ -424,7 +413,7 @@ describe('Python workspace settings', () => {
             },
         };
         const strictDiagnostics: Diagnostic[] = [];
-        const strictSession = new HostSession({
+        const strictSession = new LanguageServerSession({
             definition,
             rootPath: strictRoot,
             document: 'main.py',
@@ -466,7 +455,7 @@ describe.skipIf(!hostPython)(`project virtual environment${hostPython ? '' : ` (
     let envRoot: string;
     let envPython: string;
     let packageStub: string;
-    let envSession: HostSession;
+    let envSession: LanguageServerSession;
 
     beforeAll(async () => {
         if (!hostPython) {
@@ -488,7 +477,7 @@ describe.skipIf(!hostPython)(`project virtual environment${hostPython ? '' : ` (
 
         const enabled: LanguageServerDefinition = { ...languageServerPreset('python') };
 
-        envSession = new HostSession({
+        envSession = new LanguageServerSession({
             definition: enabled,
             rootPath: envRoot,
             document: 'main.py',

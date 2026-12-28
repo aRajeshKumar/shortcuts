@@ -1359,6 +1359,17 @@ jobs:
           COC_DESKTOP_E2E_NO_SANDBOX: '1'
         run: xvfb-run -a npm run test:run -- test/e2e/browser-view.e2e.test.ts test/e2e/browser-engines.e2e.test.ts test/e2e/browser-control-page.e2e.test.ts test/e2e/browser-control-relay.e2e.test.ts test/e2e/browser-control-workflow.e2e.test.ts --fileParallelism=false
 
+      - name: Run live extension canvas contracts on headless Linux
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: packages/coc-desktop
+        env:
+          COC_DESKTOP_E2E: '1'
+          COC_DESKTOP_E2E_NO_SANDBOX: '1'
+        run: |
+          COC_SERVER_BIN=$(realpath -e ../coc-native/coc-server.linux-x64-gnu)
+          export COC_SERVER_BIN
+          xvfb-run -a npm run test:run -- test/e2e/extension-canvas.e2e.test.ts
+
       # The real source-built app against a forked server that holds readiness
       # back 45s (past 30s, inside the 120s allowance).
       - name: Run desktop startup smoke (delayed server readiness)

@@ -4,15 +4,14 @@
  * a crates.io dependency, so every answer depends on Rust project analysis.
  */
 
-import { languageServerPreset, type LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
+import type { LanguageServerDefinition } from '@plusplusoneplusplus/coc-shared/coc';
 import { execFileSync, spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { resolveRustRuntime } from '@plusplusoneplusplus/coc-native';
-import { HostSession, parseExternalResourceUri } from './host-harness';
+import { languageServerPreset, LanguageServerSession, parseExternalResourceUri } from './session';
 import { safeRm } from '../../helpers/safe-rm';
 
 interface Position {
@@ -81,11 +80,11 @@ const APP_WITH_ERROR_RS = APP_RS.replace(
 
 const REPO_ROOT = fileURLToPath(new URL('../../../../../', import.meta.url));
 let root: string;
-let session: HostSession;
+let session: LanguageServerSession;
 const diagnostics = new Map<string, Diagnostic[]>();
 let appVersion = 1;
 const cargoAvailable = spawnSync('cargo', ['--version'], { stdio: 'ignore' }).status === 0;
-const rustAnalyzerAvailable = resolveRustRuntime(languageServerPreset('rust'), process.cwd()).origin !== 'unavailable';
+const rustAnalyzerAvailable = spawnSync('rustup', ['which', 'rust-analyzer'], { stdio: 'ignore' }).status === 0;
 const describeWithRustTooling = cargoAvailable && rustAnalyzerAvailable ? describe : describe.skip;
 
 function write(file: string, content: string): void {
@@ -268,12 +267,8 @@ beforeAll(async () => {
         return;
     }
     root = createProject();
-    const runtime = resolveRustRuntime(languageServerPreset('rust'), root);
-    if (runtime.origin === 'unavailable') {
-        throw new Error('rust-analyzer is required; install it with `rustup component add rust-analyzer`');
-    }
     const enabled: LanguageServerDefinition = { ...languageServerPreset('rust') };
-    session = new HostSession({
+    session = new LanguageServerSession({
         definition: enabled,
         rootPath: root,
         document: 'app/src/lib.rs',
@@ -308,15 +303,14 @@ afterAll(async () => {
 
 describeWithRustTooling('real rust-analyzer runtime', () => {
     it('uses rustup discovery and keeps host paths out of browser state', () => {
-        const runtime = resolveRustRuntime(languageServerPreset('rust'), root);
-        expect(runtime.origin).toBe('rustup');
-        expect(path.isAbsolute(runtime.command)).toBe(true);
+        const command = execFileSync('rustup', ['which', 'rust-analyzer'], { cwd: root, encoding: 'utf8' }).trim();
+        expect(path.isAbsolute(command)).toBe(true);
         expect(session.getState()).toMatchObject({
             displayName: 'Rust',
             runtime: expect.stringContaining('rustup'),
         });
         expect(['ready', 'indexing']).toContain(session.getState().status);
-        expect(JSON.stringify(session.getState())).not.toContain(runtime.command);
+        expect(JSON.stringify(session.getState())).not.toContain(command);
     });
 
     it('negotiates every shipped Rust language capability', () => {
@@ -507,7 +501,7 @@ describeWithRustTooling('workspace check settings', () => {
                 },
             },
         };
-        const configured = new HostSession({
+        const configured = new LanguageServerSession({
             definition,
             rootPath: root,
             document: 'app/src/lib.rs',

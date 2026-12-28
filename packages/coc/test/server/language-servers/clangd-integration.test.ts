@@ -1,11 +1,11 @@
-import { languageServerPreset, type LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
+import type { LanguageServerDefinition } from '@plusplusoneplusplus/coc-shared/coc';
+import { spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { pathToFileURL } from 'url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { resolveClangdRuntime } from '@plusplusoneplusplus/coc-native';
-import { HostSession } from './host-harness';
+import { languageServerPreset, LanguageServerSession } from './session';
 import { safeRm } from '../../helpers/safe-rm';
 
 interface Diagnostic {
@@ -28,10 +28,17 @@ const BROKEN_SOURCE = SOURCE.replace('return answer();', 'return ; broken');
 const CLANGD_REQUEST_TIMEOUT_MS = languageServerPreset('clangd').requestTimeoutMs ?? 120_000;
 // clangd can take longer than 45s to answer initialize on loaded Windows runners.
 const CLANGD_START_TIMEOUT_MS = 120_000;
-const discoveredRuntime = resolveClangdRuntime(languageServerPreset('clangd'));
-const describeWithClangd = discoveredRuntime.origin === 'unavailable' ? describe.skip : describe;
+// On PATH, or where LLVM installs it: coc-server looks there too.
+const llvmFolders = {
+    darwin: ['/opt/homebrew/opt/llvm', '/usr/local/opt/llvm'],
+    win32: [process.env.ProgramFiles, process.env['ProgramFiles(x86)']].flatMap(dir => dir ? [path.join(dir, 'LLVM')] : []),
+    linux: fs.existsSync('/usr/lib') ? fs.readdirSync('/usr/lib').filter(name => /^llvm-\d+$/.test(name)).map(name => `/usr/lib/${name}`) : [],
+}[process.platform as 'darwin' | 'win32' | 'linux'] ?? [];
+const clangdAvailable = spawnSync('clangd', ['--version'], { stdio: 'ignore' }).status === 0
+    || llvmFolders.some(dir => fs.existsSync(path.join(dir, 'bin', process.platform === 'win32' ? 'clangd.exe' : 'clangd')));
+const describeWithClangd = clangdAvailable ? describe : describe.skip;
 let root: string;
-let session: HostSession;
+let session: LanguageServerSession;
 let diagnostics: Diagnostic[] = [];
 let receivedDiagnostics = false;
 
@@ -79,7 +86,7 @@ describeWithClangd('real clangd runtime', () => {
             ...languageServerPreset('clangd'),
             initializationOptions: { fallbackFlags: fallbackFlags() },
         };
-        session = new HostSession({
+        session = new LanguageServerSession({
             definition: enabled,
             rootPath: root,
             document: 'main.cpp',
@@ -160,7 +167,7 @@ int main() { return 0; }
             ...languageServerPreset('clangd'),
             initializationOptions: { fallbackFlags: ['-DFROM_FALLBACK'] },
         };
-        const databaseSession = new HostSession({
+        const databaseSession = new LanguageServerSession({
             definition: enabled,
             rootPath: databaseRoot,
             document: 'main.cpp',

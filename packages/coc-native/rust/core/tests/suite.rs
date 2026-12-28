@@ -65,6 +65,7 @@ mod git_repo;
 mod git_rules;
 mod git_status;
 mod github;
+mod language_server_host;
 mod language_server_install;
 mod language_server_runtimes;
 mod language_server_sessions;

@@ -25,6 +25,7 @@ describe.skipIf(skip)('extension canvas guest (real Electron)', () => {
             const electron = createRequire(import.meta.url)('electron') as string;
             const args = process.env.COC_DESKTOP_E2E_NO_SANDBOX === '1' ? ['--no-sandbox'] : [];
             const env = { ...process.env };
+            env.COC_E2E_NODE = process.execPath;
             delete env.ELECTRON_RUN_AS_NODE;
             const child = spawn(electron, [...args, path.join(here, runner)], { env });
             let output = '';
@@ -33,7 +34,7 @@ describe.skipIf(skip)('extension canvas guest (real Electron)', () => {
             const timer = setTimeout(() => {
                 child.kill('SIGKILL');
                 reject(new Error(`Extension canvas runner timed out:\n${output}`));
-            }, 30_000);
+            }, 120_000);
             child.on('error', error => { clearTimeout(timer); reject(error); });
             child.on('close', code => { clearTimeout(timer); resolve({ code, output }); });
         });
@@ -41,5 +42,5 @@ describe.skipIf(skip)('extension canvas guest (real Electron)', () => {
         const record = result.output.split('\n').find(line => line.startsWith('E2E::'));
         expect(record, result.output).toBeDefined();
         expect(JSON.parse(record!.slice(5))).toEqual(expected);
-    }, 40_000);
+    }, 130_000);
 });

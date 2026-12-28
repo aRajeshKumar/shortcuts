@@ -330,6 +330,7 @@
     "showChats": "显示对话",
     "couldntLoadChats": "无法加载对话",
     "noChatsYet": "还没有对话",
+    "chatsAreInProjectName": "对话在项目 {{name}} 中",
     "running": "运行中",
     "newChat": "新对话",
     "projects": "项目",

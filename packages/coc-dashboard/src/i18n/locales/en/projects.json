@@ -332,6 +332,7 @@
     "showChats": "Show chats",
     "couldntLoadChats": "Couldn't load chats",
     "noChatsYet": "No chats yet",
+    "chatsAreInProjectName": "Chats are in project {{name}}",
     "running": "Running",
     "newChat": "New chat",
     "projects": "Projects",

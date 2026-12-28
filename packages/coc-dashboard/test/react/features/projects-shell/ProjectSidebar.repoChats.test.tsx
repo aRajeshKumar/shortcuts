@@ -10,6 +10,11 @@ const summaries = vi.fn();
 vi.mock('../../../../src/react/repos/cloneRegistry', () => ({
     getCocClientForWorkspace: () => ({ processes: { summaries } }),
 }));
+const getRepoGroup = vi.fn();
+vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => ({
+    ...(await importOriginal<object>()),
+    getRepoGroup: async (...args: unknown[]) => (await import('../../../helpers/project-rpc')).groupProject(await getRepoGroup(...args)),
+}));
 
 import { ProjectSidebar, REPOS_EXPANDED_KEY, REPOS_OPEN_KEY, REPO_SIDEBAR_READ_LIMIT } from '../../../../src/react/features/projects-shell/ProjectSidebar';
 import { buildProjectSections, splitProjects } from '../../../../src/react/features/projects-shell/projectsModel';
@@ -84,6 +89,42 @@ describe('ProjectSidebar repo chats', () => {
         fireEvent.click(within(repo('alpha')).getByTestId('projects-repo-expand'));
         expect(within(repo('alpha')).queryByTestId('projects-repo-chats')).toBeNull();
         expect(JSON.parse(window.localStorage.getItem(REPOS_EXPANDED_KEY)!)).toEqual([]);
+    });
+});
+
+describe('ProjectSidebar empty repo that belongs to a project', () => {
+    beforeEach(() => {
+        window.localStorage.clear();
+        window.localStorage.setItem(REPOS_OPEN_KEY, '1');
+        window.localStorage.setItem(REPOS_EXPANDED_KEY, JSON.stringify(['ws-a', 'ws-b']));
+        summaries.mockReset().mockResolvedValue({ summaries: [], total: 0 });
+        getRepoGroup.mockReset();
+    });
+
+    const grouped = splitProjects(buildProjectSections(
+        [{ id: 'ws-a', name: 'alpha' }, { id: 'ws-b', name: 'beta' }, { id: 'group-coc', name: 'CoC', members: [] }], []));
+    const show = () => render(<ProjectSidebar projectSections={grouped.projectSections} repos={grouped.repos} recents={[]} route={{ kind: 'projects' }}
+        activeSelectionId={null} inboxCount={0} pinned={[]} onTogglePin={vi.fn()} onNewProject={vi.fn()} />);
+
+    it('links to the project that keeps its chats, and says "No chats yet" for a repo in no project', async () => {
+        getRepoGroup.mockResolvedValue({ id: 'group-coc', name: 'CoC', members: [{ workspaceId: 'ws-a' }] });
+        show();
+        const link = await within(repo('alpha')).findByTestId('projects-repo-chats-in-project');
+        expect(link.textContent).toBe('Chats are in project CoC');
+        expect(link.getAttribute('href')).toBe('#repos/group-coc/project');
+        await waitFor(() => expect(within(repo('beta')).getByTestId('projects-repo-chats').textContent).toBe('No chats yet'));
+    });
+
+    it('says "No chats yet" when the project keeps member chats in their repos', async () => {
+        getRepoGroup.mockResolvedValue({ id: 'group-coc', name: 'CoC', members: [{ workspaceId: 'ws-a' }], memberChatsInRepos: true });
+        show();
+        await waitFor(() => expect(within(repo('alpha')).getByTestId('projects-repo-chats').textContent).toBe('No chats yet'));
+    });
+
+    it('shows why the project could not be read', async () => {
+        getRepoGroup.mockRejectedValue(new Error('database is locked'));
+        show();
+        await waitFor(() => expect(within(repo('alpha')).getByRole('alert').textContent).toBe('database is locked'));
     });
 });
 

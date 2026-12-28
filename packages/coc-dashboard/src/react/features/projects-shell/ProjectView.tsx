@@ -78,6 +78,7 @@ import { NewThreadContext } from '../chat/NewThreadContext';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
 import { ProjectFilesPanel } from './ProjectFilesPanel';
 import { setProjectPanelHost, useLinkedProjectPanel } from './projectPageLinks';
+import { useProjectFiledChat } from './useProjectFiledChat';
 import { ProjectContextPanel } from './ProjectContextPanel';
 import { historyStepsToLeave } from '../../hooks/ui/useHistoryStep';
 import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
@@ -1661,6 +1662,8 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
     const panelChatId = taskId ?? (remoteChatId ? centerSandboxPanelChat(centerSandbox, remoteChatProcessId) : orchestratorId);
     // Member repos' chats open against their own workspace.
     const chatWorkspace = taskWorkspaceId(chats, taskId, workspaceId);
+    const filed = useProjectFiledChat(scope.kind === 'project' && scope.project.kind === 'repo' ? scope.project : null,
+        taskId, taskId !== null && !!findChatForTask(chats, taskId));
     // The classic right panel hosts this chat: file links, diffs and canvases
     // open as its tabs instead of squeezing the chat.
     const wide = useWideLayout();
@@ -1861,14 +1864,23 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
                         : taskId
                         ? <>
                             {repoProject && <RepoBackBar project={repoProject} onOpenPanel={wide ? undefined : openNarrowPanel} />}
-                            <ChatHeaderAccessoryProvider accessory={<>
+                            {filed.error ? (
+                                <div className="p-6" data-testid="projects-chat-read-error">
+                                    <div role="alert" className="text-[13px] text-[#dc2626]">{plainNetworkMessage(filed.error, scope.kind === 'project' ? scope.project.serverLabel : undefined)}</div>
+                                    <button type="button" onClick={filed.retry} className="mt-2 rounded-md border border-line px-2 py-1 text-[12px] dark:border-line-dark">
+                                        {tr('common.retry')}
+                                    </button>
+                                </div>
+                            ) : filed.checking ? (
+                                <div className="p-6 text-[13px] text-ink-soft dark:text-ink-dark-soft">{tr('common.loading')}</div>
+                            ) : <ChatHeaderAccessoryProvider accessory={<>
                                 <RunLocationIcon location={projectRunLocation(scope.kind === 'project' ? scope.project : null)} focusable testId="chat-header-location" />
                                 {!wide && !showsThread && !repoProject && <NarrowPanelButton onOpen={openNarrowPanel} />}
                             </>}>
                                 <ChatDetail key={`${selection}|${taskId}|${chatWorkspace}`} taskId={taskId} workspaceId={chatWorkspace} sourceBaseUrl={baseUrl} sourceSelectionId={selection} onOpenProcess={id => { window.location.hash = chatHash(selection, id); }}
                                     unavailableAction={{ kind: 'new', onClick: () => { window.location.hash = NEW_GLOBAL_CHAT_HASH; } }}
                                     onChatDeleted={() => { window.location.hash = newChatHash(selection); }} />
-                            </ChatHeaderAccessoryProvider>
+                            </ChatHeaderAccessoryProvider>}
                           </>
                         : scope.kind === 'project' && scope.project.kind === 'group'
                         ? <OrchestratorPane project={scope.project} menu={projectMenu} threads={narrowThreads} />

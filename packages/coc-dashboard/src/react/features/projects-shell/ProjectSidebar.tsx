@@ -21,6 +21,7 @@ import { OFFLINE_SETTLE_MS } from '../remote-shell/useDelayedFlag';
 import { useProjectChats } from './useProjectChats';
 import type { PinnedThread } from './usePinnedThreads';
 import { ChatTitleIcon } from './ChatTitleIcon';
+import { RepoNoChats } from './RepoNoChats';
 import {
     GLOBAL_WORKSPACE_ID,
     ARTIFACTS_HASH,
@@ -177,9 +178,9 @@ function readExpandedRepos(): string[] {
  * A repo under Repos: the row opens the repo page, the chevron shows or hides its newest chats nested below (read
  * only while shown, re-read on server change signals), then "Show more" to the repo page's full list.
  */
-function RepoRow({ repo, active, expanded, taskId, onToggle, onOpen }: {
+function RepoRow({ repo, active, expanded, taskId, onToggle, onOpen, ...emptyProps }: {
     repo: ShellProject; active: boolean; expanded: boolean; taskId: string | null; onToggle: () => void; onOpen: () => void;
-}) {
+} & RepoProjects) {
     return (
         <div data-testid="projects-repo" data-repo-id={repo.selectionId}>
             <div className="group relative">
@@ -197,12 +198,15 @@ function RepoRow({ repo, active, expanded, taskId, onToggle, onOpen }: {
                     <Chevron open={expanded} />
                 </button>
             </div>
-            {expanded && <RepoChats repo={repo} taskId={taskId} />}
+            {expanded && <RepoChats repo={repo} taskId={taskId} {...emptyProps} />}
         </div>
     );
 }
 
-function RepoChats({ repo, taskId }: { repo: ShellProject; taskId: string | null }) {
+/** The project lists an empty repo looks itself up in. */
+interface RepoProjects { sections: ProjectSection[]; archived: ShellProject[]; projectsState: ProjectListState }
+
+function RepoChats({ repo, taskId, ...projects }: { repo: ShellProject; taskId: string | null } & RepoProjects) {
     // Summaries include threads (child chats), so read a few pages' worth more than shown.
     const { chats, truncated, loaded, error } = useProjectChats(repo.selectionId, repo.workspaceId, REPO_SIDEBAR_READ_LIMIT);
     const shown = chats.slice(0, REPO_SIDEBAR_CHATS);
@@ -211,7 +215,7 @@ function RepoChats({ repo, taskId }: { repo: ShellProject; taskId: string | null
         <div data-testid="projects-repo-chats">
             {!loaded && !error && <div className={NOTE}>{tr('common.loading')}</div>}
             {error && !loaded && <div className={NOTE} title={error}>{tr('projects.couldntLoadChats')}</div>}
-            {loaded && chats.length === 0 && <div className={NOTE}>{tr('projects.noChatsYet')}</div>}
+            {loaded && chats.length === 0 && <RepoNoChats repo={repo} className={NOTE} {...projects} />}
             {shown.map(chat => (
                 <a key={chat.summary.id} href={chatHash(repo.selectionId, chat.summary.id)} data-testid="projects-repo-chat-row"
                     className={cn(ROW, 'py-1 pl-[34px]', taskId === chat.summary.id && ACTIVE)}>
@@ -553,7 +557,8 @@ export function ProjectSidebar({
                                         active={activeSelectionId === repo.selectionId}
                                         expanded={expandedRepos.includes(repo.selectionId)}
                                         onToggle={() => toggleRepo(repo.selectionId)}
-                                        onOpen={() => { if (!expandedRepos.includes(repo.selectionId)) {toggleRepo(repo.selectionId);} }} />
+                                        onOpen={() => { if (!expandedRepos.includes(repo.selectionId)) {toggleRepo(repo.selectionId);} }}
+                                        sections={projectSections} archived={archived} projectsState={projectsState} />
                                 ))}
                             </div>
                         )}

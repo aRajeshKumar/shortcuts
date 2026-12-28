@@ -163,6 +163,9 @@ fn signals(name: &str, body: &Value) -> Vec<Signal> {
         "repo-changed" | "project-changed" => {
             of(&["repos", "projects", "chats", "sandboxes"], None)
         }
+        // A server that connects or drops changes only its own row: the pages
+        // re-read that server's lists themselves when its state moves.
+        "remote-servers-changed" if body["action"] == "connection" => of(&["servers"], None),
         // The lists of another server are shown among this one's.
         "remote-servers-changed" => {
             of(&["chats", "projects", "repos", "sandboxes", "servers"], None)
@@ -339,6 +342,11 @@ mod tests {
             told("remote-servers-changed", json!({ "serverId": "s", "action": "added" })).await,
             ["chats", "projects", "repos", "sandboxes", "servers"]
                 .map(|topic| row(topic, None, None))
+        );
+        assert_eq!(
+            told("remote-servers-changed", json!({ "serverId": "s", "action": "connection" }))
+                .await,
+            [row("servers", None, None)]
         );
         assert!(!changes.tell("remote-servers-listed", &json!({ "servers": "[]" })));
         assert!(!changes.tell("peer-given-up", &json!({})));

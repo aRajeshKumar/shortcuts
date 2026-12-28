@@ -263,19 +263,15 @@ export async function seedConversationTurns(
     if (!process) {
         throw new Error(`Process ${processId} not found`);
     }
-    const existing = process.conversationTurns ?? [];
-    await store.updateProcess(processId, {
-        conversationTurns: [
-            ...existing,
-            ...turns.map((turn, i) => ({
-                role: turn.type === 'user' ? 'user' as const : 'assistant' as const,
-                content: turn.content,
-                timestamp: new Date(turn.timestamp ?? Date.now()),
-                turnIndex: existing.length + i,
-                timeline: [],
-            })),
-        ],
-    });
+    for (const turn of turns) {
+        await store.appendConversationTurn(processId, turnIndex => ({
+            role: turn.type === 'user' ? 'user' : 'assistant',
+            content: turn.content,
+            timestamp: new Date(turn.timestamp ?? Date.now()),
+            turnIndex,
+            timeline: [],
+        }));
+    }
 }
 
 // ---------------------------------------------------------------------------

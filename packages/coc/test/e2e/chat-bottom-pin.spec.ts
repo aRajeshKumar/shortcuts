@@ -2,7 +2,7 @@
  * Opening a chat lands on the newest message and stays there while content
  * keeps growing after the first render (PR chips, relay rows, settings rows,
  * checklist cards), until the user scrolls up. An explicit turnIndex target
- * and an unread ("New") divider above the viewport win over the pin.
+ * wins over the pin. Unread messages that start above the view get a button.
  *
  * Sending a message while scrolled up jumps to the newest message and pins
  * there as the reply grows; scrolling up afterwards still releases the pin.
@@ -17,7 +17,7 @@ import * as os from 'os';
 import * as path from 'path';
 import type { Page } from '@playwright/test';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
-import { seedQueueTask, seedWorkspace } from './fixtures/seed';
+import { request, seedConversationTurns, seedQueueTask, seedWorkspace } from './fixtures/seed';
 
 const SCROLLER = '[data-testid="activity-chat-conversation"]';
 
@@ -113,7 +113,7 @@ test.describe('chat opens pinned to the newest message', () => {
         }
     });
 
-    test('lands on the unread divider when unread messages start above the viewport', async ({ page, serverUrl, mockAI }) => {
+    test('opens at the newest message and goes up to the unread divider from the new messages button', async ({ page, serverUrl, mockAI }) => {
         const rootPath = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-bottom-pin-unread-'));
         const wsId = `pin-unread-${Date.now().toString(36)}`;
         try {
@@ -138,12 +138,98 @@ test.describe('chat opens pinned to the newest message', () => {
                 }
             });
             await page.reload();
+            const button = page.getByTestId('new-messages-btn');
+            await expect(button).toBeVisible({ timeout: 15_000 });
+            await expect(button).toHaveText('1 new message');
+            await growLastMessage(page, 200);
+            await expect.poll(() => gap(page)).toBe(0);
+            await expect(button).toBeVisible();
+
+            await button.click();
             const divider = page.getByTestId('unread-divider');
-            await expect(divider).toBeInViewport({ timeout: 15_000 });
+            await expect(divider).toBeInViewport();
+            await expect(button).toBeHidden();
             await growLastMessage(page, 200);
             await page.waitForTimeout(500);
             await expect(divider).toBeInViewport();
             expect(await gap(page)).toBeGreaterThan(300);
+
+            // Seen: it does not come back at the end of the chat.
+            await page.getByTestId('scroll-to-bottom-btn').click();
+            await expect.poll(() => gap(page)).toBe(0);
+            await expect(button).toBeHidden();
+        } finally {
+            safeRmSync(rootPath);
+        }
+    });
+
+    test('the new messages button also shows on a chat reopened from memory', async ({ page, serverUrl, mockAI }) => {
+        const rootPath = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-bottom-pin-reopen-'));
+        const wsId = `pin-reopen-${Date.now().toString(36)}`;
+        try {
+            await seedWorkspace(serverUrl, wsId, 'pin', rootPath);
+            const paragraphs = (name: string) => Array.from({ length: 40 }, (_, i) => `${name} paragraph ${i}.`).join('\n\n');
+            mockAI.mockSendMessage.mockResolvedValueOnce({ success: true, sessionId: 'sess-reopen', response: paragraphs('First') });
+            const task = await seedQueueTask(serverUrl, { repoId: wsId, payload: { workspaceId: wsId, prompt: 'Question' } });
+            const chatId = `queue_${task.id as string}`;
+            const chatUrl = (id: string) => `${serverUrl}/#repos/${encodeURIComponent(wsId)}/activity/${encodeURIComponent(id)}`;
+            await page.goto(chatUrl(chatId));
+            await expect(page.locator('.chat-message.assistant').last()).toContainText('First paragraph 39', { timeout: 15_000 });
+            await expect(page.locator('.streaming-indicator')).toHaveCount(0, { timeout: 15_000 });
+            const other = await seedQueueTask(serverUrl, { repoId: wsId, payload: { workspaceId: wsId, prompt: 'Another chat' } });
+            await page.goto(chatUrl(`queue_${other.id as string}`));
+            await expect(page.locator('.chat-message').first()).toContainText('Another chat', { timeout: 15_000 });
+            await expect(page.locator('.chat-message')).toHaveCount(2, { timeout: 15_000 });
+            await expect(page.locator('.streaming-indicator')).toHaveCount(0, { timeout: 15_000 });
+
+            // A reply lands in the first chat while the other one is open.
+            mockAI.mockSendMessage.mockResolvedValueOnce({ success: true, sessionId: 'sess-reopen', response: paragraphs('Second') });
+            const processUrl = `${serverUrl}/api/processes/${encodeURIComponent(chatId)}`;
+            await request(`${processUrl}/message`, { method: 'POST', body: JSON.stringify({ content: 'Follow-up' }) });
+            await expect.poll(async () => (await request(processUrl)).body, { timeout: 15_000 }).toContain('Second paragraph 39');
+
+            await page.goto(chatUrl(chatId));
+            await expect(page.locator('.chat-message.assistant').last()).toContainText('Second paragraph 39', { timeout: 15_000 });
+            const button = page.getByTestId('new-messages-btn');
+            await expect(button).toHaveText('1 new message');
+            await expect(button).toBeVisible();
+            await expect.poll(() => gap(page)).toBe(0);
+            await button.click();
+            await expect(page.getByTestId('unread-divider')).toBeInViewport();
+            await expect(button).toBeHidden();
+        } finally {
+            safeRmSync(rootPath);
+        }
+    });
+
+    test('the new messages button loads older messages when the unread ones start there', async ({ page, serverUrl }) => {
+        const rootPath = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-bottom-pin-older-'));
+        const wsId = `pin-older-${Date.now().toString(36)}`;
+        try {
+            await seedWorkspace(serverUrl, wsId, 'pin', rootPath);
+            const task = await seedQueueTask(serverUrl, { repoId: wsId, payload: { workspaceId: wsId, prompt: 'Question' } });
+            const chatId = `queue_${task.id as string}`;
+            await page.goto(`${serverUrl}/#repos/${encodeURIComponent(wsId)}/activity/${encodeURIComponent(chatId)}`);
+            await expect(page.locator('.chat-message')).toHaveCount(2, { timeout: 15_000 });
+            await expect(page.locator('.streaming-indicator')).toHaveCount(0, { timeout: 15_000 });
+            const lastRead = () => page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('coc-chat-last-read:')).length);
+            await expect.poll(lastRead).toBeGreaterThan(0);
+
+            // Three pages of messages come while the page is closed.
+            await page.goto('about:blank');
+            const now = Date.now() + 1000;
+            await seedConversationTurns(serverUrl, chatId, Array.from({ length: 80 }, (_, i) => ({
+                type: 'assistant' as const, content: `Update ${i}.`, timestamp: new Date(now + i).toISOString(),
+            })));
+            await page.goto(`${serverUrl}/#repos/${encodeURIComponent(wsId)}/activity/${encodeURIComponent(chatId)}`);
+            const button = page.getByTestId('new-messages-btn');
+            await expect(button).toHaveText('30+ new messages', { timeout: 15_000 });
+            await expect(button).toBeVisible();
+            await expect.poll(() => gap(page)).toBe(0);
+            await button.click();
+            await expect(page.getByTestId('unread-divider')).toBeInViewport({ timeout: 15_000 });
+            await expect(page.getByText('Update 0.', { exact: true })).toBeInViewport();
+            await expect(button).toBeHidden();
         } finally {
             safeRmSync(rootPath);
         }

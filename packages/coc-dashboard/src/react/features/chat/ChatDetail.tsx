@@ -2128,6 +2128,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         sourceSelectionId={sourceSelectionId}
                         sourceBaseUrl={sourceBaseUrl}
                         loading={loading}
+                        turnsSettled={recordSettled}
                         error={displayedError}
                         turns={turns}
                         historyPaging={pagingEnabled ? historyPaging : undefined}

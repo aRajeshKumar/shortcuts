@@ -340,7 +340,7 @@ export function useChatHistoryPaging({
     }, [refreshPins, history?.historyRevision]); // eslint-disable-line react-hooks/exhaustive-deps
 
     return {
-        history, loading, error, target, pins, pinsError, sentinelRef, readProcess, acceptSnapshot, navigateToTurn, refreshPins,
+        history, loading, error, target, pins, pinsError, sentinelRef, readProcess, acceptSnapshot, loadOlder, navigateToTurn, refreshPins,
         cacheTurns: (all: ClientConversationTurn[]) => {
             if (!enabled) return all;
             const latest = latestBoundary.current == null ? [] : all.filter(t => t.turnIndex != null && t.turnIndex >= latestBoundary.current!);

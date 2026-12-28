@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { cn } from '../../../ui/cn';
 import { releaseBottomPin } from '../hooks/useStickToBottom';
 import { tr } from '../../../../i18n';
@@ -9,8 +9,50 @@ const SECTIONS = '[data-conversation-section]';
 const LANDING_OFFSET = 48;
 
 /** How far a message's top is below the top of the view: negative when it starts above it. */
-function topInView(scroller: HTMLElement, section: HTMLElement): number {
-    return section.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+export function topInView(scroller: HTMLElement, element: HTMLElement): number {
+    return element.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+}
+
+/** Scrolls until `element` starts just below a pill at the top of the view, and stops following the end of the chat. */
+export function scrollBelowPill(scroller: HTMLElement, element: HTMLElement): void {
+    releaseBottomPin(scroller);
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    scroller.scrollTo({
+        top: Math.max(0, scroller.scrollTop + topInView(scroller, element) - LANDING_OFFSET),
+        behavior: reduced ? 'auto' : 'smooth',
+    });
+}
+
+/** A pill over the top of a conversation that goes to something above the view. */
+export function UpPill({ testId, shown, className, icon, onClick, children }: {
+    testId: string;
+    shown: boolean;
+    className: string;
+    /** In place of the up arrow. */
+    icon?: ReactNode;
+    onClick: () => void;
+    children: ReactNode;
+}) {
+    return (
+        <button
+            type="button"
+            data-testid={testId}
+            className={cn(
+                'absolute top-2 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 h-9 sm:h-8 px-3 rounded-full whitespace-nowrap',
+                'text-xs font-medium shadow-md transition-opacity',
+                className,
+                !shown && 'invisible pointer-events-none opacity-0',
+            )}
+            onClick={onClick}
+        >
+            {icon ?? (
+                <svg aria-hidden width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" />
+                </svg>
+            )}
+            {children}
+        </button>
+    );
 }
 
 /**
@@ -61,12 +103,7 @@ export function PreviousMessageButton({ scrollRef, scrolledUp, firstTurnIndex }:
         const scroller = scrollRef.current;
         if (!scroller) return;
         jumpingTo.current = section;
-        releaseBottomPin(scroller);
-        const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-        scroller.scrollTo({
-            top: Math.max(0, scroller.scrollTop + topInView(scroller, section) - LANDING_OFFSET),
-            behavior: reduced ? 'auto' : 'smooth',
-        });
+        scrollBelowPill(scroller, section);
     }, [scrollRef]);
 
     // Putting the reader's place back after older messages went in stops a jump: carry on to the same message.
@@ -74,27 +111,18 @@ export function PreviousMessageButton({ scrollRef, scrolledUp, firstTurnIndex }:
         if (jumpingTo.current?.isConnected) jump(jumpingTo.current);
     }, [firstTurnIndex, jump]);
 
-    const shown = scrolledUp && startsAbove;
     return (
-        <button
-            type="button"
-            data-testid="previous-message-btn"
-            className={cn(
-                'absolute top-2 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 h-9 sm:h-8 px-3 rounded-full whitespace-nowrap',
-                'border border-line-strong dark:border-line-dark bg-white dark:bg-panel-dark text-xs font-medium text-gh-ink dark:text-ink-dark',
-                'shadow-md hover:bg-panel dark:hover:bg-raised-dark transition-opacity',
-                !shown && 'invisible pointer-events-none opacity-0',
-            )}
+        <UpPill
+            testId="previous-message-btn"
+            shown={scrolledUp && startsAbove}
+            className="border border-line-strong dark:border-line-dark bg-white dark:bg-panel-dark text-gh-ink dark:text-ink-dark hover:bg-panel dark:hover:bg-raised-dark"
             onClick={() => {
                 const scroller = scrollRef.current;
                 const target = scroller && previousMessage(scroller, jumpingTo.current);
                 if (target) jump(target);
             }}
         >
-            <svg aria-hidden width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" />
-            </svg>
             {tr('chat.previousMessage')}
-        </button>
+        </UpPill>
     );
 }

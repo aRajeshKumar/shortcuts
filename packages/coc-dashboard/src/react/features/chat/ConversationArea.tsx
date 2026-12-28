@@ -19,6 +19,7 @@ import { CompactionDivider, isCompactionResultTurn } from './conversation/Compac
 import { ChatUnreadTurnProvider } from './conversation/tool-calls/ProjectInstructionsLine';
 import { shouldInjectStreamingPlaceholder } from './streaming-placeholder';
 import { PreviousMessageButton } from './conversation/PreviousMessageButton';
+import { NewMessagesButton, countUnread, useNewMessagesJump } from './conversation/NewMessagesButton';
 import { useMessageNavigation } from './hooks/useMessageNavigation';
 import { useConversationSearchHighlight } from './hooks/useConversationSearchHighlight';
 import { PendingTaskInfoPanel } from '../../queue/PendingTaskInfoPanel';
@@ -41,7 +42,7 @@ import type { ChatMode } from '../../repos/modeConfig';
 import { getProviderLabel, type ChatProvider } from './ProviderBadge';
 import type { ClientSideNote, QuickAskSelection } from './quick-ask/types';
 import { scrollToTurnElement, type useChatHistoryPaging } from './hooks/useChatHistoryPaging';
-import { isBottomPinned, releaseBottomPin } from './hooks/useStickToBottom';
+import { releaseBottomPin } from './hooks/useStickToBottom';
 import { turnMatchesReference, type TurnReference } from './conversation/turnReference';
 import { tr } from '../../../i18n';
 import { Tr } from '../../../i18n/Tr';
@@ -120,6 +121,8 @@ function compareConversationTurns(a: ClientConversationTurn, b: ClientConversati
 
 export interface ConversationAreaProps {
     loading: boolean;
+    /** False while `turns` is a cached copy that the server's answer will replace. */
+    turnsSettled?: boolean;
     error: string | null;
     turns: ClientConversationTurn[];
     pendingQueue: QueuedMessage[];
@@ -276,6 +279,7 @@ export function pinScrollLeft(event: UIEvent<HTMLElement>): void {
 
 export function ConversationArea({
     loading,
+    turnsSettled = true,
     error,
     turns,
     pendingQueue,
@@ -350,24 +354,16 @@ export function ConversationArea({
     // The AI's progress checklist (update_checklist): the latest list, shown once after the turns.
     const checklist = useMemo(() => latestChecklist(turnsInOrder), [turnsInOrder]);
     const awayWindow = useAwayWindow(taskId ? `${sourceBaseUrl ?? ''}|${taskId}` : undefined);
-    const unreadTurnIndex = useUnreadDivider(taskId ? `${sourceBaseUrl ?? ''}|${taskId}` : undefined, turnsInOrder, !loading);
+    const unread = useUnreadDivider(taskId ? `${sourceBaseUrl ?? ''}|${taskId}` : undefined, turnsInOrder, !loading && turnsSettled, historyPaging?.history?.hasMore);
+    const unreadTurnIndex = unread?.turnIndex ?? null;
+    const unreadCount = useMemo(() => countUnread(turnsInOrder, unread), [turnsInOrder, unread]);
+    const newMessages = useNewMessagesJump({ scrollRef, mark: unread, firstTurnIndex: turnsInOrder[0]?.turnIndex, loadOlder: historyPaging?.loadOlder });
+    const showNewMessages = newMessages.above && unreadCount > 0 && !isSelecting;
     const [awayExpandedKey, setAwayExpandedKey] = useState<string | null>(null);
     const awayExpanded = !!awayWindow && awayExpandedKey === awayWindow.key;
     // Opened "N messages from orchestrator" rows, by chat and the keys of their messages: a run can grow at both ends.
     const [openRunKeys, setOpenRunKeys] = useState<ReadonlySet<string>>(new Set());
     const containerRef = useRef<HTMLDivElement>(null);
-    // Opening a chat with unread messages that start above the viewport lands on the "New" divider instead of the
-    // bottom. An explicit target (turnIndex link, search hit) that already took over the scroll wins.
-    useEffect(() => {
-        const sc = scrollRef.current;
-        if (unreadTurnIndex == null || !sc || !isBottomPinned(sc)) return;
-        const divider = sc.querySelector<HTMLElement>('[data-testid="unread-divider"]');
-        if (!divider) return;
-        const offset = divider.getBoundingClientRect().top - sc.getBoundingClientRect().top;
-        if (offset >= 0) return;
-        releaseBottomPin(sc);
-        sc.scrollTop = Math.max(0, sc.scrollTop + offset - 8);
-    }, [unreadTurnIndex, scrollRef]);
     const latestTurns = useRef(turns);
     latestTurns.current = turns;
     const navigateToTurn = historyPaging?.navigateToTurn;
@@ -789,7 +785,8 @@ export function ConversationArea({
                     {tr('chat.navModeJKMoveI')}
                 </div>
             )}
-            <PreviousMessageButton scrollRef={scrollRef} scrolledUp={isScrolledUp && !isSelecting} firstTurnIndex={turnsInOrder[0]?.turnIndex} />
+            <NewMessagesButton shown={showNewMessages} count={unreadCount} more={unread?.startsBefore != null} loading={newMessages.loading} onClick={newMessages.jump} />
+            <PreviousMessageButton scrollRef={scrollRef} scrolledUp={isScrolledUp && !isSelecting && !showNewMessages} firstTurnIndex={turnsInOrder[0]?.turnIndex} />
             <button
                 data-testid="scroll-to-bottom-btn"
                 className={cn(

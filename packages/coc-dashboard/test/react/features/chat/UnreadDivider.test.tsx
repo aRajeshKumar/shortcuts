@@ -1,8 +1,8 @@
 /**
  * @vitest-environment jsdom
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { render, renderHook, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, renderHook, screen } from '@testing-library/react';
 import { UnreadDivider, firstUnreadIndex, useUnreadDivider } from '../../../../src/react/features/chat/conversation/UnreadDivider';
 
 const at = (minute: number) => new Date(Date.UTC(2026, 11, 12, 10, minute)).toISOString();
@@ -32,16 +32,16 @@ describe('useUnreadDivider', () => {
     it('marks the first unread turn and records the newest turn as read', () => {
         localStorage.setItem(KEY, String(Date.parse(at(1))));
         const { result } = renderHook(() => useUnreadDivider('|chat-1', turns, true));
-        expect(result.current).toBe(2);
+        expect(result.current?.turnIndex).toBe(2);
         expect(localStorage.getItem(KEY)).toBe(String(Date.parse(at(3))));
     });
 
     it('freezes the position when new turns arrive while the chat is open', () => {
         localStorage.setItem(KEY, String(Date.parse(at(1))));
         const { result, rerender } = renderHook(({ list }) => useUnreadDivider('|chat-1', list, true), { initialProps: { list: turns } });
-        expect(result.current).toBe(2);
+        expect(result.current?.turnIndex).toBe(2);
         rerender({ list: [...turns, { turnIndex: 4, timestamp: at(9) }] });
-        expect(result.current).toBe(2);
+        expect(result.current?.turnIndex).toBe(2);
     });
 
     it('waits for the conversation to load before choosing a position', () => {
@@ -51,13 +51,44 @@ describe('useUnreadDivider', () => {
         });
         expect(result.current).toBeNull();
         rerender({ ready: true, list: turns });
-        expect(result.current).toBe(2);
+        expect(result.current?.turnIndex).toBe(2);
     });
 
     it('shows no divider the first time a chat is opened', () => {
         const { result } = renderHook(() => useUnreadDivider('|chat-1', turns, true));
-        expect(result.current).toBeNull();
+        expect(result.current?.turnIndex).toBeNull();
         expect(localStorage.getItem(KEY)).toBe(String(Date.parse(at(3))));
+    });
+
+    it('finds a position in older turns once they are loaded, counting up to the newest turn at opening', () => {
+        localStorage.setItem(KEY, String(Date.parse(at(0))));
+        const { result, rerender } = renderHook(({ list, hasOlder }) => useUnreadDivider('|chat-1', list, true, hasOlder), {
+            initialProps: { list: turns.slice(3), hasOlder: true },
+        });
+        expect(result.current).toMatchObject({ turnIndex: null, startsBefore: 3, lastTurnIndex: 3 });
+        rerender({ list: turns.slice(2), hasOlder: true });
+        expect(result.current).toMatchObject({ turnIndex: null, startsBefore: 2 });
+        rerender({ list: [...turns, { turnIndex: 4, timestamp: at(9) }], hasOlder: false });
+        expect(result.current).toMatchObject({ turnIndex: 1, startsBefore: null, lastTurnIndex: 3 });
+    });
+
+    it('moves to what came while the page was hidden, and stays put when nothing did', () => {
+        const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+        const show = (state: DocumentVisibilityState) => act(() => {
+            visibility.mockReturnValue(state);
+            document.dispatchEvent(new Event('visibilitychange'));
+        });
+        localStorage.setItem(KEY, String(Date.parse(at(1))));
+        const { result, rerender } = renderHook(({ list }) => useUnreadDivider('|chat-1', list, true), { initialProps: { list: turns } });
+        show('hidden');
+        show('visible');
+        expect(result.current?.turnIndex).toBe(2);
+        show('hidden');
+        rerender({ list: [...turns, { turnIndex: 4, timestamp: at(9) }] });
+        expect(result.current?.turnIndex).toBe(2);
+        show('visible');
+        expect(result.current?.turnIndex).toBe(4);
+        visibility.mockRestore();
     });
 });
 

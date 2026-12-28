@@ -406,7 +406,7 @@ impl<'a> GitServices<'a> {
     }
 
     fn stage_file(&self, file: &str) -> Json {
-        match self.run_git(&["add", "--", file], None) {
+        match self.run_git(&["--literal-pathspecs", "add", "--", file], None) {
             Ok(_) => ok(),
             Err(error) => {
                 self.log(format!("stageFile failed: {file}"), Some(&error));
@@ -418,11 +418,13 @@ impl<'a> GitServices<'a> {
     fn stage_files(&self, files: &[String]) -> Json {
         let mut errors: Vec<String> = Vec::new();
         if !files.is_empty() {
-            let mut args = vec!["add", "--"];
+            let mut args = vec!["--literal-pathspecs", "add", "--"];
             args.extend(files.iter().map(String::as_str));
             if self.run_git(&args, None).is_err() {
                 for file in files {
-                    if let Err(error) = self.run_git(&["add", "--", file], None) {
+                    if let Err(error) =
+                        self.run_git(&["--literal-pathspecs", "add", "--", file], None)
+                    {
                         errors.push(format!("{file}: {error}"));
                     }
                 }
@@ -471,15 +473,15 @@ impl<'a> GitServices<'a> {
             paths
         };
         let paths: Vec<Vec<String>> = files.iter().map(|file| paths_for(file)).collect();
-        let mut args = vec!["reset", "HEAD", "--"];
+        let mut args = vec!["--literal-pathspecs", "reset", "HEAD", "--"];
         args.extend(paths.iter().flatten().map(String::as_str));
         let mut errors = Vec::new();
         if self.run_git(&args, None).is_err() {
             for (file, paths) in files.iter().zip(&paths) {
-                let mut args = vec!["reset", "HEAD", "--"];
+                let mut args = vec!["--literal-pathspecs", "reset", "HEAD", "--"];
                 args.extend(paths.iter().map(String::as_str));
                 if self.run_git(&args, None).is_err() {
-                    let mut args = vec!["rm", "--cached", "--"];
+                    let mut args = vec!["--literal-pathspecs", "rm", "--cached", "--"];
                     args.extend(paths.iter().map(String::as_str));
                     if let Err(error) = self.run_git(&args, None) {
                         errors.push(format!("{file}: {error}"));
@@ -514,7 +516,7 @@ impl<'a> GitServices<'a> {
         {
             return fail("This rename is staged. Unstage it before discarding.");
         }
-        match self.run_git(&["checkout", "--", file], None) {
+        match self.run_git(&["--literal-pathspecs", "checkout", "--", file], None) {
             Ok(_) => ok(),
             Err(error) => {
                 self.log(format!("discardChanges failed: {file}"), Some(&error));
@@ -529,11 +531,13 @@ impl<'a> GitServices<'a> {
         if files.is_empty() {
             return (0, errors);
         }
-        let mut args = vec!["checkout", "--"];
+        let mut args = vec!["--literal-pathspecs", "checkout", "--"];
         args.extend(files.iter().map(String::as_str));
         if self.run_git(&args, None).is_err() {
             for file in files {
-                if let Err(error) = self.run_git(&["checkout", "--", file], None) {
+                if let Err(error) =
+                    self.run_git(&["--literal-pathspecs", "checkout", "--", file], None)
+                {
                     errors.push(format!("{file}: {error}"));
                 }
             }
@@ -751,7 +755,10 @@ impl<'a> GitServices<'a> {
             return Ok(ok());
         }
         if kind == "discard-unstaged" {
-            self.run_git(&["restore", "--worktree", "--", &target.file_path], None)?;
+            self.run_git(
+                &["--literal-pathspecs", "restore", "--worktree", "--", &target.file_path],
+                None,
+            )?;
             return Ok(ok());
         }
         if related.iter().any(|row| row.stage == "untracked") {
@@ -762,7 +769,8 @@ impl<'a> GitServices<'a> {
         if related.iter().any(|row| row.status == "conflict") {
             return Ok(fail("Resolve the merge conflict before reverting this file."));
         }
-        let mut args = vec!["restore", "--source=HEAD", "--staged", "--worktree", "--"];
+        let mut args =
+            vec!["--literal-pathspecs", "restore", "--source=HEAD", "--staged", "--worktree", "--"];
         args.extend(paths.iter().map(String::as_str));
         self.run_git(&args, None)?;
         Ok(ok())

@@ -561,7 +561,7 @@
         },
         {
           "err": {
-            "message": "git add -- a.md failed: <git>",
+            "message": "git --literal-pathspecs add -- a.md failed: <git>",
             "status": null
           }
         },

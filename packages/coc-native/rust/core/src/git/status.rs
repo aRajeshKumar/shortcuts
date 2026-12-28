@@ -225,8 +225,8 @@ pub fn parse_name_status_z(output: &str) -> Vec<NameStatus> {
 /// Turn one status record's two columns into its change entries.
 fn push_entries(
     changes: &mut Vec<StatusEntry>,
-    index_column: u8,
-    worktree_column: u8,
+    mut index_column: u8,
+    mut worktree_column: u8,
     path: String,
     original_path: Option<String>,
 ) {
@@ -245,6 +245,11 @@ fn push_entries(
     // Ignored files are never shown, so they never become changes.
     if index_column == b'!' && worktree_column == b'!' {
         return;
+    }
+
+    if matches!((index_column, worktree_column), (b'A', b'A') | (b'D', b'D')) {
+        index_column = b'U';
+        worktree_column = b'U';
     }
 
     if index_column != b' ' && index_column != b'?' {

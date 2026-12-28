@@ -386,14 +386,14 @@
    "expected": {
     "ok": {
      "success": false,
-     "error": "git add -- <plain>/x failed: fatal: not a git repository (or any of the parent directories): .git"
+     "error": "git --literal-pathspecs add -- <plain>/x failed: fatal: not a git repository (or any of the parent directories): .git"
     },
     "logs": [
      [
       "error",
       "Git",
       "stageFile failed: <plain>/x",
-      "git add -- <plain>/x failed: fatal: not a git repository (or any of the parent directories): .git"
+      "git --literal-pathspecs add -- <plain>/x failed: fatal: not a git repository (or any of the parent directories): .git"
      ]
     ]
    }
@@ -982,14 +982,14 @@
    "expected": {
     "ok": {
      "success": false,
-     "error": "git add -- <work>/missing.txt failed: fatal: pathspec '<work>/missing.txt' did not match any files"
+     "error": "git --literal-pathspecs add -- <work>/missing.txt failed: fatal: pathspec '<work>/missing.txt' did not match any files"
     },
     "logs": [
      [
       "error",
       "Git",
       "stageFile failed: <work>/missing.txt",
-      "git add -- <work>/missing.txt failed: fatal: pathspec '<work>/missing.txt' did not match any files"
+      "git --literal-pathspecs add -- <work>/missing.txt failed: fatal: pathspec '<work>/missing.txt' did not match any files"
      ]
     ]
    }
@@ -1022,7 +1022,7 @@
      "success": false,
      "staged": 2,
      "errors": [
-      "<work>/missing.txt: git add -- <work>/missing.txt failed: fatal: pathspec '<work>/missing.txt' did not match any files"
+      "<work>/missing.txt: git --literal-pathspecs add -- <work>/missing.txt failed: fatal: pathspec '<work>/missing.txt' did not match any files"
      ]
     },
     "logs": []
@@ -1149,7 +1149,7 @@
      "success": false,
      "unstaged": 1,
      "errors": [
-      "<plain>/outside.txt: git rm --cached -- <plain>/outside.txt failed: fatal: <plain>/outside.txt: '<plain>/outside.txt' is outside repository at '<work>'"
+      "<plain>/outside.txt: git --literal-pathspecs rm --cached -- <plain>/outside.txt failed: fatal: <plain>/outside.txt: '<plain>/outside.txt' is outside repository at '<work>'"
      ]
     },
     "logs": []
@@ -1661,14 +1661,14 @@
    "expected": {
     "ok": {
      "success": false,
-     "error": "git checkout -- <work>/missing.txt failed: error: pathspec '<work>/missing.txt' did not match any file(s) known to git"
+     "error": "git --literal-pathspecs checkout -- <work>/missing.txt failed: error: pathspec '<work>/missing.txt' did not match any file(s) known to git"
     },
     "logs": [
      [
       "error",
       "Git",
       "discardChanges failed: <work>/missing.txt",
-      "git checkout -- <work>/missing.txt failed: error: pathspec '<work>/missing.txt' did not match any file(s) known to git"
+      "git --literal-pathspecs checkout -- <work>/missing.txt failed: error: pathspec '<work>/missing.txt' did not match any file(s) known to git"
      ]
     ]
    }

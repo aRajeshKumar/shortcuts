@@ -135,22 +135,23 @@ fn a_rename_edited_afterwards_reports_both_stages() {
 }
 
 #[test]
-fn parses_conflicts_from_every_column_carrying_a_u() {
-    // `U` in either column is a conflict. `AA` (both-added) and `DD`
-    // (both-deleted) are unmerged to git but have no `U`, so this parser has
-    // always reported them as plain added/deleted rows — kept as-is, because
-    // the Git tab's grouping is built on what it returns today.
-    for record in
-        ["UU both.ts", "DU deleted-by-us.ts", "UD deleted-by-them.ts", "AU added-by-us.ts"]
-    {
-        let entries = parse_porcelain(record);
-        assert!(
-            entries.iter().any(|entry| entry.status == ChangeStatus::Conflict),
-            "{record} should produce a conflict, got {entries:?}"
-        );
+fn parses_all_unmerged_pairs_without_changing_existing_u_rows() {
+    for (pair, staged, unstaged) in [
+        ("DD", ChangeStatus::Conflict, ChangeStatus::Conflict),
+        ("AU", ChangeStatus::Added, ChangeStatus::Conflict),
+        ("UD", ChangeStatus::Conflict, ChangeStatus::Deleted),
+        ("UA", ChangeStatus::Conflict, ChangeStatus::Added),
+        ("DU", ChangeStatus::Deleted, ChangeStatus::Conflict),
+        ("AA", ChangeStatus::Conflict, ChangeStatus::Conflict),
+        ("UU", ChangeStatus::Conflict, ChangeStatus::Conflict),
+    ] {
+        for suffix in ["", "\0"] {
+            let entries = parse_porcelain(&format!("{pair} file.txt{suffix}"));
+            assert_eq!(entries.len(), 2, "{pair}");
+            assert_eq!(find(&entries, ChangeStage::Staged).status, staged, "{pair}");
+            assert_eq!(find(&entries, ChangeStage::Unstaged).status, unstaged, "{pair}");
+        }
     }
-    let both_added = parse_porcelain("AA added.ts");
-    assert!(both_added.iter().all(|entry| entry.status == ChangeStatus::Added), "{both_added:?}");
 }
 
 #[test]

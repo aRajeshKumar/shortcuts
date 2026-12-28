@@ -760,7 +760,8 @@ impl<'a> NotesGit<'a> {
         }
         self.require_initialized()?;
         let with_paths = |head: &[&str]| -> Vec<String> {
-            let mut args = strings(head);
+            let mut args = vec!["--literal-pathspecs".to_owned()];
+            args.extend(strings(head));
             args.push("--".to_owned());
             args.extend(paths.iter().cloned());
             args

@@ -58,6 +58,7 @@ fn renamed_files_are_unstaged_as_pairs_and_discard_all_restores_head() {
                 git(cwd, &args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>(), false)
             };
             run(&["init", "-q"]);
+            run(&["config", "core.autocrlf", "false"]);
             run(&["config", "user.name", "Test"]);
             run(&["config", "user.email", "test@example.com"]);
             std::fs::write(root.join(old), "original\n").unwrap();
@@ -104,6 +105,7 @@ fn unstaging_a_rename_does_not_unstage_another_staged_edit() {
         git(cwd, &args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>(), false)
     };
     run(&["init", "-q"]);
+    run(&["config", "core.autocrlf", "false"]);
     run(&["config", "user.name", "Test"]);
     run(&["config", "user.email", "test@example.com"]);
     std::fs::write(root.join("old.txt"), "original\n").unwrap();
@@ -128,6 +130,146 @@ fn unstaging_a_rename_does_not_unstage_another_staged_edit() {
 }
 
 #[test]
+fn file_actions_treat_brackets_literally() {
+    for batch in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let cwd = root.to_str().unwrap();
+        let run = |args: &[&str]| {
+            git(cwd, &args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>(), false)
+        };
+        run(&["init", "-q", "--initial-branch=main"]);
+        run(&["config", "core.autocrlf", "false"]);
+        run(&["config", "user.name", "Test"]);
+        run(&["config", "user.email", "test@example.com"]);
+        run(&["config", "commit.gpgsign", "false"]);
+        for file in ["file[1].txt", "file1.txt"] {
+            std::fs::write(root.join(file), "original\n").unwrap();
+        }
+        run(&["add", "--", "."]);
+        run(&["commit", "-q", "-m", "initial"]);
+        for file in ["file[1].txt", "file1.txt"] {
+            std::fs::write(root.join(file), "changed\n").unwrap();
+        }
+        let target = root.join("file[1].txt").to_string_lossy().into_owned();
+        let repo = RepoGit::new(cwd, Route::Host, &ProcessSpawner, None, Host::current());
+        let service = GitServices::new(&repo, Arc::new(AtomicBool::new(false)));
+        let file = Json::Obj(vec![("filePath".into(), Json::Str(target.clone()))]);
+        let files =
+            Json::Obj(vec![("filePaths".into(), Json::Arr(vec![Json::Str(target.clone())]))]);
+        let action = |single, multiple| {
+            let (op, input) = if batch { (multiple, &files) } else { (single, &file) };
+            let result = service.call(op, input).unwrap();
+            assert_eq!(result.get("success"), Some(&Json::Bool(true)), "{}", result.stringify());
+        };
+        action("wt.stageFile", "wt.stageFiles");
+        let cached = run(&["diff", "--cached", "--name-only"]);
+        assert_eq!(cached.trim(), "file[1].txt");
+        run(&["add", "--", "file1.txt"]);
+        action("wt.unstageFile", "wt.unstageFiles");
+        assert_eq!(run(&["diff", "--cached", "--name-only"]).trim(), "file1.txt");
+        let result = service.call("wt.discardChanges", &file).unwrap();
+        assert_eq!(result.get("success"), Some(&Json::Bool(true)), "{}", result.stringify());
+        assert_eq!(std::fs::read_to_string(root.join("file1.txt")).unwrap(), "changed\n");
+
+        std::fs::write(root.join("file[1].txt"), "changed again\n").unwrap();
+        action("wt.stageFile", "wt.stageFiles");
+        std::fs::write(root.join("file1.txt"), "unstaged too\n").unwrap();
+        let row = Json::Obj(vec![
+            ("filePath".into(), Json::Str(target.clone())),
+            ("stage".into(), Json::Str("staged".into())),
+            ("status".into(), Json::Str("modified".into())),
+        ]);
+        let request = Json::Obj(vec![
+            ("filePath".into(), Json::Str(target.clone())),
+            ("stage".into(), Json::Str("staged".into())),
+            ("expected".into(), Json::Arr(vec![row])),
+        ]);
+        let input = Json::Obj(vec![("request".into(), request)]);
+        let result = service.call("wt.revertChange", &input).unwrap();
+        assert_eq!(result.get("success"), Some(&Json::Bool(true)), "{}", result.stringify());
+        assert_eq!(std::fs::read_to_string(root.join("file[1].txt")).unwrap(), "original\n");
+        assert_eq!(std::fs::read_to_string(root.join("file1.txt")).unwrap(), "unstaged too\n");
+        assert_eq!(run(&["diff", "--cached", "--name-only"]).trim(), "file1.txt");
+
+        std::fs::write(root.join("file[1].txt"), "unstaged\n").unwrap();
+        let row = Json::Obj(vec![
+            ("filePath".into(), Json::Str(target.clone())),
+            ("stage".into(), Json::Str("unstaged".into())),
+            ("status".into(), Json::Str("modified".into())),
+        ]);
+        let request = Json::Obj(vec![
+            ("filePath".into(), Json::Str(target)),
+            ("stage".into(), Json::Str("unstaged".into())),
+            ("expected".into(), Json::Arr(vec![row])),
+        ]);
+        let result =
+            service.call("wt.revertChange", &Json::Obj(vec![("request".into(), request)])).unwrap();
+        assert_eq!(result.get("success"), Some(&Json::Bool(true)), "{}", result.stringify());
+        assert_eq!(std::fs::read_to_string(root.join("file[1].txt")).unwrap(), "original\n");
+        assert_eq!(std::fs::read_to_string(root.join("file1.txt")).unwrap(), "unstaged too\n");
+        assert_eq!(run(&["diff", "--cached", "--name-only"]).trim(), "file1.txt");
+    }
+}
+
+#[test]
+fn reverting_an_add_add_conflict_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let cwd = root.to_str().unwrap();
+    let run = |args: &[&str]| {
+        git(cwd, &args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>(), false)
+    };
+    run(&["init", "-q", "--initial-branch=main"]);
+    run(&["config", "core.autocrlf", "false"]);
+    run(&["config", "user.name", "Test"]);
+    run(&["config", "user.email", "test@example.com"]);
+    run(&["config", "commit.gpgsign", "false"]);
+    run(&["commit", "--allow-empty", "-q", "-m", "base"]);
+    std::fs::write(root.join("conflict.txt"), "theirs\n").unwrap();
+    run(&["add", "--", "conflict.txt"]);
+    let tree = run(&["write-tree"]);
+    let other = run(&["commit-tree", tree.trim(), "-p", "HEAD", "-m", "theirs"]);
+    run(&["update-ref", "refs/heads/topic", other.trim()]);
+    std::fs::write(root.join("conflict.txt"), "ours\n").unwrap();
+    run(&["add", "--", "conflict.txt"]);
+    run(&["commit", "-q", "-m", "ours"]);
+    git(cwd, &["merge".into(), "--no-edit".into(), "topic".into()], true);
+    assert!(run(&["status", "--porcelain"]).starts_with("AA "));
+    std::fs::write(root.join("conflict.txt"), "resolution in progress\n").unwrap();
+    let target = root.join("conflict.txt").to_string_lossy().into_owned();
+    let repo = RepoGit::new(cwd, Route::Host, &ProcessSpawner, None, Host::current());
+    let service = GitServices::new(&repo, Arc::new(AtomicBool::new(false)));
+    let rows = ["staged", "unstaged"]
+        .into_iter()
+        .map(|stage| {
+            Json::Obj(vec![
+                ("filePath".into(), Json::Str(target.clone())),
+                ("stage".into(), Json::Str(stage.into())),
+                ("status".into(), Json::Str("conflict".into())),
+            ])
+        })
+        .collect();
+    let request = Json::Obj(vec![
+        ("filePath".into(), Json::Str(target)),
+        ("stage".into(), Json::Str("staged".into())),
+        ("expected".into(), Json::Arr(rows)),
+    ]);
+    let result =
+        service.call("wt.revertChange", &Json::Obj(vec![("request".into(), request)])).unwrap();
+    assert_eq!(result.get("success"), Some(&Json::Bool(false)));
+    assert_eq!(
+        result.get("error").and_then(Json::as_str),
+        Some("Resolve the merge conflict before reverting this file.")
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("conflict.txt")).unwrap(),
+        "resolution in progress\n"
+    );
+    assert!(!run(&["ls-files", "-u"]).is_empty());
+}
+
+#[test]
 fn discard_all_removes_three_mixed_staged_and_untracked_files() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().canonicalize().unwrap();
@@ -136,6 +278,7 @@ fn discard_all_removes_three_mixed_staged_and_untracked_files() {
         git(cwd, &args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>(), false)
     };
     run(&["init", "-q"]);
+    run(&["config", "core.autocrlf", "false"]);
     run(&["config", "user.name", "Test"]);
     run(&["config", "user.email", "test@example.com"]);
     std::fs::write(root.join("tracked.txt"), "tracked\n").unwrap();
@@ -165,6 +308,7 @@ fn discard_all_keeps_staged_additions_and_deletions_working() {
         git(cwd, &args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>(), false)
     };
     run(&["init", "-q"]);
+    run(&["config", "core.autocrlf", "false"]);
     run(&["config", "user.name", "Test"]);
     run(&["config", "user.email", "test@example.com"]);
     std::fs::write(root.join("deleted"), "original\n").unwrap();
@@ -199,6 +343,7 @@ fn discard_all_reports_changes_that_remain() {
     };
     for path in [&source, &root] {
         run(path, &["init", "-q"]);
+        run(path, &["config", "core.autocrlf", "false"]);
         run(path, &["config", "user.name", "Test"]);
         run(path, &["config", "user.email", "test@example.com"]);
     }
@@ -216,6 +361,7 @@ fn discard_all_reports_changes_that_remain() {
             "module",
         ],
     );
+    run(&root.join("module"), &["config", "core.autocrlf", "false"]);
     run(&root, &["commit", "-q", "-m", "add submodule"]);
     std::fs::write(root.join("module/file"), "edited\n").unwrap();
     let repo =
@@ -560,7 +706,12 @@ mod wsl {
         let calls = recorder.calls.lock().unwrap();
         let add = calls.last().unwrap();
         assert!(
-            add.argv.ends_with(&["add".into(), "--".into(), "/home/tester/repo/a.txt".into()]),
+            add.argv.ends_with(&[
+                "--literal-pathspecs".into(),
+                "add".into(),
+                "--".into(),
+                "/home/tester/repo/a.txt".into()
+            ]),
             "{:?}",
             add.argv
         );

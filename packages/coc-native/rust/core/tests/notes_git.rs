@@ -604,6 +604,28 @@ fn awkward_names_in_status_diffs_and_commits() {
 }
 
 #[test]
+fn checkpoint_commits_only_the_literal_bracketed_path() {
+    git_env();
+    let scratch = tempfile::tempdir().unwrap();
+    let notes = notes_dir(&dunce_canonical(scratch.path()));
+    let mut runner = Runner { notes: notes.clone() };
+    let mut g = NotesGit::new(notes.clone(), &mut runner);
+    g.init().unwrap();
+    for name in ["file[1].txt", "file1.txt"] {
+        write_note(&notes, name, "original\n");
+    }
+    g.commit(Some("base"), None).unwrap();
+    for name in ["file[1].txt", "file1.txt"] {
+        write_note(&notes, name, "changed\n");
+    }
+    let checkpoint = g.commit(Some("picked"), Some(&["file[1].txt".to_owned()])).unwrap();
+    let diff = g.diff(checkpoint.hash.as_deref()).unwrap();
+    assert_eq!(paths_and_statuses(&diff), [("file[1].txt".to_owned(), "M".to_owned())]);
+    assert_eq!(g.status().unwrap().unstaged, ["file1.txt"]);
+    assert_eq!(std::fs::read_to_string(Path::new(&notes).join("file1.txt")).unwrap(), "changed\n");
+}
+
+#[test]
 fn restore_writes_the_exact_bytes_of_the_version() {
     git_env();
     let scratch = tempfile::tempdir().unwrap();

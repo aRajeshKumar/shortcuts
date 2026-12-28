@@ -117,6 +117,8 @@ export interface BrowserHostedView {
     /** Forward Ctrl/Cmd+1–9 and modifier holds to `tabShortcut` instead of the page. Web content only. */
     setTabShortcuts?(enabled: boolean): void | Promise<void>;
     setBounds(bounds: HtmlPageBounds | null): void | Promise<void>;
+    /** Engines painted above the page only: the placed view as an image data URL, shown in its place while a menu covers it. */
+    capturePicture?(): Promise<string>;
     /** Background browser control: keep a hidden view rendering at its last size without showing or focusing it. */
     setBackgroundControl?(enabled: boolean): void | Promise<void>;
     focus(): void | Promise<void>;

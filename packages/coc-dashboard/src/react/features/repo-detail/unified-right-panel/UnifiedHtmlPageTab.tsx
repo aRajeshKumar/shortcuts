@@ -115,7 +115,8 @@ export function UnifiedHtmlPageTab({
             bridge={opened ? bridge : undefined}
             viewId={embed === 'webview' ? viewId : pageId}
             embed={embed}
-            shown={opened && active && visible && !failed && (embed === 'webview' || !nativeCovered)}
+            shown={opened && active && visible && !failed}
+            covered={nativeCovered}
             surfaceHidden={failed}
             placeholderTestId="html-page-placeholder"
             toolbar={toolbar}

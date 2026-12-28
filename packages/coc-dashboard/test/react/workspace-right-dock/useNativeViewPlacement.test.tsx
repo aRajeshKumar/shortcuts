@@ -215,6 +215,147 @@ describe('useNativeViewPlacement', () => {
         await waitFor(() => expect(placement.hide).toHaveBeenCalled());
     });
 
+    describe('with a picture of the page', () => {
+        const PICTURE = 'data:image/jpeg;base64,cGFnZQ==';
+        const capturePicture = vi.fn<() => Promise<string>>();
+        const withPicture = { ...placement, capturePicture };
+        const mountWithPicture = () => {
+            const ref = { current: placeholder };
+            return renderHook(({ covered }) => useNativeViewPlacement(ref, true, withPicture, covered), { initialProps: { covered: false } });
+        };
+        const picture = () => placeholder.querySelector('img');
+        const menuBox = { left: 700, top: 100, width: 200, height: 160 };
+
+        /** Stands in for Chromium's element timing: reports the placeholder's picture as painted. */
+        let paint: () => void;
+        let autoPaint: boolean;
+        beforeEach(() => {
+            autoPaint = true;
+            vi.stubGlobal('PerformanceObserver', class {
+                constructor(private readonly callback: (list: { getEntries(): unknown[] }) => void) {}
+                observe() {
+                    paint = () => this.callback({ getEntries: () => [{ element: picture() }] });
+                    if (autoPaint) setTimeout(() => paint(), 0);
+                }
+                disconnect() { this.callback = () => {}; }
+            });
+            capturePicture.mockReset().mockResolvedValue(PICTURE);
+            HTMLImageElement.prototype.decode = vi.fn(async () => {});
+        });
+        afterEach(() => { Reflect.deleteProperty(HTMLImageElement.prototype, 'decode'); });
+
+        // Regression: opening the browser's ⋯ menu left a blank page behind it.
+        it('shows the picture before hiding the page under a menu, and brings the page back after it', async () => {
+            placement.hide.mockImplementation(() => { expect(picture()?.src).toBe(PICTURE); });
+            mountWithPicture();
+            const menu = addOverlay(menuBox, { role: 'menu', 'data-native-view-overlay': '' });
+            await waitFor(() => expect(placement.hide).toHaveBeenCalledOnce());
+            expect(picture()?.style).toMatchObject({ width: '400px', height: '400px' });
+            menu.style.top = '101px';
+            await new Promise(resolve => setTimeout(resolve, 10));
+            expect(capturePicture).toHaveBeenCalledOnce();
+            placement.setBounds.mockClear();
+            menu.remove();
+            await waitFor(() => expect(placement.setBounds).toHaveBeenCalled());
+            expect(placement.hide).toHaveBeenCalledOnce();
+            placement.hide.mockReset();
+        });
+
+        it('keeps the page up until the picture is painted', async () => {
+            autoPaint = false;
+            mountWithPicture().rerender({ covered: true });
+            await waitFor(() => expect(picture()).toBeTruthy());
+            await new Promise(resolve => setTimeout(resolve, 50));
+            expect(placement.hide).not.toHaveBeenCalled();
+            paint();
+            await waitFor(() => expect(placement.hide).toHaveBeenCalledOnce());
+        });
+
+        it('leaves the page up when the menu closes before the picture is painted', async () => {
+            autoPaint = false;
+            const view = mountWithPicture();
+            view.rerender({ covered: true });
+            await waitFor(() => expect(picture()).toBeTruthy());
+            view.rerender({ covered: false });
+            paint();
+            await new Promise(resolve => setTimeout(resolve, 300));
+            expect(placement.hide).not.toHaveBeenCalled();
+        });
+
+        it.each([['a dialog', { role: 'dialog', 'aria-modal': 'true' }], ['an unmarked dropdown', {}]])('shows the picture under %s', async (_name, attrs) => {
+            mountWithPicture();
+            addOverlay(menuBox, attrs as Record<string, string>);
+            await waitFor(() => expect(placement.hide).toHaveBeenCalled());
+            expect(picture()?.src).toBe(PICTURE);
+        });
+
+        it('covers and uncovers when the panel says so', async () => {
+            const view = mountWithPicture();
+            view.rerender({ covered: true });
+            await waitFor(() => expect(placement.hide).toHaveBeenCalled());
+            expect(picture()).toBeTruthy();
+            placement.setBounds.mockClear();
+            view.rerender({ covered: false });
+            expect(placement.setBounds).toHaveBeenCalled();
+        });
+
+        it('drops a picture that arrives after the menu closed', async () => {
+            let finish!: (picture: string) => void;
+            capturePicture.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+            const view = mountWithPicture();
+            view.rerender({ covered: true });
+            view.rerender({ covered: false });
+            finish(PICTURE);
+            await new Promise(resolve => setTimeout(resolve, 300));
+            expect(picture()).toBeNull();
+            expect(placement.hide).not.toHaveBeenCalled();
+        });
+
+        it('never keeps a menu under the page for a slow picture', async () => {
+            let finish!: (picture: string) => void;
+            capturePicture.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+            mountWithPicture().rerender({ covered: true });
+            await waitFor(() => expect(placement.hide).toHaveBeenCalled());
+            expect(picture()).toBeNull();
+            finish(PICTURE);
+            await waitFor(() => expect(picture()).toBeTruthy());
+        });
+
+        it('reports a failed picture and still shows the menu', async () => {
+            const report = vi.spyOn(console, 'error').mockImplementation(() => {});
+            capturePicture.mockRejectedValue(new Error('gone'));
+            mountWithPicture().rerender({ covered: true });
+            await waitFor(() => expect(placement.hide).toHaveBeenCalled());
+            expect(report).toHaveBeenCalled();
+            expect(picture()).toBeNull();
+        });
+
+        it('never shows one tab the picture of another', async () => {
+            let finish!: (picture: string) => void;
+            capturePicture.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+            const ref = { current: placeholder };
+            const other = { setBounds: vi.fn(), hide: vi.fn(), capturePicture: vi.fn(async () => 'data:image/jpeg;base64,b3RoZXI=') };
+            const view = renderHook(({ owner, covered }) => useNativeViewPlacement(ref, true, owner, covered),
+                { initialProps: { owner: withPicture as typeof other, covered: false } });
+            view.rerender({ owner: withPicture as typeof other, covered: true });
+            view.rerender({ owner: other, covered: false });
+            view.rerender({ owner: other, covered: true });
+            await waitFor(() => expect(picture()?.src).toBe('data:image/jpeg;base64,b3RoZXI='));
+            finish(PICTURE);
+            await new Promise(resolve => setTimeout(resolve, 20));
+            expect(picture()?.src).toBe('data:image/jpeg;base64,b3RoZXI=');
+        });
+
+        it('takes no picture for a tab that is hidden, and removes the last one', async () => {
+            const view = mountWithPicture();
+            view.rerender({ covered: true });
+            await waitFor(() => expect(picture()).toBeTruthy());
+            view.unmount();
+            expect(picture()).toBeNull();
+            expect(capturePicture).toHaveBeenCalledOnce();
+        });
+    });
+
     it('hides the view when not shown and on unmount', () => {
         const { unmount } = mount();
         unmount();

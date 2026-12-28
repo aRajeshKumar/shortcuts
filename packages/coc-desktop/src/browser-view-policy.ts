@@ -162,6 +162,8 @@ export const BROWSER_VIEW_NAVIGATE_CHANNEL = 'coc-desktop:browser-view-navigate'
 export const BROWSER_VIEW_NAV_CHANNEL = 'coc-desktop:browser-view-nav';
 /** SPA → main: place the view `(viewId, rect)`; a null/empty rect hides it. */
 export const BROWSER_VIEW_SET_BOUNDS_CHANNEL = 'coc-desktop:browser-view-set-bounds';
+/** SPA → main: a picture of the shown view `(viewId)`, to show in its place while a menu covers it. */
+export const BROWSER_VIEW_PICTURE_CHANNEL = 'coc-desktop:browser-view-picture';
 /** SPA → main: hide the view `(viewId)` without destroying it. */
 export const BROWSER_VIEW_HIDE_CHANNEL = 'coc-desktop:browser-view-hide';
 /** SPA → main: destroy the view and its pop-ups `(viewId)`. */

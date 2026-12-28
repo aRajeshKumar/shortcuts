@@ -14,6 +14,8 @@ export const nativeViewAddressField = 'tap-target h-7 min-w-0 flex-1 rounded-ful
 /** The part of a desktop view bridge that places a native view. */
 export interface NativeViewBridge {
     setBounds(id: string, rect: { x: number; y: number; width: number; height: number } | null): void;
+    /** The shown view as an image data URL; absent when the desktop cannot take one. */
+    capturePicture?(id: string): Promise<string>;
     hide(id: string): void;
 }
 
@@ -24,6 +26,8 @@ export interface NativeViewTabProps {
     embed?: 'webview';
     /** Keep the native view over the placeholder (tab active, panel visible, page shown). */
     shown: boolean;
+    /** An overlay the DOM checks cannot see covers the view: a picture of the page stands in for it. */
+    covered?: boolean;
     /** Collapse the placeholder, e.g. while an error or empty state takes its place. */
     surfaceHidden: boolean;
     placeholderTestId: string;
@@ -39,14 +43,15 @@ export interface NativeViewTabProps {
  * a placeholder registered with the guest layer or native placement hook.
  */
 export function NativeViewTab({
-    bridge, viewId, embed, shown, surfaceHidden, placeholderTestId, toolbar, children, aside,
+    bridge, viewId, embed, shown, covered = false, surfaceHidden, placeholderTestId, toolbar, children, aside,
 }: NativeViewTabProps) {
     const placeholder = useRef<HTMLDivElement>(null);
     const placement = useMemo(() => bridge && embed !== 'webview' ? {
         setBounds: (rect: { x: number; y: number; width: number; height: number }) => bridge.setBounds(viewId, rect),
         hide: () => bridge.hide(viewId),
+        ...(bridge.capturePicture ? { capturePicture: () => bridge.capturePicture!(viewId) } : {}),
     } : null, [bridge, viewId, embed]);
-    useNativeViewPlacement(placeholder, shown, placement);
+    useNativeViewPlacement(placeholder, shown, placement, covered);
     useLayoutEffect(() => {
         if (embed !== 'webview' || !placeholder.current) return;
         return placeBrowserWebview(viewId, placeholder.current, shown && !surfaceHidden);
@@ -60,7 +65,7 @@ export function NativeViewTab({
                 <div className="flex min-h-0 flex-1" style={{ display: surfaceHidden ? 'none' : undefined }}>
                     <div
                         ref={placeholder}
-                        className="min-h-0 min-w-0 flex-1"
+                        className="min-h-0 min-w-0 flex-1 overflow-hidden"
                         style={{ display: surfaceHidden ? 'none' : undefined }}
                         data-testid={placeholderTestId}
                     />

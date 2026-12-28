@@ -212,6 +212,17 @@ describe('desktop history IPC', () => {
             expect(await invoke(policy.BROWSER_SITE_INFO_CHANNEL, event, 'site', 'w')).toEqual({ ok: false, reason: 'no-window' });
         }
     });
+    it('gives a picture of a view only to the exact registered SPA main frame that owns it', async () => {
+        const spa = owner(1), other = owner(2), foreign = owner(3, 'http://localhost:4000/foreign');
+        await invoke(policy.BROWSER_VIEW_OPEN_CHANNEL, spa.event, 'page', 'https://fixture.test/', 'w');
+        await expect(invoke(policy.BROWSER_VIEW_PICTURE_CHANNEL, spa.event, 'page')).rejects.toThrow('needs no picture');
+        mocks.views.at(-1).capturePicture = vi.fn(async () => 'data:image/jpeg;base64,cGFnZQ==');
+        expect(await invoke(policy.BROWSER_VIEW_PICTURE_CHANNEL, spa.event, 'page')).toBe('data:image/jpeg;base64,cGFnZQ==');
+        await expect(invoke(policy.BROWSER_VIEW_PICTURE_CHANNEL, other.event, 'page')).rejects.toThrow('not found');
+        for (const event of [foreign.event, { ...spa.event, senderFrame: {} }]) {
+            expect(() => invoke(policy.BROWSER_VIEW_PICTURE_CHANNEL, event, 'page')).toThrow('closed');
+        }
+    });
     it('wires address-menu Copy to native copy in the requesting SPA, preserving cut and editing', () => {
         const spa = owner(1), other = owner(2), foreign = owner(3, 'http://localhost:4000/foreign');
         expect(invoke(policy.BROWSER_ADDRESS_MENU_CHANNEL, spa.event, true)).toEqual({ ok: true });

@@ -268,6 +268,8 @@ export interface DesktopBrowserBridge {
     navigate(viewId: string, url: string): Promise<BrowserOpenResult>;
     nav(viewId: string, action: 'back' | 'forward' | 'reload' | 'stop'): void;
     setBounds(viewId: string, rect: { x: number; y: number; width: number; height: number } | null): void;
+    /** The shown page as an image data URL, for native engines a menu must cover; absent on older desktop hosts. */
+    capturePicture?(viewId: string): Promise<string>;
     hide(viewId: string): void;
     close(viewId: string): void;
     focus(viewId: string): void;

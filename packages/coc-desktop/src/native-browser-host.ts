@@ -319,6 +319,17 @@ export class NativeBrowserHost implements BrowserEngineHost {
                 entry.bounds = bounds;
                 await this.process.request('bounds', { viewId: id, bounds: this.bounds(entry) });
             },
+            ...(!entry.root ? { capturePicture: async () => {
+                live();
+                if (!entry.bounds) throw new BrowserHostError('invalid', 'Browser view is not shown.');
+                const zoom = entry.pageZoom / 100;
+                const result = await this.process.request('screenshot', {
+                    viewId: id, format: 'jpeg', quality: 90,
+                    rect: { x: 0, y: 0, width: entry.bounds.width / zoom, height: entry.bounds.height / zoom },
+                }) as { data?: unknown } | undefined;
+                if (typeof result?.data !== 'string' || !result.data) throw new BrowserHostError('invalid', 'Browser screenshot returned no image.');
+                return `data:image/jpeg;base64,${result.data}`;
+            } } satisfies Pick<BrowserHostedView, 'capturePicture'> : {}),
             setBackgroundControl: async enabled => {
                 if (entry.root || entry.background === enabled || this.views.get(id) !== entry) { return; }
                 entry.background = enabled;

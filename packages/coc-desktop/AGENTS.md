@@ -27,7 +27,7 @@ One browser serves the user, the AI and page previews.
 
 **Extension canvases** use separate guests that accept only saved canvas ids; see [canvas](../../.github/skills/coc-knowledge/references/spa/canvas.md).
 
-A WebView2 view paints above the page, so dialogs and menus that overlap it must hide it.
+WebView2 and WKWebView views paint above the page, so a dialog or menu that overlaps one hides it; the dashboard shows a picture of the page in its place (`useNativeViewPlacement`).
 
 ## Other rules
 

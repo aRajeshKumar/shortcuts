@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 
 /** Modal backdrops dim the whole window. Other explicit overlays block only the views they overlap. */
 const MODAL_BLOCKERS = '[role="dialog"][aria-modal="true"]';
@@ -41,18 +41,31 @@ function isCoveredByDom(node: HTMLElement, rect: DOMRect): boolean {
 export interface NativeViewPlacement {
     setBounds(rect: { x: number; y: number; width: number; height: number }): void;
     hide(): void;
+    /** The shown page as an image data URL; absent on desktops that cannot take one. */
+    capturePicture?(): Promise<string>;
 }
+
+/** The longest an overlay waits under the page for its picture. */
+const PICTURE_WAIT_MS = 250;
 
 /**
  * Keep a native desktop view (WebView2, drawn above the SPA) over its placeholder while `shown`. Native views always
- * paint over DOM content, so the view is hidden whenever the placeholder has no size, a modal dialog is up, or an
- * explicit overlay or hit-tested DOM content overlaps it.
+ * paint over DOM content, so while a modal dialog, an explicit overlay or hit-tested DOM content covers it (or the
+ * caller says it is `covered`), a picture of the page takes its place in the placeholder and the view is hidden.
  */
 export function useNativeViewPlacement(
     placeholder: RefObject<HTMLElement | null>,
     shown: boolean,
     placement: NativeViewPlacement | null,
+    covered = false,
 ): void {
+    const coveredRef = useRef(covered);
+    const updateRef = useRef<(() => void) | null>(null);
+    useEffect(() => {
+        if (coveredRef.current === covered) return;
+        coveredRef.current = covered;
+        updateRef.current?.();
+    }, [covered]);
     useEffect(() => {
         if (!placement) return;
         if (!shown) {
@@ -63,6 +76,51 @@ export function useNativeViewPlacement(
         if (!node) return;
         let frame = 0;
         let disposed = false;
+        let placed = false;
+        /** The current cover; replaced or cleared when the view returns, so a late picture is dropped. */
+        let cover: { timer: number; painted?: PerformanceObserver } | null = null;
+        const endCover = () => {
+            if (cover) window.clearTimeout(cover.timer);
+            cover?.painted?.disconnect();
+            cover = null;
+        };
+        const startCover = ({ width, height }: DOMRect) => {
+            node.replaceChildren();
+            if (!placed || !placement.capturePicture) {
+                cover = { timer: 0 };
+                placement.hide();
+                return;
+            }
+            const current: NonNullable<typeof cover> = cover = { timer: window.setTimeout(placement.hide, PICTURE_WAIT_MS) };
+            void (async () => {
+                try {
+                    const picture = new Image();
+                    picture.src = await placement.capturePicture!();
+                    await picture.decode();
+                    if (cover !== current) return;
+                    picture.alt = '';
+                    picture.draggable = false;
+                    // The size it was taken at: the page does not reflow while it is covered.
+                    Object.assign(picture.style, { display: 'block', maxWidth: 'none', width: `${width}px`, height: `${height}px` });
+                    // Hide the view only once the browser reports the picture on screen, so the page never blinks.
+                    // An animation frame is too early: it runs before the paint.
+                    picture.setAttribute('elementtiming', 'covered-page');
+                    await new Promise<void>(resolve => {
+                        current.painted = new PerformanceObserver(list => {
+                            if (list.getEntries().some(entry => (entry as PerformanceEntry & { element?: Element }).element === picture)) resolve();
+                        });
+                        current.painted.observe({ type: 'element' });
+                        node.replaceChildren(picture);
+                    });
+                    current.painted?.disconnect();
+                } catch (error) {
+                    console.error('Could not take a picture of the covered page:', error);
+                }
+                if (cover !== current) return;
+                window.clearTimeout(current.timer);
+                placement.hide();
+            })();
+        };
         const update = () => {
             if (disposed) {
                 return;
@@ -70,12 +128,21 @@ export function useNativeViewPlacement(
             frame = 0;
             const rect = node.getBoundingClientRect();
             const { x, y, width, height } = rect;
-            if (width > 0 && height > 0 && !document.querySelector(MODAL_BLOCKERS) && !isCoveredByDom(node, rect)) {
-                placement.setBounds({ x, y, width, height });
-            } else {
+            if (!(width > 0 && height > 0)) {
+                endCover();
+                placed = false;
+                node.replaceChildren();
                 placement.hide();
+            } else if (coveredRef.current || document.querySelector(MODAL_BLOCKERS) || isCoveredByDom(node, rect)) {
+                if (!cover) startCover(rect);
+            } else {
+                endCover();
+                placed = true;
+                // The picture stays below the returning view until the next cover, so the page never blinks.
+                placement.setBounds({ x, y, width, height });
             }
         };
+        updateRef.current = update;
         const schedule = () => {
             if (!disposed && !frame) frame = window.requestAnimationFrame(update);
         };
@@ -91,6 +158,9 @@ export function useNativeViewPlacement(
         window.addEventListener('scroll', schedule, true);
         return () => {
             disposed = true;
+            updateRef.current = null;
+            endCover();
+            node.replaceChildren();
             resize?.disconnect();
             mutations.disconnect();
             window.removeEventListener('resize', schedule);

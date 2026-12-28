@@ -171,6 +171,22 @@ describe('WKWebView overlay placement', () => {
         await host.dispose();
     });
 
+    it('takes a picture of the placed page at its page zoom, and refuses while it is hidden', async () => {
+        const { host, view } = await open(undefined, { pageZoomPercent: 125 });
+        await expect(view.capturePicture!()).rejects.toMatchObject({ reason: 'invalid' });
+        await view.setBounds(bounds);
+        mocks.request.mockResolvedValueOnce({ data: 'cGFnZQ==' });
+        expect(await view.capturePicture!()).toBe('data:image/jpeg;base64,cGFnZQ==');
+        expect(mocks.request).toHaveBeenLastCalledWith('screenshot', {
+            viewId: '7:tab:1', format: 'jpeg', quality: 90, rect: { x: 0, y: 0, width: 240, height: 160 },
+        });
+        mocks.request.mockResolvedValueOnce({});
+        await expect(view.capturePicture!()).rejects.toThrow('no image');
+        await view.close();
+        await expect(view.capturePicture!()).rejects.toMatchObject({ reason: 'not-found' });
+        await host.dispose();
+    });
+
     it('tracks owner move and resize only while placed, and stops after close', async () => {
         const { view } = await open();
         mocks.request.mockClear();

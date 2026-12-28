@@ -540,7 +540,8 @@ export function UnifiedBrowserTab({
             bridge={opened ? bridge : undefined}
             viewId={viewId}
             embed={embed}
-            shown={opened && active && visible && !failed && !cocPage && (embed === 'webview' || !nativeCovered)}
+            shown={opened && active && visible && !failed && !cocPage}
+            covered={nativeCovered}
             surfaceHidden={failed || !webUrl || Boolean(cocPage)}
             placeholderTestId="browser-placeholder"
             // The Automation tab is a fixed per-chat page with nowhere to

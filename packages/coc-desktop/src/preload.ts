@@ -94,6 +94,7 @@ const BROWSER_VIEW_ADOPT_CHANNEL = 'coc-desktop:browser-view-adopt';
 const BROWSER_VIEW_NAVIGATE_CHANNEL = 'coc-desktop:browser-view-navigate';
 const BROWSER_VIEW_NAV_CHANNEL = 'coc-desktop:browser-view-nav';
 const BROWSER_VIEW_SET_BOUNDS_CHANNEL = 'coc-desktop:browser-view-set-bounds';
+const BROWSER_VIEW_PICTURE_CHANNEL = 'coc-desktop:browser-view-picture';
 const BROWSER_VIEW_HIDE_CHANNEL = 'coc-desktop:browser-view-hide';
 const BROWSER_VIEW_CLOSE_CHANNEL = 'coc-desktop:browser-view-close';
 const BROWSER_OPEN_EXTERNAL_CHANNEL = 'coc-desktop:browser-open-external';
@@ -392,6 +393,8 @@ const browser = {
         ipcRenderer.send(BROWSER_VIEW_NAV_CHANNEL, viewId, action),
     setBounds: (viewId: string, rect: HtmlPageRect | null) =>
         ipcRenderer.send(BROWSER_VIEW_SET_BOUNDS_CHANNEL, viewId, rect),
+    /** The shown page as an image data URL. Rejects when the view is hidden or gone. */
+    capturePicture: (viewId: string): Promise<string> => ipcRenderer.invoke(BROWSER_VIEW_PICTURE_CHANNEL, viewId),
     hide: (viewId: string) => ipcRenderer.send(BROWSER_VIEW_HIDE_CHANNEL, viewId),
     close: (viewId: string) => ipcRenderer.send(BROWSER_VIEW_CLOSE_CHANNEL, viewId),
     focus: (viewId: string) => ipcRenderer.send(BROWSER_VIEW_FOCUS_CHANNEL, viewId),

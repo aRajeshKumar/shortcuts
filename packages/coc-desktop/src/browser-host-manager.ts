@@ -1335,6 +1335,15 @@ export class BrowserHostManager {
         return this.command(ownerId, viewId, view => view.setBounds(bounds));
     }
 
+    /** Rejects when the view is gone, hidden or drawn by an engine that menus already cover. */
+    async capturePicture(ownerId: number, viewId: unknown): Promise<string> {
+        const entry = this.entry(ownerId, viewId);
+        if (!entry || entry.closed) throw new BrowserHostError('not-found', 'Browser tab not found');
+        const view = await entry.ready;
+        if (!view.capturePicture) throw new BrowserHostError('unsupported', 'This browser view needs no picture');
+        return view.capturePicture();
+    }
+
     async close(ownerId: number, viewId: unknown, notify = false): Promise<void> {
         const entry = this.entry(ownerId, viewId);
         if (entry) { await this.closeEntry(entry, notify); }

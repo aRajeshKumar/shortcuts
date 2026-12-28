@@ -79,6 +79,24 @@ describe('QuickSwitcher', () => {
         expect(summaries).toHaveBeenCalledWith({ type: 'chat', archived: false, limit: 200 }, expect.anything());
     });
 
+    it('keeps the result list the same height with many, one and no results', async () => {
+        render(<QuickSwitcher />);
+        pressCtrlK();
+        await waitFor(() => expect(screen.getByText('Fix flaky test')).toBeTruthy());
+        const input = screen.getByTestId('quick-switcher-input');
+        const heightClass = () => screen.getByTestId('quick-switcher-body').className.split(' ').filter(c => c.startsWith('md:'));
+        const many = heightClass();
+        expect(many).toContain('md:h-[min(52vh,480px)]');
+        expect(screen.getByTestId('quick-switcher-body').contains(screen.getByTestId('quick-switcher-results'))).toBe(true);
+        expect(screen.getByTestId('quick-switcher-results').className).not.toMatch(/md:(min-h|max-h|h-)/);
+        fireEvent.change(input, { target: { value: 'Settings' } });
+        await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(1));
+        expect(heightClass()).toEqual(many);
+        fireEvent.change(input, { target: { value: 'zzzqqqxxx' } });
+        await waitFor(() => expect(screen.getByTestId('quick-switcher-empty')).toBeTruthy());
+        expect(heightClass()).toEqual(many);
+    });
+
     it('filters as you type and Enter navigates to the selected item', async () => {
         render(<QuickSwitcher />);
         pressCtrlK();

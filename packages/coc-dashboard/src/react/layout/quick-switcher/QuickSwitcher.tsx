@@ -299,6 +299,7 @@ export function QuickSwitcherDialog({ onClose }: { onClose: () => void }) {
                             className={cn('whitespace-nowrap rounded-lg px-3 py-1.5 text-[12px] focus-visible:outline focus-visible:outline-2', category === value ? 'bg-[#e9e9e9] font-semibold dark:bg-line-dark' : 'text-ink-faint hover:bg-black/5 dark:hover:bg-white/5')}>{label}</button>
                     ))}
                 </div>
+                <div className="flex min-h-0 flex-1 flex-col md:h-[min(52vh,480px)] md:flex-none" data-testid="quick-switcher-body">
                 <div role="status" aria-live="polite" className="px-5 text-xs text-ink-faint">
                     {(summaryLoading || searching) && <p className="my-2">{searching ? tr('layout.searchingChats') : tr('layout.loadingRecentChats')}</p>}
                     {!searching && !summaryLoading && <span className="sr-only">{tr('layout.countResults', { count: results.length })}</span>}
@@ -307,7 +308,7 @@ export function QuickSwitcherDialog({ onClose }: { onClose: () => void }) {
                 {(summaryError || (fullText && searchState?.query === query && searchState.error)) &&
                     <div role="alert" className="px-5 py-2 text-xs text-[#b91c1c] dark:text-danger-dark">{tr('layout.summaryErrorProjectsAndActionsAreStill', { summaryError: summaryError || searchState?.error })}</div>}
                 <ul ref={listRef} id="quick-switcher-results" role="listbox" aria-label={tr('layout.searchResults')} aria-busy={summaryLoading || searching}
-                    className="m-0 min-h-0 flex-1 list-none overflow-y-auto p-2 md:max-h-[min(52vh,480px)] md:min-h-[200px]" data-testid="quick-switcher-results">
+                    className="m-0 min-h-0 flex-1 list-none overflow-y-auto p-2" data-testid="quick-switcher-results">
                     {results.length === 0 && !searching && !summaryLoading && !(fullText && searchState?.query === query && searchState.error) && <li role="presentation" className="px-4 py-12 text-center text-sm text-ink-faint" data-testid="quick-switcher-empty">{tr('layout.noMatchesTryAnotherSearchOr')}</li>}
                     {results.map(({ item, section }, i) => (
                         <Fragment key={item.key}>
@@ -329,6 +330,7 @@ export function QuickSwitcherDialog({ onClose }: { onClose: () => void }) {
                         </Fragment>
                     ))}
                 </ul>
+                </div>
                 <div className="flex flex-wrap items-center gap-4 border-t border-[#e5e5e5] px-5 py-3 text-[11px] text-ink-faint dark:border-line-dark">
                     <span><Tr k="layout.navigate" tags={{ kbd: <kbd /> }} /></span><span><Tr k="layout.open" tags={{ kbd: <kbd /> }} /></span><span><Tr k="layout.escClose" tags={{ kbd: <kbd /> }} /></span>
                     <span className="ml-auto">{tr('layout.chatMessagesOnThisServer')}</span>

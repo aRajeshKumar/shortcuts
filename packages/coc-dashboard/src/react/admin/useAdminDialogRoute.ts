@@ -15,6 +15,14 @@ import { useApp } from '../contexts/AppContext';
 import { parseAdminSubTab, tabFromHash } from '../layout/dashboardRoutes';
 import { isAdminShellHash, resolveAdminCloseHash } from './adminDialogRoute';
 
+/** History state key: how many admin entries sit between an entry and the page Admin was opened over. */
+const ADMIN_DEPTH_KEY = 'cocAdminDepth';
+
+function entryDepth(): number | null {
+    const depth = (window.history.state as Record<string, unknown> | null)?.[ADMIN_DEPTH_KEY];
+    return typeof depth === 'number' ? depth : null;
+}
+
 export interface AdminDialogRoute {
     open: boolean;
     close: () => void;
@@ -28,15 +36,27 @@ export function useAdminDialogRoute(): AdminDialogRoute {
     // The hash to return to on close. Recorded from `location.hash` rather than from `state.activeTab` so the full
     // deep link (repo, sub-tab, selected chat) is restored, not just the tab.
     const previousHashRef = useRef<string>('');
+    // Depth of the last routed entry: 0 off Admin, null when unknown (a cold deep link).
+    const depthRef = useRef<number | null>(null);
+    const closingRef = useRef(false);
 
     useEffect(() => {
         if (typeof window === 'undefined') return;
         const record = () => {
             const current = window.location.hash;
             setHash(current);
+            closingRef.current = false;
             if (!isAdminShellHash(current)) {
                 previousHashRef.current = current;
+                depthRef.current = 0;
+                return;
             }
+            let depth = entryDepth();
+            if (depth === null && depthRef.current !== null) {
+                depth = depthRef.current + 1;
+                window.history.replaceState({ ...window.history.state, [ADMIN_DEPTH_KEY]: depth }, '', window.location.href);
+            }
+            depthRef.current = depth;
         };
         record();
         window.addEventListener('hashchange', record);
@@ -69,8 +89,15 @@ export function useAdminDialogRoute(): AdminDialogRoute {
         }
     }, [hash, state.activeAdminSubTab, dispatch]);
 
+    // Close never adds a history entry, so Back on the page underneath doesn't land on Admin again.
     const close = useCallback(() => {
-        window.location.hash = resolveAdminCloseHash(previousHashRef.current);
+        const depth = entryDepth();
+        if (!depth) {
+            window.location.replace(resolveAdminCloseHash(previousHashRef.current));
+        } else if (!closingRef.current) {
+            closingRef.current = true;
+            window.history.go(-depth);
+        }
     }, []);
 
     return { open, close };

@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, fireEvent } from '@testing-library/react';
+import { act, fireEvent, waitFor } from '@testing-library/react';
 import { useEffect } from 'react';
 
 import { mockViewport } from '../../helpers/viewport-mock';
@@ -137,7 +137,7 @@ describe('admin dialog routing', () => {
         unmount();
     });
 
-    it('closing restores the hash the user came from', () => {
+    it('closing restores the hash the user came from', async () => {
         setHash('#repos/my-repo/chats');
         const { getByTestId, unmount } = renderWithProviders(<Harness />);
 
@@ -145,7 +145,26 @@ describe('admin dialog routing', () => {
         expect(document.getElementById('admin-dialog')).not.toBeNull();
 
         fireEvent.click(getByTestId('dialog-close-btn'));
+        await waitFor(() => expect(window.location.hash).toBe('#repos/my-repo/chats'));
+
+        unmount();
+    });
+
+    it('closing leaves no Admin entry behind Back (open thread, open and close Admin, go back)', async () => {
+        setHash('#repos');
+        const { getByTestId, unmount } = renderWithProviders(<Harness />);
+        setHash('#repos/my-repo/chats');
+        setHash('#admin');
+        setHash('#admin/data');
+
+        fireEvent.click(getByTestId('dialog-close-btn'));
+        fireEvent.click(getByTestId('dialog-close-btn'));
+        await waitFor(() => expect(document.getElementById('admin-dialog')).toBeNull());
         expect(window.location.hash).toBe('#repos/my-repo/chats');
+
+        act(() => { window.history.back(); });
+        await waitFor(() => expect(window.location.hash).toBe('#repos'));
+        expect(document.getElementById('admin-dialog')).toBeNull();
 
         unmount();
     });
@@ -177,7 +196,7 @@ describe('admin dialog routing', () => {
         unmount();
     });
 
-    it('Escape closes the dialog', () => {
+    it('Escape closes the dialog', async () => {
         setHash('#repos/my-repo/chats');
         const { unmount } = renderWithProviders(<Harness />);
 
@@ -185,7 +204,7 @@ describe('admin dialog routing', () => {
         expect(document.getElementById('admin-dialog')).not.toBeNull();
 
         fireEvent.keyDown(document, { key: 'Escape' });
-        expect(window.location.hash).toBe('#repos/my-repo/chats');
+        await waitFor(() => expect(window.location.hash).toBe('#repos/my-repo/chats'));
 
         unmount();
     });
@@ -227,7 +246,7 @@ function ShellHarness({ classic }: { classic: boolean }) {
 }
 
 describe('admin dialog in the Projects look (no Router)', () => {
-    it('opens from the gear and closes again', () => {
+    it('opens from the gear and closes again', async () => {
         setHash('#repos/my-repo/chats');
         const { getByTestId, unmount } = renderWithProviders(<ShellHarness classic={false} />);
         expect(document.getElementById('admin-dialog')).toBeNull();
@@ -236,14 +255,13 @@ describe('admin dialog in the Projects look (no Router)', () => {
         expect(document.getElementById('admin-dialog')).not.toBeNull();
 
         fireEvent.click(getByTestId('dialog-close-btn'));
-        act(() => { window.dispatchEvent(new HashChangeEvent('hashchange')); });
+        await waitFor(() => expect(document.getElementById('admin-dialog')).toBeNull());
         expect(window.location.hash).toBe('#repos/my-repo/chats');
-        expect(document.getElementById('admin-dialog')).toBeNull();
 
         unmount();
     });
 
-    it('closes after switching from the classic look to the Projects look while open', () => {
+    it('closes after switching from the classic look to the Projects look while open', async () => {
         setHash('#repos/my-repo/chats');
         const { getByTestId, rerender, unmount } = renderWithProviders(<ShellHarness classic />);
 
@@ -257,9 +275,8 @@ describe('admin dialog in the Projects look (no Router)', () => {
         expect(document.getElementById('admin-dialog')).not.toBeNull();
 
         fireEvent.click(getByTestId('dialog-close-btn'));
-        act(() => { window.dispatchEvent(new HashChangeEvent('hashchange')); });
+        await waitFor(() => expect(document.getElementById('admin-dialog')).toBeNull());
         expect(window.location.hash).toBe('#repos/my-repo/chats');
-        expect(document.getElementById('admin-dialog')).toBeNull();
 
         unmount();
     });

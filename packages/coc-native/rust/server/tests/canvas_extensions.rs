@@ -168,3 +168,37 @@ async fn a_chat_reopened_while_its_extension_ends_gets_a_new_one() {
     std::fs::remove_file(&beat).unwrap();
     beats(&beat).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_purge_waits_for_the_cleanups_that_may_write_in_its_folder() {
+    let chats = ChatDatabase::default();
+    let extensions = CanvasExtensions::new(chats.clone(), common::delivery(&chats));
+    extensions.cleaned("ws").await;
+    let (other, mine) = (extensions.cleaning("other"), extensions.cleaning("ws"));
+    extensions.cleaned("elsewhere").await;
+    // The purge starts while the clean-up still runs, then deletes the folder.
+    let folder = tempfile::tempdir().unwrap().keep();
+    std::fs::create_dir_all(folder.join("canvases")).unwrap();
+    let purge = tokio::spawn({
+        let (extensions, folder) = (extensions.clone(), folder.clone());
+        async move {
+            extensions.cleaned("ws").await;
+            std::fs::remove_dir_all(folder)
+        }
+    });
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(!purge.is_finished());
+    drop(other);
+    // The clean-up writes before it ends.
+    std::fs::create_dir_all(folder.join("canvases/locks")).unwrap();
+    std::fs::write(folder.join("canvases/locks/plan.lock"), "").unwrap();
+    drop(mine);
+    tokio::time::timeout(WAIT, purge).await.unwrap().unwrap().unwrap();
+    assert!(!folder.exists());
+    // A sweep may reach any workspace.
+    let sweep = extensions.cleaning("");
+    let blocked = tokio::time::timeout(Duration::from_millis(100), extensions.cleaned("ws")).await;
+    assert!(blocked.is_err());
+    drop(sweep);
+    extensions.cleaned("ws").await;
+}

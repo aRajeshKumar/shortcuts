@@ -164,6 +164,30 @@ struct Inner {
     queues: Mutex<HashMap<Owner, Weak<tokio::sync::Mutex<()>>>>,
     /// Held while a deleted chat's files go.
     deleting: tokio::sync::Mutex<()>,
+    /// The cleanups under way after deleted chats, by workspace. A sweep that
+    /// may reach any workspace counts under the empty name.
+    cleanups: Mutex<HashMap<String, usize>>,
+    cleaned: tokio::sync::Notify,
+}
+
+/// A cleanup of a deleted chat's canvases, from its start to its end.
+pub struct Cleanup {
+    extensions: CanvasExtensions,
+    workspace: String,
+}
+
+impl Drop for Cleanup {
+    fn drop(&mut self) {
+        let mut cleanups = lock(&self.extensions.0.cleanups);
+        if let Some(count) = cleanups.get_mut(&self.workspace) {
+            *count -= 1;
+            if *count == 0 {
+                cleanups.remove(&self.workspace);
+            }
+        }
+        drop(cleanups);
+        self.extensions.0.cleaned.notify_waiters();
+    }
 }
 
 /// Keeps canvases closed while all data is wiped.
@@ -189,7 +213,32 @@ impl CanvasExtensions {
             state: Mutex::default(),
             queues: Mutex::default(),
             deleting: tokio::sync::Mutex::default(),
+            cleanups: Mutex::default(),
+            cleaned: tokio::sync::Notify::new(),
         }))
+    }
+
+    /// Counts a cleanup in `workspace` (empty: in any) until the answer is dropped.
+    pub fn cleaning(&self, workspace: &str) -> Cleanup {
+        *lock(&self.0.cleanups).entry(workspace.to_owned()).or_default() += 1;
+        Cleanup { extensions: self.clone(), workspace: workspace.to_owned() }
+    }
+
+    /// Waits until no cleanup that may write in `workspace` runs.
+    pub async fn cleaned(&self, workspace: &str) {
+        loop {
+            let done = self.0.cleaned.notified();
+            tokio::pin!(done);
+            done.as_mut().enable();
+            let running = {
+                let cleanups = lock(&self.0.cleanups);
+                cleanups.contains_key(workspace) || cleanups.contains_key("")
+            };
+            if !running {
+                return;
+            }
+            done.await;
+        }
     }
 
     /// Closes every canvas and deletes what the extensions kept, for a wipe of

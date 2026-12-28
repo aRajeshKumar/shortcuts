@@ -115,6 +115,28 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Names what is still in a folder that could not be deleted, for the error.
+fn left_over(folder: &Path) -> String {
+    let mut names = Vec::new();
+    let mut open = vec![folder.to_path_buf()];
+    while let Some(dir) = open.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            match entry.file_type() {
+                Ok(kind) if kind.is_dir() => open.push(path),
+                _ => names.push(path.strip_prefix(folder).unwrap_or(&path).display().to_string()),
+            }
+        }
+    }
+    names.sort();
+    names.truncate(20);
+    match names.is_empty() {
+        true => String::new(),
+        false => format!(" (left: {})", names.join(", ")),
+    }
+}
+
 fn impossible(what: &str) -> String {
     format!("{what} is not possible on this CoC server")
 }
@@ -521,6 +543,11 @@ impl Inner {
             }
         }
         let (id, workspace) = (id.to_owned(), record.prop("workspaceId").js_string());
+        // Deleting a chat deletes its canvases after the answer. Those cleanups
+        // write in the folders that go next, so they end first.
+        if let Some(extensions) = &self.stores.canvas_extensions {
+            extensions.cleaned(&workspace).await;
+        }
         let data_dir = self.data_dir.clone();
         let folder = Path::new(&data_dir).join("repos").join(&workspace);
         let store = self.stores.chats.as_ref().and_then(Store::open);
@@ -536,7 +563,8 @@ impl Inner {
             }
             match std::fs::remove_dir_all(&folder) {
                 Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                    Err(format!("cannot delete the data of sandbox {id}: {error}"))
+                    let left = left_over(&folder);
+                    Err(format!("cannot delete the data of sandbox {id}: {error}{left}"))
                 }
                 _ => Ok(()),
             }

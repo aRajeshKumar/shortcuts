@@ -184,20 +184,26 @@ impl OwnCanvases {
                 let (Some(id), Some(workspace)) = (chat["id"].as_str(), workspace) else { return };
                 let owner = Owner { workspace_id: workspace.into(), process_id: id.into() };
                 let this = self.clone();
+                let cleaning = this.0.extensions.cleaning(workspace);
                 tokio::spawn(async move {
+                    let _cleaning = cleaning;
                     let done = this.0.extensions.stop_chat(&owner, true).await;
                     this.report("delete the canvases of a chat", done);
                 });
             }
             "chats-deleted" => {
                 let this = self.clone();
+                let cleaning = this.0.extensions.cleaning("");
                 tokio::spawn(async move {
+                    let _cleaning = cleaning;
                     this.report("clean up canvases", this.0.extensions.sweep(false).await);
                 });
             }
             "repo-changed" if body["action"] == "removed" => {
                 let (this, repo) = (self.clone(), text("repoId"));
+                let cleaning = this.0.extensions.cleaning(&repo);
                 tokio::spawn(async move {
+                    let _cleaning = cleaning;
                     let extensions = &this.0.extensions;
                     let done = async {
                         extensions.remove_workspace(&repo).await?;

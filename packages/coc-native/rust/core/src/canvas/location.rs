@@ -134,6 +134,28 @@ fn lock_file(data_dir: &str, ws: &str, name: &str) -> Result<File, Failure> {
     file.map_err(|e| Failure::io(&e, "open", &path, None))
 }
 
+/// [`lock_file`] for a read: it never makes the workspace's own folder, so a
+/// workspace that is being deleted is not made again.
+fn lock_file_if_there(data_dir: &str, ws: &str, name: &str) -> Result<Option<File>, Failure> {
+    let top = join(&[&workspace_dir(data_dir, ws), CANVASES_DIR_NAME]);
+    let dir = join(&[&top, LOCKS_DIR_NAME]);
+    for made in [&top, &dir] {
+        match fs::create_dir(made) {
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+            Err(e) if e.kind() != ErrorKind::AlreadyExists => {
+                return Err(Failure::io(&e, "mkdir", made, None))
+            }
+            _ => {}
+        }
+    }
+    let path = join(&[&dir, name]);
+    match File::options().write(true).create(true).truncate(false).open(&path) {
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(Failure::io(&e, "open", &path, None)),
+        Ok(file) => Ok(Some(file)),
+    }
+}
+
 fn lock_error(ws: &str, error: std::io::Error) -> Failure {
     Failure::io(&error, "lock", ws, None)
 }
@@ -200,7 +222,9 @@ pub(super) fn open(data_dir: &str, ws: &str) -> Result<Place, Failure> {
     }
     loop {
         let owner = read_location(data_dir, ws)?.project.unwrap_or_else(|| ws.to_owned());
-        let held = lock_file(data_dir, &owner, USE_LOCK)?;
+        let Some(held) = lock_file_if_there(data_dir, &owner, USE_LOCK)? else {
+            return Ok(default(None));
+        };
         held.lock_shared().map_err(|e| lock_error(&owner, e))?;
         // It may have been linked to its project before the lock was held.
         if read_location(data_dir, ws)?.project.unwrap_or_else(|| ws.to_owned()) != owner {
@@ -748,4 +772,22 @@ fn copy_and_switch(
         return Ok(total);
     }
     unreachable!("the last pass returns")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_read_of_a_deleted_workspace_does_not_make_its_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().to_string_lossy().into_owned();
+        let ws = "sandbox-gone";
+        // The read saw the folder, which was deleted before it made its lock.
+        assert!(lock_file_if_there(&data, ws, USE_LOCK).unwrap().is_none());
+        assert!(open(&data, ws).is_ok());
+        assert!(!fsx::exists(&workspace_dir(&data, ws)));
+        let repos = join(&[&data, "repos"]);
+        assert!(fs::read_dir(repos).map_or(true, |mut dir| dir.next().is_none()));
+    }
 }

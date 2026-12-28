@@ -328,6 +328,24 @@ impl BoundHost<'_> {
                 update_server(machines.servers.as_ref()?, &machines.kept, first, action).await
             }
             "directory.list" => self.directory(machines.remotes()?).await,
+            "directory.conversationServer" => {
+                let id = first.js_string();
+                if machines.peers.as_ref().and_then(PeerLinks::identity).as_deref()
+                    == Some(id.as_str())
+                {
+                    Ok(Js::obj(vec![("local", Js::Bool(true))]))
+                } else {
+                    let servers = machines.servers.as_ref()?.list();
+                    let found =
+                        servers.iter().find(|server| server.prop("id") == first).or_else(|| {
+                            servers.iter().find(|server| server.prop("serverIdentity") == first)
+                        });
+                    Ok(Js::obj(vec![(
+                        "serverId",
+                        found.map(|server| server.prop("id")).unwrap_or(Js::Undef),
+                    )]))
+                }
+            }
             "directory.entry" => {
                 let listed = self.directory(machines.remotes()?).await;
                 listed.map(|listed| {

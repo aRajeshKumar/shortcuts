@@ -8,6 +8,8 @@
 //! - `chats.summarize(transcript, query, meta)`: an AI summary, or nothing;
 //! - `workspaces.name(id)`, `directory.entry(id)`, `directory.list()`,
 //!   `workspaces.git(targets)`: one git summary per target, in order;
+//! - `directory.conversationServer(id)`: a saved server id, this server's
+//!   identity, or an unknown address owner;
 //! - `directory.chatSummaries(server, workspace, filter)`,
 //!   `directory.chatTurns(server, workspace, chat)`, `threads.remote(chat)`:
 //!   chats on other servers;
@@ -55,6 +57,42 @@ pub(super) fn parse_remote_key(key: &str) -> Option<(String, String)> {
     Some((part(server)?, part(workspace)?))
 }
 
+/// Saved server ids belong to the server that made the address. Only an exact
+/// local owner may stand in for an unknown id; known remotes never fall back.
+async fn conversation_workspace(
+    key: &str,
+    chat: Option<&Js>,
+    ctx: &Js,
+    host: &impl Host,
+) -> Result<String, ToolError> {
+    let Some((server, workspace)) = parse_remote_key(key) else {
+        return Ok(key.to_owned());
+    };
+    let resolved = host.call("directory.conversationServer", vec![Js::str(&server)]).await?;
+    if let Js::Str(id) = resolved.prop("serverId") {
+        return Ok(format!(
+            "{REMOTE_KEY_PREFIX}{}:{}",
+            encode_uri_component(&id),
+            encode_uri_component(&workspace)
+        ));
+    }
+    let owns_chat = match chat {
+        Some(chat) => {
+            let process = process_of(chat, ctx, host).await?;
+            process.truthy() && process.prop("metadata").prop("workspaceId") == Js::str(&workspace)
+        }
+        None => !host.call("workspaces.name", vec![Js::str(&workspace)]).await?.is_nullish(),
+    };
+    if owns_chat {
+        return Ok(workspace);
+    }
+    Err(ToolError::new(if resolved.prop("local").truthy() {
+        "The workspace or conversation in this address does not exist on this server."
+    } else {
+        "This server does not know the server in this address. The address is from another CoC server."
+    }))
+}
+
 // ---------------------------------------------------------------------------
 // search_conversations
 // ---------------------------------------------------------------------------
@@ -78,8 +116,17 @@ pub(super) async fn search(args: &Js, ctx: &Js, host: &impl Host) -> ToolResult 
         value if value.is_nullish() => default,
         value => value.to_number(),
     };
+    let mut workspace = first_set(vec![args.prop("workspaceId"), ctx.prop("workspaceId")]);
+    if let Js::Str(key) = &workspace {
+        if parse_remote_key(key).is_some()
+            && can(ctx, "remoteSummaries")
+            && !is_true(&args.prop("in_this_chat"))
+        {
+            workspace = Js::Str(conversation_workspace(key, None, ctx, host).await?);
+        }
+    }
     let search = Search {
-        workspace: first_set(vec![args.prop("workspaceId"), ctx.prop("workspaceId")]),
+        workspace,
         since: date_arg(args, "since")?,
         until: date_arg(args, "until")?,
         limit: number("limit", DEFAULT_LIMIT).clamp(1.0, MAX_RESULTS),
@@ -750,6 +797,11 @@ pub(super) async fn get(args: &Js, ctx: &Js, host: &impl Host) -> ToolResult {
     }
 
     let mut note = Js::Undef;
+    if let Js::Str(key) = &remote_key {
+        if parse_remote_key(key).is_some() && can(ctx, "remoteTurns") {
+            remote_key = Js::Str(conversation_workspace(key, Some(&id), ctx, host).await?);
+        }
+    }
     let (head, turns) = match &remote_key {
         Js::Str(key) if key.starts_with(REMOTE_KEY_PREFIX) => {
             let Some((server, workspace)) =

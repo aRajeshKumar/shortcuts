@@ -14,7 +14,7 @@ use base64::prelude::{Engine, BASE64_STANDARD};
 use coc_api::v1::PeerEvent;
 use coc_native_core::chat_tools::thread_resolve::ThreadResolveRequests;
 use coc_native_core::peer_channel::{HandleFuture, Inbound, Options, Peer, PeerChannel};
-use coc_native_core::store::process_ops::register_workspace_json;
+use coc_native_core::store::process_ops::{insert_process_json, register_workspace_json};
 use coc_server::agent_tools::{AgentTools, Machines};
 use coc_server::chat_database::ChatDatabase;
 use coc_server::peer_links::PeerLinks;
@@ -46,6 +46,14 @@ impl Inbound for There {
                     { "id": "group-f", "name": "Project", "virtual": true },
                 ] }),
             ),
+            "GetChat" => (
+                200,
+                json!({ "chat": {
+                    "id": body["id"], "metadata": { "workspaceId": body["workspaceId"] },
+                    "detail": { "customTitle": "Remote conversation", "status": "completed" },
+                } }),
+            ),
+            "ListMessages" => (200, json!({ "messages": [], "totalTurns": 0 })),
             "GetProject" => {
                 (200, json!({ "project": { "repos": [{ "id": "far" }], "projectChatId": "c1" } }))
             }
@@ -120,6 +128,12 @@ async fn start() -> Server {
 
 impl Server {
     async fn call(&self, name: &str, context: Value, args: Value) -> Value {
+        let answer = self.call_result(name, context, args).await;
+        let text = answer["content"][0]["text"].as_str().unwrap();
+        serde_json::from_str(text).unwrap_or_else(|_| json!(text))
+    }
+
+    async fn call_result(&self, name: &str, context: Value, args: Value) -> Value {
         let tool = json!({
             "name": name, "description": name, "inputSchema": { "type": "object" },
             "context": context,
@@ -134,9 +148,7 @@ impl Server {
             .send()
             .await
             .unwrap();
-        let answer: Value = serde_json::from_str(&sent.text().await.unwrap()).unwrap();
-        let text = answer["content"][0]["text"].as_str().unwrap();
-        serde_json::from_str(text).unwrap_or_else(|_| json!(text))
+        serde_json::from_str(&sent.text().await.unwrap()).unwrap()
     }
 
     /// The operations the rest of the server was asked for by the tools.
@@ -144,6 +156,145 @@ impl Server {
         let got = self.front.node_got();
         got.iter().filter(|(path, _)| path.ends_with("/query/agent-tool-op")).count()
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn conversation_addresses_from_another_server_require_an_exact_local_owner() {
+    let server = start().await;
+    let database = server.chats.get().unwrap();
+    for workspace in ["ws-here", "ws-other"] {
+        let row = json!({ "id": workspace, "name": workspace, "rootPath": "" });
+        register_workspace_json(&database, &row.to_string()).unwrap();
+    }
+    let chat = json!({
+        "id": "chat-here", "type": "chat", "title": "Local conversation",
+        "promptPreview": "Local conversation", "status": "completed",
+        "startTime": "2026-01-01T00:00:00.000Z",
+        "metadata": { "type": "chat", "workspaceId": "ws-here" },
+    });
+    let turns = json!([{
+        "role": "user", "content": "Exact local transcript", "turnIndex": 0,
+        "timestamp": "2026-01-01T00:00:00.000Z", "timeline": [],
+    }]);
+    insert_process_json(&database, &chat.to_string(), &turns.to_string()).unwrap();
+    let kept_chat = json!({
+        "id": "chat-kept", "type": "chat", "title": "Kept conversation",
+        "promptPreview": "Kept conversation", "status": "completed",
+        "startTime": "2026-01-01T00:00:00.000Z",
+        "metadata": { "type": "chat", "workspaceId": "ws-closed" },
+    });
+    insert_process_json(&database, &kept_chat.to_string(), &turns.to_string()).unwrap();
+    let context = json!({ "can": {
+            "process": true, "turns": true, "remoteTurns": true,
+            "recent": true, "summaries": true, "remoteSummaries": true, "search": true,
+        } });
+    // Both a foreign saved id and our durable identity can name this chat.
+    for owner in ["foreign-saved-id", "here"] {
+        let workspace = format!("remote:{owner}:ws-here");
+        let args = json!({ "workspaceId": workspace, "processId": "chat-here" });
+        let read = server.call("get_conversation", context.clone(), args).await;
+        assert_eq!(read["returnedTurns"], 1, "{read}");
+        assert!(read["transcript"].as_str().unwrap().contains("Exact local transcript"));
+
+        for extra in
+            [json!({ "title": "Local conversation" }), json!({}), json!({ "query": "Exact" })]
+        {
+            let mut args = extra;
+            args["workspaceId"] = json!(workspace);
+            let found = server.call("search_conversations", context.clone(), args).await;
+            assert_eq!(found["results"][0]["processId"], "chat-here", "{found}");
+        }
+    }
+    let kept = server
+        .call(
+            "get_conversation",
+            context.clone(),
+            json!({ "workspaceId": "remote:foreign-saved-id:ws-closed", "processId": "chat-kept" }),
+        )
+        .await;
+    assert_eq!(kept["returnedTurns"], 1, "{kept}");
+    assert!(kept["transcript"].as_str().unwrap().contains("Exact local transcript"));
+    for (workspace, chat) in [
+        ("ws-missing", "chat-missing"),
+        ("ws-missing", "chat-here"),
+        ("ws-other", "chat-here"),
+        ("ws-here", "chat-missing"),
+        ("ws-closed", "chat-here"),
+    ] {
+        let args = json!({
+            "workspaceId": format!("remote:foreign-saved-id:{workspace}"), "processId": chat,
+        });
+        let refused = server.call_result("get_conversation", context.clone(), args).await;
+        assert_eq!(refused["isError"], true, "{refused}");
+        assert!(
+            refused["content"][0]["text"].as_str().unwrap().contains("another CoC server"),
+            "{refused}"
+        );
+    }
+    let refused = server
+        .call_result(
+            "search_conversations",
+            context.clone(),
+            json!({ "title": "Local", "workspaceId": "remote:foreign-saved-id:ws-missing" }),
+        )
+        .await;
+    assert_eq!(refused["isError"], true, "{refused}");
+    assert!(
+        refused["content"][0]["text"].as_str().unwrap().contains("another CoC server"),
+        "{refused}"
+    );
+
+    let unavailable = server
+        .call(
+            "get_conversation",
+            json!({ "can": { "process": true, "turns": true } }),
+            json!({ "workspaceId": "remote:foreign-saved-id:ws-here", "processId": "chat-here" }),
+        )
+        .await;
+    assert_eq!(unavailable["returnedTurns"], 0, "{unavailable}");
+    assert_eq!(server.asked_node(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_known_unreachable_conversation_server_never_falls_back_to_local_data() {
+    let server = start().await;
+    let remote = Remote::start("there").await;
+    server.front.store("remote_servers/open", json!({})).await;
+    let input = json!({ "input": {
+            "kind": "url", "label": "Known server",
+            "url": format!("http://127.0.0.1:{}", remote.port),
+        } });
+    let added = server.front.store("remote_servers/create", input).await;
+    let id = added["result"]["value"]["id"].as_str().unwrap();
+    let database = server.chats.get().unwrap();
+    register_workspace_json(
+        &database,
+        &json!({ "id": "ws-here", "name": "Here", "rootPath": "" }).to_string(),
+    )
+    .unwrap();
+    let chat = json!({
+        "id": "chat-here", "type": "chat", "status": "completed",
+        "startTime": "2026-01-01T00:00:00.000Z",
+        "metadata": { "type": "chat", "workspaceId": "ws-here" },
+    });
+    insert_process_json(&database, &chat.to_string(), "[]").unwrap();
+    // The health endpoint answered, but no event channel can answer chat reads.
+    for owner in [id, "there"] {
+        let result = server
+            .call(
+                "get_conversation",
+                json!({ "can": { "process": true, "turns": true, "remoteTurns": true } }),
+                json!({
+                    "workspaceId": format!("remote:{owner}:ws-here"), "processId": "chat-here",
+                }),
+            )
+            .await;
+        assert_eq!(
+            result["note"], "Remote conversation is unavailable (host offline or unreachable).",
+            "{result}"
+        );
+    }
+    assert_eq!(server.asked_node(), 0);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -192,6 +343,17 @@ async fn other_servers_are_asked_over_the_event_channel_only() {
     assert_eq!(row(0)["id"], format!("remote:{id}:far"), "{listed}");
     assert_eq!(row(0)["git"], json!({ "state": "dirty", "branch": "main" }));
     assert_eq!(row(1)["members"], json!([{ "id": format!("remote:{id}:far"), "name": "Far" }]));
+
+    // A third server can use the owner's identity, not this server's saved id.
+    let read = server
+        .call(
+            "get_conversation",
+            json!({ "can": { "process": true, "turns": true, "remoteTurns": true } }),
+            json!({ "workspaceId": "remote:there:far", "processId": "remote-chat" }),
+        )
+        .await;
+    assert_eq!(read["title"], "Remote conversation", "{read}");
+    assert!(read["note"].is_null(), "{read}");
 
     let servers =
         server.call("list_remote_servers", json!({ "serverName": "Mine" }), json!({})).await;

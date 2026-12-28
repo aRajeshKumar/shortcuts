@@ -184,7 +184,7 @@ exports[`agent tools > and the answers are as in the snapshot 1`] = `
               "type": "string",
             },
             "workspaceId": {
-              "description": "Workspace ID to scope the search. Title lookup also accepts a remote clone key from list_workspaces.",
+              "description": "Workspace ID or remote key; when sharing across servers, use serverIdentity instead of serverId.",
               "type": "string",
             },
           },
@@ -218,7 +218,7 @@ exports[`agent tools > and the answers are as in the snapshot 1`] = `
               "type": "number",
             },
             "workspaceId": {
-              "description": "Remote clone key (\`remote:<serverId>:<workspaceId>\`) of a chat that runs on another host. Omit for local chats.",
+              "description": "Remote key (\`remote:<serverId>:<workspaceId>\`); when sharing across servers, use serverIdentity instead of serverId.",
               "type": "string",
             },
           },

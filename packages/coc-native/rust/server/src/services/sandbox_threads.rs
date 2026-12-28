@@ -578,7 +578,10 @@ mod tests {
         let rows: Vec<Value> = rows.iter().map(json_of).collect();
         let [slow, old, far] = &rows[..] else { panic!("{rows:?}") };
         assert_eq!((&slow["id"], &slow["online"]), (&json!("rc4"), &json!(true)));
+        assert_eq!(slow["baseUrl"], "http://slow");
         assert_eq!((&old["id"], &old["branch"]), (&json!("rc3"), &json!("coc/kept")));
+        assert_eq!(old["online"], true);
+        assert_eq!(old["baseUrl"], "http://far");
         assert_eq!((&far["id"], &far["baseUrl"]), (&json!("rc2"), &json!("http://far")));
 
         // It is kept on the link, and the caller hears which one it used.
@@ -596,7 +599,7 @@ mod tests {
             "lost": [], "floors": { "rc1": 0, "rc2": 0 },
             "links": [link("rc1", "far", "sb7", json!({})), link("rc2", "far", "sb8", json!({}))],
             "servers": { "far": {
-                "label": "Laptop", "pending": false, "read": 5,
+                "label": "Laptop", "baseUrl": "http://far", "pending": false, "read": 5,
                 "sandboxes": [away("sb7", "chat-rc1"), away("sb8", "chat-rc2")],
             } },
         });
@@ -610,6 +613,8 @@ mod tests {
         let rows: Vec<Value> = rows.iter().map(json_of).collect();
         let changed = rows.iter().find(|row| row["id"] == "rc1").unwrap();
         assert_eq!((&changed["error"], changed.get("chatStatus")), (&json!("newer"), None));
+        assert_eq!(changed["online"], true);
+        assert_eq!(changed["baseUrl"], "http://far");
         assert_eq!(threads.get("p", "rc1").unwrap().unwrap(), newer);
         assert_eq!(threads.get("p", "rc2").unwrap(), None);
     }

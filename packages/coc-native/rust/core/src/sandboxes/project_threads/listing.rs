@@ -24,6 +24,7 @@ const CHAT_LOST_GRACE_MS: f64 = 60_000.0;
 /// back. Each answer is `{ row, put?, changed?, used?, unread }`: `put` is the
 /// link to store, `changed` asks to signal it, `used` says the listing was used,
 /// and `unread` are the open pull requests the sandbox no longer tracks.
+/// An online host keeps its address even when its listing is not current.
 pub fn rows(args: &Js, ctx: &Js) -> Result<Js, ToolError> {
     let (live, host) = (args.prop("live").truthy(), args.prop("host"));
     let online = Js::Bool(live || args.prop("pending").truthy());
@@ -93,7 +94,7 @@ fn row(thread: &Js, live: bool, online: &Js, host: &Js, ctx: &Js) -> Result<Js, 
         &public_link(&shown, &label),
         vec![
             ("online", online.clone()),
-            ("baseUrl", when(live, some(host.prop("baseUrl")))),
+            ("baseUrl", when(online.truthy(), some(host.prop("baseUrl")))),
             ("pullRequests", filled(Js::Arr(known))),
         ],
     );

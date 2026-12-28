@@ -222,6 +222,76 @@ fn a_thread_without_a_sandbox_yet_is_not_listed_as_removed() {
     assert!(rows[0].get("put").is_none());
 }
 
+#[test]
+fn an_online_host_keeps_its_address_when_its_listing_is_not_current() {
+    for (live, pending) in [(true, false), (false, true)] {
+        let rows = thread(
+            "rows",
+            json!({
+                "live": live, "pending": pending, "read": 4,
+                "host": { "label": "Devbox", "baseUrl": "http://devbox" },
+                "threads": [{
+                    "stored": true, "floor": 5, "lost": true,
+                    "link": {
+                        "id": "l1", "serverId": "devbox", "sandboxId": "s1", "processId": "c1",
+                        "state": "started", "branch": "coc/kept", "chatStatus": "completed",
+                        "lastReplyPreview": "Saved reply",
+                    },
+                    "sandbox": {
+                        "status": "ready", "branch": "coc/stale",
+                        "chats": [{
+                            "processId": "c1", "status": "running", "liveStatus": "Stale progress",
+                            "artifacts": [{ "id": "stale-artifact" }],
+                        }],
+                    },
+                }],
+            }),
+        );
+        let result = &rows[0];
+        let row = &result["row"];
+        assert_eq!(row["online"], true);
+        assert_eq!(row["baseUrl"], "http://devbox");
+        assert_eq!(row["branch"], "coc/kept");
+        assert_eq!(row["chatStatus"], "completed");
+        assert_eq!(row["lastReplyPreview"], "Saved reply");
+        for key in ["sandboxStatus", "liveStatus", "artifacts", "sandboxChats", "chatLost"] {
+            assert!(row.get(key).is_none(), "{key}: {row}");
+        }
+        assert!(result.get("used").is_none() && result.get("put").is_none());
+        assert_eq!(result["unread"], json!([]));
+    }
+}
+
+#[test]
+fn an_offline_host_does_not_give_its_address() {
+    let rows = thread(
+        "rows",
+        json!({
+            "live": false, "pending": false,
+            "host": { "label": "Devbox", "baseUrl": "http://devbox" },
+            "threads": [{ "link": { "id": "l1" }, "stored": true }],
+        }),
+    );
+    assert_eq!(rows[0]["row"]["online"], false);
+    assert!(rows[0]["row"].get("baseUrl").is_none());
+}
+
+#[test]
+fn an_online_host_without_an_address_does_not_invent_one() {
+    for (live, pending) in [(true, false), (false, true)] {
+        let rows = thread(
+            "rows",
+            json!({
+                "live": live, "pending": pending,
+                "host": { "label": "Devbox" },
+                "threads": [{ "link": { "id": "l1" }, "stored": true }],
+            }),
+        );
+        assert_eq!(rows[0]["row"]["online"], true);
+        assert!(rows[0]["row"].get("baseUrl").is_none());
+    }
+}
+
 /// A thread whose chat `c1` answered in sandbox `s1`, and a run of it that ended.
 fn told_run(end: &str, reply: &str, link: Value) -> (Value, Value) {
     let mut thread = json!({

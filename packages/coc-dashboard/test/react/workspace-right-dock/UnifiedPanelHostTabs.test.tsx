@@ -242,6 +242,21 @@ describe('UnifiedRightPanel host tabs (Projects view Threads/Context)', () => {
         expect(screen.getByTestId('unified-panel-git-navigator').style.display).toBe('none');
     });
 
+    it.each(['a chat link', 'its own tab'])('leaves the Git tab for Threads from %s while the Explorer column is open for other tabs', from => {
+        const gitId = openUnifiedPanelTab(WS, {
+            kind: 'browser', ownerWorkspaceId: WS, chatId: null, resourceId: 'coc-git', label: 'Git', browserUrl: 'coc://git',
+        });
+        writeUnifiedTreeState(WS, { open: true, width: 220 });
+        const hostTabs = [{ id: 'threads', label: 'Threads', content: <div /> }];
+        const ui = (request: { id: string; seq: number } | null) => <UnifiedRightPanel workspaceId={WS} chatId={CHAT} dock={dockStub()} hostTabs={hostTabs} hostActiveRequest={request} />;
+        const view = render(ui(null));
+        fireEvent.click(screen.getByTestId(`unified-panel-tab-${gitId}`));
+        expect(hostShown('threads')).toBe(false);
+        if (from === 'a chat link') view.rerender(ui({ id: 'threads', seq: 1 }));
+        else fireEvent.click(screen.getByTestId('unified-panel-host-tab-threads'));
+        expect(hostShown('threads')).toBe(true);
+    });
+
     it('leaves the host tab when the Explorer opens from "+"', () => {
         renderPanel();
         expect(hostShown('threads')).toBe(true);

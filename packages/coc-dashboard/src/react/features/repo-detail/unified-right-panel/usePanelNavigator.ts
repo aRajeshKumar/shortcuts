@@ -48,8 +48,10 @@ export function usePanelNavigator({
         if (hostOwnsVisibility && hostActive === null && activeId === null && !modeColumnVisible) setHostActiveId(hostTabs?.[0]?.id ?? null);
     }, [hostOwnsVisibility, hostActive, activeId, modeColumnVisible, hostTabs]);
     // The Explorer/Search column lives behind the host tabs, so showing it, from
-    // here or from outside (a chat's folder button), leaves the host tab.
-    const navigatorKey = navigatorOpen ? mode : null;
+    // here or from outside (a chat's folder button), leaves the host tab. Read from
+    // the saved column, not `navigatorOpen`: that also changes when a host tab takes
+    // over from Git, which would send the user straight back to Git.
+    const navigatorKey = tree.state.open ? mode : null;
     const previousNavigatorKey = useRef(navigatorKey);
     useEffect(() => {
         const previous = previousNavigatorKey.current;

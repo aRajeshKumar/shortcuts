@@ -230,7 +230,28 @@ impl ChatTurns {
     /// End what any provider keeps ready for the chat's next turn.
     pub(crate) async fn close(&self, chat: &str) {
         for (_, provider) in self.0.providers() {
-            provider.leave_many(&[chat]).await;
+            if let Err(error) = provider.leave_many(&[chat]).await {
+                eprintln!("[coc-server] could not close a chat's client: {error}");
+            }
+        }
+    }
+
+    /// End only parked clients, refusing if a turn has started meanwhile.
+    pub(crate) async fn close_idle(&self, chats: &[String]) -> Result<(), String> {
+        if chats.iter().any(|chat| self.is_running(chat)) {
+            return Err("A chat in this sandbox is still running".into());
+        }
+        let ids: Vec<&str> = chats.iter().map(String::as_str).collect();
+        let mut errors = Vec::new();
+        for (_, provider) in self.0.providers() {
+            if let Err(error) = provider.leave_many(&ids).await {
+                errors.push(error);
+            }
+        }
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors.join("; "))
         }
     }
 

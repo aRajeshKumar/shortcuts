@@ -394,6 +394,7 @@ impl Inner {
             "now" => Ok(Js::Str(iso_from_millis(now_millis()))),
             "isBusy" => Ok(Js::Bool(!self.running(&next()).await?.is_empty())),
             "isAutoBusy" => self.is_auto_busy(&next()).await.map(Js::Bool),
+            "beforeMove" => self.before_move(&next()).await.map(done),
             "lastActivity" => Ok(chats::last_activity(&self.chats(&next()).await?)),
             "isResolved" => Ok(chats::all_resolved(&self.chats(&next()).await?)),
             "runSetup" => self.run_setup(next(), next(), next()).await,
@@ -463,6 +464,40 @@ impl Inner {
         let all = self.chats(record).await?.prop("chats");
         let running = items(&all).iter().filter(|chat| chats::is_running(chat));
         Ok(running.map(|chat| chat.prop("id").js_string()).collect())
+    }
+
+    /// Release only this sandbox's server-owned resources before moving it.
+    async fn before_move(&self, record: &Js) -> Result<(), String> {
+        match self.chats(record).await {
+            Ok(facts) => {
+                let ids: Vec<String> = items(&facts.prop("chats"))
+                    .iter()
+                    .map(|chat| chat.prop("id").js_string())
+                    .collect();
+                if let Some(delivery) = &self.stores.chat_delivery {
+                    if let Err(error) = delivery.close_idle(&ids).await {
+                        eprintln!("[coc-server] could not end sandbox clients: {error}");
+                    }
+                }
+            }
+            Err(error) => eprintln!("[coc-server] could not find sandbox chats: {error}"),
+        }
+        let workspace = record.prop("workspaceId").js_string();
+        if let Some(servers) = &self.stores.language_servers {
+            match tokio::time::timeout(
+                Duration::from_secs(15),
+                servers.dispose_workspace(&workspace),
+            )
+            .await
+            {
+                Ok(Ok(())) => {}
+                Ok(Err(error)) => {
+                    eprintln!("[coc-server] could not end sandbox language servers: {error}")
+                }
+                Err(_) => eprintln!("[coc-server] sandbox language servers did not end in time"),
+            }
+        }
+        Ok(())
     }
 
     /// The sandbox's chats that left commands running.

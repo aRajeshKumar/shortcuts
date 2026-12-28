@@ -429,7 +429,7 @@ async fn a_chats_process_is_kept_for_its_next_turn_until_it_leaves() {
     assert_eq!(host.logged("spawn").len(), 1, "one process for both turns");
     let ids: Vec<String> = (0..49).map(|id| format!("other-{id}")).chain(["chat".into()]).collect();
     let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
-    host.provider.leave_many(&refs).await;
+    host.provider.leave_many(&refs).await.unwrap();
     assert!(!host.provider.clients.is_warm("chat"));
 
     // Its own environment: a process of its own, gone with the turn.

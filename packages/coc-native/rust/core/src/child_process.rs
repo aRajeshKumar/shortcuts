@@ -12,7 +12,7 @@ use std::ffi::OsStr;
 use std::io;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc::Receiver;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -247,11 +247,14 @@ pub fn probe_stdout(
     status.success().then(|| String::from_utf8_lossy(&bytes).into_owned())
 }
 
+type Reaped = (Mutex<Option<Result<(), String>>>, Condvar);
+
 /// A spawned child watched by a waiter thread: [`Supervised::kill`] reaches
 /// its whole tree until the waiter reaps it, and is a no-op afterwards.
 pub struct Supervised {
     pid: u32,
     child: Arc<Mutex<Option<Child>>>,
+    reaped: Arc<Reaped>,
 }
 
 impl Supervised {
@@ -270,25 +273,31 @@ impl Supervised {
         let pid = child.id();
         let child = Arc::new(Mutex::new(Some(child)));
         let waited = Arc::clone(&child);
+        let reaped = Arc::new((Mutex::new(None), Condvar::new()));
+        let ended = Arc::clone(&reaped);
         thread::Builder::new().name(name.into()).spawn(move || {
-            let status = loop {
+            let (status, result) = loop {
                 {
                     let mut guard = waited.lock().unwrap_or_else(|e| e.into_inner());
-                    let Some(child) = guard.as_mut() else { break None };
+                    let Some(child) = guard.as_mut() else {
+                        break (None, Err("child process disappeared before it was reaped".into()));
+                    };
                     match child.try_wait() {
                         Ok(Some(status)) => {
                             guard.take();
-                            break Some(status);
+                            break (Some(status), Ok(()));
                         }
                         Ok(None) => {}
-                        Err(_) => {
+                        Err(error) => {
                             guard.take();
-                            break None;
+                            break (None, Err(error.to_string()));
                         }
                     }
                 }
                 thread::sleep(WAIT_POLL);
             };
+            *ended.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(result);
+            ended.1.notify_all();
             let deadline = Instant::now() + drain_grace;
             for _ in 0..readers {
                 let left = deadline.saturating_duration_since(Instant::now());
@@ -298,7 +307,7 @@ impl Supervised {
             }
             on_exit(status);
         })?;
-        Ok(Self { pid, child })
+        Ok(Self { pid, child, reaped })
     }
 
     pub fn pid(&self) -> u32 {
@@ -308,6 +317,17 @@ impl Supervised {
     /// Whether the child has not been reaped yet.
     pub fn running(&self) -> bool {
         self.child.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+    }
+
+    /// Wait until the child is reaped, or report a timeout or wait error.
+    pub fn wait(&self, timeout: Duration) -> Result<(), String> {
+        let state = self.reaped.0.lock().unwrap_or_else(|e| e.into_inner());
+        let (state, _) = self
+            .reaped
+            .1
+            .wait_timeout_while(state, timeout, |state| state.is_none())
+            .unwrap_or_else(|e| e.into_inner());
+        state.clone().unwrap_or_else(|| Err("child process did not exit in time".into()))
     }
 
     /// Kill the child's whole tree with `signal` (see [`kill_tree`]), off the

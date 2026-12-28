@@ -414,10 +414,11 @@ pub trait Provider: Send + Sync {
     async fn leave(&self, _chat: &str) {}
 
     /// End the clients held for any of these chats.
-    async fn leave_many(&self, chats: &[&str]) {
+    async fn leave_many(&self, chats: &[&str]) -> Result<(), String> {
         for chat in chats {
             self.leave(chat).await;
         }
+        Ok(())
     }
 
     /// End everything it keeps running: this process stops.

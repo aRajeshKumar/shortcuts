@@ -45,6 +45,7 @@ struct Warm {
 
 struct Inner {
     warm: Mutex<Warm>,
+    evictions: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     began: Instant,
     warmth: Warmth,
 }
@@ -65,13 +66,16 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Stop a client's process; dropping the last handle joins its thread.
-async fn close(Process { client, wsl }: Process) {
+/// Stop the client's process and wait for its actor.
+async fn close(Process { client, wsl }: Process) -> Result<(), String> {
     client.close();
-    let _ = tokio::task::spawn_blocking(move || drop(client)).await;
+    let stopped = tokio::task::spawn_blocking(move || client.wait_closed())
+        .await
+        .map_err(|error| error.to_string())?;
     if let Some(wsl) = wsl {
         wsl.stop().await;
     }
+    stopped
 }
 
 /// A client whose process has started and answered `initialize`.
@@ -84,7 +88,9 @@ async fn connect(
     match started {
         Ok(()) => Ok(process),
         Err(reason) => {
-            close(process).await;
+            if let Err(error) = close(process).await {
+                eprintln!("[coc-server] could not end Codex client: {error}");
+            }
             Err(reason)
         }
     }
@@ -99,6 +105,7 @@ impl CodexClients {
                 timer: None,
             }),
             began: Instant::now(),
+            evictions: Mutex::new(HashMap::new()),
             warmth,
         }))
     }
@@ -176,22 +183,36 @@ impl CodexClients {
         lock(&self.0.warm).scopes.is_warm(key)
     }
 
-    /// Keys of chats with clients.
-    pub fn warm_keys(&self) -> Vec<String> {
-        lock(&self.0.warm).scopes.keys()
-    }
-
     /// Stop a chat's parked process, if it has one.
     pub async fn evict(&self, key: &str) {
+        if let Err(error) = self.evict_inner(key, false).await {
+            eprintln!("[coc-server] could not end Codex client: {error}");
+        }
+    }
+
+    pub async fn evict_idle(&self, key: &str) -> Result<(), String> {
+        self.evict_inner(key, true).await
+    }
+
+    async fn evict_inner(&self, key: &str, idle_only: bool) -> Result<(), String> {
+        let gate = {
+            let mut gates = lock(&self.0.evictions);
+            gates.retain(|_, gate| Arc::strong_count(gate) > 1);
+            Arc::clone(gates.entry(key.to_owned()).or_default())
+        };
+        let _held = gate.lock().await;
         let start = {
             let mut warm = lock(&self.0.warm);
+            if idle_only && warm.scopes.is_active(key) {
+                return Err("A chat in this sandbox is still running".into());
+            }
             let (generation, changes) = warm.scopes.evict(key);
             self.tell(changes);
             let start = generation.and_then(|_| warm.starts.remove(key));
             self.schedule(&mut warm);
             start
         };
-        let Some((_, _, start)) = start else { return };
+        let Some((_, _, start)) = start else { return Ok(()) };
         // One that still starts is stopped once it has.
         let started = start
             .get_or_init(|| async {
@@ -199,8 +220,9 @@ impl CodexClients {
             })
             .await;
         if let Ok(process) = started {
-            close(process.clone()).await;
+            close(process.clone()).await?;
         }
+        Ok(())
     }
 
     /// Stop every warm process. One in a turn ends that turn.
@@ -234,7 +256,11 @@ impl CodexClients {
             };
             for key in due {
                 let clients = clients.clone();
-                tokio::spawn(async move { clients.evict(&key).await });
+                tokio::spawn(async move {
+                    if let Err(error) = clients.evict_idle(&key).await {
+                        eprintln!("[coc-server] could not end idle Codex client: {error}");
+                    }
+                });
             }
         }));
     }
@@ -249,7 +275,12 @@ impl Lease {
     /// The turn is over. `keep` parks a warm process for the chat's next
     /// turn: say it only after a turn that ended well and was not stopped.
     pub async fn release(self, keep: bool) {
-        let Some(key) = self.key else { return close(self.process).await };
+        let Some(key) = self.key else {
+            if let Err(error) = close(self.process).await {
+                eprintln!("[coc-server] could not end Codex client: {error}");
+            }
+            return;
+        };
         let action = {
             let mut warm = lock(&self.clients.0.warm);
             let (action, changes) = warm.scopes.release(&key, keep, self.clients.now());

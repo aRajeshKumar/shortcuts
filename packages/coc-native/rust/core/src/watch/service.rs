@@ -729,6 +729,21 @@ mod tests {
         }
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn watched_folder_can_be_renamed() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("sandbox");
+        let moved = temp.path().join("moved");
+        std::fs::create_dir(&root).unwrap();
+        let service = WatchService::new(|_| {});
+        service.subscribe(subscription(&root, true, 0)).unwrap();
+        let renamed = std::fs::rename(&root, &moved);
+        service.dispose().unwrap();
+        renamed.expect("a watched sandbox root should be movable");
+        assert!(moved.exists());
+    }
+
     #[test]
     fn ignored_gitignore_control_events_cannot_bypass_explicit_directory_filters() {
         let now = Instant::now();

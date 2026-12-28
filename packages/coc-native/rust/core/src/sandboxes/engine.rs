@@ -28,6 +28,7 @@
 //! - `freeBytes(dir)`: null or an error when unknown; `machine()`.
 //! - `branchMerged(repo, branch)`; `onPrepared(record)`, `onRemoved(record)`,
 //!   `onDeleted(record)` (once a sandbox is deleted for good).
+//! - `beforeMove(record)`: end server-owned idle resources in the checkout.
 //! - `warn(step, message)`: write to the log.
 //!
 //! Work that changes a sandbox runs on its own task, so a caller that goes
@@ -60,6 +61,8 @@ use crate::sandbox_plan::{parse_request_id, plan_available, plan_repos, same_rep
 use crate::sandbox_repo_url::{parse, ParsedRepoUrl};
 use crate::schedules::js_trim;
 
+#[cfg(test)]
+mod close_tests;
 #[cfg(test)]
 mod lock_race_tests;
 pub(crate) mod moving;
@@ -1245,6 +1248,10 @@ impl<H: Host + Send + Sync + 'static> Engine<H> {
             refuse(409, format!("Cannot move sandbox \"{id}\" for cleanup: {error}. The checkout and branches have been kept. Close terminals or tools using this sandbox (including processes with its current directory), then retry; no processes were stopped."))
         };
         make_dirs(&trash_dir).map_err(|error| stuck(error.message))?;
+        self.0.assert_not_busy(record, automatic).await?;
+        if let Err(error) = self.0.ask_host("beforeMove", vec![record.clone()]).await {
+            self.0.warn("release-resources", &error.message).await;
+        }
         self.0.assert_not_busy(record, automatic).await?;
         fs::rename(&root, &trash)
             .map_err(|e| stuck(node_error(&e, "rename", Some(&root), Some(&trash))))?;

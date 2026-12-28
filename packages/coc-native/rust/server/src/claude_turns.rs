@@ -248,6 +248,17 @@ impl Query {
         lock(&self.state).closed
     }
 
+    pub(crate) async fn wait_process(self: &Arc<Self>) -> Result<(), String> {
+        let query = Arc::clone(self);
+        tokio::task::spawn_blocking(move || {
+            query.connection.wait_for_exit(Duration::from_secs(10))
+        })
+        .await
+        .map_err(|error| error.to_string())??;
+        self.stop_in_wsl().await;
+        Ok(())
+    }
+
     fn request(&self, subtype: &str) -> Result<oneshot::Receiver<Result<String, String>>, String> {
         let (tx, rx) = oneshot::channel();
         // Under the lock, so the answer finds its waiter.

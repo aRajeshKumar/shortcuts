@@ -375,6 +375,28 @@ impl Runs {
             .collect()
     }
 
+    /// Remove only parked sessions; an active one must finish its turn.
+    async fn close_idle(&self, keys: &[&str]) -> Result<(), String> {
+        let queries = {
+            let mut sessions = lock(&self.live);
+            if keys
+                .iter()
+                .any(|key| sessions.by_key.get(*key).is_some_and(|session| session.lines.is_none()))
+            {
+                return Err("A chat in this sandbox is still running".into());
+            }
+            keys.iter()
+                .filter_map(|key| sessions.by_key.remove(*key))
+                .map(|session| session.query)
+                .collect::<Vec<_>>()
+        };
+        for query in queries {
+            query.kill();
+            query.wait_process().await?;
+        }
+        Ok(())
+    }
+
     /// End the turns that run in WSL, which this process's end doesn't reach.
     async fn stop_in_wsl(&self) {
         let running: Vec<_> =
@@ -382,9 +404,5 @@ impl Runs {
         for query in running {
             query.stop_in_wsl().await;
         }
-    }
-
-    fn warm_keys(&self) -> Vec<String> {
-        lock(&self.live).by_key.keys().cloned().collect()
     }
 }

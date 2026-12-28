@@ -103,6 +103,7 @@ pub struct CodexClient {
     closed: AtomicBool,
     next_turn: Mutex<TurnId>,
     worker: Mutex<Option<JoinHandle<()>>>,
+    shutdown_failed: Arc<AtomicBool>,
 }
 
 enum Message {
@@ -133,7 +134,9 @@ impl CodexClient {
     pub fn new(idle_close: bool) -> Self {
         let (tx, rx) = mpsc::channel();
         let active = Arc::new(Mutex::new(HashMap::new()));
-        let actor = Actor::new(tx.clone(), Arc::clone(&active), idle_close);
+        let shutdown_failed = Arc::new(AtomicBool::new(false));
+        let actor =
+            Actor::new(tx.clone(), Arc::clone(&active), idle_close, shutdown_failed.clone());
         let worker = thread::Builder::new()
             .name("codex-client".into())
             .spawn(move || actor.run(rx))
@@ -144,6 +147,7 @@ impl CodexClient {
             closed: AtomicBool::new(false),
             next_turn: Mutex::new(0),
             worker: Mutex::new(Some(worker)),
+            shutdown_failed,
         }
     }
 
@@ -240,6 +244,19 @@ impl CodexClient {
     pub fn close(&self) {
         if !self.closed.swap(true, Ordering::SeqCst) {
             let _ = self.tx.send(Message::Close);
+        }
+    }
+
+    /// Wait for the actor to finish shutting down its process.
+    pub fn wait_closed(&self) -> Result<(), String> {
+        let mut worker = self.worker.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(worker) = worker.take() {
+            worker.join().map_err(|_| "Codex client worker panicked".to_owned())?;
+        }
+        if self.shutdown_failed.load(Ordering::SeqCst) {
+            Err("Codex process did not exit in time".into())
+        } else {
+            Ok(())
         }
     }
 }
@@ -365,6 +382,7 @@ struct Actor {
     tx: Sender<Message>,
     active: Arc<Mutex<HashMap<String, String>>>,
     idle_close: bool,
+    shutdown_failed: Arc<AtomicBool>,
     closed: bool,
     live: Option<Live>,
     generation: u64,
@@ -386,11 +404,13 @@ impl Actor {
         tx: Sender<Message>,
         active: Arc<Mutex<HashMap<String, String>>>,
         idle_close: bool,
+        shutdown_failed: Arc<AtomicBool>,
     ) -> Self {
         Self {
             tx,
             active,
             idle_close,
+            shutdown_failed,
             closed: false,
             live: None,
             generation: 0,
@@ -573,6 +593,9 @@ impl Actor {
             return;
         };
         live.connection.dispose();
+        if live.connection.wait_for_exit(Duration::from_secs(10)).is_err() {
+            self.shutdown_failed.store(true, Ordering::SeqCst);
+        }
         self.fail_generation(live.generation, reason, !live.ready);
         self.loaded.clear();
         self.active.lock().unwrap_or_else(|e| e.into_inner()).clear();

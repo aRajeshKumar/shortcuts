@@ -415,6 +415,16 @@ impl<P: Protocol> Connection<P> {
         self.child.pid()
     }
 
+    /// Whether the supervised child has not yet been reaped.
+    pub fn process_running(&self) -> bool {
+        self.child.running()
+    }
+
+    /// Wait until the supervised child has exited.
+    pub fn wait_for_exit(&self, timeout: Duration) -> Result<(), String> {
+        self.child.wait(timeout)
+    }
+
     /// Why the connection closed, once it has.
     pub fn closed_reason(&self) -> Option<String> {
         lock(&self.inner.state).closed.clone()

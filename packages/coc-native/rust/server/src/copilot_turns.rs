@@ -11,6 +11,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use coc_native_core::copilot::connection::DISPOSED_REASON;
 use coc_native_core::copilot::{CopilotConnection, CopilotEvent, CopilotSpawnOptions};
@@ -86,6 +87,15 @@ impl Conn {
     /// Whether the CLI is gone.
     pub(crate) fn is_closed(&self) -> bool {
         self.connection.closed_reason().is_some()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn process_running(&self) -> bool {
+        self.connection.process_running()
+    }
+
+    pub(crate) fn wait_for_exit(&self, limit: Duration) -> Result<(), String> {
+        self.connection.wait_for_exit(limit)
     }
 
     /// Send a request and wait for its result, as JSON text.

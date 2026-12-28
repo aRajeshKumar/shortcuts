@@ -101,6 +101,13 @@ impl ChatDelivery {
         self.turns_of(chat).is_some()
     }
 
+    pub(crate) async fn close_idle(&self, chats: &[String]) -> Result<(), String> {
+        if let Some(Turns { turns, .. }) = self.turns.get() {
+            turns.close_idle(chats).await?;
+        }
+        Ok(())
+    }
+
     /// Give the running turn of `chat` the message `waiting`, which is made as
     /// one that waits in the chat, and store it. `None` when the turn does not
     /// take it. The caller holds the chat's lock.

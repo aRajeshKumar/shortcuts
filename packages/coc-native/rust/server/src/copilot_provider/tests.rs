@@ -324,8 +324,31 @@ async fn a_stopped_turn_ends_and_its_cli_is_not_kept() {
         assert_eq!(host.run(turn).await.0.text, format!("echo: {prompt}"));
         started.push(host.sent("connect").len());
     }
+
     assert_eq!(started[0], started[1]);
     host.clis.clis.evict("chat").await;
+}
+
+#[tokio::test]
+async fn leave_many_ends_parked_clients_but_not_running_turns() {
+    let host = host!();
+    let mut turn = host.turn("please wait");
+    turn.settings.keep_warm = true;
+    let mut running = host.start(turn, Decision::Deny);
+    running.session().await;
+    assert!(host.provider.leave_many(&["chat"]).await.is_err());
+    running.cancel.cancel();
+    running.end().await;
+
+    let mut turn = host.turn("one");
+    turn.settings.keep_warm = true;
+    assert_eq!(host.run(turn).await.0.text, "echo: one");
+    let lease = host.clis.clis.parked("chat").expect("client is parked");
+    let conn = Arc::clone(lease.conn());
+    lease.release(true).await;
+    host.provider.leave_many(&["chat"]).await.unwrap();
+    assert!(!conn.process_running());
+    assert!(host.clis.clis.parked("chat").is_none());
 }
 
 #[tokio::test]

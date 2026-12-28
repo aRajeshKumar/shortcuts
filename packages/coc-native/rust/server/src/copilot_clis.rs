@@ -278,6 +278,7 @@ struct Warm {
 struct Inner {
     settings: CliSettings,
     warm: Mutex<Warm>,
+    evictions: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// One writer of the trusted folders at a time.
     trust: Mutex<()>,
     began: Instant,
@@ -326,6 +327,7 @@ impl CopilotClis {
                 timer: None,
             }),
             trust: Mutex::new(()),
+            evictions: Mutex::new(HashMap::new()),
             began: Instant::now(),
             warmth,
         }))
@@ -408,22 +410,37 @@ impl CopilotClis {
         started.is_some_and(|started| started.as_ref().is_ok_and(|conn| conn.is_closed()))
     }
 
-    /// Keys of chats with clients.
-    pub fn warm_keys(&self) -> Vec<String> {
-        lock(&self.0.warm).scopes.keys()
-    }
-
     /// Stop a chat's parked CLI, if it has one.
     pub async fn evict(&self, key: &str) {
+        if let Err(error) = self.evict_inner(key, false).await {
+            eprintln!("[coc-server] could not end Copilot client: {error}");
+        }
+    }
+
+    /// Evict a parked client, never one held by a turn.
+    pub async fn evict_idle(&self, key: &str) -> Result<(), String> {
+        self.evict_inner(key, true).await
+    }
+
+    async fn evict_inner(&self, key: &str, idle_only: bool) -> Result<(), String> {
+        let gate = {
+            let mut gates = lock(&self.0.evictions);
+            gates.retain(|_, gate| Arc::strong_count(gate) > 1);
+            Arc::clone(gates.entry(key.to_owned()).or_default())
+        };
+        let _held = gate.lock().await;
         let start = {
             let mut warm = lock(&self.0.warm);
+            if idle_only && warm.scopes.is_active(key) {
+                return Err("A chat in this sandbox is still running".into());
+            }
             let (generation, changes) = warm.scopes.evict(key);
             self.tell(changes);
             let start = generation.and_then(|_| warm.starts.remove(key));
             self.schedule(&mut warm);
             start
         };
-        let Some((_, start)) = start else { return };
+        let Some((_, start)) = start else { return Ok(()) };
         // One that still starts is stopped once it has.
         let started = start
             .get_or_init(|| async {
@@ -432,7 +449,12 @@ impl CopilotClis {
             .await;
         if let Ok(conn) = started {
             stop(Arc::clone(conn)).await;
+            let conn = Arc::clone(conn);
+            tokio::task::spawn_blocking(move || conn.wait_for_exit(SHUTDOWN_TIMEOUT))
+                .await
+                .map_err(|error| error.to_string())??;
         }
+        Ok(())
     }
 
     /// Stop every parked CLI. One in a turn ends with this process.
@@ -466,7 +488,11 @@ impl CopilotClis {
             };
             for key in due {
                 let clis = clis.clone();
-                tokio::spawn(async move { clis.evict(&key).await });
+                tokio::spawn(async move {
+                    if let Err(error) = clis.evict_idle(&key).await {
+                        eprintln!("[coc-server] could not end idle Copilot client: {error}");
+                    }
+                });
             }
         }));
     }

@@ -472,13 +472,11 @@ impl Provider for CopilotProvider {
         self.clis.evict(chat).await;
     }
 
-    async fn leave_many(&self, chats: &[&str]) {
-        let wanted: std::collections::HashSet<&str> = chats.iter().copied().collect();
-        for key in self.clis.warm_keys() {
-            if wanted.contains(key.as_str()) {
-                self.clis.evict(&key).await;
-            }
+    async fn leave_many(&self, chats: &[&str]) -> Result<(), String> {
+        for key in chats {
+            self.clis.evict_idle(key).await?;
         }
+        Ok(())
     }
 
     async fn stop(&self) {

@@ -16,6 +16,7 @@ vi.mock('../../../../src/react/contexts/ReposContext', () => ({
 }));
 
 import { ThreadPrChip, ThreadPrList, ciLabel, prRepoLabel, splitMergedPrs, threadPrStatus, type ThreadPrEntry } from '../../../../src/react/features/projects-shell/ThreadPrChip';
+import { ThreadOutputsBar } from '../../../../src/react/features/projects-shell/ThreadList';
 import { clearLinkChipCache } from '../../../../src/react/shared/link-chips/linkChipData';
 
 const summary = (over: Partial<Record<string, number>>) => ({ total: 0, passing: 0, failing: 0, pending: 0, skipped: 0, warning: 0, cancelled: 0, unknown: 0, ...over });
@@ -51,6 +52,21 @@ describe('ThreadPrChip', () => {
         expect(chip.getAttribute('data-state')).toBe('open');
         expect(chip.getAttribute('href')).toBe('https://github.com/o/r/pull/9');
         expect(getForOrigin).toHaveBeenCalledWith(expect.any(String), '9', { workspaceId: 'ws1' });
+    });
+
+    it('shares the list PR read and checks with an open thread, including a bound PR', async () => {
+        getForOrigin.mockResolvedValue({ id: '9', number: 9, title: 'Fix it', status: 'open', url: 'https://github.com/o/r/pull/9', sourceBranch: 'a', targetBranch: 'main' });
+        getChecksForOrigin.mockResolvedValue({ checks: [{ id: '1', name: 'ci', status: 'running', source: 'github-checks' }] });
+        render(<>
+            <ThreadPrList prs={[{ key: 'row', ref: { url: 'https://github.com/o/r/pull/9', name: 'r' } }]} />
+            <ThreadOutputsBar item={{ id: 't', title: 'T', subtitle: '', state: 'done', boundPrs: [{ workspaceId: 'ws1', number: '9' }] }} />
+        </>);
+        await waitFor(() => expect(screen.getAllByTestId('projects-thread-pr-ci').map(chip => chip.textContent)).toEqual(['Checks running', 'Checks running']));
+        expect(screen.getAllByTestId('projects-thread-pr').map(chip => chip.getAttribute('href'))).toEqual([
+            'https://github.com/o/r/pull/9', 'https://github.com/o/r/pull/9',
+        ]);
+        expect(getForOrigin).toHaveBeenCalledTimes(1);
+        expect(getChecksForOrigin).toHaveBeenCalledTimes(1);
     });
 
     it('hides CI once the PR is merged', async () => {

@@ -6,7 +6,7 @@
 
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { ChatMetadataButton, type ChatHeaderMetadata } from '../chat/conversation/ChatMetadataButton';
-import { ThreadStageBadge, ThreadStageDot } from './ThreadStateDot';
+import { ThreadStageDot } from './ThreadStateDot';
 import type { ThreadStage } from './projectsModel';
 import { RunLocationIcon, type RunLocation } from './RunLocationIcon';
 import { tr } from '../../../i18n';
@@ -61,25 +61,28 @@ const ICON_BUTTON = 'flex h-7 w-7 flex-none items-center justify-center rounded-
 export function ThreadPanelHeader({ title, stage, failed = false, href, meta, onBack, outputs, location, actionsRef, pinned = false, onTogglePin }: ThreadPanelHeaderProps) {
     return (
         <div className="flex flex-none flex-col gap-0.5 border-b border-line px-1.5 py-1.5 dark:border-[#2b2b2b]" data-testid="projects-panel-thread-header">
-            <div className="flex min-w-0 items-center gap-1.5">
-                <button type="button" onClick={onBack} aria-label={tr('projects.backToThreads')} title={tr('projects.backToThreadsEsc')} data-testid="projects-panel-back" className={ICON_BUTTON}>
-                    {BACK_ICON}
-                </button>
-                <ThreadStageDot stage={stage} failed={failed} />
-                <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink dark:text-[#e0e0e0]" title={title} data-testid="projects-panel-thread-title">{title}</span>
-                {location && <RunLocationIcon location={location} focusable className="mx-0.5" testId="projects-panel-thread-location" />}
-                <ThreadStageBadge stage={stage} />
-                {actionsRef && <div ref={actionsRef} className="flex flex-none items-center gap-1.5 empty:hidden" data-testid="projects-panel-thread-actions" />}
-                {onTogglePin && (
-                    <button type="button" onClick={onTogglePin} aria-pressed={pinned} aria-label={pinned ? tr('projects.unpinThread') : tr('projects.pinThread')} title={pinned ? tr('projects.unpin') : tr('projects.pin')}
-                        data-testid="projects-panel-pin" className={ICON_BUTTON}>
-                        <PinIcon filled={pinned} />
+            <div className="flex min-w-0 flex-wrap items-center gap-x-1.5">
+                <div className="flex min-w-0 flex-[1_1_300px] items-start gap-1.5">
+                    <button type="button" onClick={onBack} aria-label={tr('projects.backToThreads')} title={tr('projects.backToThreadsEsc')} data-testid="projects-panel-back" className={ICON_BUTTON}>
+                        {BACK_ICON}
                     </button>
-                )}
-                {meta && <ChatMetadataButton {...meta} triggerClassName={ICON_BUTTON} />}
-                <a href={href} aria-label={tr('projects.openFullWidth')} title={tr('projects.openFullWidth')} data-testid="projects-panel-open-full" className={ICON_BUTTON}>
-                    {OPEN_FULL_ICON}
-                </a>
+                    <ThreadStageDot stage={stage} failed={failed} className="mt-2.5" />
+                    <span className="min-w-0 flex-1 break-words py-1 text-[13px] font-semibold text-ink dark:text-[#e0e0e0]" title={title} data-testid="projects-panel-thread-title">{title}</span>
+                </div>
+                <div className="ml-auto flex flex-none items-center gap-1.5">
+                    {location && <RunLocationIcon location={location} focusable className="mx-0.5" testId="projects-panel-thread-location" />}
+                    {actionsRef && <div ref={actionsRef} className="flex flex-none items-center gap-1.5 empty:hidden" data-testid="projects-panel-thread-actions" />}
+                    {onTogglePin && (
+                        <button type="button" onClick={onTogglePin} aria-pressed={pinned} aria-label={pinned ? tr('projects.unpinThread') : tr('projects.pinThread')} title={pinned ? tr('projects.unpin') : tr('projects.pin')}
+                            data-testid="projects-panel-pin" className={ICON_BUTTON}>
+                            <PinIcon filled={pinned} />
+                        </button>
+                    )}
+                    {meta && <ChatMetadataButton {...meta} triggerClassName={ICON_BUTTON} />}
+                    <a href={href} aria-label={tr('projects.openFullWidth')} title={tr('projects.openFullWidth')} data-testid="projects-panel-open-full" className={ICON_BUTTON}>
+                        {OPEN_FULL_ICON}
+                    </a>
+                </div>
             </div>
             {outputs && <div className="pl-9">{outputs}</div>}
         </div>

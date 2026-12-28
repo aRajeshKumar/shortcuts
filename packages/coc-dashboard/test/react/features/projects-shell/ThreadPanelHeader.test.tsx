@@ -20,12 +20,14 @@ function renderHeader(onBack = vi.fn(), onOpenArtifact = vi.fn()) {
 }
 
 describe('ThreadPanelHeader', () => {
-    it('shows the title once, its stage in the list\'s words and the full-width link, but not its pull requests', () => {
+    it('shows the full title, labeled stage, pull request and full-width link', () => {
         renderHeader();
-        expect(screen.getByTestId('projects-panel-thread-title').textContent).toBe('Build the login form');
-        expect(screen.getByText('Idle')).toBeTruthy();
-        expect(screen.queryByText('Done')).toBeNull();
-        expect(screen.queryByTestId('projects-thread-pr')).toBeNull();
+        const title = screen.getByTestId('projects-panel-thread-title');
+        expect(title.textContent).toBe('Build the login form');
+        expect(title.getAttribute('title')).toBe('Build the login form');
+        expect(title.className).not.toContain('truncate');
+        expect(screen.getByRole('img', { name: 'Idle' }).getAttribute('title')).toBe('Idle');
+        expect(screen.getByTestId('projects-thread-pr').getAttribute('href')).toBe('https://github.com/o/r/pull/12');
         expect(screen.getByTestId('projects-panel-open-full').getAttribute('href')).toBe('#repos/p/chats/t1');
     });
 
@@ -34,7 +36,7 @@ describe('ThreadPanelHeader', () => {
         render(<ThreadPanelHeader title="T" stage="idle" href="#x" meta={null} onBack={vi.fn()} actionsRef={actionsRef} />);
         const slot = screen.getByTestId('projects-panel-thread-actions');
         expect(actionsRef).toHaveBeenCalledWith(slot);
-        expect(slot.parentElement).toBe(screen.getByTestId('projects-panel-thread-title').parentElement);
+        expect(slot.parentElement?.parentElement).toBe(screen.getByTestId('projects-panel-thread-title').parentElement?.parentElement);
     });
 
     it('pins and unpins from the header, and shows no pin toggle without a handler', () => {
@@ -56,10 +58,10 @@ describe('ThreadPanelHeader', () => {
         expect(screen.queryByTestId('projects-panel-thread-actions')).toBeNull();
     });
 
-    it('labels a failed thread consistently in its badge and dot', () => {
+    it('labels a failed thread in its dot and tooltip', () => {
         render(<ThreadPanelHeader title="T" stage="failed" failed href="#x" meta={null} onBack={vi.fn()} />);
-        expect(screen.getByText('Failed')).toBeTruthy();
         expect(screen.getByRole('img').getAttribute('aria-label')).toBe('Failed');
+        expect(screen.getByRole('img').getAttribute('title')).toBe('Failed');
     });
 
     it('opens an artifact from the outputs bar', () => {
@@ -72,6 +74,17 @@ describe('ThreadPanelHeader', () => {
     it('has no outputs bar for a thread without outputs', () => {
         render(<ThreadOutputsBar item={{ id: 't', title: 'T', subtitle: '', state: 'done' }} onOpenArtifact={vi.fn()} />);
         expect(screen.queryByTestId('projects-thread-outputs-bar')).toBeNull();
+    });
+
+    it('shows a chip for each PR even without artifacts, including merged PRs', () => {
+        render(<ThreadOutputsBar item={{ id: 't', title: 'T', subtitle: '', state: 'done', pullRequests: [
+            { name: 'a', url: 'https://github.com/o/a/pull/1', state: 'merged' },
+            { name: 'b', url: 'https://github.com/o/b/pull/2', state: 'merged' },
+        ] }} />);
+        expect(screen.getAllByTestId('projects-thread-pr').map(chip => chip.getAttribute('href'))).toEqual([
+            'https://github.com/o/a/pull/1', 'https://github.com/o/b/pull/2',
+        ]);
+        expect(screen.queryByTestId('projects-thread-merged-prs')).toBeNull();
     });
 
     it('keeps many artifacts on one line: what fits, then a "+N" button listing all', () => {

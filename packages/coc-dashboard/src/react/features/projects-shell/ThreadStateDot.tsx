@@ -87,7 +87,7 @@ export function ThreadStageDot({ stage, failed = false, host, className }: { sta
     return (
         <span
             aria-label={label}
-            title={hostDot ? label : undefined}
+            title={label}
             role="img"
             data-thread-stage={stage}
             {...(hostDot ? { 'data-host-state': hostDot } : {})}

@@ -14,7 +14,7 @@ import { ThreadStageDot } from './ThreadStateDot';
 import { isStalledByOfflineHost, useThreadHostStates, type ThreadHost, type ThreadHostState } from './threadConnection';
 import { RowMenuButton, type RowMenuItem } from './RowMenu';
 import { HoverCard } from '../../shared/link-chips/PrHoverCard';
-import { ThreadPrList, threadPrSource, type ThreadPrData } from './ThreadPrChip';
+import { ThreadPrChip, ThreadPrList, threadPrSource, type ThreadPrData } from './ThreadPrChip';
 import { useThreadRowMotion } from './threadRowMotion';
 import { hasPullRequestsToReview, itemStage, timeAgo, type ShellChat, type ThreadResolution } from './projectsModel';
 import type { SandboxPullRequestState } from '@plusplusoneplusplus/coc-shared/coc';
@@ -501,12 +501,16 @@ export function artifactIcon(kind?: string): React.ReactNode {
     return (kind && KIND_ICONS[kind]) || ARTIFACT_ICON;
 }
 
-/** A row's outputs under its status line: its PRs with CI state, and a chip that lists its artifacts. */
-function ThreadRowOutputs({ item, onOpenArtifact }: { item: ThreadItem; onOpenArtifact?: (artifact: ThreadArtifact) => void }) {
-    const prs = [
+function threadPullRequests(item: ThreadItem) {
+    return [
         ...(item.pullRequests ?? []).map(pr => ({ key: pr.url, ref: { url: pr.url, name: pr.name, state: pr.state } })),
         ...(item.boundPrs ?? []).map(pr => ({ key: `${pr.workspaceId}#${pr.number}`, ref: pr })),
     ];
+}
+
+/** A row's outputs under its status line: its PRs with CI state, and a chip that lists its artifacts. */
+function ThreadRowOutputs({ item, onOpenArtifact }: { item: ThreadItem; onOpenArtifact?: (artifact: ThreadArtifact) => void }) {
+    const prs = threadPullRequests(item);
     const artifacts = onOpenArtifact ? item.artifacts ?? [] : [];
     if (prs.length === 0 && artifacts.length === 0 && !item.fixLink) return null;
     return (
@@ -581,11 +585,11 @@ function ThreadArtifactsCard({ artifacts, onOpen }: { artifacts: ThreadArtifact[
 }
 
 /**
- * An opened thread's outputs bar: one pill per artifact on a single line, or nothing. What does not fit folds into a
- * "+N" button that lists them all.
+ * An opened thread's outputs: each PR and the artifact pills. Artifacts that do not fit fold into a "+N" button.
  */
 export function ThreadOutputsBar({ item, onOpenArtifact }: { item: ThreadItem; onOpenArtifact?: (artifact: ThreadArtifact) => void }) {
     const artifacts = onOpenArtifact ? item.artifacts ?? [] : [];
+    const prs = threadPullRequests(item);
     const barRef = useRef<HTMLDivElement>(null);
     // null = measuring: every pill is drawn once so its width can be read.
     const [fit, setFit] = useState<number | null>(null);
@@ -605,7 +609,7 @@ export function ThreadOutputsBar({ item, onOpenArtifact }: { item: ThreadItem; o
             while (count < widths.length && used + widths[count] + OUTPUT_GAP <= avail) used += widths[count++] + OUTPUT_GAP;
         } else count = widths.length;
         setFit(count);
-    }, [fit]);
+    }, [fit, ids]);
     useEffect(() => {
         const bar = barRef.current;
         if (!bar || typeof ResizeObserver === 'undefined') return;
@@ -613,28 +617,31 @@ export function ThreadOutputsBar({ item, onOpenArtifact }: { item: ThreadItem; o
         observer.observe(bar);
         return () => observer.disconnect();
     });
-    if (artifacts.length === 0) return null;
+    if (artifacts.length === 0 && prs.length === 0) return null;
     const shown = fit === null ? artifacts : artifacts.slice(0, fit);
     const rest = artifacts.length - shown.length;
     return (
-        <div ref={barRef} role="list" aria-label={tr('projects.outputs')} data-testid="projects-thread-outputs-bar" className="flex min-w-0 flex-nowrap items-center gap-x-3 overflow-hidden py-0.5">
-            {shown.map(a => (
-                <span role="listitem" key={a.id} className="min-w-0 shrink-0">
-                    <button type="button" onClick={() => onOpenArtifact!(a)} data-testid="projects-thread-outputs-artifact" title={a.title || tr('projects.untitled')}
-                        className="inline-flex max-w-[200px] items-center gap-1 rounded-full border border-line px-2 py-0.5 text-[11.5px] text-ink hover:bg-[#ececec] dark:border-line-dark dark:text-[#e0e0e0] dark:hover:bg-hover-dark">
-                        {artifactIcon(a.kind)}<span className="truncate">{a.title || tr('projects.untitled')}</span>
-                    </button>
-                </span>
-            ))}
-            {rest > 0 && (
-                <HoverCard openOnClick testId="projects-thread-outputs-trigger" className="inline-flex shrink-0"
-                    card={close => <ThreadArtifactsCard artifacts={artifacts} onOpen={artifact => { close(); onOpenArtifact!(artifact); }} />}>
-                    <button type="button" aria-haspopup="true" aria-label={tr('projects.countArtifacts', { count: artifacts.length })} data-testid="projects-thread-outputs-more"
-                        className="inline-flex items-center rounded-full border border-line px-2 py-0.5 text-[11.5px] text-ink-soft hover:bg-[#ececec] dark:border-line-dark dark:text-ink-dark-soft dark:hover:bg-hover-dark">
-                        +{rest}
-                    </button>
-                </HoverCard>
-            )}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            {prs.map(pr => <ThreadPrChip key={pr.key} pr={pr.ref} />)}
+            {artifacts.length > 0 && <div ref={barRef} role="list" aria-label={tr('projects.outputs')} data-testid="projects-thread-outputs-bar" className="flex min-w-[min(100%,12rem)] flex-1 flex-nowrap items-center gap-x-3 overflow-hidden py-0.5">
+                {shown.map(a => (
+                    <span role="listitem" key={a.id} className="min-w-0 shrink-0">
+                        <button type="button" onClick={() => onOpenArtifact!(a)} data-testid="projects-thread-outputs-artifact" title={a.title || tr('projects.untitled')}
+                            className="inline-flex max-w-[200px] items-center gap-1 rounded-full border border-line px-2 py-0.5 text-[11.5px] text-ink hover:bg-[#ececec] dark:border-line-dark dark:text-[#e0e0e0] dark:hover:bg-hover-dark">
+                            {artifactIcon(a.kind)}<span className="truncate">{a.title || tr('projects.untitled')}</span>
+                        </button>
+                    </span>
+                ))}
+                {rest > 0 && (
+                    <HoverCard openOnClick testId="projects-thread-outputs-trigger" className="inline-flex shrink-0"
+                        card={close => <ThreadArtifactsCard artifacts={artifacts} onOpen={artifact => { close(); onOpenArtifact!(artifact); }} />}>
+                        <button type="button" aria-haspopup="true" aria-label={tr('projects.countArtifacts', { count: artifacts.length })} data-testid="projects-thread-outputs-more"
+                            className="inline-flex items-center rounded-full border border-line px-2 py-0.5 text-[11.5px] text-ink-soft hover:bg-[#ececec] dark:border-line-dark dark:text-ink-dark-soft dark:hover:bg-hover-dark">
+                            +{rest}
+                        </button>
+                    </HoverCard>
+                )}
+            </div>}
         </div>
     );
 }

@@ -236,18 +236,20 @@ fn names(v: &Value, key: &str) -> Vec<String> {
 fn map_pull_request(pr: &Value, owner: &str, repo: &str) -> PullRequest {
     let head = pr.get("head").unwrap_or(&Value::Null);
     let base = pr.get("base").unwrap_or(&Value::Null);
-    let mergeability = if conflicting(pr) {
-        Mergeability { state: "conflicting".to_string(), blocked_reason: None }
+    let mut mergeability = if conflicting(pr) {
+        Mergeability { state: "conflicting".to_string(), blocked_reason: None, behind: false }
     } else if fstr(pr, "mergeable_state") == Some("blocked") {
         Mergeability {
             state: "blocked".to_string(),
             blocked_reason: Some("Waiting for provider approvals or policies".to_string()),
+            behind: false,
         }
     } else if fbool(pr, "mergeable") == Some(true) {
-        Mergeability { state: "mergeable".to_string(), blocked_reason: None }
+        Mergeability { state: "mergeable".to_string(), blocked_reason: None, behind: false }
     } else {
-        Mergeability { state: "unknown".to_string(), blocked_reason: None }
+        Mergeability { state: "unknown".to_string(), blocked_reason: None, behind: false }
     };
+    mergeability.behind = fstr(pr, "mergeable_state") == Some("behind");
     PullRequest {
         id: Id::Num(fi64(pr, "id").unwrap_or(0)),
         number: fi64(pr, "number").unwrap_or(0),
@@ -1796,6 +1798,68 @@ impl PullRequestsService for GitHubPullRequests {
                 obj(vec![("id", Some(jstr(&thread.id)))]),
             )
             .await?;
+        Ok(())
+    }
+
+    async fn rerun_check(
+        &self,
+        _repository_id: &str,
+        _pull_request_id: &Id,
+        check: &PullRequestCheck,
+    ) -> ProviderResult<()> {
+        let job_id = check
+            .id
+            .strip_prefix("check-")
+            .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+        let Some(job_id) = job_id else {
+            return Err(ProviderError::precondition(format!(
+                "{} is a commit status, which GitHub can't run again",
+                check.name
+            )));
+        };
+        self.api
+            .request(
+                "POST /repos/{owner}/{repo}/actions/jobs/{job_id}/rerun",
+                self.params(vec![(
+                    "job_id",
+                    Some(Json::Num(job_id.parse::<f64>().unwrap_or(f64::NAN))),
+                )]),
+            )
+            .await
+            .map_err(|error| match error.status() {
+                // Check runs from other apps (not GitHub Actions) can't be re-run here.
+                Some(404) => ProviderError::precondition(format!(
+                    "{} is not a GitHub Actions job, so it can't be run again from here",
+                    check.name
+                )),
+                Some(403) => ProviderError::precondition(format!(
+                    "GitHub won't run {} again yet: it may still be running, or the run is too old",
+                    check.name
+                )),
+                _ => error,
+            })?;
+        Ok(())
+    }
+
+    async fn update_branch(
+        &self,
+        _repository_id: &str,
+        pull_request_id: &Id,
+        expected_head: Option<&str>,
+    ) -> ProviderResult<()> {
+        let mut params = vec![("pull_number", Some(Self::number(pull_request_id)))];
+        if let Some(head) = expected_head.filter(|h| !h.is_empty()) {
+            params.push(("expected_head_sha", Some(jstr(head))));
+        }
+        self.api
+            .request("PUT /repos/{owner}/{repo}/pulls/{pull_number}/update-branch", self.params(params))
+            .await
+            .map_err(|error| match error.status() {
+                Some(422) => ProviderError::precondition(
+                    "GitHub can't update the branch: it has conflicts, is already up to date, or the head moved",
+                ),
+                _ => error,
+            })?;
         Ok(())
     }
 

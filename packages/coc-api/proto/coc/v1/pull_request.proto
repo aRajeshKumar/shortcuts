@@ -99,6 +99,16 @@ service PullRequestService {
   // reviews, oldest first: commits, pushes, review requests, labels, renames,
   // state changes on GitHub; each push (iteration) on Azure DevOps.
   rpc ListPullRequestEvents(ListPullRequestEventsRequest) returns (ListPullRequestEventsResponse);
+  // RerunCheck runs a finished check again: a GitHub Actions job, or an Azure
+  // DevOps build policy (queued again). Others are FailedPrecondition.
+  rpc RerunCheck(RerunCheckRequest) returns (RerunCheckResponse);
+  // UpdatePullRequestBranch merges the base branch into the head branch
+  // (GitHub's Update branch). Azure DevOps has none: Unimplemented.
+  rpc UpdatePullRequestBranch(UpdatePullRequestBranchRequest) returns (UpdatePullRequestBranchResponse);
+  // ListBranchPolicies reads the Azure DevOps branch policies evaluated on the
+  // pull request (reviewers, work items, comments, builds...). GitHub has
+  // none: Unimplemented.
+  rpc ListBranchPolicies(ListBranchPoliciesRequest) returns (ListBranchPoliciesResponse);
 }
 
 // Error detail on Unauthenticated answers when the repo's provider has no
@@ -223,6 +233,9 @@ message PullRequest {
   // GetPullRequest only: the account the server uses for this repo wrote the
   // pull request (GitHub refuses to let an author approve or request changes).
   bool viewer_is_author = 30;
+  // GetPullRequest only, GitHub only: the base branch has commits the head
+  // lacks, so UpdatePullRequestBranch can bring them in.
+  bool behind_base = 31;
 }
 
 message DiffStats {
@@ -821,4 +834,41 @@ message ListPullRequestEventsRequest {
 
 message ListPullRequestEventsResponse {
   repeated PullRequestEvent events = 1;
+}
+
+message RerunCheckRequest {
+  string repo_id = 1;
+  int32 number = 2;
+  // Check.id as ListPullRequestChecks gives it.
+  string check_id = 3;
+}
+message RerunCheckResponse {}
+
+message UpdatePullRequestBranchRequest {
+  string repo_id = 1;
+  int32 number = 2;
+  // Refuse with FailedPrecondition when the head is no longer this commit.
+  string expected_head_sha = 3;
+}
+message UpdatePullRequestBranchResponse {}
+
+message BranchPolicy {
+  // The evaluation's id; a build policy's check is "policy-" + id.
+  string id = 1;
+  string name = 2;
+  // queued, running, approved, rejected, broken or notApplicable.
+  string status = 3;
+  // Required to complete; optional otherwise.
+  bool blocking = 4;
+  // A build validation, also listed among the checks.
+  bool build = 5;
+  // A build that must be queued again before it counts.
+  bool expired = 6;
+}
+message ListBranchPoliciesRequest {
+  string repo_id = 1;
+  int32 number = 2;
+}
+message ListBranchPoliciesResponse {
+  repeated BranchPolicy policies = 1;
 }

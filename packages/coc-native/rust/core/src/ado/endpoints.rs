@@ -480,6 +480,15 @@ pub const ENDPOINTS: &[Endpoint] = &[
         &["project"],
         &["artifactId", "includeNotApplicable", "$top", "$skip"],
     ),
+    rest(
+        "policy.requeuePolicyEvaluation",
+        "PATCH",
+        "policy",
+        "46aecb7a-5d2c-4647-897b-0209505a9fe4",
+        "7.2-preview.1",
+        &["project", "evaluationId"],
+        &[],
+    ),
 ];
 
 pub fn endpoint(name: &str) -> Option<&'static Endpoint> {

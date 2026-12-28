@@ -263,6 +263,19 @@ async fn auto_merge_mapping_follows_mergeability() {
 }
 
 #[tokio::test]
+async fn a_branch_behind_its_base_says_so() {
+    let (base, _log) = serve(|_| {
+        let mut pr = pr_json();
+        pr["mergeable"] = json!(true);
+        pr["mergeable_state"] = json!("behind");
+        ok(pr)
+    });
+    let got = prs(&base).get_pull_request("o/r", &Id::Num(7), false).await.unwrap();
+    let mergeability = got.mergeability.unwrap();
+    assert_eq!((mergeability.state.as_str(), mergeability.behind), ("mergeable", true));
+}
+
+#[tokio::test]
 async fn get_create_update_pull_request() {
     let (base, log) = serve(|_| {
         let mut pr = pr_json();
@@ -271,7 +284,8 @@ async fn get_create_update_pull_request() {
     });
     let service = prs(&base);
     let got = service.get_pull_request("o/r", &Id::Str("7".into()), false).await.unwrap();
-    assert_eq!(got.mergeability.unwrap().state, "conflicting");
+    let mergeability = got.mergeability.unwrap();
+    assert_eq!((mergeability.state.as_str(), mergeability.behind), ("conflicting", false));
     service
         .create_pull_request(
             "o/r",

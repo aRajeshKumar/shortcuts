@@ -183,6 +183,34 @@ pub trait PullRequestsService {
     ) -> ProviderResult<()> {
         unsupported()
     }
+    /// Starts a finished check again: a GitHub Actions job, or an Azure DevOps
+    /// build policy.
+    async fn rerun_check(
+        &self,
+        _repository_id: &str,
+        _pull_request_id: &Id,
+        _check: &PullRequestCheck,
+    ) -> ProviderResult<()> {
+        unsupported()
+    }
+    /// Merges the base branch into the head branch (GitHub's Update branch).
+    /// `expected_head` refuses when the head moved.
+    async fn update_branch(
+        &self,
+        _repository_id: &str,
+        _pull_request_id: &Id,
+        _expected_head: Option<&str>,
+    ) -> ProviderResult<()> {
+        unsupported()
+    }
+    /// The branch policies evaluated on the pull request.
+    async fn list_policies(
+        &self,
+        _repository_id: &str,
+        _pull_request_id: &Id,
+    ) -> ProviderResult<Vec<BranchPolicy>> {
+        unsupported()
+    }
     /// The pull request's timeline events, oldest first.
     async fn list_events(
         &self,

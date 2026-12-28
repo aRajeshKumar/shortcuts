@@ -29,8 +29,9 @@ use coc_native_core::git_file_content::{
 use coc_native_core::language_servers::runtimes::npath::NodePath;
 use coc_native_core::providers::dispatch::Service;
 use coc_native_core::providers::factory::{detect_provider_type, RemoteServices};
+use coc_native_core::providers::service::UNSUPPORTED;
 use coc_native_core::providers::{
-    CheckLog, Comment, CommentThread, CreateReviewThreadInput, Id, Identity, MergePullRequestInput,
+    BranchPolicy, CheckLog, Comment, CommentThread, CreateReviewThreadInput, Id, Identity, MergePullRequestInput,
     MergePullRequestResult, ProviderError, ProviderResult, ProviderType, PullRequest,
     PullRequestCheck, PullRequestCommit, PullRequestEvent, PullRequestsService, Reaction, Reactions, Reviewer,
     SearchCriteria,
@@ -1215,6 +1216,53 @@ impl Actions {
         let found: ProviderResult<Vec<PullRequestEvent>> =
             provider!(service, list_events(&repo.id, &pr));
         found.map_err(|error| Failure::from(error).of_provider(false))
+    }
+
+    /// What a provider without the call answers, as Unimplemented.
+    fn lacking(error: ProviderError, what: &str) -> Failure {
+        match &error {
+            ProviderError::Other { message } if message == UNSUPPORTED => {
+                Failure::status(501, format!("{what} is not supported for this repository"))
+            }
+            _ => Failure::from(error),
+        }
+    }
+
+    /// Runs a check again, found among the pull request's current checks.
+    pub async fn rerun_check(&self, repo_id: &str, number: &str, check_id: String) -> Outcome<()> {
+        let write = self.write(repo_id, number, Changes::All, move |service, repo, pr| async move {
+            let checks = provider!(service, get_checks(&repo, &pr, None, None))?;
+            let check = checks.iter().find(|check| check.id == check_id);
+            let check =
+                check.ok_or_else(|| Failure::status(404, format!("Check {check_id} not found")))?;
+            let rerun: ProviderResult<()> = provider!(service, rerun_check(&repo, &pr, check));
+            rerun.map_err(|error| Self::lacking(error, "Running a check again"))
+        });
+        write.await.map(|(_, done)| done)
+    }
+
+    /// Merges the base branch into the head branch.
+    pub async fn update_branch(
+        &self,
+        repo_id: &str,
+        number: &str,
+        expected_head: Option<String>,
+    ) -> Outcome<()> {
+        let write = self.write(repo_id, number, Changes::All, move |service, repo, pr| async move {
+            let updated: ProviderResult<()> =
+                provider!(service, update_branch(&repo, &pr, expected_head.as_deref()));
+            updated.map_err(|error| Self::lacking(error, "Updating the branch"))
+        });
+        write.await.map(|(_, done)| done)
+    }
+
+    /// The branch policies on `number`, read fresh each time.
+    pub async fn policies(&self, repo_id: &str, number: &str) -> Outcome<Vec<BranchPolicy>> {
+        let repo = self.repo(repo_id).await?;
+        let service = self.service(&repo).await?;
+        let pr = id(number);
+        let found: ProviderResult<Vec<BranchPolicy>> = provider!(service, list_policies(&repo.id, &pr));
+        found.map_err(|error| Self::lacking(error, "Branch policies").of_provider(false))
     }
 
     /// Reactions on `number`, read fresh each time (they aren't cached).

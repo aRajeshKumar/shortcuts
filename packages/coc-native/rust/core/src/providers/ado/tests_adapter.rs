@@ -1269,3 +1269,52 @@ async fn policies_are_skipped_when_pinned_or_when_the_read_fails() {
     adapter(&f).get_checks("repo-id", &id(42), Some("h"), None).await.unwrap();
     assert!(f.calls("policy.getPolicyEvaluations").is_empty());
 }
+
+#[tokio::test]
+async fn policies_are_listed_and_a_build_policy_is_queued_again() {
+    let f = fixture();
+    let mut pr = pr_json(42);
+    pr["repository"]["project"] = json!({ "id": "proj-guid" });
+    f.route("git.getPullRequestById", vec![ok(pr)]);
+    f.route(
+        "policy.getPolicyEvaluations",
+        vec![ok(json!([
+            build_policy(json!({ "context": { "buildId": 555, "isExpired": true } })),
+            { "evaluationId": "eval-3", "status": 2, "configuration": { "id": 4, "isEnabled": true, "isBlocking": false,
+                "type": { "id": "fa4e907d-c16b-4a4c-9dfa-4906e5d171dd", "displayName": "Minimum number of reviewers" },
+                "settings": {} } },
+            { "evaluationId": "eval-4", "status": "queued", "configuration": { "id": 5, "isEnabled": false,
+                "type": { "id": "x", "displayName": "Off" } } }
+        ]))],
+    );
+    f.route("policy.requeuePolicyEvaluation", vec![ok(json!({ "evaluationId": "eval-1" }))]);
+    let a = adapter(&f);
+    let policies = a.list_policies("repo-id", &id(42)).await.unwrap();
+    assert_eq!(policies.len(), 2);
+    assert_eq!(
+        (
+            policies[0].name.as_str(),
+            policies[0].status.as_str(),
+            policies[0].build,
+            policies[0].expired
+        ),
+        ("PR build", "rejected", true, true)
+    );
+    assert_eq!(
+        (policies[1].name.as_str(), policies[1].status.as_str(), policies[1].blocking),
+        ("Minimum number of reviewers", "approved", false)
+    );
+    let check = |id: &str| -> PullRequestCheck {
+        serde_json::from_value(
+            json!({ "id": id, "name": "PR build", "status": "failure", "source": "check" }),
+        )
+        .unwrap()
+    };
+    let build = check("policy-eval-1");
+    a.rerun_check("repo-id", &id(42), &build).await.unwrap();
+    let call = f.call("policy.requeuePolicyEvaluation");
+    assert!(call.url.contains("eval-1"), "{}", call.url);
+    let status = check("pr-status-3");
+    let refused = a.rerun_check("repo-id", &id(42), &status).await.unwrap_err();
+    assert!(matches!(refused, crate::providers::ProviderError::Precondition { .. }));
+}

@@ -745,6 +745,14 @@ describe('mock CoC server', () => {
             [ReviewThreadKind.REVIEW_SUMMARY, '', 0, false, false],
             [ReviewThreadKind.COMMENT, '', 0, false, false],
         ]);
+        // A finished check runs again; one still running can't; the mock repos are GitHub's.
+        await prs.rerunCheck({ repoId, number: 1312, checkId: 'ck12-windows' });
+        expect((await prs.listPullRequestChecks({ repoId, number: 1312 })).checks.find(c => c.id === 'ck12-windows')?.state).toBe(CheckState.PENDING);
+        await expect(prs.rerunCheck({ repoId, number: 1312, checkId: 'ck12-windows' })).rejects.toThrow(/still running/);
+        expect((await prs.getPullRequest({ repoId, number: 1312 })).pullRequest?.behindBase).toBe(true);
+        await prs.updatePullRequestBranch({ repoId, number: 1312 });
+        expect((await prs.getPullRequest({ repoId, number: 1312 })).pullRequest?.behindBase).toBe(false);
+        await expect(prs.listBranchPolicies({ repoId, number: 1312 })).rejects.toThrow(/not supported/);
         // Only the mock user's own comments are marked as theirs.
         const wrote = richThreads.flatMap(t => t.comments).map(c => [c.author?.id, c.viewerWrote]);
         expect(wrote.every(([id, mine]) => mine === (id === 'u1'))).toBe(true);

@@ -27,7 +27,9 @@ use coc_api::v1::{
     ListPullRequestEventsRequest, ListPullRequestEventsResponse, PullRequestCommentReactions,
     PullRequestEvent, PullRequestReaction, SetPullRequestReactionRequest,
     SetPullRequestReactionResponse, UpdateReviewThreadRequest,
-    UpdateReviewThreadResponse, UpdateReviewerRequest, UpdateReviewerResponse,
+    UpdateReviewThreadResponse, UpdateReviewerRequest, UpdateReviewerResponse, BranchPolicy,
+    ListBranchPoliciesRequest, ListBranchPoliciesResponse, RerunCheckRequest, RerunCheckResponse,
+    UpdatePullRequestBranchRequest, UpdatePullRequestBranchResponse,
 };
 use coc_api::{Message, Name};
 use coc_api_core::paging;
@@ -82,6 +84,9 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     method(registry, &actions, "ListPullRequestReactions", reactions);
     method(registry, &actions, "SetPullRequestReaction", set_reaction);
     method(registry, &actions, "ListPullRequestEvents", events);
+    method(registry, &actions, "RerunCheck", rerun_check);
+    method(registry, &actions, "UpdatePullRequestBranch", update_branch);
+    method(registry, &actions, "ListBranchPolicies", policies);
     if let Some(chats) = &context.stores.chats {
         pull_request_state::register(registry, &context.node, chats);
     }
@@ -659,6 +664,46 @@ async fn events(
     Ok(ListPullRequestEventsResponse { events })
 }
 
+async fn rerun_check(
+    actions: Actions,
+    req: RerunCheckRequest,
+) -> Result<RerunCheckResponse, Answer> {
+    let number = needed_pull_request(&req.repo_id, req.number)?;
+    need(&req.check_id, "check_id")?;
+    actions.rerun_check(&req.repo_id, &number, js_trim(&req.check_id).to_owned()).await?;
+    Ok(RerunCheckResponse {})
+}
+
+async fn update_branch(
+    actions: Actions,
+    req: UpdatePullRequestBranchRequest,
+) -> Result<UpdatePullRequestBranchResponse, Answer> {
+    let number = needed_pull_request(&req.repo_id, req.number)?;
+    let expected = filled(js_trim(&req.expected_head_sha).to_owned());
+    actions.update_branch(&req.repo_id, &number, expected).await?;
+    Ok(UpdatePullRequestBranchResponse {})
+}
+
+async fn policies(
+    actions: Actions,
+    req: ListBranchPoliciesRequest,
+) -> Result<ListBranchPoliciesResponse, Answer> {
+    let number = needed_pull_request(&req.repo_id, req.number)?;
+    let found = actions.policies(&req.repo_id, &number).await?;
+    let policies = found
+        .into_iter()
+        .map(|p| BranchPolicy {
+            id: p.id,
+            name: p.name,
+            status: p.status,
+            blocking: p.blocking,
+            build: p.build,
+            expired: p.expired,
+        })
+        .collect();
+    Ok(ListBranchPoliciesResponse { policies })
+}
+
 fn reaction(reaction: &provider::Reaction) -> PullRequestReaction {
     PullRequestReaction {
         content: reaction.content.clone(),
@@ -841,6 +886,7 @@ fn detailed(pr: &provider::PullRequest, repo_id: &str) -> PullRequest {
         description: pr.description.clone(),
         reviewers: pr.reviewers.iter().map(reviewer).collect(),
         mergeability: mergeability.into(),
+        behind_base: pr.mergeability.as_ref().is_some_and(|mergeability| mergeability.behind),
         auto_merge: Some(AutoMerge {
             state: state.into(),
             merge_method: auto.map(|auto| text(&auto.merge_method)).unwrap_or_default(),

@@ -190,15 +190,18 @@ pub fn map_ado_auto_merge(pr: &Value) -> PullRequestAutoMerge {
 
 fn map_mergeability(merge_status: Option<i64>) -> Mergeability {
     match merge_status {
-        Some(2) => Mergeability { state: "conflicting".into(), blocked_reason: None },
-        Some(3) => Mergeability { state: "mergeable".into(), blocked_reason: None },
+        Some(2) => {
+            Mergeability { state: "conflicting".into(), blocked_reason: None, behind: false }
+        }
+        Some(3) => Mergeability { state: "mergeable".into(), blocked_reason: None, behind: false },
         Some(4) | Some(5) => Mergeability {
             state: "blocked".into(),
             blocked_reason: Some(
                 "Provider policy or merge preview failure requires attention".into(),
             ),
+            behind: false,
         },
-        _ => Mergeability { state: "unknown".into(), blocked_reason: None },
+        _ => Mergeability { state: "unknown".into(), blocked_reason: None, behind: false },
     }
 }
 
@@ -412,6 +415,39 @@ fn project_web_url(pr: &Value) -> Option<String> {
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())?;
     web.find("/_git/").filter(|at| *at > 0).map(|at| web[..at].to_string())
+}
+
+/// One evaluation as a policy row; None for a disabled policy.
+pub fn map_policy(evaluation: &Value) -> Option<BranchPolicy> {
+    let config = get(evaluation, "configuration")?;
+    if get_bool(config, "isEnabled") == Some(false) {
+        return None;
+    }
+    let status = match get(evaluation, "status") {
+        Some(Value::Number(n)) => {
+            n.as_u64().and_then(|i| POLICY_STATUS_BY_NUMBER.get(i as usize)).map(|s| s.to_string())
+        }
+        Some(Value::String(s)) => Some(s.clone()),
+        _ => None,
+    }
+    .unwrap_or_default();
+    let build =
+        get_path(config, &["type", "id"]).and_then(Value::as_str) == Some(BUILD_POLICY_TYPE);
+    let settings = get(config, "settings");
+    let context = get(evaluation, "context");
+    let name = settings
+        .and_then(|s| tstr(s, "displayName"))
+        .or_else(|| context.and_then(|c| tstr(c, "buildDefinitionName")))
+        .or_else(|| get(config, "type").and_then(|t| tstr(t, "displayName")))
+        .unwrap_or("Policy");
+    Some(BranchPolicy {
+        id: get(evaluation, "evaluationId").map(js_number).unwrap_or_default(),
+        name: name.to_string(),
+        status,
+        blocking: get_bool(config, "isBlocking") != Some(false),
+        build,
+        expired: context.and_then(|c| get_bool(c, "isExpired")) == Some(true),
+    })
 }
 
 pub fn map_policy_check(
@@ -820,8 +856,11 @@ impl AdoPullRequests {
             let head = self.rest.get_ref_tip(repo, source).await?;
             let base = self.rest.get_ref_tip(repo, target).await?;
             if Some(&head) != mapped.head_sha.as_ref() || Some(&base) != mapped.base_sha.as_ref() {
-                mapped.mergeability =
-                    Some(Mergeability { state: "unknown".into(), blocked_reason: None });
+                mapped.mergeability = Some(Mergeability {
+                    state: "unknown".into(),
+                    blocked_reason: None,
+                    behind: false,
+                });
             }
             mapped.head_sha = Some(head);
             mapped.base_sha = Some(base);
@@ -931,6 +970,18 @@ impl AdoPullRequests {
         }
         check(cancel)?;
         Ok(dedupe_checks(out))
+    }
+
+    /// The id of the project whose policies govern pull request `n`.
+    async fn policy_project(&self, n: i64) -> Res<String> {
+        let pr = self.read_pull_request(n).await?;
+        get_path(&pr, &["repository", "project", "id"])
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .ok_or_else(|| {
+                Fail::plain("Azure DevOps didn't say which project the pull request is in")
+            })
     }
 
     async fn policy_checks(
@@ -1669,6 +1720,37 @@ impl PullRequestsService for AdoPullRequests {
             .rest
             .delete_comment(self.effective(repository_id), num(id)?, thread, comment)
             .await?)
+    }
+
+    async fn rerun_check(
+        &self,
+        _repository_id: &str,
+        id: &Id,
+        check: &PullRequestCheck,
+    ) -> ProviderResult<()> {
+        // Only a build policy can be queued again; a posted status belongs to whatever posted it.
+        let Some(evaluation) = check.id.strip_prefix("policy-").filter(|e| !e.is_empty()) else {
+            return Err(ProviderError::precondition(format!(
+                "{} isn't a build policy, so Azure DevOps can't queue it again",
+                check.name
+            )));
+        };
+        let n = num(id)?;
+        let project = self.policy_project(n).await?;
+        self.rest.requeue_policy_evaluation(&project, evaluation).await?;
+        self.forget(n);
+        Ok(())
+    }
+
+    async fn list_policies(
+        &self,
+        _repository_id: &str,
+        id: &Id,
+    ) -> ProviderResult<Vec<BranchPolicy>> {
+        let n = num(id)?;
+        let project = self.policy_project(n).await?;
+        let evaluations = self.rest.policy_evaluations(&project, n).await?;
+        Ok(evaluations.iter().filter_map(map_policy).collect())
     }
 
     async fn list_events(

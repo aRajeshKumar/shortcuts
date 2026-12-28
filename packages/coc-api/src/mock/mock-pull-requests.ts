@@ -162,6 +162,8 @@ export function defaultMockPullRequests(now: Date = new Date()): Record<string, 
                         '- PR badges move from `badges.ts` to `pr-badges.ts`; the unused `legacy-badges.ts` is deleted.',
                         '- Docs: a screenshot of the schedules list.',
                     ].join('\n');
+                    // main moved on since, so Update branch has something to bring in.
+                    p.behindBase = true;
                     return p;
                 })(),
                 mine: true,
@@ -560,6 +562,28 @@ export function createMockPullRequestService(repos: Record<string, MockPullReque
                 ...p.labels.map(label => event({ kind: 'labeled', createdAt: p.createdAt, actor: p.author, label })),
             ];
             return { events };
+        },
+        rerunCheck(req) {
+            const found = one(req.repoId, positive(req.number));
+            const check = found.checks.find(c => c.id === req.checkId);
+            if (!check) {throw new ConnectError(`check ${req.checkId} not found`, Code.NotFound);}
+            if (check.state === CheckState.PENDING || check.state === CheckState.RUNNING) {
+                throw new ConnectError(`${check.name} is still running`, Code.FailedPrecondition);
+            }
+            check.state = CheckState.PENDING;
+            return {};
+        },
+        updatePullRequestBranch(req) {
+            const p = one(req.repoId, positive(req.number)).pullRequest;
+            if (req.expectedHeadSha && req.expectedHeadSha !== p.headSha) {
+                throw new ConnectError('the head moved', Code.FailedPrecondition);
+            }
+            p.behindBase = false;
+            return {};
+        },
+        listBranchPolicies(req) {
+            one(req.repoId, positive(req.number));
+            throw new ConnectError('Branch policies is not supported for this repository', Code.Unimplemented);
         },
         setAutoMerge(req) {
             const p = one(req.repoId, req.number).pullRequest;

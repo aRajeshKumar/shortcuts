@@ -394,6 +394,34 @@ impl PullRequestsRest {
         Ok(list(lines).into_iter().filter_map(|line| line.as_str().map(str::to_string)).collect())
     }
 
+    /// Every evaluation, failures included.
+    pub async fn policy_evaluations(&self, project_id: &str, id: i64) -> Res<Vec<Value>> {
+        let api =
+            self.policy.get_or_try_init(|| self.connection.area(POLICY_AREA_ID)).await?.clone();
+        let project = self.project.clone().unwrap_or_else(|| project_id.to_string());
+        let params = json!({
+            "project": project,
+            "artifactId": format!("vstfs:///CodeReview/CodeReviewId/{project_id}/{id}"),
+        });
+        Ok(list(api.json("policy.getPolicyEvaluations", params, None, None, true).await?))
+    }
+
+    /// Queues a policy's evaluation again, as the Overview's Queue button does.
+    pub async fn requeue_policy_evaluation(
+        &self,
+        project_id: &str,
+        evaluation: &str,
+    ) -> Res<Value> {
+        let api =
+            self.policy.get_or_try_init(|| self.connection.area(POLICY_AREA_ID)).await?.clone();
+        let project = self.project.clone().unwrap_or_else(|| project_id.to_string());
+        let params = json!({"project": project, "evaluationId": evaluation});
+        Ok(api
+            .json("policy.requeuePolicyEvaluation", params, None, None, false)
+            .await?
+            .unwrap_or_default())
+    }
+
     /// Best effort: any failure is an empty list; only cancellation is an error.
     pub async fn get_policy_evaluations(
         &self,

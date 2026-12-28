@@ -231,6 +231,17 @@ async fn reads_and_writes_go_to_the_provider_and_only_the_repo_is_nodes() {
     let blank = json!({ "repoId": "github", "number": 7, "reacted": true });
     assert_eq!(rpc("SetPullRequestReaction", blank).await["code"], "invalid_argument");
     assert_eq!(taken(&calls), Vec::<String>::new());
+    // Update branch goes to GitHub; a check that isn't there isn't run; GitHub has no
+    // branch policies.
+    let update = json!({ "repoId": "github", "number": 7, "expectedHeadSha": "bbb" });
+    let updated = rpc("UpdatePullRequestBranch", update).await;
+    assert!(updated.get("code").is_none(), "{updated}");
+    assert!(taken(&calls).contains(&"/repos/acme/app/pulls/7/update-branch".to_owned()));
+    let rerun = json!({ "repoId": "github", "number": 7, "checkId": "check-11" });
+    assert_eq!(rpc("RerunCheck", rerun).await["code"], "not_found");
+    assert_eq!(rpc("RerunCheck", seven.clone()).await["code"], "invalid_argument");
+    assert_eq!(rpc("ListBranchPolicies", seven.clone()).await["code"], "unimplemented");
+    taken(&calls);
     let review =
         json!({ "repoId": "github", "number": 7, "threadId": "review-9", "commentId": "review-9" });
     let refused = rpc("DeleteReviewComment", review).await;

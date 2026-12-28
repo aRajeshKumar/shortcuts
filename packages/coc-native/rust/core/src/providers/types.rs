@@ -86,6 +86,24 @@ pub struct Comment {
 /// `force-pushed`, `review-requested`, `review-request-removed`, `labeled`,
 /// `unlabeled`, `renamed`, `closed`, `reopened`, `merged`,
 /// `ready-for-review`, `converted-to-draft`, `base-changed` or
+/// A branch policy evaluated on a pull request, as Azure DevOps' Overview
+/// lists them.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct BranchPolicy {
+    /// The evaluation's id, which `rerun_check` takes as `policy-{id}`.
+    pub id: String,
+    pub name: String,
+    /// `queued`, `running`, `approved`, `rejected`, `broken` or `notApplicable`.
+    pub status: String,
+    /// Required to complete the pull request; optional otherwise.
+    pub blocking: bool,
+    /// A build validation, which is also listed as a check.
+    pub build: bool,
+    /// A build that ran too long ago and must be queued again.
+    pub expired: bool,
+}
+
 /// `head-branch-deleted`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -337,6 +355,9 @@ pub struct Mergeability {
     pub state: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blocked_reason: Option<String>,
+    /// The base branch has commits the head lacks (GitHub's `behind`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub behind: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

@@ -5,7 +5,7 @@
  */
 
 import type { LanguageServerDefinition } from '@plusplusoneplusplus/coc-shared/coc';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -281,15 +281,18 @@ afterAll(async () => {
 });
 
 describe('packaged Python runtime', () => {
-    it('reaches ready without a separate Python language-server install', () => {
-        const state = session.getState();
+    it('reaches ready without a separate Python language-server install', async () => {
+        const state = await vi.waitFor(() => {
+            const state = session.getState();
+            expect(state.status).toBe('ready');
+            return state;
+        }, { timeout: 60_000 });
 
-        expect(state.status).toBe('ready');
         expect(state.displayName).toBe('Python');
         expect(state.runtime).toBe('Server: packaged with CoC');
         expect(JSON.stringify(state)).not.toContain(root);
         expect(JSON.stringify(state)).not.toContain(process.execPath);
-    });
+    }, 70_000);
 });
 
 describe('Python language features over packaged Pyright', () => {

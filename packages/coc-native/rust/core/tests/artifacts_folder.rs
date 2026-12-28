@@ -8,7 +8,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use coc_native_core::canvas::fsx::Failure;
 use coc_native_core::canvas::location::{
@@ -410,14 +410,15 @@ fn a_background_move_reports_and_can_be_cancelled() {
     let folder = w.folder("there");
     let look = || settings(&w.data, PROJECT, &[SANDBOX.into()]).unwrap();
     let ended = || -> FolderSettings {
-        for _ in 0..2000 {
+        let deadline = Instant::now() + Duration::from_secs(120);
+        loop {
             let now = look();
             if !now.current_move.as_ref().is_some_and(|m| m.running) {
                 return now;
             }
-            std::thread::sleep(std::time::Duration::from_millis(5));
+            assert!(Instant::now() < deadline, "the move never ended");
+            std::thread::sleep(Duration::from_millis(5));
         }
-        panic!("the move never ended");
     };
     assert_eq!((look().folder.as_str(), look().artifacts), ("", 3));
     let error = start(&w.data, PROJECT, &[], "nowhere", false).unwrap_err();

@@ -1,6 +1,7 @@
 import { NotesView } from '../../notes/NotesView';
 import { TerminalView, type TerminalSessionSummary } from '../../terminal/TerminalView';
 import { WorkspaceSettingsSlot } from '../../repo-settings/WorkspaceSettingsHost';
+import { ChatTerminalTab } from './ChatTerminalTab';
 import { UnifiedCanvasTab } from './UnifiedCanvasTab';
 import { UnifiedAutomationTab } from './UnifiedAutomationTab';
 import { useChatAutomationView } from './useChatAutomation';
@@ -37,6 +38,8 @@ export function UnifiedCocPage({ page, active, terminalOpenRequest, reloadNonce 
         case 'terminal':
             return <TerminalView workspaceId={page.ownerWorkspaceId} routingRef={page.ownerRoutingRef}
                 openRequest={terminalOpenRequest} isActive={active} onSessionsChange={onTerminalSessionsChange} />;
+        case 'chat-terminal':
+            return <ChatTerminalTab page={page} active={active} />;
         case 'automation':
             return <AutomationPage chatId={page.chatId} />;
         case 'notes':

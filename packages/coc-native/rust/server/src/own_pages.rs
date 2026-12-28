@@ -185,6 +185,7 @@ impl OwnPages {
     async fn terminals(&self, id: &str) -> Result<Value, String> {
         Ok(json!({
             "enabled": is_on(&self.config()?, "terminal", "enabled"),
+            "agents": is_on(&self.config()?, "chat", "agentTerminal"),
             "dataDir": self.data_dir,
             "rootPath": self.root(id).await?,
         }))

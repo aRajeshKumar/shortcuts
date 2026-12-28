@@ -10,6 +10,8 @@
 //! sees a turn's last update before the response that ends it.
 //! [`Event::Closed`] comes last and once, after the process exited and its
 //! output drained (at most [`DRAIN_GRACE`]); it fails every pending request.
+//! [`Connection::spawn_listening`] talks to the child over a WebSocket the child
+//! listens on; everything else is the same.
 //! [`Connection::dispose`] closes without an event and kills the tree.
 
 use std::collections::HashSet;
@@ -21,6 +23,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
+use super::socket::{self, AddressFinder};
 use super::wire::{
     self, ContentLengthSplitter, Framing, LineSplitter, LspSplitter, ReadlineSplitter,
 };
@@ -29,6 +32,9 @@ use crate::pty::Utf8StreamDecoder;
 
 /// How long output is drained after the child exits.
 pub const DRAIN_GRACE: Duration = Duration::from_secs(1);
+
+/// How long a child whose socket closed has to exit.
+const EXIT_GRACE: Duration = Duration::from_secs(3);
 
 /// What of stderr is kept for the exit message, in UTF-16 code units.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -180,6 +186,8 @@ struct Inner<P: Protocol> {
     state: Mutex<State>,
     callback: Mutex<Option<Callback<P>>>,
     stderr: Mutex<String>,
+    /// Where a child that listens can be reached.
+    address: Mutex<Option<String>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -289,7 +297,36 @@ impl<P: Protocol> Connection<P> {
         options: &SpawnOptions,
         on_events: impl Fn(Vec<ProtocolEvent<P>>) + Send + Sync + 'static,
     ) -> Result<Self, String> {
+        Self::start(options, None, on_events)
+    }
+
+    /// [`Self::spawn`] for a child whose arguments make it listen on a
+    /// WebSocket (`listening on: ws://…` on stderr) for clients with `token`.
+    /// The child ends with this process.
+    pub fn spawn_listening(
+        options: &SpawnOptions,
+        token: String,
+        on_events: impl Fn(Vec<ProtocolEvent<P>>) + Send + Sync + 'static,
+    ) -> Result<Self, String> {
+        Self::start(options, Some(token), on_events)
+    }
+
+    fn start(
+        options: &SpawnOptions,
+        token: Option<String>,
+        on_events: impl Fn(Vec<ProtocolEvent<P>>) + Send + Sync + 'static,
+    ) -> Result<Self, String> {
         let failed = |error: io::Error| P::spawn_failure(&options.command, &error);
+        #[cfg(unix)]
+        let mut command = if token.is_some() {
+            let mut args = vec!["-c".into(), socket::ENDS_WITH_STDIN.into(), "sh".into()];
+            args.push(options.command.clone());
+            args.extend(options.args.iter().cloned());
+            child_process::command("/bin/sh", &args, Stdio::piped())
+        } else {
+            child_process::command(&options.command, &options.args, Stdio::piped())
+        };
+        #[cfg(not(unix))]
         let mut command = child_process::command(&options.command, &options.args, Stdio::piped());
         if let Some(cwd) = &options.cwd {
             command.current_dir(cwd);
@@ -299,7 +336,7 @@ impl<P: Protocol> Connection<P> {
         }
         let mut child = command.spawn().map_err(failed)?;
         #[cfg(windows)]
-        if P::ENDS_WITH_THIS_PROCESS {
+        if P::ENDS_WITH_THIS_PROCESS || token.is_some() {
             if let Err(error) = ending_with_this_process(&child) {
                 let _ = child.kill();
                 let _ = child.wait();
@@ -321,16 +358,43 @@ impl<P: Protocol> Connection<P> {
             }),
             callback: Mutex::new(Some(Box::new(on_events))),
             stderr: Mutex::new(String::new()),
+            address: Mutex::new(None),
         });
 
         let spawn_thread = |role: &str, body: Box<dyn FnOnce() + Send>| {
             thread::Builder::new().name(format!("{}-{role}", P::NAME)).spawn(body).map_err(failed)
         };
-        if let Some(stdin) = stdin {
-            spawn_thread("writer", Box::new(move || write_lines(stdin, lines)))?;
-        }
         let (done_sender, done_receiver) = mpsc::channel::<()>();
         let mut readers = 0;
+        let mut found = None;
+        if let Some(token) = token {
+            readers += 1;
+            let (address, addresses) = mpsc::channel::<String>();
+            found = Some((AddressFinder::default(), address));
+            let inner = Arc::clone(&inner);
+            let done = done_sender.clone();
+            spawn_thread(
+                "socket",
+                Box::new(move || {
+                    // Without an address the child ended first.
+                    if let Ok(address) = addresses.recv() {
+                        if let Err(error) = follow_socket(&inner, &address, &token, lines) {
+                            inner.capture_stderr(&format!("{error}\n"));
+                        }
+                    }
+                    drop(stdin);
+                    let _ = done.send(());
+                    // Its exit says why; one that stays is of no use any more.
+                    thread::sleep(EXIT_GRACE);
+                    let reason = format!("{} closed its connection", P::NAME);
+                    if inner.close(&reason) {
+                        inner.emit(vec![Event::Closed { reason }]);
+                    }
+                }),
+            )?;
+        } else if let Some(stdin) = stdin {
+            spawn_thread("writer", Box::new(move || write_lines(stdin, lines)))?;
+        }
         if let Some(mut stdout) = stdout {
             readers += 1;
             let inner = Arc::clone(&inner);
@@ -380,8 +444,16 @@ impl<P: Protocol> Connection<P> {
                     let mut decoder = Utf8StreamDecoder::new();
                     let mut chunk = vec![0u8; 64 * 1024];
                     while let Ok(read @ 1..) = stderr.read(&mut chunk) {
-                        inner.on_stderr(&decoder.decode(&chunk[..read]));
+                        let text = decoder.decode(&chunk[..read]);
+                        if let Some((finder, address)) = &mut found {
+                            if let Some(at) = finder.push(&text) {
+                                let _ = address.send(at);
+                                found = None;
+                            }
+                        }
+                        inner.on_stderr(&text);
                     }
+                    drop(found);
                     inner.on_stderr(&decoder.finish());
                     let _ = done.send(());
                 }),
@@ -413,6 +485,11 @@ impl<P: Protocol> Connection<P> {
 
     pub fn pid(&self) -> u32 {
         self.child.pid()
+    }
+
+    /// Where a child that listens can be reached (`ws://…`), once it is.
+    pub fn address(&self) -> Option<String> {
+        lock(&self.inner.address).clone()
     }
 
     /// Whether the supervised child has not yet been reaped.
@@ -517,6 +594,30 @@ fn send(state: &State, line: String) {
             let _ = writer.send(state.framing.frame(line));
         }
     }
+}
+
+/// Talk to the child over its socket until that closes.
+fn follow_socket<P: Protocol>(
+    inner: &Inner<P>,
+    address: &str,
+    token: &str,
+    lines: mpsc::Receiver<Vec<u8>>,
+) -> Result<(), String> {
+    let (mut socket, write) = socket::connect(address, token)?;
+    *lock(&inner.address) = Some(format!("ws://{address}"));
+    let writer = move || {
+        for line in lines {
+            if lock(&write).write_all(&socket::message(line)).is_err() {
+                return;
+            }
+        }
+    };
+    let name = format!("{}-writer", P::NAME);
+    thread::Builder::new().name(name).spawn(writer).map_err(|error| error.to_string())?;
+    while let Some(line) = socket::next(&mut socket) {
+        inner.on_lines(vec![line]);
+    }
+    Ok(())
 }
 
 fn write_lines(mut stdin: ChildStdin, lines: mpsc::Receiver<Vec<u8>>) {

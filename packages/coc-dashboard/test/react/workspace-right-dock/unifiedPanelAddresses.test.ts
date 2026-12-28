@@ -22,6 +22,7 @@ describe('parseCocAddress', () => {
     it.each([
         ['coc://settings', { kind: 'settings' }],
         ['coc://terminal', { kind: 'terminal' }],
+        ['coc://chat-terminal', { kind: 'chat-terminal' }],
         ['COC://SETTINGS', { kind: 'settings' }],
         ['coc://terminal/', { kind: 'terminal' }],
         ['  coc://settings  ', { kind: 'settings' }],

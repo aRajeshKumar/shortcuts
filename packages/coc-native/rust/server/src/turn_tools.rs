@@ -143,6 +143,7 @@ pub async fn open(
             "mode": settings.chat_mode,
             "workingDirectory": settings.working_directory,
             "sessionCarriesHistory": settings.session_id.is_some(),
+            "fromTerminal": ask.from_terminal,
         },
     });
     let unavailable = |error: String| format!("CoC's tools are not available: {error}");

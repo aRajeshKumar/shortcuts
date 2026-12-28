@@ -6,7 +6,7 @@
 |----------|-------------|
 | Copilot | Pinned Copilot runtime over stdio JSON-RPC |
 | Claude | Claude Code CLI over its stream-json protocol |
-| Codex | `codex app-server` over stdio |
+| Codex | `codex app-server` over stdio, or a loopback WebSocket with `chat.agentTerminal` |
 | Freehand | Any Agent Client Protocol agent, through the generic ACP client |
 
 Copilot is the default. The others are optional and enabled in Admin.

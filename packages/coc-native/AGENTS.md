@@ -363,6 +363,8 @@ Its log lines, which always go to the live log, then also go to the log file (`l
 
 `coc-server` runs the web terminal (`rust/server/src/terminals.rs`). `terminal_sessions` in core owns its bookkeeping: the session map, scrollback (~1 MiB, trimmed by whole chunks), tombstone eviction, restart carry-over and the files under `<dataDir>/repos/<workspaceId>/terminals/` (`<id>.json` in `JSON.stringify(meta, null, 2)` form, `<id>.log`). Its IO is synchronous, unlike the rest of the crate, because the shutdown flush must finish before exit. A destroyed or shutdown-flushed session ignores its PTY's later exit.
 
+With `chat.agentTerminal` on, a chat's agent can also be opened in its own terminal beside the chat (`terminals/agents.rs`, `/ws/chat-terminal`; Codex only so far). A chat has exactly one agent process: the terminal joins it instead of starting a second one, so for Codex the chat's app-server listens on a loopback WebSocket with a token (`codex/client/outside.rs`, `codex_provider/terminal.rs`). What a person writes in the terminal is sent to the chat as an ordinary message, whose turn takes over the one Codex already runs. These sessions are never saved.
+
 ### Stores
 
 - `rust/server/src/stores.rs` holds the stores of `coc-server`; handlers use the same instances. Each store's own rules are documented there and in `file_store.rs`.

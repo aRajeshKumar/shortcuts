@@ -53,6 +53,9 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     if let Some(terminals) = &context.stores.terminals {
         terminals::register(registry, terminals);
     }
+    if let Some(terminals) = &context.stores.chat_terminals {
+        terminals::register_agents(registry, terminals);
+    }
     if let Some(servers) = &context.stores.remote_servers {
         remote_servers::register(registry, servers);
     }

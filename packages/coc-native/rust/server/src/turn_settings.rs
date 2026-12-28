@@ -61,6 +61,8 @@ struct Context {
     #[serde(default)]
     idle_timeout_ms: f64,
     #[serde(default)]
+    terminal: bool,
+    #[serde(default)]
     guard_commands: bool,
     #[serde(default)]
     plugins_enabled: bool,
@@ -125,6 +127,24 @@ struct Continues {
     left: Option<String>,
 }
 
+/// `{provider?, sessionId?}`: the session the chat goes on with.
+fn active_session(chat: &Value) -> Result<Value, String> {
+    let binding = chat_rules::run(&Js::from_value(&json!({
+        "op": "activeSession",
+        "stored": chat["activeProviderSession"],
+        "provider": chat["metadata"]["provider"],
+        "sessionId": chat["sdkSessionId"],
+    })))?;
+    Ok(value_of(&binding))
+}
+
+/// The provider whose session the chat goes on with, once it has one.
+pub(crate) fn session_provider(chat: &Value) -> Result<Option<String>, String> {
+    let session = active_session(chat)?;
+    let provider = text(&session, "provider").filter(|_| text(&session, "sessionId").is_some());
+    Ok(provider.map(str::to_owned))
+}
+
 /// The provider and its session come from the same record, and a session is
 /// never given to another provider than the one that made it.
 fn continues(ask: &Ask) -> Result<Continues, String> {
@@ -134,14 +154,7 @@ fn continues(ask: &Ask) -> Result<Continues, String> {
         let provider = asked("provider").unwrap_or_default().to_owned();
         return Ok(Continues { provider, session_id: None, strict: false, left: None });
     }
-    let chat = &ask.chat;
-    let binding = chat_rules::run(&Js::from_value(&json!({
-        "op": "activeSession",
-        "stored": chat["activeProviderSession"],
-        "provider": chat["metadata"]["provider"],
-        "sessionId": chat["sdkSessionId"],
-    })))?;
-    let binding = value_of(&binding);
+    let binding = active_session(&ask.chat)?;
     let strict = asked("resumeSessionId");
     let mut wish = json!({ "binding": binding, "requestedProvider": asked("provider") });
     // Even a `null` would ask for exactly that session.
@@ -631,6 +644,7 @@ async fn settings(
         pin_warm: orchestrator,
         // Dangerous commands are stopped by the guard, not here.
         approve_permissions: true,
+        terminal: context.terminal,
         guard_commands: context.guard_commands && mode != "autopilot",
         attended,
     })

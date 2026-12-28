@@ -261,6 +261,26 @@
       "hasDefault": true
     },
     {
+      "key": "chat.agentTerminal",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "chatAgentTerminalEnabled",
+      "ui": {
+        "badge": "experimental",
+        "dependsOn": "terminal.enabled",
+        "group": "aiModes",
+        "hint": "Open Codex's own terminal beside a chat, from the + menu of the right panel. Both are the same session: what you type on one side shows on the other. Codex chats only for now.",
+        "label": "Agent terminal beside a chat",
+        "order": 48.5,
+        "tab": "chat",
+        "testId": "toggle-chat-agent-terminal"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
       "key": "chat.resolvedThreadArchive.enabled",
       "default": false,
       "runtime": "live",

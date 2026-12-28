@@ -26,7 +26,7 @@ import { formatCocAddress, isCocAddressText, parseCocAddress, type CocAddress } 
 import { tr } from '../../../../i18n';
 
 /** The non-search entries the menu offers. */
-export type OpenMenuActionId = 'terminal' | 'git' | 'work-items' | 'pull-requests' | 'coc-pull-requests' | 'explorer' | 'notes' | 'settings' | 'browser' | 'app' | 'canvas' | 'extensions' | 'changes';
+export type OpenMenuActionId = 'terminal' | 'chat-terminal' | 'git' | 'work-items' | 'pull-requests' | 'coc-pull-requests' | 'explorer' | 'notes' | 'settings' | 'browser' | 'app' | 'canvas' | 'extensions' | 'changes';
 
 export type WorkResourceKind = 'work-items' | 'pull-requests';
 
@@ -133,6 +133,8 @@ export interface OpenMenuActionsInput {
     extensionsAvailable?: boolean;
     /** The server of the chat on screen can run the app it works on. Gates the App entry, which is omitted otherwise. */
     appAvailable?: boolean;
+    /** The selected chat's agent has a terminal of its own to open. Gates that entry, which is omitted otherwise. */
+    chatTerminalAvailable?: boolean;
 }
 
 /**
@@ -160,6 +162,7 @@ export function openMenuActions(input: OpenMenuActionsInput): OpenMenuAction[] {
     const actions: OpenMenuAction[] = [
         { id: 'terminal', label: tr('repoDetail.newTerminal'), ...repoGate },
     ];
+    if (input.chatTerminalAvailable) actions.push({ id: 'chat-terminal', label: tr('repoDetail.codexTerminal') });
     if (!isRepoGroupWorkspaceId(input.targetWorkspaceId)) {
         actions.push({ id: 'explorer', label: tr('repoDetail.explorer'), ...repoGate });
     }

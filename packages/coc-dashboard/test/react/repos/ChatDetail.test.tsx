@@ -87,6 +87,7 @@ vi.mock('../../../src/react/utils/config', () => ({
     isFeatureEnabled: () => false,
     isServerBrowserEnabled: () => false,
     isBrowserOutsideSitesEnabled: () => false,
+    isChatAgentTerminalEnabled: () => false,
     isBrowserShareSignInEnabled: () => false,
     isBrowserAppPreviewEnabled: () => false,
     getFeatureValue: () => undefined,

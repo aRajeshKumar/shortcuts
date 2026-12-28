@@ -155,6 +155,8 @@ pub(crate) enum Out {
     /// Codex asks to run a command: `{"approvalId","command","cwd"}` as JSON
     /// text. Answer with [`TurnHandle::answer`].
     Approval(String),
+    /// The approval of this id was answered elsewhere: in Codex's own terminal.
+    Answered(u64),
     /// Nothing happened for a while.
     Ping,
     Done {
@@ -185,7 +187,8 @@ impl Out {
             Self::Chunk(text) => json!({ "kind": "chunk", "text": text }),
             Self::Tool(text) => json!({ "kind": "tool", "text": text }),
             Self::Approval(request) => json!({ "kind": "approval", "request": request }),
-            Self::Ping => json!({ "kind": "ping" }),
+            // Only a shared client tells it, and `run` has none.
+            Self::Answered(_) | Self::Ping => json!({ "kind": "ping" }),
             Self::Done { response, token_usage, tool_calls } => json!({
                 "kind": "done", "response": response, "tokenUsage": token_usage,
                 "toolCalls": tool_calls,
@@ -209,6 +212,9 @@ pub(crate) struct TurnStart {
     pub options: ThreadOptions,
     /// The SDK-style input as JSON text.
     pub input: String,
+    /// The turn of the thread to take over, which Codex's own terminal started
+    /// with its message; the input is not sent then.
+    pub adopts: Option<String>,
     /// The model's known context window, for the usage's meter.
     pub context_window: Option<f64>,
     pub timers: TurnTimersConfig,
@@ -230,6 +236,7 @@ pub(crate) async fn start_turn(
         thread_id,
         options,
         input,
+        adopts,
         context_window,
         timers,
         diff_directory,
@@ -249,7 +256,10 @@ pub(crate) async fn start_turn(
     let sink = Box::new(move |batch: Vec<TurnOutput>| {
         let _ = batches_tx.send(batch);
     });
-    let turn = client.run_turn(spawn, thread_id, options, input, sink);
+    let turn = match adopts {
+        Some(turn) => client.adopt_turn(thread_id.unwrap_or_default(), turn, options, sink),
+        None => client.run_turn(spawn, thread_id, options, input, sink),
+    };
     let (answered_tx, answered) = mpsc::unbounded_channel();
     let handle = TurnHandle {
         client: Arc::clone(client),
@@ -352,6 +362,7 @@ impl CodexTurns {
             thread_id,
             options,
             input,
+            adopts: None,
             context_window,
             timers,
             diff_directory,
@@ -633,6 +644,12 @@ impl Run {
             TurnOutput::Approval(request) => {
                 self.pending_approvals += 1;
                 self.send(Out::Approval(request)).await?;
+                Ok(true)
+            }
+            TurnOutput::Answered(approval) => {
+                self.pending_approvals = self.pending_approvals.saturating_sub(1);
+                self.timers.activity();
+                self.send(Out::Answered(approval)).await?;
                 Ok(true)
             }
             TurnOutput::Done => {

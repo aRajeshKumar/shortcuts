@@ -10,10 +10,16 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
+use futures_util::{SinkExt, StreamExt};
+use tokio::net::TcpStream;
+use tokio_tungstenite::tungstenite::client::ClientRequestBuilder;
+use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::WebSocketStream;
+
 use super::*;
 use crate::chat_turns::{Ask, McpTokens, Prompt};
 use crate::turn_guard::tests::Answers as Approves;
-use crate::turn_guard::{Approvals, Decision};
+use crate::turn_guard::{Approvals, Approver, Decision};
 use crate::turns::Turn as Task;
 
 const WAIT: Duration = Duration::from_secs(20);
@@ -131,16 +137,26 @@ impl Host {
     }
 
     fn start(&self, turn: Prepared, decision: Decision) -> Running {
+        let approver = Arc::new(Approves(Ok(decision), Mutex::default()));
+        let asks: Arc<dyn Approver> = approver.clone();
+        self.start_with(turn, asks, approver)
+    }
+
+    fn start_with(
+        &self,
+        turn: Prepared,
+        asks: Arc<dyn Approver>,
+        approver: Arc<Approves>,
+    ) -> Running {
         self.chats.live_turns().begin("chat");
         let (events, sent) = mpsc::unbounded_channel();
         let (steers, steered) = mpsc::unbounded_channel();
         let cancel = CancellationToken::new();
-        let approver = Arc::new(Approves(Ok(decision), Mutex::default()));
         let guard = Guard {
             enabled: turn.settings.guard_commands,
             chat: "chat".into(),
             approvals: Approvals::default(),
-            approver: turn.settings.attended.then(|| approver.clone() as _),
+            approver: turn.settings.attended.then_some(asks),
             events: events.clone(),
             stop: cancel.clone(),
         };
@@ -690,4 +706,208 @@ fn a_wait_that_names_agents_only_waits_unless_one_of_them_runs() {
     assert!(!waiting.only_waits(), "a runs");
     assert!(waiting.see(&activity("completed", "a")));
     assert!(waiting.only_waits());
+}
+
+/// Codex's terminal, as far as the process sees it.
+struct Typed {
+    socket: WebSocketStream<TcpStream>,
+    /// The messages that were given to the chat.
+    heard: mpsc::UnboundedReceiver<String>,
+    app: TerminalApp,
+}
+
+impl Host {
+    /// A turn of a chat whose terminal may be opened.
+    fn shared(&self, prompt: &str, session: Option<&str>) -> Prepared {
+        let mut turn = self.turn(prompt);
+        turn.settings.terminal = true;
+        turn.settings.session_id = session.map(str::to_owned);
+        turn
+    }
+
+    /// Open the terminal; the chat takes its messages if it `takes`.
+    async fn terminal(&self, turn: Option<&Prepared>, takes: bool) -> Option<Typed> {
+        let (told, heard) = mpsc::unbounded_channel();
+        let hear: Heard = Arc::new(move |_, text| {
+            let _ = told.send(text);
+            Box::pin(async move { takes })
+        });
+        let app = self.provider.terminal("chat", turn, hear).await.unwrap()?;
+        let after = |name: &str| {
+            let at = app.args.iter().position(|arg| arg == name).unwrap();
+            app.args[at + 1].clone()
+        };
+        let url = after("--remote");
+        let token = after("--remote-auth-token-env");
+        let (_, token) = app.env.iter().find(|(name, _)| *name == token).unwrap();
+        let stream = TcpStream::connect(url.trim_start_matches("ws://")).await.unwrap();
+        let request = ClientRequestBuilder::new(url.parse().unwrap())
+            .with_header("Authorization", format!("Bearer {token}"));
+        let (socket, _) = tokio_tungstenite::client_async(request, stream).await.unwrap();
+        Some(Typed { socket, heard, app })
+    }
+}
+
+impl Typed {
+    async fn send(&mut self, message: Value) {
+        self.socket.send(Message::text(message.to_string())).await.unwrap();
+    }
+
+    /// Write `text`, into the turn `into` if one runs.
+    async fn write(&mut self, text: &str, into: Option<&str>) {
+        let input = json!([{ "type": "text", "text": text }]);
+        let (method, params) = match into {
+            Some(turn) => (
+                "turn/steer",
+                json!({ "threadId": "thread-1", "expectedTurnId": turn, "input": input }),
+            ),
+            None => ("turn/start", json!({ "threadId": "thread-1", "input": input })),
+        };
+        self.send(json!({ "id": 1, "method": method, "params": params })).await;
+    }
+
+    async fn hears(&mut self) -> String {
+        tokio::time::timeout(WAIT, self.heard.recv()).await.expect("a message").unwrap()
+    }
+
+    async fn until(&mut self, method: &str) -> Value {
+        loop {
+            let next = tokio::time::timeout(WAIT, self.socket.next()).await.expect("in time");
+            let message = next.unwrap().unwrap();
+            let message: Value = serde_json::from_str(message.to_text().unwrap()).unwrap();
+            if message["method"] == method {
+                return message;
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_message_of_the_terminal_has_its_turn_in_the_chat() {
+    let host = host!();
+    assert!(host.terminal(None, true).await.is_none(), "no process yet");
+    host.run(host.shared("hello", None)).await;
+    let turn = host.shared("", Some("thread-1"));
+    let mut terminal = host.terminal(Some(&turn), true).await.unwrap();
+    let args = terminal.app.args.join(" ");
+    assert!(args.contains(" resume thread-1 --remote ws://127.0.0.1:"), "{args}");
+
+    terminal.write("typed there", None).await;
+    assert_eq!(terminal.hears().await, "typed there");
+    assert!(host.provider.has_message("chat", "Open question\n\ntyped there"));
+    assert!(!host.provider.has_message("other", "typed there"));
+    let (reply, _) = host.run(host.shared("typed there", Some("thread-1"))).await;
+    assert_eq!((reply.error, reply.text.as_str()), (None, "echo: typed there"));
+    assert!(host.content().to_json().contains("echo: typed there"));
+    assert!(!host.provider.has_message("chat", "typed there"));
+
+    // The chat's own message goes the same way, and is not told as the terminal's.
+    let (reply, _) = host.run(host.shared("from the chat", Some("thread-1"))).await;
+    assert_eq!(reply.text, "echo: from the chat");
+    assert!(terminal.heard.try_recv().is_err());
+    assert_eq!((host.logged("spawn").len(), host.sent("turn/start").len()), (1, 3));
+
+    // The process stays with the terminal, and with the chat after it.
+    drop(terminal);
+    let (reply, _) = host.run(host.shared("again", Some("thread-1"))).await;
+    assert_eq!(reply.text, "echo: again");
+    assert_eq!(host.logged("spawn").len(), 1);
+}
+
+#[tokio::test]
+async fn a_message_the_chat_did_not_take_is_not_kept() {
+    let host = host!();
+    let turn = host.shared("hello", None);
+    host.run(turn).await;
+    let mut terminal = host.terminal(None, false).await.unwrap();
+    terminal.write("lost", None).await;
+    terminal.hears().await;
+    let gone = async {
+        while host.provider.has_message("chat", "lost") {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(WAIT, gone).await.unwrap();
+}
+
+#[tokio::test]
+async fn the_terminal_joins_and_stops_a_turn_of_the_chat() {
+    let host = host!();
+    let mut running = host.start(host.shared("please wait", None), Decision::Deny);
+    running.session().await;
+    let mut terminal = loop {
+        // Until the turn is there to join.
+        match host.provider.terminal("chat", None, Arc::new(|_, _| Box::pin(async { true }))).await
+        {
+            Ok(Some(app)) => drop(app),
+            _ => {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+                continue;
+            }
+        }
+        break host.terminal(None, true).await.unwrap();
+    };
+    while host.sent("turn/start").is_empty() {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    terminal.write("more", Some("turn-1")).await;
+    assert_eq!(terminal.hears().await, "more");
+    // The chat hands it to its turn, which has it.
+    let (taken, answer) = oneshot::channel();
+    let steer = Steer { text: "more".into(), attachments: Vec::new(), taken };
+    let _ = running.steers.send(steer);
+    let (reply, _) = running.end().await;
+    assert_eq!(reply.text, "steered: more");
+    assert_eq!(host.logged("turn/steer").len(), 1);
+    if answer.await != Ok(true) {
+        // The turn was over first, and the message has one of its own.
+        let (reply, _) = host.run(host.shared("more", Some("thread-1"))).await;
+        assert_eq!(reply.text, JOINED_EARLIER);
+        assert_eq!(host.sent("turn/start").len(), 1);
+    }
+
+    let running = host.start(host.shared("please wait again", Some("thread-1")), Decision::Deny);
+    let turn = terminal.until("turn/started").await["params"]["turn"]["id"].clone();
+    let params = json!({ "threadId": "thread-1", "turnId": turn });
+    terminal.send(json!({ "id": 2, "method": "turn/interrupt", "params": params })).await;
+    let cancel = running.cancel.clone();
+    let (reply, _) = running.end().await;
+    assert_eq!(reply.error.as_deref(), Some("Request aborted"));
+    assert!(cancel.is_cancelled(), "a stop like the chat's own");
+}
+
+/// A person who never answers; it notes when the question is taken back.
+struct Silent(mpsc::UnboundedSender<&'static str>);
+
+struct TakenBack(mpsc::UnboundedSender<&'static str>);
+
+impl Drop for TakenBack {
+    fn drop(&mut self) {
+        let _ = self.0.send("taken back");
+    }
+}
+
+#[async_trait]
+impl Approver for Silent {
+    async fn ask(&self, _request: &Value) -> Result<Decision, String> {
+        let _asked = TakenBack(self.0.clone());
+        let _ = self.0.send("asked");
+        std::future::pending().await
+    }
+}
+
+#[tokio::test]
+async fn a_command_approved_in_the_terminal_takes_the_chats_question_back() {
+    let host = host!();
+    host.run(host.shared("hello", None)).await;
+    let mut terminal = host.terminal(None, true).await.unwrap();
+    let (told, mut asks) = mpsc::unbounded_channel();
+    let unused = Arc::new(Approves(Ok(Decision::Deny), Mutex::default()));
+    let turn = host.shared("approve this", Some("thread-1"));
+    let running = host.start_with(turn, Arc::new(Silent(told)), unused);
+    let request = terminal.until("item/commandExecution/requestApproval").await;
+    assert_eq!(asks.recv().await, Some("asked"));
+    terminal.send(json!({ "id": request["id"], "result": { "decision": "accept" } })).await;
+    assert_eq!(asks.recv().await, Some("taken back"));
+    assert_eq!(running.end().await.0.text, "decision:accept");
 }

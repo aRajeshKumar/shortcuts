@@ -781,6 +781,7 @@ dependencies = [
  "tree-sitter-c",
  "tree-sitter-cpp",
  "tree-sitter-tags",
+ "tungstenite 0.28.0",
  "unicode-normalization",
  "unicode-segmentation",
  "url",

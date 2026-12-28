@@ -89,6 +89,16 @@ describe('useTerminalWebSocket', () => {
         );
     });
 
+    it('opens the own terminal of a chat\'s agent', () => {
+        const { result } = renderHook(() =>
+            useTerminalWebSocket({ agentChatId: 'queue_1&2', onMessage: vi.fn() }),
+        );
+        act(() => { result.current.connect('ws-123', 80, 24); });
+        expect(MockWebSocket.last.url).toBe(
+            'ws://localhost/ws/chat-terminal?workspaceId=ws-123&cols=80&rows=24&chatId=queue_1%262'
+        );
+    });
+
     it('AC-07: opens a remote clone PTY against the remote server', () => {
         registerCloneBaseUrls([{ workspaceId: 'remote-ws', baseUrl: 'http://127.0.0.1:4000' }]);
         const { result } = renderHook(() =>

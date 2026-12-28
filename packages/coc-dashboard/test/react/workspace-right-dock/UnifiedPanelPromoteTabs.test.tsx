@@ -88,6 +88,7 @@ vi.mock('../../../src/react/features/notes/NotesView', () => ({
 vi.mock('../../../src/react/repos/cloneRegistry', () => ({
     getCocClientForWorkspace: () => recordsClient({ listFiles: () => [], createFile: () => ({ id: 'c1', title: 'c' }) }),
     lookupCloneBaseUrl: () => null,
+    subscribeCloneBaseUrl: () => () => {},
     resolveCloneRoute: () => ({ kind: 'local' }),
 }));
 // `PreviewPane` opens a language document for every live repo file; this suite

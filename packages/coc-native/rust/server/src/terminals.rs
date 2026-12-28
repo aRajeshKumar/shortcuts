@@ -6,8 +6,13 @@
 //! as a connection. When this process stops, the running ones are saved as
 //! exited with [`Terminals::stop`], so they can be restarted.
 //!
+//! A second set ([`Terminals::of_agents`]) runs the agents' own terminals beside
+//! their chats ([`agents`]).
+//!
 //! Whether terminals are on and where a repo is are asked for each time
 //! (`terminal-context`).
+
+mod agents;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -53,6 +58,9 @@ const INHERITED_VARS: [&str; 8] =
 #[serde(rename_all = "camelCase")]
 struct Context {
     enabled: bool,
+    /// Whether agents' terminals are on, too.
+    #[serde(default)]
+    agents: bool,
     data_dir: String,
     /// The repo's folder; none for an unknown repo.
     root_path: Option<String>,
@@ -135,6 +143,14 @@ struct Client {
     sessions: HashSet<String>,
 }
 
+/// What a session runs.
+struct Program {
+    file: String,
+    args: Vec<String>,
+    cwd: String,
+    env: Vec<(String, String)>,
+}
+
 #[derive(Default)]
 struct State {
     /// Opened with the first data folder named.
@@ -146,6 +162,8 @@ struct State {
     next_client: u64,
     /// The sessions with output that is about to be saved.
     saving: HashSet<String>,
+    /// What agents' terminals run on, by session.
+    apps: HashMap<String, agents::App>,
     stopped: bool,
 }
 
@@ -190,6 +208,8 @@ impl State {
 pub struct Terminals {
     state: Arc<Mutex<State>>,
     node: Arc<OnceLock<Upstream>>,
+    /// Only of the agents' terminals.
+    agents: Option<Arc<agents::Agents>>,
 }
 
 impl Terminals {
@@ -220,7 +240,10 @@ impl Terminals {
     async fn context(&self, repo: &str) -> Result<Context, RpcError> {
         let starting = || RpcError::Transport("the CoC server is still starting".into());
         let node = self.node.get().ok_or_else(starting)?;
-        rpc::query_as(node, CONTEXT_QUERY, &json!({ "repoId": repo })).await
+        let context: Context =
+            rpc::query_as(node, CONTEXT_QUERY, &json!({ "repoId": repo })).await?;
+        let enabled = context.enabled && (context.agents || self.agents.is_none());
+        Ok(Context { enabled, ..context })
     }
 
     /// Runs `work` for a registered repo, off the async threads; `None` while
@@ -299,7 +322,12 @@ impl Terminals {
     /// Whether the repo has any session, for a caller that knows that
     /// terminals are on.
     pub fn any_of(&self, data_dir: &str, repo: &str) -> bool {
-        let context = Context { enabled: true, data_dir: data_dir.to_owned(), root_path: None };
+        let context = Context {
+            enabled: true,
+            agents: false,
+            data_dir: data_dir.to_owned(),
+            root_path: None,
+        };
         !self.state().registry(&context).by_workspace(repo).is_empty()
     }
 
@@ -310,6 +338,19 @@ impl Terminals {
         repo: &str,
         cwd: &str,
         data_dir: &str,
+        size: (u16, u16),
+    ) -> Result<String, String> {
+        let (file, args) = shell_for(cwd)?;
+        let env = shell_env(cwd, Path::new(data_dir));
+        self.start(state, repo, Program { file, args, cwd: cwd.to_owned(), env }, size)
+    }
+
+    /// Starts a program; answers the new session's id.
+    fn start(
+        &self,
+        state: &mut State,
+        repo: &str,
+        program: Program,
         (cols, rows): (u16, u16),
     ) -> Result<String, String> {
         if state.stopped {
@@ -319,12 +360,12 @@ impl Terminals {
         if let Some(error) = registry.capacity_error() {
             return Err(error);
         }
-        let (shell, args) = shell_for(cwd)?;
+        let Program { file, args, cwd, env } = program;
         let options = PtySpawnOptions {
-            file: shell.clone(),
+            file: file.clone(),
             args,
-            cwd: Some(PathBuf::from(cwd)),
-            env: Some(shell_env(cwd, Path::new(data_dir))),
+            cwd: Some(PathBuf::from(&cwd)),
+            env: Some(env),
             cols,
             rows,
         };
@@ -335,7 +376,7 @@ impl Terminals {
         let pty = PtyProcess::spawn(options, move |event| terminals.on_pty(&of, &runtime, event));
         let pty = Arc::new(pty.map_err(|error| error.to_string())?);
         let registry = state.registry.as_mut().expect("checked above");
-        let session = registry.create(repo, &shell, cwd, cols.into(), rows.into(), now());
+        let session = registry.create(repo, &file, &cwd, cols.into(), rows.into(), now());
         let new = session.id.clone();
         id.get_or_init(|| new.clone());
         state.ptys.insert(new.clone(), pty);
@@ -374,8 +415,13 @@ impl Terminals {
                 for client in state.clients.values_mut() {
                     client.sessions.remove(id);
                 }
+                let app = state.apps.remove(id);
+                if let (Some(_), Some(registry)) = (&app, &mut state.registry) {
+                    // It is opened again from its chat.
+                    registry.destroy(id);
+                }
                 drop(state);
-                drop(pty);
+                drop((pty, app));
             }
         }
     }
@@ -416,13 +462,14 @@ impl Terminals {
     fn sockets(&self) -> SocketHandler {
         let terminals = self.clone();
         Arc::new(move |req| {
-            let repo = websocket::query(req.uri(), "workspaceId").unwrap_or_default();
+            let [repo, chat] = ["workspaceId", "chatId"]
+                .map(|key| websocket::query(req.uri(), key).unwrap_or_default());
             let terminals = terminals.clone();
-            websocket::open(req, move |socket| terminals.serve(socket, repo))
+            websocket::open(req, move |socket| terminals.serve(socket, repo, chat))
         })
     }
 
-    async fn serve(self, mut socket: Socket, repo: String) {
+    async fn serve(self, mut socket: Socket, repo: String, chat: String) {
         let checked = if repo.is_empty() {
             Err((4001, "Missing workspaceId parameter", "Missing workspaceId"))
         } else {
@@ -459,7 +506,9 @@ impl Terminals {
         });
         let client = {
             let mut state = self.state();
-            state.registry(&context);
+            if self.agents.is_none() {
+                state.registry(&context);
+            }
             state.next_client += 1;
             let client = state.next_client;
             state.clients.insert(client, Client { send: send.clone(), sessions: HashSet::new() });
@@ -480,6 +529,12 @@ impl Terminals {
                             let _ = send.send(Message::text(refused.to_string()));
                             continue;
                         }
+                        if self.agents.is_some() && message["type"] == "terminal-create" {
+                            tokio::spawn(self.clone().open_agent(
+                                client, repo.clone(), chat.clone(), message,
+                            ));
+                            continue;
+                        }
                         let (terminals, context) = (self.clone(), Arc::clone(&context));
                         let repo = repo.clone();
                         let handled = tokio::task::spawn_blocking(move || {
@@ -498,7 +553,8 @@ impl Terminals {
             }
         }
         // The shells keep running: only the connection is gone.
-        self.state().clients.remove(&client);
+        let left = self.state().clients.remove(&client);
+        self.left_agents(left.map(|client| client.sessions).unwrap_or_default());
         writer.abort();
     }
 
@@ -687,4 +743,9 @@ pub fn register(registry: &mut Registry, terminals: &Terminals) {
         },
     );
     registry.accept_sockets(SOCKET_PATH, terminals.sockets());
+}
+
+/// Serve the live connections of the agents' terminals.
+pub fn register_agents(registry: &mut Registry, terminals: &Terminals) {
+    registry.accept_sockets(agents::SOCKET_PATH, terminals.sockets());
 }

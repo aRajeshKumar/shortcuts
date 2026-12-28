@@ -572,7 +572,7 @@ export function UnifiedBrowserTab({
             {cocPage ? (
                 <div ref={setCocPageNode} style={isGitPage ? { zoom: gitZoomPercent / 100 } : undefined} className="flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="browser-coc-page">
                     <UnifiedCocPage
-                        key={cocPage.page.kind === 'terminal' ? `${tabHistory.index}:${cocReload}`
+                        key={cocPage.page.kind === 'terminal' || cocPage.page.kind === 'chat-terminal' ? `${tabHistory.index}:${cocReload}`
                             : cocPage.page.kind === 'canvas' ? `${tabHistory.index}:${cocPage.page.canvasId}`
                             : cocPage.page.kind === 'ralph' ? `${tabHistory.index}:${cocPage.page.sessionId}`
                             // Git steps share one mount; the page follows the tab's address.

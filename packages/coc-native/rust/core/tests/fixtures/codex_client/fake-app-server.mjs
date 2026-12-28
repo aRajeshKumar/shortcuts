@@ -23,10 +23,13 @@
 // what the user wrote, below what CoC adds.
 // FAKE_TURN_START_MS is how long `turn/start` waits for its answer, and
 // FAKE_INTERRUPT_MS how long `turn/interrupt` does.
+// Started with `--listen ws://...` it listens there instead (listen.mjs) and, as
+// Codex does, tells every client of an answered request (`serverRequest/resolved`).
 // The loops CoC runs get loop-replies.cjs's answers.
 import readline from 'node:readline';
 import fs from 'node:fs';
 import loops from '../loop-replies.cjs';
+import { listen } from './listen.mjs';
 
 if (process.argv.slice(2).join(' ') === 'debug models') {
     console.log(JSON.stringify({ models: [{ slug: 'my-model', display_name: 'My model', visibility: 'list' }] }));
@@ -35,7 +38,9 @@ if (process.argv.slice(2).join(' ') === 'debug models') {
 
 const log = (line) => { if (process.env.FAKE_CODEX_LOG) fs.appendFileSync(process.env.FAKE_CODEX_LOG, line + '\n'); };
 log('spawn');
-const send = (msg) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...msg }) + '\n');
+const shared = process.argv.some(arg => arg.startsWith('ws://'));
+const write = shared ? listen(process.argv.at(-1), handle) : (msg) => process.stdout.write(JSON.stringify(msg) + '\n');
+const send = (msg) => write({ jsonrpc: '2.0', ...msg });
 const notify = (method, params) => send({ method, params });
 let threadSeq = 0;
 let turnSeq = 0;
@@ -88,10 +93,20 @@ function ask(threadId, turnId, text) {
     send({ id, method: 'item/commandExecution/requestApproval', params: { ...base, command: "/bin/bash -lc 'dd if=/dev/zero of=/dev/null count=1'", cwd: '/tmp' } });
 }
 
-readline.createInterface({ input: process.stdin }).on('line', async (line) => {
-    const msg = JSON.parse(line);
+/** The user's message as Codex tells it. */
+function told(threadId, turnId, { input, clientUserMessageId }) {
+    const item = { type: 'userMessage', id: `u-${++itemSeq}`, clientId: clientUserMessageId ?? null, content: input };
+    for (const method of ['item/started', 'item/completed']) notify(method, { threadId, turnId, item });
+}
+
+if (!shared) readline.createInterface({ input: process.stdin }).on('line', line => handle(JSON.parse(line)));
+
+async function handle(msg) {
     if (!msg.method && asked.has(msg.id)) {
+        if (!asked.get(msg.id)) return; // Another client answered.
         const { threadId, turnId } = asked.get(msg.id);
+        asked.set(msg.id, null);
+        if (shared) notify('serverRequest/resolved', { threadId, requestId: msg.id });
         const answer = msg.error ? `decision:${msg.error.message}` : msg.result.decision ? `decision:${msg.result.decision}` : `action:${msg.result.action}`;
         log(`answer ${answer}`);
         return finish(threadId, turnId, answer);
@@ -147,7 +162,7 @@ readline.createInterface({ input: process.stdin }).on('line', async (line) => {
             notify('turn/started', { threadId, turn: { id: turnId, status: 'inProgress' } });
             const text = loops.loopReply(textOf(input))
                 ?? (process.env.FAKE_CODEX_LAST_LINE ? loops.withoutGoal(textOf(input).split('\n').at(-1)) : textOf(input));
-            notify('item/completed', { threadId, turnId, item: { type: 'userMessage', id: `u-${++itemSeq}`, content: input } });
+            told(threadId, turnId, msg.params);
             if (text.includes('fail')) {
                 notify('turn/completed', { threadId, turn: { id: turnId, status: 'failed', error: { message: 'model refused' } } });
                 return;
@@ -223,7 +238,7 @@ readline.createInterface({ input: process.stdin }).on('line', async (line) => {
                 waits.delete(threadId);
                 notify('item/completed', { threadId, turnId, item: { ...wait, status: 'completed' } });
             }
-            notify('item/completed', { threadId, turnId, item: { type: 'userMessage', id: `u-${++itemSeq}`, content: input } });
+            told(threadId, turnId, msg.params);
             return finish(threadId, turnId, `steered: ${textOf(input)}`);
         }
         case 'turn/interrupt': {
@@ -249,4 +264,4 @@ readline.createInterface({ input: process.stdin }).on('line', async (line) => {
         default:
             if (msg.id !== undefined) send({ id: msg.id, error: { code: -32601, message: 'unknown' } });
     }
-});
+}

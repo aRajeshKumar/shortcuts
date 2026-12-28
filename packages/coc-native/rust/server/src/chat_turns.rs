@@ -19,6 +19,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use coc_native_core::ralph::json::Js;
+use futures_util::future::BoxFuture;
 use serde::Serialize;
 use serde_json::{Map, Value};
 use tokio::sync::{mpsc, oneshot};
@@ -51,6 +52,9 @@ pub struct Ask {
     /// writes.
     pub chat: Value,
     pub start: Start,
+    /// The provider's own terminal has given the agent the message, or is about
+    /// to be opened without one: the agent is told nothing.
+    pub from_terminal: bool,
 }
 
 impl Ask {
@@ -70,7 +74,7 @@ impl Ask {
         } else {
             Start::FollowUp
         };
-        Ok(Self { turn, payload, config, chat, start })
+        Ok(Self { turn, payload, config, chat, start, from_terminal: false })
     }
 
     /// The message as the user wrote it.
@@ -157,6 +161,10 @@ pub struct Settings {
     /// Ask the user before a dangerous command, whatever is allowed.
     #[serde(skip)]
     pub guard_commands: bool,
+    /// Run the provider's process so that its own terminal can join it
+    /// ([`Provider::terminal`]).
+    #[serde(skip)]
+    pub terminal: bool,
     /// Someone wrote the message and can answer. Without anyone, as when a
     /// timer starts the turn, what would be asked is refused.
     #[serde(skip)]
@@ -376,6 +384,20 @@ impl From<String> for CompactError {
     }
 }
 
+/// Hears each message that a person writes in a provider's own terminal, in
+/// order: the name it always has, and its text. Whether the chat has it then.
+pub type Heard = Arc<dyn Fn(String, String) -> BoxFuture<'static, bool> + Send + Sync>;
+
+/// A provider's own terminal on a chat's session, ready to start.
+pub struct TerminalApp {
+    pub command: String,
+    pub args: Vec<String>,
+    pub env: Vec<(String, String)>,
+    pub cwd: String,
+    /// Keeps what the app works on; to be dropped once the app has ended.
+    pub held: Box<dyn Send>,
+}
+
 /// Runs a prepared turn on one provider.
 #[async_trait]
 pub trait Provider: Send + Sync {
@@ -383,6 +405,28 @@ pub trait Provider: Send + Sync {
     /// still replies with what there was. The live turn is begun before this
     /// and finished after it.
     async fn run(&self, turn: &Prepared, links: Links) -> Reply;
+
+    /// The provider's own terminal on the session of `chat`, in the process that
+    /// runs the chat's turns: the chat and the terminal both show what happens
+    /// on either side. Each message written there is told to `heard`, to be
+    /// sent to the chat; its turn then finds it here ([`Self::has_message`]).
+    ///
+    /// Without `turn`, only a process that is there is joined; `None` when there is
+    /// none. `turn` is the chat's next one as it would be now, without a message.
+    async fn terminal(
+        &self,
+        _chat: &str,
+        _turn: Option<&Prepared>,
+        _heard: Heard,
+    ) -> Result<Option<TerminalApp>, String> {
+        Err("This agent's own terminal can't be opened beside a chat yet.".to_owned())
+    }
+
+    /// Whether the agent of `chat` has the message `text` already, from its
+    /// own terminal.
+    fn has_message(&self, _chat: &str, _text: &str) -> bool {
+        false
+    }
 
     /// Waits for what a stopped turn of the chat still ran when `run` replied:
     /// the reply is stored first, or the user's next message could come

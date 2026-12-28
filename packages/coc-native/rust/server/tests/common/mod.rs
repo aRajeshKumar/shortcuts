@@ -365,6 +365,13 @@ impl Front {
         Self::start_with("ServerService", stores, answers, None).await
     }
 
+    /// The agents' own terminals, with the answer to `terminal-context`.
+    pub async fn with_agent_terminals(terminals: Terminals, context: Value) -> Front {
+        let stores = Stores { chat_terminals: Some(terminals), ..Stores::default() };
+        let answers = Answers::from([("terminal-context", context.into())]);
+        Self::start_with("ServerService", stores, answers, None).await
+    }
+
     /// The language servers, with the answer to `language-server-context`.
     pub async fn with_language_servers(
         servers: LanguageServers,
@@ -458,7 +465,7 @@ impl Front {
             chats: Some(chats),
             ..stores
         };
-        if let Some(terminals) = &stores.terminals {
+        for terminals in [&stores.terminals, &stores.chat_terminals].into_iter().flatten() {
             terminals.connect(&node);
         }
         if let Some(servers) = &stores.language_servers {

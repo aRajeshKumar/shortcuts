@@ -75,6 +75,7 @@ vi.mock('../../../src/react/features/notes/NotesView', () => ({
 vi.mock('../../../src/react/repos/cloneRegistry', () => ({
     getCocClientForWorkspace: () => recordsClient({ listFiles: () => [], createFile: () => ({ id: 'c1', title: 'c' }) }),
     lookupCloneBaseUrl: () => null,
+    subscribeCloneBaseUrl: () => () => {},
 }));
 // `PreviewPane` opens a language document for every live repo file; this suite
 // is about panel behaviour, not language support.

@@ -7,6 +7,7 @@ import { openPanelWorkspaceResource, panelNotesInput } from './unifiedPanelWorks
 import { browserOpenInput, canvasPageInput, isSameCocPageTab } from './unifiedBrowserTabs';
 import { unifiedTabId } from './unifiedPanelTabsModel';
 import { tr } from '../../../../i18n';
+import type { ChatAutomationOwner } from './chatAutomationModel';
 import type { UnifiedRightPanelProps } from './UnifiedRightPanel';
 import type { PanelOwners } from './usePanelOwners';
 import type { UnifiedPanelTabsApi } from './useUnifiedPanelTabs';
@@ -16,13 +17,15 @@ interface UsePanelCocPagesOptions extends
     Pick<UnifiedPanelTabsApi, 'state' | 'tabs' | 'automationId' | 'activate' | 'open'>,
     Pick<PanelOwners, 'targetRoutingRef' | 'targetLabel'> {
     chatId: string | null;
+    /** The selected chat's workspace, once the chat is on screen. */
+    chatOwner: ChatAutomationOwner | null;
     /** The server whose settings this window can show. */
     settingsOwner: ReturnType<typeof useWorkspaceSettingsOwner>;
     setMenuOpen: (open: boolean) => void;
 }
 
 export function usePanelCocPages({
-    workspaceId, routingRef, chatId, dock, state, tabs, automationId, activate, open, targetRoutingRef, targetLabel, settingsOwner, setMenuOpen,
+    workspaceId, routingRef, chatId, dock, state, tabs, automationId, activate, open, targetRoutingRef, targetLabel, chatOwner, settingsOwner, setMenuOpen,
 }: UsePanelCocPagesOptions) {
     const { target } = dock;
     // Terminal, Settings and Canvas are `coc://` pages in web tabs. The text never names an owner: Settings uses the
@@ -56,6 +59,11 @@ export function usePanelCocPages({
         if (address.kind === 'automation') {
             const pageChat = tab.browserChatId ?? chatId;
             return pageChat ? { kind: 'automation', chatId: pageChat } : tr('repoDetail.openAChatToSeeIts');
+        }
+        if (address.kind === 'chat-terminal') {
+            const pageChat = tab.browserChatId ?? chatId;
+            if (!pageChat) return tr('repoDetail.openAChatToUseItsTerminal');
+            return { kind: 'chat-terminal', ownerWorkspaceId: tab.ownerWorkspaceId, ownerRoutingRef: tab.ownerRoutingRef, scopeWorkspaceId: workspaceId, chatId: pageChat };
         }
         return {
             kind: 'git', ownerWorkspaceId: tab.ownerWorkspaceId, ownerRoutingRef: tab.ownerRoutingRef,
@@ -110,7 +118,10 @@ export function usePanelCocPages({
             else open(input);
             return;
         }
-        const owner = address.kind === 'settings' ? { ownerWorkspaceId: workspaceId, ownerRoutingRef: routingRef ?? null }
+        if (address.kind === 'chat-terminal' && chatOwner === null) return tr('repoDetail.openAChatToUseItsTerminal');
+        const owner = address.kind === 'chat-terminal' && chatOwner !== null
+            ? { ownerWorkspaceId: chatOwner.ownerWorkspaceId, ownerRoutingRef: chatOwner.ownerRoutingRef }
+            : address.kind === 'settings' ? { ownerWorkspaceId: workspaceId, ownerRoutingRef: routingRef ?? null }
             : { ownerWorkspaceId: target, ownerRoutingRef: targetRoutingRef };
         const page = resolveCocPage(address, owner);
         if (typeof page === 'string') return page;
@@ -118,7 +129,7 @@ export function usePanelCocPages({
         const input = browserOpenInput({
             ...owner,
             chatId,
-            browserChatId: null,
+            browserChatId: address.kind === 'chat-terminal' ? chatId : null,
             ...(page.kind === 'terminal' && target !== workspaceId && targetLabel ? { repoLabel: targetLabel } : {}),
         }, formatCocAddress(address));
         const existing = tabs.find(tab => isSameCocPageTab(tab, input));
@@ -127,7 +138,7 @@ export function usePanelCocPages({
         if (page.kind !== 'terminal') return;
         const id = existing?.id ?? unifiedTabId(input);
         setCocOpenRequests(prev => ({ ...prev, [id]: (prev[id] ?? 0) + 1 }));
-    }, [workspaceId, routingRef, target, targetRoutingRef, targetLabel, chatId, resolveCocPage, tabs, open, activate, automationId]);
+    }, [workspaceId, routingRef, target, targetRoutingRef, targetLabel, chatId, resolveCocPage, tabs, open, activate, automationId, chatOwner]);
 
     return { settingsAvailable, resolveCocPage, cocOpenRequests, openCocPage };
 }

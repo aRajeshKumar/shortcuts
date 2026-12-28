@@ -209,8 +209,10 @@ impl OwnTurnTools {
     pub async fn open(&self, body: &Value) -> Result<Value, String> {
         match self.build(&body["request"]).await {
             Ok((mut turn, standard, mut answer)) => {
+                // Making the digest notes that the model has it.
+                let told = standard && body["request"]["fromTerminal"] != true;
                 if let (true, true, Some(project)) =
-                    (standard, turn.place.orchestrator, &turn.workspace)
+                    (told, turn.place.orchestrator, &turn.workspace)
                 {
                     let carries = body["request"]["sessionCarriesHistory"] == true;
                     let digest = self.projects.digest(&turn.chat, project, carries).await;

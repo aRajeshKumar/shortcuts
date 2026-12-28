@@ -171,6 +171,7 @@ export interface RuntimeDashboardConfig {
     browserShareSignInEnabled?: boolean;
     browserAppPreviewEnabled?: boolean;
     browserOutsideSitesEnabled?: boolean;
+    chatAgentTerminalEnabled?: boolean;
     mcpOauthEnabled: boolean;
     codexEnabled: boolean;
     claudeEnabled: boolean;

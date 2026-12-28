@@ -1,5 +1,5 @@
 /**
- * chatAutomationChats — which process a hosted chat runs as, so the panel can show that chat's Automation tab.
+ * chatAutomationChats — which process a hosted chat runs as, so the panel can show that chat's Automation tab and its agent's terminal.
  *
  * The panel knows only the selected chat id; the chat knows its process and owning workspace.
  */
@@ -10,6 +10,8 @@ import { useCallback, useSyncExternalStore } from 'react';
 export interface ChatAutomationChat {
     ownerWorkspaceId: string;
     processId: string;
+    /** The provider its next message goes to. */
+    provider?: string;
 }
 
 const entries = new Map<string, ChatAutomationChat>();
@@ -26,8 +28,9 @@ function notify(key: string): void {
 export function publishChatAutomationChat(scopeWorkspaceId: string, chatId: string, chat: ChatAutomationChat): void {
     const key = entryKey(scopeWorkspaceId, chatId);
     const current = entries.get(key);
-    if (current && current.ownerWorkspaceId === chat.ownerWorkspaceId && current.processId === chat.processId) return;
-    entries.set(key, { ownerWorkspaceId: chat.ownerWorkspaceId, processId: chat.processId });
+    if (current && current.ownerWorkspaceId === chat.ownerWorkspaceId && current.processId === chat.processId
+        && current.provider === chat.provider) return;
+    entries.set(key, { ...chat });
     notify(key);
 }
 

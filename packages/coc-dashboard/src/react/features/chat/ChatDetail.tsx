@@ -579,7 +579,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     });
     useBrowserControlScope(unifiedPanelHost || isPopOut ? browserRoutingRef : null, unifiedPanelHost?.workspaceId);
     const ownApp = useServerBrowserChat(browserWorkspaceId, browserRoutingRef, processId);
-    usePublishChatToPanel({ unifiedPanelHost, taskId, processId, workspaceId, owningWorkspaceId, workspaceRootPath, turns, loading });
+    usePublishChatToPanel({ unifiedPanelHost, taskId, processId, workspaceId, owningWorkspaceId, provider: rawSessionProvider, workspaceRootPath, turns, loading });
 
     // Keep refs in sync with state for stale-closure-safe draft saves
     followUpInputRef.current = followUpInput;

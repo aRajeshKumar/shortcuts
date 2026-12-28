@@ -40,6 +40,11 @@
 //!   [`USAGE_POLL`] during the turn, and once more at its end.
 //! - A compaction (`compactSession`) resumes the thread in a process of its
 //!   own; the chat's parked one ends first. The rollout says what it freed.
+//! - With `chat.agentTerminal` on, a chat's process listens on this computer, so
+//!   that Codex's own terminal can work in the same session ([`terminal`]). A
+//!   message written there has its turn in the chat like any other, which takes
+//!   over what Codex already does; one that joined a reply is only stored. A
+//!   command is approved on either side, and Esc there is a stop.
 //! - A chat of a sandbox in WSL has its process there ([`crate::wsl_agent`]),
 //!   on this computer's Codex config and sessions.
 //!
@@ -48,6 +53,7 @@
 //! CoC's own folder up).
 
 pub mod clients;
+mod terminal;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -77,7 +83,8 @@ use crate::agent_git;
 use crate::chat_database::ChatDatabase;
 use crate::chat_delivery::has_server_message;
 use crate::chat_turns::{
-    CocTools, CompactError, Compaction, Event, Links, Prepared, Provider, Reply, Settings, Steer,
+    CocTools, CompactError, Compaction, Event, Heard, Links, Prepared, Provider, Reply, Settings,
+    Steer, TerminalApp,
 };
 use crate::codex_turns::{start_turn, Out, TurnHandle, TurnStart};
 use crate::one_shot::{OneShots, Question, Reply as Answer};
@@ -86,7 +93,8 @@ use crate::turn_guard::Guard;
 use crate::turn_writes;
 use crate::wsl_agent::{host_folder, host_images, WslAgent, WslAgents};
 
-use clients::{CodexClients, Lease};
+use clients::{CodexClients, Launch, Lease, Thread};
+use terminal::Terminals;
 
 /// How often the rollout is read during a turn.
 pub const USAGE_POLL: Duration = Duration::from_millis(3000);
@@ -103,6 +111,9 @@ pub const NOTHING_TO_WAIT_FOR: &str =
     "Nothing in this chat can end this wait: no sub-agent of yours is running. \
      If you wait for a CoC thread, a project or a person: CoC delivers their messages \
      as a new turn when you end this one. End your turn now.";
+/// The reply to a message of the terminal that Codex read in the turn before
+/// its own could start.
+const JOINED_EARLIER: &str = "Codex read this message while it wrote the reply above.";
 /// How long a wait for nothing runs before it is told so (`COC_CODEX_IDLE_WAIT_MS`).
 const IDLE_WAIT_MS: f64 = 30_000.0;
 /// How long the look for running sub-agents may take.
@@ -242,6 +253,7 @@ pub struct CodexProvider {
     wsl: WslAgents,
     /// How long a wait for nothing runs before it is told so.
     idle_wait: Duration,
+    terminals: Terminals,
 }
 
 /// The thread config of CoC's tools.
@@ -397,6 +409,7 @@ struct Turn<'a> {
     tools_told: bool,
     chats: ChatDatabase,
     chat: String,
+    terminals: Terminals,
     waiting: Waiting,
     idle_wait: Duration,
 }
@@ -474,6 +487,7 @@ impl Turn<'_> {
         let (mut stopped, mut steerable) = (false, true);
         // Questions still open when the turn ends are dropped with this.
         let mut tasks = JoinSet::new();
+        let mut checks = HashMap::new();
         // When a wait for nothing is looked at again (`end_idle_wait`).
         let mut idle: Option<tokio::time::Instant> = None;
         loop {
@@ -491,6 +505,11 @@ impl Turn<'_> {
                 }
                 message = steers.recv(), if steerable => {
                     match message {
+                        // It came from there.
+                        Some(message) if self.terminals.is_there(&self.chat, &message.text) => {
+                            let said = self.terminals.take(&self.chat, &message.text, Some(false));
+                            let _ = message.taken.send(said.is_some());
+                        }
                         Some(message) => {
                             let (client, thread) = (self.lease.client(), self.thread.clone());
                             // Not one of `tasks`: Codex may take the message and end
@@ -537,6 +556,9 @@ impl Turn<'_> {
                         if let Some(rollout) = &mut self.rollout {
                             rollout.thread = Some(id.clone());
                         }
+                        if let Some(thread) = self.lease.thread() {
+                            self.lease.set_thread(Thread { id: Some(id.clone()), ..thread });
+                        }
                         let _ = self.events.send(Event::Session(id));
                     }
                 }
@@ -557,12 +579,19 @@ impl Turn<'_> {
                     let Some(approval) = request["approvalId"].as_u64() else { continue };
                     let command = request["command"].as_str().unwrap_or_default().to_owned();
                     let (guard, answers) = (self.guard.clone(), answers.clone());
-                    tasks.spawn(async move {
+                    let task = tasks.spawn(async move {
                         // Without the guard nobody answers: every command is
                         // declined.
                         let allow = guard.enabled && guard.check_wrapped(&command).await.is_ok();
                         let _ = answers.send((approval, allow));
                     });
+                    checks.insert(approval, task);
+                }
+                Out::Answered(approval) => {
+                    // Its card goes away with the question.
+                    if let Some(check) = checks.remove(&approval) {
+                        check.abort();
+                    }
                 }
                 Out::Done { response, token_usage, .. } => {
                     // A turn that completed after it was stopped is still a stop.
@@ -687,6 +716,26 @@ async fn steer(
     let _ = steer.taken.send(taken);
 }
 
+/// What a turn, or the terminal, runs Codex with.
+struct Setup {
+    wsl: Option<Arc<WslAgent>>,
+    cwd: Option<String>,
+    attachments: Vec<Value>,
+    spawn: CodexAppServerSpawnOptions,
+    launch: Launch,
+    config: Option<String>,
+    skill_roots: Vec<String>,
+    options: ThreadOptions,
+}
+
+impl Setup {
+    /// What the client's threads load with.
+    fn configure(&self, client: &CodexClient) {
+        client.set_thread_config(self.config.clone());
+        client.set_skill_roots(self.skill_roots.clone());
+    }
+}
+
 impl CodexProvider {
     pub fn new(launch: CodexLaunch, chats: ChatDatabase, wsl: WslAgents) -> Self {
         let ttl = launch.number("COC_WARM_CLIENT_TTL_MS", clients::DEFAULT_TTL_MS);
@@ -698,8 +747,62 @@ impl CodexProvider {
             clients: CodexClients::new(ttl, pinned, chats.warmth().clone()),
             chats,
             questions: OneShots::default(),
+            terminals: Terminals::default(),
             wsl,
         }
+    }
+
+    async fn setup(&self, turn: &Prepared) -> Result<Setup, String> {
+        let settings = &turn.settings;
+        if !settings.read_only_directories.is_empty() {
+            return Err(
+                "Codex cannot enforce mixed read-only and read-write Project members. Switch to Copilot or Claude."
+                    .into(),
+            );
+        }
+        let wsl = self.wsl.find("codex", &settings.working_directory).await?;
+        let cwd = host_folder(&settings.working_directory)?;
+        let attachments = host_images(&settings.working_directory, &settings.attachments)?;
+        let cwd = Some(cwd).filter(|cwd| !cwd.is_empty());
+        let proxy = settings.codex_base_url.as_str();
+        if !proxy.is_empty() {
+            proxy_check::check(proxy).await.map_err(Problem::into_text)?;
+        }
+        let env = settings.environment_variables.clone().filter(|env| !env.is_empty());
+        let mut launch = CodexLaunch::clone(&self.launch);
+        if wsl.is_none() {
+            launch.env.extend(agent_git::env_of(&self.chats));
+        }
+        let spawn = launch.spawn(proxy, env.as_ref(), wsl.as_deref())?;
+        let config = thread_config(settings, turn.tools.as_ref(), wsl.as_deref())?;
+        let skills = find_effective_skills_folder(&turn.prompt.skill_directories);
+        // As Codex opens them.
+        let path = |path: String| wsl.as_ref().map_or(path.clone(), |wsl| wsl.path(&path));
+        let skill_roots = skills.map(|folder| vec![path(folder.root)]).unwrap_or_default();
+        let policy = if settings.guard_commands { ASKING_POLICY } else { APPROVAL_POLICY };
+        let options = ThreadOptions {
+            model: normalize_model(settings.model.as_deref()),
+            working_directory: cwd.clone().map(path),
+            sandbox_mode: Some(SANDBOX_MODE.into()),
+            approval_policy: Some(policy.into()),
+            reasoning_effort: settings.reasoning_effort.clone().filter(|effort| !effort.is_empty()),
+            base_instructions: None,
+            ephemeral: false,
+        };
+        let shared = settings.terminal && settings.keep_warm && wsl.is_none();
+        let launch = Launch { args: spawn.prefix_args.clone(), env, shared };
+        Ok(Setup { wsl, cwd, attachments, spawn, launch, config, skill_roots, options })
+    }
+
+    /// The process for `turn`.
+    async fn lease(&self, turn: &Prepared, setup: &Setup) -> Result<Lease, String> {
+        let settings = &turn.settings;
+        // One with its own environment is for this turn alone, unless the
+        // terminal may join it.
+        let warm = settings.keep_warm && (setup.launch.env.is_none() || setup.launch.shared);
+        let key = warm.then_some(turn.ask.turn.process_id.as_str());
+        let Setup { spawn, launch, wsl, .. } = setup;
+        self.clients.acquire(key, settings.pin_warm, spawn, launch, wsl.clone()).await
     }
 
     async fn turn(&self, turn: &Prepared, links: Links) -> Reply {
@@ -710,73 +813,32 @@ impl CodexProvider {
             model: normalize_model(settings.model.as_deref()),
             ..Reply::default()
         };
-        if !settings.read_only_directories.is_empty() {
-            return failed(
-                "Codex cannot enforce mixed read-only and read-write Project members. Switch to Copilot or Claude."
-                    .into(),
-            );
+        let setup = match self.setup(turn).await {
+            Ok(setup) => setup,
+            Err(message) => return failed(message),
+        };
+        // The terminal gave Codex this message, so a turn that runs has it.
+        let said = self.terminals.take(&turn.ask.turn.process_id, turn.ask.text(), None);
+        if said.as_ref().is_some_and(|said| said.starts.is_none()) {
+            let joined = JOINED_EARLIER.to_owned();
+            return Reply { text: joined, error: None, ..failed(String::new()) };
         }
-        let wsl = match self.wsl.find("codex", &settings.working_directory).await {
-            Ok(wsl) => wsl,
-            Err(message) => return failed(message),
-        };
-        let (cwd, attachments) = match host_folder(&settings.working_directory).and_then(|cwd| {
-            Ok((cwd, host_images(&settings.working_directory, &settings.attachments)?))
-        }) {
-            Ok((cwd, attachments)) => (Some(cwd).filter(|cwd| !cwd.is_empty()), attachments),
-            Err(message) => return failed(message),
-        };
         let reply = match turn_writes::Reply::of(&turn.ask.turn.process_id, Some(&self.chats)) {
             Ok(reply) => reply,
             Err(message) => return failed(message),
         };
-        let proxy = settings.codex_base_url.as_str();
-        if !proxy.is_empty() {
-            if let Err(problem) = proxy_check::check(proxy).await.map_err(Problem::into_text) {
-                return failed(problem);
-            }
-        }
-        let env = settings.environment_variables.as_ref().filter(|env| !env.is_empty());
-        let mut launch = CodexLaunch::clone(&self.launch);
-        if wsl.is_none() {
-            launch.env.extend(agent_git::env_of(&self.chats));
-        }
-        let spawn = match launch.spawn(proxy, env, wsl.as_deref()) {
-            Ok(spawn) => spawn,
-            Err(message) => return failed(message),
-        };
-        let model = normalize_model(settings.model.as_deref());
-        // A turn with its own environment gets a process of its own.
-        let warm =
-            (settings.keep_warm && env.is_none()).then_some(turn.ask.turn.process_id.as_str());
-        let config = match thread_config(settings, turn.tools.as_ref(), wsl.as_deref()) {
-            Ok(config) => config,
-            Err(message) => return failed(message),
-        };
-        let acquired = self.clients.acquire(warm, settings.pin_warm, &spawn, wsl.clone());
-        let lease = match acquired.await {
+        let lease = match self.lease(turn, &setup).await {
             Ok(lease) => lease,
             Err(message) => return failed(message),
         };
         let client = lease.client();
-        client.set_thread_config(config);
-        let skills = find_effective_skills_folder(&turn.prompt.skill_directories);
-        // As Codex opens them.
-        let path = |path: String| wsl.as_ref().map_or(path.clone(), |wsl| wsl.path(&path));
-        client.set_skill_roots(skills.map(|folder| vec![path(folder.root)]).unwrap_or_default());
-
+        if said.is_none() {
+            // Another config would end the terminal's turn.
+            setup.configure(&client);
+        }
+        let Setup { wsl, cwd, attachments, spawn, options, .. } = setup;
+        let model = options.model.clone();
         let guard = links.guard.clone();
-        let options = ThreadOptions {
-            model: model.clone(),
-            working_directory: cwd.clone().map(path),
-            sandbox_mode: Some(SANDBOX_MODE.into()),
-            approval_policy: Some(
-                if guard.enabled { ASKING_POLICY } else { APPROVAL_POLICY }.into(),
-            ),
-            reasoning_effort: settings.reasoning_effort.clone().filter(|effort| !effort.is_empty()),
-            base_instructions: None,
-            ephemeral: false,
-        };
         let message = turn.prompt.system_message.as_ref();
         let noted = wsl.as_ref().map(|wsl| wsl.with_note(message));
         let system = noted.as_ref().or(message).and_then(|message| message["content"].as_str());
@@ -793,11 +855,17 @@ impl CodexProvider {
             rollout.compactions.begin(path.as_deref(), resumed);
         })
         .await;
+        lease.set_thread(Thread {
+            id: session.clone(),
+            spawn: spawn.clone(),
+            options: options.clone(),
+        });
         let start = TurnStart {
             spawn,
             thread_id: session.clone(),
             options,
             input: input(&turn.prompt.prompt, system, &attachments, wsl.as_deref()),
+            adopts: said.and_then(|said| said.starts),
             context_window: model.as_ref().and_then(|model| {
                 match context_window(&Js::str(model)) {
                     Js::Num(size) => Some(size),
@@ -831,12 +899,17 @@ impl CodexProvider {
             tools_told: false,
             chats: self.chats.clone(),
             chat: turn.ask.turn.process_id.clone(),
+            terminals: self.terminals.clone(),
             waiting: Waiting::default(),
             idle_wait: self.idle_wait,
         };
         let end = run.follow(&mut outputs, links).await;
         // The written reply has settled once the outputs end.
         while outputs.recv().await.is_some() {}
+        if client.is_shared() && matches!(&end, End::Failed(why) if why == ABORTED) {
+            // Stopped in the terminal, if not here.
+            cancel.cancel();
+        }
         let thread = run.thread.clone();
         let answered = matches!(end, End::Done { .. });
         let mut reply = match end {
@@ -954,6 +1027,44 @@ impl Provider for CodexProvider {
         })?;
         let args = Js::obj(vec![("rollout", rollout), ("done", done)]);
         Ok(agent_rules::run("codex.compactResult", &args)?)
+    }
+
+    async fn terminal(
+        &self,
+        chat: &str,
+        turn: Option<&Prepared>,
+        heard: Heard,
+    ) -> Result<Option<TerminalApp>, String> {
+        let Some(turn) = turn else {
+            let Some(lease) = self.clients.join(chat) else { return Ok(None) };
+            return self.terminals.app(chat, lease, heard).map(Some);
+        };
+        let setup = self.setup(turn).await?;
+        if setup.wsl.is_some() {
+            return Err("Codex's terminal can't be opened for a folder in WSL yet.".into());
+        }
+        let session = turn.settings.session_id.clone().filter(|id| !id.is_empty());
+        let session =
+            session.ok_or("Send a message first: Codex has no session for this chat yet.")?;
+        let lease = self.lease(turn, &setup).await?;
+        let client = lease.client();
+        if !client.is_shared() {
+            lease.release(true).await;
+            return Err("Codex's terminal needs a Codex process that stays between replies: COC_WARM_CLIENT_TTL_MS is 0.".into());
+        }
+        setup.configure(&client);
+        let Setup { spawn, options, .. } = setup;
+        let load = client.load_thread(spawn.clone(), session.clone(), options.clone()).await;
+        if let Err(message) = load.unwrap_or_else(|_| Err("Codex's process has ended.".into())) {
+            lease.release(false).await;
+            return Err(message);
+        }
+        lease.set_thread(Thread { id: Some(session), spawn, options });
+        self.terminals.app(chat, lease, heard).map(Some)
+    }
+
+    fn has_message(&self, chat: &str, text: &str) -> bool {
+        self.terminals.is_there(chat, text)
     }
 
     async fn leave(&self, chat: &str) {

@@ -19,14 +19,14 @@ fn node() -> Option<String> {
     Command::new(&node).arg("--version").output().ok().filter(|o| o.status.success()).map(|_| node)
 }
 
-struct Fake {
-    spawn: CodexAppServerSpawnOptions,
+pub(super) struct Fake {
+    pub(super) spawn: CodexAppServerSpawnOptions,
     log: PathBuf,
     _dir: tempfile::TempDir,
 }
 
 impl Fake {
-    fn new() -> Option<Self> {
+    pub(super) fn new() -> Option<Self> {
         let node = node()?;
         let dir = tempfile::tempdir().expect("tempdir");
         let log = dir.path().join("log.txt");
@@ -48,7 +48,7 @@ impl Fake {
             .unwrap_or_default()
     }
 
-    fn count(&self, line: &str) -> usize {
+    pub(super) fn count(&self, line: &str) -> usize {
         self.lines().iter().filter(|l| *l == line).count()
     }
 }
@@ -66,18 +66,26 @@ macro_rules! fake {
 }
 
 /// A running turn's output, read in order.
-struct Run {
-    id: TurnId,
+pub(super) struct Run {
+    pub(super) id: TurnId,
     rx: mpsc::Receiver<TurnOutput>,
     /// Events read while waiting for an approval.
     held: RefCell<VecDeque<Json>>,
     /// Approvals the turn asked, not yet taken by [`Run::approval`].
     asked: RefCell<VecDeque<Json>>,
+    /// Approvals that were answered elsewhere.
+    answered: RefCell<Vec<u64>>,
 }
 
 impl Run {
-    fn new(id: TurnId, rx: mpsc::Receiver<TurnOutput>) -> Self {
-        Self { id, rx, held: RefCell::default(), asked: RefCell::default() }
+    pub(super) fn new(id: TurnId, rx: mpsc::Receiver<TurnOutput>) -> Self {
+        Self {
+            id,
+            rx,
+            held: RefCell::default(),
+            asked: RefCell::default(),
+            answered: RefCell::default(),
+        }
     }
 
     /// The next event, or the turn's end as `Err`. Approvals are set aside.
@@ -91,6 +99,7 @@ impl Run {
                 TurnOutput::Approval(text) => {
                     self.asked.borrow_mut().push_back(Json::parse(&text).expect("approval json"))
                 }
+                TurnOutput::Answered(approval) => self.answered.borrow_mut().push(approval),
                 TurnOutput::Done => return Err(Ok(())),
                 TurnOutput::Error(message) => return Err(Err(message)),
             }
@@ -99,7 +108,7 @@ impl Run {
 
     /// Wait for the turn to ask for an approval; the events before it stay
     /// for [`Run::next`].
-    fn approval(&self) -> Json {
+    pub(super) fn approval(&self) -> Json {
         loop {
             if let Some(asked) = self.asked.borrow_mut().pop_front() {
                 return asked;
@@ -115,7 +124,13 @@ impl Run {
     }
 
     /// Every event up to the end, and how the turn ended.
-    fn finish(self) -> (Vec<Json>, Result<(), String>) {
+    pub(super) fn finish(self) -> (Vec<Json>, Result<(), String>) {
+        let ((events, _), end) = self.finish_with_answers();
+        (events, end)
+    }
+
+    /// [`Self::finish`], also with the approvals answered elsewhere.
+    pub(super) fn finish_with_answers(self) -> ((Vec<Json>, Vec<u64>), Result<(), String>) {
         let mut events = Vec::new();
         loop {
             match self.next() {
@@ -125,14 +140,14 @@ impl Run {
                         self.rx.recv_timeout(Duration::from_millis(100)).is_err(),
                         "output after the turn's end"
                     );
-                    return (events, end);
+                    return ((events, self.answered.take()), end);
                 }
             }
         }
     }
 }
 
-fn start(client: &CodexClient, fake: &Fake, thread: Option<&str>, prompt: &str) -> Run {
+pub(super) fn start(client: &CodexClient, fake: &Fake, thread: Option<&str>, prompt: &str) -> Run {
     start_with(client, &fake.spawn, thread, prompt)
 }
 
@@ -145,7 +160,7 @@ fn start_with(
     start_under(client, spawn, thread, prompt, None)
 }
 
-fn start_under(
+pub(super) fn start_under(
     client: &CodexClient,
     spawn: &CodexAppServerSpawnOptions,
     thread: Option<&str>,
@@ -187,7 +202,7 @@ fn item_type(event: &Json) -> &str {
     event.get("item").and_then(|item| item.get("type")).and_then(Json::as_str).unwrap_or("")
 }
 
-fn block<T: Send + 'static>(rx: oneshot::Receiver<T>) -> T {
+pub(super) fn block<T: Send + 'static>(rx: oneshot::Receiver<T>) -> T {
     let (tx, out) = mpsc::channel();
     thread::spawn(move || {
         let _ = tx.send(rx.blocking_recv());
@@ -548,7 +563,7 @@ fn bad_input_fails_the_turn() {
     assert!(end.is_err());
 }
 
-fn approval_id(asked: &Json) -> u64 {
+pub(super) fn approval_id(asked: &Json) -> u64 {
     match asked.get("approvalId") {
         Some(Json::Num(id)) => *id as u64,
         other => panic!("no approval id: {other:?}"),
@@ -556,7 +571,7 @@ fn approval_id(asked: &Json) -> u64 {
 }
 
 /// The text of the turn's last reply.
-fn reply_text(events: &[Json]) -> String {
+pub(super) fn reply_text(events: &[Json]) -> String {
     events
         .iter()
         .rev()

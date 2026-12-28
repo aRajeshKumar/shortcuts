@@ -10,6 +10,8 @@
 
 use std::io;
 
+use sha2::{Digest, Sha256};
+
 use super::wire::{self, Outcome, Params};
 use crate::child_process;
 use crate::jsonrpc_stdio::{self, Classified, Framing, Protocol, StderrCapture};
@@ -154,8 +156,23 @@ pub struct CodexAppServerSpawnOptions {
 
 impl CodexAppServerSpawnOptions {
     pub fn to_spawn_options(&self) -> jsonrpc_stdio::SpawnOptions {
+        self.with_args(APP_SERVER_ARGS.map(str::to_owned))
+    }
+
+    /// The app-server listening for every client with `token`, on a port of
+    /// this computer that it picks.
+    pub fn listening(&self, token: &str) -> jsonrpc_stdio::SpawnOptions {
+        let [app_server, listen, _] = APP_SERVER_ARGS;
+        let digest = Sha256::digest(token);
+        let digest = digest.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+        let auth = ["ws://127.0.0.1:0", "--ws-auth", "capability-token", "--ws-token-sha256"];
+        let args = [app_server, listen].into_iter().chain(auth).map(str::to_owned);
+        self.with_args(args.chain([digest]))
+    }
+
+    fn with_args(&self, own: impl IntoIterator<Item = String>) -> jsonrpc_stdio::SpawnOptions {
         let mut args = self.prefix_args.clone();
-        args.extend(APP_SERVER_ARGS.iter().map(|arg| (*arg).to_owned()));
+        args.extend(own);
         jsonrpc_stdio::SpawnOptions {
             command: self.command.clone(),
             args,

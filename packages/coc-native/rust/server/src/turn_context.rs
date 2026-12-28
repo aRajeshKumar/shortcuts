@@ -114,6 +114,7 @@ async fn context(
         "folder": folder,
         "timeoutMs": milliseconds("timeout", TIMEOUT_MS),
         "idleTimeoutMs": milliseconds("idleTimeout", IDLE_TIMEOUT_MS),
+        "terminal": on(config.prop("chat").prop("agentTerminal")),
         "guardCommands": on(config.prop("dangerousCommandGuard").prop("enabled")),
         "pluginsEnabled": on(config.prop("plugins").prop("enabled")),
         "sandboxPlugins": plugins,

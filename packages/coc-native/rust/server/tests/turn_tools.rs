@@ -197,7 +197,7 @@ async fn the_agent_gets_the_tools_node_built_until_the_turn_ends() {
     let request = json!({
         "chatId": "chat", "taskId": "task", "first": true, "provider": "claude", "mode": "ask",
         "payload": { "prompt": "Hi", "workspaceId": "r" },
-        "workingDirectory": "/repo", "sessionCarriesHistory": false,
+        "workingDirectory": "/repo", "sessionCarriesHistory": false, "fromTerminal": false,
     });
     assert_eq!(asked["request"], request);
 

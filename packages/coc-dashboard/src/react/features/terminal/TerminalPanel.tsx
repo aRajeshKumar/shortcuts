@@ -26,6 +26,8 @@ export interface TerminalPanelProps {
     connectionMode?: 'create' | 'attach';
     workspaceId: string;
     routingRef?: string | null;
+    /** Show this chat's agent in its own terminal, not a shell. */
+    agentChatId?: string;
     focusRequest?: number;
     isActive: boolean;
     /**
@@ -36,6 +38,8 @@ export interface TerminalPanelProps {
     /** Restart an exited session through the owning view's manual lifecycle. */
     onRestart?: () => void;
     onExit?: (code: number) => void;
+    /** No session could be opened. */
+    onOpenFailed?: () => void;
     onTitleChange?: (title: string) => void;
     onServerSessionCreated?: (session: TerminalSessionInfo) => void;
     onConnected?: () => void;
@@ -101,11 +105,13 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
     connectionMode = 'create',
     workspaceId,
     routingRef,
+    agentChatId,
     focusRequest = 0,
     isActive,
     readOnly = false,
     onRestart,
     onExit,
+    onOpenFailed,
     onTitleChange,
     onServerSessionCreated,
     onConnected,
@@ -117,6 +123,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
 
     const { connect, disconnect, closePendingCreate, sendInput, sendResize, initialConnectionFailed } = useTerminalWebSocket({
         routingRef,
+        agentChatId,
         onConnect: onConnected,
         onMessage: (msg) => {
             const term = xtermRef.current;
@@ -144,6 +151,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
                     break;
                 case 'terminal-error':
                     term.write(`\r\n\x1b[31m[Error: ${msg.message}]\x1b[0m\r\n`);
+                    if (msg.sessionId === null) onOpenFailed?.();
                     break;
                 case 'terminal-notice':
                     // Client-side status line (AC-07 reattach fallback) — dim,

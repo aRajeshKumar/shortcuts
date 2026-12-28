@@ -64,6 +64,7 @@ vi.mock('../../../src/react/shared/file-viewer/MonacoFileEditor', () => ({
 vi.mock('../../../src/react/repos/cloneRegistry', () => ({
     getCocClientForWorkspace,
     lookupCloneBaseUrl: () => null,
+    subscribeCloneBaseUrl: () => () => {},
     resolveCloneRoute: () => ({ kind: 'local' }),
 }));
 vi.mock('../../../src/react/features/language-servers/languageServerClient',

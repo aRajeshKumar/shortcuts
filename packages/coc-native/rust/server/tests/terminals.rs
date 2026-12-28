@@ -228,3 +228,23 @@ async fn refuses_other_pages() {
     assert_eq!(answer.status(), StatusCode::NOT_FOUND);
     assert!(!front.node_got().iter().any(|(path, _)| path.starts_with("/ws/")));
 }
+
+#[tokio::test]
+async fn an_agents_terminal_needs_its_setting() {
+    let (data, root) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let path = "/ws/chat-terminal?workspaceId=ws&chatId=chat";
+    for on in [false, true] {
+        let mut context = context(&data, &root);
+        context["agents"] = json!(on);
+        let front = Front::with_agent_terminals(Terminals::of_agents(), context).await;
+        let mut page = Page::open_path(&front, path, &[]).await.unwrap();
+        if on {
+            // No agents run in this front.
+            page.send(json!({ "type": "terminal-create" })).await;
+            let error = page.until("terminal-error").await;
+            assert_eq!(error["message"], "The CoC server is still starting.");
+        } else {
+            assert!(!matches!(page.0.next().await, Some(Ok(_))), "not let in");
+        }
+    }
+}

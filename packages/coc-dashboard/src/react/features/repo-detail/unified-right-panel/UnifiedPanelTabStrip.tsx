@@ -156,6 +156,7 @@ export const AUTOMATION_ICON = (
 const COC_PAGE_ICONS: Readonly<Record<CocAddress['kind'], JSX.Element>> = {
     settings: SETTINGS_ICON,
     terminal: TERMINAL_ICON,
+    'chat-terminal': TERMINAL_ICON,
     automation: AUTOMATION_ICON,
     canvas: CANVAS_ICON,
     artifact: ARTIFACT_ICON,

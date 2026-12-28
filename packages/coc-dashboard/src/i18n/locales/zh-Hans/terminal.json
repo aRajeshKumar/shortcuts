@@ -15,6 +15,7 @@
     "newTerminal2": "新建终端",
     "noTerminalsOpen": "没有打开的终端",
     "clickToCreateATerminal": "点击 + 创建终端",
+    "openAgain": "重新打开",
     "paste": "粘贴",
     "copyAllOutput": "复制所有输出",
     "selectAll": "全选",

@@ -1,50 +1,24 @@
 import { useEffect, useMemo, useState } from 'react';
-import { fetchRuntimeConfig, runtimeTargetOf } from '../../../api/runtimeConfig';
-import { getCocClientFor } from '../../../api/cocClient';
-import { subscribeServerChanges, subscribeServerConnected } from '../../../api/serverChanges';
-import { useCloneBaseUrl } from '../../../repos/cloneRouting';
-import { resolveCloneRoute } from '../../../repos/cloneRegistry';
-import { DASHBOARD_CONFIG_UPDATED_EVENT, isBrowserAppPreviewEnabled, isBrowserOutsideSitesEnabled, isBrowserShareSignInEnabled, isServerBrowserEnabled } from '../../../utils/config';
+import { isBrowserAppPreviewEnabled, isBrowserOutsideSitesEnabled, isBrowserShareSignInEnabled, isServerBrowserEnabled } from '../../../utils/config';
 import { acquireServerBrowser, appViewId, bindServerBrowserPage, boundServerBrowserChat, showServerBrowserChat, type ServerBrowserChat, type ServerBrowserConnection } from './serverBrowser';
+import { useServerSettings, type ServerSettings } from './useServerSettings';
 import { browserLabelForUrl, browserOpenInput } from './unifiedBrowserTabs';
 import { useCanvasTabGuestHost, useUnifiedPanelHost } from './unifiedPanelHost';
 import { openUnifiedPanelTab } from './unifiedPanelOpen';
 import { tr } from '../../../../i18n';
 
+/** Whether a server runs its chats' browser itself, accepts shared sign-ins, runs their apps and opens outside websites. */
 interface ServerBrowserSettings { enabled: boolean; signIns: boolean; apps: boolean; outside: boolean }
 
-/** Whether the server that owns `ref` runs its chats' browser itself, accepts shared sign-ins, runs their apps and opens outside websites; undefined until it answers. */
-function useServerBrowserSettings(ref: string | undefined): ServerBrowserSettings | undefined {
-    const baseUrl = useCloneBaseUrl(ref);
-    const [state, setState] = useState<{ ref?: string; baseUrl?: string; settings?: ServerBrowserSettings }>({});
-    useEffect(() => {
-        if (!ref) return;
-        let disposed = false;
-        const set = (settings: ServerBrowserSettings | undefined) => { if (!disposed) setState({ ref, baseUrl, settings }); };
-        if (!baseUrl) {
-            const read = () => set(resolveCloneRoute(ref).kind === 'local' ? { enabled: isServerBrowserEnabled(), signIns: isBrowserShareSignInEnabled(), apps: isBrowserAppPreviewEnabled(), outside: isBrowserOutsideSitesEnabled() } : undefined);
-            read();
-            window.addEventListener(DASHBOARD_CONFIG_UPDATED_EVENT, read);
-            return () => { disposed = true; window.removeEventListener(DASHBOARD_CONFIG_UPDATED_EVENT, read); };
-        }
-        const client = getCocClientFor(baseUrl);
-        const read = () => {
-            fetchRuntimeConfig(runtimeTargetOf(client))
-                .then(({ features }) => set({
-                    enabled: features?.browserControlEnabled === true && features.serverBrowserEnabled === true,
-                    signIns: features?.browserShareSignInEnabled === true,
-                    apps: features?.browserAppPreviewEnabled === true,
-                    outside: features?.browserOutsideSitesEnabled === true,
-                }),
-                    // A reconnect asks again.
-                    () => {});
-        };
-        read();
-        const stops = [subscribeServerChanges(client, 'config', read), subscribeServerConnected(client, read)];
-        return () => { disposed = true; for (const stop of stops) stop(); };
-    }, [ref, baseUrl]);
-    return state.ref === ref && state.baseUrl === baseUrl ? state.settings : undefined;
-}
+const BROWSER_SETTINGS: ServerSettings<ServerBrowserSettings> = {
+    own: () => ({ enabled: isServerBrowserEnabled(), signIns: isBrowserShareSignInEnabled(), apps: isBrowserAppPreviewEnabled(), outside: isBrowserOutsideSitesEnabled() }),
+    of: features => ({
+        enabled: features?.browserControlEnabled === true && features.serverBrowserEnabled === true,
+        signIns: features?.browserShareSignInEnabled === true,
+        apps: features?.browserAppPreviewEnabled === true,
+        outside: features?.browserOutsideSitesEnabled === true,
+    }),
+};
 
 /** The chat's connection while the caller is on screen. */
 export function useServerBrowser(chat: ServerBrowserChat): ServerBrowserConnection | null {
@@ -68,7 +42,7 @@ export function useServerBrowserChat(workspaceId: string | undefined, routingRef
     const host = panel ?? guest;
     const scope = host?.workspaceId;
     const panelChatId = host?.chatId ?? null;
-    const settings = useServerBrowserSettings(scope ? routingRef : undefined);
+    const settings = useServerSettings(scope ? routingRef : undefined, BROWSER_SETTINGS);
     const enabled = settings?.enabled;
     const signIns = settings?.signIns === true;
     const apps = settings?.apps === true;

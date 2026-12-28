@@ -468,6 +468,10 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         if let Some(terminals) = &stores.terminals {
                             terminals.connect(&node);
                         }
+                        if let Some(terminals) = &stores.chat_terminals {
+                            terminals.connect(&node);
+                            terminals.run_agents(&turns_here.turns, &local);
+                        }
                         if let Some(servers) = &stores.language_servers {
                             servers.connect(&node);
                         }
@@ -655,7 +659,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
     if let Some(voice) = &stores.voice {
         voice.stop();
     }
-    if let Some(terminals) = &stores.terminals {
+    for terminals in [&stores.terminals, &stores.chat_terminals].into_iter().flatten() {
         terminals.stop();
     }
     if let Some(servers) = &stores.remote_servers {

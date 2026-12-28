@@ -129,7 +129,7 @@ export function usePanelKeyboard({
             const outcome = closeTabOutcome({
                 panelOpen: isOpen,
                 panelHasFocus,
-                focusInActiveTerminal: cocPageKindOf(active?.browserUrl) === 'terminal' && focusedViewId === activeId
+                focusInActiveTerminal: ['terminal', 'chat-terminal'].includes(cocPageKindOf(active?.browserUrl) ?? '') && focusedViewId === activeId
                     && !!focused?.closest('[data-testid="browser-coc-page"]'),
                 metaKey: event.metaKey,
                 hasActiveTab: activeId !== null,

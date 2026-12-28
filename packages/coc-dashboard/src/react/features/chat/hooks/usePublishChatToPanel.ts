@@ -15,12 +15,14 @@ export interface PublishChatToPanelOptions {
     workspaceId?: string;
     /** The workspace the chat's process belongs to, which may differ from the one it's shown in. */
     owningWorkspaceId?: string;
+    /** The provider the chat's session belongs to. */
+    provider?: string;
     workspaceRootPath: string;
     turns: ClientConversationTurn[];
     loading: boolean;
 }
 
-export function usePublishChatToPanel({ unifiedPanelHost, taskId, processId, workspaceId, owningWorkspaceId, workspaceRootPath, turns, loading }: PublishChatToPanelOptions): void {
+export function usePublishChatToPanel({ unifiedPanelHost, taskId, processId, workspaceId, owningWorkspaceId, provider, workspaceRootPath, turns, loading }: PublishChatToPanelOptions): void {
     // The panel's `+` menu lists "Changes" only for a chat that recorded a file edit, and the entry has to be there
     // before anything is opened — so this chat pushes its whole-transcript diff context into the registry the menu
     // reads.
@@ -70,7 +72,7 @@ export function usePublishChatToPanel({ unifiedPanelHost, taskId, processId, wor
         : null;
     useEffect(() => {
         if (chatChangesScopeId === null || automationOwnerWorkspaceId === null || !processId) return;
-        publishChatAutomationChat(chatChangesScopeId, taskId, { ownerWorkspaceId: automationOwnerWorkspaceId, processId });
+        publishChatAutomationChat(chatChangesScopeId, taskId, { ownerWorkspaceId: automationOwnerWorkspaceId, processId, provider });
         return () => withdrawChatAutomationChat(chatChangesScopeId, taskId);
-    }, [chatChangesScopeId, taskId, automationOwnerWorkspaceId, processId]);
+    }, [chatChangesScopeId, taskId, automationOwnerWorkspaceId, processId, provider]);
 }

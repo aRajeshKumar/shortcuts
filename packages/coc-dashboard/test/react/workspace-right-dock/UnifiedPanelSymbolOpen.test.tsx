@@ -104,6 +104,7 @@ vi.mock('../../../src/react/features/repo-detail/explorer/explorerApi', () => ({
 vi.mock('../../../src/react/repos/cloneRegistry', () => ({
     getCocClientForWorkspace: () => recordsClient({ listFiles: () => [], createFile: () => ({ id: 'c1', title: 'c' }) }),
     lookupCloneBaseUrl: () => null,
+    subscribeCloneBaseUrl: () => () => {},
     activateWorkspaceRouteForBaseUrl: (...args: unknown[]) => mockActivateWorkspaceRoute(...args),
     hasWorkspaceRouteForBaseUrl: (...args: unknown[]) => mockHasWorkspaceRoute(...args),
 }));

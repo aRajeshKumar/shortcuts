@@ -42,6 +42,6 @@ Handlers are in `packages/coc-native/rust/server/src/services/`. Dashboard wrapp
 | `/api/raw` | File bytes a browser loads by URL |
 | `/mcp` | CoC as an MCP server for agents |
 | `/ws/rpc` | Streaming RPCs over a WebSocket |
-| `/ws`, `/ws/terminal`, `/ws/language-server` | Dashboard events, terminal, language servers |
+| `/ws`, `/ws/terminal`, `/ws/chat-terminal`, `/ws/language-server` | Dashboard events, terminal, an agent's own terminal beside its chat, language servers |
 
 Do not add REST routes; add an RPC.

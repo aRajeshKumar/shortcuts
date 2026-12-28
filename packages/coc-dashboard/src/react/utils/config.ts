@@ -30,6 +30,7 @@ interface DashboardConfig {
     browserShareSignInEnabled?: boolean;
     browserAppPreviewEnabled?: boolean;
     browserOutsideSitesEnabled?: boolean;
+    chatAgentTerminalEnabled?: boolean;
     browserNavigationApprovalEnabled?: boolean;
     mcpOauthEnabled?: boolean;
     bindAddress?: string;
@@ -313,6 +314,11 @@ export function getBackendEndpointInfo(): BackendEndpointInfo | undefined {
 
 export function isTerminalEnabled(): boolean {
     return getConfig().terminalEnabled !== false;
+}
+
+/** Whether a chat's agent can be opened in its own terminal beside the chat. */
+export function isChatAgentTerminalEnabled(): boolean {
+    return isTerminalEnabled() && getConfig().chatAgentTerminalEnabled === true;
 }
 
 export type BrowserSearchEngine = 'off' | 'google' | 'bing' | 'duckduckgo';

@@ -24,6 +24,14 @@
 //!   `Request aborted`. A failed turn still reports `turn.failed`.
 //! - A turn that did not end with its own `turn/completed` leaves its thread
 //!   in an unknown state, so the next turn on it resumes it again.
+//! - A [shared](CodexClient::shared) client's process listens on this computer, so
+//!   that Codex's own terminal can work on the same threads
+//!   ([`CodexClient::shared_at`]). While somebody [listens](CodexClient::listen),
+//!   what is said there is told, and a turn the terminal started is
+//!   [taken over](CodexClient::adopt_turn) with all that came of it. The client's
+//!   own turns wait until it is over. What Codex asks is left to the terminal
+//!   unless the client answers such questions, and one the terminal answered is
+//!   told as [`TurnOutput::Answered`].
 //! - With `idle_close`, the process stops whenever no turn runs.
 
 use std::collections::{HashMap, HashSet};
@@ -35,6 +43,8 @@ use std::time::{Duration, Instant};
 
 use tokio::sync::oneshot;
 
+use uuid::Uuid;
+
 use super::connection::CodexClientConnection;
 use super::turn::{app_server_input, CodexTurn, TurnEnd};
 use super::wire::{self, COMMAND_APPROVAL, FILE_CHANGE_APPROVAL, MCP_ELICITATION};
@@ -42,6 +52,11 @@ use super::wire::{Outcome, Params};
 use super::{CodexAppServerEvent, CodexAppServerSpawnOptions};
 use crate::agent_work::{at_work, AtWork};
 use crate::transcripts::json::{write_js_string, Json};
+
+mod outside;
+
+pub use outside::{Listener, Said};
+use outside::{OutsideTurns, OWN_MESSAGE};
 
 /// How long a request may wait for its answer.
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
@@ -84,6 +99,8 @@ pub enum TurnOutput {
     /// `{"approvalId":n,"command":"...","cwd":"..."}`. The turn waits for
     /// [`CodexClient::answer_approval`].
     Approval(String),
+    /// The approval of this id was answered elsewhere, or is not asked any more.
+    Answered(u64),
     /// The turn ended after its last event.
     Done,
     /// The turn failed: its error.
@@ -96,6 +113,14 @@ pub type TurnSink = Box<dyn FnMut(Vec<TurnOutput>) + Send>;
 /// Handle of one running turn.
 pub type TurnId = u64;
 
+/// Where other clients reach a shared app-server.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SharedAt {
+    /// `ws://127.0.0.1:<port>`.
+    pub url: String,
+    pub token: String,
+}
+
 /// One app-server process and the threads and turns on it.
 pub struct CodexClient {
     tx: Sender<Message>,
@@ -104,6 +129,8 @@ pub struct CodexClient {
     next_turn: Mutex<TurnId>,
     worker: Mutex<Option<JoinHandle<()>>>,
     shutdown_failed: Arc<AtomicBool>,
+    shared: bool,
+    shared_at: Arc<Mutex<Option<SharedAt>>>,
 }
 
 enum Message {
@@ -116,11 +143,24 @@ enum Message {
     Steer(String, String, oneshot::Sender<bool>),
     Ask(&'static str, String, oneshot::Sender<Result<String, String>>),
     Approve(TurnId, u64, bool),
+    Listen(Option<Listener>),
     Close,
+}
+
+/// What a [`TurnRequest`] is for.
+#[derive(Clone, PartialEq, Eq)]
+enum Task {
+    /// A turn with the request's input.
+    New,
+    /// The rest of a turn the terminal started.
+    Adopt(String),
+    /// Only the thread, loaded.
+    Load,
 }
 
 struct TurnRequest {
     id: TurnId,
+    task: Task,
     spawn: CodexAppServerSpawnOptions,
     thread_id: Option<String>,
     options: ThreadOptions,
@@ -132,11 +172,22 @@ impl CodexClient {
     /// A client with no process yet. With `idle_close`, the process stops
     /// whenever no turn runs.
     pub fn new(idle_close: bool) -> Self {
+        Self::start(idle_close, false)
+    }
+
+    /// A client whose process other clients can join ([`Self::shared_at`]).
+    pub fn shared() -> Self {
+        Self::start(false, true)
+    }
+
+    fn start(idle_close: bool, shared: bool) -> Self {
         let (tx, rx) = mpsc::channel();
         let active = Arc::new(Mutex::new(HashMap::new()));
         let shutdown_failed = Arc::new(AtomicBool::new(false));
-        let actor =
+        let shared_at = Arc::new(Mutex::new(None));
+        let mut actor =
             Actor::new(tx.clone(), Arc::clone(&active), idle_close, shutdown_failed.clone());
+        actor.shared = shared.then(|| Arc::clone(&shared_at));
         let worker = thread::Builder::new()
             .name("codex-client".into())
             .spawn(move || actor.run(rx))
@@ -148,7 +199,25 @@ impl CodexClient {
             next_turn: Mutex::new(0),
             worker: Mutex::new(Some(worker)),
             shutdown_failed,
+            shared,
+            shared_at,
         }
+    }
+
+    /// Whether other clients can join the process.
+    pub fn is_shared(&self) -> bool {
+        self.shared
+    }
+
+    /// Where other clients reach the running process of a [`Self::shared`] client.
+    pub fn shared_at(&self) -> Option<SharedAt> {
+        self.shared_at.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Tell `listener` what is said on this client's threads by others, until
+    /// it is replaced; `None` when no other client is there any more.
+    pub fn listen(&self, listener: Option<Listener>) {
+        self.send(Message::Listen(listener));
     }
 
     /// Hand `message` to the actor, or refuse it once the client is closed.
@@ -191,12 +260,60 @@ impl CodexClient {
         input: String,
         sink: TurnSink,
     ) -> TurnId {
+        self.request(Task::New, spawn, thread_id, options, input, sink)
+    }
+
+    /// Take over the turn `turn_id` that another client started on `thread_id`
+    /// ([`Said::starts`]): its outputs from its start, as a turn's of its own.
+    pub fn adopt_turn(
+        &self,
+        thread_id: String,
+        turn_id: String,
+        options: ThreadOptions,
+        sink: TurnSink,
+    ) -> TurnId {
+        let (task, spawn) = (Task::Adopt(turn_id), CodexAppServerSpawnOptions::default());
+        self.request(task, spawn, Some(thread_id), options, "\"\"".into(), sink)
+    }
+
+    /// Load `thread_id` with the config set, for another client to join.
+    pub fn load_thread(
+        &self,
+        spawn: CodexAppServerSpawnOptions,
+        thread_id: String,
+        options: ThreadOptions,
+    ) -> oneshot::Receiver<Result<(), String>> {
+        let (reply, rx) = oneshot::channel();
+        let mut reply = Some(reply);
+        let sink = Box::new(move |outputs: Vec<TurnOutput>| {
+            let ended = outputs.into_iter().find_map(|output| match output {
+                TurnOutput::Done => Some(Ok(())),
+                TurnOutput::Error(error) => Some(Err(error)),
+                _ => None,
+            });
+            if let (Some(ended), true) = (ended, reply.is_some()) {
+                let _ = reply.take().expect("checked").send(ended);
+            }
+        });
+        self.request(Task::Load, spawn, Some(thread_id), options, "\"\"".into(), sink);
+        rx
+    }
+
+    fn request(
+        &self,
+        task: Task,
+        spawn: CodexAppServerSpawnOptions,
+        thread_id: Option<String>,
+        options: ThreadOptions,
+        input: String,
+        sink: TurnSink,
+    ) -> TurnId {
         let id = {
             let mut next = self.next_turn.lock().unwrap_or_else(|e| e.into_inner());
             *next += 1;
             *next
         };
-        let request = TurnRequest { id, spawn, thread_id, options, input, sink };
+        let request = TurnRequest { id, task, spawn, thread_id, options, input, sink };
         self.send(Message::RunTurn(Box::new(request)));
         id
     }
@@ -290,6 +407,7 @@ fn refuse(message: Message) {
         | Message::SetThreadConfig(_)
         | Message::SetSkillRoots(_)
         | Message::Cancel(_)
+        | Message::Listen(_)
         | Message::Close => {}
     }
 }
@@ -321,6 +439,10 @@ fn roots_config_key(config: &Option<String>, roots: &[String]) -> String {
         key.push_str(&roots.join("\u{0}"));
     }
     key
+}
+
+fn own_message_id() -> String {
+    format!("{OWN_MESSAGE}{}", Uuid::new_v4())
 }
 
 /// What a pending request is for.
@@ -359,6 +481,7 @@ enum Phase {
 }
 
 struct Turn {
+    task: Task,
     sink: TurnSink,
     generation: u64,
     thread_id: Option<String>,
@@ -397,6 +520,14 @@ struct Actor {
     /// Process generation that last got `skill_roots`.
     skill_roots_generation: u64,
     next_approval: u64,
+    /// Where others reach the process, for a shared client.
+    shared: Option<Arc<Mutex<Option<SharedAt>>>>,
+    /// Lets clients into the running process.
+    token: String,
+    listener: Option<Listener>,
+    outside: OutsideTurns,
+    /// Turns that wait for the terminal's to end.
+    held: Vec<TurnRequest>,
 }
 
 impl Actor {
@@ -424,6 +555,11 @@ impl Actor {
             skill_roots: Vec::new(),
             skill_roots_generation: 0,
             next_approval: 0,
+            shared: None,
+            token: String::new(),
+            listener: None,
+            outside: OutsideTurns::default(),
+            held: Vec::new(),
         }
     }
 
@@ -458,6 +594,11 @@ impl Actor {
                 None => {}
             }
             self.expire(Instant::now());
+            if !self.outside.any_runs() {
+                for held in std::mem::take(&mut self.held) {
+                    self.start_turn(held);
+                }
+            }
             self.flush();
         }
         self.close();
@@ -499,6 +640,7 @@ impl Actor {
                 }
             }
             Message::Approve(turn, approval, allow) => self.answer_approval(turn, approval, allow),
+            Message::Listen(listener) => self.listener = listener,
             Message::Close => self.close(),
         }
     }
@@ -530,9 +672,16 @@ impl Actor {
         self.generation += 1;
         let generation = self.generation;
         let tx = self.tx.clone();
-        let spawned = CodexClientConnection::spawn(&spawn.to_spawn_options(), move |events| {
+        let on_events = move |events| {
             let _ = tx.send(Message::Wire(generation, events));
-        });
+        };
+        let spawned = if self.shared.is_some() {
+            self.token = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
+            let options = spawn.listening(&self.token);
+            CodexClientConnection::spawn_listening(&options, self.token.clone(), on_events)
+        } else {
+            CodexClientConnection::spawn(&spawn.to_spawn_options(), on_events)
+        };
         match spawned {
             Ok(connection) => {
                 let initialize = connection.request("initialize", Some(CLIENT_INFO));
@@ -597,8 +746,17 @@ impl Actor {
             self.shutdown_failed.store(true, Ordering::SeqCst);
         }
         self.fail_generation(live.generation, reason, !live.ready);
+        self.forget_threads();
+    }
+
+    /// The process that had them is gone.
+    fn forget_threads(&mut self) {
         self.loaded.clear();
         self.active.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.outside.clear();
+        if let Some(shared) = &self.shared {
+            *shared.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        }
     }
 
     /// Fail what ran on process `generation`; with `connecting` (it never
@@ -643,6 +801,9 @@ impl Actor {
         if !self.closed {
             self.closed = true;
             self.stop_process(CLOSED);
+            for mut held in std::mem::take(&mut self.held) {
+                (held.sink)(vec![TurnOutput::Error(CLOSED.into())]);
+            }
             for waiter in self.connect_waiters.drain(..) {
                 let _ = waiter.send(Err(CLOSED.into()));
             }
@@ -703,6 +864,12 @@ impl Actor {
                         if let Some(live) = &mut self.live {
                             let _ = live.connection.notify("initialized", Some("{}"));
                             live.ready = true;
+                            if let (Some(shared), Some(url)) =
+                                (&self.shared, live.connection.address())
+                            {
+                                let at = SharedAt { url, token: self.token.clone() };
+                                *shared.lock().unwrap_or_else(|e| e.into_inner()) = Some(at);
+                            }
                         }
                         self.on_ready();
                     }
@@ -832,8 +999,7 @@ impl Actor {
                         None => false,
                     };
                     self.fail_generation(generation, &reason, connecting);
-                    self.loaded.clear();
-                    self.active.lock().unwrap_or_else(|e| e.into_inner()).clear();
+                    self.forget_threads();
                     return;
                 }
             }
@@ -847,7 +1013,8 @@ impl Actor {
     /// Anything else is refused as on the wire.
     fn on_request(&mut self, id: &str, method: &str, params: Option<&str>) {
         let method = Json::parse(method).and_then(|m| m.as_str().map(str::to_owned));
-        let params = params.and_then(Json::parse);
+        let raw = params;
+        let params = raw.and_then(Json::parse);
         let generation = self.generation;
         let thread_id = params.as_ref().and_then(|p| p.get("threadId")).and_then(Json::as_str);
         let turn = thread_id.and_then(|thread_id| {
@@ -858,9 +1025,24 @@ impl Actor {
                     && turn.options.approval_policy.as_deref() == Some(ASKING_POLICY)
             })
         });
-        let (Some(live), Some(turn), Some(method)) = (&self.live, turn, method) else {
-            if let Some(live) = &self.live {
-                refuse_request(live, id, None);
+        let (Some(live), Some(turn), Some(method)) = (&self.live, turn, method.clone()) else {
+            // The terminal has the question too. Who takes its turn over may
+            // answer it as well.
+            let outside = thread_id.and_then(|thread_id| self.outside.running_on(thread_id));
+            if let (Some(turn), Some(method)) = (outside, &method) {
+                turn.requests.push((id.to_owned(), method.clone(), raw.map(str::to_owned)));
+            } else if self.listener.is_some() {
+                // The terminal answers it.
+            } else if let Some(live) = &self.live {
+                let approval = |method: &&String| {
+                    [COMMAND_APPROVAL, FILE_CHANGE_APPROVAL, MCP_ELICITATION]
+                        .contains(&method.as_str())
+                };
+                refuse_request(
+                    live,
+                    id,
+                    method.as_ref().filter(|m| !approval(m)).map(String::as_str),
+                );
             }
             return;
         };
@@ -904,7 +1086,39 @@ impl Actor {
             {
                 let _ = live.connection.respond(id, r#"{"action":"accept","content":null}"#);
             }
+            _ if self.listener.is_some() => {}
             _ => refuse_request(live, id, Some(&method)),
+        }
+    }
+
+    /// Hear what others do on the client's threads.
+    fn see_others(&mut self, method: &str, params: &Params) {
+        let Some(json) = params.as_deref().and_then(Json::parse) else { return };
+        let Some(thread_id) = json.get("threadId").and_then(Json::as_str) else { return };
+        if !self.loaded.contains(thread_id) {
+            return;
+        }
+        let own = |turn: &&mut Turn| {
+            turn.thread_id.as_deref() == Some(thread_id) && turn.generation == self.generation
+        };
+        let turn = self.turns.values_mut().find(own);
+        if method == "serverRequest/resolved" {
+            let id = json.get("requestId").map(Json::stringify).unwrap_or_default();
+            if let Some(turn) = turn {
+                let answered = turn.approvals.iter().find(|(_, request)| **request == id);
+                if let Some(approval) = answered.map(|(approval, _)| *approval) {
+                    turn.approvals.remove(&approval);
+                    turn.out.push(TurnOutput::Answered(approval));
+                }
+            } else if let Some(turn) = self.outside.running_on(thread_id) {
+                turn.requests.retain(|(request, ..)| *request != id);
+            }
+            return;
+        }
+        let runs = turn.is_some_and(|turn| matches!(turn.phase, Phase::Starting | Phase::Running));
+        let said = self.outside.see(method, &json, params, runs);
+        if let (Some(listener), Some(said)) = (&self.listener, said) {
+            listener(said);
         }
     }
 
@@ -916,6 +1130,9 @@ impl Actor {
     }
 
     fn on_notification(&mut self, method: &str, params: Params) {
+        if self.listener.is_some() || self.outside.any_runs() {
+            self.see_others(method, &params);
+        }
         let generation = self.generation;
         let mut ended = Vec::new();
         for (id, turn) in self.turns.iter_mut() {
@@ -950,7 +1167,13 @@ impl Actor {
     // ── Turns ───────────────────────────────────────────────────────────────
 
     fn start_turn(&mut self, request: TurnRequest) {
-        let TurnRequest { id, spawn, thread_id, options, input, mut sink } = request;
+        if request.task == Task::New && !self.closed && self.outside.any_runs() {
+            // Codex would add its message to the terminal's turn, and a changed
+            // config would end that.
+            self.held.push(request);
+            return;
+        }
+        let TurnRequest { id, task, spawn, thread_id, options, input, mut sink } = request;
         if self.closed {
             sink(vec![TurnOutput::Error(CLIENT_CLOSED.into())]);
             return;
@@ -967,6 +1190,7 @@ impl Actor {
         self.turns.insert(
             id,
             Turn {
+                task: task.clone(),
                 sink,
                 generation: 0,
                 thread_id,
@@ -984,7 +1208,30 @@ impl Actor {
                 at_work: None,
             },
         );
-        self.ensure_connection(&spawn);
+        match task {
+            Task::Adopt(turn_id) => self.adopt(id, turn_id),
+            Task::New | Task::Load => self.ensure_connection(&spawn),
+        }
+    }
+
+    /// Go on with what the terminal started.
+    fn adopt(&mut self, id: TurnId, turn_id: String) {
+        let (Some(taken), Some(live)) = (self.outside.take(&turn_id), &self.live) else {
+            self.fail(id, "The turn that Codex's terminal started is gone", true);
+            return;
+        };
+        let (generation, pid) = (live.generation, live.connection.pid());
+        let Some(turn) = self.turns.get_mut(&id) else { return };
+        turn.generation = generation;
+        turn.at_work = Some(at_work(pid, cfg!(unix)));
+        turn.buffer = taken.notifications;
+        turn.phase = Phase::Starting;
+        self.on_turn_started(id, turn_id);
+        for (request, method, params) in taken.requests {
+            let mut name = String::new();
+            write_js_string(&mut name, &method);
+            self.on_request(&request, &name, params.as_deref());
+        }
     }
 
     fn thread_params(&self, options: &ThreadOptions) -> Vec<(String, Json)> {
@@ -1065,11 +1312,19 @@ impl Actor {
         let Some(turn) = self.turns.get_mut(&id) else {
             return;
         };
+        if turn.task == Task::Load {
+            turn.out.push(TurnOutput::Done);
+            self.finish(id, true);
+            return;
+        }
         turn.phase = Phase::Starting;
         let mut entries = vec![
             ("threadId".to_owned(), Json::Str(turn.thread_id.clone().unwrap_or_default())),
             ("input".to_owned(), Json::parse(&turn.input).unwrap_or(Json::Arr(Vec::new()))),
         ];
+        if self.shared.is_some() {
+            entries.push(("clientUserMessageId".to_owned(), Json::Str(own_message_id())));
+        }
         // A thread this process already loaded keeps its last policy, so every
         // turn states it again: a chat that switches the guard on or off between
         // turns must not run under the old one.
@@ -1125,6 +1380,10 @@ impl Actor {
     }
 
     fn cancel(&mut self, id: TurnId) {
+        if let Some(index) = self.held.iter().position(|held| held.id == id) {
+            (self.held.remove(index).sink)(vec![TurnOutput::Error(ABORTED.into())]);
+            return;
+        }
         let Some(turn) = self.turns.get_mut(&id) else {
             return;
         };
@@ -1175,6 +1434,10 @@ impl Actor {
         write_js_string(&mut params, &turn_id);
         params.push_str(r#","input":"#);
         params.push_str(&input);
+        if self.shared.is_some() {
+            params.push_str(r#","clientUserMessageId":"#);
+            write_js_string(&mut params, &own_message_id());
+        }
         params.push('}');
         self.request("turn/steer", &params, Purpose::Steer(reply), STEER_TIMEOUT);
     }
@@ -1252,5 +1515,7 @@ impl Actor {
     }
 }
 
+#[cfg(test)]
+mod shared_tests;
 #[cfg(test)]
 mod tests;

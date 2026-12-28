@@ -1,4 +1,4 @@
-/** WebSocket hook for the dedicated /ws/terminal endpoint. */
+/** WebSocket hook for the /ws/terminal endpoint, and for /ws/chat-terminal, which speaks the same. */
 
 import { useRef, useEffect, useState, useCallback } from 'react';
 import { getWsPath } from '../../../utils/config';
@@ -15,8 +15,7 @@ export type TerminalClientMessage =
     | { type: 'terminal-attach'; sessionId: string }
     | { type: 'terminal-input'; sessionId: string; data: string }
     | { type: 'terminal-resize'; sessionId: string; cols: number; rows: number }
-    | { type: 'terminal-close'; sessionId: string }
-    | { type: 'ping' };
+    | { type: 'terminal-close'; sessionId: string };
 
 // Server → Client (aligned with packages/coc/src/server/terminal/types.ts)
 export interface TerminalSessionInfo {
@@ -46,11 +45,12 @@ export type TerminalServerMessage =
      * Synthesized client-side (never sent by the server): a one-line status note for the user, e.g. the AC-07
      * fallback when a reattach finds the session gone and a fresh shell is spawned instead.
      */
-    | { type: 'terminal-notice'; sessionId: string | null; message: string }
-    | { type: 'pong' };
+    | { type: 'terminal-notice'; sessionId: string | null; message: string };
 
 export interface UseTerminalWebSocketOptions {
     routingRef?: string | null;
+    /** Open this chat's agent in its own terminal, not a shell. */
+    agentChatId?: string;
     onMessage: (msg: TerminalServerMessage) => void;
     onConnect?: () => void;
     onDisconnect?: () => void;
@@ -85,6 +85,7 @@ interface ConnectParams {
 
 export function useTerminalWebSocket({
     routingRef,
+    agentChatId,
     onMessage,
     onConnect,
     onDisconnect,
@@ -142,7 +143,8 @@ export function useTerminalWebSocket({
         // local clone resolves to undefined → the legacy page-origin URL, so local behavior is unchanged.
         const cloneBaseUrl = routingRef === null ? undefined : lookupCloneBaseUrl(routingRef ?? params.workspaceId);
         const wsUrl = cloneWsUrl(
-            `${basePath}/terminal?workspaceId=${encodeURIComponent(params.workspaceId)}&cols=${params.cols}&rows=${params.rows}`,
+            `${basePath}/${agentChatId ? 'chat-terminal' : 'terminal'}?workspaceId=${encodeURIComponent(params.workspaceId)}&cols=${params.cols}&rows=${params.rows}`
+                + (agentChatId ? `&chatId=${encodeURIComponent(agentChatId)}` : ''),
             cloneBaseUrl,
         );
         setStatus('connecting');
@@ -253,7 +255,7 @@ export function useTerminalWebSocket({
         };
 
         ws.onerror = () => { /* handled by onclose */ };
-    }, [cleanup, routingRef]);
+    }, [cleanup, routingRef, agentChatId]);
 
     const connect = useCallback((workspaceId: string, cols: number, rows: number, options?: TerminalConnectOptions) => {
         manualCloseRef.current = false;

@@ -76,6 +76,8 @@ pub struct Stores {
     pub web_pages: Option<WebPages>,
     pub voice: Option<Voice>,
     pub terminals: Option<Terminals>,
+    /// The agents' own, beside their chats.
+    pub chat_terminals: Option<Terminals>,
     pub language_servers: Option<LanguageServers>,
     pub page_sockets: Option<PageSockets>,
     pub server_browser: Option<ServerBrowser>,
@@ -243,6 +245,7 @@ impl Stores {
             git_status: Some(RepoStatus::new(chats.clone())),
             voice: Some(Voice::default()),
             terminals: Some(Terminals::default()),
+            chat_terminals: Some(Terminals::of_agents()),
             language_servers: Some(LanguageServers::default()),
             page_sockets: Some(page_sockets),
             server_browser: Some(server_browser),

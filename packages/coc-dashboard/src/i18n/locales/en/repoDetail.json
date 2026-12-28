@@ -746,6 +746,8 @@
     "thisRepositoryIsUnavailable": "This repository is unavailable.",
     "selectARepositoryFirst": "Select a repository first.",
     "newTerminal": "New Terminal",
+    "codexTerminal": "Codex terminal",
+    "openAChatToUseItsTerminal": "Open a chat to use its terminal",
     "workItems": "Work Items",
     "web": "Web",
     "pullRequests": "Pull Requests",

@@ -223,6 +223,23 @@ impl TurnPrompt {
         .await
     }
 
+    /// What [`Self::prompt`] is when the agent is told nothing: only the skills
+    /// it may use. Nothing is recorded.
+    pub async fn unsaid(&self, ask: &Ask, settings: &Settings) -> Result<Prompt, String> {
+        let place = Place {
+            repo_id: text_of(ask.chat["metadata"].get("workspaceId")).unwrap_or_default(),
+            folder: settings.working_directory.clone(),
+            chat_id: ask.turn.process_id.clone(),
+        };
+        let skills = for_chat(self.node()?, place).await.map_err(reason)?;
+        Ok(Prompt {
+            prompt: ask.text().to_owned(),
+            skill_directories: skills.skill_directories,
+            disabled_skills: skills.disabled_skills,
+            ..Prompt::default()
+        })
+    }
+
     /// Adds what CoC writes itself for a chat that writes a task file, or for a
     /// Ralph iteration.
     async fn write(

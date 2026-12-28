@@ -9,9 +9,10 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use coc_native_core::codex::client::{CodexClient, CLIENT_CLOSED};
+use coc_native_core::codex::client::{CodexClient, ThreadOptions, CLIENT_CLOSED};
 use coc_native_core::codex::CodexAppServerSpawnOptions;
 use coc_native_core::warm_scopes::{AcquirePath, ReleaseAction, StatusChange, WarmScopes};
+use serde_json::{Map, Value};
 use tokio::sync::OnceCell;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
@@ -29,16 +30,41 @@ pub const DEFAULT_PINNED_MAX: f64 = 8.0;
 struct Process {
     client: Arc<CodexClient>,
     wsl: Option<Arc<WslAgent>>,
+    thread: Arc<Mutex<Option<Thread>>>,
+}
+
+/// What a process last opened the chat's thread with.
+#[derive(Clone)]
+pub struct Thread {
+    /// `None` until a new one has its id.
+    pub id: Option<String>,
+    pub spawn: CodexAppServerSpawnOptions,
+    pub options: ThreadOptions,
+}
+
+impl Process {
+    fn new(client: CodexClient, wsl: Option<Arc<WslAgent>>) -> Self {
+        Self { client: Arc::new(client), wsl, thread: Arc::default() }
+    }
 }
 
 /// A start of one warm key, shared by the turns that wait for it.
 type Start = Arc<OnceCell<Result<Process, String>>>;
 
+/// What a chat's process starts with. A turn with another one gets a new process.
+#[derive(Clone, Default, PartialEq)]
+pub struct Launch {
+    pub args: Vec<String>,
+    /// The chat's own environment variables.
+    pub env: Option<Map<String, Value>>,
+    /// Whether Codex's own terminal can join it.
+    pub shared: bool,
+}
+
 struct Warm {
     scopes: WarmScopes,
-    /// By key, with the generation the start belongs to and the arguments of
-    /// its process.
-    starts: HashMap<String, (u64, Vec<String>, Start)>,
+    /// By key, with the generation the start belongs to.
+    starts: HashMap<String, (u64, Launch, Start)>,
     /// Wakes for the next idle process.
     timer: Option<JoinHandle<()>>,
 }
@@ -67,7 +93,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 /// Stop the client's process and wait for its actor.
-async fn close(Process { client, wsl }: Process) -> Result<(), String> {
+async fn close(Process { client, wsl, .. }: Process) -> Result<(), String> {
     client.close();
     let stopped = tokio::task::spawn_blocking(move || client.wait_closed())
         .await
@@ -81,9 +107,11 @@ async fn close(Process { client, wsl }: Process) -> Result<(), String> {
 /// A client whose process has started and answered `initialize`.
 async fn connect(
     spawn: CodexAppServerSpawnOptions,
+    shared: bool,
     wsl: Option<Arc<WslAgent>>,
 ) -> Result<Process, String> {
-    let process = Process { client: Arc::new(CodexClient::new(false)), wsl };
+    let client = if shared { CodexClient::shared() } else { CodexClient::new(false) };
+    let process = Process::new(client, wsl);
     let started = process.client.connect(spawn).await.unwrap_or_else(|_| Err(CLIENT_CLOSED.into()));
     match started {
         Ok(()) => Ok(process),
@@ -122,24 +150,22 @@ impl CodexClients {
     /// A client for one turn: the parked one of `key` (a chat's id), a new
     /// one kept for it, or, without a key or with warming off, one of the
     /// turn alone whose process stops whenever no turn runs. A parked one that
-    /// started with other arguments is replaced. `wsl` is what `spawn` runs in.
+    /// started with another `launch` is replaced. `wsl` is what `spawn` runs in.
     pub async fn acquire(
         &self,
         key: Option<&str>,
         pin: bool,
         spawn: &CodexAppServerSpawnOptions,
+        launch: &Launch,
         wsl: Option<Arc<WslAgent>>,
     ) -> Result<Lease, String> {
         let key = key.filter(|key| !key.is_empty());
         let Some(key) = key.filter(|_| lock(&self.0.warm).scopes.warming_enabled()) else {
-            let process = Process { client: Arc::new(CodexClient::new(true)), wsl };
+            let process = Process::new(CodexClient::new(true), wsl);
             return Ok(Lease { clients: self.clone(), key: None, process });
         };
-        let other_args = lock(&self.0.warm)
-            .starts
-            .get(key)
-            .is_some_and(|(_, args, _)| *args != spawn.prefix_args);
-        if other_args {
+        let other = lock(&self.0.warm).starts.get(key).is_some_and(|(_, own, _)| own != launch);
+        if other {
             self.evict(key).await;
         }
         let (generation, path, start) = {
@@ -148,13 +174,14 @@ impl CodexClients {
             self.tell(changes);
             let entry = warm.starts.entry(key.to_owned()).or_default();
             if entry.0 != generation {
-                *entry = (generation, spawn.prefix_args.clone(), Start::default());
+                *entry = (generation, launch.clone(), Start::default());
             }
             let start = Arc::clone(&entry.2);
             self.schedule(&mut warm);
             (generation, path, start)
         };
-        let started = start.get_or_init(|| connect(spawn.clone(), wsl)).await.clone();
+        let connecting = || connect(spawn.clone(), launch.shared, wsl);
+        let started = start.get_or_init(connecting).await.clone();
         let mut warm = lock(&self.0.warm);
         match started {
             Ok(process) => {
@@ -175,6 +202,19 @@ impl CodexClients {
                 Err(message)
             }
         }
+    }
+
+    /// The process `key` has, if Codex's own terminal can join it.
+    pub fn join(&self, key: &str) -> Option<Lease> {
+        let mut warm = lock(&self.0.warm);
+        let process = warm.starts.get(key)?.2.get()?.clone().ok()?;
+        if !warm.scopes.is_warm(key) || process.client.shared_at().is_none() {
+            return None;
+        }
+        let (_, _, changes) = warm.scopes.acquire(key, false, self.now());
+        self.tell(changes);
+        self.schedule(&mut warm);
+        Some(Lease { clients: self.clone(), key: Some(key.to_owned()), process })
     }
 
     /// Whether `key` has a process, parked or in a turn (tests).
@@ -270,6 +310,15 @@ impl Lease {
     /// The client, to run a turn on.
     pub fn client(&self) -> Arc<CodexClient> {
         Arc::clone(&self.process.client)
+    }
+
+    /// What the chat's thread was last opened with.
+    pub fn thread(&self) -> Option<Thread> {
+        lock(&self.process.thread).clone()
+    }
+
+    pub fn set_thread(&self, thread: Thread) {
+        *lock(&self.process.thread) = Some(thread);
     }
 
     /// The turn is over. `keep` parks a warm process for the chat's next

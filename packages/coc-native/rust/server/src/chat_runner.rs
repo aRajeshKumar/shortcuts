@@ -26,7 +26,9 @@ use tokio_util::sync::CancellationToken;
 use crate::agent_tools::AgentTools;
 use crate::chat_database::ChatDatabase;
 use crate::chat_scripts::{self, ChatScripts};
-use crate::chat_turns::{Ask, Event, Links, Prepared, Prompt, Provider, Reply, Settings, Steer};
+use crate::chat_turns::{
+    Ask, Event, Heard, Links, Prepared, Prompt, Provider, Reply, Settings, Steer, TerminalApp,
+};
 use crate::copilot_request::configured_servers;
 use crate::one_shot::{OneShots, Question};
 use crate::rpc::{self, Upstream};
@@ -300,6 +302,60 @@ impl ChatTurns {
         compaction::run(&database, node, |name| self.provider(name), request).await
     }
 
+    /// The own terminal of the agent of `chat`, a chat of `repo`, on the chat's
+    /// session. Each message written there is told to `heard`.
+    pub(crate) async fn terminal(
+        &self,
+        repo: &str,
+        chat: &str,
+        heard: Heard,
+    ) -> Result<TerminalApp, String> {
+        let (node, _) = self.0.node.get().ok_or("The CoC server is still starting.")?;
+        let stored = self.0.chat(chat).await?;
+        if stored["metadata"]["workspaceId"] != repo {
+            return Err("The chat belongs to a different workspace.".into());
+        }
+        let no_session = "Send a message first: the agent has no session for this chat yet.";
+        let name = turn_settings::session_provider(&stored)?.ok_or(no_session)?;
+        let provider = self.0.provider(&name).ok_or("The chat's agent does not run here.")?;
+        if let Some(app) = provider.terminal(chat, None, heard.clone()).await? {
+            return Ok(app);
+        }
+        if self.is_running(chat) {
+            return Err("The agent is working where a terminal can't join it. Open the terminal when the reply is done.".into());
+        }
+        let turn = Turn {
+            queue: 0,
+            task_id: format!("terminal-{chat}"),
+            attempt: 1,
+            process_id: chat.to_owned(),
+            repo_id: repo.to_owned(),
+            root_path: String::new(),
+            task_type: "chat".into(),
+            kind: "chat".into(),
+            provider: name,
+            timeout_ms: None,
+            payload: json!({
+                "kind": "chat", "prompt": "", "processId": chat, "mode": stored["metadata"]["mode"],
+            })
+            .to_string(),
+            config: "{}".into(),
+        };
+        let mut ask = Ask::new(turn, stored)?;
+        ask.from_terminal = true;
+        let settings = turn_settings::resolve(node, &self.0.chats, &ask).await?;
+        if !settings.terminal {
+            return Err("Agent terminals are turned off in Admin settings.".into());
+        }
+        let runner = ChatRunner { turns: Arc::clone(&self.0), node: node.clone() };
+        let stop = CancellationToken::new();
+        // The tools stay offered to the agent, and answer once a turn runs.
+        let Ready { turn, tools } = runner.prepare(&ask, settings, &stop).await?;
+        let app = provider.terminal(chat, Some(&turn), heard).await;
+        tools.end().await;
+        app?.ok_or_else(|| "The agent's process has ended.".to_owned())
+    }
+
     /// What runs the turns of the provider `name`, when they run here.
     pub(crate) fn provider(&self, name: &str) -> Option<Arc<dyn Provider>> {
         self.0.provider(name).cloned()
@@ -571,6 +627,11 @@ impl ChatRunner {
         };
         let mut ask = Ask::new(turn, chat)?;
         ask.turn.provider = ask.payload["provider"].as_str().unwrap_or_default().to_owned();
+        let has_message = |provider: String| {
+            let provider = self.turns.provider(&provider);
+            provider.is_some_and(|provider| provider.has_message(&ask.turn.process_id, ask.text()))
+        };
+        ask.from_terminal = turn_settings::session_provider(&ask.chat)?.is_some_and(has_message);
         Ok(ask)
     }
 
@@ -582,7 +643,10 @@ impl ChatRunner {
     ) -> Result<Ready, String> {
         let agent_tools = &self.turns.agent_tools;
         let tools = turn_tools::open(&self.node, agent_tools, ask, &settings, stop).await?;
-        let mut prompt = self.turns.prompt.prompt(ask, &settings, &tools.told).await?;
+        let mut prompt = match ask.from_terminal {
+            true => self.turns.prompt.unsaid(ask, &settings).await?,
+            false => self.turns.prompt.prompt(ask, &settings, &tools.told).await?,
+        };
         prompt.coc_tools.clone_from(&tools.told.names);
         let turn = Prepared { ask: ask.clone(), settings, prompt, tools: tools.tools.clone() };
         Ok(Ready { turn, tools })

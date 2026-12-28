@@ -25,6 +25,7 @@ use crate::own_changes::OwnChanges;
 use crate::services::sandbox_service::NoHost;
 use crate::turn_guard::Decision;
 
+#[derive(Clone)]
 pub struct Cards {
     chats: Option<ChatDatabase>,
     changes: Arc<OwnChanges>,
@@ -135,8 +136,9 @@ impl Cards {
     }
 
     /// Show the card, and wait until the user has answered it or its turn is
-    /// over.
+    /// over. A caller that stops waiting takes the card away.
     pub async fn answer(&self, card: Card) -> Decision {
+        let _shown = Shown { cards: self, chat: &card.chat, batch: &card.batch };
         self.open(&card.chat, &card.batch).await;
         card.said.await.unwrap_or(Decision::Deny)
     }
@@ -301,6 +303,32 @@ impl Cards {
     fn publish(&self, chat: &str, event: Js) {
         if let Some(chats) = &self.chats {
             chats.live_turns().tell(chat, event);
+        }
+    }
+}
+
+/// A card while its caller waits.
+struct Shown<'a> {
+    cards: &'a Cards,
+    chat: &'a str,
+    batch: &'a str,
+}
+
+impl Drop for Shown<'_> {
+    fn drop(&mut self) {
+        // A server that stops leaves it with the chat.
+        if self.cards.stopped.load(Ordering::SeqCst) {
+            return;
+        }
+        let left = {
+            let mut held = self.cards.held();
+            let before = held.len();
+            held.retain(|held| held.batch != self.batch);
+            before != held.len()
+        };
+        if let (true, Ok(runtime)) = (left, tokio::runtime::Handle::try_current()) {
+            let (cards, chat) = (self.cards.clone(), self.chat.to_owned());
+            runtime.spawn(async move { cards.changed(&chat).await });
         }
     }
 }

@@ -98,6 +98,7 @@ import { UnifiedSourceMirror } from './UnifiedSourceMirror';
 import { terminalCloseConfirmMessage } from './unifiedTerminalClose';
 import { type OpenUnifiedTabInput, type UnifiedPanelTab } from './unifiedPanelTabsModel';
 import { routingRefForPanelOwner } from './unifiedPanelOwnerRouting';
+import { useChatTerminalAvailable } from './ChatTerminalTab';
 import { useChatAutomationChat } from './chatAutomationChats';
 import { chatAutomationTabLabel, type ChatAutomationOwner } from './chatAutomationModel';
 import { ChatAutomationContext, useChatAutomation, type ChatAutomationView } from './useChatAutomation';
@@ -205,6 +206,7 @@ export function UnifiedRightPanel({
         ...automationChat,
         ownerRoutingRef: routingRefForPanelOwner(routingRef, automationChat.ownerWorkspaceId),
     }, [automationChat, routingRef]);
+    const chatTerminalAvailable = useChatTerminalAvailable(automationOwner, automationChat?.provider);
     const chatAutomation = useChatAutomation(automationOwner);
     const automationLabel = chatAutomationTabLabel(chatAutomation.summary);
     const automationTab = useMemo(() => automationOwner === null ? null : { owner: automationOwner, label: automationLabel },
@@ -427,7 +429,7 @@ export function UnifiedRightPanel({
     }, [open, openFileForOwner]);
 
     const { settingsAvailable, resolveCocPage, cocOpenRequests, openCocPage } = usePanelCocPages({
-        workspaceId, routingRef, chatId, dock, state, tabs, automationId, activate, open, targetRoutingRef, targetLabel, settingsOwner, setMenuOpen,
+        workspaceId, routingRef, chatId, dock, state, tabs, automationId, activate, open, targetRoutingRef, targetLabel, chatOwner: automationOwner, settingsOwner, setMenuOpen,
     });
     const automationView = useMemo<ChatAutomationView>(() => ({
         chatId,
@@ -577,6 +579,7 @@ export function UnifiedRightPanel({
                                 return result;
                             }}
                             gitAvailable={gitMenuTarget !== null || groupRootGitAvailable}
+                            chatTerminalAvailable={chatTerminalAvailable}
                             workspaceId={workspaceId}
                             chatId={chatId}
                             target={target}

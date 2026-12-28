@@ -87,6 +87,8 @@ export interface UnifiedPanelOpenMenuProps {
     settingsAvailable?: boolean;
     /** The panel can host the target repo's Git tab; see `openMenuActions`. */
     gitAvailable?: boolean;
+    /** The selected chat's agent has a terminal of its own; see `openMenuActions`. */
+    chatTerminalAvailable?: boolean;
     /** Open one of the workspace-owned views against the current target. */
     onOpenWorkspaceResource: (action: 'git' | 'pull-requests' | 'explorer' | 'notes') => void;
     /** Dismiss the menu and hand focus back to the "+" trigger. */
@@ -138,6 +140,7 @@ export function UnifiedPanelOpenMenu({
     onOpenResource,
     settingsAvailable = false,
     gitAvailable = false,
+    chatTerminalAvailable = false,
     onOpenWorkspaceResource,
     onClose,
     onOpenCocAddress,
@@ -229,11 +232,12 @@ export function UnifiedPanelOpenMenu({
         gitAvailable,
         extensionsAvailable: extensions.length > 0,
         appAvailable: appChat !== undefined,
+        chatTerminalAvailable,
         ...(webEligible ? { webUnavailableReason: webResult?.error ?? (webResult ? undefined : tr('repoDetail.loadingRepository')) } : {}),
         ...(targetUnavailable
             ? { targetUnavailable, targetUnavailableReason: tr('repoDetail.labelIsUnavailable', { label: targetOption?.label ?? tr('repoDetail.thisRepository') }) }
             : {}),
-    }), [target, chatId, chatChanges, settingsAvailable, gitAvailable, extensions.length, appChat, targetUnavailable, targetOption?.label, webEligible, webResult]);
+    }), [target, chatId, chatChanges, settingsAvailable, gitAvailable, extensions.length, appChat, chatTerminalAvailable, targetUnavailable, targetOption?.label, webEligible, webResult]);
 
     // Extensions open in a chat, so without one they are not offered at all.
     const items = useMemo(
@@ -572,7 +576,7 @@ export function UnifiedPanelOpenMenu({
             return;
         }
         const id = item.action.id;
-        if (id === 'terminal' || id === 'settings' || id === 'notes') {
+        if (id === 'terminal' || id === 'chat-terminal' || id === 'settings' || id === 'notes') {
             const failure = onOpenCocAddress({ kind: id });
             if (failure) setCocError(failure);
             else onClose();
@@ -926,6 +930,7 @@ const ACTION_ICONS: Readonly<Record<OpenMenuActionId, ReactNode>> = {
     'coc-pull-requests': PULL_REQUESTS_ICON,
     settings: SETTINGS_ICON,
     terminal: '▶',
+    'chat-terminal': '▶',
     git: GIT_ICON,
     explorer: '🗂',
     notes: '🗒',

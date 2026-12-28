@@ -9,7 +9,7 @@ use std::time::Duration;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::server_browser;
 use futures_util::future::join_all;
-use tokio::sync::{mpsc, Mutex as Queue, OwnedMutexGuard};
+use tokio::sync::{mpsc, watch, Mutex as Queue, OwnedMutexGuard};
 use tokio::time::sleep;
 use tokio_util::sync::CancellationToken;
 
@@ -162,6 +162,10 @@ pub struct Tab {
     pictures: Queue<()>,
     /// Whose turn it is to play an input.
     inputs: Queue<()>,
+    /// Inputs already sent, whose answers have not yet arrived.
+    pending_inputs: watch::Sender<usize>,
+    /// Dialog openings and whether one is still open.
+    dialog: watch::Sender<(u64, bool)>,
     closed: Cancel,
     pub(super) frames: Mutex<Frames>,
     pub(super) cast: Mutex<Cast>,
@@ -213,6 +217,8 @@ impl Tab {
             queue: Arc::default(),
             pictures: Queue::default(),
             inputs: Queue::default(),
+            pending_inputs: watch::Sender::new(0),
+            dialog: watch::Sender::new((0, false)),
             closed: Cancel::default(),
             frames: Mutex::default(),
             cast: Mutex::default(),
@@ -455,10 +461,27 @@ impl Tab {
     /// Hands text to a page where nothing has the focus as a paste, as a
     /// browser does. False when an element has it and takes the text itself.
     async fn paste(&self, pasted: &Js) -> Result<bool, String> {
-        let script = format!("({PASTE})({})", json_text(pasted));
-        match page::evaluate(self, &script, None, None, false).await? {
-            Outcome::Value(pasted) => Ok(pasted == Some(Js::Bool(true))),
-            Outcome::Threw(error) => Err(error),
+        self.closed.check()?;
+        let mut dialog = self.dialog.subscribe();
+        let (opening, open) = *dialog.borrow_and_update();
+        if open {
+            return Err("Browser page has an open dialog".to_owned());
+        }
+        let mut pending = self.pending_inputs.subscribe();
+        let work = async {
+            pending.wait_for(|count| *count == 0).await.map_err(|_| "Browser input failed")?;
+            let script = format!("({PASTE})({})", json_text(pasted));
+            match page::evaluate(self, &script, None, None, false).await? {
+                Outcome::Value(pasted) => Ok(pasted == Some(Js::Bool(true))),
+                Outcome::Threw(error) => Err(error),
+            }
+        };
+        tokio::select! {
+            biased;
+            why = self.closed.stopped() => Err(why),
+            _ = dialog.wait_for(|(number, open)| *number != opening || *open) =>
+                Err("Browser page has an open dialog".to_owned()),
+            result = work => result,
         }
     }
 
@@ -472,7 +495,19 @@ impl Tab {
         let op = js!({ "op": "inputCall", "input": input, "size": size, "platform": platform() });
         let Js::Arr(call) = server_browser::run(&op)? else { return Ok(None) };
         let [Js::Str(method), params] = call.as_slice() else { return Ok(None) };
-        Ok(Some(self.send(method, params, None)))
+        let sent = self.send(method, params, None);
+        self.pending_inputs.send_modify(|count| *count += 1);
+        let pending = self.pending_inputs.clone();
+        let closed = self.closed.token.clone();
+        let task = tokio::spawn(async move {
+            let answer = tokio::select! {
+                answer = sent => answer,
+                () = closed.cancelled() => Err("Browser tab closed".to_owned()),
+            };
+            pending.send_modify(|count| *count -= 1);
+            answer
+        });
+        Ok(Some(async move { task.await.map_err(|_| "Browser input failed".to_owned())? }))
     }
 
     pub async fn navigate(&self, url: &str) -> Result<(), String> {
@@ -643,9 +678,14 @@ impl Tab {
             }
             "Page.javascriptDialogOpening" => {
                 // Nobody can answer a native dialog here, and an open one freezes the page.
+                self.dialog.send_modify(|(number, open)| {
+                    *number += 1;
+                    *open = true;
+                });
                 let accept = matches!(text(params, "type"), Some("alert" | "beforeunload"));
                 drop(self.cdp("Page.handleJavaScriptDialog", js!({ "accept": accept })));
             }
+            "Page.javascriptDialogClosed" => self.dialog.send_modify(|(_, open)| *open = false),
             _ => {}
         }
     }
@@ -693,5 +733,157 @@ impl Tab {
         self.closed.stop(why);
         self.cast.lock().unwrap_or_else(PoisonError::into_inner).close();
         self.frames.lock().unwrap_or_else(PoisonError::into_inner).close();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::task::Poll;
+    use tokio::sync::mpsc::UnboundedReceiver;
+    use tokio::task::JoinHandle;
+    use tokio::time::timeout;
+
+    struct Fake {
+        chromium: Arc<Chromium>,
+        tab: Arc<Tab>,
+        commands: UnboundedReceiver<String>,
+    }
+
+    impl Fake {
+        fn new() -> Self {
+            let (chromium, commands) = Chromium::fake();
+            let (changed, _) = mpsc::unbounded_channel();
+            let tab = Tab::new(
+                Arc::clone(&chromium),
+                "tab",
+                "session",
+                "chat",
+                Arc::new(Policy::default()),
+                changed,
+            );
+            Self { chromium, tab, commands }
+        }
+
+        async fn command(&mut self, method: &str) -> Js {
+            let message =
+                timeout(Duration::from_secs(2), self.commands.recv()).await.unwrap().unwrap();
+            let command = Js::parse(&message).unwrap();
+            assert_eq!(text(&command, "method"), Some(method));
+            command
+        }
+
+        async fn input(&self, input: Js) -> JoinHandle<Result<(), String>> {
+            let tab = Arc::clone(&self.tab);
+            let mut work = Box::pin(async move { tab.input(&input).await });
+            let first = std::future::poll_fn(|cx| Poll::Ready(work.as_mut().poll(cx))).await;
+            assert!(first.is_pending());
+            tokio::spawn(work)
+        }
+    }
+
+    async fn result(task: JoinHandle<Result<(), String>>) -> Result<(), String> {
+        timeout(Duration::from_secs(2), task).await.unwrap().unwrap()
+    }
+
+    #[tokio::test]
+    async fn paste_waits_for_all_earlier_inputs_and_keeps_its_turn() {
+        let mut fake = Fake::new();
+        let key = fake.input(js!({ "kind": "key", "event": "down", "key": "Tab" })).await;
+        let key_call = fake.command("Input.dispatchKeyEvent").await;
+        let mouse = fake.input(js!({ "kind": "mouse", "event": "move" })).await;
+        let mouse_call = fake.command("Input.dispatchMouseEvent").await;
+        let wheel = fake.input(js!({ "kind": "wheel", "deltaY": 1.0 })).await;
+        let wheel_call = fake.command("Input.dispatchMouseEvent").await;
+        let paste = fake.input(js!({ "kind": "text", "text": "pasted" })).await;
+        let later = fake.input(js!({ "kind": "key", "event": "down", "key": "x" })).await;
+        assert!(fake.commands.try_recv().is_err());
+
+        fake.chromium.answer(&wheel_call, js!({}));
+        result(wheel).await.unwrap();
+        fake.chromium.answer(&key_call, js!({}));
+        result(key).await.unwrap();
+        assert!(fake.commands.try_recv().is_err());
+        fake.chromium.answer(&mouse_call, js!({}));
+        result(mouse).await.unwrap();
+
+        let focus = fake.command("Runtime.evaluate").await;
+        assert!(fake.commands.try_recv().is_err());
+        fake.chromium.answer(&focus, js!({ "result": js!({ "value": false }) }));
+        let insert = fake.command("Input.insertText").await;
+        let after = fake.command("Input.dispatchKeyEvent").await;
+        assert_eq!(text(&insert.prop("params"), "text"), Some("pasted"));
+        fake.chromium.answer(&insert, js!({}));
+        fake.chromium.answer(&after, js!({}));
+        result(paste).await.unwrap();
+        result(later).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn paste_stops_on_close_or_dialog_even_with_unanswered_input() {
+        for dialog in [false, true] {
+            let mut fake = Fake::new();
+            let key = fake.input(js!({ "kind": "key", "event": "down", "key": "a" })).await;
+            let key_call = fake.command("Input.dispatchKeyEvent").await;
+            let paste = fake.input(js!({ "kind": "text", "text": "pasted" })).await;
+            if dialog {
+                fake.tab.receive(
+                    "Page.javascriptDialogOpening",
+                    &js!({ "type": "alert" }),
+                    "session",
+                );
+                fake.command("Page.handleJavaScriptDialog").await;
+            } else {
+                fake.tab.close("Tab closed");
+            }
+            let error = result(paste).await.unwrap_err();
+            assert_eq!(
+                error,
+                if dialog { "Browser page has an open dialog" } else { "Tab closed" }
+            );
+            if dialog {
+                let later = fake.input(js!({ "kind": "wheel", "deltaY": 1.0 })).await;
+                let wheel = fake.command("Input.dispatchMouseEvent").await;
+                fake.chromium.answer(&wheel, js!({}));
+                result(later).await.unwrap();
+                fake.chromium.answer(&key_call, js!({}));
+                result(key).await.unwrap();
+            } else {
+                assert!(result(key).await.is_err());
+            }
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_input_timeout_releases_a_waiting_paste() {
+        let mut fake = Fake::new();
+        let key = fake.input(js!({ "kind": "key", "event": "down", "key": "a" })).await;
+        let key_call = fake.command("Input.dispatchKeyEvent").await;
+        let paste = fake.input(js!({ "kind": "text", "text": "pasted" })).await;
+        let later = fake.input(js!({ "kind": "key", "event": "down", "key": "x" })).await;
+        assert!(fake.commands.try_recv().is_err());
+        tokio::task::yield_now().await;
+        tokio::time::advance(super::super::chromium::COMMAND_LIMIT).await;
+        assert!(result(key).await.unwrap_err().contains("timed out"));
+
+        let script = fake.command("Runtime.evaluate").await;
+        fake.chromium.answer(&script, js!({ "result": js!({ "value": true }) }));
+        result(paste).await.unwrap();
+        let after = fake.command("Input.dispatchKeyEvent").await;
+        fake.chromium.answer(&after, js!({}));
+        result(later).await.unwrap();
+        fake.chromium.answer(&key_call, js!({}));
+    }
+
+    #[tokio::test]
+    async fn paste_stops_if_a_dialog_opens_during_its_script() {
+        let mut fake = Fake::new();
+        let paste = fake.input(js!({ "kind": "text", "text": "pasted" })).await;
+        let script = fake.command("Runtime.evaluate").await;
+        fake.tab.receive("Page.javascriptDialogOpening", &js!({ "type": "alert" }), "session");
+        fake.tab.receive("Page.javascriptDialogClosed", &js!({}), "session");
+        fake.command("Page.handleJavaScriptDialog").await;
+        assert_eq!(result(paste).await.unwrap_err(), "Browser page has an open dialog");
+        fake.chromium.answer(&script, js!({ "result": js!({ "value": true }) }));
     }
 }

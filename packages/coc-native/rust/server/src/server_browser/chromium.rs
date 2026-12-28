@@ -23,7 +23,7 @@ use super::js;
 
 /// The first start on a busy Windows machine can take over 30 seconds.
 const START_LIMIT: Duration = Duration::from_secs(60);
-const COMMAND_LIMIT: Duration = Duration::from_secs(60);
+pub(super) const COMMAND_LIMIT: Duration = Duration::from_secs(60);
 const STDERR_TAIL: usize = 2000;
 /// How long what a dead Chromium printed may still arrive. Helper processes
 /// can hold its output open for much longer.

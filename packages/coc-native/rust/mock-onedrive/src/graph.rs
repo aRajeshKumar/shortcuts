@@ -2,7 +2,7 @@
 
 use std::time::Instant;
 
-use axum::http::Method;
+use axum::http::{header, Method};
 use serde_json::{json, Value};
 
 use super::{Call, Item, Link, Person, Reply, State};
@@ -59,6 +59,11 @@ pub fn answer(state: &mut State, address: &str, call: &Call, path: &str) -> Opti
         let renames = call.query == "@microsoft.graph.conflictBehavior=rename";
         return (call.method == Method::PUT && renames).then(|| add(state, call, who, name));
     }
+    if call.method == Method::GET {
+        if let Some(found) = read(state, address, call, who, path) {
+            return Some(found);
+        }
+    }
     let mut rest = path.strip_prefix("/me/drive/items/")?.split('/').map(decoded);
     let id = rest.next()?;
     let (part, link) = (rest.next(), rest.next());
@@ -73,6 +78,7 @@ pub fn answer(state: &mut State, address: &str, call: &Call, path: &str) -> Opti
         }
         ("PUT", Some("content"), None) => {
             state.items[at].bytes = call.body.to_vec();
+            state.items[at].version += 1;
             state.items[at].content_type.clone_from(&call.content_type);
             Reply::json(200, &json!({ "id": id }))
         }
@@ -92,6 +98,70 @@ pub fn answer(state: &mut State, address: &str, call: &Call, path: &str) -> Opti
     Some(reply)
 }
 
+/// The person's own files: a folder's, those a search finds, one, or where its
+/// content is.
+fn read(
+    state: &State,
+    address: &str,
+    call: &Call,
+    who: &'static Person,
+    path: &str,
+) -> Option<Reply> {
+    let mine = || state.items.iter().filter(|item| item.owner == who);
+    let path = path.strip_prefix("/me/drive/")?;
+    let found: Vec<&Item> = if path == "root/children" {
+        mine().filter(|item| item.parent.is_none()).collect()
+    } else if let Some(text) = path.strip_prefix("root/search(q='") {
+        let text = decoded(text.strip_suffix("')")?).replace("''", "'").to_lowercase();
+        mine().filter(|item| item.name.to_lowercase().contains(&text)).collect()
+    } else {
+        let rest = path.strip_prefix("items/")?;
+        let (id, part) = rest.split_once('/').map_or((rest, None), |(id, part)| (id, Some(part)));
+        let id = decoded(id);
+        let Some(item) = mine().find(|item| item.id == id) else {
+            return Some(failure(404, "itemNotFound"));
+        };
+        match part {
+            None => return Some(Reply::json(200, &shown(state, address, item))),
+            Some("content") if !item.is_folder => {
+                let content = format!("{address}/download/{}", item.id);
+                return Some(Reply::empty(302).with(header::LOCATION, content));
+            }
+            Some("children") if item.is_folder => {
+                mine().filter(|item| item.parent.as_ref() == Some(&id)).collect()
+            }
+            _ => return None,
+        }
+    };
+    let query = call.query();
+    let number = |key: &str| query.get(key).and_then(|text| text.parse::<usize>().ok());
+    let (from, many) = (number("$skiptoken").unwrap_or(0), number("$top").unwrap_or(200));
+    let page: Vec<Value> =
+        found.iter().skip(from).take(many).map(|item| shown(state, address, item)).collect();
+    let mut answer = json!({ "value": page });
+    if from + many < found.len() {
+        let next = format!("{address}{}?$top={many}&$skiptoken={}", call.path, from + many);
+        answer["@odata.nextLink"] = next.into();
+    }
+    Some(Reply::json(200, &answer))
+}
+
+fn shown(state: &State, address: &str, item: &Item) -> Value {
+    let mut value = json!({
+        "id": item.id, "name": item.name, "size": item.bytes.len(),
+        "webUrl": format!("{address}/files/{}", item.id),
+        "lastModifiedDateTime": "2026-12-27T09:00:00Z",
+    });
+    if item.is_folder {
+        let children = state.items.iter().filter(|one| one.parent.as_ref() == Some(&item.id));
+        value["folder"] = json!({ "childCount": children.count() });
+    } else {
+        value["file"] = json!({ "mimeType": item.content_type });
+        value["cTag"] = format!("c:{}.{}", item.id, item.version).into();
+    }
+    value
+}
+
 fn add(state: &mut State, call: &Call, owner: &'static Person, name: String) -> Reply {
     state.made += 1;
     let id = format!("ABC!{}", state.made);
@@ -107,6 +177,9 @@ fn add(state: &mut State, call: &Call, owner: &'static Person, name: String) -> 
         content_type: call.content_type.clone(),
         bytes: call.body.to_vec(),
         links: Vec::new(),
+        parent: None,
+        is_folder: false,
+        version: 1,
     });
     Reply::json(201, &json!({ "id": id }))
 }

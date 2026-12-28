@@ -48,4 +48,15 @@ describe('the mock ShareService', () => {
         await client.deleteStorageAccount({ id: accountId });
         expect((await client.listStorageAccounts({})).accounts).toEqual([]);
     });
+
+    it('lists the files of an account, by folder and by name', async () => {
+        const client = connect();
+        await expect(client.listStorageFiles({ accountId: 'none' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        const { signIn } = await client.createStorageSignIn({ providerId: 'onedrive' });
+        const accountId = (await client.getStorageSignIn({ id: signIn!.id })).signIn!.account!.id;
+        const [folder] = (await client.listStorageFiles({ accountId })).files;
+        expect(folder.isDir).toBe(true);
+        const inner = (await client.listStorageFiles({ accountId, folderId: folder.id })).files;
+        expect((await client.listStorageFiles({ accountId, query: 'BRIEF' })).files).toEqual(inner);
+    });
 });

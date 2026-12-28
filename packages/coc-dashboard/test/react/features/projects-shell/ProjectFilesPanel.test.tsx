@@ -13,8 +13,13 @@ const service = vi.hoisted(() => ({
     moveProjectFile: vi.fn(),
     pinProjectFile: vi.fn(),
     deleteProjectFile: vi.fn(),
+    listFileProviders: vi.fn(),
+    refreshProjectFileCopies: vi.fn(),
+    addProjectFileCopy: vi.fn(),
     projectFileUrl: vi.fn((groupId: string, p: string, _base?: string, download?: boolean) => `/files/${groupId}/${p}${download ? '?download=1' : ''}`),
 }));
+const shares = vi.hoisted(() => ({ listStorageAccounts: vi.fn(), listStorageFiles: vi.fn() }));
+const loadAllArtifacts = vi.hoisted(() => vi.fn());
 const openTab = vi.hoisted(() => vi.fn());
 vi.mock('../../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelOpen', () => ({ openUnifiedPanelTab: openTab }));
 vi.mock('../../../../src/react/features/repo-detail/explorer/PreviewPane', () => ({
@@ -23,7 +28,10 @@ vi.mock('../../../../src/react/features/repo-detail/explorer/PreviewPane', () =>
     ),
 }));
 vi.mock('../../../../src/react/features/projects-shell/projectFilesService', () => service);
-vi.mock('../../../../src/react/api/cocClient', () => ({
+vi.mock('../../../../src/react/api/shares', () => ({ sharesRpc: () => shares, sharingUnavailable: () => false }));
+vi.mock('../../../../src/react/features/projects-shell/ArtifactsView', async original => ({ ...await original<object>(), loadAllArtifacts }));
+vi.mock('../../../../src/react/api/cocClient', async original => ({
+    ...await original<object>(),
     getSpaCocClientErrorMessage: (_err: unknown, fallback: string) => fallback,
 }));
 
@@ -67,6 +75,11 @@ function openMenu(path: string, item: string) {
     fireEvent.click(screen.getByTestId(`projects-file-menu-${item}`));
 }
 
+function add(item: string) {
+    fireEvent.click(screen.getByTestId('projects-files-add'));
+    fireEvent.click(screen.getByTestId(`projects-files-add-${item}`));
+}
+
 describe('ProjectFilesPanel', () => {
     beforeEach(() => {
         vi.restoreAllMocks();
@@ -78,6 +91,9 @@ describe('ProjectFilesPanel', () => {
         service.moveProjectFile.mockReset().mockResolvedValue({});
         service.deleteProjectFile.mockReset().mockResolvedValue({});
         service.createProjectFolder.mockReset().mockResolvedValue({});
+        service.listFileProviders.mockReset().mockResolvedValue([{ id: 'onedrive', name: 'OneDrive' }]);
+        service.refreshProjectFileCopies.mockReset().mockResolvedValue(undefined);
+        service.addProjectFileCopy.mockReset().mockResolvedValue(undefined);
         service.uploadProjectFile.mockReset().mockImplementation(async (_g: string, folder: string, file: File) => ({ path: folder ? `${folder}/${file.name}` : file.name }));
     });
 
@@ -251,12 +267,12 @@ describe('ProjectFilesPanel', () => {
     it('rejects folder names with slashes and creates valid ones in the open folder', async () => {
         render(<ProjectFilesPanel project={project} canEdit />);
         await screen.findAllByTestId('projects-file-row');
-        fireEvent.click(screen.getByTestId('projects-files-new-folder'));
+        add('new-folder');
         let input = screen.getByTestId('projects-files-folder-name');
         fireEvent.change(input, { target: { value: 'a/b' } });
         fireEvent.keyDown(input, { key: 'Enter' });
         expect(service.createProjectFolder).not.toHaveBeenCalled();
-        fireEvent.click(screen.getByTestId('projects-files-new-folder'));
+        add('new-folder');
         input = screen.getByTestId('projects-files-folder-name');
         fireEvent.change(input, { target: { value: 'drafts' } });
         fireEvent.keyDown(input, { key: 'Enter' });
@@ -288,7 +304,7 @@ describe('ProjectFilesPanel', () => {
     it('is read-only without edit rights and shows load errors', async () => {
         render(<ProjectFilesPanel project={project} canEdit={false} />);
         await screen.findAllByTestId('projects-file-row');
-        expect(screen.queryByTestId('projects-files-upload')).toBeNull();
+        expect(screen.queryByTestId('projects-files-add')).toBeNull();
         expect(screen.queryByTestId('projects-pin-drop')).toBeNull();
         expect(screen.queryByTestId('projects-unpin')).toBeNull();
         fireEvent.click(within(rowFor('design.md')).getByTestId('projects-file-menu'));
@@ -300,5 +316,120 @@ describe('ProjectFilesPanel', () => {
         service.listProjectFiles.mockReset().mockRejectedValue(new Error('down'));
         render(<ProjectFilesPanel project={project} canEdit />);
         expect((await screen.findByRole('alert')).textContent).toBe('Could not load project files.');
+    });
+
+    it('uploads a folder with the folders in it, from the menu beside "Upload from device"', async () => {
+        render(<ProjectFilesPanel project={project} canEdit />);
+        await screen.findAllByTestId('projects-file-row');
+        const input = screen.getByTestId('projects-files-folder-input') as HTMLInputElement;
+        const click = vi.spyOn(input, 'click').mockImplementation(() => {});
+        add('upload');
+        fireEvent.click(screen.getByTestId('projects-files-add-upload-folder'));
+        expect(click).toHaveBeenCalled();
+        const file = Object.assign(new File(['x'], 'a.md'), {});
+        Object.defineProperty(file, 'webkitRelativePath', { value: 'docs/in/a.md' });
+        fireEvent.change(input, { target: { files: [file] } });
+        await waitFor(() => expect(service.uploadProjectFile).toHaveBeenCalledWith('group-a', 'docs/in', file, undefined));
+    });
+
+    it('links a local folder where the tab can', async () => {
+        const link = vi.fn();
+        const { rerender } = render(<ProjectFilesPanel project={project} canEdit onLinkFolder={link} />);
+        await screen.findAllByTestId('projects-file-row');
+        add('link-folder');
+        expect(link).toHaveBeenCalled();
+        rerender(<ProjectFilesPanel project={project} canEdit />);
+        fireEvent.click(screen.getByTestId('projects-files-add'));
+        expect(screen.queryByTestId('projects-files-add-link-folder')).toBeNull();
+    });
+
+    it('offers no storage file where the server has none', async () => {
+        service.listFileProviders.mockResolvedValue([]);
+        render(<ProjectFilesPanel project={project} canEdit />);
+        await screen.findAllByTestId('projects-file-row');
+        fireEvent.click(screen.getByTestId('projects-files-add'));
+        expect(screen.getByTestId('projects-files-add-menu').textContent).not.toContain('OneDrive');
+    });
+
+    describe('with a connected OneDrive', () => {
+        beforeEach(() => {
+            shares.listStorageAccounts.mockReset().mockResolvedValue({ accounts: [{ id: 'me', login: 'pat@example.com', providerId: 'onedrive' }, { id: 's3.x', login: 'x', providerId: 's3' }] });
+            shares.listStorageFiles.mockReset().mockImplementation(async (asked: { folderId?: string; query?: string }) => ({
+                truncated: false,
+                files: asked.folderId || asked.query
+                    ? [{ id: 'f1', name: 'Brief.docx', isDir: false, size: 9n }, { id: 'f2', name: 'Plan.md', isDir: false, size: 3n }]
+                    : [{ id: 'd1', name: 'Launch', isDir: true, size: 0n }],
+            }));
+        });
+        const open = async () => {
+            render(<ProjectFilesPanel project={project} canEdit />);
+            await screen.findAllByTestId('projects-file-row');
+            await waitFor(() => expect(service.listFileProviders).toHaveBeenCalled());
+            add('storage-onedrive');
+        };
+
+        it('adds the files picked in a folder to the open project folder', async () => {
+            await open();
+            fireEvent.click(await screen.findByTestId('projects-storage-folder'));
+            const boxes = (await screen.findAllByTestId('projects-storage-file')).map(row => within(row).getByRole('checkbox'));
+            expect(shares.listStorageFiles).toHaveBeenLastCalledWith({ accountId: 'me', folderId: 'd1' });
+            expect(screen.getByTestId('projects-storage-crumbs').textContent).toContain('Launch');
+            const submit = screen.getByTestId('projects-storage-picker-submit') as HTMLButtonElement;
+            expect(submit.disabled).toBe(true);
+            boxes.forEach(box => fireEvent.click(box));
+            expect(submit.textContent).toBe('Add 2 files');
+            fireEvent.click(submit);
+            await waitFor(() => expect(screen.queryByTestId('projects-storage-files')).toBeNull());
+            expect(service.addProjectFileCopy.mock.calls).toEqual(['f1', 'f2'].map(storageFileId => ['group-a', '', { accountId: 'me', storageFileId }, undefined]));
+        });
+
+        it('keeps what could not be added picked, and says why', async () => {
+            service.addProjectFileCopy.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('taken'));
+            await open();
+            fireEvent.change(screen.getByTestId('projects-storage-search'), { target: { value: 'an' } });
+            const rows = await screen.findAllByTestId('projects-storage-file');
+            expect(shares.listStorageFiles).toHaveBeenLastCalledWith({ accountId: 'me', query: 'an' });
+            rows.forEach(row => fireEvent.click(within(row).getByRole('checkbox')));
+            fireEvent.click(screen.getByTestId('projects-storage-picker-submit'));
+            expect((await screen.findByRole('alert')).textContent).toBe('Could not add.');
+            expect(screen.getAllByRole('checkbox').map(box => (box as HTMLInputElement).checked)).toEqual([false, true]);
+        });
+
+        it('leads to the settings when no account is connected', async () => {
+            shares.listStorageAccounts.mockResolvedValue({ accounts: [] });
+            await open();
+            expect((await screen.findByTestId('projects-storage-connect')).getAttribute('href')).toBe('#admin/settings/providers');
+            expect(shares.listStorageFiles).not.toHaveBeenCalled();
+        });
+    });
+
+    it('adds artifacts of the project, but none that another server has', async () => {
+        const entry = (path: string, name: string, baseUrl?: string) => ({ artifact: { path, name, document: { format: 'markdown' } }, source: { workspaceId: 'group-a', selectionId: 'group-a', name: 'A', baseUrl } });
+        loadAllArtifacts.mockResolvedValue({ items: [entry('doc-1', 'Plan'), entry('doc-2', 'Elsewhere', 'https://box.test')] });
+        render(<ProjectFilesPanel project={project} canEdit />);
+        await screen.findAllByTestId('projects-file-row');
+        add('artifact');
+        const option = await screen.findByTestId('projects-artifact-option');
+        expect(option.textContent).toContain('Plan');
+        fireEvent.click(within(option).getByRole('checkbox'));
+        fireEvent.click(screen.getByTestId('projects-artifact-picker-submit'));
+        await waitFor(() => expect(service.addProjectFileCopy).toHaveBeenCalledWith('group-a', '', { documentId: 'doc-1' }, undefined));
+    });
+
+    it('brings copies up to date when it opens, and shows where they come from', async () => {
+        const source = { providerId: 'onedrive', webUrl: 'https://files.test/brief', checkedAt: now, documentId: '', error: 'OneDrive no longer has the file' };
+        service.listProjectFiles.mockResolvedValue(listing({ entries: [{ path: 'Brief.docx', name: 'Brief.docx', isDir: false, size: 2048n, updatedAt: now, source }] }));
+        render(<ProjectFilesPanel project={project} canEdit />);
+        await screen.findAllByTestId('projects-file-row');
+        expect(service.refreshProjectFileCopies).toHaveBeenCalledWith('group-a', '', undefined);
+        await waitFor(() => expect(rowFor('Brief.docx').textContent).toContain('OneDrive · checked just now'));
+        expect(screen.getByTestId('projects-file-source-error').textContent).toBe(source.error);
+        const browser = vi.spyOn(window, 'open').mockReturnValue(null);
+        openMenu('Brief.docx', 'open-source');
+        expect(browser).toHaveBeenCalledWith(source.webUrl, '_blank', 'noopener');
+        openMenu('Brief.docx', 'refresh');
+        await waitFor(() => expect(service.refreshProjectFileCopies).toHaveBeenCalledWith('group-a', 'Brief.docx', undefined));
+        openMenu('Brief.docx', 'delete');
+        expect(screen.getByTestId('projects-files-confirm-delete').textContent).toContain('The original stays.');
     });
 });

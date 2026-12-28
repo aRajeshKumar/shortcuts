@@ -3,6 +3,7 @@
 //! trusted file reads and repo discovery (`server_fs`). Was the matching
 //! files of coc's `server/workspaces`.
 
+pub mod linked_files;
 pub mod my_work;
 pub mod project_files;
 pub mod server_fs;
@@ -15,7 +16,7 @@ use crate::ralph::json::Js;
 /// Why an operation failed; `kind` picks the error class the wrapper throws.
 #[derive(Clone, Debug, PartialEq)]
 pub struct OpError {
-    /// `path` and `missing` (project files), `server` (with an HTTP `status`),
+    /// `path`, `missing` and `taken` (project files), `server` (with an HTTP `status`),
     /// `discover`, `fs` (a Node `fs` error, with its `code`) or `error`.
     pub kind: &'static str,
     pub message: String,

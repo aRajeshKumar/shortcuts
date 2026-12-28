@@ -49,6 +49,31 @@ pub fn answer(state: &mut State, call: &Call) -> Option<Reply> {
             }
             Some(Reply::empty(303).with(header::LOCATION, "/"))
         }
+        (&Method::GET, path) if path.starts_with("/download/") => {
+            let id = path.strip_prefix("/download/")?;
+            let item = state.items.iter().find(|item| item.id == id)?;
+            // Such an address needs no token, and must not get one.
+            if call.token.is_some() {
+                return Some(Reply::text(400, "This address takes no token"));
+            }
+            Some(Reply::new(200, "application/octet-stream", item.bytes.clone()))
+        }
+        // What the person sees when they open a file of theirs, and where they
+        // change it.
+        (method, path) if path.starts_with("/files/") => {
+            let id = path.strip_prefix("/files/")?.to_owned();
+            if method == Method::POST {
+                state.change_file(&id, call.form().get("text")?.as_bytes());
+                return Some(Reply::empty(303).with(header::LOCATION, call.path.clone()));
+            }
+            let item = state.items.iter().find(|item| item.id == id)?;
+            let text = escape(&String::from_utf8_lossy(&item.bytes));
+            let form = format!(
+                "<form method=\"post\"><textarea name=\"text\" rows=\"12\" cols=\"70\">{text}</textarea>\
+                 <button>Save</button></form>"
+            );
+            Some(page(200, &item.name, &form))
+        }
         (&Method::GET, path) => {
             let rest = path.strip_prefix("/s/")?;
             Some(match rest.strip_suffix("/file") {
@@ -94,7 +119,7 @@ fn start_page(state: &State) -> Reply {
         ),
     ];
     let body = format!(
-        "<h2>Files in CoC's folder</h2>{files}\
+        "<h2>Files</h2>{files}\
          <h2>Sign in</h2><p><a href=\"/common{CODE_PAGE}\">Type a sign-in code</a></p>\
          <h2>Try what can go wrong</h2><form method=\"post\">{}</form>",
         buttons.concat()

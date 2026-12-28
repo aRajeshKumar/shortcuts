@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package coc.v1;
 
+import "google/protobuf/timestamp.proto";
+
 // ShareService shares artifacts through a person's own cloud storage: a copy
 // goes to CoC's folder there, and a link shows it to others. Only the Rust
 // server answers it (`coc-native/rust/server/src/services/share_service.rs`);
@@ -24,6 +26,11 @@ service ShareService {
   // Signs out. FAILED_PRECONDITION while artifacts are shared with the account.
   rpc DeleteStorageAccount(DeleteStorageAccountRequest) returns (DeleteStorageAccountResponse);
 
+  // The person's own files, to choose some for a project (FileService's
+  // CreateFile with a source). INVALID_ARGUMENT where the provider's
+  // has_files is not set.
+  rpc ListStorageFiles(ListStorageFilesRequest) returns (ListStorageFilesResponse);
+
   // What is shared, oldest first.
   rpc ListShares(ListSharesRequest) returns (ListSharesResponse);
   rpc CreateShare(CreateShareRequest) returns (CreateShareResponse);
@@ -44,6 +51,8 @@ message StorageProvider {
   // What CreateStorageAccount needs. Empty: people sign in instead, with
   // CreateStorageSignIn.
   repeated StorageField fields = 3;
+  // People can choose files of theirs, with ListStorageFiles.
+  bool has_files = 4;
 }
 
 message StorageField {
@@ -179,6 +188,33 @@ message DeleteStorageAccountRequest {
 }
 
 message DeleteStorageAccountResponse {}
+
+message ListStorageFilesRequest {
+  string account_id = 1;
+  // Empty: the top folder.
+  string folder_id = 2;
+  // Finds files and folders in the whole storage instead; not with a folder.
+  string query = 3;
+}
+
+message ListStorageFilesResponse {
+  // Folders first, then by name.
+  repeated StorageFile files = 1;
+  // There are more.
+  bool truncated = 2;
+}
+
+message StorageFile {
+  // The provider's.
+  string id = 1;
+  string name = 2;
+  bool is_dir = 3;
+  // Bytes; 0 for folders.
+  int64 size = 4;
+  // Folders: how many entries it has.
+  int32 child_count = 5;
+  google.protobuf.Timestamp updated_at = 6;
+}
 
 message ListSharesRequest {
   // Empty: every one.

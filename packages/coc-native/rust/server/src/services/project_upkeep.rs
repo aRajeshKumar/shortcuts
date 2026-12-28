@@ -306,7 +306,7 @@ impl ProjectUpkeep {
 
 /// Runs `job` first after `wait` and then every `period`; a pass that fails is
 /// logged, and the next one runs as planned.
-fn every<F: Future<Output = Result<(), Answer>> + Send>(
+pub(super) fn every<F: Future<Output = Result<(), Answer>> + Send>(
     wait: Duration,
     period: Duration,
     what: &'static str,

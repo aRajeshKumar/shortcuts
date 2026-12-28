@@ -81,6 +81,11 @@ describe('ProjectContextPanel', () => {
         expect(service.listProjectContext).toHaveBeenCalledWith('group-a', undefined);
     });
 
+    it('shows the folder dialog that was opened elsewhere in the tab', async () => {
+        render(<ProjectContextPanel project={project} canEdit linkingFolder />);
+        expect(await screen.findByTestId('attach-dialog')).toBeTruthy();
+    });
+
     it('shows no edit controls on a project it cannot edit', async () => {
         render(<ProjectContextPanel project={project} canEdit={false} />);
         await screen.findAllByTestId('projects-context-item');

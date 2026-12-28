@@ -11,6 +11,8 @@
 //! - every call on the files of notes roots (`file_notes`) and of a project's
 //!   shared files (`file_projects`) and on a repo's task folders
 //!   (`file_tasks`);
+//! - `RefreshFiles` of a project's copies of files kept elsewhere
+//!   (`linked_files`);
 //! - every call on artifact and canvas records (`file_artifacts`);
 //! - `GetFile` on the server root and its views of a repo root: previews,
 //!   what a path names, an HTML check and a file's own spelling
@@ -45,6 +47,7 @@ use super::file_projects::ProjectFiles;
 use super::file_roots::Roots;
 use super::file_search::RepoSearch;
 use super::file_tasks::{no_search, Tasks};
+use super::linked_files::LinkedFiles;
 use super::{failed, query_failed, Answer, Code, ConnectError, Registry};
 use crate::chat_database::ChatDatabase;
 use crate::rpc::{self, Upstream};
@@ -71,7 +74,10 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
             chats: context.stores.chats.clone(),
             search: Default::default(),
         },
-        project_files: ProjectFiles { roots: roots.clone() },
+        project_files: ProjectFiles {
+            roots: roots.clone(),
+            linked: LinkedFiles::new(&context.node, &context.stores.storage),
+        },
         tasks: Tasks { node: context.node.clone() },
         artifacts: Artifacts {
             roots: roots.clone(),

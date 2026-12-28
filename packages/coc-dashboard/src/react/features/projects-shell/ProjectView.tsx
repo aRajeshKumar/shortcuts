@@ -298,6 +298,7 @@ export function ContextTab({ scope, taskId, choices, onOpenFileInPanel }: { scop
     const project = scope.kind === 'project' ? scope.project : null;
     const { members, runServerId, sandboxSetup, instructions, orchestratorId, error, reload } = useGroupMembers(project);
     const [attachOpen, setAttachOpen] = useState(false);
+    const closeAttach = useCallback(() => setAttachOpen(false), []);
 
     if (!project) {
         return (
@@ -315,8 +316,8 @@ export function ContextTab({ scope, taskId, choices, onOpenFileInPanel }: { scop
     return (
         <div className="flex flex-col gap-2 p-3" data-testid="projects-context">
             {project.kind === 'group' && <ProjectFilesPanel key={project.selectionId} project={project} instructions={instructions} canEdit={canEdit}
-                chatId={taskId ?? orchestratorId} onOpenInPanel={onOpenFileInPanel} />}
-            {project.kind === 'group' && <ProjectContextPanel project={project} canEdit={canEdit} onChanged={reload} />}
+                chatId={taskId ?? orchestratorId} onOpenInPanel={onOpenFileInPanel} onLinkFolder={() => setAttachOpen(true)} />}
+            {project.kind === 'group' && <ProjectContextPanel project={project} canEdit={canEdit} onChanged={reload} linkingFolder={attachOpen} onLinkingFolderDone={closeAttach} />}
             {project.kind === 'repo' && (
                 <div className="flex flex-col rounded-lg bg-panel px-3 py-2 text-[12.5px] dark:bg-panel-dark">
                     <span className="font-medium">{project.name}</span>

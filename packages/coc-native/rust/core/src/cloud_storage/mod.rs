@@ -1,4 +1,4 @@
-//! Sharing files through a person's own cloud storage.
+//! A person's own cloud storage: sharing files through it, and reading theirs.
 //!
 //! [`CloudStorage`] is what CoC needs of a provider: [`onedrive`], or a bucket
 //! at S3, Azure Storage or Google Cloud Storage ([`buckets`]). [`shares`] shares artifacts through any of them and remembers what is
@@ -107,6 +107,45 @@ pub trait TokenSource: Send + Sync {
     async fn token(&self, renew: bool) -> Stored<String>;
 }
 
+/// A file or folder that the person has at a provider.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Item {
+    pub id: String,
+    pub name: String,
+    pub is_dir: bool,
+    /// Bytes; 0 of a folder.
+    pub size: u64,
+    /// How many entries a folder has.
+    pub children: u32,
+    /// ISO 8601.
+    pub modified_at: String,
+    /// Changes whenever the content does. Empty of a folder.
+    pub version: String,
+    /// Where the person opens it.
+    pub web_url: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Items {
+    pub items: Vec<Item>,
+    /// There are more than were read.
+    pub truncated: bool,
+}
+
+/// The person's own files, which are only read.
+#[async_trait]
+pub trait OwnFiles: Send + Sync {
+    /// A folder's entries, folders first; `None` is the top one.
+    async fn folder(&self, id: Option<&str>) -> Stored<Items>;
+
+    async fn search(&self, text: &str) -> Stored<Items>;
+
+    async fn item(&self, id: &str) -> Stored<Item>;
+
+    /// A file's content, or `Invalid` when it has more than `max` bytes.
+    async fn download(&self, id: &str, max: usize) -> Stored<Vec<u8>>;
+}
+
 /// One account at a cloud storage provider. Files go to a folder of CoC's own.
 #[async_trait]
 pub trait CloudStorage: Send + Sync {
@@ -129,6 +168,11 @@ pub trait CloudStorage: Send + Sync {
     /// Whether a link shows Markdown as a document, and not its source.
     fn shows_markdown(&self) -> bool {
         true
+    }
+
+    /// The person's own files, where they can be read.
+    fn own_files(&self) -> Option<&dyn OwnFiles> {
+        None
     }
 
     /// Stores a new file next to any other of its name, and answers its id.

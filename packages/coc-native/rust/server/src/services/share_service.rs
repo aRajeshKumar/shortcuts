@@ -13,8 +13,8 @@ use coc_api::v1::{
     DeleteStorageAccountRequest, DeleteStorageAccountResponse, DeleteStorageSignInRequest,
     DeleteStorageSignInResponse, GetStorageSignInRequest, GetStorageSignInResponse,
     ListSharesRequest, ListSharesResponse, ListStorageAccountsRequest,
-    ListStorageAccountsResponse, RenewShareRequest, RenewShareResponse, Share, ShareAudience,
-    StorageAccount, StorageField, StorageLinks, StorageProvider, StorageSignIn,
+    ListStorageAccountsResponse, ListStorageFilesRequest, ListStorageFilesResponse, RenewShareRequest, RenewShareResponse, Share, ShareAudience,
+    StorageAccount, StorageField, StorageFile, StorageLinks, StorageProvider, StorageSignIn,
     StorageSignInState, UpdateShareRequest, UpdateShareResponse,
 };
 use coc_native_core::canvas::file::{artifact_file, ArtifactFile};
@@ -22,28 +22,31 @@ use coc_native_core::canvas::ids::is_valid_canvas_id;
 use coc_native_core::canvas::CanvasStore;
 use coc_native_core::cloud_storage::shares::{self, ShareError, Shares};
 use coc_native_core::cloud_storage::{
-    Audience, CloudStorage, Storage, StorageError, StorageErrorKind,
+    Audience, CloudStorage, Item, Storage, StorageError, StorageErrorKind,
 };
+use coc_native_core::ralph::json::Js;
 use coc_native_core::transcripts::json::Json;
 use tokio::sync::OnceCell;
 
 use super::file_artifacts::{document, document_id, unusable};
 use super::file_roots::Roots;
 use super::file_service::{blocking, required};
+use super::sandbox_messages::time;
 use super::{Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::markdown_page;
 use crate::server_browser::pdf;
-use crate::storage_accounts::provider::{Connects, Field, Provider, StorageApp};
-use crate::storage_accounts::{self as accounts, SignInState, StorageAccounts};
+use crate::storage_accounts::provider::{Connects, Field, Provider};
+use crate::storage_accounts::{self as accounts, ConnectedStorage, SignInState, StorageAccounts};
 
 /// Registers nothing on a server where no storage can be connected: it then has no
 /// such method.
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
-    let apps = context.stores.storage_apps.clone();
-    if apps.is_empty() {
+    let storage = context.stores.storage.clone();
+    if storage.apps.is_empty() {
         return;
     }
-    let sharing = Sharing { roots: Roots::new(context.node.clone()), apps, opened: Arc::default() };
+    let roots = Roots::new(context.node.clone());
+    let sharing = Sharing { roots, storage, opened: Arc::default() };
     macro_rules! serve {
         ($($method:literal => $handler:ident),* $(,)?) => {$(
             let of = sharing.clone();
@@ -63,6 +66,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         "DeleteStorageSignIn" => delete_sign_in,
         "CreateStorageAccount" => create_account,
         "DeleteStorageAccount" => delete_account,
+        "ListStorageFiles" => list_files,
         "ListShares" => list_shares,
         "CreateShare" => create_share,
         "UpdateShare" => update_share,
@@ -78,7 +82,7 @@ fn finished<T>(done: Result<Result<T, Answer>, tokio::task::JoinError>) -> Resul
 #[derive(Clone)]
 struct Sharing {
     roots: Roots,
-    apps: Vec<Arc<dyn StorageApp>>,
+    storage: ConnectedStorage,
     opened: Arc<OnceCell<Opened>>,
 }
 
@@ -97,7 +101,7 @@ fn failed(message: String) -> Answer {
     refuse(Code::Internal, message)
 }
 
-fn storage_refused(error: StorageError) -> Answer {
+pub(super) fn storage_refused(error: StorageError) -> Answer {
     let code = match error.kind {
         // Not `Unauthenticated`, which is about CoC's own sign-in.
         StorageErrorKind::SignIn => Code::FailedPrecondition,
@@ -108,6 +112,10 @@ fn storage_refused(error: StorageError) -> Answer {
         StorageErrorKind::Invalid => Code::InvalidArgument,
     };
     refuse(code, error.message)
+}
+
+pub(super) fn no_own_files() -> Answer {
+    refuse(Code::InvalidArgument, "Files can't be chosen from this account")
 }
 
 fn refused(error: ShareError) -> Answer {
@@ -232,10 +240,9 @@ impl Sharing {
     async fn open(&self) -> Result<&Opened, Answer> {
         let open = || async {
             let data_dir = PathBuf::from(self.roots.data_dir().await?);
-            let folder = accounts::folder(&self.apps, &data_dir);
-            let shares = Shares::new(&folder);
-            let accounts = StorageAccounts::open(&self.apps, &folder).await.map_err(failed)?;
-            Ok(Opened { data_dir, accounts: Arc::new(accounts), shares })
+            let shares = Shares::new(&accounts::folder(&self.storage.apps, &data_dir));
+            let accounts = self.storage.accounts(&data_dir).await.map_err(failed)?;
+            Ok(Opened { data_dir, accounts, shares })
         };
         self.opened.get_or_try_init(open).await
     }
@@ -252,6 +259,7 @@ impl Sharing {
                 Connects::Form(form) => form.fields().iter().map(field_of).collect(),
                 Connects::SignIn(_) => Vec::new(),
             },
+            has_files: provider.has_own_files(),
         };
         Ok(ListStorageAccountsResponse {
             accounts: known.list().map_err(failed)?.into_iter().map(account_of).collect(),
@@ -355,6 +363,33 @@ impl Sharing {
         }
         opened.accounts.disconnect(&account).await.map_err(failed)?;
         Ok(DeleteStorageAccountResponse {})
+    }
+
+    async fn list_files(
+        self,
+        request: ListStorageFilesRequest,
+    ) -> Result<ListStorageFilesResponse, Answer> {
+        let (_, storage) = self.storage(&request.account_id).await?;
+        let files = storage.own_files().ok_or_else(no_own_files)?;
+        let (folder, query) = (request.folder_id.as_str(), request.query.trim());
+        let found = match (folder, query) {
+            (_, "") => files.folder(Some(folder).filter(|id| !id.is_empty())).await,
+            ("", query) => files.search(query).await,
+            _ => return Err(refuse(Code::InvalidArgument, "Only the whole storage is searched")),
+        };
+        let found = found.map_err(storage_refused)?;
+        let file_of = |item: Item| StorageFile {
+            id: item.id,
+            name: item.name,
+            is_dir: item.is_dir,
+            size: i64::try_from(item.size).unwrap_or(i64::MAX),
+            child_count: i32::try_from(item.children).unwrap_or(i32::MAX),
+            updated_at: time(&Js::Str(item.modified_at)),
+        };
+        Ok(ListStorageFilesResponse {
+            files: found.items.into_iter().map(file_of).collect(),
+            truncated: found.truncated,
+        })
     }
 
     async fn list_shares(self, request: ListSharesRequest) -> Result<ListSharesResponse, Answer> {

@@ -70,6 +70,11 @@ struct Item {
     content_type: String,
     bytes: Vec<u8>,
     links: Vec<Link>,
+    /// `None`: at the top.
+    parent: Option<String>,
+    is_folder: bool,
+    /// Counts the changes of the content.
+    version: usize,
 }
 
 struct Link {
@@ -166,6 +171,83 @@ impl State {
         self.items.iter().find_map(|item| {
             item.links.iter().find(|known| known.id == link).map(|link| (item, link))
         })
+    }
+
+    /// Puts a file of the person's own in their drive, and answers its id.
+    pub fn put_file(
+        &mut self,
+        owner: &'static Person,
+        folder: Option<&str>,
+        name: &str,
+        bytes: &[u8],
+    ) -> String {
+        self.put(owner, folder, name, Some(bytes))
+    }
+
+    pub fn put_folder(
+        &mut self,
+        owner: &'static Person,
+        folder: Option<&str>,
+        name: &str,
+    ) -> String {
+        self.put(owner, folder, name, None)
+    }
+
+    fn put(
+        &mut self,
+        owner: &'static Person,
+        folder: Option<&str>,
+        name: &str,
+        bytes: Option<&[u8]>,
+    ) -> String {
+        self.made += 1;
+        let id = format!("ABC!{}", self.made);
+        self.items.push(Item {
+            owner,
+            id: id.clone(),
+            name: name.to_owned(),
+            content_type: String::new(),
+            bytes: bytes.unwrap_or_default().to_vec(),
+            links: Vec::new(),
+            parent: folder.map(str::to_owned),
+            is_folder: bytes.is_none(),
+            version: 1,
+        });
+        id
+    }
+
+    /// As when the person saves the file at OneDrive.
+    pub fn change_file(&mut self, id: &str, bytes: &[u8]) {
+        if let Some(item) = self.items.iter_mut().find(|item| item.id == id) {
+            item.bytes = bytes.to_vec();
+            item.version += 1;
+        }
+    }
+
+    pub fn delete_file(&mut self, id: &str) {
+        self.items.retain(|item| item.id != id);
+    }
+
+    /// What the program starts with, so there is something to choose from.
+    pub fn add_examples(&mut self) {
+        for owner in PEOPLE {
+            let launch = self.put_folder(owner, None, "Launch");
+            let research = self.put_folder(owner, Some(&launch), "Research");
+            self.put_file(
+                owner,
+                Some(&launch),
+                "Launch brief.md",
+                b"# Launch brief\n\nShip in March.\n",
+            );
+            self.put_file(owner, Some(&launch), "Pricing.csv", b"plan,price\nBasic,5\nPro,12\n");
+            self.put_file(
+                owner,
+                Some(&research),
+                "Interviews.md",
+                b"# Interviews\n\nFive calls.\n",
+            );
+            self.put_file(owner, None, "Notes.txt", b"Call the printer.\n");
+        }
     }
 
     pub fn names(&self) -> Vec<String> {

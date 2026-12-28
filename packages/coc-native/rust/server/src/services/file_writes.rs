@@ -1,5 +1,5 @@
-//! `coc.v1.FileService` writes: `CreateFile`, `UpdateFile`, `DeleteFile` and
-//! `ReplaceText`, and `RevealFile`, answered for `file_service`. The work on repo roots is here, on notes roots in
+//! `coc.v1.FileService` writes: `CreateFile`, `UpdateFile`, `RefreshFiles`,
+//! `DeleteFile` and `ReplaceText`, and `RevealFile`, answered for `file_service`. The work on repo roots is here, on notes roots in
 //! `file_notes`, on a project's shared files in `file_projects` and on task
 //! folders in `file_tasks`.
 //!
@@ -13,7 +13,7 @@ use std::process::Stdio;
 
 use coc_api::v1::{
     CreateFileRequest, CreateFileResponse, DeleteFileRequest, DeleteFileResponse,
-    ReplaceTextRequest, ReplaceTextResponse, ReplaceTextSkip, RevealFileRequest,
+    RefreshFilesRequest, RefreshFilesResponse, ReplaceTextRequest, ReplaceTextResponse, ReplaceTextSkip, RevealFileRequest,
     RevealFileResponse, RootKind, UpdateFileRequest, UpdateFileResponse,
 };
 use coc_base::workspace::{node_path_resolve, node_path_resolve_from};
@@ -35,6 +35,7 @@ use crate::rpc::{self, Upstream};
 
 pub const CREATE_FILE: &str = "coc.v1.FileService/CreateFile";
 pub const UPDATE_FILE: &str = "coc.v1.FileService/UpdateFile";
+pub const REFRESH_FILES: &str = "coc.v1.FileService/RefreshFiles";
 pub const DELETE_FILE: &str = "coc.v1.FileService/DeleteFile";
 pub const REPLACE_TEXT: &str = "coc.v1.FileService/ReplaceText";
 pub const REVEAL_FILE: &str = "coc.v1.FileService/RevealFile";
@@ -62,6 +63,11 @@ pub fn register(registry: &mut Registry, files: &Files) {
         detached(async move { update(of, req).await })
     });
     let of = files.clone();
+    registry.register_unary(REFRESH_FILES, move |req| {
+        let of = of.clone();
+        detached(async move { refresh(of, req).await })
+    });
+    let of = files.clone();
     registry.register_unary(DELETE_FILE, move |req| {
         let of = of.clone();
         detached(async move { delete(of, req).await })
@@ -80,6 +86,13 @@ async fn create(files: Files, req: CreateFileRequest) -> Result<CreateFileRespon
         return Ok(CreateFileResponse { file: Some(files.artifacts.create(req).await?) });
     }
     let (kind, id) = root_of(req.root.as_ref())?;
+    if let Some(source) = req.source {
+        if kind != RootKind::ProjectFiles {
+            return Err(invalid("only project files have a source"));
+        }
+        let made = files.project_files.link(id, clean(&req.path).to_owned(), source).await?;
+        return Ok(CreateFileResponse { file: Some(made) });
+    }
     let path = required(clean(&req.path), "path")?.to_owned();
     let (is_dir, content, binary) = (req.is_dir, req.content, req.binary);
     let made = match kind {
@@ -241,6 +254,15 @@ async fn update(files: Files, req: UpdateFileRequest) -> Result<UpdateFileRespon
         result = Some(notes.order(id, name, path, to.order).await?);
     }
     Ok(UpdateFileResponse { file: result })
+}
+
+async fn refresh(files: Files, req: RefreshFilesRequest) -> Result<RefreshFilesResponse, Answer> {
+    let (kind, id) = root_of(req.root.as_ref())?;
+    if kind != RootKind::ProjectFiles {
+        return Err(invalid("only project files have a source"));
+    }
+    files.project_files.linked.refresh(id, clean(&req.path).to_owned()).await?;
+    Ok(RefreshFilesResponse {})
 }
 
 async fn delete(files: Files, req: DeleteFileRequest) -> Result<DeleteFileResponse, Answer> {

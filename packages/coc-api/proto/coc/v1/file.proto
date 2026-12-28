@@ -21,7 +21,8 @@ service FileService {
   // spelling on disk. See FileView.
   rpc GetFile(GetFileRequest) returns (GetFileResponse);
   // CreateFile creates a file with content, or a folder (not in a repo root).
-  // Fails with ALREADY_EXISTS when the path is taken.
+  // Fails with ALREADY_EXISTS when the path is taken. With a source, it adds
+  // a copy to a project's files that follows the source.
   rpc CreateFile(CreateFileRequest) returns (CreateFileResponse);
   // UpdateFile writes the paths in update_mask: "content" (with the request's
   // content; ABORTED when base_revision is stale), "path" (rename or move to
@@ -30,6 +31,10 @@ service FileService {
   // document group renames together), "task.status" and "task.archived".
   // Artifacts roots take "content" and "name" (the title, from file.name).
   rpc UpdateFile(UpdateFileRequest) returns (UpdateFileResponse);
+  // RefreshFiles brings the copies among a project's files up to date with
+  // their sources, as the server also does every 15 minutes. A source that
+  // can't be read is no error: its file's source.error says why.
+  rpc RefreshFiles(RefreshFilesRequest) returns (RefreshFilesResponse);
   // DeleteFile deletes a file or a folder with everything in it.
   rpc DeleteFile(DeleteFileRequest) returns (DeleteFileResponse);
   // SearchFiles matches file names, or with content, lines of text. Its own
@@ -170,6 +175,28 @@ message File {
   NoteChat note_chat = 13;
   // Artifacts roots: the record's kind, format, owner and editor.
   DocumentInfo document = 15;
+  // Project files: set for a copy that follows its source. Its content can't
+  // be changed here (FAILED_PRECONDITION).
+  FileSource source = 16;
+}
+
+// Where a project file is copied from: a file in a person's cloud storage
+// (account_id and storage_file_id), or an artifact (document_id).
+message FileSource {
+  // ShareService's StorageAccount.id.
+  string account_id = 1;
+  // ShareService's StorageFile.id.
+  string storage_file_id = 2;
+  // The artifact, by its path in an artifacts root.
+  string document_id = 3;
+  // The rest is only answered. The StorageProvider.id, such as "onedrive".
+  string provider_id = 4;
+  // Where the person opens the file at the provider.
+  string web_url = 5;
+  // When the source was last read.
+  google.protobuf.Timestamp checked_at = 6;
+  // Why it couldn't be read since then. The copy stays as it was.
+  string error = 7;
 }
 
 // A chat bound to a note or a notes folder (section).
@@ -314,11 +341,23 @@ message CreateFileRequest {
   // a Kusto canvas (needs the Kusto feature on) instead of a Markdown artifact.
   string name = 6;
   string format = 7;
+  // Project files: add a copy of this instead of content. path is the folder
+  // it goes to ("" = the top one); it gets the source's name.
+  FileSource source = 8;
 }
 
 message CreateFileResponse {
   File file = 1;
 }
+
+message RefreshFilesRequest {
+  // Project files.
+  Root root = 1;
+  // One copy, or the folder to refresh ("" = everything).
+  string path = 2;
+}
+
+message RefreshFilesResponse {}
 
 message UpdateFileRequest {
   Root root = 1;

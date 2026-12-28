@@ -1,5 +1,6 @@
 //! OneDrive, through Microsoft Graph. Files go to CoC's app folder
-//! (`special/approot`), which Graph makes on first use.
+//! (`special/approot`), which Graph makes on first use. The person's own files
+//! are only read.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -9,12 +10,19 @@ use reqwest::{header, Method, RequestBuilder, StatusCode};
 use serde_json::{json, Value};
 
 use super::StorageErrorKind as Kind;
-use super::{Audience, CloudStorage, Link, Owner, StorageError, Stored, TokenSource, Upload};
+use super::{
+    Audience, CloudStorage, Item, Items, Link, OwnFiles, Owner, StorageError, Stored, TokenSource,
+    Upload,
+};
 
 pub const PROVIDER: &str = "onedrive";
 const GRAPH: &str = "https://graph.microsoft.com/v1.0";
 /// Enough for the largest artifact on a slow connection.
 const TIMEOUT: Duration = Duration::from_secs(180);
+/// The properties of an [`Item`].
+const FIELDS: &str = "id,name,size,cTag,webUrl,lastModifiedDateTime,file,folder";
+/// Entries of a folder, or matches of a search, that are read at most.
+const MAX_ITEMS: usize = 1000;
 /// UTF-16 units; OneDrive takes 400 for a whole path.
 const MAX_TITLE: usize = 120;
 /// File names Windows keeps for devices, which OneDrive refuses.
@@ -71,6 +79,62 @@ impl OneDrive {
         }
     }
 
+    /// Reads a list of items, page by page.
+    async fn items(&self, path: String) -> Stored<Items> {
+        let (mut found, mut next) = (Items::default(), Some(path));
+        while let Some(path) = next {
+            let page = self.call(Method::GET, &path, |request| request).await?;
+            let values = page["value"].as_array().ok_or_else(unexpected)?;
+            found.items.extend(values.iter().filter_map(item));
+            next = match page["@odata.nextLink"].as_str() {
+                // The token only goes to Graph.
+                Some(link) => {
+                    Some(link.strip_prefix(&self.base).ok_or_else(unexpected)?.to_owned())
+                }
+                None => None,
+            };
+            if found.items.len() >= MAX_ITEMS {
+                found.truncated = next.is_some() || found.items.len() > MAX_ITEMS;
+                found.items.truncate(MAX_ITEMS);
+                break;
+            }
+        }
+        found.items.sort_by_key(|item| (!item.is_dir, item.name.to_lowercase()));
+        Ok(found)
+    }
+
+    /// Where a file's content can be fetched for a few minutes, without a
+    /// token.
+    async fn content_address(&self, id: &str) -> Stored<String> {
+        let path = format!("{}/me/drive/items/{}/content", self.base, encode(id));
+        let mut renew = false;
+        loop {
+            let token = self.tokens.token(renew).await?;
+            let answer = self.http.get(&path).bearer_auth(token).send().await;
+            let answer = answer.map_err(unreachable)?;
+            let status = answer.status();
+            if status == StatusCode::UNAUTHORIZED && !renew {
+                renew = true;
+                continue;
+            }
+            if status != StatusCode::FOUND {
+                let body = answer.text().await.map_err(unreachable)?;
+                let body = serde_json::from_str(&body).unwrap_or(Value::Null);
+                return Err(refused(status, &body));
+            }
+            let address = answer.headers().get(header::LOCATION).and_then(|to| to.to_str().ok());
+            return address
+                .filter(|address| self.is_mock() || address.starts_with("https://"))
+                .map(str::to_owned)
+                .ok_or_else(unexpected);
+        }
+    }
+
+    /// A mock on this computer has plain HTTP addresses.
+    fn is_mock(&self) -> bool {
+        !self.base.starts_with("https://")
+    }
+
     async fn remove(&self, path: &str) -> Stored<()> {
         match self.call(Method::DELETE, path, |request| request).await {
             Err(error) if error.kind != Kind::NotFound => Err(error),
@@ -106,6 +170,10 @@ impl CloudStorage for OneDrive {
             Some("business") => Ok(vec![Audience::Organization, Audience::Anyone]),
             _ => Err(unexpected()),
         }
+    }
+
+    fn own_files(&self) -> Option<&dyn OwnFiles> {
+        Some(self)
     }
 
     async fn upload(&self, file: &Upload) -> Stored<String> {
@@ -146,8 +214,7 @@ impl CloudStorage for OneDrive {
             .await?;
         let id = made["id"].as_str().ok_or_else(unexpected)?;
         let link = &made["link"];
-        // A mock on this computer has plain HTTP links.
-        let is_mock = !self.base.starts_with("https://");
+        let is_mock = self.is_mock();
         let url = link["webUrl"].as_str().filter(|url| is_mock || url.starts_with("https://"));
         // A link for others than the person chose must not stay.
         let (Some(url), true) = (url, link["scope"] == scope && link["type"] == "view") else {
@@ -168,6 +235,59 @@ impl CloudStorage for OneDrive {
     async fn delete(&self, file_id: &str) -> Stored<()> {
         self.remove(&format!("/me/drive/items/{}", encode(file_id))).await
     }
+}
+
+#[async_trait]
+impl OwnFiles for OneDrive {
+    async fn folder(&self, id: Option<&str>) -> Stored<Items> {
+        let of = id.map_or_else(|| "root".to_owned(), |id| format!("items/{}", encode(id)));
+        self.items(format!("/me/drive/{of}/children?$select={FIELDS}&$top=200")).await
+    }
+
+    async fn search(&self, text: &str) -> Stored<Items> {
+        let text = encode(&text.replace('\'', "''"));
+        self.items(format!("/me/drive/root/search(q='{text}')?$select={FIELDS}&$top=200")).await
+    }
+
+    async fn item(&self, id: &str) -> Stored<Item> {
+        let path = format!("/me/drive/items/{}?$select={FIELDS}", encode(id));
+        item(&self.call(Method::GET, &path, |request| request).await?).ok_or_else(unexpected)
+    }
+
+    async fn download(&self, id: &str, max: usize) -> Stored<Vec<u8>> {
+        let address = self.content_address(id).await?;
+        let mut answer = self.http.get(address).send().await.map_err(unreachable)?;
+        if !answer.status().is_success() {
+            return Err(refused(answer.status(), &Value::Null));
+        }
+        let mut bytes = Vec::new();
+        while let Some(chunk) = answer.chunk().await.map_err(unreachable)? {
+            if bytes.len() + chunk.len() > max {
+                return Err(StorageError::new(Kind::Invalid, "The file is too large"));
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        Ok(bytes)
+    }
+}
+
+/// `None` of what is neither a file nor a folder, such as a notebook.
+fn item(value: &Value) -> Option<Item> {
+    let text = |key: &str| value[key].as_str().unwrap_or_default().to_owned();
+    let is_dir = value["folder"].is_object();
+    if !is_dir && !value["file"].is_object() {
+        return None;
+    }
+    Some(Item {
+        id: value["id"].as_str()?.to_owned(),
+        name: value["name"].as_str()?.to_owned(),
+        is_dir,
+        size: if is_dir { 0 } else { value["size"].as_u64().unwrap_or_default() },
+        children: value["folder"]["childCount"].as_u64().unwrap_or_default() as u32,
+        modified_at: text("lastModifiedDateTime"),
+        version: if is_dir { String::new() } else { text("cTag") },
+        web_url: text("webUrl"),
+    })
 }
 
 /// The transport's error would name the address, which may hold an id.
@@ -211,7 +331,7 @@ fn encode(text: &str) -> String {
 }
 
 /// A name OneDrive accepts.
-pub(super) fn file_name(title: &str, extension: &str) -> String {
+pub fn file_name(title: &str, extension: &str) -> String {
     let clean: String = title
         .chars()
         .map(|c| if c.is_control() || "\"*:<>?/\\|#%~".contains(c) { ' ' } else { c })
@@ -299,6 +419,57 @@ mod tests {
         assert_eq!(fake.state().names(), ["Plan 1 1.md"]);
         let gone = drive.replace(&first, "text/markdown", b"").await.unwrap_err();
         assert_eq!(gone.kind, Kind::NotFound);
+    }
+
+    #[tokio::test]
+    async fn own_files_are_listed_found_and_read() {
+        let fake = mock().await;
+        let drive = drive_of(&fake, &PERSONAL);
+        let (reports, plan) = {
+            let mut state = fake.state();
+            let reports = state.put_folder(&PERSONAL, None, "Reports");
+            state.put_file(&PERSONAL, None, "a.txt", b"a");
+            state.put_file(&WORK, None, "Not mine.txt", b"x");
+            let plan = state.put_file(&PERSONAL, Some(&reports), "Ada's plan.md", b"# One");
+            (reports, plan)
+        };
+        let names = |found: &Items| {
+            found.items.iter().map(|item| (item.name.clone(), item.is_dir)).collect::<Vec<_>>()
+        };
+        let files = drive.own_files().unwrap();
+        let top = files.folder(None).await.unwrap();
+        assert_eq!(names(&top), [("Reports".into(), true), ("a.txt".into(), false)]);
+        assert_eq!((top.items[0].children, top.items[1].size), (1, 1));
+        let inner = files.folder(Some(&reports)).await.unwrap();
+        assert_eq!(names(&inner), [("Ada's plan.md".into(), false)]);
+        assert_eq!(files.search("ada's").await.unwrap(), inner);
+
+        assert_eq!(files.download(&plan, 5).await.unwrap(), b"# One");
+        assert_eq!(files.download(&plan, 4).await.unwrap_err().kind, Kind::Invalid);
+        let before = files.item(&plan).await.unwrap();
+        fake.state().change_file(&plan, b"# Two");
+        fake.state().expire_tokens();
+        assert_ne!(files.item(&plan).await.unwrap().version, before.version);
+        fake.state().expire_tokens();
+        assert_eq!(files.download(&plan, 5).await.unwrap(), b"# Two");
+        assert_eq!(files.item("gone").await.unwrap_err().kind, Kind::NotFound);
+        assert_eq!(files.download("gone", 5).await.unwrap_err().kind, Kind::NotFound);
+    }
+
+    #[tokio::test]
+    async fn a_long_folder_is_read_page_by_page() {
+        let fake = mock().await;
+        for number in 0..450 {
+            fake.state().put_file(&PERSONAL, None, &format!("{number:04}.txt"), b"");
+        }
+        let drive = drive_of(&fake, &PERSONAL);
+        let found = drive.folder(None).await.unwrap();
+        assert_eq!((found.items.len(), found.truncated), (450, false));
+        for number in 450..1100 {
+            fake.state().put_file(&PERSONAL, None, &format!("{number:04}.txt"), b"");
+        }
+        let found = drive.folder(None).await.unwrap();
+        assert_eq!((found.items.len(), found.truncated), (1000, true));
     }
 
     #[tokio::test]

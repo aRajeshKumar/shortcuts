@@ -38,6 +38,7 @@ mod git_service;
 mod host_operations;
 mod json;
 mod language_servers;
+mod linked_files;
 mod mcp_client;
 mod mcp_servers;
 mod mcp_sign_ins;

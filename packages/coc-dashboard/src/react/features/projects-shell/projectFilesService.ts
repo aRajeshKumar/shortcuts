@@ -3,9 +3,10 @@
  * `/api/raw?root=project-files`): the project's `files/` folder that every chat can read and write, and the files
  * pinned into every chat's context.
  */
-import { FileService, RootKind, type File as ProjectFile, type FileStorage } from '@plusplusoneplusplus/coc-api';
+import { FileService, RootKind, ShareService, type File as ProjectFile, type FileStorage, type StorageProvider } from '@plusplusoneplusplus/coc-api';
 import { rawFilePath } from '@plusplusoneplusplus/coc-shared/coc';
 import { createRpcClient, rpcTargetForBaseUrl } from '../../api/rpc';
+import { sharingUnavailable } from '../../api/shares';
 import { getApiBase } from '../../utils/config';
 import { tr } from '../../../i18n';
 
@@ -50,6 +51,30 @@ export async function uploadProjectFile(groupId: string, folder: string, file: B
         ? await rpc.updateFile({ root, path, content, binary: true, updateMask: { paths: ['content'] } })
         : await rpc.createFile({ root, path, content, binary: true });
     return res.file!;
+}
+
+/** What a project file is a copy of: a file in a connected storage account, or an artifact. */
+export type ProjectFileOrigin = { accountId: string; storageFileId: string } | { documentId: string };
+
+/** Add a copy of `source` to `folder`; the server keeps it up to date. */
+export async function addProjectFileCopy(groupId: string, folder: string, source: ProjectFileOrigin, baseUrl?: string): Promise<void> {
+    await filesOf(baseUrl).createFile({ root: rootOf(groupId), path: folder, source });
+}
+
+/** Bring the copy at `path` ('' = every copy) up to date with its source. */
+export async function refreshProjectFileCopies(groupId: string, path: string, baseUrl?: string): Promise<void> {
+    await filesOf(baseUrl).refreshFiles({ root: rootOf(groupId), path });
+}
+
+/** The cloud storage that the project's server can add files from. */
+export async function listFileProviders(baseUrl?: string): Promise<StorageProvider[]> {
+    try {
+        const known = await createRpcClient(ShareService, rpcTargetForBaseUrl(baseUrl)).listStorageAccounts({});
+        return known.providers.filter(provider => provider.hasFiles);
+    } catch (err) {
+        if (sharingUnavailable(err)) return [];
+        throw err;
+    }
 }
 
 export async function createProjectFolder(groupId: string, folder: string, baseUrl?: string): Promise<void> {

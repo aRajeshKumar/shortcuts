@@ -10,7 +10,7 @@ import {
     type Share, type ShareService, type StorageAccount, type StorageSignIn,
 } from '../gen/coc/v1/share_pb';
 
-const ONEDRIVE = { id: 'onedrive', name: 'OneDrive' };
+const ONEDRIVE = { id: 'onedrive', name: 'OneDrive', hasFiles: true };
 const S3 = {
     id: 's3', name: 'Amazon S3',
     fields: [
@@ -28,6 +28,12 @@ const PEOPLE = [
     { id: 'personal', login: 'pat@outlook.example', displayName: 'Pat Home', audiences: [ShareAudience.ANYONE] },
     { id: 'work', login: 'pat@contoso.example', displayName: 'Pat Work', audiences: [ShareAudience.ORGANIZATION, ShareAudience.ANYONE] },
 ];
+
+/** What everyone has at OneDrive, by folder. */
+const FILES: Record<string, { id: string; name: string; isDir?: boolean; size?: bigint; childCount?: number }[]> = {
+    '': [{ id: 'launch', name: 'Launch', isDir: true, childCount: 1 }, { id: 'Notes.txt', name: 'Notes.txt', size: 18n }],
+    launch: [{ id: 'Launch brief.md', name: 'Launch brief.md', size: 32n }],
+};
 
 export function createMockShareService(): ServiceImpl<typeof ShareService> {
     const accounts = new Map<string, StorageAccount>();
@@ -95,6 +101,16 @@ export function createMockShareService(): ServiceImpl<typeof ShareService> {
             }
             accounts.delete(req.id);
             return {};
+        },
+        listStorageFiles: req => {
+            const account = accounts.get(req.accountId);
+            if (!account) {throw new ConnectError("The storage account isn't connected. Connect it again.", Code.FailedPrecondition);}
+            if (account.providerId !== ONEDRIVE.id) {throw new ConnectError("Files can't be chosen from this account", Code.InvalidArgument);}
+            const query = req.query.trim().toLowerCase();
+            if (query) {return { files: Object.values(FILES).flat().filter(file => file.name.toLowerCase().includes(query)) };}
+            const files = FILES[req.folderId];
+            if (!files) {throw new ConnectError('OneDrive no longer has the file', Code.NotFound);}
+            return { files };
         },
         listShares: req => ({ shares: [...shares.values()].filter(share => !req.documentId || share.documentId === req.documentId) }),
         createShare: req => {

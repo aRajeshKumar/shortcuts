@@ -19,6 +19,8 @@ export interface RowMenuItem {
     separatorBefore?: boolean;
     /** Shown before the label. */
     icon?: React.ReactNode;
+    /** Opens these beside the item instead of running it. Keys only work on the menu's own items. */
+    items?: RowMenuItem[];
 }
 
 const MENU_WIDTH = 200;
@@ -104,16 +106,61 @@ export function RowMenuButton({ items, onSelect, name, placement = 'row', button
                     {items.map(item => (
                         <div key={item.id}>
                             {item.separatorBefore && <div className="mx-1.5 my-1 h-px bg-line dark:bg-line-dark" />}
-                            <button type="button" role="menuitem" onClick={event => { event.stopPropagation(); run(item.id); }} data-testid={`${itemTestIdPrefix}${item.id}`}
-                                className={cn('flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[13px] outline-none hover:bg-hover focus:bg-hover dark:hover:bg-[#37373d] dark:focus:bg-[#37373d]',
-                                    item.danger ? 'text-[#dc2626] dark:text-[#f08080]' : 'text-ink dark:text-ink-dark')}>
-                                <span className="flex min-w-0 items-center gap-2">{item.icon && <span aria-hidden="true" className="flex-none text-ink-soft dark:text-ink-dark-soft">{item.icon}</span>}<span className="truncate">{item.label}</span></span>
-                                {item.key && <span aria-hidden="true" className="text-[11.5px] text-[#8a8a8a]">{item.key === 'Backspace' ? '⌫' : item.key.toUpperCase()}</span>}
-                            </button>
+                            {item.items
+                                ? <Submenu item={item} onSelect={run} itemTestIdPrefix={itemTestIdPrefix} />
+                                : <MenuItem item={item} onClick={() => run(item.id)} testId={`${itemTestIdPrefix}${item.id}`} />}
                         </div>
                     ))}
                 </div>
             )}
         </>
+    );
+}
+
+function MenuItem({ item, onClick, testId, expanded, buttonRef }: {
+    item: RowMenuItem; onClick: () => void; testId: string;
+    /** Set for an item that opens more items. */
+    expanded?: boolean; buttonRef?: React.Ref<HTMLButtonElement>;
+}) {
+    return (
+        <button ref={buttonRef} type="button" role="menuitem" onClick={event => { event.stopPropagation(); onClick(); }} data-testid={testId}
+            aria-haspopup={expanded === undefined ? undefined : 'menu'} aria-expanded={expanded}
+            className={cn('flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[13px] outline-none hover:bg-hover focus:bg-hover dark:hover:bg-[#37373d] dark:focus:bg-[#37373d]',
+                item.danger ? 'text-[#dc2626] dark:text-[#f08080]' : 'text-ink dark:text-ink-dark')}>
+            <span className="flex min-w-0 items-center gap-2">{item.icon && <span aria-hidden="true" className="flex-none text-ink-soft dark:text-ink-dark-soft">{item.icon}</span>}<span className="truncate">{item.label}</span></span>
+            {expanded !== undefined && <span aria-hidden="true" className="text-[#8a8a8a]">›</span>}
+            {item.key && <span aria-hidden="true" className="text-[11.5px] text-[#8a8a8a]">{item.key === 'Backspace' ? '⌫' : item.key.toUpperCase()}</span>}
+        </button>
+    );
+}
+
+/** An item whose own items open beside it: on hover, a click or the right arrow key. */
+function Submenu({ item, onSelect, itemTestIdPrefix }: { item: RowMenuItem; onSelect: (id: string) => void; itemTestIdPrefix: string }) {
+    const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+    const buttonRef = useRef<HTMLButtonElement>(null);
+    const show = () => {
+        const rect = buttonRef.current?.getBoundingClientRect();
+        if (!rect) return;
+        const [right, left] = [rect.right + 2, rect.left - MENU_WIDTH - 2];
+        // A window too narrow for either side gets it over the menu, below the item.
+        if (right + MENU_WIDTH <= window.innerWidth - 8) setPos({ top: rect.top - 5, left: right });
+        else if (left >= 8) setPos({ top: rect.top - 5, left });
+        else setPos({ top: rect.bottom + 2, left: Math.max(8, window.innerWidth - MENU_WIDTH - 8) });
+    };
+    const onKeyDown = (event: React.KeyboardEvent) => {
+        if (event.key === 'ArrowRight') show();
+        else if (event.key === 'ArrowLeft') { setPos(null); buttonRef.current?.focus(); }
+    };
+    return (
+        // A touch also sends mouse events; the click that follows opens it.
+        <div onPointerEnter={event => { if (event.pointerType === 'mouse') show(); }} onPointerLeave={event => { if (event.pointerType === 'mouse') setPos(null); }} onKeyDown={onKeyDown}>
+            <MenuItem item={item} onClick={show} testId={`${itemTestIdPrefix}${item.id}`} expanded={pos !== null} buttonRef={buttonRef} />
+            {pos && (
+                <div role="menu" aria-label={item.label} style={{ position: 'fixed', top: pos.top, left: pos.left, width: MENU_WIDTH }}
+                    className="z-[1003] rounded-[10px] border border-line-strong bg-white p-1 shadow-xl dark:border-line-dark dark:bg-panel-dark">
+                    {item.items!.map(inner => <MenuItem key={inner.id} item={inner} onClick={() => onSelect(inner.id)} testId={`${itemTestIdPrefix}${inner.id}`} />)}
+                </div>
+            )}
+        </div>
     );
 }

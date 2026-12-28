@@ -586,6 +586,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         starts.start(&node);
                         tokio::spawn(thread_runs::start(stores.clone(), startup_stop.clone()));
                     }
+                    services::linked_files::LinkedFiles::new(&node, &stores.storage).start();
                     if let Some(plans) = stores.linked_plans.clone() {
                         tokio::spawn(plans.start(node.clone()));
                     }

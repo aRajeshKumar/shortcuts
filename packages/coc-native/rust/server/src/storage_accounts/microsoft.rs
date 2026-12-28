@@ -151,6 +151,10 @@ impl Provider for Microsoft {
         "OneDrive"
     }
 
+    fn has_own_files(&self) -> bool {
+        true
+    }
+
     fn connects(&self) -> Connects<'_> {
         Connects::SignIn(self)
     }

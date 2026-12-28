@@ -34,6 +34,12 @@ pub trait Provider: Send + Sync {
     /// What people call it.
     fn name(&self) -> &'static str;
 
+    /// Whether people can choose files of theirs, with the storage's
+    /// `own_files`.
+    fn has_own_files(&self) -> bool {
+        false
+    }
+
     fn connects(&self) -> Connects<'_>;
 
     /// The storage of an account, which CoC calls `account`.

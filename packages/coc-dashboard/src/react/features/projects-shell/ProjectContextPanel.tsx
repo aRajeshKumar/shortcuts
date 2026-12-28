@@ -65,11 +65,14 @@ function rowMenuItems(item: ProjectContextItem): RowMenuItem[] {
     ];
 }
 
-export function ProjectContextPanel({ project, canEdit, onChanged }: {
+export function ProjectContextPanel({ project, canEdit, onChanged, linkingFolder = false, onLinkingFolderDone }: {
     project: ShellProject;
     canEdit: boolean;
     /** The project's members changed (a folder or clone was added or removed). */
     onChanged?: () => void;
+    /** The dialog that adds a folder was opened from elsewhere in the tab. */
+    linkingFolder?: boolean;
+    onLinkingFolderDone?: () => void;
 }) {
     const groupId = project.workspaceId;
     const baseUrl = project.baseUrl;
@@ -79,6 +82,7 @@ export function ProjectContextPanel({ project, canEdit, onChanged }: {
     const [adding, setAdding] = useState<RepoSource | 'folder' | null>(null);
     const [editing, setEditing] = useState<{ item: ProjectContextItem; field: 'branch' | 'note' | 'pin' } | null>(null);
     const reload = useCallback(() => setTick(t => t + 1), []);
+    const closeAttach = () => { setAdding(null); onLinkingFolderDone?.(); };
 
     // A new project starts empty rather than showing the last one's items.
     const owner = `${baseUrl ?? ''}|${groupId}`;
@@ -152,9 +156,9 @@ export function ProjectContextPanel({ project, canEdit, onChanged }: {
             ))}
             {error && <div role="alert" className="text-[12px] text-[#dc2626]">{error}</div>}
             {canEdit && (
-                <AttachDialog open={adding === 'folder'} project={project} members={memberIds} onClose={() => setAdding(null)}
+                <AttachDialog open={adding === 'folder' || linkingFolder} project={project} members={memberIds} onClose={closeAttach}
                     onAttached={selectionId => {
-                        setAdding(null);
+                        closeAttach();
                         if (selectionId === project.selectionId) { reload(); onChanged?.(); } else window.location.hash = projectHash(selectionId);
                     }} />
             )}

@@ -19,7 +19,7 @@ CoC's API is a set of Protobuf services served over Connect RPC at `POST /rpc/co
 | `ExtensionService` | Plugins, skills, MCP servers and sign-ins, language servers, LLM tools, AI providers |
 | `SettingService` | Settings by scope (server, user, workspace, project) and connected accounts |
 | `ReviewTestingService` | A repo's past bugs, and tests of AI reviewers on them (`features.reviewTesting`) |
-| `ShareService` | Artifacts shared through a person's cloud storage, and those accounts |
+| `ShareService` | Artifacts shared through a person's cloud storage, those accounts, and the person's own files there |
 | `SandboxService` | Sandboxes hosted by this server |
 | `MessagingService` | Teams and WhatsApp |
 

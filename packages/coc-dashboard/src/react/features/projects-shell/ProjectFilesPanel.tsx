@@ -7,12 +7,14 @@
  *   Pinned project files    in every chat's context
  *     design.md       Unpin
  *     [ Drag a file here to pin it ]
- *   Project files      [New folder] [Upload]
+ *   Project files                      [+]
  *     Files / specs
  *     📁 drafts                      2h ago  ⋯
  *     📄 api.md   4.1 KB             1d ago  ⋯
+ *     ☁ plan.docx  9 KB · OneDrive   5m ago  ⋯   a copy that follows its source
  *   Project storage  38 MB used · 10.7 GB free
  */
+import { parseDocumentId, type StorageProvider } from '@plusplusoneplusplus/coc-api';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { isUnsupportedWorkspacePreviewFile } from '@plusplusoneplusplus/coc-shared/coc';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
@@ -26,19 +28,24 @@ import { useHistoryStep } from '../../hooks/ui/useHistoryStep';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { useProjectInstructionsOpener } from '../chat/conversation/tool-calls/ProjectInstructionsLine';
 import { RowMenuButton, type RowMenuItem } from './RowMenu';
-import { timeAgo, type ShellProject } from './projectsModel';
+import { artifactHash, timeAgo, type ShellProject } from './projectsModel';
+import { ArtifactPicker, StorageFilePicker } from './AddFilePickers';
+import { artifactIcon } from './ThreadList';
 import {
     createProjectFolder,
     deleteProjectFile,
+    listFileProviders,
     listProjectFiles,
     moveProjectFile,
     pinProjectFile,
     projectFileUrl,
+    refreshProjectFileCopies,
     uploadProjectFile,
     type ProjectFile,
     type ProjectFilesListing,
 } from './projectFilesService';
 import { startLiveRead } from '../../api/liveRead';
+import { sharingUnavailable } from '../../api/shares';
 import { tr } from '../../../i18n';
 
 /** Drag payload type for a project file row (dropped on Pinned to pin it). */
@@ -46,10 +53,14 @@ export const PROJECT_FILE_DRAG_TYPE = 'application/x-coc-project-file';
 
 /** How often an open Context tab picks up files agents saved. */
 const REFRESH_MS = 15_000;
+/** How often it has the copies of files kept elsewhere brought up to date. */
+const REFRESH_COPIES_MS = 5 * 60_000;
 const PreviewPane = lazy(() => import('../repo-detail/explorer/PreviewPane').then(module => ({ default: module.PreviewPane })));
 
 const SECTION_TITLE = 'text-[12.5px] font-semibold';
 const BUTTON = 'tap-target rounded-md border border-[#d4d4d4] px-2 py-0.5 text-[12px] hover:border-[#a0a0a0] disabled:opacity-40 dark:border-line-dark';
+const icon = (path: string) => <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" strokeLinecap="round"><path d={path} /></svg>;
+const CLOUD = icon('M4.5 12.5a3 3 0 0 1-.3-6A4 4 0 0 1 12 6.8a2.9 2.9 0 0 1-.5 5.7z');
 const MUTED = 'text-[11.5px] text-ink-soft dark:text-ink-dark-soft';
 
 function baseName(filePath: string): string {
@@ -61,8 +72,10 @@ function parentOf(filePath: string): string {
     return at < 0 ? '' : filePath.slice(0, at);
 }
 
-export function ProjectFilesPanel({ project, instructions, canEdit, chatId = null, onOpenInPanel }: {
+export function ProjectFilesPanel({ project, instructions, canEdit, chatId = null, onOpenInPanel, onLinkFolder }: {
     project: ShellProject; instructions?: string; canEdit: boolean; chatId?: string | null; onOpenInPanel?: () => void;
+    /** Choose a folder of this computer for the project's chats to work in. */
+    onLinkFolder?: () => void;
 }) {
     const groupId = project.workspaceId;
     const baseUrl = project.baseUrl;
@@ -80,6 +93,9 @@ export function ProjectFilesPanel({ project, instructions, canEdit, chatId = nul
     const [newFolder, setNewFolder] = useState<string | null>(null);
     const [dropTarget, setDropTarget] = useState<'pinned' | 'files' | null>(null);
     const uploadInput = useRef<HTMLInputElement>(null);
+    const folderInput = useRef<HTMLInputElement>(null);
+    const [providers, setProviders] = useState<StorageProvider[]>([]);
+    const [picking, setPicking] = useState<StorageProvider | 'artifact' | null>(null);
     const loadSeq = useRef(0);
 
     const load = useCallback(async (target = folder) => {
@@ -104,6 +120,20 @@ export function ProjectFilesPanel({ project, instructions, canEdit, chatId = nul
         return () => { live.stop(); window.removeEventListener('focus', live.refresh); };
     }, [load]);
 
+    useEffect(() => {
+        let live = true;
+        listFileProviders(baseUrl).then(next => { if (live) setProviders(next); },
+            err => { if (live) setError(getSpaCocClientErrorMessage(err, tr('projects.couldNotLoadFiles'))); });
+        return () => { live = false; };
+    }, [baseUrl]);
+    const reload = useRef(load);
+    reload.current = load;
+    useEffect(() => {
+        const read = () => refreshProjectFileCopies(groupId, '', baseUrl).then(() => reload.current(),
+            err => { if (!sharingUnavailable(err)) setError(getSpaCocClientErrorMessage(err, tr('projects.couldNotUpdateTheCopies'))); });
+        return startLiveRead({ read, everyMs: REFRESH_COPIES_MS }).stop;
+    }, [groupId, baseUrl]);
+
     /** Run a change, then reload; errors show under the section. */
     const act = async (work: () => Promise<unknown>, failure: string) => {
         setBusy(true);
@@ -124,6 +154,48 @@ export function ProjectFilesPanel({ project, instructions, canEdit, chatId = nul
             if (pin) await pinProjectFile(groupId, entry.path, true, baseUrl);
         }
     }, tr('projects.couldNotUpload'));
+
+    /** A chosen folder, with the folders in it. */
+    const uploadFolder = (files: FileList) => act(async () => {
+        for (const file of Array.from(files)) {
+            const into = [folder, parentOf(file.webkitRelativePath)].filter(Boolean).join('/');
+            await uploadProjectFile(groupId, into, file, baseUrl);
+        }
+    }, tr('projects.couldNotUpload'));
+
+    const addItems: RowMenuItem[] = [
+        { id: 'upload', label: tr('projects.uploadFromDevice'), icon: icon('M8 10.5v-8m0 0-3 3m3-3 3 3M2.5 10v3.5h11V10'), items: [
+            { id: 'upload-files', label: tr('projects.files') },
+            { id: 'upload-folder', label: tr('projects.folder') },
+        ] },
+        ...providers.map(provider => ({ id: `storage-${provider.id}`, label: tr('projects.addANameFile', { name: provider.name }), icon: CLOUD })),
+        { id: 'artifact', label: tr('projects.addAnArtifact'), icon: artifactIcon() },
+        { id: 'new-folder', label: tr('projects.newFolder'), icon: icon('M1.8 12.5v-9h4l1.5 2h6.9v7zM8 7.5v3M6.5 9h3'), separatorBefore: true },
+        ...(onLinkFolder ? [{ id: 'link-folder', label: tr('projects.linkLocalFolder'), icon: icon('M6.5 9.5l3-3M7 5l1.3-1.3a2.6 2.6 0 0 1 3.9 3.7L11 8.8M9 11l-1.3 1.3a2.6 2.6 0 0 1-3.9-3.7L5 7.2') }] : []),
+    ];
+    const onAdd = (id: string) => {
+        if (id === 'upload-files') uploadInput.current?.click();
+        else if (id === 'upload-folder') folderInput.current?.click();
+        else if (id === 'artifact') setPicking('artifact');
+        else if (id === 'new-folder') setNewFolder('');
+        else if (id === 'link-folder') onLinkFolder?.();
+        else setPicking(providers.find(provider => id === `storage-${provider.id}`) ?? null);
+    };
+    const picked = { project, folder, onClose: () => setPicking(null), onAdded: () => { setPicking(null); void load(); } };
+
+    const providerName = (id: string) => providers.find(provider => provider.id === id)?.name ?? id;
+    /** Where the person opens what `entry` is a copy of. */
+    const openSource = (entry: ProjectFile) => {
+        const artifact = parseDocumentId(entry.source!.documentId);
+        if (artifact) window.location.hash = artifactHash(artifact.workspaceId, artifact.artifactId);
+        else window.open(entry.source!.webUrl, '_blank', 'noopener');
+    };
+    const sourceLine = ({ source }: ProjectFile) => {
+        if (!source) return '';
+        const name = source.documentId ? tr('projects.artifact') : providerName(source.providerId);
+        const checked = source.checkedAt ? timeAgo(timestampDate(source.checkedAt).toISOString()) : '';
+        return ` · ${name} · ${checked === 'now' ? tr('projects.checkedJustNow') : tr('projects.checkedTimeAgo', { time: checked })}`;
+    };
 
     const pinned = listing?.pinnedFiles ?? [];
     const isPinned = (p: string) => pinned.includes(p);
@@ -155,13 +227,17 @@ export function ProjectFilesPanel({ project, instructions, canEdit, chatId = nul
 
     const menuItems = (entry: ProjectFile): RowMenuItem[] => [
         ...(!entry.isDir ? [{ id: 'open', label: tr('common.open') }] : []),
+        ...(entry.source ? [{ id: 'open-source', label: entry.source.documentId ? tr('projects.openArtifact') : tr('projects.openInName', { name: providerName(entry.source.providerId) }) }] : []),
         ...(!entry.isDir ? [{ id: 'open-browser', label: tr('projects.openInANewBrowserTab') }] : []),
         ...(!entry.isDir && canEdit ? [{ id: isPinned(entry.path) ? 'unpin' : 'pin', label: isPinned(entry.path) ? tr('projects.unpin') : tr('projects.pin') }] : []),
         ...(!entry.isDir ? [{ id: 'download', label: tr('common.download') }] : []),
-        ...(canEdit ? [{ id: 'rename', label: tr('common.rename') }, { id: 'delete', label: tr('common.delete'), danger: true, separatorBefore: true }] : []),
+        ...(entry.source && canEdit ? [{ id: 'refresh', label: tr('projects.updateNow') }] : []),
+        ...(canEdit ? [{ id: 'rename', label: tr('common.rename') }, { id: 'delete', label: entry.source ? tr('projects.removeFromProject') : tr('common.delete'), danger: true, separatorBefore: true }] : []),
     ];
     const onMenu = (entry: ProjectFile, id: string) => {
         if (id === 'open') openFile(entry.path);
+        else if (id === 'open-source') openSource(entry);
+        else if (id === 'refresh') void act(() => refreshProjectFileCopies(groupId, entry.path, baseUrl), tr('projects.couldNotUpdateTheCopies'));
         else if (id === 'open-browser') openInBrowser(entry.path);
         else if (id === 'pin' || id === 'unpin') void act(() => pinProjectFile(groupId, entry.path, id === 'pin', baseUrl), tr('projects.couldNotChangeThePin'));
         else if (id === 'download') downloadFile(entry.path);
@@ -249,11 +325,14 @@ export function ProjectFilesPanel({ project, instructions, canEdit, chatId = nul
                 <div className="flex items-center justify-between">
                     <div className={SECTION_TITLE}>{tr('projects.projectFiles')}</div>
                     {canEdit && (
-                        <span className="flex gap-1.5">
-                            <button type="button" className={BUTTON} disabled={busy} onClick={() => setNewFolder('')} data-testid="projects-files-new-folder">{tr('projects.newFolder')}</button>
-                            <button type="button" className={BUTTON} disabled={busy} onClick={() => uploadInput.current?.click()} data-testid="projects-files-upload">{tr('projects.upload')}</button>
+                        <span>
+                            <RowMenuButton items={addItems} onSelect={onAdd} name={tr('projects.projectFiles')} placement="header"
+                                buttonTestId="projects-files-add" menuTestId="projects-files-add-menu" itemTestIdPrefix="projects-files-add-"
+                                trigger={{ content: '+', label: tr('projects.addFiles'), className: cn(BUTTON, 'min-w-[28px] text-[14px] leading-[18px]') }} />
                             <input ref={uploadInput} type="file" multiple hidden data-testid="projects-files-input"
                                 onChange={e => { if (e.target.files?.length) void upload(e.target.files, folder); e.target.value = ''; }} />
+                            <input ref={folderInput} type="file" hidden data-testid="projects-files-folder-input" {...{ webkitdirectory: '' }}
+                                onChange={e => { if (e.target.files?.length) void uploadFolder(e.target.files); e.target.value = ''; }} />
                         </span>
                     )}
                 </div>
@@ -292,9 +371,9 @@ export function ProjectFilesPanel({ project, instructions, canEdit, chatId = nul
                             }} />
                     ) : confirmDelete === entry.path ? (
                         <div key={entry.path} className="flex items-center gap-2 rounded-md bg-[#fef2f2] px-2 py-1.5 text-[12.5px] dark:bg-[#3a1d1d]" data-testid="projects-files-confirm-delete">
-                            <span className="min-w-0 flex-1 truncate">{entry.isDir ? tr('projects.deleteNameAndEverythingInIt', { name: entry.name }) : tr('projects.deleteName', { name: entry.name })}</span>
+                            <span className="min-w-0 flex-1 truncate">{entry.isDir ? tr('projects.deleteNameAndEverythingInIt', { name: entry.name }) : entry.source ? tr('projects.removeNameTheOriginalStays', { name: entry.name }) : tr('projects.deleteName', { name: entry.name })}</span>
                             <button type="button" className="text-[12px] font-semibold text-[#dc2626]" data-testid="projects-files-delete-yes"
-                                onClick={() => { setConfirmDelete(null); void act(() => deleteProjectFile(groupId, entry.path, baseUrl), tr('projects.couldNotDelete')); }}>{tr('common.delete')}</button>
+                                onClick={() => { setConfirmDelete(null); void act(() => deleteProjectFile(groupId, entry.path, baseUrl), tr('projects.couldNotDelete')); }}>{entry.source ? tr('common.remove') : tr('common.delete')}</button>
                             <button type="button" className="text-[12px]" onClick={() => setConfirmDelete(null)}>{tr('common.cancel')}</button>
                         </div>
                     ) : (
@@ -304,13 +383,14 @@ export function ProjectFilesPanel({ project, instructions, canEdit, chatId = nul
                             className="group flex items-center gap-2 border-b border-[#eeeeee] px-1 py-1.5 last:border-b-0 hover:bg-panel [@media(hover:none)]:relative [@media(hover:none)]:pr-12 [@media(pointer:coarse)]:relative [@media(pointer:coarse)]:pr-12 dark:border-[#2b2b2b] dark:hover:bg-hover-dark-soft">
                             <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left"
                                 onClick={() => entry.isDir ? setFolder(entry.path) : openFile(entry.path)}>
-                                <span aria-hidden="true" className="w-4 flex-none text-center">{entry.isDir ? '📁' : '📄'}</span>
+                                <span aria-hidden="true" className="flex w-4 flex-none justify-center">{entry.isDir ? '📁' : !entry.source ? '📄' : entry.source.documentId ? artifactIcon() : CLOUD}</span>
                                 <span className="flex min-w-0 flex-col">
                                     <span className="truncate text-[12.5px]">
                                         {entry.name}
                                         {isPinned(entry.path) && <span className="ml-1.5 text-[11px] text-accent" data-testid="projects-file-pinned">{tr('projects.pinned')}</span>}
                                     </span>
-                                    <span className={MUTED}>{entry.isDir ? tr('projects.folder') : formatFileSize(Number(entry.size))}</span>
+                                    <span className={MUTED}>{entry.isDir ? tr('projects.folder') : `${formatFileSize(Number(entry.size))}${sourceLine(entry)}`}</span>
+                                    {entry.source?.error && <span className="text-[11.5px] text-[#dc2626]" data-testid="projects-file-source-error">{entry.source.error}</span>}
                                 </span>
                             </button>
                             <span className="flex-none text-[11px] text-[#8a8a8a]">{timeAgo(entry.updatedAt ? timestampDate(entry.updatedAt).toISOString() : undefined)}</span>
@@ -320,6 +400,7 @@ export function ProjectFilesPanel({ project, instructions, canEdit, chatId = nul
                     ))}
                 </div>
                 {error && <div role="alert" className="text-[12px] text-[#dc2626]">{error}</div>}
+                {picking === 'artifact' ? <ArtifactPicker {...picked} /> : picking && <StorageFilePicker provider={picking} {...picked} />}
             </section>
 
             {storage && (

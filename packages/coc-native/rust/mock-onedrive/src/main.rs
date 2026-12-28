@@ -9,6 +9,7 @@ async fn main() -> std::io::Result<()> {
         None => PORT,
     };
     let mock = mock_onedrive::MockOneDrive::start(port).await?;
+    mock.state().add_examples();
     println!("Mock OneDrive: {}", mock.address());
     println!("Start CoC with {}={} to use it.", mock_onedrive::ENV, mock.address());
     std::future::pending().await

@@ -20,6 +20,7 @@ use coc_native_core::transcripts::json::Json;
 use coc_server::storage_accounts::buckets;
 use coc_server::storage_accounts::microsoft::{App, MOCK_ENV};
 use coc_server::storage_accounts::provider::StorageApp;
+use coc_server::storage_accounts::ConnectedStorage;
 use coc_server::stores::Stores;
 use hyper::Method;
 use memory_storage::Memory;
@@ -288,7 +289,7 @@ impl Server {
 }
 
 async fn front(dir: &tempfile::TempDir, apps: Vec<Arc<dyn StorageApp>>) -> Front {
-    let stores = Stores { storage_apps: apps, ..Stores::default() };
+    let stores = Stores { storage: ConnectedStorage::new(apps), ..Stores::default() };
     let data_dir = json!({ "dataDir": dir.path() });
     let answers = Answers::from([("data-dir", data_dir.into())]);
     Front::start_with("CommentService", stores, answers, None).await
@@ -496,7 +497,10 @@ async fn several_providers_are_offered_side_by_side() {
     let listed = front.rpc("ShareService/ListStorageAccounts", json!({})).await;
     let named = |cloud: &Cloud| {
         let [id, name] = cloud.provider();
-        json!({ "id": id, "name": name })
+        match cloud {
+            Cloud::OneDrive(_) => json!({ "id": id, "name": name, "hasFiles": true }),
+            _ => json!({ "id": id, "name": name }),
+        }
     };
     assert_eq!(listed["providers"], json!(clouds.each_ref().map(named)));
 

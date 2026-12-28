@@ -1,4 +1,5 @@
-//! The cloud storage accounts people connected to share artifacts with, in
+//! The cloud storage accounts people connected, to share artifacts with and to
+//! add files to projects from, in
 //! `<dataDir>/storage-accounts.json`. Connecting and the credentials are the
 //! provider's ([`provider`]): [`microsoft`] and [`buckets`].
 //!
@@ -16,7 +17,7 @@ use coc_native_core::settings_files::write_atomic;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tokio::sync::oneshot;
+use tokio::sync::{oneshot, OnceCell};
 use tokio_util::sync::CancellationToken;
 
 pub mod buckets;
@@ -68,6 +69,28 @@ pub struct StorageAccount {
     pub links_expire: bool,
     /// What the provider finds its credential with.
     pub credential: Value,
+}
+
+/// The storage of this server, opened on first use. Every service uses the
+/// same accounts, because a renewed sign-in replaces the one before.
+#[derive(Clone, Default)]
+pub struct ConnectedStorage {
+    pub apps: Vec<Arc<dyn StorageApp>>,
+    opened: Arc<OnceCell<Arc<StorageAccounts>>>,
+}
+
+impl ConnectedStorage {
+    pub fn new(apps: Vec<Arc<dyn StorageApp>>) -> Self {
+        Self { apps, opened: Arc::default() }
+    }
+
+    pub async fn accounts(&self, data_dir: &Path) -> Result<Arc<StorageAccounts>, String> {
+        let open = || async {
+            let folder = folder(&self.apps, data_dir);
+            Ok(Arc::new(StorageAccounts::open(&self.apps, &folder).await?))
+        };
+        self.opened.get_or_try_init(open).await.cloned()
+    }
 }
 
 #[derive(Default, Serialize, Deserialize)]

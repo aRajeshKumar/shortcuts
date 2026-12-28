@@ -1,7 +1,7 @@
 import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
-import { FileSchema, FileService, FileView, PreviewKind, RootInfoSchema, RootKind, RootSchema, type File, type FilePreviewSchema, type Root } from '../gen/coc/v1/file_pb';
+import { FileSchema, FileService, FileView, PreviewKind, RootInfoSchema, RootKind, RootSchema, type File, type FilePreviewSchema, type FileSource, type Root } from '../gen/coc/v1/file_pb';
 import { codePointRange } from '../search';
 import { mockServerFs } from './mock-server-fs';
 import { fuzzy, type MockRepo } from './mock-repo';
@@ -11,7 +11,7 @@ import { mockProjectSearch, type MockProjectMember } from './mock-project-search
 interface MockRoot {
     files: Record<string, string>;
     dirs: Set<string>;
-    meta: Map<string, { revision: number; updatedAt: Date; pinned?: boolean }>;
+    meta: Map<string, { revision: number; updatedAt: Date; pinned?: boolean; source?: FileSource }>;
     order: Map<string, string[]>;
 }
 
@@ -124,7 +124,7 @@ export function createMockFileService(
         const m = metaOf(r, path);
         return create(FileSchema, {
             path, name: nameOf(path), isDir: dir, size: BigInt(dir ? 0 : r.files[path]?.length ?? 0),
-            revision: dir ? '' : String(m.revision), updatedAt: timestampFromDate(m.updatedAt), pinned: m.pinned ?? false, order: r.order.get(path) ?? [],
+            revision: dir ? '' : String(m.revision), updatedAt: timestampFromDate(m.updatedAt), pinned: m.pinned ?? false, order: r.order.get(path) ?? [], source: m.source,
         });
     };
     const exists = (r: MockRoot, path: string) => path in r.files || isDir(r, path);
@@ -227,6 +227,20 @@ export function createMockFileService(
         },
         createFile(req) {
             const r = rootOf(req.root);
+            if (req.source) {
+                if (req.root?.kind !== RootKind.PROJECT_FILES) {throw new ConnectError('only project files have a source', Code.InvalidArgument);}
+                const { documentId, storageFileId } = req.source;
+                const name = documentId ? 'Artifact.md' : storageFileId;
+                const at = [clean(req.path), name].filter(Boolean).join('/');
+                if (exists(r, at)) {throw new ConnectError(`${at} already exists`, Code.AlreadyExists);}
+                r.files[at] = `A copy of ${name}\n`;
+                touch(r, at);
+                metaOf(r, at).source = {
+                    ...req.source, providerId: documentId ? '' : 'onedrive', webUrl: documentId ? '' : `https://example.com/files/${name}`,
+                    checkedAt: timestampFromDate(new Date()),
+                };
+                return { file: fileOf(r, at) };
+            }
             const path = clean(req.path);
             if (!path) {throw new ConnectError('path is required', Code.InvalidArgument);}
             if (req.binary && req.root?.kind === RootKind.NOTES) {
@@ -270,6 +284,7 @@ export function createMockFileService(
             for (const field of mask) {
                 if (field === 'content') {
                     if (isDir(r, path)) {throw new ConnectError(`${path} is a folder`, Code.InvalidArgument);}
+                    if (metaOf(r, path).source) {throw new ConnectError(`${path} is a copy that follows its source. Change it there.`, Code.FailedPrecondition);}
                     if (req.baseRevision && req.baseRevision !== String(metaOf(r, path).revision)) {
                         throw new ConnectError(`${path} changed since revision ${req.baseRevision}`, Code.Aborted);
                     }
@@ -301,6 +316,14 @@ export function createMockFileService(
                 }
             }
             return { file: fileOf(r, path) };
+        },
+        refreshFiles(req) {
+            if (req.root?.kind !== RootKind.PROJECT_FILES) {throw new ConnectError('only project files have a source', Code.InvalidArgument);}
+            const at = clean(req.path);
+            for (const [path, meta] of rootOf(req.root).meta) {
+                if (meta.source && (!at || path === at || path.startsWith(`${at}/`))) {meta.source.checkedAt = timestampFromDate(new Date());}
+            }
+            return {};
         },
         deleteFile(req) {
             const r = rootOf(req.root);

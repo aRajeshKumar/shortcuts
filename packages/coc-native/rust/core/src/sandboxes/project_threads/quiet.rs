@@ -59,6 +59,18 @@ pub(super) fn asked(turns: &[Js]) -> Js {
 /// [`asked`] of the run of `process` that has ended. One in which the agent
 /// closed a task that another chat gave it is that chat's too.
 pub(super) fn run_asked(turns: &[Js], process: &Js) -> Js {
+    let closed_theirs = closed_task(turns, process).prop("relayFrom").truthy();
+    when(!closed_theirs, asked(turns))
+}
+
+/// Whether the agent closed its task as blocked in the run that `turns` lead up
+/// to: it can't go on without the user.
+pub(super) fn is_blocked(turns: &[Js], process: &Js) -> bool {
+    is(&closed_task(turns, process).prop("state"), "blocked")
+}
+
+/// The task of `process` that its agent closed in the run that `turns` lead up to.
+fn closed_task(turns: &[Js], process: &Js) -> Js {
     let index = |turn: &Js, key: &str| match turn.prop(key) {
         Js::Num(index) => index,
         _ => -1.0,
@@ -66,8 +78,7 @@ pub(super) fn run_asked(turns: &[Js], process: &Js) -> Js {
     let before = turns.iter().rev().find(|turn| own_turn(turn) && is_reply(turn));
     let before = before.map_or(-1.0, |reply| index(reply, "turnIndex"));
     let task = up_next::list(process).prop("current");
-    let closed_theirs = task.prop("relayFrom").truthy() && index(&task, "turn") > before;
-    when(!closed_theirs, asked(turns))
+    when(index(&task, "turn") > before, task)
 }
 
 pub(super) fn by_user(asked: &Js) -> bool {

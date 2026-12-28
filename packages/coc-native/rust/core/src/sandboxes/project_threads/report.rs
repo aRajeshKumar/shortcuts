@@ -658,6 +658,7 @@ pub fn result_read(args: &Js, ctx: &Js) -> Result<Js, ToolError> {
         ("outcome", status),
         ("summary", summary),
         ("reason", reason),
+        ("needsUser", when(result.prop("blocked").truthy(), Js::Bool(true))),
         ("serverIdentity", args.prop("serverIdentity")),
     ]);
     Ok(given(vec![("put", when(next != link, next.clone())), ("run", run)]))
@@ -861,13 +862,32 @@ pub fn next_unread(args: &Js) -> Js {
     next_run(args).map_or(Js::Undef, |run| run.prop("unread"))
 }
 
+/// Whether the listed `{ chat }` has a next task to start by itself: until then
+/// it counts as running, although it does nothing for a moment.
+pub fn goes_on(args: &Js) -> bool {
+    let chat = args.prop("chat");
+    chat.prop("upNext").truthy()
+        && !chat.prop("upNextHold").truthy()
+        && !chat.prop("pendingAskUserCount").truthy()
+}
+
 /// The report of the [`next_run`], with when it was found (`heldSince`).
+/// `needsUser` in it says that its thread waits for the user: `args` has it when
+/// the thread's next tasks do, the run itself when its agent was blocked.
 pub fn next_report(args: &Js) -> Js {
     let Some(run) = next_run(args) else { return Js::Undef };
     // As of now: another run may have been told since this one was found.
     let report = without(&run.prop("report"), &["knownPullRequests"]);
     let known = told_pull_requests(&args.prop("link"));
-    merge(&report, vec![("knownPullRequests", known), ("heldSince", run.prop("since"))])
+    let needs_user = or(report.prop("needsUser"), args.prop("needsUser"));
+    merge(
+        &report,
+        vec![
+            ("knownPullRequests", known),
+            ("heldSince", run.prop("since")),
+            ("needsUser", some(needs_user)),
+        ],
+    )
 }
 
 /// The runs of `link` the parent chat needs no more, with `key`; undefined when
@@ -1162,8 +1182,9 @@ pub fn finished_run(args: &Js) -> Js {
 /// stopped stores its reply as it winds down (2.5 s seen).
 const LATE_REPLY_MS: f64 = 10_000.0;
 
-/// The reply and error of the run `chat` lists as ended, and who `asked` for it
-/// when that was only the user ([`quiet::asked`]), for `{ process,
+/// The reply and error of the run `chat` lists as ended, who `asked` for it when
+/// that was only the user ([`quiet::asked`]), and whether its agent is `blocked`
+/// ([`quiet::is_blocked`]), for `{ process,
 /// after?, chat, turns }`: `process` is the chat as stored before `turns` were
 /// read, `after` as stored after (when the reads were apart), and `turns` its
 /// stored turns, oldest first (all, or the newest ones back to the last reply
@@ -1212,6 +1233,7 @@ pub fn ended_run(args: &Js) -> Js {
             ("reply", Js::Str(reply)),
             ("error", error),
             ("asked", quiet::run_asked(&turns[..index], &process)),
+            ("blocked", when(quiet::is_blocked(&turns[..index], &process), Js::Bool(true))),
         ]),
         None => {
             when(failed && error.truthy(), given(vec![("reply", Js::str("")), ("error", error)]))

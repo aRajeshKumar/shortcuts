@@ -111,6 +111,15 @@ enum Live {
     Failed,
 }
 
+/// The tasks that wait in a thread's chat for its current one.
+#[derive(Clone, Copy, Default)]
+struct UpNext {
+    /// They wait for the user.
+    held: bool,
+    /// The next one starts by itself.
+    goes_on: bool,
+}
+
 #[derive(Default)]
 struct State {
     /// Counts listing reads and link changes, so an answer can be told from a newer one.
@@ -131,6 +140,8 @@ struct State {
     /// Per link, whether its thread was starting, running or unreadable when
     /// the report pass last read its host.
     link_running: HashMap<String, bool>,
+    /// Per link, the next tasks of its thread as listed then.
+    link_up_next: HashMap<String, UpNext>,
     /// Per host, when it last pushed a change, and when a link last changed
     /// here (as `events` counts).
     pushed: HashMap<String, u64>,
@@ -161,6 +172,7 @@ impl State {
     fn forget(&mut self, id: &str) {
         self.floors.remove(id);
         self.link_running.remove(id);
+        self.link_up_next.remove(id);
         self.listed_runs.remove(id);
         self.lost.remove(id);
     }
@@ -872,7 +884,10 @@ impl ThreadReports {
                     } else if read(server.as_str()) {
                         let ids = wanted.get(&server).map_or_else(Vec::new, |links| sandbox_ids(links));
                         let going = self.report_link(&project, &link, &mut listings, ids).await?;
-                        self.state().link_running.insert(id.clone(), going);
+                        let mut state = self.state();
+                        // Between two of its tasks a thread is not done.
+                        let going = going || state.link_up_next.get(&id).is_some_and(|next| next.goes_on);
+                        state.link_running.insert(id.clone(), going);
                         going
                     } else {
                         // Left alone: as it was when its host was last read (unreadable before that).
@@ -1095,6 +1110,12 @@ impl ThreadReports {
         if let Some(chat) = &chat {
             self.note_chat(&at, chat).await;
         }
+        let listed = chat.clone().unwrap_or(Js::Undef);
+        let up_next = UpNext {
+            held: listed.prop("upNextHold").truthy(),
+            goes_on: rule("threads.goesOn", Js::obj(vec![("chat", listed)]))?.truthy(),
+        };
+        self.state().link_up_next.insert(id.clone(), up_next);
         let then = next.prop("then");
         let sandbox_js = sandbox.clone().unwrap_or(Js::Undef);
         match text(&next.prop("do")).as_str() {
@@ -1225,7 +1246,12 @@ impl ThreadReports {
             })
             .await?;
             let Some(link) = link else { return Ok(()) };
-            let next = Js::obj(vec![("link", link.clone()), ("after", after.clone())]);
+            let held = self.state().link_up_next.get(id).is_some_and(|next| next.held);
+            let next = Js::obj(vec![
+                ("link", link.clone()),
+                ("after", after.clone()),
+                ("needsUser", if held { Js::Bool(true) } else { Js::Undef }),
+            ]);
             let unread = rule("threads.nextUnread", next.clone())?;
             if unread.truthy() {
                 if !self.read_unread(project, &link, &unread).await? {

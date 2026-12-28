@@ -285,10 +285,14 @@ async fn what_a_stopped_chat_was_shown_is_not_posted_when_it_goes_on() {
 
 #[tokio::test]
 async fn what_needs_the_user_is_posted_while_other_threads_run() {
-    for outcome in ["failed", "waiting"] {
+    for (outcome, needs_user) in [("failed", false), ("waiting", false), ("completed", true)] {
         let scene = Scene::new();
-        let urgent =
-            with(run("a"), json!({ "outcome": outcome, "key": "x", "summary": "Which one?" }));
+        let urgent = with(
+            run("a"),
+            json!({
+                "outcome": outcome, "needsUser": needs_user, "key": "x", "summary": "Which one?",
+            }),
+        );
         // Behind an earlier run of the same thread, which goes with it.
         scene.report(&run("a")).await;
         scene.end(true).await;

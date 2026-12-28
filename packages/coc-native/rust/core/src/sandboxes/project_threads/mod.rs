@@ -53,6 +53,7 @@ pub fn run(op: &str, args: &Js, ctx: &Js) -> ToolResult {
         "runSeen" => Ok(runs::seen(args)),
         "runEnded" => runs::ended(args, ctx),
         "found" => Ok(report::found(args, ctx)),
+        "goesOn" => Ok(Js::Bool(report::goes_on(args))),
         "nextReport" => Ok(report::next_report(args)),
         "offered" => report::offered(args, ctx),
         "opensPullRequest" => Ok(Js::Bool(report::opens_pull_request(args))),

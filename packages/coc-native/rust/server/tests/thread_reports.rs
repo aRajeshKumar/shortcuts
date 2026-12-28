@@ -1143,6 +1143,23 @@ async fn a_pass_ends_with_the_chats_whose_threads_still_run() {
     server.there.lists(json!({ "pendingQuestions": 1, "pendingQuestionBatch": "b1" }));
     server.starts.reports().report().await;
     assert_eq!(running(server.front.node_got()), json!([]));
+
+    // Between two of its tasks a thread is not done, unless the next one waits for the user.
+    let server = watching().await;
+    server.there.lists(json!({ "upNext": ["Then the docs"] }));
+    server.starts.reports().report().await;
+    let got = server.front.node_got();
+    assert!(reports_in(&got)[0].get("needsUser").is_none());
+    assert_eq!(running(got), json!(["group-p\u{0}p1"]));
+    server.there.lists(json!({ "upNextHold": "UP_NEXT_HOLD_BLOCKED" }));
+    server.completed(&time_text(chrono::Utc::now()), "Which one?").await;
+    server
+        .there
+        .lists(json!({ "upNext": ["Then the docs"], "upNextHold": "UP_NEXT_HOLD_BLOCKED" }));
+    server.starts.reports().report().await;
+    let got = server.front.node_got();
+    assert_eq!(reports_in(&got)[0]["needsUser"], true);
+    assert_eq!(running(got), json!([]));
 }
 
 /// A host that pushes its changes is asked only when something changed:

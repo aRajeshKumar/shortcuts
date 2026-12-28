@@ -8,8 +8,9 @@
 //!   writes one reply: once no other thread of that chat is running, at the
 //!   latest the max wait after the first was found, and not while the chat
 //!   answers the user or the user wrote in the last minute. A failed run or a
-//!   thread waiting on the user's answer posts them at once, and so does a
-//!   running turn that is itself about thread results: they join it.
+//!   thread that waits for the user (`needsUser`, or a question) posts them at
+//!   once, and so does a running turn that is itself about thread results: they
+//!   join it.
 //! - The chat can ask for its held results before that ([`Reporter::take`]);
 //!   they are then not posted.
 //! - While the parent waits for its provider's usage limit to end, every
@@ -404,6 +405,8 @@ impl Batching {
 struct Held {
     receipt: String,
     result: Js,
+    /// Its thread waits for the user.
+    needs_user: bool,
 }
 
 struct Batch {
@@ -605,6 +608,7 @@ impl Reporter {
             Js::Num(since) => since,
             _ => now,
         };
+        let needs_user = report.prop("needsUser").truthy();
         let mut state = self.0.lock();
         let index = state.index(&project, &parent).unwrap_or_else(|| {
             state.held.push(Batch {
@@ -621,10 +625,11 @@ impl Reporter {
         if let Some(item) = batch.items.iter_mut().find(|item| item.receipt == receipt) {
             // Its pull requests may have moved on.
             item.result = result;
+            item.needs_user = needs_user;
             return;
         }
         batch.drop_events_of(&report.prop("link").prop("id"));
-        batch.items.push(Held { receipt, result });
+        batch.items.push(Held { receipt, result, needs_user });
         batch.first_at = batch.first_at.min(since);
     }
 
@@ -672,7 +677,7 @@ impl Reporter {
             // Needs the user: never held behind other threads.
             let urgent = |item: &Held| {
                 let outcome = item.result.prop("outcome");
-                is(&outcome, "failed") || is(&outcome, "waiting")
+                item.needs_user || is(&outcome, "failed") || is(&outcome, "waiting")
             };
             if batch.for_limit
                 || !settings.enabled

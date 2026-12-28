@@ -785,6 +785,40 @@ fn a_run_the_user_asked_for_says_so() {
     }
 }
 
+#[test]
+fn a_run_whose_agent_is_blocked_needs_the_user() {
+    let end = "2026-12-25T14:03:00.000Z";
+    let given = json!({ "source": "chat" });
+    let mut args = json!({
+        "process": { "status": "completed", "endTime": end },
+        "chat": { "processId": "c1", "status": "completed", "endTime": end },
+        "turns": talk(&[("user", "Go on", given.clone()), ("assistant", "Which one?", json!({}))]),
+    });
+    let mut blocked_at = |turn: i64| {
+        let current = json!({ "state": "blocked", "relayFrom": given, "turn": turn });
+        args["process"]["upNext"] = json!({ "tasks": [], "current": current });
+        thread("endedRun", args.clone())
+    };
+    let result = blocked_at(2);
+    assert_eq!(result, json!({ "reply": "Which one?", "blocked": true }));
+    assert!(blocked_at(0).get("blocked").is_none(), "of an earlier run");
+
+    let (_, mut told) = told_run(end, "Which one?", json!({}));
+    told["result"] = result;
+    let link = thread("runEnded", told);
+    assert_eq!(thread("nextReport", json!({ "link": link }))["needsUser"], true);
+}
+
+#[test]
+fn a_thread_with_a_next_task_goes_on_until_it_waits_for_the_user() {
+    let goes_on = |chat: Value| thread("goesOn", json!({ "chat": chat })) == json!(true);
+    let next = json!(["Then the docs"]);
+    assert!(goes_on(json!({ "status": "completed", "upNext": next })));
+    assert!(!goes_on(json!({ "status": "completed" })));
+    assert!(!goes_on(json!({ "upNext": next, "upNextHold": "blocked" })));
+    assert!(!goes_on(json!({ "upNext": next, "pendingAskUserCount": 1 })));
+}
+
 /// `runEnded` for a thread that told its first result, with `result` asked by
 /// the user and the pull requests its sandbox lists.
 fn typed_run(link: &Value, end: &str, status: &str, reply: &str, listed: Value) -> Value {

@@ -46,11 +46,6 @@ export function QuickReplyPopover({ rect, quote, onSend, onCancel, autoDictate }
     }, [rect.top, rect.bottom, rect.left]);
     const pos = place(height);
 
-    useLayoutEffect(() => {
-        const h = rootRef.current?.offsetHeight;
-        if (h && h !== height) setHeight(h);
-    });
-
     useEffect(() => {
         const id = requestAnimationFrame(() => {
             setMounted(true);
@@ -66,6 +61,12 @@ export function QuickReplyPopover({ rect, quote, onSend, onCancel, autoDictate }
         el.style.height = 'auto';
         el.style.height = `${Math.min(el.scrollHeight, MAX_TEXTAREA_PX)}px`;
     }, [value]);
+
+    // Measure after autosizing so a later focus change cannot move controls mid-click.
+    useLayoutEffect(() => {
+        const h = rootRef.current?.offsetHeight;
+        if (h && h !== height) setHeight(h);
+    });
 
     const dictation = useDictationDraft(() => valueRef.current, setValue);
 
@@ -107,26 +108,26 @@ export function QuickReplyPopover({ rect, quote, onSend, onCancel, autoDictate }
             >
                 {quote}
             </blockquote>
-            <div className="flex items-end gap-1">
-                <textarea
-                    ref={textRef}
-                    rows={1}
-                    value={value}
-                    onChange={e => setValue(e.target.value)}
-                    onKeyDown={e => {
-                        if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                            e.preventDefault();
-                            send();
-                        } else if (e.key === 'Escape') {
-                            e.preventDefault();
-                            onCancel();
-                        }
-                    }}
-                    placeholder={tr('chat.writeAReply')}
-                    aria-label={tr('chat.writeAReply')}
-                    data-testid="quick-reply-input"
-                    className="flex-1 min-w-0 resize-none bg-transparent outline-none text-[13px] leading-5 py-0.5 text-ink dark:text-ink-dark placeholder:text-[#9a9a9a] dark:placeholder:text-[#6b6b6b]"
-                />
+            <textarea
+                ref={textRef}
+                rows={1}
+                value={value}
+                onChange={e => setValue(e.target.value)}
+                onKeyDown={e => {
+                    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                        e.preventDefault();
+                        send();
+                    } else if (e.key === 'Escape') {
+                        e.preventDefault();
+                        onCancel();
+                    }
+                }}
+                placeholder={tr('chat.writeAReply')}
+                aria-label={tr('chat.writeAReply')}
+                data-testid="quick-reply-input"
+                className="w-full min-w-0 resize-none bg-transparent outline-none text-[13px] leading-5 py-0.5 text-ink dark:text-ink-dark placeholder:text-[#9a9a9a] dark:placeholder:text-[#6b6b6b]"
+            />
+            <div className="flex min-w-0 items-center justify-end gap-1">
                 <VoiceDictationButton
                     testIdPrefix="quick-reply"
                     autoStart={autoDictate}

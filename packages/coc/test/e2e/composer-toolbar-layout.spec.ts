@@ -13,6 +13,7 @@ declare global {
     interface Window {
         composerOverflows: { width: number; right: number; sendRight: number; buttons: (string | null)[] }[];
         captureComposerOverflow(html: string): Promise<void>;
+        feedReplyAudio(): void;
     }
 }
 
@@ -149,6 +150,107 @@ test('restored two-line draft has no placeholder', async ({ page }) => {
     await expect.poll(() => input.evaluate(el => getComputedStyle(el, '::before').content)).toBe('none');
     await page.screenshot({ path: test.info().outputPath('restored-draft.png') });
 });
+
+for (const scenario of [
+    { name: 'desktop', width: 1024, dark: false },
+    { name: 'phone', width: 390, dark: true },
+]) {
+    test(`dictated reply keeps the full text width: ${scenario.name}`, async ({ page }) => {
+        await page.exposeFunction('captureComposerOverflow', async () => {});
+        // Feed audio explicitly so the test needs neither a mic nor audio-device timing.
+        await page.addInitScript(() => {
+            Object.defineProperty(navigator, 'mediaDevices', {
+                configurable: true,
+                value: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }) },
+            });
+            class FakeAudioContext {
+                sampleRate = 16000;
+                destination = {};
+                createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+                createScriptProcessor() {
+                    const processor: {
+                        onaudioprocess: ((event: { inputBuffer: { getChannelData(): Float32Array } }) => void) | null;
+                        connect(): void;
+                        disconnect(): void;
+                    } = { onaudioprocess: null, connect() {}, disconnect() {} };
+                    window.feedReplyAudio = () => processor.onaudioprocess?.({
+                        inputBuffer: { getChannelData: () => new Float32Array(16000).fill(0.1) },
+                    });
+                    return processor;
+                }
+                close() { return Promise.resolve(); }
+            }
+            Object.defineProperty(window, 'AudioContext', {
+                configurable: true,
+                value: FakeAudioContext,
+            });
+        });
+        await open(page, '#repos/group-test/chats/queue_thread', scenario.width);
+        await page.evaluate(dark => document.documentElement.classList.toggle('dark', dark), scenario.dark);
+        const message = page.getByTestId('activity-chat-input');
+        await message.fill('Please confirm receipt.');
+        await page.getByTestId('activity-chat-send-btn').click();
+        const answer = page.getByText('Message received.', { exact: true });
+        await expect(answer).toBeVisible();
+        await answer.evaluate(el => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            window.getSelection()?.removeAllRanges();
+            window.getSelection()?.addRange(range);
+            document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+        });
+
+        const transcript = 'For this reply, I want to understand what happens to the repository when the sandbox is removed.';
+        let stopping = false;
+        let finishTranscribing!: () => void;
+        const transcriptionFinished = new Promise<void>(resolve => { finishTranscribing = resolve; });
+        await page.route('**/coc.v1.ServerService/TranscribeVoice', async route => {
+            if (stopping) await transcriptionFinished;
+            await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ text: transcript }) });
+        });
+        await page.getByTestId('quick-reply-voice-pill').click();
+        const popover = page.getByTestId('quick-reply-popover');
+        const input = page.getByTestId('quick-reply-input');
+        const mic = page.getByTestId('quick-reply-voice-btn');
+        const waveform = page.getByTestId('quick-reply-voice-waveform');
+        await expect(mic).toHaveAttribute('data-state', 'recording');
+        await page.evaluate(() => window.feedReplyAudio());
+        await expect(input).toHaveValue(transcript);
+
+        const expectFullWidth = async () => {
+            await expect.poll(() => input.evaluate(el => {
+                const popover = el.closest('[data-testid="quick-reply-popover"]')!;
+                const box = popover.getBoundingClientRect();
+                const style = getComputedStyle(popover);
+                const available = box.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+                    - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth);
+                const text = el.getBoundingClientRect();
+                const send = popover.querySelector('[data-testid="quick-reply-send"]')!.getBoundingClientRect();
+                return {
+                    fullWidth: Math.abs(text.width - available) < 0.5,
+                    controlsBelow: send.top >= text.bottom,
+                    sendInside: send.right <= box.right,
+                };
+            })).toEqual({ fullWidth: true, controlsBelow: true, sendInside: true });
+        };
+        await expectFullWidth();
+        await expect(waveform).toBeVisible();
+        await popover.screenshot({ path: test.info().outputPath('reply-recording.png') });
+
+        stopping = true;
+        await mic.click();
+        await expect(mic).toHaveAttribute('data-state', 'transcribing');
+        await expect(waveform).toHaveAttribute('data-frozen', 'true');
+        await expectFullWidth();
+        finishTranscribing();
+        await expect(mic).toHaveAttribute('data-state', 'idle');
+        await expect(waveform).toHaveCount(0);
+        await expectFullWidth();
+        await expect(input).toHaveValue(transcript);
+        await input.press('Escape');
+        await expect(popover).toHaveCount(0);
+    });
+}
 
 for (const scenario of [
     { name: 'idle thread with sidebar and right panel', hash: '#repos/group-test/chats/queue_thread', width: 1024 },

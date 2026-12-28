@@ -14,7 +14,7 @@ import { clearImageThumbnailCache, copyWidthFor, loadImageThumbnail } from './im
 
 /** The page width a thumbnail lays out at before it is scaled down. */
 const PAGE_WIDTH = 640;
-/** Only the start of an artifact can show, so only that much is rendered. */
+/** Only the start of a document or code can show, so only that much is kept; a cut page or SVG would not draw. */
 const MAX_CHARS = 6000;
 const FALLBACK_FILL_WIDTH = 196;
 
@@ -29,13 +29,18 @@ function cacheKey(a: ThreadArtifact, workspaceId: string): string {
     return `${a.source?.baseUrl ?? ''}|${workspaceId}|${a.id}|${a.revision ?? ''}`;
 }
 
-/** Loads (once per revision) the kind and the start of an artifact's content. */
+/** Loads (once per revision) the kind and the previewed content of an artifact. */
 export function loadThumbnailContent(a: ThreadArtifact, workspaceId: string): Promise<Loaded> {
     const key = cacheKey(a, workspaceId);
     let hit = cache.get(key);
     if (!hit) {
         hit = getCanvas(getCocClientFor(a.source?.baseUrl), workspaceId, a.id)
-            .then(doc => ({ kind: a.kind || canvasTypeOf(doc), content: (doc.content ?? '').slice(0, MAX_CHARS) }));
+            .then(doc => {
+                const kind = a.kind || canvasTypeOf(doc);
+                const content = doc.content ?? '';
+                const whole = kind === 'html' || (kind !== 'markdown' && isSvg(kind, content));
+                return { kind, content: whole ? content : content.slice(0, MAX_CHARS) };
+            });
         hit.catch(() => cache.delete(key));
         cache.set(key, hit);
         // Without a revision (a sandbox's artifacts) a change can't be seen, so the entry expires.

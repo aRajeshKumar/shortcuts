@@ -54,6 +54,26 @@ describe('ArtifactThumbnail', () => {
         expect((await screen.findByTestId('artifact-thumbnail-code')).textContent!.split('\n')).toHaveLength(14);
     });
 
+    it('keeps a long page and a long SVG whole', async () => {
+        const html = `<html><head><style>${'.a{color:red}'.repeat(600)}</style></head><body>Welcome</body></html>`;
+        const page = show('html', html);
+        expect((await screen.findByTestId('artifact-thumbnail-page')).getAttribute('srcdoc')).toContain('<body>Welcome</body>');
+        page.unmount(); clearThumbnailCacheForTests();
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg">${'<rect/>'.repeat(1000)}</svg>`;
+        show('svg', svg);
+        const src = (await screen.findByTestId('artifact-thumbnail-svg')).getAttribute('src')!;
+        expect(decodeURIComponent(src)).toContain(svg);
+    });
+
+    it('still cuts long documents and code', async () => {
+        const long = `${'x'.repeat(7000)}TAIL`;
+        const doc = show('markdown', long);
+        expect((await screen.findByTestId('artifact-thumbnail-doc')).textContent).not.toContain('TAIL');
+        doc.unmount(); clearThumbnailCacheForTests();
+        show('code', long);
+        expect((await screen.findByTestId('artifact-thumbnail-code')).textContent).toHaveLength(6000);
+    });
+
     it('keeps the icon for kinds without a preview and when loading fails', async () => {
         show('excalidraw', '{}');
         await waitFor(() => expect(getCanvas).toHaveBeenCalled());

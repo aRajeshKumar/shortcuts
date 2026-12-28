@@ -162,6 +162,27 @@ pub trait PullRequestsService {
     ) -> ProviderResult<Comment> {
         unsupported()
     }
+    /// Change the text of a comment the viewer wrote. `thread_id` and
+    /// `comment_id` are as ListReviewThreads gives them.
+    async fn update_comment(
+        &self,
+        _repository_id: &str,
+        _pull_request_id: &Id,
+        _thread_id: &str,
+        _comment_id: &str,
+        _body: &str,
+    ) -> ProviderResult<Comment> {
+        unsupported()
+    }
+    async fn delete_comment(
+        &self,
+        _repository_id: &str,
+        _pull_request_id: &Id,
+        _thread_id: &str,
+        _comment_id: &str,
+    ) -> ProviderResult<()> {
+        unsupported()
+    }
     async fn set_thread_resolved(
         &self,
         _repository_id: &str,

@@ -325,7 +325,15 @@ fn map_thread_context(thread: &Value) -> Option<ThreadContext> {
 }
 
 fn map_thread(thread: &Value) -> CommentThread {
-    let comments = get_array(thread, "comments").cloned().unwrap_or_default();
+    // Deleted comments stay in the thread, marked isDeleted.
+    let comments: Vec<Value> = get_array(thread, "comments")
+        .map(|all| {
+            all.iter()
+                .filter(|c| get(c, "isDeleted") != Some(&Value::Bool(true)))
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default();
     let system = !comments.is_empty()
         && comments.iter().all(|c| {
             matches!(get(c, "commentType"), Some(v) if v.as_i64() == Some(3) || v.as_str() == Some("system"))
@@ -665,6 +673,13 @@ async fn join_all<'a, T>(futures: Vec<Pin<Box<dyn Future<Output = T> + Send + 'a
     })
     .await;
     done.into_iter().map(|v| v.expect("future completed")).collect()
+}
+
+fn ado_number(value: &str, what: &str) -> ProviderResult<i64> {
+    value
+        .trim()
+        .parse::<i64>()
+        .map_err(|_| ProviderError::other(format!("Invalid {what} id: {value}")))
 }
 
 fn num(id: &Id) -> Res<i64> {
@@ -1439,7 +1454,14 @@ impl PullRequestsService for AdoPullRequests {
         id: &Id,
     ) -> ProviderResult<Vec<CommentThread>> {
         let threads = self.rest.get_threads(self.effective(repository_id), num(id)?).await?;
-        Ok(threads.iter().map(map_thread).collect())
+        // A thread whose comments were all deleted is gone from ADO's own page.
+        let all_deleted = |thread: &&Value| {
+            get_array(thread, "comments").is_some_and(|all| {
+                !all.is_empty()
+                    && all.iter().all(|c| get(c, "isDeleted") == Some(&Value::Bool(true)))
+            })
+        };
+        Ok(threads.iter().filter(|t| !all_deleted(t)).map(map_thread).collect())
     }
 
     async fn create_thread(
@@ -1608,6 +1630,38 @@ impl PullRequestsService for AdoPullRequests {
             .create_comment(self.effective(repository_id), num(id)?, thread, comment)
             .await?;
         Ok(map_comment(&created))
+    }
+
+    async fn update_comment(
+        &self,
+        repository_id: &str,
+        id: &Id,
+        thread_id: &str,
+        comment_id: &str,
+        body: &str,
+    ) -> ProviderResult<Comment> {
+        let (thread, comment) =
+            (ado_number(thread_id, "thread")?, ado_number(comment_id, "comment")?);
+        let updated = self
+            .rest
+            .update_comment(self.effective(repository_id), num(id)?, thread, comment, body)
+            .await?;
+        Ok(map_comment(&updated))
+    }
+
+    async fn delete_comment(
+        &self,
+        repository_id: &str,
+        id: &Id,
+        thread_id: &str,
+        comment_id: &str,
+    ) -> ProviderResult<()> {
+        let (thread, comment) =
+            (ado_number(thread_id, "thread")?, ado_number(comment_id, "comment")?);
+        Ok(self
+            .rest
+            .delete_comment(self.effective(repository_id), num(id)?, thread, comment)
+            .await?)
     }
 
     async fn set_thread_resolved(

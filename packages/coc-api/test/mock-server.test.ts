@@ -672,6 +672,19 @@ describe('mock CoC server', () => {
         expect(threads.filter(t => t.kind === ReviewThreadKind.REVIEW_SUMMARY).map(t => [t.comments[0]?.body, t.canReply])).toEqual([['Two things', false]]);
         await expect(prs.createReviewComment({ repoId, number: 1316, parentId: 'nope', body: 'x' })).rejects.toMatchObject({ code: Code.NotFound });
 
+        // Your own comments can be edited and deleted; a thread whose last comment goes is gone.
+        const place = { repoId, number: 1316, threadId: thread!.id, commentId: comment!.id };
+        expect((await prs.updateReviewComment({ ...place, body: 'Agreed, thanks' })).comment?.body).toBe('Agreed, thanks');
+        await expect(prs.updateReviewComment({ ...place, body: ' ' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(prs.updateReviewComment({ repoId, number: 1312, threadId: 't12-1', commentId: 'c12-1', body: 'x' }))
+            .rejects.toMatchObject({ code: Code.PermissionDenied });
+        await prs.deleteReviewComment(place);
+        await prs.deleteReviewComment({ repoId, number: 1316, threadId: general!.id, commentId: general!.comments[0]!.id });
+        const left = (await prs.listReviewThreads({ repoId, number: 1316 })).threads;
+        expect(left.find(t => t.id === thread!.id)?.comments.map(c => c.body)).toEqual(['Line note']);
+        expect(left.some(t => t.id === general!.id)).toBe(false);
+        await expect(prs.deleteReviewComment(place)).rejects.toMatchObject({ code: Code.NotFound });
+
         const log = await prs.getCheckLog({ repoId, number: 1310, checkId: 'ck3', tailLines: 3 });
         expect(log.lines).toHaveLength(3);
         expect(log.lines.at(-1)).toContain('exit code 1');

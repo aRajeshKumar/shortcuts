@@ -941,6 +941,54 @@ async fn replies_to_the_thread_root() {
     );
 }
 
+#[tokio::test]
+async fn edits_each_kind_of_comment_where_it_lives() {
+    let (base, log) = serve(|req| match req.route().as_str() {
+        "PUT /repos/o/r/pulls/7/reviews/9" => ok(
+            json!({ "id": 9, "user": user(1, "me"), "body": "new", "submitted_at": "2026-12-01T00:00:00Z" }),
+        ),
+        _ => ok(comment_json(30, json!({ "body": "new" }))),
+    });
+    let service = prs(&base);
+    let line = service.update_comment("o/r", &Id::Num(7), "30", "30", "new").await.unwrap();
+    assert_eq!((line.id, line.body.as_str()), (Id::Num(30), "new"));
+    let talk = service
+        .update_comment("o/r", &Id::Num(7), "comment-30", "comment-30", "new")
+        .await
+        .unwrap();
+    assert_eq!(talk.id, Id::Str("comment-30".into()));
+    let review =
+        service.update_comment("o/r", &Id::Num(7), "review-9", "review-9", "new").await.unwrap();
+    assert_eq!((review.id, review.body.as_str()), (Id::Str("review-9".into()), "new"));
+    assert_eq!(
+        paths(&log),
+        [
+            "PATCH /repos/o/r/pulls/comments/30",
+            "PATCH /repos/o/r/issues/comments/30",
+            "PUT /repos/o/r/pulls/7/reviews/9",
+        ]
+    );
+    assert_eq!(log.lock().unwrap()[0].body, r#"{"body":"new"}"#);
+    let err =
+        service.update_comment("o/r", &Id::Num(7), "x", "comment-x", "new").await.unwrap_err();
+    assert_eq!(err.message(), "Invalid comment id: comment-x");
+}
+
+#[tokio::test]
+async fn deletes_line_and_conversation_comments_but_not_reviews() {
+    let (base, log) = serve(|_| ok(json!(null)));
+    let service = prs(&base);
+    service.delete_comment("o/r", &Id::Num(7), "30", "31").await.unwrap();
+    service.delete_comment("o/r", &Id::Num(7), "comment-5", "comment-5").await.unwrap();
+    assert_eq!(
+        paths(&log),
+        ["DELETE /repos/o/r/pulls/comments/31", "DELETE /repos/o/r/issues/comments/5"]
+    );
+    let err = service.delete_comment("o/r", &Id::Num(7), "review-9", "review-9").await.unwrap_err();
+    assert!(matches!(err, ProviderError::Precondition { .. }));
+    assert_eq!(err.message(), "GitHub can't delete a submitted review; edit its text instead");
+}
+
 fn threads_server() -> (String, Log) {
     serve(|req| match req.route().as_str() {
         "GET /repos/o/r/pulls/7/comments" => ok(json!([

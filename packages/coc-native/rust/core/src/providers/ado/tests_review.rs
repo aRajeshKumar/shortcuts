@@ -483,3 +483,25 @@ async fn an_unknown_thread_status_is_not_sent_as_null() {
     voter(&f).set_thread_status("repo", &id(42), "7", "bogus").await.unwrap();
     assert_eq!(f.call("git.updateThread").body, json!({}));
 }
+
+#[tokio::test]
+async fn edits_and_deletes_a_thread_comment() {
+    let f = fixture();
+    f.route(
+        "git.updateComment",
+        vec![ok(
+            json!({ "id": 2, "content": "fixed", "author": { "id": "me", "displayName": "Me" } }),
+        )],
+    );
+    f.route("git.deleteComment", vec![ok(json!(null))]);
+    let a = voter(&f);
+    let comment = a.update_comment("repo", &id(42), "7", "2", "fixed").await.unwrap();
+    assert_eq!((comment.id.as_string(), comment.body.as_str()), ("2".to_string(), "fixed"));
+    let sent = f.call("git.updateComment");
+    assert_eq!(sent.body, json!({ "content": "fixed" }));
+    assert!(sent.url.contains("/proj/repo/42/7/2"), "{}", sent.url);
+    a.delete_comment("repo", &id(42), "7", "2").await.unwrap();
+    assert!(f.call("git.deleteComment").url.contains("/42/7/2"));
+    let err = a.update_comment("repo", &id(42), "seven", "2", "x").await.unwrap_err();
+    assert_eq!(err.message(), "Invalid thread id: seven");
+}

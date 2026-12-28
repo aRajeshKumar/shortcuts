@@ -170,6 +170,24 @@ async fn reads_and_writes_go_to_the_provider_and_only_the_repo_is_nodes() {
     assert_eq!(none["code"], "invalid_argument");
     front.node_got();
 
+    // Your own comments are edited and deleted where GitHub keeps them.
+    let place = json!({ "repoId": "github", "number": 7, "threadId": "comment-5", "commentId": "comment-5" });
+    let mut edit = place.clone();
+    edit["body"] = json!("new");
+    let edited = rpc("UpdateReviewComment", edit).await;
+    assert!(edited["comment"].is_object(), "{edited}");
+    let deleted = rpc("DeleteReviewComment", place.clone()).await;
+    assert!(deleted.get("code").is_none(), "{deleted}");
+    assert_eq!(taken(&calls), ["/repos/acme/app/issues/comments/5"; 2]);
+    let blank = rpc("UpdateReviewComment", place).await;
+    assert_eq!(blank["code"], "invalid_argument");
+    let review =
+        json!({ "repoId": "github", "number": 7, "threadId": "review-9", "commentId": "review-9" });
+    let refused = rpc("DeleteReviewComment", review).await;
+    assert_eq!(refused["code"], "failed_precondition", "{refused}");
+    assert_eq!(taken(&calls), Vec::<String>::new());
+    front.node_got();
+
     // The list of a repo that a page shows is read ahead; the diff of the same
     // commits is not read again.
     front.store("pull_requests/read-ahead", json!({ "repoIds": ["github"] })).await;

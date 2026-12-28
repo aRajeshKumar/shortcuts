@@ -288,6 +288,41 @@ impl PullRequestsRest {
         .map_err(Fail::wrapper(format!("Failed to add reviewers to PR {id}")))
     }
 
+    pub async fn update_comment(
+        &self,
+        repo: &str,
+        id: i64,
+        thread_id: i64,
+        comment_id: i64,
+        content: &str,
+    ) -> Res<Value> {
+        let api = self.git().await?;
+        let mut params = self.pr_params(repo, id);
+        params["threadId"] = json!(thread_id);
+        params["commentId"] = json!(comment_id);
+        api.json("git.updateComment", params, Some(json!({"content": content})), None, false)
+            .await
+            .map(|v| v.unwrap_or(Value::Null))
+            .map_err(Fail::wrapper(format!("Failed to edit comment {comment_id} on PR {id}")))
+    }
+
+    pub async fn delete_comment(
+        &self,
+        repo: &str,
+        id: i64,
+        thread_id: i64,
+        comment_id: i64,
+    ) -> Res<()> {
+        let api = self.git().await?;
+        let mut params = self.pr_params(repo, id);
+        params["threadId"] = json!(thread_id);
+        params["commentId"] = json!(comment_id);
+        api.json("git.deleteComment", params, None, None, false)
+            .await
+            .map(|_| ())
+            .map_err(Fail::wrapper(format!("Failed to delete comment {comment_id} on PR {id}")))
+    }
+
     pub async fn remove_reviewer(&self, repo: &str, id: i64, reviewer_id: &str) -> Res<()> {
         let api = self.git().await?;
         let mut params = self.pr_params(repo, id);

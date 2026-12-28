@@ -80,6 +80,13 @@ service PullRequestService {
   // ListPeople finds people to ask for a review: the repo's assignable users
   // on GitHub, the members of the project's teams on Azure DevOps.
   rpc ListPeople(ListPeopleRequest) returns (ListPeopleResponse);
+  // UpdateReviewComment changes the text of a comment the user wrote: a line
+  // comment, a conversation comment or a review's text on GitHub, a thread
+  // comment on Azure DevOps. The provider refuses other people's comments.
+  rpc UpdateReviewComment(UpdateReviewCommentRequest) returns (UpdateReviewCommentResponse);
+  // DeleteReviewComment removes a comment the user wrote. GitHub can't delete a
+  // submitted review's text: FailedPrecondition.
+  rpc DeleteReviewComment(DeleteReviewCommentRequest) returns (DeleteReviewCommentResponse);
 }
 
 // Error detail on Unauthenticated answers when the repo's provider has no
@@ -707,3 +714,26 @@ message ListPeopleRequest {
 message ListPeopleResponse {
   repeated Person people = 1;
 }
+
+message UpdateReviewCommentRequest {
+  string repo_id = 1;
+  int32 number = 2;
+  // ReviewThread.id and ReviewComment.id as ListReviewThreads gives them.
+  string thread_id = 3;
+  string comment_id = 4;
+  // Markdown.
+  string body = 5;
+}
+
+message UpdateReviewCommentResponse {
+  ReviewComment comment = 1;
+}
+
+message DeleteReviewCommentRequest {
+  string repo_id = 1;
+  int32 number = 2;
+  string thread_id = 3;
+  string comment_id = 4;
+}
+
+message DeleteReviewCommentResponse {}

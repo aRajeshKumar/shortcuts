@@ -519,6 +519,30 @@ fn discussion_id(thread_id: &str, what: &str) -> ProviderResult<Json> {
     Ok(Json::Num(thread_id.parse::<f64>().unwrap_or(f64::NAN)))
 }
 
+/// Where a comment lives on GitHub, from the id ListReviewThreads gives it:
+/// a bare number is a line comment, `comment-N` a conversation comment and
+/// `review-N` a review's body.
+enum CommentKind {
+    Line(Json),
+    Conversation(Json),
+    Review(Json),
+}
+
+fn comment_kind(comment_id: &str) -> ProviderResult<CommentKind> {
+    let number = |digits: &str| {
+        (!digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| Json::Num(digits.parse::<f64>().unwrap_or(f64::NAN)))
+    };
+    let kind = if let Some(rest) = comment_id.strip_prefix("comment-") {
+        number(rest).map(CommentKind::Conversation)
+    } else if let Some(rest) = comment_id.strip_prefix("review-") {
+        number(rest).map(CommentKind::Review)
+    } else {
+        number(comment_id).map(CommentKind::Line)
+    };
+    kind.ok_or_else(|| ProviderError::other(format!("Invalid comment id: {comment_id}")))
+}
+
 fn review_event(event: &str) -> Option<&'static str> {
     match event {
         "approve" => Some("APPROVE"),
@@ -1479,6 +1503,57 @@ impl PullRequestsService for GitHubPullRequests {
             )
             .await?;
         Ok(map_comment(&data))
+    }
+
+    async fn update_comment(
+        &self,
+        _repository_id: &str,
+        pull_request_id: &Id,
+        _thread_id: &str,
+        comment_id: &str,
+        body: &str,
+    ) -> ProviderResult<Comment> {
+        let body = Some(jstr(body));
+        match comment_kind(comment_id)? {
+            CommentKind::Line(id) => {
+                let params = self.params(vec![("comment_id", Some(id)), ("body", body)]);
+                Ok(map_comment(&self.api.json("pulls.updateReviewComment", params).await?))
+            }
+            CommentKind::Conversation(id) => {
+                let params = self.params(vec![("comment_id", Some(id)), ("body", body)]);
+                let data = self.api.json("issues.updateComment", params).await?;
+                Ok(map_conversation_comment(&data).comments.remove(0))
+            }
+            CommentKind::Review(id) => {
+                let params = self.params(vec![
+                    ("pull_number", Some(Self::number(pull_request_id))),
+                    ("review_id", Some(id)),
+                    ("body", body),
+                ]);
+                let data = self.api.json("pulls.updateReview", params).await?;
+                Ok(map_review_summary(&data).comments.remove(0))
+            }
+        }
+    }
+
+    async fn delete_comment(
+        &self,
+        _repository_id: &str,
+        _pull_request_id: &Id,
+        _thread_id: &str,
+        comment_id: &str,
+    ) -> ProviderResult<()> {
+        let route = match comment_kind(comment_id)? {
+            CommentKind::Line(id) => ("pulls.deleteReviewComment", id),
+            CommentKind::Conversation(id) => ("issues.deleteComment", id),
+            CommentKind::Review(_) => {
+                return Err(ProviderError::precondition(
+                    "GitHub can't delete a submitted review; edit its text instead",
+                ));
+            }
+        };
+        self.api.request(route.0, self.params(vec![("comment_id", Some(route.1))])).await?;
+        Ok(())
     }
 
     async fn set_thread_resolved(

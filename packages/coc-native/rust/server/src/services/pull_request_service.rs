@@ -21,7 +21,9 @@ use coc_api::v1::{
     ReviewCommentPosition, ReviewEvent, ReviewThread, ReviewThreadKind, ReviewVote, Reviewer,
     SetAutoMergeRequest, SetAutoMergeResponse, SubmitReviewRequest, SubmitReviewResponse,
     UpdatePullRequestRequest, UpdatePullRequestResponse, AddReviewersRequest, AddReviewersResponse,
-    RemoveReviewerRequest, RemoveReviewerResponse, ListPeopleRequest, ListPeopleResponse, UpdateReviewThreadRequest,
+    RemoveReviewerRequest, RemoveReviewerResponse, ListPeopleRequest, ListPeopleResponse,
+    UpdateReviewCommentRequest, UpdateReviewCommentResponse, DeleteReviewCommentRequest,
+    DeleteReviewCommentResponse, UpdateReviewThreadRequest,
     UpdateReviewThreadResponse, UpdateReviewerRequest, UpdateReviewerResponse,
 };
 use coc_api::{Message, Name};
@@ -72,6 +74,8 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     method(registry, &actions, "AddReviewers", add_reviewers);
     method(registry, &actions, "RemoveReviewer", remove_reviewer);
     method(registry, &actions, "ListPeople", people);
+    method(registry, &actions, "UpdateReviewComment", update_review_comment);
+    method(registry, &actions, "DeleteReviewComment", delete_review_comment);
     if let Some(chats) = &context.stores.chats {
         pull_request_state::register(registry, &context.node, chats);
     }
@@ -553,6 +557,30 @@ async fn people(actions: Actions, req: ListPeopleRequest) -> Result<ListPeopleRe
     need(&req.repo_id, "repo_id")?;
     let found = actions.people(&req.repo_id, js_trim(&req.query)).await?;
     Ok(ListPeopleResponse { people: found.iter().map(person).collect() })
+}
+
+async fn update_review_comment(
+    actions: Actions,
+    req: UpdateReviewCommentRequest,
+) -> Result<UpdateReviewCommentResponse, Answer> {
+    let number = needed_pull_request(&req.repo_id, req.number)?;
+    need(&req.thread_id, "thread_id")?;
+    need(&req.comment_id, "comment_id")?;
+    need(&req.body, "body")?;
+    let place = (req.thread_id, req.comment_id);
+    let updated = actions.update_comment(&req.repo_id, &number, place, req.body).await?;
+    Ok(UpdateReviewCommentResponse { comment: Some(comment(&updated)) })
+}
+
+async fn delete_review_comment(
+    actions: Actions,
+    req: DeleteReviewCommentRequest,
+) -> Result<DeleteReviewCommentResponse, Answer> {
+    let number = needed_pull_request(&req.repo_id, req.number)?;
+    need(&req.thread_id, "thread_id")?;
+    need(&req.comment_id, "comment_id")?;
+    actions.delete_comment(&req.repo_id, &number, (req.thread_id, req.comment_id)).await?;
+    Ok(DeleteReviewCommentResponse {})
 }
 
 /// What AddReviewers and RemoveReviewer take for a person.

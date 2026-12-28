@@ -363,6 +363,26 @@ async fn get_threads_maps_comments() {
 }
 
 #[tokio::test]
+async fn get_threads_leaves_out_deleted_comments() {
+    let f = fixture();
+    let comment = |id: i64, deleted: bool| {
+        json!({ "id": id, "content": format!("c{id}"), "commentType": "text", "isDeleted": deleted,
+                "author": { "id": "u1", "displayName": "Ann" } })
+    };
+    f.route(
+        "git.getThreads",
+        vec![ok(json!({ "count": 2, "value": [
+            { "id": 1, "status": "active", "comments": [comment(1, false), comment(2, true)] },
+            { "id": 2, "status": "active", "comments": [comment(1, true)] },
+        ] }))],
+    );
+    let threads = adapter(&f).get_threads("repo", &id(7)).await.unwrap();
+    assert_eq!(threads.len(), 1);
+    let bodies: Vec<_> = threads[0].comments.iter().map(|c| c.body.as_str()).collect();
+    assert_eq!(bodies, ["c1"]);
+}
+
+#[tokio::test]
 async fn get_commits_and_file_bytes() {
     let f = fixture();
     f.route(

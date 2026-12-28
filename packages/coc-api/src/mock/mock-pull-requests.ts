@@ -305,6 +305,15 @@ export function createMockPullRequestService(repos: Record<string, MockPullReque
         }
         return found;
     };
+    /** A comment the mock user wrote, found by thread and comment id. */
+    const ownComment = (req: { repoId: string; number: number; threadId: string; commentId: string }) => {
+        const threads = one(req.repoId, positive(req.number)).threads;
+        const at = threads.findIndex(t => t.id === req.threadId);
+        const comment = threads[at]?.comments.find(c => c.id === req.commentId);
+        if (!comment) {throw new ConnectError(`comment ${req.commentId} not found`, Code.NotFound);}
+        if (comment.author?.id !== MOCK_ME.id) {throw new ConnectError('only your own comments can be changed', Code.PermissionDenied);}
+        return { threads, at, thread: threads[at], comment };
+    };
     return {
         listPullRequests(req) {
             const states = wanted[req.filter];
@@ -495,6 +504,18 @@ export function createMockPullRequestService(repos: Record<string, MockPullReque
             const q = req.query.trim().toLowerCase();
             return { people: MOCK_PEOPLE.filter(m => !q || m.name.toLowerCase().includes(q) || m.login.toLowerCase().includes(q))
                 .map(m => ({ $typeName: 'coc.v1.Person' as const, ...m, avatarUrl: '' })) };
+        },
+        updateReviewComment(req) {
+            const { comment } = ownComment(req);
+            if (!req.body.trim()) {throw new ConnectError('body is required', Code.InvalidArgument);}
+            comment.body = req.body;
+            return { comment };
+        },
+        deleteReviewComment(req) {
+            const { threads, at, thread: t, comment } = ownComment(req);
+            t.comments.splice(t.comments.indexOf(comment), 1);
+            if (!t.comments.length) {threads.splice(at, 1);}
+            return {};
         },
         setAutoMerge(req) {
             const p = one(req.repoId, req.number).pullRequest;

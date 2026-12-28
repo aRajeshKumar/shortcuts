@@ -1170,6 +1170,36 @@ impl Actions {
         write.await.map(|_| ())
     }
 
+    /// `place` is (thread id, comment id).
+    pub async fn update_comment(
+        &self,
+        repo_id: &str,
+        number: &str,
+        place: (String, String),
+        body: String,
+    ) -> Outcome<Comment> {
+        let write =
+            self.write(repo_id, number, Changes::Threads, move |service, repo, pr| async move {
+                let (thread, comment) = place;
+                Ok(provider!(service, update_comment(&repo, &pr, &thread, &comment, &body))?)
+            });
+        write.await.map(|(_, comment)| comment)
+    }
+
+    pub async fn delete_comment(
+        &self,
+        repo_id: &str,
+        number: &str,
+        place: (String, String),
+    ) -> Outcome<()> {
+        let write =
+            self.write(repo_id, number, Changes::Threads, move |service, repo, pr| async move {
+                let (thread, comment) = place;
+                Ok(provider!(service, delete_comment(&repo, &pr, &thread, &comment))?)
+            });
+        write.await.map(|_| ())
+    }
+
     /// People who can be asked to review in `repo_id`, read fresh each time.
     pub async fn people(&self, repo_id: &str, query: &str) -> Outcome<Vec<Identity>> {
         let repo = self.repo(repo_id).await?;

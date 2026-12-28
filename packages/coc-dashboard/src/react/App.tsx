@@ -14,6 +14,8 @@ import { GitReviewPopOutProvider } from './contexts/GitReviewPopOutContext';
 import { FloatingChatsProvider } from './contexts/FloatingChatsContext';
 import { ThemeProvider } from './layout/ThemeProvider';
 import { TopBar } from './layout/TopBar';
+import { isMacDesktopShell } from './hooks/ui/useDesktopShell';
+import { cn } from './ui/cn';
 import { GlobalStatusDock } from './layout/GlobalStatusDock';
 import { SecurityBanner } from './layout/SecurityBanner';
 import { SandboxDiskWarningBanner } from './layout/SandboxDiskWarningBanner';
@@ -242,6 +244,7 @@ function AppInner() {
     // The Projects look routes from the hash and never sets `selectedRepoId`,
     // so there the open project comes from the hash.
     const projectsShell = useProjectsShellEnabled();
+    const macDesktop = useMemo(() => isMacDesktopShell(), []);
     // Admin overlays the current view, so an admin hash keeps the project underneath.
     const [shellHash, setShellHash] = useState(() => window.location.hash);
     useEffect(() => {
@@ -367,7 +370,10 @@ function AppInner() {
                     only spans the sidebar) paints the app background rather than the bare (black) window, matching the
                     detail-pane fill on the chat view. */}
                 <div className="flex flex-col h-full bg-white dark:bg-page-dark">
-                    <div className={projectsShell ? 'contents' : 'max-h-[50%] shrink-0 overflow-y-auto md:contents'}>
+                    {/* Top-of-window warnings. In the macOS desktop app the traffic lights overlay the window's top-left,
+                        so `mac-desktop-notices` (tailwind.css) puts a title-bar strip above them while any is shown. */}
+                    <div className={cn(projectsShell ? 'contents' : 'max-h-[50%] shrink-0 overflow-y-auto md:contents',
+                        macDesktop && 'mac-desktop-notices')} data-testid="app-top-notices">
                         <ServerUpdateBanner
                             visible={serverUpdate.visible}
                             onReload={serverUpdate.reload}

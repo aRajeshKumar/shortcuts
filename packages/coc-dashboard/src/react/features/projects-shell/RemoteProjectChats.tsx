@@ -577,12 +577,12 @@ function RestoreSandbox({ chat, onChanged }: { chat: SandboxThread; onChanged: (
         }
     };
     return (
-        <div className="flex flex-none items-center gap-2 px-4 py-1.5 text-[12px]" data-testid="projects-sandbox-restore-bar">
-            <button type="button" disabled={busy} onClick={() => void restore()} data-testid="projects-sandbox-restore" className="rounded border border-line-strong px-2 py-0.5 hover:bg-panel disabled:opacity-50 dark:border-[#3a3a3a] dark:hover:bg-hover-dark-soft">
+        <span className="flex flex-none items-center gap-2" data-testid="projects-sandbox-restore-bar">
+            {error && <span role="alert" className="text-[#dc2626]">{error}</span>}
+            <button type="button" disabled={busy} onClick={() => void restore()} data-testid="projects-sandbox-restore" className="whitespace-nowrap rounded border border-line-strong px-2 py-px hover:bg-panel disabled:opacity-50 dark:border-[#3a3a3a] dark:hover:bg-hover-dark-soft">
                 {busy ? tr('projects.restoring') : tr('projects.restoreSandbox')}
             </button>
-            {error && <span role="alert" className="text-[#dc2626]">{error}</span>}
-        </div>
+        </span>
     );
 }
 
@@ -937,6 +937,7 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
     const slot = headerActions;
     const canForget = owned && (chat.state === SandboxThreadState.FAILED || chat.chatLost || chat.sandboxState === SandboxState.REMOVED);
     const canStartAgain = owned && chat.chatLost && !!chat.brief;
+    const canRestore = owned && chat.state === SandboxThreadState.STARTED && chat.online && reachable && chat.sandboxState === SandboxState.PARKED;
     const startAgainButton = canStartAgain && (
         <button type="button" onClick={() => void startAgain()} data-testid="projects-remote-start-again" className="flex-none whitespace-nowrap px-1 text-[12px] font-medium text-[#0078d4] hover:underline">{tr('projects.startAgain')}</button>
     );
@@ -965,8 +966,13 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
                 )}
             {moving.move && <ThreadMoveBar key={moving.move.id} projectId={project.workspaceId} move={moving.move} onChanged={() => void moving.reload()} />}
             {choosing && <MoveThreadDialog projectId={project.workspaceId} thread={chat} onClose={() => setChoosing(false)} onStarted={() => void moving.reload()} />}
-            {owned && chat.state === SandboxThreadState.STARTED && chat.online && reachable && chat.sandboxState === SandboxState.PARKED && <RestoreSandbox chat={chat} onChanged={reload} />}
-            {note && <div role="status" data-testid="projects-remote-note" className="flex-none border-b border-line bg-[#f7f7f7] px-4 py-1.5 text-[12px] text-ink-soft dark:border-[#2b2b2b] dark:bg-[#1f1f1f] dark:text-ink-dark-soft"><SkillErrorLink message={note} /></div>}
+            {/* The note and the Restore button share one compact row: the text takes the room, the button sits at its end. */}
+            {(note || canRestore) && (
+                <div className="flex flex-none items-center gap-3 border-b border-line bg-[#f7f7f7] px-4 py-1 text-[12px] leading-snug text-ink-soft dark:border-[#2b2b2b] dark:bg-[#1f1f1f] dark:text-ink-dark-soft">
+                    {note && <div role="status" data-testid="projects-remote-note" className="min-w-0 flex-1 [overflow-wrap:anywhere]"><SkillErrorLink message={note} /></div>}
+                    {canRestore && <span className="ml-auto flex-none"><RestoreSandbox chat={chat} onChanged={reload} /></span>}
+                </div>
+            )}
             {owned && chat.chatLost && !chat.brief && chat.title && (
                 <details data-testid="projects-remote-lost-brief" className="flex-none border-b border-line px-4 py-1.5 text-[12px] text-ink-soft dark:border-[#2b2b2b] dark:text-ink-dark-soft">
                     <summary className="cursor-pointer">{tr('projects.threadTitle')}</summary>

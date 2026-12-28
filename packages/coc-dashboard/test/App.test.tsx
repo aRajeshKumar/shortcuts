@@ -6,7 +6,7 @@
  * AppNotificationWiring.test.tsx.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, act, waitFor, screen } from '@testing-library/react';
 import { emitServerChange } from './helpers/server-changes';
 import { emitChatChange } from './helpers/chat-changes';
@@ -542,6 +542,27 @@ describe('App connection-lost toast', () => {
         await waitFor(() =>
             expect(mockAddToast).toHaveBeenCalledWith('Connection lost — reconnecting…', 'error'),
         );
+    });
+});
+
+describe('App top-of-window warnings on the macOS desktop app', () => {
+    beforeEach(() => {
+        mockAppState = makeAppState();
+        mockGetUserPreferences.mockResolvedValue({});
+        mockQueueList.mockResolvedValue({ queued: [], running: [] });
+        mockModelsList.mockResolvedValue([]);
+    });
+    afterEach(() => { delete (window as { cocDesktop?: unknown }).cocDesktop; });
+
+    it('keeps the warnings below a title-bar strip, clear of the traffic lights', () => {
+        (window as { cocDesktop?: unknown }).cocDesktop = { isDesktop: true, platform: 'darwin' };
+        render(<App />);
+        expect(screen.getByTestId('app-top-notices').className).toContain('mac-desktop-notices');
+    });
+
+    it('leaves the browser layout unchanged', () => {
+        render(<App />);
+        expect(screen.getByTestId('app-top-notices').className).not.toContain('mac-desktop-notices');
     });
 });
 

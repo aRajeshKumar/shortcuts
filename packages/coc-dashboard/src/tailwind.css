@@ -8,6 +8,17 @@
 
 @tailwind utilities;
 
+/* macOS desktop app: the traffic lights overlay the window's top-left (hiddenInset, lights at y 13), so warnings shown
+   above the app shell start below a title-bar strip that also moves the window. The strip shows only while a warning
+   does (hidden banners render nothing). Kept outside @layer so the ::before rule is never purged. */
+.mac-desktop-notices:not(:empty)::before {
+    content: '';
+    display: block;
+    height: 28px;
+    flex-shrink: 0;
+    -webkit-app-region: drag;
+}
+
 @layer utilities {
     /* Electron desktop: make an element draggable as the window title bar.
        Interactive children opt out automatically via no-drag overrides below.

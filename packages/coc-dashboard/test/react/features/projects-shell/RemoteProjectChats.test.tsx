@@ -690,7 +690,10 @@ describe('RemoteChatPane', () => {
     it('restores a closed sandbox from its kept branch', async () => {
         listed(chat({ sandboxState: SandboxState.PARKED }));
         render(<RemoteChatPane project={project} linkId="rc1" />);
-        fireEvent.click(await screen.findByTestId('projects-sandbox-restore'));
+        const restore = await screen.findByTestId('projects-sandbox-restore');
+        // One compact row: the closed note and its Restore button share it.
+        expect(screen.getByTestId('projects-remote-note').parentElement).toBe(restore.closest('[data-testid="projects-sandbox-restore-bar"]')?.parentElement?.parentElement);
+        fireEvent.click(restore);
         await waitFor(() => expect(sandboxRpc.updateSandbox).toHaveBeenCalledWith({ sandbox: { id: 'sb1', state: SandboxState.READY }, updateMask: { paths: ['state'] } }, REMOTE));
     });
 

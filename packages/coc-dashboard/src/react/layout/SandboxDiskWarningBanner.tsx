@@ -130,7 +130,7 @@ function Notice({ host, kind, freeBytes, threshold, largest, identity, measuredA
         <div role="alert" aria-live="polite" data-testid={`sandbox-disk-warning-${kind}`}
             className="w-full border-b border-amber-500/50 bg-amber-50 px-4 py-2 text-amber-950 dark:bg-amber-950/40 dark:text-amber-100">
             <div className="flex items-center gap-2 text-sm leading-snug">
-                <strong className="min-w-0 flex-1">{kind === 'free'
+                <strong className="min-w-0 flex-1 [overflow-wrap:anywhere]">{kind === 'free'
                     ? freeBytes === undefined ? tr('layout.sandboxDiskLowFreeUnknown', { host }) : tr('layout.sandboxDiskLowFree', { host, free: formatGb(freeBytes) })
                     : tr('layout.sandboxDiskLargeSandbox', { host, threshold: threshold ?? '' })}</strong>
                 {isMobile && hasDetails && (

@@ -1045,14 +1045,14 @@ exports[`Rust front services > saves settings 1`] = `
   "["GetSettings","repo",{}] | 200 {"values":{"defaultModel":" m ","disabledLlmTools":["web_search","web_search"],"maxRalphIterations":7}}",
   "["UpdateSettings","repo",{"values":{}}] | 400 {"code":"invalid_argument","message":"no settings given"}",
   "["GetSettings","repo",{}] | 200 {"values":{"defaultModel":" m ","disabledLlmTools":["web_search","web_search"],"maxRalphIterations":7}}",
-  "["UpdateSettings","server",{"values":{"toolCompactness":2,"model":"m"}}] | 200 14460 characters, e39eb438544c93ce759c02493320a49c9f3657ef2335e1135acb85157b321b63",
-  "["GetSettings","server",{"keys":["toolCompactness","model","timeout"]}] | 200 10712 characters, 5e79647362649e0e2d74c690f1d7c5aceb8aa36ff526146e9ecd6fca8b123dcb",
+  "["UpdateSettings","server",{"values":{"toolCompactness":2,"model":"m"}}] | 200 14331 characters, fd6f20084722d201cb26924394c615053007ca2153e675e2940dde5f33e4b889",
+  "["GetSettings","server",{"keys":["toolCompactness","model","timeout"]}] | 200 10601 characters, b9dc9ecfc7cef26095116124b278d6c553df745d5c69030df4cc5e5ae10714e3",
   "["UpdateSettings","server",{"values":{"toolCompactness":"many"}}] | 400 {"code":"invalid_argument","message":"toolCompactness must be 0, 1, 2, or 3"}",
-  "["GetSettings","server",{"keys":["toolCompactness","model","timeout"]}] | 200 10712 characters, 5e79647362649e0e2d74c690f1d7c5aceb8aa36ff526146e9ecd6fca8b123dcb",
+  "["GetSettings","server",{"keys":["toolCompactness","model","timeout"]}] | 200 10601 characters, b9dc9ecfc7cef26095116124b278d6c553df745d5c69030df4cc5e5ae10714e3",
   "["UpdateSettings","server",{"values":{"nope":1}}] | 400 {"code":"invalid_argument","message":"not editable settings: nope"}",
-  "["GetSettings","server",{"keys":["toolCompactness","model","timeout"]}] | 200 10712 characters, 5e79647362649e0e2d74c690f1d7c5aceb8aa36ff526146e9ecd6fca8b123dcb",
-  "["UpdateSettings","server",{"values":{"timeout":60},"removeKeys":["model"]}] | 200 14461 characters, 19485b5c2d696610ac2e7d868b0b6d90df945e884df953a4a0dea9ff11d9117b",
-  "["GetSettings","server",{"keys":["toolCompactness","model","timeout"]}] | 200 10713 characters, a0b3d90e8e10e223507090b50c01c208406e46e127bb6f513489d312d1eff119",
+  "["GetSettings","server",{"keys":["toolCompactness","model","timeout"]}] | 200 10601 characters, b9dc9ecfc7cef26095116124b278d6c553df745d5c69030df4cc5e5ae10714e3",
+  "["UpdateSettings","server",{"values":{"timeout":60},"removeKeys":["model"]}] | 200 14332 characters, f190f3bf0a46ab5f185d7ed348db8dc0b7ad0eb23ef00874ba88a33b157ef713",
+  "["GetSettings","server",{"keys":["toolCompactness","model","timeout"]}] | 200 10602 characters, fa4efbf41663ec2d5a7d5ef8fb72a388ab23b7ac0768c197c255d9d45a3c3d22",
 ]
 `;
 

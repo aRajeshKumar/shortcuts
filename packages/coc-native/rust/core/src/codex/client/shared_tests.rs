@@ -125,11 +125,15 @@ fn a_turn_of_the_client_waits_for_the_terminals() {
     client.cancel(stopped.id);
     assert_eq!(stopped.finish().1, Err(ABORTED.into()));
     let taken = adopt(&client, &second, None);
-    assert_eq!(fake.count("turn/start"), 2);
     client.cancel(taken.id);
     assert_eq!(taken.finish().1, Err(ABORTED.into()));
     let (events, end) = own.finish();
     assert_eq!((reply_text(&events), end), ("echo: from the chat".into(), Ok(())));
+    // Also while the terminal's turn is taken over.
+    let lines = fake.lines();
+    let last = |method: &str| lines.iter().rposition(|line| line == method);
+    assert!(last("turn/start") > last("turn/interrupt"), "{lines:?}");
+    assert_eq!(fake.count("turn/start"), 3);
 }
 
 #[test]

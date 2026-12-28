@@ -42,7 +42,7 @@ impl Fake {
         Some(Self { spawn, log, _dir: dir })
     }
 
-    fn lines(&self) -> Vec<String> {
+    pub(super) fn lines(&self) -> Vec<String> {
         std::fs::read_to_string(&self.log)
             .map(|text| text.lines().map(str::to_owned).collect())
             .unwrap_or_default()

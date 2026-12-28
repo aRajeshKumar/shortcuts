@@ -594,7 +594,7 @@ impl Actor {
                 None => {}
             }
             self.expire(Instant::now());
-            if !self.outside.any_runs() {
+            if !self.terminal_works() {
                 for held in std::mem::take(&mut self.held) {
                     self.start_turn(held);
                 }
@@ -1166,8 +1166,14 @@ impl Actor {
 
     // ── Turns ───────────────────────────────────────────────────────────────
 
+    /// Whether a turn that the terminal started runs, taken over or not.
+    fn terminal_works(&self) -> bool {
+        let adopted = |turn: &Turn| matches!(turn.task, Task::Adopt(_));
+        self.outside.any_runs() || self.turns.values().any(adopted)
+    }
+
     fn start_turn(&mut self, request: TurnRequest) {
-        if request.task == Task::New && !self.closed && self.outside.any_runs() {
+        if request.task == Task::New && !self.closed && self.terminal_works() {
             // Codex would add its message to the terminal's turn, and a changed
             // config would end that.
             self.held.push(request);

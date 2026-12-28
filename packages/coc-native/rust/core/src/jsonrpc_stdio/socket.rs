@@ -128,7 +128,10 @@ mod tests {
             command.args(["-c", ENDS_WITH_STDIN, "sh"]).args(program).stdin(Stdio::piped());
             command.spawn().unwrap()
         };
-        assert_eq!(run(&["sh", "-c", "exit 7"]).wait().unwrap().code(), Some(7));
+        let mut child = run(&["sh", "-c", "exit 7"]);
+        // `wait` closes it, which ends the child.
+        let _stdin = child.stdin.take();
+        assert_eq!(child.wait().unwrap().code(), Some(7));
         let mut child = run(&["sleep", "60"]);
         let began = std::time::Instant::now();
         drop(child.stdin.take());

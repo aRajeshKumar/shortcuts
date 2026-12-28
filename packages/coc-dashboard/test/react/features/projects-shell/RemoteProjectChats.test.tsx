@@ -97,11 +97,10 @@ describe('remote chat routes', () => {
 });
 
 describe('remoteChatNote / remoteChatLabel', () => {
-    it('shows auto-detected skills skipped during sandbox creation', () => {
-        expect(remoteChatNote(chat({ skillSnapshotWarning: 'Skipped unavailable auto-detected skills: /home/skill (EIO).' })))
-            .toBe('Skipped unavailable auto-detected skills: /home/skill (EIO).');
-        expect(remoteChatNote(chat({ state: SandboxThreadState.PREPARING, skillSnapshotWarning: 'Skipped skill: /home/skill (EIO).' })))
-            .toBe('Making the sandbox on Build box… Skipped skill: /home/skill (EIO).');
+    it('leaves out auto-detected skills skipped during sandbox creation', () => {
+        const skillSnapshotWarning = 'Skipped unavailable auto-detected skills: /home/skill (EIO).';
+        expect(remoteChatNote(chat({ skillSnapshotWarning }))).toBeNull();
+        expect(remoteChatNote(chat({ state: SandboxThreadState.PREPARING, chatStatus: '', skillSnapshotWarning }))).toBe('Making the sandbox on Build box…');
     });
     it('adds the commits not pushed to the parked sandbox note', () => {
         const parked = chat({ sandboxState: SandboxState.PARKED, branch: 'coc/x', keptBranches: [], unpushedCommits: 1 });

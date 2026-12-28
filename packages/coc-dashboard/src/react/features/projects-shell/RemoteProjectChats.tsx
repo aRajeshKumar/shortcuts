@@ -186,20 +186,19 @@ export function commitCountText(count: number): string {
 /** One line on a remote chat's progress, or null once it is plainly running. */
 export function remoteChatNote(chat: SandboxThread): string | null {
     const where = chat.serverLabel || chat.serverId;
-    const show = (message: string | null) => [message, chat.skillSnapshotWarning].filter(Boolean).join(' ') || null;
-    if (chat.chatLost) return show(chat.error || tr('projects.itsChatIsNotOnWhere', { where }));
-    if (!chat.chatStatus && chat.state === SandboxThreadState.PREPARING) return show(tr('projects.makingTheSandboxOnWhere', { where }));
-    if (!chat.chatStatus && chat.state === SandboxThreadState.FAILED) return show(chat.error ? tr('projects.couldNotStartError', { error: chat.error }) : tr('projects.couldNotStart'));
-    if (!chat.chatStatus && chat.state === SandboxThreadState.UNCERTAIN) return show(tr('projects.whereDidNotConfirmTheChat', { where }));
-    if (!chat.online && !isLocalSandboxChat(chat)) return show(tr('projects.whereIsOffline', { where }));
+    if (chat.chatLost) return chat.error || tr('projects.itsChatIsNotOnWhere', { where });
+    if (!chat.chatStatus && chat.state === SandboxThreadState.PREPARING) return tr('projects.makingTheSandboxOnWhere', { where });
+    if (!chat.chatStatus && chat.state === SandboxThreadState.FAILED) return chat.error ? tr('projects.couldNotStartError', { error: chat.error }) : tr('projects.couldNotStart');
+    if (!chat.chatStatus && chat.state === SandboxThreadState.UNCERTAIN) return tr('projects.whereDidNotConfirmTheChat', { where });
+    if (!chat.online && !isLocalSandboxChat(chat)) return tr('projects.whereIsOffline', { where });
     // Off this server, a started chat is read through its host's URL, which a listing gives only while the host answers.
-    if (chat.state === SandboxThreadState.STARTED && !isLocalSandboxChat(chat) && !chat.baseUrl) return show(tr('projects.whereCantBeReachedRightNow', { where }));
-    if (chat.sandboxState === SandboxState.REMOVED) return show(tr('projects.theSandboxWasDeletedSendingA'));
+    if (chat.state === SandboxThreadState.STARTED && !isLocalSandboxChat(chat) && !chat.baseUrl) return tr('projects.whereCantBeReachedRightNow', { where });
+    if (chat.sandboxState === SandboxState.REMOVED) return tr('projects.theSandboxWasDeletedSendingA');
     if (chat.sandboxState === SandboxState.PARKED) {
         const unpushed = unpushedCommitCount(chat);
-        return show(tr('projects.theSandboxIsClosedItsWork', { keptBranches: chat.keptBranches.length ? chat.keptBranches.join(', ') : chat.branch || tr('projects.itsBranch'), value: unpushed ? ` ${commitCountText(unpushed)}.` : '' }));
+        return tr('projects.theSandboxIsClosedItsWork', { keptBranches: chat.keptBranches.length ? chat.keptBranches.join(', ') : chat.branch || tr('projects.itsBranch'), value: unpushed ? ` ${commitCountText(unpushed)}.` : '' });
     }
-    return show(null);
+    return null;
 }
 
 const THREAD_STATE_LABEL: Partial<Record<SandboxThreadState, string>> = {

@@ -151,7 +151,7 @@ function renderChangesTab(turns: ClientConversationTurn[] = CHAT_TURNS) {
 }
 
 const nav = () => screen.getByRole('complementary', { name: 'Changed files' });
-/** The files the shared review navigator lists, in tree order. */
+/** The files the shared review navigator lists, in group order. */
 const rowPaths = () => Array.from(nav().querySelectorAll('[data-file-path]')).map(el => el.getAttribute('data-file-path'));
 const selectedPath = () => nav().querySelector('[aria-current="true"]')?.getAttribute('data-file-path');
 function selectFile(path: string) {
@@ -182,15 +182,15 @@ beforeEach(() => {
 describe('AC-02 — the combined Changes view over a whole chat', () => {
     it('lists every changed file across every turn in the review navigator', () => {
         renderChangesTab();
-        // Tree order: folders first, then files. Files with no body are listed
+        // Group order: directories sorted, then files. Files with no body are listed
         // too, and say why when selected.
         expect(rowPaths()).toEqual([
-            'src/win/panel.ts',
-            'src/win/scratch.ts',
             'src/app.ts',
             'src/codex.ts',
             'src/gone.ts',
             'src/helper.ts',
+            'src/win/panel.ts',
+            'src/win/scratch.ts',
         ]);
         expect(screen.getByTestId('whisper-diff-totals')).toHaveTextContent('6 files');
     });

@@ -117,7 +117,7 @@ function PrFilesBody({
             hasFiles={files.length > 0} onPopOut={onPopOut} />;
     }
     return <div className="flex h-full min-h-0 min-w-0 flex-1" data-testid="pr-files-panel">
-        <ReviewFiles identity={identity} files={files} defaultView="tree" selectedPath={activePath}
+        <ReviewFiles identity={identity} files={files} selectedPath={activePath}
             onSelect={path => { setContentSearchTarget(undefined); setActivePath(path); }}
             contentSearch={controller && workspaceId ? { controller, onOpenMatch: (file, match) => setContentSearchTarget({ ...match, filePath: file.path }) } : undefined}
             reviewedFiles={reviewProgress.state.reviewedFiles} onToggleReviewed={toggleReviewed}

@@ -622,8 +622,15 @@ describe('PrFilesPanel', () => {
         expect(labels.sort()).toEqual(['foo.ts', 'readme.md', 'worker.ts']);
     });
 
-    it('renders folder rows in tree mode by default', () => {
+    it('lists files in grouped view by default', () => {
         render(<PrFilesPanel files={realDiff} />);
+        expect(screen.getByRole('button', { name: 'Groups', exact: true })).toHaveAttribute('aria-pressed', 'true');
+        expect(fileRows().map(r => r.getAttribute('data-file-path'))).toEqual(['docs/readme.md', 'src/foo.ts', 'test/worker.ts']);
+    });
+
+    it('renders folder rows in tree mode', () => {
+        render(<PrFilesPanel files={realDiff} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Tree', exact: true }));
         const folders = Array.from(screen.getByRole('complementary', { name: 'Changed files' }).querySelectorAll<HTMLElement>('[aria-expanded]')).filter(el => el.classList.contains('git-review-directory'));
         const names = folders.map(f => f.getAttribute('aria-label'));
         expect(names.sort()).toEqual(['docs', 'src', 'test'].sort());
@@ -631,6 +638,7 @@ describe('PrFilesPanel', () => {
 
     it('collapses a folder when its row is clicked, hiding its files', () => {
         render(<PrFilesPanel files={realDiff} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Tree', exact: true }));
         const docsFolder = Array.from(screen.getByRole('complementary', { name: 'Changed files' }).querySelectorAll<HTMLElement>('[aria-expanded]')).filter(el => el.classList.contains('git-review-directory'))
             .find(f => f.getAttribute('aria-label') === 'docs');
         expect(docsFolder).toBeTruthy();
@@ -661,6 +669,7 @@ describe('PrFilesPanel', () => {
     it('uses the compact shared rows for long paths, with separate basename and change counts', () => {
         const path = 'packages/coc/src/server/spa/client/react/features/pull-requests/very-long-component-name.tsx';
         render(<PrFilesPanel files={[{ path, status: 'M', additions: 2, deletions: 1 }]} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Tree', exact: true }));
         const nav = screen.getByRole('complementary', { name: 'Changed files' });
         const row = nav.querySelector('[data-file-path]')!;
         expect(row.querySelector('.git-review-file-name strong')?.textContent).toBe('very-long-component-name.tsx');

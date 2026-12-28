@@ -74,7 +74,6 @@ export function WhisperDiffPanel({ state, workspaceRootPath, onClose, createDiff
             <ReviewFiles
                 key={identity}
                 identity={identity}
-                defaultView="tree"
                 files={files}
                 selectedPath={focused}
                 header={{

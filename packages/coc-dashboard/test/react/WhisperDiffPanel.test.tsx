@@ -91,12 +91,12 @@ beforeEach(() => {
 });
 
 describe('WhisperDiffPanel — shared review navigator', () => {
-    it('lists every captured file in the shared tree with a resize separator', () => {
+    it('lists every captured file in the shared grouped view with a resize separator', () => {
         renderPanel(stateFrom(BASE_CALLS));
         expect(screen.getByTestId('git-file-review')).toBeInTheDocument();
-        // Tree order: folders first, then files, each sorted.
-        expect(rowPaths()).toEqual(['src/sub/edit.ts', 'src/codex.ts', 'src/gone.ts', 'src/new.ts']);
-        expect(within(nav()).getByRole('button', { name: 'src/sub' })).toHaveAttribute('aria-expanded', 'true');
+        // Group order: directories sorted, then files sorted within each group.
+        expect(rowPaths()).toEqual(['src/codex.ts', 'src/gone.ts', 'src/new.ts', 'src/sub/edit.ts']);
+        expect(nav().querySelector('button.git-review-directory[aria-label="src/sub 1 files"]')).toHaveAttribute('aria-expanded', 'true');
         expect(screen.getByRole('separator', { name: 'Resize changed files list' })).toBeInTheDocument();
         expect(screen.getByTestId('whisper-diff-totals')).toHaveTextContent('4 files');
     });
@@ -109,9 +109,9 @@ describe('WhisperDiffPanel — shared review navigator', () => {
         expect(nav().querySelector('[data-file-path="src/new.ts"]')).toHaveTextContent('+3');
     });
 
-    it('opens the aggregate entry (no focus) on the first file in tree order', () => {
+    it('opens the aggregate entry (no focus) on the first file in group order', () => {
         renderPanel(stateFrom(BASE_CALLS));
-        expect(selectedPath()).toBe('src/sub/edit.ts');
+        expect(selectedPath()).toBe('src/codex.ts');
     });
 
     it('opens a file-row entry focused on that file', () => {
@@ -128,11 +128,11 @@ describe('WhisperDiffPanel — shared review navigator', () => {
     });
 
     it('moves through files with the shared previous / next controls', () => {
-        renderPanel(stateFrom(BASE_CALLS, { focusPath: `${ROOT}/src/sub/edit.ts` }));
+        renderPanel(stateFrom(BASE_CALLS, { focusPath: `${ROOT}/src/codex.ts` }));
         fireEvent.click(gitReviewFileControl('Next file'));
-        expect(selectedPath()).toBe('src/codex.ts');
+        expect(selectedPath()).toBe('src/gone.ts');
         fireEvent.click(gitReviewFileControl('Previous file'));
-        expect(selectedPath()).toBe('src/sub/edit.ts');
+        expect(selectedPath()).toBe('src/codex.ts');
     });
 
     it('keeps Close as a visible toolbar icon at every pane width, not in an overflow menu', () => {

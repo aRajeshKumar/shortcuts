@@ -246,16 +246,17 @@ describe('PrFilesPanel — slim viewer fallbacks', () => {
 });
 
 describe('PrFilesPanel review navigation order', () => {
-    it.each(['tree', 'flat', 'search'])('uses %s display order and retains the source owner', mode => {
+    it.each(['groups', 'tree', 'flat', 'search'])('uses %s display order and retains the source owner', mode => {
         const files = ['src/a.ts', 'root.ts', 'src/b.ts'].map(path => ({ path, status: 'M' }));
         const source = makeSource();
         render(<PrFilesPanel files={files} workspaceId="ws-1" attachmentDestinationId="remote:server:ws-1" diffSource={source} headSha="head" />);
+        if (mode === 'tree') fireEvent.click(screen.getByRole('button', { name: 'Tree', exact: true }));
         if (mode === 'flat') fireEvent.click(screen.getByRole('button', { name: 'Flat', exact: true }));
         if (mode === 'search') fireEvent.change(screen.getByRole('textbox', { name: 'Search changed files by name or path' }), { target: { value: 'src/' } });
         act(() => lastPanelProps.onToggleReviewed());
         expect(lastPanelProps.filePath).toBe(mode === 'flat' ? 'root.ts' : 'src/b.ts');
         expect(lastPanelProps.attachmentDestinationId).toBe('remote:server:ws-1');
-        expect(lastPanelProps.source).toMatchObject({ ...source, files: mode === 'search' ? ['src/a.ts', 'src/b.ts'] : mode === 'flat' ? files.map(file => file.path) : ['src/a.ts', 'src/b.ts', 'root.ts'] });
+        expect(lastPanelProps.source).toMatchObject({ ...source, files: mode === 'search' ? ['src/a.ts', 'src/b.ts'] : mode === 'flat' ? files.map(file => file.path) : mode === 'groups' ? ['root.ts', 'src/a.ts', 'src/b.ts'] : ['src/a.ts', 'src/b.ts', 'root.ts'] });
         expect(fileRows().find(row => row.getAttribute('data-file-path') === lastPanelProps.filePath)?.className).toContain('selected');
     });
     it('stays on the last displayed file', () => {

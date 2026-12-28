@@ -42,7 +42,6 @@ export interface ReviewFilesProps {
     retainSelection?: boolean;
     /** Mutable changes do not have persisted review progress. */
     reviewEnabled?: boolean;
-    defaultView?: 'groups' | 'tree' | 'flat';
     files: ReviewFile[];
     selectedPath?: string | null;
     onSelect?: (path: string, target: 'first' | 'last') => void;
@@ -69,7 +68,7 @@ function statusOptions(suffix: '' | ':unviewed') {
 }
 
 export function ReviewFiles({ files, selectedPath, onSelect, loading, error, onRetry, reviewedFiles, onToggleReviewed,
-    identity, contentSearch, beforeNavigate, retainSelection = false, reviewEnabled = true, defaultView = 'groups', header, initialHunkTarget, renderFile, renderEmpty, rowDetails, rowDrag, rowMenu }: ReviewFilesProps) {
+    identity, contentSearch, beforeNavigate, retainSelection = false, reviewEnabled = true, header, initialHunkTarget, renderFile, renderEmpty, rowDetails, rowDrag, rowMenu }: ReviewFilesProps) {
     const canSearch = !!contentSearch;
     const [navigatorMode, setNavigatorMode] = useState<'files' | 'search'>('files');
     const searching = canSearch && navigatorMode === 'search';
@@ -94,7 +93,7 @@ export function ReviewFiles({ files, selectedPath, onSelect, loading, error, onR
     const [target, setTarget] = useState<'first' | 'last'>(initialHunkTarget ?? 'first');
     const [overview, setOverview] = useState(false);
     const [drawer, setDrawer] = useState(false);
-    const [viewMode, setViewMode] = useState<'groups' | 'tree' | 'flat'>(defaultView);
+    const [viewMode, setViewMode] = useState<'groups' | 'tree' | 'flat'>('groups');
     const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
     const [menu, setMenu] = useState<{ items: ContextMenuItem[]; x: number; y: number; row: HTMLElement; keyboard: boolean } | null>(null);
     const drawerTrigger = useRef<HTMLButtonElement>(null);

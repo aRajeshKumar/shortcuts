@@ -468,3 +468,50 @@ fn a_moved_thread_takes_its_artifacts_from_one_chosen_folder_to_another() {
     assert_eq!(from.content(SANDBOX, "report"), "second");
     assert_eq!(to.content(PROJECT, "plan"), "second");
 }
+
+#[test]
+fn a_sandbox_deleted_for_good_during_a_move_leaves_nothing_in_the_new_folder() {
+    let w = World::new();
+    let folder = w.folder("chosen");
+    let _done =
+        time_limit(Duration::from_secs(600), || "the move or the delete never ended".into());
+    let (copied, paused) = mpsc::channel();
+    let (go, held) = mpsc::channel::<()>();
+    let (deleted, delete_ended) = mpsc::channel();
+    std::thread::scope(|scope| {
+        // A failed check lets the move go on.
+        let go = go;
+        let (w, folder) = (&w, folder.as_str());
+        let mover = scope.spawn(move || {
+            let once = AtomicBool::new(false);
+            // Stops once everything is copied, before the new folder is used.
+            let step = |step: Step| -> Result<(), Failure> {
+                if matches!(step, Step::Copied(done, total) if done == total)
+                    && !once.swap(true, Ordering::SeqCst)
+                {
+                    copied.send(()).unwrap();
+                    held.recv().unwrap();
+                }
+                Ok(())
+            };
+            move_to(&w.data, PROJECT, Some(folder), false, &step)
+        });
+        paused.recv().unwrap();
+        let copy = Path::new(folder).join(SANDBOX).join("report");
+        assert!(copy.is_dir());
+        // As a purge does: the artifacts, then the workspace's folder.
+        scope.spawn(move || {
+            let done = delete_all(&w.data, SANDBOX);
+            let _ = fs::remove_dir_all(Path::new(&w.data).join("repos").join(SANDBOX));
+            deleted.send(done).unwrap();
+        });
+        let early = delete_ended.recv_timeout(Duration::from_millis(300));
+        assert!(early.is_err(), "the delete ended during the move: {early:?}");
+        go.send(()).unwrap();
+        assert_eq!(mover.join().unwrap().unwrap().not_deleted, None);
+        delete_ended.recv().unwrap().unwrap();
+        assert!(!copy.exists() && !Path::new(folder).join(SANDBOX).exists());
+    });
+    assert_eq!(w.chosen(), Some(folder));
+    assert_eq!(w.content(PROJECT, "plan"), "second");
+}

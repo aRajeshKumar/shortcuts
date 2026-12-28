@@ -273,7 +273,23 @@ pub fn follow_project(data_dir: &str, ws: &str, project: &str) -> Result<(), Fai
 
 /// Deletes the artifacts of a workspace that is being deleted, wherever they
 /// are. Those in the data directory go with the workspace's folder.
+///
+/// A move of its project copies first and only then uses the new folder, so
+/// this waits for one that runs: else it deletes in the old folder, and the
+/// copies stay in the new one with nothing that leads to them. No move starts
+/// until it ends.
 pub fn delete_all(data_dir: &str, ws: &str) -> Result<(), Failure> {
+    let owner = match can_move(ws) && fsx::exists(&workspace_dir(data_dir, ws)) {
+        true => read_location(data_dir, ws)?.project.unwrap_or_else(|| ws.to_owned()),
+        false => ws.to_owned(),
+    };
+    let no_move = match is_group_id(&owner) {
+        true => lock_file_if_there(data_dir, &owner, MOVE_LOCK)?,
+        false => None,
+    };
+    if let Some(file) = &no_move {
+        file.lock_shared().map_err(|e| lock_error(&owner, e))?;
+    }
     let place = open(data_dir, ws)?;
     place.check()?;
     delete_records(&place.records)

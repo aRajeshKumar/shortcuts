@@ -4,6 +4,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { render } from '@testing-library/react';
+import { turnFromProto, turnToProto } from '@plusplusoneplusplus/coc-api';
 import { ConversationTurnBubble } from '../../src/react/features/chat/conversation/ConversationTurnBubble';
 import { getUserTurnReaction, isReactToolName } from '../../src/react/features/chat/conversation/reactions';
 import type { ClientConversationTurn, ClientToolCall } from '../../src/react/types/dashboard';
@@ -44,6 +45,23 @@ describe('getUserTurnReaction', () => {
         expect(getUserTurnReaction(turns, 0)).toBe('👍');
     });
 
+    it.each([true, false])('keeps a live reaction after a history refresh (timeline: %s)', viaTimeline => {
+        const liveReply = reply([call('👍', { toolName: 'coc_llm_tools-react' })], viaTimeline);
+        expect(getUserTurnReaction([user('hi'), liveReply], 0)).toBe('👍');
+
+        const savedReply = turnFromProto(turnToProto({ ...liveReply, turnIndex: 1 }));
+        expect(getUserTurnReaction([user('hi'), savedReply], 0)).toBe('👍');
+    });
+
+    it('only accepts successful reactions from saved history', () => {
+        const savedReply = turnFromProto(turnToProto({
+            ...reply([call('👍'), call('❌', { status: 'failed' }), call('⏳', { status: 'running' })]),
+            turnIndex: 1,
+        }));
+        expect(getUserTurnReaction([user('hi'), savedReply], 0)).toBe('👍');
+        expect(getUserTurnReaction([user('earlier'), reply([]), user('hi'), savedReply], 0)).toBeUndefined();
+    });
+
     it('uses the last reaction and ignores failed or running calls', () => {
         const turns = [user('hi'), reply([call('👍'), call('🎉'), call('❌', { status: 'failed' }), call('⏳', { status: 'running' })])];
         expect(getUserTurnReaction(turns, 0)).toBe('🎉');
@@ -58,8 +76,12 @@ describe('getUserTurnReaction', () => {
 });
 
 describe('ConversationTurnBubble reaction pill', () => {
-    it('shows the reaction under a user bubble', () => {
-        const { getByTestId } = render(<ConversationTurnBubble turn={user('done all')} reaction="🎉" />);
+    it('keeps the reaction under a user bubble when saved history replaces the live reply', () => {
+        const userTurn = user('done all');
+        const liveReply = reply([call('🎉')]);
+        const { getByTestId, rerender } = render(<ConversationTurnBubble turn={userTurn} reaction={getUserTurnReaction([userTurn, liveReply], 0)} />);
+        const savedReply = turnFromProto(turnToProto({ ...liveReply, turnIndex: 1 }));
+        rerender(<ConversationTurnBubble turn={userTurn} reaction={getUserTurnReaction([userTurn, savedReply], 0)} />);
         expect(getByTestId('turn-reaction').textContent).toBe('🎉1');
         expect(getByTestId('turn-reaction').getAttribute('aria-label')).toBe('AI reacted with 🎉');
     });

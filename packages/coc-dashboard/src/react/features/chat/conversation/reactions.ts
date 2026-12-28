@@ -1,14 +1,16 @@
 /** Emoji reactions the AI added with the `react` tool. */
 
-import type { ClientConversationTurn, ClientToolCall } from '../../../types/dashboard';
+import type { TurnJson } from '@plusplusoneplusplus/coc-api';
+import type { ClientConversationTurn } from '../../../types/dashboard';
 import { bareCocToolName } from '../../../utils/conversationScan';
+import { normalizeToolForDisplay, type ToolLikeForNormalization } from './tool-calls/toolNormalization';
 
 export function isReactToolName(name: string | undefined): boolean {
     return bareCocToolName(name ?? '') === 'react';
 }
 
-function reactEmoji(call: ClientToolCall | undefined): string | undefined {
-    if (!call || !isReactToolName(call.toolName) || call.status !== 'completed') return undefined;
+function reactEmoji(call: ToolLikeForNormalization | undefined): string | undefined {
+    if (!call || !isReactToolName(normalizeToolForDisplay(call).toolName) || call.status !== 'completed') return undefined;
     const args = typeof call.args === 'string' ? safeParse(call.args) : call.args;
     const emoji = typeof args?.emoji === 'string' ? args.emoji.trim() : '';
     return emoji || undefined;
@@ -19,7 +21,7 @@ function safeParse(value: string): any {
 }
 
 /** The reaction on `turns[index]`, read from the assistant turns that answer it. */
-export function getUserTurnReaction(turns: readonly ClientConversationTurn[], index: number): string | undefined {
+export function getUserTurnReaction(turns: readonly (ClientConversationTurn | TurnJson)[], index: number): string | undefined {
     if (turns[index]?.role !== 'user') return undefined;
     let reaction: string | undefined;
     for (let i = index + 1; i < turns.length && turns[i].role === 'assistant'; i++) {

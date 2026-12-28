@@ -7,11 +7,11 @@
  */
 
 /** Root kinds `/api/raw` serves. */
-export type RawRootKind = 'repo' | 'notes' | 'project-files' | 'artifact';
+export type RawRootKind = 'repo' | 'notes' | 'project-files' | 'artifact' | 'capture';
 
 export interface RawFileRef {
   root: RawRootKind;
-  /** Repo (workspace) id, or project id for `project-files`. */
+  /** Repo (workspace) id, project id for `project-files`, or the id of a simulator's picture or film. */
   id: string;
   /** Named notes root, or the artifact id. */
   name?: string;

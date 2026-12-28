@@ -196,6 +196,7 @@ interface Server {
     resolve(chat: string): Promise<void>;
     /** Where the chats work. */
     folder: string;
+    url: string;
     view(chat: string): Viewer;
     configure(values: Message): Promise<void>;
     /** Ends Chromium as a crash does. */
@@ -218,18 +219,29 @@ const tabsOf = ({ text }: Answer) => text.split('\n').flatMap(line => {
     return id ? [{ id, title }] : [];
 });
 
+/** A program that stands in for one of a Mac's simulator tools. */
+function standIn(dir: string, tool: 'xcrun' | 'npx'): string {
+    const program = path.join(dir, 'tools', tool);
+    fs.mkdirSync(path.dirname(program), { recursive: true });
+    fs.writeFileSync(program, `#!/bin/sh\nexec '${process.execPath}' '${path.join(__dirname, 'stand-in-simulator.mjs')}' '${dir}' ${tool} "$@"\n`, { mode: 0o755 });
+    return program;
+}
+
 async function start(browser: string): Promise<Server> {
     const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-browser-')));
     const pidFile = path.join(dir, 'chromium.pid');
     const agent = await ScriptedAgent.start();
-    const front = await startWithoutNode(dir, 'ws', {}, '', { ...agent.env, COC_BROWSER_PATH: browser, COC_BROWSER_PID: pidFile });
+    const front = await startWithoutNode(dir, 'ws', {}, '', {
+        ...agent.env, COC_BROWSER_PATH: browser, COC_BROWSER_PID: pidFile,
+        COC_XCRUN: standIn(dir, 'xcrun'), PATH: `${path.dirname(standIn(dir, 'npx'))}${path.delimiter}${agent.env.PATH ?? process.env.PATH}`,
+    });
     const folder = path.join(dir, 'repo');
     const transport = createCocTransport({ baseUrl: front.url });
     await createCocClient(ProjectService, transport).createRepo({ id: 'ws', rootPath: folder, name: 'browser' });
     const chats = createCocClient(ChatService, transport);
     const dbPath = path.join(front.dataDir, 'processes.db');
     const store = new SqliteProcessStore({ dbPath });
-    for (const id of ['agent', 'viewer', 'keys', 'focus', 'comments', 'both', 'other', 'shared', 'last', 'outside', 'app', 'app2', 'app3']) {
+    for (const id of ['agent', 'viewer', 'keys', 'focus', 'comments', 'both', 'other', 'shared', 'last', 'outside', 'app', 'app2', 'app3', 'app4']) {
         await store.addProcess({ id, type: 'chat', promptPreview: id, fullPrompt: id, status: 'completed', startTime: new Date(), workingDirectory: folder, metadata: { type: 'chat', workspaceId: 'ws' }, conversationTurns: [] } as unknown as AIProcess);
     }
     store.close();
@@ -282,6 +294,7 @@ async function start(browser: string): Promise<Server> {
             own.close();
         },
         folder,
+        url: front.url,
         view: chat => {
             const viewer = new Viewer(front.url, chat);
             viewers.push(viewer);
@@ -903,4 +916,74 @@ exec '${executable}' --no-sandbox --no-proxy-server --ignore-certificate-errors 
         viewer.close();
         other.close();
     }, 180_000);
+
+    it('shows a simulator of the Mac and does with it what its viewers ask', async () => {
+        await server.configure({ 'browserControl.appPreviewEnabled': true });
+        server.rest();
+        const viewer = server.view('app4');
+        await viewer.shows([]);
+        const tab = 'app:app4';
+        const ask = async (action: string, more: Message = {}) => {
+            const before = viewer.got.length;
+            viewer.send({ type: 'simulator', tab, action, ...more });
+            return () => viewer.got.slice(before);
+        };
+        const answer = async (type: string, action: string, more?: Message) => {
+            const got = await ask(action, more);
+            return vi.waitFor(() => { const found = got().find(message => message.type === type); expect(found, JSON.stringify(got())).toBeDefined(); return found!; }, 20_000);
+        };
+        const log = path.join(server.folder, '..', 'said');
+        const said = () => {
+            const text = fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '';
+            fs.rmSync(log, { force: true });
+            return text.trim().split('\n');
+        };
+        const state = () => viewer.got.filter(message => message.type === 'app').at(-1);
+        const download = async ({ id }: Message) => {
+            const response = await fetch(`${server.url}/api/raw?root=capture&id=${id}`);
+            return [response.status, response.headers.get('content-disposition'), await response.text()];
+        };
+
+        const phone = { udid: 'U1', name: 'iPhone 17', os: 'iOS 26.0', family: 'phone', running: false };
+        expect(await answer('simulators', 'list')).toEqual({ type: 'simulators', tab, devices: [phone] });
+        expect(await answer('error', 'screenshot')).toMatchObject({ message: 'No simulator is attached' });
+        expect((await server.app({ action: 'simulators' }, 'app4')).devices).toEqual([phone]);
+        expect(await server.app({ action: 'attach', device: 'iPhone 17' }, 'app4')).toMatchObject({ status: 'running', attached: true, simulator: 'U1' });
+        const attached = { status: 'running', attached: true, simulator: { udid: 'U1', running: true } };
+        await expect.poll(state).toMatchObject(attached);
+        expect(said()).toEqual(['bootstatus U1 -b']);
+
+        await ask('press', { value: 'volume_up' });
+        await ask('rotate', { value: 'right' });
+        await expect.poll(() => fs.readFileSync(log, 'utf8')).toContain('landscape');
+        expect(said().sort()).toEqual(['4 {"ack":1,"button":"volume_up","page":12,"usage":233}', '7 {"orientation":"landscape_left"}', 'from its own page', 'from its own page']);
+        expect(await answer('error', 'press', { value: 'app_switcher' })).toMatchObject({ tab, message: 'No apps are open' });
+        expect(await answer('simulatorSettings', 'setting', { name: 'appearance', value: 'dark' })).toMatchObject({ appearance: 'dark', textSize: 'large', contrast: false });
+        expect(said()).toContain('ui U1 appearance dark');
+        expect(await answer('simulatorText', 'copy')).toMatchObject({ text: 'copied' });
+        // The app stays upright on the turned phone.
+        expect((await answer('simulatorElements', 'elements')).elements[1]).toEqual({ id: 'ok', label: 'OK', role: 'button', x: 0.65, y: 0.25, width: 0.1, height: 0.1 });
+
+        // Pictures and films are saved by whoever asked.
+        const picture = await answer('simulatorFile', 'screenshot');
+        expect(picture.name).toMatch(/^iPhone 17 .*\.png$/);
+        expect(await download(picture)).toEqual([200, expect.stringContaining('iPhone 17'), 'a picture']);
+        expect((await download({ id: 'other' }))[0]).toBe(404);
+        await ask('record');
+        await expect.poll(state).toMatchObject({ simulator: { recording: true } });
+        expect((await download(await answer('simulatorFile', 'stopRecording')))[2]).toBe('a film');
+        expect(state()!.simulator.recording).toBeUndefined();
+
+        // Input that is not the user's is the agent's.
+        await new Promise(resolve => setTimeout(resolve, 1600));
+        await fetch(`${state()!.url}agent-taps`);
+        await expect.poll(state).toMatchObject({ simulator: { agent: true } });
+        await expect.poll(() => state()!.simulator.agent, { timeout: 10_000 }).toBeUndefined();
+
+        await ask('shutDown');
+        await expect.poll(state, { timeout: 20_000 }).toMatchObject({ status: 'stopped' });
+        expect(said()).toContain('shutdown U1');
+        await server.configure({ 'browserControl.appPreviewEnabled': false });
+        viewer.close();
+    }, 120_000);
 });

@@ -33,6 +33,8 @@ export interface ServerBrowserSnapshot {
     apps: boolean;
     /** The server opens websites that are not its own. */
     outside: boolean;
+    /** The server shows its Mac's simulators. */
+    simulators: boolean;
     /** The chat's app; null until the server knows one. */
     app: BrowserStreamApp | null;
     /** The page this dashboard shows in the chat's panel. */
@@ -61,7 +63,7 @@ const SHARE_MS = 60_000;
 const signInKeys = new Map<string, string>();
 
 export class ServerBrowserConnection {
-    private snapshot: ServerBrowserSnapshot = { connected: false, initialConnectionFailed: false, off: false, tabs: null, comments: false, apps: false, outside: false, app: null };
+    private snapshot: ServerBrowserSnapshot = { connected: false, initialConnectionFailed: false, off: false, tabs: null, comments: false, apps: false, outside: false, simulators: false, app: null };
     private readonly listeners = new Set<() => void>();
     private readonly messageListeners = new Set<(message: ServerBrowserMessage) => void>();
     private socket?: WebSocket;
@@ -179,7 +181,7 @@ export class ServerBrowserConnection {
             const message = JSON.parse(event.data as string) as BrowserStreamServerMessage;
             if (message.type === 'tabs') {
                 this.retryMs = 1000;
-                this.update({ connected: true, initialConnectionFailed: false, off: false, tabs: message.tabs, comments: message.comments === true, apps: message.apps === true, outside: message.outside === true });
+                this.update({ connected: true, initialConnectionFailed: false, off: false, tabs: message.tabs, comments: message.comments === true, apps: message.apps === true, outside: message.outside === true, simulators: message.simulators === true });
             } else if (message.type === 'app') {
                 const { type: _type, ...app } = message;
                 this.update({ app });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from 'react';
 import type { BrowserStreamInput } from '@plusplusoneplusplus/coc-shared/coc';
 import { isMacPlatform } from '../../../utils/composerKeyboardShortcuts';
 import { browserKeyInput, browserModifiers } from './serverBrowserKeys';
@@ -9,21 +9,29 @@ const RESIZE_MS = 100;
 const LINE_PX = 40;
 const BUTTONS = ['left', 'middle', 'right'] as const;
 
-/** One page of a server's browser, drawn from its frames. Mouse and keyboard go straight to the page. */
-export function ServerBrowserView({ connection, tab, shown, page }: {
+export interface ServerBrowserViewProps {
     connection: ServerBrowserConnection;
     tab: string;
     /** The view is on screen; nothing is streamed otherwise. */
     shown: boolean;
     /** The page's own size, else that of the view. */
     page?: { width: number; height: number };
-}) {
+    /** The part of this display's pixels to stream, up to 1. */
+    scale?: number;
+    /** The least time between two frames. */
+    frameMs?: number;
+    canvasRef?: RefObject<HTMLCanvasElement>;
+}
+
+/** One page of a server's browser, drawn from its frames. Mouse and keyboard go straight to the page. */
+export function ServerBrowserView({ connection, tab, shown, page, scale = 1, frameMs = 0, canvasRef }: ServerBrowserViewProps) {
     const box = useRef<HTMLDivElement>(null);
-    const canvas = useRef<HTMLCanvasElement>(null);
+    const ownCanvas = useRef<HTMLCanvasElement>(null);
+    const canvas = canvasRef ?? ownCanvas;
     const keyboard = useRef<HTMLTextAreaElement>(null);
     const mac = isMacPlatform();
     const [viewSize, setSize] = useState<{ width: number; height: number } | null>(null);
-    const size = page ?? viewSize;
+    const { width, height } = page ?? viewSize ?? {};
     const [windowShown, setWindowShown] = useState(() => !document.hidden);
 
     useEffect(() => {
@@ -51,10 +59,11 @@ export function ServerBrowserView({ connection, tab, shown, page }: {
     }, []);
 
     useEffect(() => {
-        if (!shown || !windowShown || !size) return;
+        if (!shown || !windowShown || !width || !height) return;
         return connection.watch({
-            tab, ...size, scale: window.devicePixelRatio || 1,
+            tab, width, height, scale: (window.devicePixelRatio || 1) * scale,
             draw: async jpeg => {
+                const next = performance.now() + frameMs;
                 const image = await createImageBitmap(jpeg);
                 const target = canvas.current;
                 if (target) {
@@ -65,9 +74,11 @@ export function ServerBrowserView({ connection, tab, shown, page }: {
                     target.getContext('2d')!.drawImage(image, 0, 0);
                 }
                 image.close();
+                const rest = next - performance.now();
+                if (rest > 0) await new Promise(resolve => setTimeout(resolve, rest));
             },
         });
-    }, [connection, tab, shown, windowShown, size]);
+    }, [connection, tab, shown, windowShown, width, height, scale, frameMs, canvas]);
 
     const send = useCallback((input: BrowserStreamInput) => connection.send({ type: 'input', tab, input }), [connection, tab]);
 

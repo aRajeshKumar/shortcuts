@@ -11,6 +11,8 @@ import { AppPreviewBar } from './AppPreviewBar';
 import { BrowserAddressBar } from './BrowserAddressBar';
 import { NativeViewNavButtons, nativeViewToolbar, nativeViewToolbarButton } from './NativeViewTab';
 import { ServerBrowserView } from './ServerBrowserView';
+import { SimulatorPane } from './SimulatorPane';
+import { SimulatorPicker } from './SimulatorPicker';
 import { acquireServerBrowser, appViewId, bindServerBrowserPage, boundServerBrowserChat, closeServerBrowserPage, shownServerBrowserChat, signInServerName, subscribeShownServerBrowserChats, type ServerBrowserChat, type ServerBrowserConnection } from './serverBrowser';
 import { useServerBrowser } from './useServerBrowserChat';
 import { serverBrowserAnnotation } from './serverBrowserAnnotation';
@@ -72,11 +74,13 @@ function ServerBrowserTab({ chat, ...props }: ServerBrowserTabProps) {
 }
 
 function ConnectedTab({ connection, viewId, tabId, url, start, active, visible, onPageState, onLeave }: Omit<ServerBrowserTabProps, 'chat'> & { connection: ServerBrowserConnection }) {
-    const { connected, initialConnectionFailed, off, tabs, comments, apps, outside, app } = useSyncExternalStore(connection.subscribe, connection.getSnapshot);
+    const { connected, initialConnectionFailed, off, tabs, comments, apps, outside, simulators, app } = useSyncExternalStore(connection.subscribe, connection.getSnapshot);
     const unavailableAtAddress = initialConnectionFailed && !off && !isLoopbackUrl(window.location.origin);
     const showsApp = viewId === appViewId(connection.chat.processId);
     // The page of an app that does not run is dead.
     const tab = showsApp && app?.status !== 'running' ? undefined : tabs?.find(candidate => candidate.id === viewId);
+    const simulator = showsApp && tab ? app?.simulator : undefined;
+    const appStopped = !app || app.status === 'stopped' || app.status === 'failed';
     const [error, setError] = useState<string | null>(null);
     const [seen, markSeen] = useReducer(() => true, false);
     const address = useRef<HTMLInputElement>(null);
@@ -156,7 +160,7 @@ function ConnectedTab({ connection, viewId, tabId, url, start, active, visible, 
                 event.stopPropagation();
             }}
         >
-            {(tab || !showsApp) && <div className={`flex min-w-0 flex-wrap ${nativeViewToolbar}`} data-testid="browser-toolbar">
+            {(tab ? !simulator : !showsApp) && <div className={`flex min-w-0 flex-wrap ${nativeViewToolbar}`} data-testid="browser-toolbar">
                 <NativeViewNavButtons
                     canGoBack={tab?.canGoBack ?? false}
                     canGoForward={tab?.canGoForward ?? false}
@@ -180,7 +184,9 @@ function ConnectedTab({ connection, viewId, tabId, url, start, active, visible, 
                 {pageComments.toggle}
             </div>}
             {showsApp && connected && (apps
-                ? <AppPreviewBar connection={connection} viewId={viewId} app={app} onStart={() => setError(null)} />
+                ? <AppPreviewBar connection={connection} viewId={viewId} app={app} onStart={() => setError(null)}>
+                    {simulators && appStopped && <div className="flex flex-shrink-0 px-3 py-2"><SimulatorPicker connection={connection} viewId={viewId} onAct={() => setError(null)} /></div>}
+                </AppPreviewBar>
                 : <div role="status" className="px-3 py-1.5 text-[11px] text-ink-soft dark:text-ink-dark-muted">{tr('repoDetail.appPreviewsAreTurnedOff')}</div>)}
             {tab?.signedIn && (
                 <div className="flex items-center gap-2 px-3 py-1 text-[11px] text-ink-soft dark:text-ink-dark-muted" data-testid="server-browser-signed-in">
@@ -204,7 +210,8 @@ function ConnectedTab({ connection, viewId, tabId, url, start, active, visible, 
                     {!tab && connected && wanted.current && !signedIn.current && <button className={nativeViewToolbarButton} type="button" onClick={() => go(wanted.current!)}>{tr('repoDetail.openAgain')}</button>}
                 </div>
             )}
-            {tab && (
+            {tab && simulator && <SimulatorPane key={simulator.udid} connection={connection} viewId={viewId} simulator={simulator} shown={active && visible} onAct={() => setError(null)} />}
+            {tab && !simulator && (
                 <div className="flex min-h-0 flex-1">
                     <ServerBrowserView connection={connection} tab={viewId} shown={active && visible} />
                     {pageComments.rail}

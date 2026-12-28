@@ -15,7 +15,9 @@ mod agent;
 mod annotation;
 mod apps;
 mod browser;
+mod captures;
 mod chromium;
+mod controls;
 mod cookie_windows;
 mod frames;
 mod page;
@@ -27,6 +29,7 @@ mod simulator;
 mod tab;
 mod viewers;
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -249,6 +252,11 @@ impl ServerBrowser {
             self.viewers.latest(workspace, process).await?;
         }
         self.apps.tool(&chat_key(workspace, process), args).await
+    }
+
+    /// Where a picture or film of a simulator lies, for whoever has its id.
+    pub fn capture(&self, id: &str) -> Option<(PathBuf, String)> {
+        self.apps.captures.get(id)
     }
 
     /// Closes a deleted chat's tabs, stops its app and forgets what its pages stored.

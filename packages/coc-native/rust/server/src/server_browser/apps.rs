@@ -4,11 +4,14 @@
 //! drives like any other.
 //!
 //! A chat has one app. It stops with the chat, with the browser, and once
-//! nobody has used it for a while. One that names an iPhone Simulator gets it
-//! first ([`simulator`](super::simulator)). The command that worked is kept for each
-//! repository, in `<dataDir>/app-commands.json`.
+//! nobody has used it for a while. One that names a simulator gets it first
+//! ([`simulator`](super::simulator)); a chat can also show a simulator with no
+//! command of its own. The command that worked is kept for each repository, in
+//! `<dataDir>/app-commands.json`.
 
 use std::collections::HashMap;
+use std::convert::Infallible;
+use std::future::pending;
 use std::io;
 use std::net::{Ipv4Addr, Ipv6Addr, TcpListener};
 use std::path::Path;
@@ -30,7 +33,9 @@ use tokio::time::{sleep, timeout, Instant};
 use tokio_util::sync::CancellationToken;
 
 use super::browser::Browser;
-use super::simulator::{self, Simulator, Simulators};
+use super::captures::Captures;
+use super::controls::{Controls, AGENT_BUSY};
+use super::simulator::{self, Leave, Simulator, Simulators};
 use super::{js, ToJs};
 use crate::pull_request_opener::remote_url;
 use crate::rpc::{self, Upstream};
@@ -112,24 +117,44 @@ struct App {
     output: Mutex<Output>,
     stop: CancellationToken,
     used: Mutex<Instant>,
-    /// The simulator it runs in, and whether the next run takes that over.
-    simulator: OnceLock<String>,
-    hands_over: AtomicBool,
+    /// The simulator it is to run in; `None` for one of CoC's own.
+    wanted: Option<String>,
+    /// It only shows the simulator: the command does not run.
+    attached: bool,
+    /// The simulator it runs in, and what becomes of that once it ends.
+    simulator: OnceLock<Controls>,
+    leave: Mutex<Leave>,
+    recording: AtomicBool,
+    /// Until when the agent counts as busy with the simulator.
+    agent: Mutex<Option<Instant>>,
+}
+
+/// What a new run of an app takes from what it was asked and the one before.
+struct Run {
+    number: u64,
+    command: String,
+    port: u16,
+    wanted: Option<String>,
+    attached: bool,
 }
 
 impl App {
-    fn new(chat: &str, run: u64, command: String, port: u16, status: Status) -> Arc<Self> {
+    fn new(chat: &str, run: Run, status: Status) -> Arc<Self> {
         Arc::new(Self {
             chat: chat.to_owned(),
-            run,
-            command,
-            port,
+            run: run.number,
+            command: run.command,
+            port: run.port,
+            wanted: run.wanted,
+            attached: run.attached,
             status: watch::Sender::new(status),
             output: Mutex::default(),
             stop: CancellationToken::new(),
             used: Mutex::new(Instant::now()),
             simulator: OnceLock::new(),
-            hands_over: AtomicBool::new(false),
+            leave: Mutex::new(Leave::Now),
+            recording: AtomicBool::new(false),
+            agent: Mutex::default(),
         })
     }
 
@@ -141,7 +166,16 @@ impl App {
         format!("http://localhost:{}/", self.port)
     }
 
-    /// `{ status, command, url?, error?, simulator? }`.
+    fn uses_simulator(&self) -> bool {
+        self.attached || self.command.contains(simulator::PLACEHOLDER)
+    }
+
+    fn agent_busy(&self) -> bool {
+        let until = *self.agent.lock().unwrap_or_else(PoisonError::into_inner);
+        until.is_some_and(|until| until > Instant::now())
+    }
+
+    /// `{ status, command, url?, error?, attached?, simulator? }`.
     fn shown(&self) -> Js {
         let (status, error) = match &*self.status.borrow() {
             Status::Starting => ("starting", None),
@@ -150,15 +184,21 @@ impl App {
             Status::Failed(error) => ("failed", Some(error.clone())),
         };
         let url = (status == "running").then_some(self.url());
-        let simulator = self.simulator.get().map(|_| true);
+        let simulator = self.simulator.get().map(|simulator| {
+            let mut shown = simulator.device.to_js();
+            shown.set("recording", self.recording.load(Ordering::SeqCst).then_some(true).to_js());
+            shown.set("agent", self.agent_busy().then_some(true).to_js());
+            shown
+        });
         js!({
             "status": status, "command": self.command, "url": url, "error": error,
-            "simulator": simulator,
+            "attached": self.attached.then_some(true), "simulator": simulator,
         })
     }
 
     /// Ends it, and waits for its processes to be gone.
-    async fn end(&self) {
+    async fn end(&self, simulator: Leave) {
+        *self.leave.lock().unwrap_or_else(PoisonError::into_inner) = simulator;
         self.stop.cancel();
         let _ = self.status.subscribe().wait_for(|status| !status.is_live()).await;
     }
@@ -203,6 +243,7 @@ pub struct Apps {
     /// Starting, one at a time.
     launch: Queue<()>,
     simulators: Simulators,
+    pub captures: Captures,
     /// Hears the key of a chat whose app changed or wrote something.
     changed: mpsc::UnboundedSender<String>,
 }
@@ -282,6 +323,7 @@ impl Apps {
             apps: Mutex::default(),
             launch: Queue::default(),
             simulators: Simulators::default(),
+            captures: Captures::default(),
             changed,
         })
     }
@@ -326,7 +368,8 @@ impl Apps {
     pub async fn prepare(&self, chat: &str) -> Result<(), String> {
         if self.is_on() && self.get(chat).is_none() {
             let command = self.chat(chat).await?.command().await.unwrap_or_default();
-            let app = App::new(chat, 0, command, 0, Status::Stopped);
+            let run = Run { number: 0, command, port: 0, wanted: None, attached: false };
+            let app = App::new(chat, run, Status::Stopped);
             self.apps().entry(chat.to_owned()).or_insert(app);
         }
         self.notify(chat);
@@ -334,8 +377,28 @@ impl Apps {
     }
 
     /// Runs `command`, else the last one, in the chat's folder. An app that
-    /// already runs there is replaced.
-    pub async fn start(self: &Arc<Self>, chat: &str, command: Option<&str>) -> Result<(), String> {
+    /// already runs there is replaced. `device` is the simulator for it.
+    pub async fn start(
+        self: &Arc<Self>,
+        chat: &str,
+        command: Option<&str>,
+        device: Option<&str>,
+    ) -> Result<(), String> {
+        self.launch(chat, command, device, false).await
+    }
+
+    /// Shows a simulator without running the chat's command.
+    pub async fn attach(self: &Arc<Self>, chat: &str, device: Option<&str>) -> Result<(), String> {
+        self.launch(chat, None, device, true).await
+    }
+
+    async fn launch(
+        self: &Arc<Self>,
+        chat: &str,
+        command: Option<&str>,
+        device: Option<&str>,
+        attached: bool,
+    ) -> Result<(), String> {
         let _one = self.launch.lock().await;
         if !self.is_on() {
             return Err(OFF.into());
@@ -354,17 +417,24 @@ impl Apps {
         if command.is_empty() {
             command = match &before {
                 Some(before) if !before.command.is_empty() => before.command.clone(),
+                _ if attached => place.command().await.unwrap_or_default(),
                 _ => place.command().await.ok_or("No command yet: say what starts the app")?,
             };
         }
+        let device = device.map(str::trim).filter(|device| !device.is_empty());
+        let wanted = before.as_ref().and_then(|before| before.wanted.clone());
         if let Some(before) = &before {
-            before.hands_over.store(command.contains(simulator::PLACEHOLDER), Ordering::SeqCst);
-            before.end().await;
+            // The next run may take the same simulator, which is on already.
+            before.end(Leave::Later).await;
         }
-        let port =
-            free_port(before.map(|before| before.port)).map_err(|error| error.to_string())?;
-        let run = self.runs.fetch_add(1, Ordering::Relaxed);
-        let app = App::new(chat, run, command, port, Status::Starting);
+        let run = Run {
+            number: self.runs.fetch_add(1, Ordering::Relaxed),
+            command,
+            port: free_port(before.map(|before| before.port)).map_err(|error| error.to_string())?,
+            wanted: device.map(str::to_owned).or(wanted),
+            attached,
+        };
+        let app = App::new(chat, run, Status::Starting);
         self.apps().insert(chat.to_owned(), Arc::clone(&app));
         tokio::spawn(Arc::clone(self).supervise(Arc::clone(&app), folder, place));
         // Turned off just before it was listed here.
@@ -375,9 +445,91 @@ impl Apps {
         Ok(())
     }
 
+    /// Does what a viewer asks of the Mac's simulators or of its chat's. What
+    /// it returns goes back to that viewer.
+    pub async fn simulator_action(
+        self: &Arc<Self>,
+        chat: &str,
+        message: &Js,
+    ) -> Result<Option<Js>, String> {
+        if !self.is_on() {
+            return Err(OFF.into());
+        }
+        let field = |key: &str| super::text(message, key).unwrap_or_default();
+        let action = field("action");
+        match action {
+            "list" => {
+                let mut list = self.simulators.list().await?;
+                list.set("type", Js::str("simulators"));
+                return Ok(Some(list));
+            }
+            "kinds" => {
+                let kinds = self.simulators.kinds().await?;
+                return Ok(Some(js!({ "type": "simulatorKinds", "systems": kinds })));
+            }
+            "add" => {
+                let made = self.simulators.add(field("name"), field("kind"), field("os")).await?;
+                return self.attach(chat, Some(&made)).await.map(|()| None);
+            }
+            "attach" => {
+                return self.attach(chat, super::text(message, "device")).await.map(|()| None);
+            }
+            _ => {}
+        }
+        let app = self.get(chat).filter(|app| app.status.borrow().is_live());
+        let app = app.ok_or("No simulator is attached")?;
+        let controls = app.simulator.get().ok_or("The simulator is still starting")?;
+        match action {
+            "detach" => app.end(Leave::Later).await,
+            "shutDown" => app.end(Leave::Off).await,
+            "restart" | "erase" => {
+                app.end(Leave::Off).await;
+                if action == "erase" {
+                    self.simulators.erase(&controls.device.udid).await?;
+                }
+                self.attach(chat, Some(&controls.device.udid)).await?;
+            }
+            "screenshot" => {
+                let file = self.captures.file(&controls.device.name, "png")?;
+                controls.used();
+                controls.screenshot(file.path()).await?;
+                return Ok(Some(self.captures.keep(file)));
+            }
+            "record" => {
+                controls.record().await?;
+                app.recording.store(true, Ordering::SeqCst);
+                self.notify(chat);
+            }
+            "stopRecording" => {
+                let file = self.captures.file(&controls.device.name, "mp4")?;
+                let stopped = controls.stop_recording(file.path()).await;
+                app.recording.store(false, Ordering::SeqCst);
+                self.notify(chat);
+                stopped?;
+                return Ok(Some(self.captures.keep(file)));
+            }
+            _ => return controls.act(action, message).await,
+        }
+        Ok(None)
+    }
+
+    /// The user touches the page of the chat's app.
+    pub fn used_by_viewer(&self, chat: &str) {
+        if let Some(app) = self.get(chat) {
+            if let Some(controls) = app.simulator.get() {
+                controls.used();
+            }
+        }
+    }
+
+    /// Whether this server's chats can have simulators.
+    pub fn have_simulators(&self) -> bool {
+        self.is_on() && self.simulators.exist()
+    }
+
     pub async fn stop(&self, chat: &str) {
         if let Some(app) = self.get(chat) {
-            app.end().await;
+            app.end(Leave::Now).await;
         }
     }
 
@@ -389,7 +541,8 @@ impl Apps {
 
     pub async fn stop_all(&self) {
         let apps: Vec<_> = self.apps().values().cloned().collect();
-        join_all(apps.iter().map(|app| app.end())).await;
+        join_all(apps.iter().map(|app| app.end(Leave::Now))).await;
+        self.simulators.shut_down_all().await;
     }
 
     /// Somebody looks at the chat's pages, or uses them.
@@ -423,14 +576,20 @@ impl Apps {
         news
     }
 
-    /// The agent's `app_preview` tool: `{ action, command? }`.
+    /// The agent's `app_preview` tool: `{ action, command?, device? }`.
     pub async fn tool(self: &Arc<Self>, chat: &str, args: &Js) -> Result<Js, String> {
         if !self.is_on() {
             return Err(OFF.into());
         }
         match super::text(args, "action") {
-            Some("start") => {
-                self.start(chat, super::text(args, "command")).await?;
+            Some("simulators") => return self.simulators.list().await,
+            Some(action @ ("start" | "attach")) => {
+                let device = super::text(args, "device");
+                if action == "attach" {
+                    self.attach(chat, device).await?;
+                } else {
+                    self.start(chat, super::text(args, "command"), device).await?;
+                }
                 if let Some(app) = self.get(chat) {
                     let settled = |status: &Status| *status != Status::Starting;
                     let _ = app.status.subscribe().wait_for(settled).await;
@@ -438,7 +597,7 @@ impl Apps {
             }
             Some("stop") => self.stop(chat).await,
             Some("output") => self.touch(chat),
-            _ => return Err("action must be start, stop or output".into()),
+            _ => return Err("action must be start, stop, output, simulators or attach".into()),
         }
         let Some(app) = self.get(chat).filter(|app| app.run > 0) else {
             return Err("This chat has not started its app".into());
@@ -447,7 +606,7 @@ impl Apps {
         let view = view_id(chat);
         let tab = self.browser.tabs(chat).into_iter().find(|tab| tab.view() == view);
         answer.set("tab", tab.map(|tab| tab.id.clone()).to_js());
-        answer.set("simulator", app.simulator.get().cloned().to_js());
+        answer.set("simulator", app.simulator.get().map(|held| held.device.udid.clone()).to_js());
         answer.set("output", Js::str(app.output().tail(AGENT_OUTPUT)));
         Ok(answer)
     }
@@ -467,9 +626,8 @@ impl Apps {
             Err(error) => Status::Failed(error),
         };
         if let Some(simulator) = simulator {
-            if !app.hands_over.load(Ordering::SeqCst) {
-                simulator.shut_down().await;
-            }
+            let leave = *app.leave.lock().unwrap_or_else(PoisonError::into_inner);
+            simulator.leave(leave).await;
         }
         app.status.send_replace(ended);
         self.notify(&app.chat);
@@ -477,14 +635,17 @@ impl Apps {
 
     /// The command to run, with the simulator it names; `None` once stopped.
     async fn simulator(&self, app: &App) -> Result<Option<(String, Option<Simulator>)>, String> {
-        if !app.command.contains(simulator::PLACEHOLDER) {
+        if !app.uses_simulator() {
             return Ok(Some((app.command.clone(), None)));
         }
-        app.output().push("[CoC] Starting the iPhone Simulator\n");
+        app.output().push("[CoC] Starting the simulator\n");
         self.notify(&app.chat);
-        let Some(simulator) = self.simulators.start(&app.stop).await? else { return Ok(None) };
-        let _ = app.simulator.set(simulator.udid().to_owned());
-        Ok(Some((simulator.command(&app.command), Some(simulator))))
+        let started = self.simulators.start(app.wanted.as_deref(), &app.stop).await?;
+        let Some(simulator) = started else { return Ok(None) };
+        let _ = app.simulator.set(simulator.controls(app.port));
+        self.notify(&app.chat);
+        let command = (!app.attached).then_some(&*app.command);
+        Ok(Some((simulator.command(command), Some(simulator))))
     }
 
     /// Runs the command until it ends or has to.
@@ -501,6 +662,7 @@ impl Apps {
             }),
             () = app.stop.cancelled() => Status::Stopped,
             ended = self.follow(app, place) => ended,
+            never = self.follow_agent(app) => match never {},
         };
         started.end().await;
         let _ = child.wait().await;
@@ -538,8 +700,10 @@ impl Apps {
         app.status.send_replace(Status::Running);
         self.touch(&app.chat);
         self.notify(&app.chat);
-        if let Err(error) = place.keep(&app.command).await {
-            eprintln!("[coc-server] an app's command could not be kept: {error}");
+        if !app.attached {
+            if let Err(error) = place.keep(&app.command).await {
+                eprintln!("[coc-server] an app's command could not be kept: {error}");
+            }
         }
         loop {
             sleep(CHAT_POLL).await;
@@ -548,6 +712,40 @@ impl Apps {
             if over || used.elapsed() > idle {
                 return Status::Stopped;
             }
+        }
+    }
+
+    /// Shows while the agent uses the app's simulator.
+    async fn follow_agent(&self, app: &Arc<App>) -> Infallible {
+        let running = |status: &Status| *status == Status::Running;
+        let _ = app.status.subscribe().wait_for(running).await;
+        let (busy, mut inputs) = mpsc::channel(1);
+        let hear = async {
+            if let Some(controls) = app.simulator.get() {
+                let heard = controls.follow_agent(|| _ = busy.try_send(())).await;
+                if let Err(error) = heard {
+                    eprintln!("[coc-server] the agent's use of a simulator is not shown: {error}");
+                }
+            }
+            pending::<Infallible>().await
+        };
+        let show = async {
+            loop {
+                let Some(()) = inputs.recv().await else { return pending().await };
+                loop {
+                    let until = Instant::now() + AGENT_BUSY;
+                    *app.agent.lock().unwrap_or_else(PoisonError::into_inner) = Some(until);
+                    self.notify(&app.chat);
+                    if timeout(AGENT_BUSY, inputs.recv()).await.is_err() {
+                        break;
+                    }
+                }
+                self.notify(&app.chat);
+            }
+        };
+        tokio::select! {
+            never = hear => never,
+            never = show => never,
         }
     }
 
@@ -622,13 +820,17 @@ mod tests {
         assert_eq!(view_id(r#"["w","p"]"#), "app:p");
     }
 
+    fn run(command: &str, port: u16) -> Run {
+        Run { number: 1, command: command.into(), port, wanted: None, attached: false }
+    }
+
     #[test]
     fn a_viewer_gets_only_what_is_new() {
         let (changed, _changes) = mpsc::unbounded_channel();
         let apps = Apps::new(Browser::new(changed.clone()), changed);
         let mut seen = Seen::default();
         assert!(apps.news("c", &mut seen).is_empty());
-        let app = App::new("c", 1, "run".into(), 80, Status::Running);
+        let app = App::new("c", run("run", 80), Status::Running);
         app.output().push("a");
         apps.apps().insert("c".into(), Arc::clone(&app));
         let texts = |news: Vec<Js>| news.iter().map(super::super::json_text).collect::<Vec<_>>();
@@ -656,19 +858,19 @@ mod tests {
             ..Arc::into_inner(Apps::new(Browser::new(changed.clone()), changed)).unwrap()
         };
         let apps = Arc::new(apps);
-        for hands_over in [true, false] {
-            let command = "echo for {simulator}; exit 3".to_owned();
-            let app = App::new("c", 1, command, free_port(None).unwrap(), Status::Starting);
-            app.hands_over.store(hands_over, Ordering::SeqCst);
+        for leave in [Leave::Later, Leave::Now] {
+            let run = run("echo for {simulator}; exit 3", free_port(None).unwrap());
+            let app = App::new("c", run, Status::Starting);
+            *app.leave.lock().unwrap() = leave;
             let place = Chat { known: true, done: false, folder: None, data_dir: path.clone() };
             apps.clone().supervise(app.clone(), path.clone(), place).await;
             assert_eq!(
                 *app.status.borrow(),
                 Status::Failed("The app ended: exit status: 3".into())
             );
-            assert_eq!(app.output().text, "[CoC] Starting the iPhone Simulator\nfor OWN\n");
+            assert_eq!(app.output().text, "[CoC] Starting the simulator\nfor OWN\n");
             let ended = asked(folder.path()).contains(&"shutdown OWN".to_owned());
-            assert_eq!(ended, !hands_over);
+            assert_eq!(ended, leave == Leave::Now);
         }
     }
 }

@@ -2,13 +2,14 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BROWSER_STREAM_OFF, type BrowserStreamClientMessage, type BrowserStreamServerMessage, type PageComment } from '@plusplusoneplusplus/coc-shared/coc';
+import { BROWSER_STREAM_OFF, type BrowserStreamApp, type BrowserStreamClientMessage, type BrowserStreamServerMessage, type PageComment } from '@plusplusoneplusplus/coc-shared/coc';
 import { BrowserTab } from '../../../src/react/features/repo-detail/unified-right-panel/ServerBrowserTab';
 import { UnifiedPanelHostProvider } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
 import { SimulatorPhone } from '../../../src/react/features/repo-detail/unified-right-panel/SimulatorPhone';
 import { useServerBrowserChat } from '../../../src/react/features/repo-detail/unified-right-panel/useServerBrowserChat';
 import { bindServerBrowserPage, closeServerBrowserPage, shownServerBrowserChat } from '../../../src/react/features/repo-detail/unified-right-panel/serverBrowser';
 import { readUnifiedPanelState } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
+import { formatBrowserAnnotationChips, getBrowserAnnotationChips, resetBrowserAnnotationChipsForTest } from '../../../src/react/shared/file-path/browser-annotation-chips';
 import { subscribeWorkspaceDockReveal } from '../../../src/react/features/repo-detail/WorkspaceDockToggle';
 
 const mocks = vi.hoisted(() => ({ enabled: undefined as boolean | undefined, signIns: false, apps: false, outside: false, desktop: true, serverKind: 'ssh', shareSignIn: vi.fn() }));
@@ -63,6 +64,7 @@ class FakeSocket {
     receive(message: BrowserStreamServerMessage) { act(() => this.onmessage?.({ data: JSON.stringify(message) })); }
     drop(code: number) { this.readyState = 3; act(() => this.onclose?.({ code })); }
 }
+const IPHONE = { udid: 'U1', name: 'iPhone 17', os: 'iOS 26.0', family: 'phone' as const, running: true };
 const page = (id: string, extra = {}) => ({ id, title: 'Dev app', url: 'http://localhost:3000/', loading: false, canGoBack: false, canGoForward: false, ...extra });
 
 function Chat({ processId = 'p' }: { processId?: string }) {
@@ -393,7 +395,7 @@ describe('useServerBrowserChat', () => {
         // The output shows until the page is there.
         ws.receive({ type: 'app', status: 'starting', command: 'npm run dev' });
         ws.receive({ type: 'appOutput', text: 'one ', more: false });
-        ws.receive({ type: 'appOutput', text: 'two', more: true });
+        ws.receive({ type: 'appOutput', text: '\u001b[2mtwo\u001b[22m', more: true });
         expect(screen.getByTestId('app-preview-output')).toHaveTextContent('one two');
         ws.receive({ type: 'tabs', tabs: [page(viewId)], comments: true, apps: true });
         expect(screen.queryByTestId('server-browser-view')).toBeNull();
@@ -437,12 +439,12 @@ describe('useServerBrowserChat', () => {
         render(ui(null, <ChatWithPhone />));
         const ws = await socket();
         const view = 'app:phone' as const;
-        const run = (status: 'running' | 'stopped', simulator?: true) => ws.receive({ type: 'app', status, command: 'x', simulator });
+        const run = (status: 'running' | 'stopped', simulator?: typeof IPHONE) => ws.receive({ type: 'app', status, command: 'x', simulator });
         ws.receive({ type: 'tabs', tabs: [], apps: true });
         run('running');
         expect(screen.queryByTestId('simulator-phone')).toBeNull();
 
-        run('running', true);
+        run('running', IPHONE);
         ws.receive({ type: 'tabs', tabs: [page(view)], apps: true });
         // Its tab waits in the panel.
         expect(readUnifiedPanelState('scope').workspaceTabs.map(tab => tab.resourceId)).toContain(view);
@@ -467,12 +469,127 @@ describe('useServerBrowserChat', () => {
         expect(screen.queryByTestId('simulator-phone')).toBeNull();
         expect(own.readyState).toBe(3);
         // A new run shows it again.
-        run('stopped', true);
-        run('running', true);
+        run('stopped', IPHONE);
+        run('running', IPHONE);
         expect(await screen.findByTestId('simulator-phone')).toBeInTheDocument();
         stop();
         cleanup();
         closeServerBrowserPage(view);
+    });
+
+    describe('with simulators', () => {
+        const chat = { workspaceId: 'ws', routingRef: 'remote:srv:ws', processId: 'p' };
+        const asked = (ws: FakeSocket) => ws.sent.filter(message => message.type === 'simulator').map(({ type: _type, tab: _tab, ...action }) => action);
+        const opened = async () => {
+            mocks.apps = true;
+            viewId = 'app:p';
+            bindServerBrowserPage(viewId, chat);
+            render(ui(<Tab viewId={viewId} />));
+            const ws = await tabSocket();
+            ws.receive({ type: 'tabs', tabs: [], apps: true, simulators: true });
+            return ws;
+        };
+        /** A square page whose middle shows the phone. */
+        const attached = async (simulator: BrowserStreamApp['simulator'] = IPHONE) => {
+            const ws = await opened();
+            ws.receive({ type: 'tabs', tabs: [page(viewId)], apps: true, simulators: true });
+            ws.receive({ type: 'app', status: 'running', command: '', attached: true, simulator, url: 'http://localhost:3000/' });
+            ws.receive({ type: 'screen', tab: viewId, x: 200, y: 50, width: 300, height: 600, page: { width: 700, height: 700 } });
+            return ws;
+        };
+        const choose = (menu: string | RegExp, ...items: string[]) => {
+            fireEvent.click(screen.getByRole('button', { name: menu }));
+            for (const name of items) fireEvent.click(screen.getByRole('menuitem', { name: new RegExp(`^✓?${name}`) }));
+        };
+
+        it('attaches one of the Mac\'s, adds one, and says what a Mac without any needs', async () => {
+            const ws = await opened();
+            choose(/^Attach simulator/);
+            expect(asked(ws)).toEqual([{ action: 'list' }]);
+            ws.receive({ type: 'simulators', tab: viewId, devices: [{ ...IPHONE, running: false }, { ...IPHONE, udid: 'U2', name: 'iPad' }] });
+            expect(screen.getByRole('menuitem', { name: /iPad.*running/ })).toBeInTheDocument();
+            fireEvent.click(screen.getByRole('menuitem', { name: /iPhone 17/ }));
+            expect(asked(ws).at(-1)).toEqual({ action: 'attach', device: 'U1' });
+
+            choose(/^Attach simulator/, 'Add simulator');
+            expect(asked(ws).at(-1)).toEqual({ action: 'kinds' });
+            ws.receive({ type: 'simulatorKinds', tab: viewId, systems: [{ id: 'ios', name: 'iOS 26.0', kinds: [{ id: 'k1', name: 'iPhone 17' }, { id: 'k2', name: 'iPad' }] }] });
+            fireEvent.change(screen.getByLabelText('Device type'), { target: { value: 'k2' } });
+            fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+            expect(asked(ws).at(-1)).toEqual({ action: 'add', name: 'iPad', kind: 'k2', os: 'ios' });
+
+            ws.receive({ type: 'simulators', tab: viewId, devices: [], setup: { xcode: true, ios: false } });
+            expect(screen.getByTestId('simulator-setup')).toHaveTextContent(/✓ Install Xcode.*○ Download iOS/);
+        });
+
+        it('drives the simulator with its buttons, menus and keys', async () => {
+            const ws = await attached();
+            expect(screen.queryByTestId('browser-toolbar')).toBeNull();
+            const pane = screen.getByTestId('simulator-pane');
+            for (const label of ['Home', 'Rotate right', 'Save a screenshot', 'Record the screen']) fireEvent.click(screen.getByRole('button', { name: label }));
+            expect(asked(ws)).toEqual([{ action: 'press', value: 'home' }, { action: 'rotate', value: 'right' }, { action: 'screenshot' }, { action: 'record' }]);
+            choose('Device', 'Appearance', 'Dark');
+            expect(asked(ws).slice(-2)).toEqual([{ action: 'settings' }, { action: 'setting', name: 'appearance', value: 'dark' }]);
+            choose('Device', 'Location', 'Custom location');
+            fireEvent.change(screen.getByLabelText('Latitude, longitude'), { target: { value: '48.1, 11.5' } });
+            fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+            expect(asked(ws).at(-1)).toEqual({ action: 'location', latitude: 48.1, longitude: 11.5 });
+            choose('Device', 'Erase all');
+            expect(asked(ws).at(-1)).toEqual({ action: 'settings' });
+            fireEvent.click(screen.getByRole('button', { name: 'Erase' }));
+            expect(asked(ws).at(-1)).toEqual({ action: 'erase' });
+
+            const field = pane.querySelector('textarea')!;
+            fireEvent.keyDown(field, { key: 'l', ctrlKey: true });
+            fireEvent.keyDown(field, { key: 'ArrowUp', ctrlKey: true });
+            fireEvent.keyDown(field, { key: 'H', ctrlKey: true, shiftKey: true });
+            expect(asked(ws).slice(-3)).toEqual(['lock', 'volume_up', 'home'].map(value => ({ action: 'press', value })));
+            // Everything else is typed.
+            fireEvent.keyDown(field, { key: 'a', code: 'KeyA' });
+            expect(ws.sent.at(-1)).toMatchObject({ type: 'input', input: { kind: 'key', key: 'a' } });
+
+            choose('View', 'Resolution', '25%');
+            expect(ws.sent.at(-1)).toMatchObject({ type: 'watch', scale: 0.25 });
+            choose(/^iPhone 17/, 'Detach');
+            expect(asked(ws).at(-1)).toEqual({ action: 'detach' });
+        });
+
+        it('has the buttons of the device, and says when the agent uses it', async () => {
+            const ws = await attached({ ...IPHONE, family: 'duo', agent: true, recording: true });
+            expect(screen.getByRole('status')).toHaveTextContent('agent is using');
+            fireEvent.click(screen.getByText('Half open'));
+            fireEvent.click(screen.getByLabelText('Stop and save the recording'));
+            expect(asked(ws)).toEqual([{ action: 'fold', angle: 90 }, { action: 'stopRecording' }]);
+            ws.receive({ type: 'app', status: 'running', command: '', attached: true, simulator: { ...IPHONE, udid: 'TV', family: 'tv' } });
+            ws.receive({ type: 'screen', tab: viewId, x: 0, y: 0, width: 700, height: 394, page: { width: 700, height: 700 } });
+            fireEvent.click(screen.getByLabelText('Left'));
+            expect(ws.sent.slice(-2).map(message => 'input' in message && 'event' in message.input && message.input)).toMatchObject([{ key: 'ArrowLeft', event: 'down' }, { key: 'ArrowLeft', event: 'up' }]);
+        });
+
+        it('adds a picked element with a comment to the chat\'s message', async () => {
+            vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(new Proxy({}, { get: () => () => {}, set: () => true }) as never);
+            vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,AAAA');
+            const ws = await attached();
+            fireEvent.click(screen.getByLabelText('Select an element'));
+            expect(asked(ws)).toEqual([{ action: 'elements' }]);
+            const whole = { label: 'App', x: 0, y: 0, width: 1, height: 1 };
+            ws.receive({ type: 'simulatorElements', tab: viewId, elements: [whole, { id: 'ok', label: 'OK', role: 'button', x: 0.2, y: 0.2, width: 0.2, height: 0.2 }] });
+            const pick = screen.getByTestId('simulator-pick');
+            pick.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 }) as DOMRect;
+            fireEvent.click(pick, { clientX: 30, clientY: 30 });
+            expect(screen.getByTestId('simulator-note')).toHaveTextContent('OK');
+            fireEvent.change(screen.getByLabelText('Comment'), { target: { value: 'Bigger' } });
+            fireEvent.click(screen.getByText('Add to message'));
+            expect(screen.queryByTestId('simulator-note')).toBeNull();
+            // The whole screen, with a second comment.
+            fireEvent.click(screen.getByText('Ask'));
+            fireEvent.click(screen.getByText('Add to message'));
+            const chips = getBrowserAnnotationChips(chat);
+            expect(chips.map(({ number, comment, selection }) => [number, comment, selection.kind, selection.element?.text])).toEqual([[1, 'Bigger', 'element', 'OK'], [2, '', 'area', undefined]]);
+            expect(formatBrowserAnnotationChips(chips)).toContain('iPhone 17 (iOS 26.0)');
+            resetBrowserAnnotationChipsForTest();
+            vi.restoreAllMocks();
+        });
     });
 
     it('shows pages the agent opens, quietly when they were already open', async () => {

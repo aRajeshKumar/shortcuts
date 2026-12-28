@@ -10,7 +10,8 @@
 //! - `root=notes&id=<repo>&name=<root>&path=`: an attachment of a note;
 //! - `root=project-files&id=<project>&path=`, to save with `download=1`;
 //! - `root=artifact&id=<repo>&name=<artifact>`, to save with `download=1`;
-//!   `thumb=1` sends an image of up to 2 MB, once for each revision.
+//!   `thumb=1` sends an image of up to 2 MB, once for each revision;
+//! - `root=capture&id=<capture>`: a picture or film of a simulator, to save.
 //!
 //! Pages and pictures that can run scripts get a policy that keeps them away
 //! from the dashboard's origin. A file goes out as it is read, whatever its
@@ -50,6 +51,7 @@ use super::file_previews::{home, Previews};
 use super::file_service::blocking;
 use super::sandbox_messages::text;
 use super::{Answer, Registry, ServiceContext};
+use crate::server_browser::ServerBrowser;
 use crate::web_pages;
 
 pub const RAW: &str = "/api/raw";
@@ -77,7 +79,8 @@ pub fn register(registry: &mut Registry, context: &ServiceContext, previews: Pre
     if context.stores.chats.is_none() {
         return;
     }
-    registry.serve(Method::GET, RAW, raw, Raw { previews });
+    let browser = context.stores.server_browser.clone();
+    registry.serve(Method::GET, RAW, raw, Raw { previews, browser });
 }
 
 /// Why a file is not sent.
@@ -152,6 +155,7 @@ impl Query {
 #[derive(Clone)]
 struct Raw {
     previews: Previews,
+    browser: Option<ServerBrowser>,
 }
 
 async fn raw(
@@ -165,8 +169,9 @@ async fn raw(
         "notes" => raw.note(&query).await,
         "project-files" => raw.project_file(&query).await,
         "artifact" => raw.artifact(&query, &headers).await,
+        "capture" => raw.capture(&query).await,
         other => {
-            let known = "repo, notes, artifact, project-files";
+            let known = "repo, notes, artifact, project-files, capture";
             Err(Refused::new(400, format!("Unknown root \"{other}\" (expected {known})")))
         }
     }
@@ -222,6 +227,19 @@ impl Raw {
         let mut res = file.send();
         set(&mut res, header::CONTENT_TYPE, "application/octet-stream");
         let name = with_path(|np| np.basename(&target.resolved_path));
+        set(&mut res, header::CONTENT_DISPOSITION, &disposition(&name));
+        set(&mut res, header::CACHE_CONTROL, "no-store");
+        Ok(res)
+    }
+
+    async fn capture(&self, query: &Query) -> Sent {
+        let missing = || Refused::not_found("Capture");
+        let found = self.browser.as_ref().and_then(|browser| browser.capture(query.get("id")));
+        let (path, name) = found.ok_or_else(missing)?;
+        let file = OpenFile::open(&path).await;
+        let file = file.map_err(|error| unread(error, missing(), "file"))?.ok_or_else(missing)?;
+        let mut res = file.send();
+        set(&mut res, header::CONTENT_TYPE, "application/octet-stream");
         set(&mut res, header::CONTENT_DISPOSITION, &disposition(&name));
         set(&mut res, header::CACHE_CONTROL, "no-store");
         Ok(res)

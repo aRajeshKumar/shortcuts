@@ -13,18 +13,12 @@ import { useChatRenderContext } from '../ChatRenderContext';
 import { getToolResultPresentation } from './toolResultPresentation';
 import { ToolResultThumbnails } from './ToolResultThumbnails';
 import { isDisplayImageDataUrl as isImageDataUrl } from '@plusplusoneplusplus/coc-shared/coc';
+import { stripAnsi } from '../../../../utils/format';
 import { tr } from '../../../../../i18n';
 
 const MAX_PREVIEW_LENGTH = 2000;
 
 const MARKDOWN_EXTENSIONS = new Set(['md', 'markdown', 'mdx']);
-
-// eslint-disable-next-line no-control-regex
-const ANSI_REGEX = /[\u001b\u009b][[()#;?]*(?:[0-9]{1,4}(?:;[0-9]{0,4})*)?[0-9A-ORZcf-nqry=><]/g;
-
-function stripAnsi(s: string): string {
-    return s.replace(ANSI_REGEX, '');
-}
 
 function shortenPath(p: string): string {
     if (!p) return '';

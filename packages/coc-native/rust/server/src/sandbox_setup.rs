@@ -136,7 +136,7 @@ fn load() -> f64 {
 
 /// The memory there is and, when known, what programs can still get.
 #[cfg(unix)]
-fn memory() -> (f64, Option<f64>) {
+pub fn memory() -> (f64, Option<f64>) {
     // SAFETY: `sysconf` only reads.
     let (pages, size) =
         unsafe { (libc::sysconf(libc::_SC_PHYS_PAGES), libc::sysconf(libc::_SC_PAGESIZE)) };
@@ -147,7 +147,7 @@ fn memory() -> (f64, Option<f64>) {
 }
 
 #[cfg(windows)]
-fn memory() -> (f64, Option<f64>) {
+pub fn memory() -> (f64, Option<f64>) {
     #[repr(C)]
     #[derive(Default)]
     struct Status {

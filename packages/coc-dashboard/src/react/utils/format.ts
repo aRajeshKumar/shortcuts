@@ -49,6 +49,14 @@ export function formatRelativeTime(dateStr: string | null | undefined, now = Dat
     return d.toLocaleDateString();
 }
 
+// eslint-disable-next-line no-control-regex
+const ANSI_REGEX = /[\u001b\u009b][[()#;?]*(?:[0-9]{1,4}(?:;[0-9]{0,4})*)?[0-9A-ORZcf-nqry=><]/g;
+
+/** Without the codes that color text in a terminal. */
+export function stripAnsi(s: string): string {
+    return s.replace(ANSI_REGEX, '');
+}
+
 export function escapeHtml(str: string | null | undefined): string {
     if (!str) return '';
     return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

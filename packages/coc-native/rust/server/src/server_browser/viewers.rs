@@ -455,6 +455,14 @@ impl Viewers {
                 return Ok(());
             }
             "app" => return self.app(viewer, message).await,
+            "simulator" => {
+                let answer = self.apps.simulator_action(&viewer.chat, message).await?;
+                if let Some(mut answer) = answer {
+                    answer.set("tab", message.prop("tab"));
+                    viewer.tell(&answer);
+                }
+                return Ok(());
+            }
             "watch" => viewer.unwatch(),
             _ => {}
         }
@@ -465,7 +473,12 @@ impl Viewers {
             "watch" => watch(viewer, &tab, message).await,
             "navigate" => self.navigate(viewer, &tab, &url()).await,
             "nav" => tab.go(text(message, "action").unwrap_or_default()).await,
-            "input" => tab.input(&message.prop("input")).await,
+            "input" => {
+                if tab.view().starts_with(APP_VIEW) {
+                    self.apps.used_by_viewer(&viewer.chat);
+                }
+                tab.input(&message.prop("input")).await
+            }
             "annotate" => annotate(viewer, &tab, message).await,
             "pins" => {
                 let command = message.prop("command");
@@ -578,7 +591,7 @@ impl Viewers {
     /// Starts or stops the chat's app, or says whether the viewer shows it.
     async fn app(self: &Arc<Self>, viewer: &Arc<Viewer>, message: &Js) -> Result<(), String> {
         match text(message, "action") {
-            Some("start") => self.apps.start(&viewer.chat, text(message, "command")).await,
+            Some("start") => self.apps.start(&viewer.chat, text(message, "command"), None).await,
             Some("stop") => {
                 self.apps.stop(&viewer.chat).await;
                 Ok(())
@@ -690,6 +703,7 @@ impl Viewers {
         viewer.tell(&js!({
             "type": "tabs", "tabs": tabs, "comments": true, "apps": on(|settings| settings.apps),
             "outside": on(|settings| settings.outside),
+            "simulators": self.apps.have_simulators().then_some(true),
         }));
     }
 }

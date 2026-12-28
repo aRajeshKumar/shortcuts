@@ -60,9 +60,85 @@ export interface BrowserStreamApp {
     url?: string;
     /** Why it failed. */
     error?: string;
-    /** It runs in an iPhone Simulator, and its page shows that one's screen. */
-    simulator?: boolean;
+    /** The chat shows a simulator, while its command does not run. */
+    attached?: boolean;
+    /** The simulator whose screen its page shows. */
+    simulator?: BrowserStreamDevice & {
+        recording?: boolean;
+        /** The agent is using it. */
+        agent?: boolean;
+    };
 }
+
+/** An Apple simulator of the server's Mac. */
+export interface BrowserStreamDevice {
+    udid: string;
+    name: string;
+    /** `iOS 26.0`. */
+    os: string;
+    family: 'phone' | 'tablet' | 'duo' | 'tv' | 'vision';
+    running: boolean;
+}
+
+export type SimulatorButton = 'home' | 'lock' | 'app_switcher' | 'volume_up' | 'volume_down';
+
+/** What a viewer asks of the Mac's simulators, or of the one its chat shows. */
+export type BrowserStreamSimulatorAction =
+    /** Answered with `simulators`. */
+    | { action: 'list' }
+    /** Answered with `simulatorKinds`. */
+    | { action: 'kinds' }
+    /** Make one of these, and show it. */
+    | { action: 'add'; name: string; kind: string; os: string }
+    /** Show this one, starting it if need be. */
+    | { action: 'attach'; device: string }
+    | { action: 'detach' | 'shutDown' | 'restart' | 'erase' }
+    /** Answered with `simulatorFile`, as is `stopRecording`. */
+    | { action: 'screenshot' }
+    | { action: 'record' | 'stopRecording' }
+    | { action: 'press'; value: SimulatorButton }
+    | { action: 'rotate'; value: 'left' | 'right' }
+    /** How far a phone that folds is open, in degrees. */
+    | { action: 'fold'; angle: number }
+    | { action: 'keyboard' | 'memoryWarning' | 'shake' }
+    /** Answered with `simulatorSettings`, as is `setting`. */
+    | { action: 'settings' }
+    | { action: 'setting'; name: 'appearance' | 'textSize' | 'contrast' | 'slowAnimations'; value: string }
+    | { action: 'openUrl'; value: string }
+    /** Without a place, the simulator has none. */
+    | { action: 'location'; latitude?: number; longitude?: number }
+    /** The text on its clipboard: answered with `simulatorText`. */
+    | { action: 'copy' }
+    /** Answered with `simulatorElements`. */
+    | { action: 'elements' };
+
+/** A part of the screen; the place is in fractions of the screen. */
+export interface SimulatorElement {
+    id?: string;
+    label?: string;
+    value?: string;
+    role?: string;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+}
+
+export interface SimulatorSystem {
+    id: string;
+    name: string;
+    kinds: { id: string; name: string }[];
+}
+
+export type BrowserStreamSimulatorAnswer =
+    /** `setup`: what the Mac has of what simulators need, while it has none. */
+    | { type: 'simulators'; devices: BrowserStreamDevice[]; setup?: { xcode: boolean; ios: boolean } }
+    | { type: 'simulatorKinds'; systems: SimulatorSystem[] }
+    /** To save from `/api/raw?root=capture`. */
+    | { type: 'simulatorFile'; id: string; name: string }
+    | { type: 'simulatorText'; text: string }
+    | { type: 'simulatorSettings'; appearance: string; textSize: string; contrast: boolean }
+    | { type: 'simulatorElements'; elements: SimulatorElement[] };
 
 export interface BrowserStreamScreen {
     x: number;
@@ -110,16 +186,19 @@ export type BrowserStreamClientMessage =
     | { type: 'app'; action: 'stop' }
     /** The viewer shows the app: it gets the command to offer and the output, until `hide`. */
     | { type: 'app'; action: 'show'; tab: string }
-    | { type: 'app'; action: 'hide' };
+    | { type: 'app'; action: 'hide' }
+    /** `tab` is where errors and the answer belong. */
+    | ({ type: 'simulator'; tab: string } & BrowserStreamSimulatorAction);
 
 export type BrowserStreamServerMessage =
-    /** `comments`: this server takes `annotate` and `pins`. `apps`: it takes `app`. `outside`: it opens websites that are not its own. */
-    | { type: 'tabs'; tabs: BrowserStreamTab[]; comments?: boolean; apps?: boolean; outside?: boolean }
+    /** `comments`: this server takes `annotate` and `pins`. `apps`: it takes `app`. `outside`: it opens websites that are not its own. `simulators`: it takes `simulator`. */
+    | { type: 'tabs'; tabs: BrowserStreamTab[]; comments?: boolean; apps?: boolean; outside?: boolean; simulators?: boolean }
     | ({ type: 'app' } & BrowserStreamApp)
     /** The app's output: `more` follows on from the last message, anything else replaces it. */
     | { type: 'appOutput'; text: string; more: boolean }
     /** Where the watched page shows its simulator's screen, in points of a page of size `page`. */
     | ({ type: 'screen'; tab: string } & BrowserStreamScreen)
+    | ({ tab: string } & BrowserStreamSimulatorAnswer)
     | { type: 'annotation'; tab: string; requestId: string; event:
         | { type: 'started'; active: boolean }
         | { type: 'events'; events: BrowserAnnotationDeliveryEvent[] }

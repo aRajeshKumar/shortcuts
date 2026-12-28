@@ -8,7 +8,7 @@ import { ToolCallVariantProvider } from '../../src/react/features/chat/conversat
 import { SHELL_OUTPUT_PAGE_CHARS } from '../../src/react/features/chat/conversation/tool-calls/shellOutputReader';
 import { copyToClipboard } from '../../src/react/utils/format';
 
-vi.mock('../../src/react/utils/format', () => ({ copyToClipboard: vi.fn(async () => {}) }));
+vi.mock('../../src/react/utils/format', async importOriginal => ({ ...await importOriginal<object>(), copyToClipboard: vi.fn(async () => {}) }));
 let mobile = false;
 vi.mock('../../src/react/hooks/ui/useBreakpoint', () => ({
     useBreakpoint: () => ({ isMobile: mobile }),

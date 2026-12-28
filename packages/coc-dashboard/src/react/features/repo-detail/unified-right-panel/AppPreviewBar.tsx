@@ -1,6 +1,7 @@
 import type { BrowserStreamApp } from '@plusplusoneplusplus/coc-shared/coc';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { tr } from '../../../../i18n';
+import { stripAnsi } from '../../../utils/format';
 import { nativeViewToolbarButton } from './NativeViewTab';
 import type { ServerBrowserConnection } from './serverBrowser';
 
@@ -16,10 +17,12 @@ interface AppPreviewBarProps {
     viewId: string;
     app: BrowserStreamApp | null;
     onStart(): void;
+    /** Goes above the output. */
+    children?: ReactNode;
 }
 
 /** The controls of a chat's app, above its page: what starts it, whether it runs, and what it said. */
-export function AppPreviewBar({ connection, viewId, app, onStart }: AppPreviewBarProps) {
+export function AppPreviewBar({ connection, viewId, app, onStart, children }: AppPreviewBarProps) {
     const [typed, setTyped] = useState<string>();
     const [showOutput, setShowOutput] = useState(false);
     const [output, setOutput] = useState('');
@@ -35,7 +38,8 @@ export function AppPreviewBar({ connection, viewId, app, onStart }: AppPreviewBa
     }, [connection, viewId]);
 
     const status = app?.status ?? 'stopped';
-    const live = status === 'starting' || status === 'running';
+    // The command does not run while the chat only shows a simulator.
+    const live = !app?.attached && (status === 'starting' || status === 'running');
     // Until the page is there, the output is all there is to see.
     const outputShown = showOutput || (output !== '' && status !== 'running');
     useLayoutEffect(() => { if (outputShown && pane.current) pane.current.scrollTop = pane.current.scrollHeight; }, [outputShown, output]);
@@ -62,7 +66,7 @@ export function AppPreviewBar({ connection, viewId, app, onStart }: AppPreviewBa
                             aria-label={tr('repoDetail.appCommand')}
                             placeholder="npm run dev -- --port {port}"
                             spellCheck={false}
-                            autoFocus={!command}
+                            autoFocus={!command && !app?.attached}
                             value={command}
                             onChange={event => setTyped(event.target.value)}
                         />
@@ -76,13 +80,17 @@ export function AppPreviewBar({ connection, viewId, app, onStart }: AppPreviewBa
                         <button type="button" className={nativeViewToolbarButton} onClick={() => connection.send({ type: 'app', action: 'stop' })}>{tr('repoDetail.stop')}</button>
                     </>
                     : <button type="submit" className={nativeViewToolbarButton} disabled={!command.trim()}>{tr('repoDetail.appRun')}</button>}
+                {app?.attached && status === 'starting' && (
+                    <button type="button" className={nativeViewToolbarButton} onClick={() => connection.send({ type: 'app', action: 'stop' })}>{tr('repoDetail.stop')}</button>
+                )}
             </form>
-            {!live && command.trim() === '' && (
+            {!live && !app?.attached && command.trim() === '' && (
                 <p className="px-3 py-2 text-[11px] text-ink-soft dark:text-ink-dark-muted">{tr('repoDetail.appCommandHelp')}</p>
             )}
             {status === 'failed' && app?.error && (
                 <div role="alert" className="break-words px-3 py-1.5 text-[11px] text-[#a1260d] dark:text-danger-dark">{app.error}</div>
             )}
+            {children}
             {outputShown && (
                 <pre
                     ref={pane}
@@ -90,7 +98,7 @@ export function AppPreviewBar({ connection, viewId, app, onStart }: AppPreviewBa
                     aria-label={tr('repoDetail.appOutput')}
                     className={`m-0 min-h-0 overflow-auto whitespace-pre-wrap break-words bg-[#f8f8f8] px-3 py-2 font-mono text-[11px] dark:bg-[#181818] ${status === 'running' ? 'max-h-[40%] flex-shrink-0 border-b border-[#e5e5e5] dark:border-[#333]' : 'flex-1'}`}
                     data-testid="app-preview-output"
-                >{output}</pre>
+                >{stripAnsi(output)}</pre>
             )}
         </>
     );

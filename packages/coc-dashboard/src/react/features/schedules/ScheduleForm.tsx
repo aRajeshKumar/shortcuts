@@ -251,7 +251,8 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
                 : customCron;
             if (customTimingMode === 'cron') {
                 if (!cronExpr.trim()) return tr('schedules.enterAValid5FieldCron');
-                if (cronCheck.error) return cronCheck.error;
+                // Same rule as cronBlocked: a saved expression left as it is stays savable.
+                if (cronCheck.error && !cronUnchanged) return cronCheck.error;
             }
         }
         return null;

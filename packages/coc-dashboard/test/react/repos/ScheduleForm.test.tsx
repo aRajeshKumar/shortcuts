@@ -464,6 +464,8 @@ describe('ScheduleForm — edit mode', () => {
         const name = screen.getByTestId('prompt-name-input');
         await user.clear(name);
         await user.type(name, 'Renamed');
+        // Let the check's refusal land first: a refusal of the saved expression must not block the save.
+        await waitFor(() => expect(screen.getByText('A step needs a range')).toBeTruthy());
         const save = screen.getByRole('button', { name: /save/i }) as HTMLButtonElement;
         expect(save.disabled).toBe(false);
         await user.click(save);

@@ -10,8 +10,8 @@ use axum::Router;
 use bytes::Bytes;
 use coc_api::v1::{
     peer_service_stream_response::Item, PeerEvent, PeerEventResult, PeerServiceAckRequest,
-    PeerServiceDeliverRequest, PeerServiceDeliverResponse, PeerServiceStreamRequest,
-    PeerServiceStreamResponse,
+    PeerServiceAnswerRequest, PeerServiceDeliverRequest, PeerServiceDeliverResponse,
+    PeerServiceStreamRequest, PeerServiceStreamResponse,
 };
 use coc_api::Message;
 use parking_lot::Mutex;
@@ -27,6 +27,12 @@ struct FakeState {
     fail_once: Vec<String>,
     /// Answer every call with 404 (an older CoC).
     missing: bool,
+    /// Requests the next stream hands down, once.
+    requests: Vec<PeerEvent>,
+    /// How many of the next answers to requests fail.
+    fail_answers: u32,
+    /// Ids of the requests answered.
+    answered: Vec<String>,
 }
 
 type State = Arc<Mutex<FakeState>>;
@@ -92,6 +98,16 @@ async fn serve(
             state.lock().acks.push(req.up_to_seq);
             reply(Vec::new())
         }
+        "/rpc/coc.v1.PeerService/Answer" => {
+            let req = PeerServiceAnswerRequest::decode(body).unwrap();
+            let mut s = state.lock();
+            if s.fail_answers > 0 {
+                s.fail_answers -= 1;
+                return (StatusCode::INTERNAL_SERVER_ERROR, Vec::new());
+            }
+            s.answered.push(req.result.unwrap().id);
+            reply(Vec::new())
+        }
         "/rpc/coc.v1.PeerService/Stream" => {
             let req = PeerServiceStreamRequest::decode(body.slice(5..)).unwrap();
             let mut s = state.lock();
@@ -104,6 +120,12 @@ async fn serve(
                     0,
                     &PeerServiceStreamResponse { item: Some(Item::Event(e.clone())) }
                         .encode_to_vec(),
+                ));
+            }
+            for e in std::mem::take(&mut s.requests) {
+                out.extend(frame(
+                    0,
+                    &PeerServiceStreamResponse { item: Some(Item::Request(e)) }.encode_to_vec(),
                 ));
             }
             s.stream_requests.push(req);
@@ -503,4 +525,20 @@ fn events_from_an_older_coc_without_epochs_still_run_once() {
     assert_eq!(handled, ["a", "b"]);
     // It asks to take requests, which an older server ignores.
     assert!(state.lock().stream_requests[0].accepts_requests);
+}
+
+#[test]
+fn an_answer_that_fails_is_sent_again_while_the_request_runs_once() {
+    let state: State = Arc::default();
+    {
+        let mut s = state.lock();
+        s.requests = vec![event("r1", 0)];
+        s.fail_answers = 1;
+    }
+    let url = start_fake(state.clone());
+    let recorder = Arc::new(Recorder::default());
+    let channel = PeerChannel::open(options(None), recorder.clone()).unwrap();
+    channel.set_peers(vec![Peer { identity: "remote".into(), url }]);
+    wait_for("the answer", || state.lock().answered == ["r1"]);
+    assert_eq!(recorder.handled.lock().len(), 1);
 }

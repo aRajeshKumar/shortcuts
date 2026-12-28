@@ -619,7 +619,11 @@ impl PeerLinks {
             let mut sent = false;
             while let Some(request) = self.next_request(&peer, answering) {
                 let item = PeerServiceStreamResponse { item: Some(StreamItem::Request(request)) };
-                if out.send(item).await.is_err() {
+                if let Err(failed) = out.send(item).await {
+                    // Not sent: the next stream takes it, or `Open` fails it.
+                    if let Some(StreamItem::Request(request)) = failed.0.item {
+                        self.requeue(&peer, request);
+                    }
                     return Ok(());
                 }
                 sent = true;
@@ -663,6 +667,19 @@ impl PeerLinks {
     fn next_request(&self, peer: &str, answering: bool) -> Option<PeerEvent> {
         let mut streams = lock(&self.inner.streams);
         streams.get_mut(peer).filter(|_| answering).and_then(|entry| entry.requests.pop_front())
+    }
+
+    /// Puts a request a stream could not send back at the front. One whose
+    /// asker stopped waiting meanwhile is dropped, not sent later.
+    fn requeue(&self, peer: &str, request: PeerEvent) {
+        if !lock(&self.inner.answers).contains_key(&request.id) {
+            return;
+        }
+        if let Some(entry) = lock(&self.inner.streams).get_mut(peer) {
+            entry.requests.push_front(request);
+        }
+        // A stream of the same peer opened meanwhile would sleep to its next beat.
+        self.wake(peer);
     }
 }
 
@@ -731,5 +748,67 @@ mod tests {
             assert_eq!(next(&mut items).await, Some(StreamItem::Heartbeat(true)));
         }
         wakes.abort();
+    }
+
+    #[tokio::test]
+    async fn a_request_taken_for_a_stream_that_cannot_send_it_fails_at_once() {
+        let links = PeerLinks::default();
+        links.open_at("here", None, None).unwrap();
+        // The beat fills the channel, so the request waits to be sent.
+        let (to, items) = mpsc::channel(1);
+        let request = PeerServiceStreamRequest {
+            peer: "there".into(),
+            accepts_requests: true,
+            ..Default::default()
+        };
+        let streaming = links.clone();
+        tokio::spawn(async move { streaming.stream(request, to).await });
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let asking = links.clone();
+        let asked = tokio::spawn(async move {
+            asking.request("there", "t", "{}", Duration::from_secs(5)).await
+        });
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        drop(items);
+        let answer = tokio::time::timeout(Duration::from_secs(2), asked)
+            .await
+            .expect("fails at once, not at its time limit")
+            .unwrap();
+        assert!(answer.unwrap_err().contains("before the request was sent"));
+    }
+
+    #[tokio::test]
+    async fn a_request_a_stream_could_not_send_goes_at_once_down_a_second_open_stream() {
+        let links = PeerLinks::default();
+        links.open_at("here", None, Some(Duration::from_secs(60))).unwrap();
+        let request = || PeerServiceStreamRequest {
+            peer: "there".into(),
+            accepts_requests: true,
+            ..Default::default()
+        };
+        // The first stream's channel is full and unread: it holds the request.
+        let (first, items) = mpsc::channel(1);
+        let streaming = links.clone();
+        tokio::spawn(async move { streaming.stream(request(), first).await });
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let asking = links.clone();
+        let asked = tokio::spawn(async move {
+            asking.request("there", "t", "{}", Duration::from_secs(5)).await
+        });
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let (second, mut taken) = mpsc::channel(16);
+        let streaming = links.clone();
+        tokio::spawn(async move { streaming.stream(request(), second).await });
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(matches!(
+            taken.recv().await.and_then(|item| item.item),
+            Some(StreamItem::Heartbeat(true))
+        ));
+        drop(items);
+        let item = tokio::time::timeout(Duration::from_secs(2), taken.recv())
+            .await
+            .expect("the second stream is woken, not left to its beat");
+        assert!(matches!(item.and_then(|item| item.item), Some(StreamItem::Request(_))));
+        asked.abort();
     }
 }

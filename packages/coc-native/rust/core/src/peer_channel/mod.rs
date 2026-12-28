@@ -889,7 +889,14 @@ async fn stream_once(
                         result: Some(result),
                         to: peer.clone(),
                     };
-                    if let Err(e) = shared.client.answer(&url, &req).await {
+                    // Only the answer is sent again; the handler has run once.
+                    // The asker ignores an answer it no longer waits for.
+                    let mut sent = shared.client.answer(&url, &req).await;
+                    if sent.is_err() {
+                        tokio::time::sleep(shared.options.retry_min).await;
+                        sent = shared.client.answer(&url, &req).await;
+                    }
+                    if let Err(e) = sent {
                         eprintln!("[peer-channel] answering {peer} failed: {e}");
                     }
                 });

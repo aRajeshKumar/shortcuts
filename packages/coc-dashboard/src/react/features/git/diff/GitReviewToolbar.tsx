@@ -14,6 +14,8 @@ export interface GitReviewToolbarAction {
     disabled?: boolean;
     count?: number;
     testId?: string;
+    /** Stays a visible icon at the end of the row at every pane width, never in the menu. */
+    pinned?: boolean;
 }
 
 /** Context-specific parts of the single-row review toolbar. */
@@ -33,7 +35,8 @@ export function GitReviewToolbar({ header, progress, children }: {
     progress?: { viewed: number; total: number };
     children?: ReactNode;
 }) {
-    const actions = header?.actions ?? [];
+    const actions = header?.actions?.filter(action => !action.pinned) ?? [];
+    const pinnedActions = header?.actions?.filter(action => action.pinned) ?? [];
     const menuActions = header?.menuActions ?? [];
     const [menuOpen, setMenuOpen] = useState(false);
     const menuId = useId();
@@ -83,6 +86,13 @@ export function GitReviewToolbar({ header, progress, children }: {
             {action.icon}<span>{action.label}</span>{!!action.count && <span className="git-review-muted">{action.count}</span>}
         </button>;
     }
+    function iconButton(action: GitReviewToolbarAction) {
+        return <button type="button" key={action.id} className={`git-review-icon${action.pinned ? '' : ' git-review-wide'}`}
+            onClick={action.onClick} disabled={action.disabled} aria-pressed={action.pressed}
+            aria-label={action.label} title={action.label} data-testid={action.testId}>
+            {action.icon}{!!action.count && <span>{action.count}</span>}
+        </button>;
+    }
     const hasMenu = actions.length > 0 || menuActions.length > 0;
     const pct = progress && progress.total > 0 ? Math.min(100, progress.viewed / progress.total * 100) : 0;
     return <div className="git-review-header" data-testid="git-review-header">
@@ -91,11 +101,7 @@ export function GitReviewToolbar({ header, progress, children }: {
             {header?.identity && <span aria-hidden="true" className="git-review-sep" />}
             {children}
             {actions.length > 0 && <span aria-hidden="true" className="git-review-sep git-review-wide" />}
-            {actions.map(action => <button type="button" key={action.id} className="git-review-icon git-review-wide"
-                onClick={action.onClick} disabled={action.disabled} aria-pressed={action.pressed}
-                aria-label={action.label} title={action.label} data-testid={action.testId}>
-                {action.icon}{!!action.count && <span>{action.count}</span>}
-            </button>)}
+            {actions.map(iconButton)}
             {hasMenu && <button type="button" ref={moreRef} className={`git-review-icon git-review-more${menuActions.length ? '' : ' git-review-collapsible'}`}
                 aria-label={tr('git.moreReviewActions')} title={tr('git.moreReviewActions')} aria-haspopup="menu" aria-expanded={menuOpen}
                 aria-controls={menuOpen ? menuId : undefined} onClick={() => {
@@ -105,6 +111,7 @@ export function GitReviewToolbar({ header, progress, children }: {
                 }} data-testid="git-review-more">
                 <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor"><circle cx="3.5" cy="8" r="1.3" /><circle cx="8" cy="8" r="1.3" /><circle cx="12.5" cy="8" r="1.3" /></svg>
             </button>}
+            {pinnedActions.map(iconButton)}
             {menuOpen && createPortal(<div className="git-file-review git-review-menu-layer" style={{ width: menuPosition.width }}>
                 <div ref={menuRef} id={menuId} role="menu" aria-label={tr('git.moreReviewActions')} className="git-review-menu" data-testid="git-review-menu"
                 style={{ left: menuPosition.left, top: menuPosition.top }}

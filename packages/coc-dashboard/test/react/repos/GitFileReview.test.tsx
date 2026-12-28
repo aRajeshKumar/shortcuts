@@ -409,6 +409,19 @@ describe('single-row review toolbar', () => {
         expect(screen.queryByTestId('git-review-reviewed-count')).toBeNull();
         expect(screen.queryByTestId('git-review-more')).toBeNull();
     });
+    it('puts a pinned action last in the row and leaves it out of the overflow menu', () => {
+        const close = vi.fn();
+        render(<GitFileReview {...props} header={{ actions: [
+            { id: 'close', label: 'Close', icon: null, onClick: close, pinned: true, testId: 'close' },
+            { id: 'chat', label: 'Toggle AI chat', icon: null, onClick: vi.fn(), testId: 'chat' },
+        ] }} />);
+        const more = screen.getByTestId('git-review-more');
+        expect(more.nextElementSibling).toBe(screen.getByTestId('close'));
+        fireEvent.click(more);
+        expect(within(screen.getByRole('menu')).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Toggle AI chat']);
+        fireEvent.click(screen.getByTestId('close'));
+        expect(close).toHaveBeenCalledOnce();
+    });
     it('opens the file dropdown by keyboard, keeps it open while stepping files and closes on Escape or outside click', () => {
         const onToggle = vi.fn();
         render(<GitFileReview {...props} onToggleReviewed={onToggle} />);

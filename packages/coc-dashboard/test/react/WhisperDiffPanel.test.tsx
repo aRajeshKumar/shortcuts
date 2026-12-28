@@ -135,6 +135,14 @@ describe('WhisperDiffPanel — shared review navigator', () => {
         expect(selectedPath()).toBe('src/sub/edit.ts');
     });
 
+    it('keeps Close as a visible toolbar icon at every pane width, not in an overflow menu', () => {
+        render(<WhisperDiffPanel state={stateFrom(BASE_CALLS)} workspaceRootPath={ROOT} onClose={vi.fn()} />);
+        const close = within(screen.getByTestId('git-review-toolbar')).getByRole('button', { name: 'Close' });
+        // `git-review-wide` is what the container query hides in narrow panes.
+        expect(close.classList.contains('git-review-wide')).toBe(false);
+        expect(screen.queryByTestId('git-review-more')).toBeNull();
+    });
+
     it('closes from the toolbar close action', () => {
         const onClose = vi.fn();
         renderPanel(stateFrom(BASE_CALLS), onClose);

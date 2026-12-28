@@ -79,7 +79,7 @@ export function WhisperDiffPanel({ state, workspaceRootPath, onClose, createDiff
                 selectedPath={focused}
                 header={{
                     identity: <span className="git-review-muted" data-testid="whisper-diff-totals">{combinedTotalsLabel(state.view)}</span>,
-                    actions: [{ id: 'close', label: tr('common.close'), icon: <span aria-hidden="true">✕</span>, onClick: onClose, testId: 'whisper-diff-close-btn' }],
+                    actions: [{ id: 'close', label: tr('common.close'), icon: <span aria-hidden="true">✕</span>, onClick: onClose, testId: 'whisper-diff-close-btn', pinned: true }],
                 }}
                 renderEmpty={<div className="git-review-empty" data-testid="whisper-diff-empty">{state.error || tr('chat.noFileChanges')}</div>}
                 renderFile={context => {

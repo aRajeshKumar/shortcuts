@@ -60,6 +60,21 @@ fn expand(value: &Value) -> Value {
     }
 }
 
+/// A search answer with each hit's `rank` to 12 significant digits: the rank is
+/// FTS5's bm25 score, a float whose last digit differs between machines (the
+/// recording was made on Linux; an arm64 Mac answers -0.4768962465416814 for
+/// its -0.4768962465416815). The order of the hits and everything else stay exact.
+fn ranks_rounded(mut answer: Value) -> Value {
+    if let Some(hits) = answer.get_mut("results").and_then(Value::as_array_mut) {
+        for hit in hits {
+            if let Some(rank) = hit.get("rank").and_then(Value::as_f64) {
+                hit["rank"] = json!(format!("{rank:.11e}").parse::<f64>().unwrap());
+            }
+        }
+    }
+    answer
+}
+
 fn cell(value: &Value) -> Cell {
     match value {
         Value::Null => Cell::Null,
@@ -627,6 +642,12 @@ impl Replay<'_> {
             let answer = match call(database, previews, name, &Args(args)) {
                 Ok(value) => expand(&drop_nulls(value)),
                 Err(message) => json!({ "error": message }),
+            };
+            let (answer, expected) = match name {
+                "db.searchConversations" => {
+                    (ranks_rounded(answer), ranks_rounded(expected.clone()))
+                }
+                _ => (answer, expected.clone()),
             };
             if answer != drop_nulls(expected.clone()) {
                 self.failures.push(format!("{test}: {name}\n  was {answer}\n  not {expected}"));

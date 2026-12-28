@@ -242,6 +242,18 @@ async fn reads_and_writes_go_to_the_provider_and_only_the_repo_is_nodes() {
     assert_eq!(rpc("RerunCheck", seven.clone()).await["code"], "invalid_argument");
     assert_eq!(rpc("ListBranchPolicies", seven.clone()).await["code"], "unimplemented");
     taken(&calls);
+    // A pull request opens from a pushed branch, not into itself.
+    let open = json!({ "repoId": "github", "sourceBranch": "feat", "targetBranch": "main", "title": "New" });
+    let opened = rpc("CreatePullRequest", open).await;
+    assert!(opened.get("code").is_none(), "{opened}");
+    assert_eq!(taken(&calls), ["/repos/acme/app/pulls"]);
+    let same = json!({ "repoId": "github", "sourceBranch": "main", "targetBranch": " main ", "title": "x" });
+    assert_eq!(rpc("CreatePullRequest", same).await["code"], "invalid_argument");
+    // Only a comment on lines suggests a change.
+    let said = json!({ "repoId": "github", "number": 7, "threadId": "comment-5", "commentId": "comment-5" });
+    assert_eq!(rpc("ApplySuggestion", said).await["code"], "failed_precondition");
+    assert_eq!(rpc("ApplySuggestion", seven.clone()).await["code"], "invalid_argument");
+    assert_eq!(taken(&calls), Vec::<String>::new());
     let review =
         json!({ "repoId": "github", "number": 7, "threadId": "review-9", "commentId": "review-9" });
     let refused = rpc("DeleteReviewComment", review).await;

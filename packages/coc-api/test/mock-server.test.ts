@@ -753,6 +753,15 @@ describe('mock CoC server', () => {
         await prs.updatePullRequestBranch({ repoId, number: 1312 });
         expect((await prs.getPullRequest({ repoId, number: 1312 })).pullRequest?.behindBase).toBe(false);
         await expect(prs.listBranchPolicies({ repoId, number: 1312 })).rejects.toThrow(/not supported/);
+        // A suggestion commits to the head; a comment without one can't be applied.
+        const applied = await prs.applySuggestion({ repoId, number: 1312, threadId: 't12-2', commentId: 'c12-2' });
+        expect((await prs.getPullRequest({ repoId, number: 1312 })).pullRequest?.headSha).toBe(applied.commitSha);
+        await expect(prs.applySuggestion({ repoId, number: 1312, threadId: 't12-1', commentId: 'c12-1' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        // A new pull request opens from a branch, once.
+        const opened = await prs.createPullRequest({ repoId, sourceBranch: 'feature/new', targetBranch: 'main', title: 'New thing', draft: true });
+        expect(opened.pullRequest?.state).toBe(PullRequestState.DRAFT);
+        expect((await prs.getPullRequest({ repoId, number: opened.pullRequest!.number })).pullRequest?.title).toBe('New thing');
+        await expect(prs.createPullRequest({ repoId, sourceBranch: 'main', targetBranch: 'main', title: 'x' })).rejects.toMatchObject({ code: Code.InvalidArgument });
         // Only the mock user's own comments are marked as theirs.
         const wrote = richThreads.flatMap(t => t.comments).map(c => [c.author?.id, c.viewerWrote]);
         expect(wrote.every(([id, mine]) => mine === (id === 'u1'))).toBe(true);

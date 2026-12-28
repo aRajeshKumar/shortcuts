@@ -17,6 +17,7 @@ use super::rest::{
 use crate::github::{GitHubClient, GitHubClientOptions, Json};
 use crate::providers::error::{ProviderError, ProviderResult};
 use crate::providers::service::{Capabilities, PullRequestsService};
+use crate::providers::suggestions;
 use crate::providers::types::*;
 use crate::providers::util::{epoch_iso, iso, millis};
 use crate::providers::CancellationToken;
@@ -1861,6 +1862,91 @@ impl PullRequestsService for GitHubPullRequests {
                 _ => error,
             })?;
         Ok(())
+    }
+
+    async fn apply_suggestion(
+        &self,
+        _repository_id: &str,
+        pull_request_id: &Id,
+        _thread_id: &str,
+        comment_id: &str,
+    ) -> ProviderResult<String> {
+        let CommentKind::Line(id) = comment_kind(comment_id)? else {
+            return Err(ProviderError::precondition("Only a comment on lines suggests a change"));
+        };
+        let comment = self
+            .api
+            .json("pulls.getReviewComment", self.params(vec![("comment_id", Some(id))]))
+            .await?;
+        let suggestion = suggestions::suggestion_in(fstr(&comment, "body").unwrap_or(""))
+            .map_err(ProviderError::precondition)?
+            .ok_or_else(|| ProviderError::precondition("The comment suggests no change"))?;
+        if fstr(&comment, "side") == Some("LEFT") {
+            return Err(ProviderError::precondition("The suggestion is on removed lines"));
+        }
+        let Some(end) = fi64(&comment, "line") else {
+            return Err(ProviderError::precondition(
+                "The suggestion is outdated: its lines changed since it was written",
+            ));
+        };
+        let start = fi64(&comment, "start_line").unwrap_or(end);
+        let path = fstr(&comment, "path").unwrap_or("").to_string();
+        let pr = self.pull(pull_request_id).await?;
+        let head = pr.get("head").unwrap_or(&Value::Null);
+        let (branch, head_sha) = (fstr(head, "ref").unwrap_or(""), fstr(head, "sha").unwrap_or(""));
+        // A fork's pull request takes the commit on the fork's branch.
+        let head_repo = head.get("repo").unwrap_or(&Value::Null);
+        let owner = head_repo.get("owner").and_then(|o| fstr(o, "login")).unwrap_or(&self.owner);
+        let name = fstr(head_repo, "name").unwrap_or(&self.repo);
+        let at = |commit: &str| {
+            obj(vec![
+                ("owner", Some(jstr(owner))),
+                ("repo", Some(jstr(name))),
+                ("path", Some(jstr(&path))),
+                ("ref", Some(jstr(commit))),
+            ])
+        };
+        let file = self.api.json("repos.getContent", at(head_sha)).await?;
+        // The comment's line numbers are of its own commit: they hold at the
+        // head only while the file is the same there.
+        let commented = fstr(&comment, "commit_id").unwrap_or(head_sha);
+        if commented != head_sha {
+            let then = self.api.json("repos.getContent", at(commented)).await?;
+            if fstr(&then, "sha") != fstr(&file, "sha") {
+                return Err(ProviderError::precondition(
+                    "The file changed since the suggestion was written",
+                ));
+            }
+        }
+        if fstr(&file, "type") != Some("file") || fstr(&file, "encoding") != Some("base64") {
+            return Err(ProviderError::precondition(format!("GitHub can't send {path} to change")));
+        }
+        let text = String::from_utf8(decode_base64(fstr(&file, "content").unwrap_or("")))
+            .map_err(|_| ProviderError::precondition(format!("{path} isn't text")))?;
+        let changed = suggestions::apply(&text, start as usize, end as usize, &suggestion)
+            .map_err(ProviderError::precondition)?;
+        let put = obj(vec![
+            ("owner", Some(jstr(owner))),
+            ("repo", Some(jstr(name))),
+            ("path", Some(jstr(&path))),
+            ("message", Some(jstr("Apply suggestion from code review"))),
+            ("content", Some(jstr(&base64::engine::general_purpose::STANDARD.encode(changed)))),
+            ("sha", Some(jstr(fstr(&file, "sha").unwrap_or("")))),
+            ("branch", Some(jstr(branch))),
+        ]);
+        let written = self
+            .api
+            .json("PUT /repos/{owner}/{repo}/contents/{path}", put)
+            .await
+            .map_err(|error| match error.status() {
+                Some(409) => ProviderError::precondition("The branch moved: load the pull request again"),
+                Some(403 | 404) => ProviderError::precondition(
+                    "GitHub refused the commit: the account can't push to the pull request's branch",
+                ),
+                _ => error,
+            })?;
+        let commit = written.get("commit").unwrap_or(&Value::Null);
+        Ok(fstr(commit, "sha").unwrap_or("").to_string())
     }
 
     async fn get_check_log(

@@ -109,6 +109,13 @@ service PullRequestService {
   // pull request (reviewers, work items, comments, builds...). GitHub has
   // none: Unimplemented.
   rpc ListBranchPolicies(ListBranchPoliciesRequest) returns (ListBranchPoliciesResponse);
+  // ApplySuggestion commits the ```suggestion block of a line comment to the
+  // head branch (GitHub). FailedPrecondition when the comment has no single
+  // suggestion, its lines changed since, or the branch moved; Azure DevOps:
+  // Unimplemented.
+  rpc ApplySuggestion(ApplySuggestionRequest) returns (ApplySuggestionResponse);
+  // CreatePullRequest opens a pull request from a pushed branch.
+  rpc CreatePullRequest(CreatePullRequestRequest) returns (CreatePullRequestResponse);
 }
 
 // Error detail on Unauthenticated answers when the repo's provider has no
@@ -851,6 +858,33 @@ message UpdatePullRequestBranchRequest {
   string expected_head_sha = 3;
 }
 message UpdatePullRequestBranchResponse {}
+
+message ApplySuggestionRequest {
+  string repo_id = 1;
+  int32 number = 2;
+  // As ListReviewThreads gives them.
+  string thread_id = 3;
+  string comment_id = 4;
+}
+message ApplySuggestionResponse {
+  // The commit that applied it.
+  string commit_sha = 1;
+}
+
+message CreatePullRequestRequest {
+  string repo_id = 1;
+  // The branch with the changes, already pushed.
+  string source_branch = 2;
+  // The branch to merge into.
+  string target_branch = 3;
+  string title = 4;
+  // Markdown.
+  string description = 5;
+  bool draft = 6;
+}
+message CreatePullRequestResponse {
+  PullRequest pull_request = 1;
+}
 
 message BranchPolicy {
   // The evaluation's id; a build policy's check is "policy-" + id.

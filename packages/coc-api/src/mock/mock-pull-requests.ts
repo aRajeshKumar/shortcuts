@@ -183,7 +183,7 @@ export function defaultMockPullRequests(now: Date = new Date()): Record<string, 
                     create(ReviewThreadSchema, {
                         id: 't12-2', path: 'packages/coc-api/src/search.ts', startLine: 13, endLine: 13, status: 'active', createdAt: at(35),
                         comments: [
-                            { id: 'c12-2', author: other, body: 'This still slices 80 characters; should it use `SNIPPET_LENGTH` too?', createdAt: at(35), url: '' },
+                            { id: 'c12-2', author: other, body: 'This still slices 80 characters; should it use `SNIPPET_LENGTH` too?\n\n```suggestion\n    return text.slice(0, SNIPPET_LENGTH);\n```', createdAt: at(35), url: '' },
                             { id: 'c12-3', author: me, body: 'Good catch, will fix.', createdAt: at(30), url: '' },
                         ],
                     }),
@@ -584,6 +584,39 @@ export function createMockPullRequestService(repos: Record<string, MockPullReque
         listBranchPolicies(req) {
             one(req.repoId, positive(req.number));
             throw new ConnectError('Branch policies is not supported for this repository', Code.Unimplemented);
+        },
+        applySuggestion(req) {
+            const p = one(req.repoId, positive(req.number));
+            if (!req.commentId.trim()) {throw new ConnectError('comment_id is required', Code.InvalidArgument);}
+            const comment = p.threads.find(t => t.id === req.threadId)?.comments.find(c => c.id === req.commentId);
+            if (!comment) {throw new ConnectError(`comment ${req.commentId} not found`, Code.NotFound);}
+            const blocks = comment.body.split('\n').filter(line => /^\s*`{3,}suggestion\s*$/.test(line)).length;
+            if (blocks !== 1) {
+                throw new ConnectError(blocks ? 'The comment suggests more than one change' : 'The comment suggests no change', Code.FailedPrecondition);
+            }
+            const commitSha = 'e'.repeat(40);
+            p.pullRequest.headSha = commitSha;
+            return { commitSha };
+        },
+        createPullRequest(req) {
+            const prs = list(req.repoId);
+            const [source, target, title] = [req.sourceBranch.trim(), req.targetBranch.trim(), req.title.trim()];
+            if (!source || !target || !title) {throw new ConnectError('source_branch, target_branch and title are required', Code.InvalidArgument);}
+            if (source === target) {throw new ConnectError('source_branch and target_branch are the same branch', Code.InvalidArgument);}
+            if (prs.some(p => p.pullRequest.sourceBranch === source && p.pullRequest.state === PullRequestState.OPEN)) {
+                throw new ConnectError(`A pull request from ${source} is already open`, Code.FailedPrecondition);
+            }
+            const number = Math.max(0, ...prs.map(p => p.pullRequest.number)) + 1;
+            const now = timestampFromDate(new Date());
+            const pullRequest = create(PullRequestSchema, {
+                number, title, description: req.description, sourceBranch: source, targetBranch: target,
+                state: req.draft ? PullRequestState.DRAFT : PullRequestState.OPEN, checks: ChecksState.UNSPECIFIED,
+                url: `https://github.com/example/shortcuts/pull/${number}`, repo: 'example/shortcuts', repoId: req.repoId,
+                author: person(), createdAt: now, updatedAt: now, headSha: 'f'.repeat(40), baseSha: 'b'.repeat(40),
+                mergeability: Mergeability.MERGEABLE, autoMerge: { state: AutoMergeState.OFF }, viewerIsAuthor: true,
+            });
+            prs.unshift({ pullRequest, mine: true, commits: [], checks: [], threads: [], diffs: {} });
+            return { pullRequest };
         },
         setAutoMerge(req) {
             const p = one(req.repoId, req.number).pullRequest;

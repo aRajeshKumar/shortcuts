@@ -29,7 +29,8 @@ use coc_api::v1::{
     SetPullRequestReactionResponse, UpdateReviewThreadRequest,
     UpdateReviewThreadResponse, UpdateReviewerRequest, UpdateReviewerResponse, BranchPolicy,
     ListBranchPoliciesRequest, ListBranchPoliciesResponse, RerunCheckRequest, RerunCheckResponse,
-    UpdatePullRequestBranchRequest, UpdatePullRequestBranchResponse,
+    UpdatePullRequestBranchRequest, UpdatePullRequestBranchResponse, ApplySuggestionRequest,
+    ApplySuggestionResponse, CreatePullRequestRequest, CreatePullRequestResponse,
 };
 use coc_api::{Message, Name};
 use coc_api_core::paging;
@@ -87,6 +88,8 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     method(registry, &actions, "RerunCheck", rerun_check);
     method(registry, &actions, "UpdatePullRequestBranch", update_branch);
     method(registry, &actions, "ListBranchPolicies", policies);
+    method(registry, &actions, "ApplySuggestion", apply_suggestion);
+    method(registry, &actions, "CreatePullRequest", create_pull_request);
     if let Some(chats) = &context.stores.chats {
         pull_request_state::register(registry, &context.node, chats);
     }
@@ -672,6 +675,41 @@ async fn rerun_check(
     need(&req.check_id, "check_id")?;
     actions.rerun_check(&req.repo_id, &number, js_trim(&req.check_id).to_owned()).await?;
     Ok(RerunCheckResponse {})
+}
+
+async fn apply_suggestion(
+    actions: Actions,
+    req: ApplySuggestionRequest,
+) -> Result<ApplySuggestionResponse, Answer> {
+    let number = needed_pull_request(&req.repo_id, req.number)?;
+    need(&req.comment_id, "comment_id")?;
+    let place = (js_trim(&req.thread_id).to_owned(), js_trim(&req.comment_id).to_owned());
+    let commit_sha = actions.apply_suggestion(&req.repo_id, &number, place).await?;
+    Ok(ApplySuggestionResponse { commit_sha })
+}
+
+async fn create_pull_request(
+    actions: Actions,
+    req: CreatePullRequestRequest,
+) -> Result<CreatePullRequestResponse, Answer> {
+    need(&req.repo_id, "repo_id")?;
+    need(&req.source_branch, "source_branch")?;
+    need(&req.target_branch, "target_branch")?;
+    need(&req.title, "title")?;
+    if js_trim(&req.source_branch) == js_trim(&req.target_branch) {
+        return Err(invalid("source_branch and target_branch are the same branch"));
+    }
+    let input = provider::CreatePullRequestInput {
+        title: js_trim(&req.title).to_owned(),
+        description: filled(req.description),
+        source_branch: js_trim(&req.source_branch).to_owned(),
+        target_branch: js_trim(&req.target_branch).to_owned(),
+        is_draft: req.draft.then_some(true),
+        reviewer_ids: None,
+        labels: None,
+    };
+    let created = actions.create(&req.repo_id, input).await?;
+    Ok(CreatePullRequestResponse { pull_request: Some(detailed(&created, &req.repo_id)) })
 }
 
 async fn update_branch(

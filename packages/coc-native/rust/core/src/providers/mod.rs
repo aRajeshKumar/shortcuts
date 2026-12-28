@@ -19,6 +19,7 @@ pub mod factory;
 pub mod github;
 pub mod identity;
 pub mod service;
+pub mod suggestions;
 pub mod token;
 pub mod types;
 pub mod util;

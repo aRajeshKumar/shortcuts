@@ -1476,3 +1476,44 @@ async fn get_reviewers_errors_on_a_non_array_page() {
     let err = prs(&base).get_reviewers("o/r", &Id::Num(7), None).await.unwrap_err();
     assert!(err.message().contains("not an array"), "{err:?}");
 }
+
+#[tokio::test]
+async fn a_suggestion_is_committed_to_the_head_branch() {
+    use base64::Engine;
+    let encode = |text: &str| base64::engine::general_purpose::STANDARD.encode(text);
+    let file = encode("one\ntwo\nthree\nfour\n");
+    let (base, log) = serve(move |req| match req.route().as_str() {
+        "GET /repos/o/r/pulls/comments/55" => ok(comment_json(
+            55,
+            json!({ "body": "Better:\n```suggestion\nTWO\nTHREE\n```", "start_line": 2, "line": 3, "commit_id": "old" }),
+        )),
+        "GET /repos/o/r/pulls/comments/56" => ok(comment_json(56, json!({ "body": "Nice" }))),
+        "GET /repos/o/r/pulls/comments/57" => {
+            ok(comment_json(57, json!({ "body": "```suggestion\nx\n```", "line": null })))
+        }
+        "GET /repos/o/r/pulls/7" => ok(pr_json()),
+        "GET /repos/o/r/contents/src/a.ts" => {
+            ok(json!({ "type": "file", "encoding": "base64", "sha": "blob1", "content": file }))
+        }
+        "PUT /repos/o/r/contents/src/a.ts" => ok(json!({ "commit": { "sha": "newsha" } })),
+        other => panic!("unexpected {other}"),
+    });
+    let service = prs(&base);
+    let sha = service.apply_suggestion("o/r", &Id::Num(7), "55", "55").await.unwrap();
+    assert_eq!(sha, "newsha");
+    let put = log.lock().unwrap().iter().find(|r| r.method == "PUT").map(Req::body_json).unwrap();
+    assert_eq!((put["branch"].as_str(), put["sha"].as_str()), (Some("feat"), Some("blob1")));
+    let written =
+        base64::engine::general_purpose::STANDARD.decode(put["content"].as_str().unwrap()).unwrap();
+    assert_eq!(String::from_utf8(written).unwrap(), "one\nTWO\nTHREE\nfour\n");
+    for (comment, message) in
+        [("56", "suggests no change"), ("57", "outdated"), ("comment-3", "on lines")]
+    {
+        let error =
+            service.apply_suggestion("o/r", &Id::Num(7), comment, comment).await.unwrap_err();
+        assert!(
+            matches!(&error, ProviderError::Precondition { message: m } if m.contains(message)),
+            "{error:?}"
+        );
+    }
+}

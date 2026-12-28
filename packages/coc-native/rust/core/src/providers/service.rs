@@ -203,6 +203,17 @@ pub trait PullRequestsService {
     ) -> ProviderResult<()> {
         unsupported()
     }
+    /// Commits the suggested change in a review comment to the head branch;
+    /// answers the new commit's sha.
+    async fn apply_suggestion(
+        &self,
+        _repository_id: &str,
+        _pull_request_id: &Id,
+        _thread_id: &str,
+        _comment_id: &str,
+    ) -> ProviderResult<String> {
+        unsupported()
+    }
     /// The branch policies evaluated on the pull request.
     async fn list_policies(
         &self,

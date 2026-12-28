@@ -31,7 +31,7 @@ use coc_native_core::providers::dispatch::Service;
 use coc_native_core::providers::factory::{detect_provider_type, RemoteServices};
 use coc_native_core::providers::service::UNSUPPORTED;
 use coc_native_core::providers::{
-    BranchPolicy, CheckLog, Comment, CommentThread, CreateReviewThreadInput, Id, Identity, MergePullRequestInput,
+    BranchPolicy, CheckLog, Comment, CommentThread, CreatePullRequestInput, CreateReviewThreadInput, Id, Identity, MergePullRequestInput,
     MergePullRequestResult, ProviderError, ProviderResult, ProviderType, PullRequest,
     PullRequestCheck, PullRequestCommit, PullRequestEvent, PullRequestsService, Reaction, Reactions, Reviewer,
     SearchCriteria,
@@ -1254,6 +1254,35 @@ impl Actions {
             updated.map_err(|error| Self::lacking(error, "Updating the branch"))
         });
         write.await.map(|(_, done)| done)
+    }
+
+    /// Commits a line comment's suggested change to the head branch.
+    pub async fn apply_suggestion(
+        &self,
+        repo_id: &str,
+        number: &str,
+        place: (String, String),
+    ) -> Outcome<String> {
+        let write = self.write(repo_id, number, Changes::All, move |service, repo, pr| async move {
+            let (thread, comment) = place;
+            let applied: ProviderResult<String> =
+                provider!(service, apply_suggestion(&repo, &pr, &thread, &comment));
+            applied.map_err(|error| Self::lacking(error, "Applying a suggestion"))
+        });
+        let (_, sha) = write.await?;
+        self.caches.lists.clear();
+        Ok(sha)
+    }
+
+    /// Opens a pull request; the next list read sees it.
+    pub async fn create(&self, repo_id: &str, input: CreatePullRequestInput) -> Outcome<PullRequest> {
+        let repo = self.repo(repo_id).await?;
+        let service = self.service(&repo).await?;
+        let created: ProviderResult<PullRequest> =
+            provider!(service, create_pull_request(&repo.id, &input));
+        let created = created.map_err(|error| Failure::from(error).of_provider(true))?;
+        self.caches.lists.clear();
+        Ok(created)
     }
 
     /// The branch policies on `number`, read fresh each time.

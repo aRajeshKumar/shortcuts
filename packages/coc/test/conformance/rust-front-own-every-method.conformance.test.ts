@@ -171,6 +171,8 @@ const CALLS: Call[] = [
     ['PullRequestService/RerunCheck', { ...pr, checkId: '1' }],
     ['PullRequestService/UpdatePullRequestBranch', pr],
     ['PullRequestService/ListBranchPolicies', pr],
+    ['PullRequestService/ApplySuggestion', { ...pr, threadId: '1', commentId: '1' }],
+    ['PullRequestService/CreatePullRequest', { ...repo, sourceBranch: 'feature', targetBranch: 'main', title: 'New' }],
 
     // Automations and dreams.
     ['AutomationService/CreateAutomation', { ...repo, automation: { name: 'Daily', triggers: [{ cron: { expression: '0 0 1 1 *' } }], action: { kind: 'AUTOMATION_ACTION_KIND_PROMPT', prompt: 'hello' } } }, (answer, made) => {made.automation = answer.automation.id;}],

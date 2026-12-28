@@ -23,7 +23,9 @@ use coc_api::v1::{
     UpdatePullRequestRequest, UpdatePullRequestResponse, AddReviewersRequest, AddReviewersResponse,
     RemoveReviewerRequest, RemoveReviewerResponse, ListPeopleRequest, ListPeopleResponse,
     UpdateReviewCommentRequest, UpdateReviewCommentResponse, DeleteReviewCommentRequest,
-    DeleteReviewCommentResponse, UpdateReviewThreadRequest,
+    DeleteReviewCommentResponse, ListPullRequestReactionsRequest, ListPullRequestReactionsResponse,
+    PullRequestCommentReactions, PullRequestReaction, SetPullRequestReactionRequest,
+    SetPullRequestReactionResponse, UpdateReviewThreadRequest,
     UpdateReviewThreadResponse, UpdateReviewerRequest, UpdateReviewerResponse,
 };
 use coc_api::{Message, Name};
@@ -76,6 +78,8 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     method(registry, &actions, "ListPeople", people);
     method(registry, &actions, "UpdateReviewComment", update_review_comment);
     method(registry, &actions, "DeleteReviewComment", delete_review_comment);
+    method(registry, &actions, "ListPullRequestReactions", reactions);
+    method(registry, &actions, "SetPullRequestReaction", set_reaction);
     if let Some(chats) = &context.stores.chats {
         pull_request_state::register(registry, &context.node, chats);
     }
@@ -581,6 +585,48 @@ async fn delete_review_comment(
     need(&req.comment_id, "comment_id")?;
     actions.delete_comment(&req.repo_id, &number, (req.thread_id, req.comment_id)).await?;
     Ok(DeleteReviewCommentResponse {})
+}
+
+async fn reactions(
+    actions: Actions,
+    req: ListPullRequestReactionsRequest,
+) -> Result<ListPullRequestReactionsResponse, Answer> {
+    let number = needed_pull_request(&req.repo_id, req.number)?;
+    let found = actions.reactions(&req.repo_id, &number).await?;
+    let comments = found
+        .comments
+        .iter()
+        .map(|c| PullRequestCommentReactions {
+            thread_id: c.thread_id.clone(),
+            comment_id: c.comment_id.clone(),
+            reactions: c.reactions.iter().map(reaction).collect(),
+        })
+        .collect();
+    let description = found.description.iter().map(reaction).collect();
+    Ok(ListPullRequestReactionsResponse { description, comments })
+}
+
+async fn set_reaction(
+    actions: Actions,
+    req: SetPullRequestReactionRequest,
+) -> Result<SetPullRequestReactionResponse, Answer> {
+    let number = needed_pull_request(&req.repo_id, req.number)?;
+    need(&req.content, "content")?;
+    if req.thread_id.is_empty() != req.comment_id.is_empty() {
+        return Err(invalid("thread_id and comment_id go together: both empty for the description"));
+    }
+    let place = (req.thread_id, req.comment_id);
+    let content = js_trim(&req.content).to_owned();
+    let now = actions.set_reaction(&req.repo_id, &number, place, content, req.reacted).await?;
+    Ok(SetPullRequestReactionResponse { reactions: now.iter().map(reaction).collect() })
+}
+
+fn reaction(reaction: &provider::Reaction) -> PullRequestReaction {
+    PullRequestReaction {
+        content: reaction.content.clone(),
+        count: i32::try_from(reaction.count).unwrap_or(i32::MAX),
+        viewer_reacted: reaction.viewer_reacted,
+    }
 }
 
 /// What AddReviewers and RemoveReviewer take for a person.

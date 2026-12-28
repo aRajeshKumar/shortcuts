@@ -505,3 +505,41 @@ async fn edits_and_deletes_a_thread_comment() {
     let err = a.update_comment("repo", &id(42), "seven", "2", "x").await.unwrap_err();
     assert_eq!(err.message(), "Invalid thread id: seven");
 }
+
+#[tokio::test]
+async fn likes_are_the_only_ado_reaction() {
+    let f = fixture();
+    let liked = |ids: &[&str]| json!(ids.iter().map(|id| json!({ "id": id })).collect::<Vec<_>>());
+    f.route(
+        "git.getThreads",
+        vec![ok(json!({ "count": 1, "value": [{ "id": 7, "status": 1, "comments": [
+            { "id": 1, "content": "a", "usersLiked": liked(&["me", "ann"]) },
+            { "id": 2, "content": "b", "usersLiked": [] },
+            { "id": 3, "content": "c", "isDeleted": true, "usersLiked": liked(&["ann"]) },
+        ] }] }))],
+    );
+    f.route("git.createLike", vec![ok(json!(null))]);
+    f.route("git.getLikes", vec![ok(json!({ "count": 1, "value": liked(&["me"]) }))]);
+    let a = voter(&f);
+    let got = a.list_reactions("repo", &id(42)).await.unwrap();
+    assert!(got.description.is_empty());
+    assert_eq!(got.comments.len(), 1);
+    assert_eq!(
+        (got.comments[0].thread_id.as_str(), got.comments[0].comment_id.as_str()),
+        ("7", "1")
+    );
+    assert_eq!(
+        got.comments[0].reactions,
+        [Reaction { content: "like".into(), count: 2, viewer_reacted: true }]
+    );
+    let now = a.set_reaction("repo", &id(42), "7", "2", "like", true).await.unwrap();
+    assert_eq!(now, [Reaction { content: "like".into(), count: 1, viewer_reacted: true }]);
+    assert!(f.call("git.createLike").url.contains("/42/7/2"));
+    let heart = a.set_reaction("repo", &id(42), "7", "2", "heart", true).await.unwrap_err();
+    assert!(matches!(heart, ProviderError::Precondition { .. }));
+    let description = a.set_reaction("repo", &id(42), "", "", "like", true).await.unwrap_err();
+    assert_eq!(
+        description.message(),
+        "Azure DevOps has no reactions on a pull request's description"
+    );
+}

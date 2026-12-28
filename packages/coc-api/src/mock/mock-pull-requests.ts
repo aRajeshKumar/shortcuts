@@ -305,6 +305,14 @@ export function createMockPullRequestService(repos: Record<string, MockPullReque
         }
         return found;
     };
+    /** Who reacted, by subject (`repo#number#thread#comment`; empty ids = the description) and content. */
+    const reactedBy = new Map<string, Map<string, Set<string>>>([
+        ['repo-shortcuts#1312#t12-1#c12-1', new Map([['+1', new Set(['u2'])], ['eyes', new Set(['u1'])]])],
+    ]);
+    const REACTION_CONTENTS = ['+1', '-1', 'laugh', 'hooray', 'confused', 'heart', 'rocket', 'eyes', 'like'];
+    const reactionsOf = (key: string) => [...(reactedBy.get(key) ?? new Map<string, Set<string>>())]
+        .filter(([, who]) => who.size > 0)
+        .map(([content, who]) => ({ $typeName: 'coc.v1.PullRequestReaction' as const, content, count: who.size, viewerReacted: who.has(MOCK_ME.id) }));
     /** A comment the mock user wrote, found by thread and comment id. */
     const ownComment = (req: { repoId: string; number: number; threadId: string; commentId: string }) => {
         const threads = one(req.repoId, positive(req.number)).threads;
@@ -516,6 +524,30 @@ export function createMockPullRequestService(repos: Record<string, MockPullReque
             t.comments.splice(t.comments.indexOf(comment), 1);
             if (!t.comments.length) {threads.splice(at, 1);}
             return {};
+        },
+        listPullRequestReactions(req) {
+            one(req.repoId, positive(req.number));
+            const prefix = `${req.repoId}#${req.number}#`;
+            const comments = [...reactedBy.keys()].filter(k => k.startsWith(prefix) && k !== `${prefix}#`).map(k => {
+                const [threadId, commentId] = k.slice(prefix.length).split('#');
+                return { $typeName: 'coc.v1.PullRequestCommentReactions' as const, threadId, commentId, reactions: reactionsOf(k) };
+            }).filter(c => c.reactions.length > 0);
+            return { description: reactionsOf(`${prefix}#`), comments };
+        },
+        setPullRequestReaction(req) {
+            const threads = one(req.repoId, positive(req.number)).threads;
+            if (!req.content.trim() || !REACTION_CONTENTS.includes(req.content.trim())) {throw new ConnectError(`no ${req.content} reaction`, Code.InvalidArgument);}
+            if (!req.threadId !== !req.commentId) {throw new ConnectError('thread_id and comment_id go together', Code.InvalidArgument);}
+            if (req.commentId && !threads.find(t => t.id === req.threadId)?.comments.some(c => c.id === req.commentId)) {
+                throw new ConnectError(`comment ${req.commentId} not found`, Code.NotFound);
+            }
+            const key = `${req.repoId}#${req.number}#${req.threadId}#${req.commentId}`;
+            const byContent = reactedBy.get(key) ?? new Map<string, Set<string>>();
+            reactedBy.set(key, byContent);
+            const who = byContent.get(req.content.trim()) ?? new Set<string>();
+            byContent.set(req.content.trim(), who);
+            if (req.reacted) {who.add(MOCK_ME.id);} else {who.delete(MOCK_ME.id);}
+            return { reactions: reactionsOf(key) };
         },
         setAutoMerge(req) {
             const p = one(req.repoId, req.number).pullRequest;

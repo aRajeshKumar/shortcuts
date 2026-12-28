@@ -32,7 +32,8 @@ use coc_native_core::providers::factory::{detect_provider_type, RemoteServices};
 use coc_native_core::providers::{
     CheckLog, Comment, CommentThread, CreateReviewThreadInput, Id, Identity, MergePullRequestInput,
     MergePullRequestResult, ProviderError, ProviderResult, ProviderType, PullRequest,
-    PullRequestCheck, PullRequestCommit, PullRequestsService, Reviewer, SearchCriteria,
+    PullRequestCheck, PullRequestCommit, PullRequestsService, Reaction, Reactions, Reviewer,
+    SearchCriteria,
     SubmitReviewInput, SubmittedReview, UpdatePullRequestInput, Viewer,
 };
 use coc_native_core::ralph::json::Js;
@@ -1198,6 +1199,31 @@ impl Actions {
                 Ok(provider!(service, delete_comment(&repo, &pr, &thread, &comment))?)
             });
         write.await.map(|_| ())
+    }
+
+    /// Reactions on `number`, read fresh each time (they aren't cached).
+    pub async fn reactions(&self, repo_id: &str, number: &str) -> Outcome<Reactions> {
+        let repo = self.repo(repo_id).await?;
+        let service = self.service(&repo).await?;
+        let pr = id(number);
+        let found: ProviderResult<Reactions> = provider!(service, list_reactions(&repo.id, &pr));
+        found.map_err(|error| Failure::from(error).of_provider(false))
+    }
+
+    /// `place` is (thread id, comment id); both empty for the description.
+    pub async fn set_reaction(
+        &self,
+        repo_id: &str,
+        number: &str,
+        place: (String, String),
+        content: String,
+        reacted: bool,
+    ) -> Outcome<Vec<Reaction>> {
+        let write = self.write(repo_id, number, Changes::Threads, move |service, repo, pr| async move {
+            let (thread, comment) = place;
+            Ok(provider!(service, set_reaction(&repo, &pr, &thread, &comment, &content, reacted))?)
+        });
+        write.await.map(|(_, reactions)| reactions)
     }
 
     /// People who can be asked to review in `repo_id`, read fresh each time.

@@ -81,6 +81,36 @@ pub struct Comment {
     pub url: Option<String>,
 }
 
+/// One kind of reaction on a comment or a description. `content` is GitHub's
+/// REST name (`+1`, `-1`, `laugh`, `hooray`, `confused`, `heart`, `rocket`,
+/// `eyes`) or `like` on Azure DevOps.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Reaction {
+    pub content: String,
+    pub count: i64,
+    pub viewer_reacted: bool,
+}
+
+/// The reactions on one comment, by the thread and comment ids that
+/// `get_threads` gives.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommentReactions {
+    pub thread_id: String,
+    pub comment_id: String,
+    pub reactions: Vec<Reaction>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Reactions {
+    /// On the pull request's description; always empty on Azure DevOps.
+    pub description: Vec<Reaction>,
+    /// Only comments that have at least one reaction.
+    pub comments: Vec<CommentReactions>,
+}
+
 /// `active`, `resolved`, `wont-fix`, `closed`, `by-design`, `pending`, or
 /// `unknown` for a thread status the adapter could not map. Kept a string so
 /// every value round-trips.

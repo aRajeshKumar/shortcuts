@@ -165,6 +165,8 @@ const CALLS: Call[] = [
     ['PullRequestService/ListPeople', repo],
     ['PullRequestService/UpdateReviewComment', { ...pr, threadId: 'x', commentId: 'x', body: 'x' }],
     ['PullRequestService/DeleteReviewComment', { ...pr, threadId: 'x', commentId: 'x' }],
+    ['PullRequestService/ListPullRequestReactions', pr],
+    ['PullRequestService/SetPullRequestReaction', { ...pr, content: '+1', reacted: true }],
 
     // Automations and dreams.
     ['AutomationService/CreateAutomation', { ...repo, automation: { name: 'Daily', triggers: [{ cron: { expression: '0 0 1 1 *' } }], action: { kind: 'AUTOMATION_ACTION_KIND_PROMPT', prompt: 'hello' } } }, (answer, made) => {made.automation = answer.automation.id;}],

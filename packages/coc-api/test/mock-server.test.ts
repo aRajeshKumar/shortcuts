@@ -685,6 +685,19 @@ describe('mock CoC server', () => {
         expect(left.some(t => t.id === general!.id)).toBe(false);
         await expect(prs.deleteReviewComment(place)).rejects.toMatchObject({ code: Code.NotFound });
 
+        // Reactions: the description and each comment, with the user's own marked.
+        const seeded = await prs.listPullRequestReactions({ repoId, number: 1312 });
+        expect(seeded.comments.map(c => [c.threadId, c.commentId, c.reactions.map(r => [r.content, r.count, r.viewerReacted])]))
+            .toEqual([['t12-1', 'c12-1', [['+1', 1, false], ['eyes', 1, true]]]]);
+        const liked = await prs.setPullRequestReaction({ repoId, number: 1312, threadId: 't12-1', commentId: 'c12-1', content: '+1', reacted: true });
+        expect(liked.reactions.find(r => r.content === '+1')).toMatchObject({ count: 2, viewerReacted: true });
+        const onDescription = await prs.setPullRequestReaction({ repoId, number: 1312, content: 'heart', reacted: true });
+        expect(onDescription.reactions.map(r => r.content)).toEqual(['heart']);
+        expect((await prs.listPullRequestReactions({ repoId, number: 1312 })).description.map(r => r.count)).toEqual([1]);
+        expect((await prs.setPullRequestReaction({ repoId, number: 1312, content: 'heart', reacted: false })).reactions).toEqual([]);
+        await expect(prs.setPullRequestReaction({ repoId, number: 1312, threadId: 't12-1', content: '+1', reacted: true })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(prs.setPullRequestReaction({ repoId, number: 1312, content: 'wave', reacted: true })).rejects.toMatchObject({ code: Code.InvalidArgument });
+
         const log = await prs.getCheckLog({ repoId, number: 1310, checkId: 'ck3', tailLines: 3 });
         expect(log.lines).toHaveLength(3);
         expect(log.lines.at(-1)).toContain('exit code 1');

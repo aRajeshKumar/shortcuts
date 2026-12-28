@@ -73,6 +73,10 @@ async fn github() -> (String, Calls) {
                 "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-1\n+2\n".to_owned()
             }
             "/repos/acme/app/pulls/7" => pull.to_string(),
+            "/graphql" => json!({ "data": { "repository": { "pullRequest": { "reactionGroups": [
+                { "content": "HEART", "viewerHasReacted": true, "reactors": { "totalCount": 1 } },
+            ] } } } })
+            .to_string(),
             path if path.ends_with("/status") => {
                 json!({ "state": "success", "statuses": [] }).to_string()
             }
@@ -181,6 +185,16 @@ async fn reads_and_writes_go_to_the_provider_and_only_the_repo_is_nodes() {
     assert_eq!(taken(&calls), ["/repos/acme/app/issues/comments/5"; 2]);
     let blank = rpc("UpdateReviewComment", place).await;
     assert_eq!(blank["code"], "invalid_argument");
+    // Reactions are read in one GraphQL query; a reaction needs both ids or neither.
+    let reactions = rpc("ListPullRequestReactions", seven.clone()).await;
+    let heart = json!([{ "content": "heart", "count": 1, "viewerReacted": true }]);
+    assert_eq!(reactions["description"], heart, "{reactions}");
+    assert_eq!(taken(&calls), ["/graphql"]);
+    let half = json!({ "repoId": "github", "number": 7, "threadId": "5", "content": "+1", "reacted": true });
+    assert_eq!(rpc("SetPullRequestReaction", half).await["code"], "invalid_argument");
+    let blank = json!({ "repoId": "github", "number": 7, "reacted": true });
+    assert_eq!(rpc("SetPullRequestReaction", blank).await["code"], "invalid_argument");
+    assert_eq!(taken(&calls), Vec::<String>::new());
     let review =
         json!({ "repoId": "github", "number": 7, "threadId": "review-9", "commentId": "review-9" });
     let refused = rpc("DeleteReviewComment", review).await;

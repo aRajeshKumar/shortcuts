@@ -519,6 +519,37 @@ fn discussion_id(thread_id: &str, what: &str) -> ProviderResult<Json> {
     Ok(Json::Num(thread_id.parse::<f64>().unwrap_or(f64::NAN)))
 }
 
+/// GraphQL's reaction contents, by GitHub's REST names.
+const REACTIONS: &[(&str, &str)] = &[
+    ("+1", "THUMBS_UP"),
+    ("-1", "THUMBS_DOWN"),
+    ("laugh", "LAUGH"),
+    ("hooray", "HOORAY"),
+    ("confused", "CONFUSED"),
+    ("heart", "HEART"),
+    ("rocket", "ROCKET"),
+    ("eyes", "EYES"),
+];
+
+const REACTION_GROUPS: &str = "reactionGroups{content viewerHasReacted reactors{totalCount}}";
+
+/// A subject's `reactionGroups`, without the kinds nobody used.
+fn map_reaction_groups(subject: &Value) -> Vec<Reaction> {
+    array_of(subject, "reactionGroups")
+        .iter()
+        .filter_map(|group| {
+            let content = fstr(group, "content")?;
+            let name = REACTIONS.iter().find(|(_, g)| *g == content)?.0;
+            let count = group.pointer("/reactors/totalCount").and_then(Value::as_i64).unwrap_or(0);
+            (count > 0).then(|| Reaction {
+                content: name.to_string(),
+                count,
+                viewer_reacted: fbool(group, "viewerHasReacted").unwrap_or(false),
+            })
+        })
+        .collect()
+}
+
 /// Where a comment lives on GitHub, from the id ListReviewThreads gives it:
 /// a bare number is a line comment, `comment-N` a conversation comment and
 /// `review-N` a review's body.
@@ -1554,6 +1585,97 @@ impl PullRequestsService for GitHubPullRequests {
         };
         self.api.request(route.0, self.params(vec![("comment_id", Some(route.1))])).await?;
         Ok(())
+    }
+
+    async fn list_reactions(
+        &self,
+        _repository_id: &str,
+        pull_request_id: &Id,
+    ) -> ProviderResult<Reactions> {
+        // One read; the first 100 of each (conversation comments, reviews, line
+        // comment threads and their first 100 comments), as GitHub's own page loads.
+        let query = format!(
+            "query($owner:String!,$repo:String!,$n:Int!){{repository(owner:$owner,name:$repo){{pullRequest(number:$n){{{g} comments(first:100){{nodes{{databaseId {g}}}}} reviews(first:100){{nodes{{databaseId {g}}}}} reviewThreads(first:100){{nodes{{comments(first:100){{nodes{{databaseId {g}}}}}}}}}}}}}}}",
+            g = REACTION_GROUPS
+        );
+        let variables = obj(vec![
+            ("owner", Some(jstr(&self.owner))),
+            ("repo", Some(jstr(&self.repo))),
+            ("n", Some(Self::number(pull_request_id))),
+        ]);
+        let data = self.api.graphql(&query, variables).await?;
+        let pr = data.pointer("/repository/pullRequest").cloned().unwrap_or(Value::Null);
+        let mut comments = Vec::new();
+        let mut add = |thread_id: String, comment_id: String, subject: &Value| {
+            let reactions = map_reaction_groups(subject);
+            if !reactions.is_empty() {
+                comments.push(CommentReactions { thread_id, comment_id, reactions });
+            }
+        };
+        let db_id = |node: &Value| fi64(node, "databaseId").unwrap_or(0);
+        for node in pr.pointer("/comments/nodes").and_then(Value::as_array).into_iter().flatten() {
+            let id = format!("comment-{}", db_id(node));
+            add(id.clone(), id, node);
+        }
+        for node in pr.pointer("/reviews/nodes").and_then(Value::as_array).into_iter().flatten() {
+            let id = format!("review-{}", db_id(node));
+            add(id.clone(), id, node);
+        }
+        for thread in
+            pr.pointer("/reviewThreads/nodes").and_then(Value::as_array).into_iter().flatten()
+        {
+            let nodes = thread.pointer("/comments/nodes").and_then(Value::as_array);
+            let root = nodes.and_then(|n| n.first()).map(db_id).unwrap_or(0).to_string();
+            for node in nodes.into_iter().flatten() {
+                add(root.clone(), db_id(node).to_string(), node);
+            }
+        }
+        Ok(Reactions { description: map_reaction_groups(&pr), comments })
+    }
+
+    async fn set_reaction(
+        &self,
+        _repository_id: &str,
+        pull_request_id: &Id,
+        thread_id: &str,
+        comment_id: &str,
+        content: &str,
+        reacted: bool,
+    ) -> ProviderResult<Vec<Reaction>> {
+        let Some(&(_, group)) = REACTIONS.iter().find(|(name, _)| *name == content) else {
+            return Err(ProviderError::other(format!("GitHub has no {content} reaction")));
+        };
+        // GitHub reacts by the subject's node id, which the REST reads carry.
+        let subject = if thread_id.is_empty() && comment_id.is_empty() {
+            self.pull(pull_request_id).await?
+        } else {
+            match comment_kind(comment_id)? {
+                CommentKind::Line(id) => {
+                    let params = self.params(vec![("comment_id", Some(id))]);
+                    self.api.json("pulls.getReviewComment", params).await?
+                }
+                CommentKind::Conversation(id) => {
+                    let params = self.params(vec![("comment_id", Some(id))]);
+                    self.api.json("issues.getComment", params).await?
+                }
+                CommentKind::Review(id) => {
+                    let params = self.params(vec![
+                        ("pull_number", Some(Self::number(pull_request_id))),
+                        ("review_id", Some(id)),
+                    ]);
+                    self.api.json("pulls.getReview", params).await?
+                }
+            }
+        };
+        let node_id = fstr(&subject, "node_id").unwrap_or("").to_string();
+        let mutation = if reacted { "addReaction" } else { "removeReaction" };
+        let query = format!(
+            "mutation($id:ID!,$content:ReactionContent!){{{mutation}(input:{{subjectId:$id,content:$content}}){{subject{{{REACTION_GROUPS}}}}}}}"
+        );
+        let variables = obj(vec![("id", Some(jstr(&node_id))), ("content", Some(jstr(group)))]);
+        let data = self.api.graphql(&query, variables).await?;
+        let subject = data.pointer(&format!("/{mutation}/subject")).cloned().unwrap_or(Value::Null);
+        Ok(map_reaction_groups(&subject))
     }
 
     async fn set_thread_resolved(

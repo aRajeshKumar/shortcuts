@@ -675,6 +675,13 @@ async fn join_all<'a, T>(futures: Vec<Pin<Box<dyn Future<Output = T> + Send + 'a
     done.into_iter().map(|v| v.expect("future completed")).collect()
 }
 
+/// The `like` reaction of the people in `liked` (identity refs).
+fn likes(liked: &[Value], viewer: Option<&str>) -> Reaction {
+    let mine = viewer
+        .is_some_and(|me| liked.iter().any(|p| get(p, "id").and_then(Value::as_str) == Some(me)));
+    Reaction { content: "like".into(), count: liked.len() as i64, viewer_reacted: mine }
+}
+
 fn ado_number(value: &str, what: &str) -> ProviderResult<i64> {
     value
         .trim()
@@ -1662,6 +1669,59 @@ impl PullRequestsService for AdoPullRequests {
             .rest
             .delete_comment(self.effective(repository_id), num(id)?, thread, comment)
             .await?)
+    }
+
+    async fn list_reactions(&self, repository_id: &str, id: &Id) -> ProviderResult<Reactions> {
+        let threads = self.rest.get_threads(self.effective(repository_id), num(id)?).await?;
+        let viewer = self.current_user_id().await;
+        let mut comments = Vec::new();
+        for thread in &threads {
+            let thread_id = get_i64(thread, "id").unwrap_or(0).to_string();
+            for comment in get_array(thread, "comments").into_iter().flatten() {
+                if get(comment, "isDeleted") == Some(&Value::Bool(true)) {
+                    continue;
+                }
+                let liked = get_array(comment, "usersLiked").cloned().unwrap_or_default();
+                if liked.is_empty() {
+                    continue;
+                }
+                comments.push(CommentReactions {
+                    thread_id: thread_id.clone(),
+                    comment_id: get_i64(comment, "id").unwrap_or(0).to_string(),
+                    reactions: vec![likes(&liked, viewer.as_deref())],
+                });
+            }
+        }
+        Ok(Reactions { description: Vec::new(), comments })
+    }
+
+    async fn set_reaction(
+        &self,
+        repository_id: &str,
+        id: &Id,
+        thread_id: &str,
+        comment_id: &str,
+        content: &str,
+        reacted: bool,
+    ) -> ProviderResult<Vec<Reaction>> {
+        if thread_id.is_empty() && comment_id.is_empty() {
+            return Err(ProviderError::precondition(
+                "Azure DevOps has no reactions on a pull request's description",
+            ));
+        }
+        if content != "like" {
+            return Err(ProviderError::precondition(format!(
+                "Azure DevOps comments take likes only, not {content}"
+            )));
+        }
+        let (thread, comment) =
+            (ado_number(thread_id, "thread")?, ado_number(comment_id, "comment")?);
+        let (repo, number) = (self.effective(repository_id), num(id)?);
+        let method = if reacted { "git.createLike" } else { "git.deleteLike" };
+        self.rest.like(method, repo, number, thread, comment).await?;
+        let liked = self.rest.like("git.getLikes", repo, number, thread, comment).await?;
+        let viewer = self.current_user_id().await;
+        Ok(if liked.is_empty() { Vec::new() } else { vec![likes(&liked, viewer.as_deref())] })
     }
 
     async fn set_thread_resolved(

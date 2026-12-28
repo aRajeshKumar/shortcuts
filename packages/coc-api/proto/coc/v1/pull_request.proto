@@ -87,6 +87,14 @@ service PullRequestService {
   // DeleteReviewComment removes a comment the user wrote. GitHub can't delete a
   // submitted review's text: FailedPrecondition.
   rpc DeleteReviewComment(DeleteReviewCommentRequest) returns (DeleteReviewCommentResponse);
+  // ListPullRequestReactions reads the reactions on the description and on each comment
+  // (only comments that have some). Azure DevOps has likes on comments only.
+  rpc ListPullRequestReactions(ListPullRequestReactionsRequest) returns (ListPullRequestReactionsResponse);
+  // SetPullRequestReaction adds or takes back the user's reaction on a comment, or on the
+  // description when thread_id and comment_id are empty. Answers the
+  // subject's reactions afterwards. Azure DevOps: content "like" on comments
+  // only, FailedPrecondition otherwise.
+  rpc SetPullRequestReaction(SetPullRequestReactionRequest) returns (SetPullRequestReactionResponse);
 }
 
 // Error detail on Unauthenticated answers when the repo's provider has no
@@ -737,3 +745,43 @@ message DeleteReviewCommentRequest {
 }
 
 message DeleteReviewCommentResponse {}
+
+message PullRequestReaction {
+  // GitHub's names: "+1", "-1", "laugh", "hooray", "confused", "heart",
+  // "rocket", "eyes"; "like" on Azure DevOps.
+  string content = 1;
+  int32 count = 2;
+  bool viewer_reacted = 3;
+}
+
+message PullRequestCommentReactions {
+  // ReviewThread.id and ReviewComment.id as ListReviewThreads gives them.
+  string thread_id = 1;
+  string comment_id = 2;
+  repeated PullRequestReaction reactions = 3;
+}
+
+message ListPullRequestReactionsRequest {
+  string repo_id = 1;
+  int32 number = 2;
+}
+
+message ListPullRequestReactionsResponse {
+  repeated PullRequestReaction description = 1;
+  repeated PullRequestCommentReactions comments = 2;
+}
+
+message SetPullRequestReactionRequest {
+  string repo_id = 1;
+  int32 number = 2;
+  // Both empty = the pull request's description.
+  string thread_id = 3;
+  string comment_id = 4;
+  string content = 5;
+  // True adds the reaction, false takes it back.
+  bool reacted = 6;
+}
+
+message SetPullRequestReactionResponse {
+  repeated PullRequestReaction reactions = 1;
+}

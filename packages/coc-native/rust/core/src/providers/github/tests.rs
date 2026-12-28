@@ -989,6 +989,75 @@ async fn deletes_line_and_conversation_comments_but_not_reviews() {
     assert_eq!(err.message(), "GitHub can't delete a submitted review; edit its text instead");
 }
 
+fn groups(thumbs: i64, mine: bool) -> Value {
+    json!([
+        { "content": "THUMBS_UP", "viewerHasReacted": mine, "reactors": { "totalCount": thumbs } },
+        { "content": "EYES", "viewerHasReacted": false, "reactors": { "totalCount": 0 } },
+    ])
+}
+
+#[tokio::test]
+async fn lists_reactions_by_thread_and_comment_in_one_read() {
+    let pr = json!({
+        "reactionGroups": groups(2, true),
+        "comments": { "nodes": [{ "databaseId": 5, "reactionGroups": groups(1, false) }] },
+        "reviews": { "nodes": [{ "databaseId": 9, "reactionGroups": groups(0, false) }] },
+        "reviewThreads": { "nodes": [{ "comments": { "nodes": [
+            { "databaseId": 30, "reactionGroups": groups(0, false) },
+            { "databaseId": 31, "reactionGroups": groups(3, true) },
+        ] } }] },
+    });
+    let reply = json!({ "data": { "repository": { "pullRequest": pr } } });
+    let (base, log) = serve(move |_| ok(reply.clone()));
+    let got = prs(&base).list_reactions("o/r", &Id::Num(7)).await.unwrap();
+    let thumbs = |count, mine| vec![Reaction { content: "+1".into(), count, viewer_reacted: mine }];
+    assert_eq!(got.description, thumbs(2, true));
+    let ids: Vec<_> = got
+        .comments
+        .iter()
+        .map(|c| (c.thread_id.as_str(), c.comment_id.as_str(), c.reactions.clone()))
+        .collect();
+    assert_eq!(ids, [("comment-5", "comment-5", thumbs(1, false)), ("30", "31", thumbs(3, true))]);
+    let log = log.lock().unwrap();
+    assert_eq!(log.len(), 1);
+    let query = log[0].body_json()["query"].as_str().unwrap().to_string();
+    assert!(
+        query.starts_with("query($owner:String!,$repo:String!,$n:Int!){repository("),
+        "{query}"
+    );
+    assert_eq!(query.matches('{').count(), query.matches('}').count(), "{query}");
+}
+
+#[tokio::test]
+async fn reacts_by_the_subjects_node_id() {
+    let (base, log) = serve(|req| match req.route().as_str() {
+        "GET /repos/o/r/issues/comments/5" => ok(json!({ "id": 5, "node_id": "IC_5" })),
+        "GET /repos/o/r/pulls/7" => ok(pr_json()),
+        _ => ok(
+            json!({ "data": { "removeReaction": { "subject": { "reactionGroups": groups(1, false) } },
+                                  "addReaction": { "subject": { "reactionGroups": groups(2, true) } } } }),
+        ),
+    });
+    let service = prs(&base);
+    let added = service
+        .set_reaction("o/r", &Id::Num(7), "comment-5", "comment-5", "+1", true)
+        .await
+        .unwrap();
+    assert_eq!(added, [Reaction { content: "+1".into(), count: 2, viewer_reacted: true }]);
+    let removed = service.set_reaction("o/r", &Id::Num(7), "", "", "+1", false).await.unwrap();
+    assert_eq!(removed[0].count, 1);
+    let err = service.set_reaction("o/r", &Id::Num(7), "", "", "like", true).await.unwrap_err();
+    assert_eq!(err.message(), "GitHub has no like reaction");
+    let log = log.lock().unwrap();
+    assert_eq!(log[1].body_json()["variables"], json!({ "id": "IC_5", "content": "THUMBS_UP" }));
+    assert!(log[1].body_json()["query"]
+        .as_str()
+        .unwrap()
+        .starts_with("mutation($id:ID!,$content:ReactionContent!){addReaction("));
+    assert_eq!(log[2].route(), "GET /repos/o/r/pulls/7");
+    assert_eq!(log[3].body_json()["variables"]["id"], "PR_node");
+}
+
 fn threads_server() -> (String, Log) {
     serve(|req| match req.route().as_str() {
         "GET /repos/o/r/pulls/7/comments" => ok(json!([

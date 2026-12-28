@@ -183,6 +183,27 @@ pub trait PullRequestsService {
     ) -> ProviderResult<()> {
         unsupported()
     }
+    async fn list_reactions(
+        &self,
+        _repository_id: &str,
+        _pull_request_id: &Id,
+    ) -> ProviderResult<Reactions> {
+        unsupported()
+    }
+    /// Adds (`reacted`) or takes back the viewer's `content` reaction on a
+    /// comment, or on the description when both ids are empty. Answers the
+    /// subject's reactions afterwards.
+    async fn set_reaction(
+        &self,
+        _repository_id: &str,
+        _pull_request_id: &Id,
+        _thread_id: &str,
+        _comment_id: &str,
+        _content: &str,
+        _reacted: bool,
+    ) -> ProviderResult<Vec<Reaction>> {
+        unsupported()
+    }
     async fn set_thread_resolved(
         &self,
         _repository_id: &str,

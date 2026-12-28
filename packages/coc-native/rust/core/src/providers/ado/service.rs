@@ -323,6 +323,26 @@ impl PullRequestsRest {
             .map_err(Fail::wrapper(format!("Failed to delete comment {comment_id} on PR {id}")))
     }
 
+    /// `git.createLike`, `git.deleteLike` or `git.getLikes` on one comment;
+    /// the people who like it for `git.getLikes`.
+    pub async fn like(
+        &self,
+        method: &str,
+        repo: &str,
+        id: i64,
+        thread_id: i64,
+        comment_id: i64,
+    ) -> Res<Vec<Value>> {
+        let api = self.git().await?;
+        let mut params = self.pr_params(repo, id);
+        params["threadId"] = json!(thread_id);
+        params["commentId"] = json!(comment_id);
+        let reads = method == "git.getLikes";
+        api.json(method, params, None, None, reads).await.map(list).map_err(Fail::wrapper(format!(
+            "Failed to change the likes of comment {comment_id} on PR {id}"
+        )))
+    }
+
     pub async fn remove_reviewer(&self, repo: &str, id: i64, reviewer_id: &str) -> Res<()> {
         let api = self.git().await?;
         let mut params = self.pr_params(repo, id);

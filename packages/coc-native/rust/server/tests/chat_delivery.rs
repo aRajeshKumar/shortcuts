@@ -410,7 +410,7 @@ async fn offer(server: &Server, id: &str, batching: bool) -> Value {
 
 fn settings(enabled: bool) -> Value {
     json!({
-        "batching": { "enabled": enabled, "windowMs": 30_000, "maxWaitMs": 180_000, "quietMs": 0 },
+        "batching": { "enabled": enabled, "maxWaitMs": 3_600_000, "quietMs": 0 },
         "running": [],
     })
 }
@@ -490,6 +490,8 @@ async fn a_result_joins_a_turn_about_results() {
         let task = server.asked_for_one().await;
         server.queue("enqueue", json!([task])).await;
         server.queue("markStarted", json!([task["id"]])).await;
+        assert_eq!(offer(&server, "b", true).await["result"]["held"], true);
+        end_round(&server).await;
         assert_eq!(offer(&server, "b", true).await, result("reported"));
         let got = server.got.lock().unwrap().clone();
         let got: Vec<_> = got.into_iter().chain(server.front.node_got()).collect();

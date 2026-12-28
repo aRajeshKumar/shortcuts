@@ -4,17 +4,20 @@
 //! - A completed or failed run goes into the parent chat as a message carrying
 //!   fixed instructions and the result JSON, which the dashboard shows as a
 //!   "Result from ‹thread›" row.
-//! - With batching on, a result joins the parent's running turn when that turn
-//!   is itself about thread results. Otherwise it is held and posted with the
-//!   other held results as ONE message, so the chat writes one reply: at once
-//!   for a failed run or a thread waiting on the user's answer, or when no
-//!   other thread of that chat is running, else after a quiet window, never
-//!   later than the max wait, and never while the chat answers the user or the
-//!   user wrote in the last minute.
+//! - With batching on, results are held and posted as ONE message, so the chat
+//!   writes one reply: once no other thread of that chat is running, at the
+//!   latest the max wait after the first was found, and not while the chat
+//!   answers the user or the user wrote in the last minute. A failed run or a
+//!   thread waiting on the user's answer posts them at once, and so does a
+//!   running turn that is itself about thread results: they join it.
+//! - The chat can ask for its held results before that ([`Reporter::take`]);
+//!   they are then not posted.
 //! - While the parent waits for its provider's usage limit to end, every
 //!   result is held (a turn now would fail at once). They post together once
-//!   the wait ends, into the turn that ended it. Held results live only in
-//!   memory: after a restart the report pass offers them again.
+//!   the wait ends, into the turn that ended it.
+//! - Held results live only in memory. The thread's ledger keeps each run and
+//!   when it was found (`heldSince`), so after a restart the report pass offers
+//!   them again and the max wait goes on.
 //! - A pull request opening, merging or closing goes in the same way (outcome
 //!   `running`). A finished run's own result replaces a held event of the same
 //!   thread, and pull requests the chat already heard about are marked `known`.
@@ -382,9 +385,7 @@ fn already_delivered(parent: &Js, receipt: &str) -> bool {
 /// `chat.threadResultBatching`, in milliseconds.
 struct Batching {
     enabled: bool,
-    /// Post once no new result arrived for this long, while other threads run.
-    window: f64,
-    /// Post at the latest this long after the first held result.
+    /// Post at the latest this long after the first held result was found.
     max_wait: f64,
     /// Hold while the user wrote in the chat this recently.
     quiet: f64,
@@ -394,7 +395,6 @@ impl Batching {
     fn from_js(settings: &Js) -> Batching {
         Batching {
             enabled: settings.prop("enabled").truthy(),
-            window: settings.prop("windowMs").to_number(),
             max_wait: settings.prop("maxWaitMs").to_number(),
             quiet: settings.prop("quietMs").to_number(),
         }
@@ -411,7 +411,6 @@ struct Batch {
     parent: String,
     items: Vec<Held>,
     first_at: f64,
-    last_at: f64,
     /// Some result arrived while the parent waited for a usage limit.
     for_limit: bool,
 }
@@ -465,6 +464,11 @@ fn outcome(state: &str, reason: Option<&str>) -> Js {
     Js::obj(vec![("state", Js::str(state)), ("reason", Js::opt_str(reason))])
 }
 
+/// The project and id of the chat that gets `report`.
+fn chat_of(report: &Js) -> (String, String) {
+    (report.prop("projectId").js_string(), report.prop("parentProcessId").js_string())
+}
+
 fn reported() -> Js {
     outcome("reported", None)
 }
@@ -475,7 +479,8 @@ fn reported() -> Js {
 pub struct Reporter(Mutex<State>);
 
 impl Reporter {
-    /// One finished run: `{ state: reported | wait | failed, reason? }`.
+    /// One finished run: `{ state: reported | wait | failed, reason?, held? }`,
+    /// where `held` says that it waits for others and stops none behind it.
     /// `ctx` holds `nowMs` and the live `batching` settings, if any.
     pub async fn report(&self, report: &Js, ctx: &Js, host: &impl Host) -> ToolResult {
         let (project, parent_id) = (report.prop("projectId"), report.prop("parentProcessId"));
@@ -504,24 +509,25 @@ impl Reporter {
                 // A stopped parent is never resumed by a result: show it instead.
                 Taken::Stopped(String::new())
             } else {
-                let task = host.call("activeTask", vec![parent_id.clone()]).await?;
                 let waiting = parent.prop("waitsForLimit").truthy();
-                if waiting || (settings.enabled && !is_result_task(&task)) {
-                    let now = ctx.prop("nowMs").to_number();
+                let now = ctx.prop("nowMs").to_number();
+                // With batching just turned off, it goes with those still held.
+                if waiting || settings.enabled || self.is_holding(report) {
                     self.hold(report, result, receipt, waiting, now);
                     let reason = "Held to post with other thread results.";
-                    return Ok(outcome("wait", Some(reason)));
+                    return Ok(outcome("wait", Some(reason)).spread(vec![("held", Js::Bool(true))]));
                 }
-                self.drop_held_events(report);
-                // Already replying about thread results: this one joins that reply.
-                let message = content(&result);
-                deliver(&project, &parent_id, &receipt, message, settings.enabled, host).await?
+                deliver(&project, &parent_id, &receipt, content(&result), false, host).await?
             }
         };
         let taken = match taken {
             Taken::Stopped(_) => match self.notify(report, &result, &receipt, host).await? {
                 Taken::Rejected(why) | Taken::Stopped(why) => return Err(ToolError::new(why)),
-                taken => taken,
+                Taken::Delivered => {
+                    self.drop_held(report, &receipt);
+                    Taken::Delivered
+                }
+                Taken::Busy => Taken::Busy,
             },
             taken => taken,
         };
@@ -552,12 +558,41 @@ impl Reporter {
         host.call("notice", args).await.map(taken)
     }
 
-    fn drop_held_events(&self, report: &Js) {
-        let (project, parent) =
-            (report.prop("projectId").js_string(), report.prop("parentProcessId").js_string());
+    /// The titles of the threads whose results are held for the chat, oldest first.
+    pub fn held_titles(&self, project: &str, parent: &str) -> Vec<String> {
+        let state = self.0.lock();
+        let Some(index) = state.index(project, parent) else { return vec![] };
+        let mut titles: Vec<String> = vec![];
+        for item in &state.held[index].items {
+            let title = item.result.prop("title").js_string();
+            if !titles.contains(&title) {
+                titles.push(title);
+            }
+        }
+        titles
+    }
+
+    /// The results held for the chat, which reads them now: they count as posted.
+    pub fn take(&self, project: &str, parent: &str) -> Vec<Js> {
+        let mut state = self.0.lock();
+        let Some(index) = state.index(project, parent) else { return vec![] };
+        let batch = state.held.remove(index);
+        let (receipts, results): (Vec<_>, Vec<_>) =
+            batch.items.into_iter().map(|item| (item.receipt, item.result)).unzip();
+        state.posted.extend(receipts);
+        results
+    }
+
+    fn is_holding(&self, report: &Js) -> bool {
+        let (project, parent) = chat_of(report);
+        self.0.lock().index(&project, &parent).is_some()
+    }
+
+    fn drop_held(&self, report: &Js, receipt: &str) {
+        let (project, parent) = chat_of(report);
         let mut state = self.0.lock();
         if let Some(index) = state.index(&project, &parent) {
-            state.held[index].drop_events_of(&report.prop("link").prop("id"));
+            state.held[index].items.retain(|item| item.receipt != receipt);
             if state.held[index].items.is_empty() {
                 state.held.remove(index);
             }
@@ -565,27 +600,32 @@ impl Reporter {
     }
 
     fn hold(&self, report: &Js, result: Js, receipt: String, for_limit: bool, now: f64) {
-        let (project, parent) =
-            (report.prop("projectId").js_string(), report.prop("parentProcessId").js_string());
+        let (project, parent) = chat_of(report);
+        let since = match report.prop("heldSince") {
+            Js::Num(since) => since,
+            _ => now,
+        };
         let mut state = self.0.lock();
         let index = state.index(&project, &parent).unwrap_or_else(|| {
             state.held.push(Batch {
                 project,
                 parent,
                 items: vec![],
-                first_at: now,
-                last_at: now,
+                first_at: since,
                 for_limit: false,
             });
             state.held.len() - 1
         });
         let batch = &mut state.held[index];
-        if !batch.items.iter().any(|item| item.receipt == receipt) {
-            batch.drop_events_of(&report.prop("link").prop("id"));
-            batch.items.push(Held { receipt, result });
-            batch.last_at = now;
-        }
         batch.for_limit |= for_limit;
+        if let Some(item) = batch.items.iter_mut().find(|item| item.receipt == receipt) {
+            // Its pull requests may have moved on.
+            item.result = result;
+            return;
+        }
+        batch.drop_events_of(&report.prop("link").prop("id"));
+        batch.items.push(Held { receipt, result });
+        batch.first_at = batch.first_at.min(since);
     }
 
     /// After a report pass: posts the batches that are ready. `ctx.running`
@@ -625,7 +665,7 @@ impl Reporter {
         if parent.prop("waitsForLimit").truthy() {
             return Ok(false);
         }
-        let last_at = {
+        {
             let state = self.0.lock();
             let Some(index) = state.index(project, parent_id) else { return Ok(false) };
             let batch = &state.held[index];
@@ -641,16 +681,13 @@ impl Reporter {
             {
                 return Ok(true);
             }
-            batch.last_at
-        };
+        }
         let task = host.call("activeTask", vec![Js::str(parent_id)]).await?;
-        if task.truthy() && !is_result_task(&task) {
-            return Ok(false); // Answering the user: don't interrupt.
+        if is_result_task(&task) {
+            return Ok(true); // Already replying about thread results: join that reply.
         }
-        if user_active(&parent, now, settings.quiet) {
-            return Ok(false);
-        }
-        Ok(!others_running || now - last_at >= settings.window)
+        // Don't interrupt an answer to the user.
+        Ok(!others_running && !task.truthy() && !user_active(&parent, now, settings.quiet))
     }
 
     async fn flush(&self, project: &str, parent: &str, host: &impl Host) -> Result<(), ToolError> {

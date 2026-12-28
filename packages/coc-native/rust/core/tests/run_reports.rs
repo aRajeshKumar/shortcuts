@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 
 const APP: &str = "https://github.com/acme/app/pull";
 const SECOND: i64 = 1_000;
+const HOUR: i64 = 3_600 * SECOND;
 const START: i64 = 1_765_774_800_000;
 
 fn js(value: &Value) -> Js {
@@ -102,8 +103,7 @@ impl Scene {
             takes: json!({ "state": "delivered" }).into(),
             posts: Mutex::default(),
         };
-        let batching =
-            json!({ "enabled": true, "windowMs": 30_000, "maxWaitMs": 180_000, "quietMs": 60_000 });
+        let batching = json!({ "enabled": true, "maxWaitMs": HOUR, "quietMs": 60_000 });
         Self { chat, reporter: Reporter::default(), now: START, batching }
     }
 
@@ -197,15 +197,15 @@ async fn a_lone_result_is_posted_at_the_end_of_the_round_and_once() {
 }
 
 #[tokio::test]
-async fn results_go_together_once_no_new_one_came_for_a_while() {
+async fn results_go_together_once_no_other_thread_runs() {
     let mut scene = Scene::new();
     let (a, b) = (run("a"), run("b"));
     scene.report(&a).await;
+    scene.now += 20 * 60 * SECOND;
     scene.report(&b).await;
     scene.end(true).await;
     assert_eq!(scene.posts().len(), 0);
-    scene.now += 30 * SECOND;
-    scene.end(true).await;
+    scene.end(false).await;
     let posts = scene.posts();
     assert_eq!(scene.receipts(), [receipt_of_all(&[a.clone(), b.clone()])]);
     assert_eq!(titles(&posts[0]), ["a", "b"]);
@@ -222,28 +222,82 @@ async fn results_go_together_once_no_new_one_came_for_a_while() {
 }
 
 #[tokio::test]
-async fn results_that_keep_coming_are_posted_after_the_longest_wait() {
+async fn results_are_posted_after_the_longest_wait_also_across_a_restart() {
     let mut scene = Scene::new();
-    scene.report(&run("a")).await;
-    scene.now += 180 * SECOND - 1;
+    // As the thread's ledger offers it, each round.
+    let a = with(run("a"), json!({ "heldSince": START }));
+    scene.report(&a).await;
+    scene.now += HOUR - 1;
+    scene.reporter = Reporter::default();
     scene.report(&run("b")).await;
+    scene.report(&a).await;
     scene.end(true).await;
     assert_eq!(scene.posts().len(), 0);
     scene.now += 1;
     scene.end(true).await;
-    assert_eq!(titles(&scene.posts()[0]), ["a", "b"]);
+    assert_eq!(titles(&scene.posts()[0]), ["b", "a"]);
+}
+
+#[tokio::test]
+async fn a_chat_that_asks_for_its_held_results_does_not_get_them_again() {
+    let scene = Scene::new();
+    let (a, b) = (run("a"), pull_request("b", "merged"));
+    scene.report(&a).await;
+    scene.report(&b).await;
+    scene.end(true).await;
+    assert_eq!(scene.reporter.held_titles("shop", "main"), ["a", "b"]);
+    assert!(scene.reporter.take("shop", "other").is_empty());
+    let taken = scene.reporter.take("shop", "main");
+    let summaries: Vec<_> = taken.iter().map(|r| value(r)["title"].clone()).collect();
+    assert_eq!(summaries, ["a", "b"]);
+    assert!(scene.reporter.held_titles("shop", "main").is_empty());
+    for run in [&a, &b] {
+        assert_eq!(scene.report(run).await, "reported");
+    }
+    scene.end(false).await;
+    assert_eq!(scene.posts().len(), 0);
+}
+
+#[tokio::test]
+async fn a_held_result_shows_its_pull_request_as_it_is_when_posted() {
+    let scene = Scene::new();
+    scene.report(&run("a")).await;
+    let mut merged = run("a");
+    merged["link"]["pullRequests"][0]["state"] = "merged".into();
+    scene.report(&merged).await;
+    scene.end(false).await;
+    let [post] = &scene.posts()[..] else { panic!() };
+    assert!(post.content.contains(r#""state":"merged""#), "{}", post.content);
+}
+
+#[tokio::test]
+async fn what_a_stopped_chat_was_shown_is_not_posted_when_it_goes_on() {
+    let scene = Scene::new();
+    scene.report(&run("a")).await;
+    scene.end(true).await;
+    scene.set("status", "cancelled".into());
+    assert_eq!(scene.report(&run("a")).await, "reported");
+    scene.set("status", "completed".into());
+    scene.end(false).await;
+    let [post] = &scene.posts()[..] else { panic!() };
+    assert!(post.notice);
 }
 
 #[tokio::test]
 async fn what_needs_the_user_is_posted_while_other_threads_run() {
     for outcome in ["failed", "waiting"] {
         let scene = Scene::new();
-        let run =
+        let urgent =
             with(run("a"), json!({ "outcome": outcome, "key": "x", "summary": "Which one?" }));
-        assert_eq!(scene.report(&run).await, "wait");
+        // Behind an earlier run of the same thread, which goes with it.
+        scene.report(&run("a")).await;
+        scene.end(true).await;
+        assert_eq!(scene.posts().len(), 0);
+        assert_eq!(scene.outcome(&urgent).await["held"], true);
         scene.end(true).await;
         let posts = scene.posts();
-        assert_eq!(posts[0].results(), [("a".to_owned(), outcome.to_owned())]);
+        let both = [("a", "completed"), ("a", outcome)].map(|(a, b)| (a.to_owned(), b.to_owned()));
+        assert_eq!(posts[0].results(), both);
         assert!(posts[0].content.contains("Which one?"));
     }
 }
@@ -272,7 +326,13 @@ async fn nothing_interrupts_an_answer_to_the_user() {
 #[tokio::test]
 async fn a_result_joins_a_turn_about_results_and_none_waits_without_batching() {
     let mut scene = Scene::new();
+    scene.report(&run("a")).await;
+    scene.end(true).await;
+    assert_eq!(scene.posts().len(), 0);
     scene.runs(Some(&receipt_of(&run("b"))));
+    // Also one that was held before that turn, and only once.
+    assert_eq!(scene.report(&run("a")).await, "wait");
+    scene.end(true).await;
     assert_eq!(scene.report(&run("a")).await, "reported");
     scene.is_idle();
     scene.batching["enabled"] = false.into();
@@ -283,13 +343,12 @@ async fn a_result_joins_a_turn_about_results_and_none_waits_without_batching() {
 
 #[tokio::test]
 async fn a_pull_request_event_is_replaced_by_newer_news_of_its_thread() {
-    let mut scene = Scene::new();
+    let scene = Scene::new();
     let (opened, merged) = (pull_request("a", "open"), pull_request("a", "merged"));
     scene.report(&opened).await;
     scene.report(&run("b")).await;
     scene.report(&merged).await;
-    scene.now += 30 * SECOND;
-    scene.end(true).await;
+    scene.end(false).await;
     assert_eq!(scene.receipts(), [receipt_of_all(&[run("b"), merged.clone()])]);
     let news = [("b", "completed"), ("a", "running")].map(|(a, b)| (a.to_owned(), b.to_owned()));
     assert_eq!(scene.posts()[0].results(), news);

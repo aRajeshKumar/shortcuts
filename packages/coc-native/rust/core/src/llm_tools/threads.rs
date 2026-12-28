@@ -11,7 +11,9 @@
 //! - `threads.list(project)`: the project's sandbox links;
 //! - `threads.marks()`: when the project was adopted, its Resolve / Reopen
 //!   marks and paused chats, of the project last read with `projects.other`;
-//! - `projects.other(id)`: another project on this server, or nothing.
+//! - `projects.other(id)`: another project on this server, or nothing;
+//! - `threads.heldResults()`: the results of this project's threads that wait to
+//!   be posted into the chat together. Asking takes them: they count as posted.
 
 use super::{can, error_result, first_set, is, items, or, some, when, Host, ToolError, ToolResult};
 use crate::devtunnel::js::{regex, round, utf16_prefix};
@@ -31,7 +33,11 @@ pub(super) async fn project_threads(args: &Js, ctx: &Js, host: &impl Host) -> Js
 async fn page(args: &Js, ctx: &Js, host: &impl Host) -> ToolResult {
     let mut ctx = ctx.clone();
     let project = args.prop("project");
+    let held = args.prop("held_results").truthy();
     if project != Js::Undef && project != ctx.prop("projectId") {
+        if held {
+            return Ok(error_result("held_results is only there for this project."));
+        }
         let other = match &project {
             Js::Str(id) if !id.is_empty() => {
                 host.call("projects.other", vec![project.clone()]).await?
@@ -69,6 +75,10 @@ async fn page(args: &Js, ctx: &Js, host: &impl Host) -> ToolResult {
         let to = (end as usize).min(resolved.len());
         result.set("resolved", copied(&resolved[from..to]));
         result.set("nextOffset", when(end < resolved.len() as f64, Js::Num(end)));
+    }
+    if held {
+        // Last: nothing after it can fail and lose them.
+        result.set("heldResults", host.call("threads.heldResults", vec![]).await?);
     }
     Ok(result)
 }
@@ -465,6 +475,22 @@ pub(super) fn digest(args: &Js) -> Js {
             .to_owned()];
     lines.extend(listed.into_iter().map(|row| digest_line(row, now, &previous)));
     Js::Str(lines.join("\n"))
+}
+
+/// Tells the orchestrator that it can answer with results that are not posted
+/// yet, those of the threads `titles`. Empty when there are none.
+pub fn held_note(titles: &[String]) -> String {
+    if titles.is_empty() {
+        return String::new();
+    }
+    let titles: Vec<String> = titles.iter().map(|title| format!("\"{title}\"")).collect();
+    format!(
+        "[Finished results of these threads are held, to be posted here as one message once the \
+         other threads are done: {}. When the user asks about them, about progress or for \
+         results, call `project_threads` with `held_results: true` and answer with what it gives; \
+         it is not posted again. Otherwise leave them.]",
+        titles.join(", ")
+    )
 }
 
 /// Only what changed since `args.previous`, the list the chat already has:

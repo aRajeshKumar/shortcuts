@@ -3,8 +3,8 @@
 //! What the chat reads, when results are held and posted together, and their
 //! receipts are core's `sandboxes::run_reports`. This reads the chat and puts the
 //! results into it through [`ChatDelivery`]. `services::sandbox_thread_reports`
-//! finds the runs and offers each one again until the chat has it. So held
-//! results are lost by a restart, and come again.
+//! finds the runs and offers each one again until the chat has it, so held
+//! results come again after a restart.
 //!
 //! A result that joins a running turn goes in with [`ChatDelivery::join`],
 //! which knows the turn; one that no turn takes waits in the chat as usual.
@@ -60,6 +60,16 @@ impl ThreadResults {
     /// `running` chats, as pairs of their project and id.
     pub async fn end_round(&self, context: &Js) -> Result<(), ChannelError> {
         self.0.reporter.end_pass(context, &self.host()?).await.map_err(failed)
+    }
+
+    /// The threads whose results are held for `chat`.
+    pub fn held_titles(&self, project: &str, chat: &str) -> Vec<String> {
+        self.0.reporter.held_titles(project, chat)
+    }
+
+    /// The results held for `chat`, which reads them now.
+    pub fn take(&self, project: &str, chat: &str) -> Vec<Js> {
+        self.0.reporter.take(project, chat)
     }
 
     fn host(&self) -> Result<Chats<'_>, ChannelError> {

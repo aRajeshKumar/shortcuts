@@ -4,7 +4,9 @@
 use std::sync::{LazyLock, Mutex};
 
 use coc_native_core::linked_prs::plans::Plan;
-use coc_native_core::llm_tools::{definitions, run, run_ready, Host, HostFuture, ToolError};
+use coc_native_core::llm_tools::{
+    definitions, held_note, run, run_ready, Host, HostFuture, ToolError,
+};
 use coc_native_core::ralph::json::Js;
 use regex::{Captures, Regex};
 use serde_json::{json, Value};
@@ -497,6 +499,39 @@ fn project_threads_lists_a_remote_thread() {
     assert_eq!(row.prop("title"), Js::str("Tree words"));
     assert_eq!(row.prop("server"), Js::str("far"));
     assert_eq!(row.prop("processId"), Js::str("remote-chat"));
+}
+
+#[test]
+fn project_threads_hands_over_held_results_only_when_asked() {
+    let answers =
+        r#"{"chats.children":[],"threads.list":[],"threads.heldResults":[{"title":"A"}]}"#;
+    let answers = Js::parse(answers).unwrap();
+    let ctx = Js::parse(r#"{"projectId":"group-app","orchestratorProcessId":"orch"}"#).unwrap();
+    for (args, titles) in [("{}", None), (r#"{"held_results":true}"#, Some("A"))] {
+        let host = GoldenHost { answers: &answers, reads: &[], calls: Mutex::default() };
+        let args = Js::parse(args).unwrap();
+        let result = run_ready("project_threads", &args, &ctx, &host).unwrap().unwrap();
+        let held = result.prop("heldResults");
+        assert_eq!(held == Js::Undef, titles.is_none());
+        if let Some(title) = titles {
+            assert_eq!(items(held)[0].prop("title"), Js::str(title));
+        }
+        let asked = host
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|call| format!("{call:?}").contains("heldResults"));
+        assert_eq!(asked, titles.is_some());
+    }
+    let other = Js::parse(r#"{"held_results":true,"project":"group-other"}"#).unwrap();
+    let host = GoldenHost { answers: &answers, reads: &[], calls: Mutex::default() };
+    let refused = run_ready("project_threads", &other, &ctx, &host).unwrap().unwrap();
+    assert!(refused.prop("error").js_string().contains("only there for this project"));
+
+    assert_eq!(held_note(&[]), "");
+    let note = held_note(&["A".into(), "B".into()]);
+    assert!(note.contains(r#""A", "B""#) && note.contains("`held_results: true`"));
 }
 
 #[test]

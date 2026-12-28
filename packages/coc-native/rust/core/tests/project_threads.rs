@@ -636,33 +636,64 @@ fn a_run_told_without_its_text_is_read_before_it_is_offered() {
     let held = thread("runEnded", args);
     let runs = |link: &Value| link["reportPendingRuns"].as_array().cloned().unwrap_or_default();
     assert_eq!(runs(&held)[0]["unread"]["sandbox"]["id"], "s1");
-    assert_eq!(thread("firstUnread", json!({ "link": held }))["sandbox"]["id"], "s1");
+    assert_eq!(thread("nextUnread", json!({ "link": held }))["sandbox"]["id"], "s1");
     // A later run told with its text waits behind it.
     let held = thread("runEnded", told_run(second, "Two", held).1);
     assert_eq!(runs(&held).len(), 2);
 
-    let read =
-        thread("unreadRead", json!({ "link": held, "result": { "reply": "One" } }))["put"].clone();
+    let key = format!("run:completed:{first}");
+    let read = json!({ "link": held, "key": key, "result": { "reply": "One" } });
+    let read = thread("unreadRead", read)["put"].clone();
     let after = runs(&read);
     assert_eq!(after.len(), 2);
     assert_eq!(after[0]["report"]["summary"], "One");
     assert_eq!(after[0]["report"]["key"], format!("run:completed:{first}"));
     assert!(after[0].get("unread").is_none() && after[0]["report"].get("reason").is_none());
     assert_eq!(after[1]["report"]["summary"], "Two");
-    assert_eq!(thread("firstUnread", json!({ "link": read })), Value::Null);
+    assert_eq!(thread("nextUnread", json!({ "link": read })), Value::Null);
+}
+
+#[test]
+fn a_run_behind_a_held_one_is_read_and_offered_in_its_place() {
+    let ends = [1, 2, 3].map(|minute| format!("2026-12-25T20:0{minute}:00.000Z"));
+    let keys = ends.each_ref().map(|end| format!("run:completed:{end}"));
+    let mut link = json!({});
+    for (at, end) in ends.iter().enumerate() {
+        let (_, mut args) = told_run(end, &format!("Reply {at}"), link);
+        if at == 1 {
+            args.as_object_mut().unwrap().remove("result");
+        }
+        link = thread("runEnded", args);
+    }
+    let after = |link: &Value, key: &str| json!({ "link": link, "after": key });
+    assert_eq!(thread("nextUnread", json!({ "link": link })), Value::Null);
+    assert_eq!(thread("nextUnread", after(&link, &keys[0]))["key"], keys[1]);
+    let read = json!({ "link": link, "key": keys[1], "result": { "reply": "Reply 1" } });
+    let link = thread("unreadRead", read)["put"].clone();
+
+    let mut report = thread("nextReport", json!({ "link": link }));
+    for (at, key) in keys.iter().enumerate() {
+        assert_eq!(report["key"], *key);
+        assert_eq!(report["summary"], format!("Reply {at}"));
+        assert_eq!(report["initial"], at == 0);
+        assert!(report["heldSince"].is_number(), "{report}");
+        report = thread("nextReport", after(&link, key));
+    }
+    assert_eq!(report, Value::Null);
 }
 
 #[test]
 fn a_reply_that_cant_be_read_is_said_plainly() {
+    let key = "run:completed:2026-12-25T14:22:00.000Z";
     let (_, mut args) = told_run("2026-12-25T14:22:00.000Z", "", json!({}));
     args.as_object_mut().unwrap().remove("result");
     let mut link = thread("runEnded", args);
     for _ in 0..2 {
-        link = thread("unreadRead", json!({ "link": link }))["put"].clone();
-        assert!(thread("firstUnread", json!({ "link": link })).is_object());
+        link = thread("unreadRead", json!({ "link": link, "key": key }))["put"].clone();
+        assert!(thread("nextUnread", json!({ "link": link })).is_object());
     }
-    link = thread("unreadRead", json!({ "link": link }))["put"].clone();
-    assert_eq!(thread("firstUnread", json!({ "link": link })), Value::Null);
+    link = thread("unreadRead", json!({ "link": link, "key": key }))["put"].clone();
+    assert_eq!(thread("nextUnread", json!({ "link": link })), Value::Null);
     let report = thread("nextReport", json!({ "link": link }));
     assert_eq!(report["summary"], "");
     assert_eq!(report["reason"], UNREAD);
@@ -811,7 +842,9 @@ fn a_run_told_without_its_text_is_quiet_once_read() {
     args.as_object_mut().unwrap().remove("result");
     let link = thread("runEnded", args);
     let result = json!({ "reply": "Blue", "asked": { "by": "user", "text": "Make it blue" } });
-    let link = thread("unreadRead", json!({ "link": link, "result": result }))["put"].clone();
+    let key = "run:completed:2026-12-12T10:01:00.000Z";
+    let read = json!({ "link": link, "key": key, "result": result });
+    let link = thread("unreadRead", read)["put"].clone();
     assert_eq!(thread("nextReport", json!({ "link": link })), Value::Null);
     assert_eq!(link["note"]["reply"], "Blue");
 }

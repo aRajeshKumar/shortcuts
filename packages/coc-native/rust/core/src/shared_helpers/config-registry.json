@@ -180,7 +180,7 @@
       "runtime": "live",
       "ui": {
         "group": "aiModes",
-        "hint": "When several project threads finish close together, the chat that started them gets one message and writes one reply. A failed thread, or the last running one, posts at once; results never interrupt a reply to you.",
+        "hint": "Results of project threads wait until all running threads are done, then the project chat writes one reply. Failures and questions for you post at once. Ask the project chat to get finished results earlier.",
         "label": "Batch thread results",
         "order": 52,
         "tab": "chat",
@@ -192,34 +192,8 @@
       "hasDefault": true
     },
     {
-      "key": "chat.threadResultBatching.windowSeconds",
-      "default": 30,
-      "runtime": "live",
-      "ui": {
-        "control": {
-          "min": 0,
-          "type": "number"
-        },
-        "dependsOn": "chat.threadResultBatching.enabled",
-        "group": "aiModes",
-        "hint": "While other threads are still running, held results post once no new one has arrived for this long.",
-        "label": "Batch quiet window (seconds)",
-        "order": 53,
-        "tab": "chat",
-        "testId": "input-thread-result-window",
-        "advanced": true
-      },
-      "value": {
-        "integer": true,
-        "kind": "number",
-        "max": 600,
-        "min": 0
-      },
-      "hasDefault": true
-    },
-    {
       "key": "chat.threadResultBatching.maxWaitSeconds",
-      "default": 180,
+      "default": 3600,
       "runtime": "live",
       "ui": {
         "control": {
@@ -228,8 +202,8 @@
         },
         "dependsOn": "chat.threadResultBatching.enabled",
         "group": "aiModes",
-        "hint": "Held results always post this long after the first one arrived.",
-        "label": "Batch max wait (seconds)",
+        "hint": "Held results post at the latest this long after the first thread finished, even while other threads still run.",
+        "label": "Longest wait (seconds)",
         "order": 54,
         "tab": "chat",
         "testId": "input-thread-result-max-wait",

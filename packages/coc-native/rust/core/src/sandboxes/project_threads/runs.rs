@@ -105,7 +105,7 @@ pub fn ended(args: &Js, ctx: &Js) -> Result<Js, ToolError> {
         return Ok(put);
     }
     let link = if put.truthy() { put } else { link };
-    let held = found(&args.spread(vec![("link", link.clone()), ("run", run)]));
+    let held = found(&args.spread(vec![("link", link.clone()), ("run", run)]), ctx);
     if !held.truthy() {
         return Ok(link);
     }

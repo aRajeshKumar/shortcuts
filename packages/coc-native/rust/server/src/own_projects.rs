@@ -11,7 +11,7 @@ use coc_native_core::agent_rules::models::{merge_effort_tiers, resolve_for_provi
 use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::executors::orchestrator_profile::EXCLUDED_LLM_TOOLS;
 use coc_native_core::executors::turn_context::project_threads_digest_full;
-use coc_native_core::llm_tools::{self, Host, HostFuture, ToolError};
+use coc_native_core::llm_tools::{self, held_note, Host, HostFuture, ToolError};
 use coc_native_core::processes::relay_sender::is_orchestrator;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::repo_groups::file::read as read_project;
@@ -246,6 +246,10 @@ impl Projects {
                 .config()
                 .map(|all| all.prop("chat").prop("orchestratorThreadAutoCompactTokens")),
             "threads.list" => self.threads(&first).await.map(Js::Arr),
+            "threads.heldResults" => Ok(match &self.stores.thread_results {
+                Some(results) => Js::Arr(results.take(project, &turn.chat)),
+                None => Js::Arr(vec![]),
+            }),
             "threads.sandboxLinks" => self.threads(project).await.map(Js::Arr),
             "threads.remote" => {
                 // Asked with a chat's id alone, it is about the turn's project.
@@ -328,9 +332,18 @@ impl Projects {
 
     /// The project's threads for the start of a turn of its own chat, or only
     /// what changed since the list the chat's session already has. The rules
-    /// are those of coc's `projectThreadsTurnDigest`. Empty when they can't be
-    /// listed: the turn goes on without.
+    /// are those of coc's `projectThreadsTurnDigest`. Also names the threads
+    /// whose results are held.
     pub async fn digest(&self, chat: &str, project: &str, carries_history: bool) -> String {
+        let list = self.thread_list(chat, project, carries_history).await;
+        let results = self.stores.thread_results.as_ref();
+        let held = results.map(|results| held_note(&results.held_titles(project, chat)));
+        let parts = [list, held.unwrap_or_default()];
+        parts.into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("\n\n")
+    }
+
+    /// Empty when the threads can't be listed: the turn goes on without.
+    async fn thread_list(&self, chat: &str, project: &str, carries_history: bool) -> String {
         let ctx = json!({
             "projectId": project, "orchestratorProcessId": chat, "can": { "summaries": true },
         });

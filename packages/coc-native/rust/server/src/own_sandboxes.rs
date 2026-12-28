@@ -965,7 +965,6 @@ impl Inner {
         let ms = |key: &str| Js::Num(config.prop(key).to_number() * 1000.0);
         let batching = Js::obj(vec![
             ("enabled", config.prop("enabled")),
-            ("windowMs", ms("windowSeconds")),
             ("maxWaitMs", ms("maxWaitSeconds")),
             ("quietMs", Js::Num(RESULTS_QUIET_MS)),
         ]);

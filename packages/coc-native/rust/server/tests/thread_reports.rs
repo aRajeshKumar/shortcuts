@@ -1051,6 +1051,26 @@ async fn results_wait_for_a_busy_chat_oldest_first_and_past_the_threads_end() {
 }
 
 #[tokio::test]
+async fn a_held_result_keeps_none_behind_it_and_the_time_it_was_found() {
+    let server = watching().await;
+    server.completed(&before_end(60000), "First").await;
+    server.completed(ended(), "Second").await;
+    let held = json!({ "state": "wait", "held": true });
+    server.outcomes.lock().unwrap().extend(vec![held; 4]);
+    let first = server.pass().await;
+    assert_eq!(each(&first, "summary"), ["First", "Second"]);
+    // They stay in the ledger, each with its own time, until the chat has them.
+    let again = server.pass().await;
+    let since = |reports: &[Value]| {
+        reports.iter().map(|report| report["heldSince"].clone()).collect::<Vec<_>>()
+    };
+    assert!(since(&first).iter().all(Value::is_number), "{first:?}");
+    assert_eq!(since(&first), since(&again));
+    assert_eq!(server.pass().await.len(), 2);
+    assert!(server.pass().await.is_empty());
+}
+
+#[tokio::test]
 async fn a_result_that_cant_be_delivered_is_given_up_and_the_next_one_told() {
     let server = watching().await;
     let failing = json!({ "state": "retry", "reason": "database busy" });

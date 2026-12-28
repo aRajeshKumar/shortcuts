@@ -34,6 +34,7 @@ mod send;
 mod system_one;
 mod thread_moves;
 pub(crate) mod threads;
+pub use threads::held_note;
 mod web_search;
 
 use std::future::Future;

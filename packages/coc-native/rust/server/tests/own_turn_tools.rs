@@ -624,6 +624,35 @@ async fn a_projects_chat_starts_with_its_threads() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_projects_chat_can_answer_with_the_results_that_are_held() {
+    let server = project().await;
+    let results = server.stores.thread_results.as_ref().unwrap();
+    results.start(answered_by(Arc::clone(&server.own)));
+    let report = json!({
+        "projectId": "group-app", "parentProcessId": CHAT, "key": "run:completed:1",
+        "outcome": "completed", "summary": "Fixed it.",
+        "link": { "id": "here", "title": "Boxed", "processId": "boxed" },
+    });
+    let context = json!({ "nowMs": 0, "batching": { "enabled": true, "maxWaitMs": 3_600_000 } });
+    let offer = async || {
+        let offered = results.offer(&Js::from_value(&report), &Js::from_value(&context)).await;
+        offered.unwrap().prop("state").js_string()
+    };
+    assert_eq!(offer().await, "wait");
+
+    server.open("t", &of_project(true, false)).await;
+    let answer = server.open("t", &of_project(false, true)).await;
+    let note = answer["told"]["threadsDigest"].as_str().unwrap();
+    assert!(note.contains("held") && note.contains("\"Boxed\""), "{note}");
+    let held = server.operation("t", "threads.heldResults", json!([])).await;
+    assert!(held.to_string().contains("Fixed it."), "{held}");
+    // It counts as posted.
+    assert_eq!(offer().await, "reported");
+    let answer = server.open("t", &of_project(false, true)).await;
+    assert_eq!(answer["told"]["threadsDigest"], "");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn looks_up_what_the_tools_of_projects_ask() {
     let server = project().await;
     server.open("t", &of_project(true, false)).await;

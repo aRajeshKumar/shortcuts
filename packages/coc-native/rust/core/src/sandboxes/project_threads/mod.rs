@@ -52,7 +52,7 @@ pub fn run(op: &str, args: &Js, ctx: &Js) -> ToolResult {
         "resultRead" => report::result_read(args, ctx),
         "runSeen" => Ok(runs::seen(args)),
         "runEnded" => runs::ended(args, ctx),
-        "found" => Ok(report::found(args)),
+        "found" => Ok(report::found(args, ctx)),
         "nextReport" => Ok(report::next_report(args)),
         "offered" => report::offered(args, ctx),
         "opensPullRequest" => Ok(Js::Bool(report::opens_pull_request(args))),
@@ -65,7 +65,7 @@ pub fn run(op: &str, args: &Js, ctx: &Js) -> ToolResult {
         "finishedRun" => Ok(report::finished_run(args)),
         "endedRun" => Ok(report::ended_run(args)),
         "unreadRead" => report::unread_read(args, ctx),
-        "firstUnread" => Ok(report::first_unread(&args.prop("link"))),
+        "nextUnread" => Ok(report::next_unread(args)),
         _ => Err(ToolError::new(format!("unknown sandbox operation threads.{op}"))),
     }
 }

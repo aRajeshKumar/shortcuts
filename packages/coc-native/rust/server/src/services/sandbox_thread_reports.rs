@@ -1187,7 +1187,7 @@ impl ThreadReports {
         let label = self.host(server).map_or(Js::Undef, |host| Js::Str(host.label()));
         self.update(project, id, move |current| {
             let args = Js::obj(vec![("link", current.clone()), ("run", run), ("sandbox", sandbox), ("label", label)]);
-            Ok(Js::obj(vec![("put", rule("threads.found", args)?)]))
+            Ok(Js::obj(vec![("put", rule_at("threads.found", args, &now())?)]))
         })
         .await?;
         Ok(())
@@ -1211,9 +1211,11 @@ impl ThreadReports {
     }
 
     /// Offers the runs in the thread's ledger to its chat, oldest first,
-    /// until one has to wait. A run its host told without its text is read
+    /// until one has to wait for the chat; one that is held to be posted with
+    /// others stops none behind it. A run its host told without its text is read
     /// from its chat first.
     async fn offer_runs(&self, project: &str, id: &str) -> Result<(), String> {
+        let mut after = Js::Undef;
         loop {
             let (threads, of, thread) = (self.threads()?, project.to_owned(), id.to_owned());
             let link = blocking(move || {
@@ -1222,19 +1224,24 @@ impl ThreadReports {
             })
             .await?;
             let Some(link) = link else { return Ok(()) };
-            let unread = rule("threads.firstUnread", Js::obj(vec![("link", link.clone())]))?;
+            let next = Js::obj(vec![("link", link.clone()), ("after", after.clone())]);
+            let unread = rule("threads.nextUnread", next.clone())?;
             if unread.truthy() {
                 if !self.read_unread(project, &link, &unread).await? {
                     return Ok(());
                 }
                 continue;
             }
-            let report = rule("threads.nextReport", Js::obj(vec![("link", link)]))?;
+            let report = rule("threads.nextReport", next)?;
             if !report.truthy() {
                 return Ok(());
             }
             let outcome = self.offer(&report).await;
             let key = report.prop("key");
+            if outcome.prop("held").truthy() {
+                after = key;
+                continue;
+            }
             let offered = self
                 .update(project, id, move |current| {
                     let args = Js::obj(vec![("link", current.clone()), ("key", key), ("outcome", outcome)]);
@@ -1271,17 +1278,18 @@ impl ThreadReports {
             self.state().ask_again.insert(text(&link.prop("serverId")));
         }
         let result = result.unwrap_or(Js::Undef);
-        let read_again = self
+        let key = unread.prop("key");
+        let read = self
             .update(project, &text(&link.prop("id")), move |current| {
-                let args = Js::obj(vec![("link", current.clone()), ("result", result)]);
-                rule_at("threads.unreadRead", args, &now())
+                let args = Js::obj(vec![("link", current.clone()), ("key", key.clone()), ("result", result)]);
+                let read = rule_at("threads.unreadRead", args, &now())?;
+                let link = read.prop("put");
+                let runs = link.prop("reportPendingRuns");
+                let waits = items(&runs).iter().any(|run| run.prop("unread").prop("key") == key);
+                Ok(Js::obj(vec![("put", link), ("waits", Js::Bool(waits))]))
             })
             .await?;
-        let waits = read_again
-            .map(|answer| answer.prop("put"))
-            .filter(Js::truthy)
-            .is_some_and(|put| rule("threads.firstUnread", Js::obj(vec![("link", put)])).is_ok_and(|unread| unread.truthy()));
-        Ok(!waits)
+        Ok(!read.is_some_and(|read| read.prop("waits").truthy()))
     }
 
     /// Tells the chat about a thread's pull request that opened, merged or

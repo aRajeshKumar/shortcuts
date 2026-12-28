@@ -19,7 +19,8 @@
 //! Runs to hand back wait in the link's ledger (`reportPendingRuns`), oldest
 //! first, and are stored there before they are offered. Every pass offers the
 //! oldest one ([`next_report`], [`offered`]) and goes on to the next once the
-//! parent chat has it. What enters and leaves the ledger, and what is news, is
+//! parent chat has it, or holds it to post it with others: a failure must not
+//! wait behind such a run. What enters and leaves the ledger, and what is news, is
 //! decided by `coc_api_core::thread_reports`, proved.
 
 use std::collections::HashMap;
@@ -708,14 +709,18 @@ fn told_pull_requests(link: &Js) -> Js {
 /// The link with a found run added to its ledger, for `{ link, run, sandbox?,
 /// label? }` with `link` as stored now; undefined when it is there already or
 /// the parent chat has it.
-pub fn found(args: &Js) -> Js {
+pub fn found(args: &Js, ctx: &Js) -> Js {
     let (link, run, sandbox) = (args.prop("link"), args.prop("run"), args.prop("sandbox"));
     if !is_new(&link, &run.prop("key")) {
         return Js::Undef;
     }
     let mut held = held_runs(&link);
     let report = run_report(&link, &run, &sandbox, &args.prop("label"));
-    held.push(Js::obj(vec![("report", report), ("attempts", Js::Num(0.0))]));
+    held.push(Js::obj(vec![
+        ("report", report),
+        ("attempts", Js::Num(0.0)),
+        ("since", Js::Num(now_ms(ctx))),
+    ]));
     with_held(&link, held)
 }
 
@@ -777,30 +782,35 @@ fn run_report(link: &Js, run: &Js, sandbox: &Js, label: &Js) -> Js {
 
 /// A held run its host told without its text is read from its chat before it
 /// is offered (`unread`: the sandbox as told, the host's label and the failed
-/// reads). For `{ link, result? }` with `link` as stored now and `result` the
-/// first held run's read: `{ put? }`. Read, it is the run [`result_read`]
+/// reads). For `{ link, key, result? }` with `link` as stored now and `result`
+/// the read of its held run `key`: `{ put? }`. Read, it is the run [`result_read`]
 /// makes of it, in the same place; after three failed reads it goes as it is,
 /// saying its reply couldn't be read.
 pub fn unread_read(args: &Js, ctx: &Js) -> Result<Js, ToolError> {
     let (link, result) = (args.prop("link"), args.prop("result"));
     let mut held = held_runs(&link);
-    let Some(first) = held.first().cloned() else { return Ok(given(vec![])) };
-    let unread = first.prop("unread");
+    let Some(at) = held.iter().position(|run| holds(run, &args.prop("key"))) else {
+        return Ok(given(vec![]));
+    };
+    let told = held[at].clone();
+    let unread = told.prop("unread");
     if !unread.truthy() {
         return Ok(given(vec![]));
     }
     if !result.truthy() {
         let attempts = attempts_for(&unread, &unread.prop("key")) + 1.0;
-        held[0] = if attempts < MAX_RESULT_READ_ATTEMPTS {
-            first.spread(vec![("unread", unread.spread(vec![("attempts", Js::Num(attempts))]))])
+        held[at] = if attempts < MAX_RESULT_READ_ATTEMPTS {
+            told.spread(vec![("unread", unread.spread(vec![("attempts", Js::Num(attempts))]))])
         } else {
-            without(&first, &["unread"])
+            without(&told, &["unread"])
         };
         return Ok(given(vec![("put", with_held(&link, held))]));
     }
-    let (report, sandbox) = (first.prop("report"), unread.prop("sandbox"));
+    let (report, sandbox) = (told.prop("report"), unread.prop("sandbox"));
     // Read as when it was told: the runs told after it wait behind it.
-    let alone = with_held(&link, vec![]);
+    let after = held.split_off(at + 1);
+    held.pop();
+    let alone = with_held(&link, held.clone());
     let args = Js::obj(vec![
         ("link", alone.clone()),
         ("key", report.prop("key")),
@@ -811,13 +821,13 @@ pub fn unread_read(args: &Js, ctx: &Js) -> Result<Js, ToolError> {
     ]);
     let read = result_read(&args, ctx)?;
     let base = or(read.prop("put"), alone);
-    let mut next = held[1..].to_vec();
     let run = read.prop("run");
     if run.truthy() {
         let report = run_report(&base, &run, &sandbox, &unread.prop("label"));
-        next.insert(0, Js::obj(vec![("report", report), ("attempts", first.prop("attempts"))]));
+        held.push(without(&told, &["unread"]).spread(vec![("report", report)]));
     }
-    Ok(given(vec![("put", with_held(&base, next))]))
+    held.extend(after);
+    Ok(given(vec![("put", with_held(&base, held))]))
 }
 
 /// `link` with its held run `key` marked to be read first ([`unread_read`]).
@@ -835,18 +845,29 @@ pub(super) fn mark_unread(link: &Js, key: &Js, sandbox: &Js, label: &Js) -> Js {
     with_held(link, held)
 }
 
-/// The run that waits first, when it is still to be read: its `unread`.
-pub fn first_unread(link: &Js) -> Js {
-    held_runs(link).first().map_or(Js::Undef, |run| run.prop("unread"))
+/// The run to offer next, for `{ link, after? }`: the oldest one that waits,
+/// or the one behind the run `after`, which is held to be posted with others.
+fn next_run(args: &Js) -> Option<Js> {
+    let after = args.prop("after");
+    let mut held = held_runs(&args.prop("link")).into_iter();
+    if after.truthy() {
+        held.find(|run| holds(run, &after))?;
+    }
+    held.next()
 }
 
-/// The report to offer next, for `{ link }`: the oldest run that waits.
+/// The [`next_run`], when it is still to be read: its `unread`.
+pub fn next_unread(args: &Js) -> Js {
+    next_run(args).map_or(Js::Undef, |run| run.prop("unread"))
+}
+
+/// The report of the [`next_run`], with when it was found (`heldSince`).
 pub fn next_report(args: &Js) -> Js {
-    let link = args.prop("link");
-    let Some(run) = held_runs(&link).into_iter().next() else { return Js::Undef };
+    let Some(run) = next_run(args) else { return Js::Undef };
     // As of now: another run may have been told since this one was found.
     let report = without(&run.prop("report"), &["knownPullRequests"]);
-    merge(&report, vec![("knownPullRequests", told_pull_requests(&link))])
+    let known = told_pull_requests(&args.prop("link"));
+    merge(&report, vec![("knownPullRequests", known), ("heldSince", run.prop("since"))])
 }
 
 /// The runs of `link` the parent chat needs no more, with `key`; undefined when

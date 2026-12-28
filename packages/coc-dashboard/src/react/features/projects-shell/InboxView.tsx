@@ -260,22 +260,23 @@ const SANDBOX_WORKSPACE_PREFIX = 'sandbox-';
 /**
  * Where an Inbox row for a chat in one of this computer's sandboxes opens. The chat's own workspace (`sandbox-<id>`)
  * is not a project, so it opens as a sandbox thread of the project that started it: the local project whose sandbox
- * chat links name that workspace. Null when no project links it.
+ * chat links name that workspace. Null when no project links it; failed reads are reported to the caller.
  */
 export async function resolveSandboxInboxHref(summary: ProcessSummaryLike, projects: readonly ShellProject[]): Promise<string | null> {
     const workspaceId = summary.workspaceId ?? '';
     if (!workspaceId.startsWith(SANDBOX_WORKSPACE_PREFIX)) return null;
     const sandboxId = workspaceId.slice(SANDBOX_WORKSPACE_PREFIX.length);
-    const found = await Promise.all(inboxProjects(projects).map(async project => {
-        try {
-            const link = (await listSandboxThreads(project.workspaceId))
-                .find(chat => chat.workspaceId === workspaceId || chat.sandboxId === sandboxId);
-            return link ? remoteChatHash(project.selectionId, link.id, link.chatId === summary.id ? undefined : summary.id) : null;
-        } catch {
-            return null;
-        }
+    const found = await Promise.allSettled(inboxProjects(projects).map(async project => {
+        const link = (await listSandboxThreads(project.workspaceId))
+            .find(chat => chat.workspaceId === workspaceId || chat.sandboxId === sandboxId);
+        return link ? remoteChatHash(project.selectionId, link.id, link.chatId === summary.id ? undefined : summary.id) : null;
     }));
-    return found.find((href): href is string => !!href) ?? null;
+    for (const result of found) {
+        if (result.status === 'fulfilled' && result.value) return result.value;
+    }
+    const failed = found.find(result => result.status === 'rejected');
+    if (failed?.status === 'rejected') throw failed.reason;
+    return null;
 }
 
 /** Mark an Inbox row resolved where its owner keeps the mark: the chat's server, or the project's thread marks. */
@@ -301,8 +302,6 @@ export function InboxView({ items, projects, read, unreachable = [], unreadable 
     const [resolveTasks, setResolveTasks] = useState<ResolveTasksAsk | null>(null);
     const [resolveError, setResolveError] = useState(false);
     const [resolving, setResolving] = useState<ReadonlySet<string>>(() => new Set());
-    // Sandbox chats no project links to: they can only be resolved.
-    const [untraceable, setUntraceable] = useState<ReadonlySet<string>>(() => new Set());
     const resolve = (item: InboxItem) => {
         setResolveError(false);
         setResolving(prev => new Set(prev).add(item.key));
@@ -346,7 +345,6 @@ export function InboxView({ items, projects, read, unreachable = [], unreadable 
                     const workspaceId = summary?.workspaceId ?? '';
                     // A chat in a sandbox here that no local project lists.
                     const loose = !thread && workspaceId.startsWith(SANDBOX_WORKSPACE_PREFIX);
-                    const lost = untraceable.has(item.key);
                     const href = thread
                         ? remoteChatHash(thread.project.selectionId, thread.linkId, thread.processId)
                         : chatHash(workspaceId, summary!.id);
@@ -359,13 +357,6 @@ export function InboxView({ items, projects, read, unreachable = [], unreadable 
                         <div data-testid="projects-inbox-row"
                             className="group relative rounded-xl border border-line text-[13px] text-ink hover:border-[#a0a0a0] dark:border-line-dark dark:text-ink-dark">
                             <a href={href} data-testid="projects-inbox-item"
-                                onClick={loose ? event => {
-                                    event.preventDefault();
-                                    void resolveSandboxInboxHref(summary!, projects).then(found => {
-                                        if (found) window.location.hash = found;
-                                        else setUntraceable(prev => new Set(prev).add(item.key));
-                                    });
-                                } : undefined}
                                 className={`flex items-start gap-3 px-3 pt-3 text-inherit no-underline sm:px-4 ${prs.length || item.fixLink ? 'pb-1.5' : 'pb-3'}`}>
                                 {/* A fixed badge column from sm up lines the titles up; phones keep the width for the title. */}
                                 <span className="mt-px flex-none sm:w-[80px]"><ThreadStateBadge state={state} /></span>
@@ -374,7 +365,7 @@ export function InboxView({ items, projects, read, unreachable = [], unreadable 
                                         <span className="min-w-0 flex-1 truncate font-semibold">{item.title}</span>
                                         {ago && (
                                             <span data-testid="projects-inbox-time" title={item.activityAt ? new Date(item.activityAt).toLocaleString(locale) : undefined}
-                                                className={`flex-none text-[11px] text-[#8a8a8a] ${lost ? '[@media(hover:hover)_and_(pointer:fine)]:invisible' : '[@media(hover:hover)_and_(pointer:fine)]:group-hover:invisible [@media(hover:hover)_and_(pointer:fine)]:group-focus-within:invisible'}`}>{ago}</span>
+                                                className="flex-none text-[11px] text-[#8a8a8a] [@media(hover:hover)_and_(pointer:fine)]:group-hover:invisible [@media(hover:hover)_and_(pointer:fine)]:group-focus-within:invisible">{ago}</span>
                                         )}
                                     </span>
                                     {item.preview && <span data-testid="projects-inbox-preview" className="truncate text-[12.5px] text-[#424242] dark:text-[#bdbdbd]">{item.preview}</span>}
@@ -382,7 +373,6 @@ export function InboxView({ items, projects, read, unreachable = [], unreadable 
                                         <span data-testid="projects-inbox-owner">{owner}</span>
                                         {thread && <span data-testid="projects-inbox-where" className="text-[#8a8a8a] dark:text-[#858585]"> · {thread.where}</span>}
                                     </span>
-                                    {lost && <span className="text-[12px] text-[#a1260d] dark:text-danger-dark" data-testid="projects-inbox-untraceable">{tr('projects.thisSandboxsProjectCantBeFound')}</span>}
                                 </span>
                             </a>
                             {item.fixLink && (
@@ -398,7 +388,7 @@ export function InboxView({ items, projects, read, unreachable = [], unreadable 
                             )}
                             <button type="button" onClick={() => (item.upNext ? askAboutTasks(item, item.upNext) : resolve(item))} data-testid="projects-inbox-resolve"
                                 aria-label={tr('projects.resolveTitle', { title: item.title })}
-                                className={`absolute right-2.5 top-2 rounded-md border border-line bg-white px-2 py-0.5 text-[12px] text-ink hover:border-[#a0a0a0] focus:pointer-events-auto focus:opacity-100 dark:border-line-dark dark:bg-page-dark dark:text-ink-dark [@media(hover:none)]:static [@media(hover:none)]:mb-2 [@media(hover:none)]:ml-auto [@media(hover:none)]:mr-2.5 [@media(hover:none)]:block [@media(hover:none)]:min-h-9 [@media(pointer:coarse)]:static [@media(pointer:coarse)]:mb-2 [@media(pointer:coarse)]:ml-auto [@media(pointer:coarse)]:mr-2.5 [@media(pointer:coarse)]:block [@media(pointer:coarse)]:min-h-9 ${lost ? 'opacity-100' : '[@media(hover:hover)_and_(pointer:fine)]:pointer-events-none [@media(hover:hover)_and_(pointer:fine)]:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100'}`}>
+                                className="absolute right-2.5 top-2 rounded-md border border-line bg-white px-2 py-0.5 text-[12px] text-ink hover:border-[#a0a0a0] focus:pointer-events-auto focus:opacity-100 dark:border-line-dark dark:bg-page-dark dark:text-ink-dark [@media(hover:none)]:static [@media(hover:none)]:mb-2 [@media(hover:none)]:ml-auto [@media(hover:none)]:mr-2.5 [@media(hover:none)]:block [@media(hover:none)]:min-h-9 [@media(pointer:coarse)]:static [@media(pointer:coarse)]:mb-2 [@media(pointer:coarse)]:ml-auto [@media(pointer:coarse)]:mr-2.5 [@media(pointer:coarse)]:block [@media(pointer:coarse)]:min-h-9 [@media(hover:hover)_and_(pointer:fine)]:pointer-events-none [@media(hover:hover)_and_(pointer:fine)]:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100">
                                 {tr('projects.resolve')}
                             </button>
                         </div>

@@ -30,7 +30,8 @@ import { deleteProject, moveProject, projectWorkspace, renameProject, saveProjec
 import { ContextTab, ProjectView, type ChatScope } from './ProjectView';
 import { ProjectImportDialog } from './ProjectImportDialog';
 import { ProjectsListView } from './ProjectsListView';
-import { InboxView, inboxAttentionCount, resolveSandboxInboxHref, useInbox, type InboxReadState } from './InboxView';
+import { InboxView, inboxAttentionCount, useInbox, type InboxReadState } from './InboxView';
+import { SandboxChatRoute } from './SandboxChatRoute';
 import { PluginsPanel } from '../../admin/plugins/PluginsPanel';
 import '../../admin/admin-redesign.css';
 import { useGlobalToast } from '../../contexts/ToastContext';
@@ -45,7 +46,6 @@ import { setChatPinned } from '../../api/chatUpdates';
 import { ProjectActivityFeed } from './ProjectActivityFeed';
 import { DashboardChatReferenceRoute } from '../../layout/DashboardChatReferenceRoute';
 import { ProcessLinkRoute } from '../../layout/ProcessLinkRoute';
-import type { ProcessLinkTarget } from '../../shared/dashboard-discovery/process-link';
 import {
     GLOBAL_WORKSPACE_ID,
     NEW_GLOBAL_CHAT_HASH,
@@ -180,13 +180,6 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const { projectSections, repos: singleRepos, archived: archivedProjects } = useMemo(() => splitProjects(sections), [sections]);
     const choices = useMemo(() => projectSections.flatMap(s => s.projects).map(p => ({ selectionId: p.selectionId, name: p.name, remote: !!p.baseUrl, ...(p.serverLabel ? { serverLabel: p.serverLabel } : {}) })), [projectSections]);
     const allProjects = useMemo(() => sections.flatMap(s => s.projects), [sections]);
-    // A chat in a sandbox opens as a thread of the project that started it; read the list at call time so a refresh never restarts the lookup.
-    const allProjectsRef = useRef(allProjects);
-    allProjectsRef.current = allProjects;
-    const resolveProcessHref = useCallback(async (target: ProcessLinkTarget) =>
-        target.workspaceId.startsWith('sandbox-')
-            ? resolveSandboxInboxHref({ id: target.processId, workspaceId: target.workspaceId } as Parameters<typeof resolveSandboxInboxHref>[0], allProjectsRef.current)
-            : target.href, []);
     // What the Artifacts and Scheduled pages read: this machine's global chats,
     // its projects and repos, and those on connected servers that answer.
     const pageSources = useMemo<ArtifactSource[]>(() => [GLOBAL_ARTIFACT_SOURCE, ...projectSources(allProjects)], [allProjects]);
@@ -373,13 +366,20 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     } else if (route.kind === 'projects') {
         main = <ProjectsListView projectSections={projectSections} statuses={projectStatuses} statusesReady={inboxReadSettled(inboxRead, allProjects, reposLoading)} loading={reposLoading} loadError={reposLoadError} onNewProject={() => setNewProjectOpen(true)} onImportProject={setImportFile} onRetry={retryProjectServer} />;
     } else if (route.kind === 'process-link') {
-        main = <ProcessLinkRoute key={route.hash} hash={route.hash} resolveHref={resolveProcessHref} />;
+        main = <ProcessLinkRoute key={route.hash} hash={route.hash} />;
     } else if (route.kind === 'chat-reference') {
         // A chat link from another chat: find the chat, then open it like the classic look does.
         main = <DashboardChatReferenceRoute key={route.hash} hash={route.hash} sandboxes={inboxRead?.sandboxes} />;
+    } else if (route.kind === 'chat' && route.selectionId.startsWith('sandbox-') && !reposLoading && !reposLoadError) {
+        main = <SandboxChatRoute key={`${route.selectionId}|${route.taskId}`} workspaceId={route.selectionId} taskId={route.taskId} projects={allProjects} />;
     } else if (!scope && reposLoading) {
         // Opened straight from a link: the project list is still loading, so it is not "missing" yet.
         main = <div className="flex h-full items-center justify-center text-[13px] text-ink-soft dark:text-ink-dark-soft" data-testid="projects-loading">{tr('common.loading')}</div>;
+    } else if (route.kind === 'chat' && route.selectionId.startsWith('sandbox-') && reposLoadError) {
+        main = <div role="alert" className="p-4 text-sm">
+            {tr('projects.couldNotLoadProjects')}{' '}
+            <button type="button" onClick={() => void fetchRepos()}>{tr('common.retry')}</button>
+        </div>;
     } else if (!scope) {
         main = (
             <div className="flex h-full flex-col items-center justify-center gap-3 text-[13px] text-ink-soft dark:text-ink-dark-soft" data-testid="projects-empty">

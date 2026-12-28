@@ -1,11 +1,11 @@
 /**
  * Inbox rows for chats in this computer's sandboxes open as sandbox threads
  * of the project whose links name the sandbox (no sandbox hosting needed).
- * Rows that can't be traced, and any other row, can be resolved from the Inbox.
+ * Unlinked sandbox chats navigate to their own address for lookup by the shell.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
 const mockResolve = vi.fn();
 vi.mock('../../../../src/react/api/chatUpdates', () => ({
@@ -45,12 +45,20 @@ describe('resolveSandboxInboxHref', () => {
         expect(mockListSandboxThreads).not.toHaveBeenCalledWith('group-r');
     });
 
-    it('is null for project chats and for sandboxes no project links', async () => {
+    it('returns null only when no project links the sandbox', async () => {
         expect(await resolveSandboxInboxHref(summary('queue_1', 'ws-one'), [coc])).toBeNull();
         mockListSandboxThreads.mockResolvedValueOnce([]);
         expect(await resolveSandboxInboxHref(summary('queue_1', 'sandbox-gone'), [coc])).toBeNull();
         mockListSandboxThreads.mockRejectedValueOnce(new Error('boom'));
-        expect(await resolveSandboxInboxHref(summary('queue_1', 'sandbox-gone'), [coc])).toBeNull();
+        await expect(resolveSandboxInboxHref(summary('queue_1', 'sandbox-gone'), [coc])).rejects.toThrow('boom');
+    });
+
+    it('keeps a found link even if another project fails', async () => {
+        mockListSandboxThreads.mockImplementation(async (id: string) => {
+            if (id === 'group-x') throw new Error('boom');
+            return [{ id: 'link1', sandboxId: 'sb1', workspaceId: 'sandbox-sb1', chatId: 'queue_1' }];
+        });
+        expect(await resolveSandboxInboxHref(summary('queue_1', 'sandbox-sb1'), [other, coc])).toBe('#repos/group-coc/remote-chats/link1');
     });
 });
 
@@ -64,26 +72,17 @@ describe('InboxView', () => {
         expect(time.closest('a')).toBe(screen.getByTestId('projects-inbox-item'));
         expect(button).toHaveClass('[@media(hover:none)]:static', '[@media(pointer:coarse)]:static', '[@media(hover:none)]:min-h-9', '[@media(pointer:coarse)]:min-h-9');
         expect(button).toHaveClass('[@media(hover:hover)_and_(pointer:fine)]:pointer-events-none', '[@media(hover:hover)_and_(pointer:fine)]:opacity-0', 'group-hover:pointer-events-auto', 'focus:pointer-events-auto', 'focus:opacity-100');
-        fireEvent.click(time);
         expect(mockResolve).not.toHaveBeenCalled();
     });
 
-    it('opens a traced sandbox chat in its project', async () => {
-        mockListSandboxThreads.mockResolvedValue([{ id: 'link1', sandboxId: 'gone', workspaceId: 'sandbox-gone', chatId: 'queue_1' }]);
+    it('links sandbox chats to the shell lookup', () => {
         render(<InboxView items={items} projects={[coc]} />);
-        fireEvent.click(screen.getByTestId('projects-inbox-item'));
-        await waitFor(() => expect(window.location.hash).toBe('#repos/group-coc/remote-chats/link1'));
+        expect(screen.getByTestId('projects-inbox-item')).toHaveAttribute('href', '#repos/sandbox-gone/chats/queue_1');
     });
 
-    it('says when a sandbox chat cannot be traced, and refreshes after Resolve', async () => {
-        mockListSandboxThreads.mockResolvedValue([]);
+    it('refreshes after Resolve', async () => {
         const retry = vi.fn();
         render(<InboxView items={items} projects={[coc]} read={{ status: 'ready', retry }} />);
-        fireEvent.click(screen.getByTestId('projects-inbox-item'));
-        await screen.findByTestId('projects-inbox-untraceable');
-        expect(window.location.hash).toBe('');
-        expect(screen.getByTestId('projects-inbox-resolve')).not.toHaveClass('[@media(hover:hover)_and_(pointer:fine)]:pointer-events-none');
-
         await act(async () => { fireEvent.click(screen.getByTestId('projects-inbox-resolve')); });
         expect(mockResolve).toHaveBeenCalledWith('queue_1', true);
         expect(retry).toHaveBeenCalled();

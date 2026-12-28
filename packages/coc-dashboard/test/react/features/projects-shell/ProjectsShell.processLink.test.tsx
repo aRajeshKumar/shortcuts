@@ -7,7 +7,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 vi.unmock('../../../../src/react/api/chatReads');
 
@@ -16,6 +16,7 @@ const world = vi.hoisted(() => ({
         { id: 'ws-1', name: 'One', rootPath: '/r/one' },
         { id: 'group-coc', name: 'CoC', rootPath: '', members: [] },
     ] as unknown[],
+    listSandboxThreads: vi.fn(),
 }));
 vi.mock('../../../../src/react/contexts/AppContext', () => ({
     useApp: () => ({ state: { workspaces: world.workspaces }, dispatch: vi.fn() }),
@@ -37,6 +38,17 @@ vi.mock('../../../../src/react/features/projects-shell/InboxView', async () => (
 vi.mock('../../../../src/react/features/projects-shell/ProjectView', () => ({
     ProjectView: () => <div data-testid="stub-project-view">{location.hash}</div>,
 }));
+vi.mock('../../../../src/react/repos/repoGroupService', async () => ({
+    ...(await vi.importActual<object>('../../../../src/react/repos/repoGroupService')),
+    listSandboxThreads: world.listSandboxThreads,
+}));
+vi.mock('../../../../src/react/features/chat/ChatDetail', () => ({
+    ChatDetail: ({ taskId, workspaceId, readOnly }: { taskId: string; workspaceId: string; readOnly: boolean }) =>
+        <div data-testid="stub-chat" data-workspace={workspaceId} data-readonly={String(readOnly)}>Messages for {taskId}</div>,
+}));
+vi.mock('../../../../src/react/contexts/ChatPreferencesContext', () => ({
+    ChatPreferencesProvider: ({ children }: { children: React.ReactNode }) => children,
+}));
 vi.mock('../../../../src/react/features/projects-shell/ProjectDialogs', () => ({ NewProjectDialog: () => null }));
 vi.mock('../../../../src/react/features/projects-shell/AccountMenu', () => ({ AccountMenu: () => null }));
 
@@ -44,11 +56,12 @@ import { ProjectsShell } from '../../../../src/react/features/projects-shell/Pro
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 const parse = (init?: RequestInit) => JSON.parse(typeof init?.body === 'string' ? init.body : init?.body ? new TextDecoder().decode(init.body as Uint8Array) : '{}');
-const chats: Record<string, string> = { 'repo-chat': 'ws-1', 'thread-1': 'group-coc' };
+const chats: Record<string, string> = { 'repo-chat': 'ws-1', 'thread-1': 'group-coc', 'sandbox-chat': 'sandbox-sb1' };
 let fetchCalls = 0;
 
 beforeEach(() => {
     fetchCalls = 0;
+    world.listSandboxThreads.mockReset().mockResolvedValue([]);
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
         if (url.endsWith('/GetChat')) fetchCalls += 1;
@@ -81,6 +94,38 @@ describe('ProjectsShell — #process/<id>', () => {
         render(<ProjectsShell onAdminOpen={vi.fn()} />);
         await waitFor(() => expect(location.hash).toBe('#repos/group-coc/chats/thread-1'));
         expect(await screen.findByTestId('stub-project-view')).toBeTruthy();
+    });
+
+    it('opens a sandbox chat whose project is elsewhere, including from its direct address', async () => {
+        window.location.hash = '#process/sandbox-chat';
+        const view = render(<ProjectsShell onAdminOpen={vi.fn()} />);
+        expect(await screen.findByTestId('stub-chat')).toHaveTextContent('Messages for sandbox-chat');
+        expect(location.hash).toBe('#repos/sandbox-sb1/chats/sandbox-chat');
+        expect(screen.getByTestId('stub-chat')).toHaveAttribute('data-workspace', 'sandbox-sb1');
+        expect(screen.getByTestId('stub-chat')).toHaveAttribute('data-readonly', 'true');
+        expect(screen.getByTestId('sandbox-project-elsewhere')).toHaveTextContent('another computer');
+        view.unmount();
+        render(<ProjectsShell onAdminOpen={vi.fn()} />);
+        expect(await screen.findByTestId('stub-chat')).toHaveTextContent('Messages for sandbox-chat');
+    });
+
+    it('opens a sandbox chat in its local project when linked', async () => {
+        world.listSandboxThreads.mockResolvedValue([{ id: 'link1', sandboxId: 'sb1', workspaceId: 'sandbox-sb1', chatId: 'sandbox-chat' }]);
+        window.location.hash = '#process/sandbox-chat';
+        render(<ProjectsShell onAdminOpen={vi.fn()} />);
+        await waitFor(() => expect(location.hash).toBe('#repos/group-coc/remote-chats/link1'));
+        expect(await screen.findByTestId('stub-project-view')).toBeTruthy();
+    });
+
+    it('shows a project thread read error and retries the lookup', async () => {
+        world.listSandboxThreads.mockRejectedValueOnce(new Error('Thread list failed'));
+        window.location.hash = '#repos/sandbox-sb1/chats/sandbox-chat';
+        render(<ProjectsShell onAdminOpen={vi.fn()} />);
+        expect(await screen.findByRole('alert')).toHaveTextContent('Thread list failed');
+        expect(screen.queryByTestId('stub-chat')).toBeNull();
+        world.listSandboxThreads.mockResolvedValue([]);
+        fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+        expect(await screen.findByTestId('stub-chat')).toHaveTextContent('Messages for sandbox-chat');
     });
 
     it('says an unknown id does not exist and links back, never an empty page', async () => {

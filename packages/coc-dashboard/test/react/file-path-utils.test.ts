@@ -272,6 +272,26 @@ describe('linkifyFilePaths — line/range suffixes (AC-01)', () => {
         expect(result).toContain('data-end-line="58"');
     });
 
+    it.each([
+        ['über.ts', '', '.', undefined, undefined],
+        ['über.ts', ':12-14', ',', '12', '14'],
+        ['with[bracket].ts', '', ',', undefined, undefined],
+        ['with[bracket].ts', ':12-14', '.', '12', '14'],
+        ['über[one].ts', ':12', '.', '12', undefined],
+    ])('links Windows %s%s without sentence punctuation', (name, suffix, punctuation, line, endLine) => {
+        const result = linkifyFilePaths(`see C:\\repo\\${name}${suffix}${punctuation} next`);
+        expect(result).toContain(`data-full-path="C:/repo/${name}"`);
+        expect(result).toContain(`>C:/repo/${name}${suffix}</span>${punctuation}`);
+        if (line) expect(result).toContain(`data-line="${line}"`);
+        else expect(result).not.toContain('data-line=');
+        if (endLine) expect(result).toContain(`data-end-line="${endLine}"`);
+        else expect(result).not.toContain('data-end-line=');
+    });
+
+    it('does not turn https addresses with unicode or brackets into file links', () => {
+        expect(linkifyFilePaths('visit https://example.com/über/[file].ts')).not.toContain('file-path-link');
+    });
+
     it('keeps the :line suffix in the visible link text', () => {
         const result = linkifyFilePaths('see /Users/alice/code/foo.ts:42');
         expect(result).toContain('>~/code/foo.ts:42</span>');

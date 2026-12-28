@@ -65,7 +65,7 @@ export interface UseFileContent {
     saveError: string | null;
     saveConflict: boolean;
     /** Records an edit. No-op when the buffer has no `write`. */
-    onChange: (value: string) => void;
+    onChange: (value: string) => boolean;
     /** Resolves true only when the write succeeded. */
     save: (overwrite?: boolean) => Promise<boolean>;
     /** Drops unsaved edits, restoring the last read or saved text, and returns it. */
@@ -171,18 +171,19 @@ export function useFileContent({ key, read, write, onError }: UseFileContentOpti
     }, [key, load]);
 
     const onChange = useCallback((value: string) => {
-        if (!canWrite) return;
+        if (!canWrite) return false;
         editRevisionRef.current++;
         editedContentRef.current = value;
         setEditedContent(value);
-        setIsDirty(true);
+        const dirty = value !== savedContentRef.current;
+        setIsDirty(dirty);
+        return dirty;
     }, [canWrite]);
 
     const save = useCallback(async (overwrite = false): Promise<boolean> => {
         const writeFn = writeRef.current;
         if (!writeFn || !canWrite || savingRef.current) return false;
         const content = editedContentRef.current;
-        const revision = editRevisionRef.current;
         const readController = abortRef.current;
         savingRef.current = true;
         saveRevisionRef.current++;
@@ -195,7 +196,7 @@ export function useFileContent({ key, read, write, onError }: UseFileContentOpti
             savedContentRef.current = content;
             setSaveError(null);
             setSaveConflict(false);
-            setIsDirty(editRevisionRef.current !== revision);
+            setIsDirty(editedContentRef.current !== content);
             return true;
         } catch (err) {
             if (readController === abortRef.current && !readController?.signal.aborted) {

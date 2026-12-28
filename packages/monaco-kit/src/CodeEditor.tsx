@@ -379,13 +379,16 @@ export function CodeEditor({
     const applyValue = useCallback((editor: monacoEditor.IStandaloneCodeEditor, next: string): boolean => {
         const model = editor.getModel();
         const monaco = monacoRef.current;
-        if (!model || !monaco || model.getValue() === next) return false;
+        if (!model || !monaco) return false;
+        const current = model.getValue(undefined, true);
+        if (current === next) return false;
         applyingValueRef.current = true;
         try {
-            if (editor.getOption(monaco.editor.EditorOption.readOnly)) {
+            const hasBOM = next.startsWith('\uFEFF');
+            if (editor.getOption(monaco.editor.EditorOption.readOnly) || current.startsWith('\uFEFF') !== hasBOM) {
                 editor.setValue(next);
             } else {
-                editor.executeEdits('', [{ range: model.getFullModelRange(), text: next, forceMoveMarkers: true }]);
+                editor.executeEdits('', [{ range: model.getFullModelRange(), text: hasBOM ? next.slice(1) : next, forceMoveMarkers: true }]);
                 editor.pushUndoStop();
             }
         } finally {
@@ -512,7 +515,7 @@ export function CodeEditor({
         event?: monacoEditor.IModelContentChangedEvent,
     ) => {
         if (applyingValueRef.current || !onChange) return;
-        const text = newValue ?? '';
+        const text = editorRef.current?.getModel()?.getValue(undefined, true) ?? newValue ?? '';
         const unechoed = unechoedRef.current;
         unechoed.push(text);
         // Bounded, for a host that takes edits but never echoes them.

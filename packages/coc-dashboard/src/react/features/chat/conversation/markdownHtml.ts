@@ -70,7 +70,7 @@ export function normalizeMarkdownLinkUrls(text: string): string {
 }
 
 function normalizeWindowsPathsInText(text: string): string {
-    return text.replace(/[A-Za-z]:[\\\/][\w.\\/@-]+/g, (match) => toForwardSlashes(match));
+    return text.replace(/[A-Za-z]:[\\\/][^\s&"'<>()]+/g, (match) => toForwardSlashes(match));
 }
 
 /**

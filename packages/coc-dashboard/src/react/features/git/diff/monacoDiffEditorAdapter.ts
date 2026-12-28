@@ -282,13 +282,13 @@ export function createMonacoDiffEditorAdapter(
             if (model) monaco.editor.setModelMarkers(model, LANGUAGE_MARKER_OWNER, [...markers]);
         },
         getModifiedValue() {
-            return editor.getModifiedEditor().getModel()?.getValue() ?? null;
+            return editor.getModifiedEditor().getModel()?.getValue(undefined, true) ?? null;
         },
         onDidChangeModifiedContent(listener): Disposable {
             const modifiedEditor = editor.getModifiedEditor();
             return modifiedEditor.onDidChangeModelContent(() => {
                 const model = modifiedEditor.getModel();
-                if (model) listener(model.getValue());
+                if (model) listener(model.getValue(undefined, true));
             });
         },
         addSaveCommand(run): Disposable {

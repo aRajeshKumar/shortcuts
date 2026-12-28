@@ -12,11 +12,12 @@ import { buildDiffModels } from '../../../../../src/react/features/git/diff/mona
 vi.mock('@monaco-editor/react', () => ({ loader: { init: vi.fn() } }));
 
 function fakeMonaco() {
-    const models = new Map<string, { uri: { scheme: string; toString: () => string }; getValue: () => string; dispose: () => void }>();
+    const models = new Map<string, { uri: { scheme: string; toString: () => string }; getValue: (_eol?: number, preserveBOM?: boolean) => string; dispose: () => void }>();
 
     const parse = (value: string) => ({ scheme: value.slice(0, value.indexOf(':')), toString: () => value });
     const sideEditor = () => {
         let model: unknown = null;
+        let change: (() => void) | null = null;
         return {
             getModel: () => model,
             setModelForTest: (next: unknown) => { model = next; },
@@ -30,6 +31,11 @@ function fakeMonaco() {
             getPosition: () => (model ? { lineNumber: 2, column: 4 } : null),
             focus: vi.fn(),
             updateOptions: vi.fn(),
+            onDidChangeModelContent: (listener: () => void) => {
+                change = listener;
+                return { dispose: () => { change = null; } };
+            },
+            fireChange: () => change?.(),
         };
     };
     const original = sideEditor();
@@ -49,9 +55,13 @@ function fakeMonaco() {
             createDiffEditor: () => diffEditor,
             getModel: (uri: { toString: () => string }) => models.get(uri.toString()) ?? null,
             createModel: (text: string, _language: string, uri: { scheme: string; toString: () => string }) => {
+                let current = text;
                 const lines = text.split('\n');
                 const model = {
-                    uri, getValue: () => text, dispose: () => { models.delete(uri.toString()); },
+                    uri,
+                    getValue: (_eol?: number, preserveBOM = false) => preserveBOM ? current : current.replace(/^\uFEFF/, ''),
+                    setTextForTest: (value: string) => { current = value; },
+                    dispose: () => { models.delete(uri.toString()); },
                     getLineCount: () => lines.length,
                     getLineMaxColumn: (line: number) => lines[line - 1].length + 1,
                 };
@@ -170,5 +180,32 @@ describe('monacoDiffEditorAdapter — excerpt line labels', () => {
         adapter.setModels(COMMIT);
         expect(lineNumbersOf(original)).toBe('on');
         expect(lineNumbersOf(modified)).toBe('on');
+    });
+
+    describe('monacoDiffEditorAdapter — editable text', () => {
+        it.each([
+            ['\uFEFFone\ntwo', '\uFEFFone!\ntwo'],
+            ['\uFEFFone\r\ntwo', '\uFEFFone!\r\ntwo'],
+            ['one\ntwo', 'one!\ntwo'],
+        ])('reports the full modified value including its original BOM', (initial, edited) => {
+            const { monaco, modified } = fakeMonaco();
+            const adapter = createMonacoDiffEditorAdapter(monaco, document.createElement('div'), {});
+            adapter.setModels(buildDiffModels({
+                workspaceId: 'ws-1', relativePath: 'src/a.ts', stage: 'unstaged',
+                original: 'old', modified: initial,
+            }));
+            const changed = vi.fn();
+            adapter.onDidChangeModifiedContent(changed);
+            expect(adapter.getModifiedValue()).toBe(initial);
+            const model = modified.getModel() as { setTextForTest: (value: string) => void };
+            model.setTextForTest(edited);
+            modified.fireChange();
+            expect(changed).toHaveBeenLastCalledWith(edited);
+            expect(adapter.getModifiedValue()).toBe(edited);
+            model.setTextForTest(initial);
+            modified.fireChange();
+            expect(changed).toHaveBeenLastCalledWith(initial);
+            adapter.dispose();
+        });
     });
 });

@@ -190,6 +190,14 @@ describe('chatMarkdownToHtml', () => {
         expect(html).toContain('D:/projects/shortcuts/src/index.ts');
     });
 
+    it('preserves separators before brackets after a non-ASCII folder', () => {
+        const html = chatMarkdownToHtml('See C:\\repo\\über\\[file].ts:12-14.');
+        expect(html).toContain('data-full-path="C:/repo/über/[file].ts"');
+        expect(html).toContain('data-line="12"');
+        expect(html).toContain('data-end-line="14"');
+        expect(html).toContain('C:/repo/über/[file].ts:12-14</span>.');
+    });
+
     it('does not corrupt non-path content when normalizing Windows paths', () => {
         const html = chatMarkdownToHtml('This is **bold** and D:\\projects\\.vscode\\foo.md is a file');
         expect(html).toContain('<strong>bold</strong>');

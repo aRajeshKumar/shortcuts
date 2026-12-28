@@ -19,7 +19,7 @@ function host() {
             if (live.has(uri)) throw new Error(`duplicate model ${uri}`);
             const model: FakeModel = {
                 uri, text, language, disposed: 0,
-                getValue: () => text,
+                getValue: (_eol?: number, preserveBOM = false) => preserveBOM ? text : text.replace(/^\uFEFF/, ''),
                 dispose: () => { model.disposed++; live.delete(uri); },
             };
             live.set(uri, model);
@@ -55,6 +55,19 @@ describe('createModelRegistry', () => {
         expect(a.model.disposed).toBe(0);
         b.release();
         expect(a.model.disposed).toBe(1);
+    });
+
+    it('reuses an existing model with a BOM without conflating it with BOM-free text', () => {
+        const h = host();
+        const registry = createModelRegistry(h);
+        const a = registry.acquire('u', '\uFEFFsame', 'plaintext');
+        const b = registry.acquire('u', '\uFEFFsame', 'plaintext');
+        const withoutBOM = registry.acquire('u', 'same', 'plaintext');
+        expect(b.model).toBe(a.model);
+        expect(withoutBOM.model).not.toBe(a.model);
+        a.release();
+        b.release();
+        withoutBOM.release();
     });
 
     it('a URI held with different text gets a private variant instead of overwriting', () => {

@@ -26,6 +26,7 @@ describe('useFileContent', () => {
             result.current.onChange('two');
             save = result.current.save();
         });
+
         expect(write).toHaveBeenCalledWith('two');
         await act(async () => { expect(await result.current.save()).toBe(false); });
         act(() => result.current.onChange('three'));
@@ -33,6 +34,20 @@ describe('useFileContent', () => {
         expect(result.current.isDirty).toBe(true);
         expect(result.current.editedContent).toBe('three');
         act(() => { expect(result.current.discard()).toBe('two'); });
+    });
+
+    it('marks an undo during a save dirty against the newly saved text', async () => {
+        let finish!: () => void;
+        const write = vi.fn().mockReturnValue(new Promise<void>(resolve => { finish = resolve; }));
+        const { result } = renderHook(() => useFileContent({ key: 'a', read: vi.fn().mockResolvedValue(text('\uFEFFone')), write }));
+        await waitFor(() => expect(result.current.loading).toBe(false));
+        act(() => { result.current.onChange('\uFEFFtwo'); });
+        let save!: Promise<boolean>;
+        act(() => { save = result.current.save(); });
+        act(() => { result.current.onChange('\uFEFFone'); });
+        await act(async () => { finish(); expect(await save).toBe(true); });
+        expect(result.current.isDirty).toBe(true);
+        expect(result.current.editedContent).toBe('\uFEFFone');
     });
 
     it('does not clear another file buffer when an older save completes after a key switch', async () => {
@@ -191,6 +206,25 @@ describe('useFileContent', () => {
         expect(result.current.isDirty).toBe(false);
         expect(result.current.isSaving).toBe(false);
     });
+
+    it.each(['\uFEFFone\ntwo', '\uFEFFone\r\ntwo', 'one\ntwo'])(
+        'preserves the original BOM and becomes clean after undo',
+        async (original) => {
+            const write = vi.fn().mockResolvedValue({ revision: 'next' });
+            const { result } = renderHook(() => useFileContent({ key: 'a', read: vi.fn().mockResolvedValue(text(original)), write }));
+            await waitFor(() => expect(result.current.loading).toBe(false));
+            expect(result.current.isDirty).toBe(false);
+            const edited = original.replace('one', 'one!');
+            act(() => { result.current.onChange(edited); });
+            expect(result.current.isDirty).toBe(true);
+            act(() => { result.current.onChange(original); });
+            expect(result.current.isDirty).toBe(false);
+            act(() => { result.current.onChange(edited); });
+            await act(async () => { expect(await result.current.save()).toBe(true); });
+            expect(write).toHaveBeenCalledWith(edited);
+            expect(result.current.isDirty).toBe(false);
+        },
+    );
 
     it('surfaces a failed write as an error and stays dirty', async () => {
         const write = vi.fn().mockRejectedValue(new Error('disk full'));

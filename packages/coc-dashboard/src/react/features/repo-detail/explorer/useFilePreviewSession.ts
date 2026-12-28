@@ -204,8 +204,7 @@ export function useFilePreviewSession({ identity, fileName, markdownPreview, rev
     ) => {
         if (readOnly || isOversized || isExplorerPathDeleting(ownerKey, path)) return;
         latestEditRef.current = value;
-        setExplorerFileDirty(ownerKey, fileInstanceId, path, true);
-        recordEdit(value);
+        setExplorerFileDirty(ownerKey, fileInstanceId, path, recordEdit(value));
         // No change list (a full model reset, or a host that only reports text)
         // means a full-text update, which is what `undefined` asks the store for.
         recordLanguageEdit(value, changes && changes.length > 0 ? toContentChanges(changes) : undefined);

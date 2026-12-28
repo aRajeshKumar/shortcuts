@@ -45,7 +45,7 @@ export function shortenFilePath(p: string): string {
  * URLs (e.g. `https://example.com/api`) and other slash-delimited tokens.
  */
 export const FILE_PATH_RE =
-    /(?:(?<![:/\w])\/[a-zA-Z][a-zA-Z0-9_.-]*(?:\/[^\s&"'<>()]+)+|(?<![/\w])[A-Za-z]:[/\\][\w./@\\-]+(?::\d+(?:-\d+)?)?)/g;
+    /(?:(?<![:/\w])\/[a-zA-Z][a-zA-Z0-9_.-]*(?:\/[^\s&"'<>()]+)+|(?<![/\w])[A-Za-z]:[/\\][^\s&"'<>()]+)/g;
 
 /**
  * A parsed file-path reference: the bare path plus an optional `:line` /

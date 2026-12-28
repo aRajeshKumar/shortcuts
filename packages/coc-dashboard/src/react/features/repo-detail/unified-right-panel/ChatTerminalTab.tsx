@@ -10,7 +10,7 @@ import { useServerSettings, type ServerSettings } from './useServerSettings';
 import { tr } from '../../../../i18n';
 
 const TERMINALS_ON: ServerSettings<boolean> = {
-    own: isChatAgentTerminalEnabled,
+    own: () => isChatAgentTerminalEnabled(),
     of: features => features?.terminalEnabled !== false && features?.chatAgentTerminalEnabled === true,
 };
 

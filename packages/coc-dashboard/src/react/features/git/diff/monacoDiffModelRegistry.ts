@@ -10,10 +10,9 @@
  * outside the registry are never disposed by it.
  */
 
-export interface RegistryModel {
-    getValue(): string;
-    dispose(): void;
-}
+import type { editor } from 'monaco-editor';
+
+export type RegistryModel = Pick<editor.ITextModel, 'getValue' | 'dispose'>;
 
 /** The two Monaco calls the registry needs; `uri` is a URI string. */
 export interface ModelHost<M extends RegistryModel> {
@@ -69,14 +68,14 @@ export function createModelRegistry<M extends RegistryModel>(host: ModelHost<M>)
     return {
         acquire(uri, text, language) {
             const entry = owned.get(uri);
-            if (entry && entry.model.getValue() === text) {
+            if (entry && entry.model.getValue(undefined, true) === text) {
                 entry.refs++;
                 return leaseOwned(uri, entry);
             }
             if (!entry) {
                 const foreign = host.getModel(uri);
                 if (!foreign) return own(uri, text, language);
-                if (foreign.getValue() === text) return lease(uri, foreign, () => { /* not ours */ });
+                if (foreign.getValue(undefined, true) === text) return lease(uri, foreign, () => { /* not ours */ });
             }
             variant++;
             return own(`${uri}#coc-diff-${variant}`, text, language);

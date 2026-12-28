@@ -15,6 +15,7 @@ import { MonacoFileEditor, EDITOR_HIGHLIGHT_CLASS } from '../../../../src/react/
 const editorStub = vi.hoisted(() => ({
     collection: { set: vi.fn(), clear: vi.fn() },
     createDecorationsCollection: vi.fn(),
+    getModel: vi.fn(),
     revealLineInCenter: vi.fn(),
     setPosition: vi.fn(),
     setSelection: vi.fn(),
@@ -145,6 +146,7 @@ describe('MonacoFileEditor — optional onChange', () => {
         render(<MonacoFileEditor value="x" language="typescript" onChange={onChange} />);
         await flushMount();
 
+        editorStub.getModel.mockReturnValue({ getValue: () => 'edited' });
         editorStub.lastOnChange?.('edited');
         expect(onChange).toHaveBeenCalledWith('edited', []);
     });

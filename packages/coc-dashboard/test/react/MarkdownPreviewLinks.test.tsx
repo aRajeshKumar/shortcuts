@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { PreviewKind } from '@plusplusoneplusplus/coc-api';
 import { useLayoutEffect } from 'react';
 import { CanvasBodyRenderer } from '../../src/react/features/canvas/components/CanvasBodyRenderer';
 import { PreviewPane } from '../../src/react/features/repo-detail/explorer/PreviewPane';
 import { MarkdownView } from '../../src/react/shared/MarkdownView';
 import { MarkdownFileLinkScope } from '../../src/react/shared/file-path/MarkdownFileLinkScope';
+import { SandboxFileLinkOriginProvider, type SandboxFileLinkOrigin } from '../../src/react/shared/file-path/SandboxFileLinkOrigin';
+import { sandboxFileLinkRelativePath } from '../../src/react/features/repo-detail/unified-right-panel/resolveChatFileLink';
 import { chatMarkdownToHtml } from '../../src/react/features/chat/conversation/markdownHtml';
 import { UnifiedPanelHostProvider } from '../../src/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
 import { readUnifiedPanelState } from '../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
@@ -19,6 +22,9 @@ const mocks = vi.hoisted(() => ({
     list: vi.fn(),
     request: vi.fn(),
     clientFor: vi.fn(),
+    stat: vi.fn(),
+    projectFileRoute: vi.fn(),
+    isProjectFilePath: vi.fn(),
 }));
 vi.mock('@plusplusoneplusplus/coc-shared/editor/rendering', () => import('@plusplusoneplusplus/coc-shared/editor/rendering'));
 vi.mock('../../src/react/features/repo-detail/explorer/explorerApi', () => ({
@@ -28,6 +34,14 @@ vi.mock('../../src/react/shared/file-viewer/workspacePreview', async importOrigi
     ...await importOriginal<object>(),
     workspacePreviewClient: mocks.clientFor,
     readWorkspacePreview: mocks.readPreview,
+}));
+vi.mock('../../src/react/shared/file-viewer/fetchFilePreview', () => ({
+    fetchFilePreview: mocks.stat,
+}));
+vi.mock('../../src/react/shared/project-files/projectFileLinks', async importOriginal => ({
+    ...await importOriginal<object>(),
+    isProjectFileLinkPathNow: mocks.isProjectFilePath,
+    routeProjectFileLinkNow: mocks.projectFileRoute,
 }));
 vi.mock('../../src/react/features/language-servers/useLanguageDocument', () => ({
     useLanguageDocument: () => ({ status: 'detached', markers: [], ready: false }),
@@ -58,12 +72,95 @@ beforeEach(() => {
     });
     mocks.list.mockReset().mockResolvedValue({ workspaces: [{ id: 'ws', rootPath: '/repo' }] });
     mocks.clientFor.mockReset().mockReturnValue(client);
+    mocks.stat.mockReset().mockResolvedValue({ kind: PreviewKind.FILE, path: '/repo/src/local_files.rs' });
     mocks.request.mockReset();
+    mocks.projectFileRoute.mockReset().mockReturnValue(null);
+    mocks.isProjectFilePath.mockReset().mockReturnValue(false);
     mocks.readPreview.mockReset().mockResolvedValue({ content: '1\n2\n3\n4\n5', encoding: 'utf-8', mimeType: 'text/plain' });
     registerCloneBaseUrls([]);
 });
 
 describe('Markdown preview source links', () => {
+
+    it('offers the same-relative-path checkout with the linked line after a sandbox closes', async () => {
+        mocks.list.mockResolvedValue({ workspaces: [{ id: 'repo', name: 'shortcuts', rootPath: '/repo' }] });
+        render(hosted(
+            <SandboxFileLinkOriginProvider origin={{ status: 'closed', serverId: 'local', sandboxId: 'sb1', repos: [{ id: 'repo', name: 'shortcuts' }] }}>
+                <MarkdownFileLinkScope workspaceId="sandbox-old" routingRef={null}>
+                    <MarkdownView html={chatMarkdownToHtml('[Code](src/local_files.rs:223)')} />
+                </MarkdownFileLinkScope>
+            </SandboxFileLinkOriginProvider>,
+        ));
+        expect(click(screen.getByText('Code')).defaultPrevented).toBe(true);
+        const notice = await screen.findByRole('status');
+        expect(notice).toHaveTextContent('This file was in a sandbox that is closed.');
+        expect(mocks.stat).toHaveBeenCalledWith(client, 'repo', '/repo/src/local_files.rs', expect.objectContaining({ view: expect.any(Number) }));
+        fireEvent.click(screen.getByRole('button', { name: 'Open it in shortcuts' }));
+        await waitFor(() => expect(readUnifiedPanelState('panel').chatTabs.chat?.[0]).toMatchObject({
+            ownerWorkspaceId: 'repo', resourceId: '__workspace_preview__:/repo/src/local_files.rs', line: 223, endLine: 223,
+        }));
+    });
+
+    it('keeps an absolute project file link on its existing document route', async () => {
+        mocks.isProjectFilePath.mockReturnValue(true);
+        mocks.projectFileRoute.mockReturnValue({
+            kind: 'project-file',
+            group: { id: 'project-files', rootPath: '/project-files', selectionId: 'project-files', remote: false },
+            relativePath: 'notes/plan.md',
+            absolutePath: '/project-files/notes/plan.md',
+        });
+        render(hosted(
+            <SandboxFileLinkOriginProvider origin={{ status: 'closed', serverId: 'local', sandboxId: 'sb1', repos: [{ id: 'repo', name: 'shortcuts' }] }}>
+                <MarkdownFileLinkScope workspaceId="sandbox-old" routingRef={null}>
+                    <MarkdownView html={chatMarkdownToHtml('[Project](/project-files/notes/plan.md:19)')} />
+                </MarkdownFileLinkScope>
+            </SandboxFileLinkOriginProvider>,
+        ));
+        expect(click(screen.getByText('Project')).defaultPrevented).toBe(true);
+        await waitFor(() => expect(readUnifiedPanelState('panel').chatTabs.chat?.[0]).toMatchObject({
+            ownerWorkspaceId: 'project-files', resourceId: '__workspace_preview__:/project-files/notes/plan.md', line: 19, endLine: 19,
+        }));
+        expect(mocks.projectFileRoute).toHaveBeenCalledWith('/project-files/notes/plan.md', expect.any(Array), {
+            serverIdentity: undefined, ownerSelectionId: null,
+        });
+        expect(screen.queryByTestId('sandbox-file-link-notice')).toBeNull();
+        expect(mocks.stat).not.toHaveBeenCalled();
+    });
+
+    it('does not abort a sandbox lookup when an equivalent origin is recreated', async () => {
+        let finish!: (value: unknown) => void;
+        mocks.list.mockResolvedValue({ workspaces: [{ id: 'repo', name: 'shortcuts', rootPath: '/repo' }] });
+        mocks.stat.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+        const origin = (): SandboxFileLinkOrigin => ({
+            status: 'closed', serverId: 'local', sandboxId: 'sb1', repos: [{ id: 'repo', name: 'shortcuts' }],
+        });
+        const content = () => <MarkdownFileLinkScope workspaceId="sandbox-old" routingRef={null}>
+            <MarkdownView html={chatMarkdownToHtml('[Code](src/local_files.rs:223)')} />
+        </MarkdownFileLinkScope>;
+        const view = render(hosted(<SandboxFileLinkOriginProvider origin={origin()}>{content()}</SandboxFileLinkOriginProvider>));
+        expect(click(screen.getByText('Code')).defaultPrevented).toBe(true);
+        await waitFor(() => expect(mocks.stat).toHaveBeenCalled());
+        const signal = mocks.stat.mock.calls[0][3].signal as AbortSignal;
+        view.rerender(hosted(<SandboxFileLinkOriginProvider origin={origin()}>{content()}</SandboxFileLinkOriginProvider>));
+        expect(signal.aborted).toBe(false);
+        finish({ kind: PreviewKind.FILE, path: '/repo/src/local_files.rs' });
+        expect(await screen.findByRole('status')).toHaveTextContent('This file was in a sandbox that is closed.');
+    });
+
+    it('maps Windows sandbox absolute paths to the project repo-relative path', () => {
+        const origin: SandboxFileLinkOrigin = {
+            status: 'closed', serverId: 'local', sandboxId: 'sb1', repos: [{ id: 'repo', name: 'shortcuts' }],
+        };
+        expect(sandboxFileLinkRelativePath({
+            fullPath: 'C:\\Users\\user\\.coc\\sandboxes\\sb1\\shortcuts\\packages\\coc\\local_files.rs',
+            wsId: 'sandbox-old', line: 223, kind: 'code',
+        }, origin)).toBe('packages/coc/local_files.rs');
+        expect(sandboxFileLinkRelativePath({ fullPath: '/repo/src/project.rs', kind: 'code' }, origin)).toBeNull();
+        // The chat uses this same gate before its existing project-file route.
+        expect(sandboxFileLinkRelativePath({ fullPath: '/project/files/notes/plan.md', kind: 'code' }, origin)).toBeNull();
+        expect(sandboxFileLinkRelativePath({ fullPath: '/tmp/sb1/shortcuts/image.png', kind: 'code' }, origin)).toBeNull();
+        expect(sandboxFileLinkRelativePath({ fullPath: '/tmp/sb1/shortcuts/src/project.pdf', kind: 'code' }, origin)).toBeNull();
+    });
 
     it('handles the first link activation before passive effects run', async () => {
         // A later sibling's layout effect runs after the scope commits but

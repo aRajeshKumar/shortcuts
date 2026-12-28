@@ -45,6 +45,8 @@ import { startLiveRead } from '../../api/liveRead';
 import { useDismiss } from '../../hooks/ui/useDismiss';
 import { tr } from '../../../i18n';
 import { copyText } from '../../utils/format';
+import { SandboxFileLinkOriginProvider } from '../../shared/file-path/SandboxFileLinkOrigin';
+import { sandboxFileLinkOrigin } from './threadArtifacts';
 
 export const REMOTE_CHATS_REFRESH_MS = 5000;
 /**
@@ -859,7 +861,7 @@ export function RemoteSandboxChat({ taskId, workspaceId, baseUrl, selectionId, c
     );
 }
 
-export function RemoteChatPane({ project, linkId, processId, embedded = false, headerActions, onHeaderMetadataChange, onRemoved, onOpenProcess, onUnavailable }: {
+export function RemoteChatPane({ project, linkId, processId, embedded = false, headerActions, onHeaderMetadataChange, onRemoved, onOpenProcess, onUnavailable, projectRepos = [] }: {
     project: ShellProject;
     /** After Remove from project: the host closes the thread. Default: go to the project. */
     onRemoved?: () => void;
@@ -876,6 +878,7 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
      */
     headerActions?: HTMLElement | null;
     onHeaderMetadataChange?: (meta: ChatHeaderMetadata | null) => void;
+    projectRepos?: readonly Pick<Repo, 'id' | 'name'>[];
 }) {
     const chatProps = {
         onOpenProcess: onOpenProcess ?? ((id: string) => { window.location.hash = remoteChatHash(project.selectionId, linkId, id); }),
@@ -923,6 +926,7 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
         }
     };
     const route = sandboxChatRoute(project, chat);
+    const fileLinkOrigin = sandboxFileLinkOrigin(chat, projectRepos, project);
     const reachable = route !== null;
     const shownId = processId || chat.chatId;
     const workspaceClosed = chat.sandboxState === SandboxState.PARKED;
@@ -982,12 +986,14 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
             )}
             {forgetError && <div role="alert" className="px-4 text-[12px] text-[#dc2626]">{forgetError}</div>}
             {canShow && route && (
-                <div className="flex min-h-0 flex-1 flex-col">
-                    {route.baseUrl
-                        ? <RemoteSandboxChat key={`${route.baseUrl}|${shownId}`} taskId={shownId} workspaceId={chat.workspaceId}
-                            baseUrl={route.baseUrl} selectionId={route.selectionId ?? chat.workspaceId} chatProps={{ ...chatProps, workspaceClosed }} />
-                        : <ChatDetail key={`local|${shownId}`} taskId={shownId} workspaceId={chat.workspaceId} {...chatProps} workspaceClosed={workspaceClosed} />}
-                </div>
+                <SandboxFileLinkOriginProvider origin={fileLinkOrigin ?? null}>
+                    <div className="flex min-h-0 flex-1 flex-col">
+                        {route.baseUrl
+                            ? <RemoteSandboxChat key={`${route.baseUrl}|${shownId}`} taskId={shownId} workspaceId={chat.workspaceId}
+                                baseUrl={route.baseUrl} selectionId={route.selectionId ?? chat.workspaceId} chatProps={{ ...chatProps, workspaceClosed }} />
+                            : <ChatDetail key={`local|${shownId}`} taskId={shownId} workspaceId={chat.workspaceId} {...chatProps} workspaceClosed={workspaceClosed} />}
+                    </div>
+                </SandboxFileLinkOriginProvider>
             )}
         </div>
     );

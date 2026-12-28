@@ -7,11 +7,12 @@
 
 import { create } from '@bufbuild/protobuf';
 import { timestampMs } from '@bufbuild/protobuf/wkt';
-import { FileSchema, recordDocumentId, type File, type SandboxArtifact, type SandboxThread } from '@plusplusoneplusplus/coc-api';
+import { FileSchema, recordDocumentId, SandboxState, type File, type Repo, type SandboxArtifact, type SandboxThread } from '@plusplusoneplusplus/coc-api';
 import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { isLocalSandboxChat, sandboxChatRoute } from './RemoteProjectChats';
 import { remoteChatHash, type ShellProject } from './projectsModel';
 import { tr } from '../../../i18n';
+import type { SandboxFileLinkOrigin } from '../../shared/file-path/SandboxFileLinkOrigin';
 
 export interface ThreadArtifactFile {
     file: File;
@@ -19,17 +20,36 @@ export interface ThreadArtifactFile {
     source: { workspaceId: string; baseUrl?: string; selectionId?: string };
     /** The thread that saved it, and the link to it. */
     thread: { title: string; hash: string };
+    fileLinkOrigin?: SandboxFileLinkOrigin;
     /** The server that hosts the sandbox, when it is not the project's own. */
     serverLabel?: string;
 }
 
-export function sandboxThreadArtifacts(project: ShellProject, links: readonly SandboxThread[] | null | undefined): ThreadArtifactFile[] {
+export function sandboxFileLinkOrigin(
+    link: SandboxThread, projectRepos: readonly Pick<Repo, 'id' | 'name'>[], project?: Pick<ShellProject, 'serverId' | 'baseUrl'>,
+): SandboxFileLinkOrigin | undefined {
+    const status = !isLocalSandboxChat(link) && !link.online ? 'offline'
+        : link.sandboxState === SandboxState.PARKED ? 'parked'
+        : link.sandboxState === SandboxState.REMOVED ? 'closed'
+        : undefined;
+    return status ? {
+        status,
+        serverId: isLocalSandboxChat(link) ? project?.serverId ?? project?.baseUrl ?? link.serverId : link.serverId,
+        sandboxId: link.sandboxId,
+        repos: projectRepos.map(repo => ({ id: repo.id, name: repo.name })),
+    } : undefined;
+}
+
+export function sandboxThreadArtifacts(
+    project: ShellProject, links: readonly SandboxThread[] | null | undefined, projectRepos: readonly Pick<Repo, 'id' | 'name'>[] = [],
+): ThreadArtifactFile[] {
     const out: ThreadArtifactFile[] = [];
     for (const link of links ?? []) {
         const route = sandboxChatRoute(project, link);
         if (!route) continue;
         const source = { workspaceId: link.workspaceId, ...(route.baseUrl ? { baseUrl: route.baseUrl, selectionId: route.selectionId ?? link.workspaceId } : {}) };
         const serverLabel = isLocalSandboxChat(link) ? undefined : link.serverLabel || link.serverId;
+        const fileLinkOrigin = sandboxFileLinkOrigin(link, projectRepos, project);
         const chats: Array<{ chatId: string; title: string; hash: string; artifacts: readonly SandboxArtifact[] }> = [
             { chatId: link.chatId, title: link.title, hash: remoteChatHash(project.selectionId, link.id), artifacts: link.artifacts },
             ...link.sandboxChats.map(c => ({
@@ -43,7 +63,7 @@ export function sandboxThreadArtifacts(project: ShellProject, links: readonly Sa
                         path: recordDocumentId(link.workspaceId, a.id), name: a.title, updatedAt: a.updatedAt,
                         document: { format: a.kind, chatId },
                     }),
-                    source, thread: { title, hash }, ...(serverLabel ? { serverLabel } : {}),
+                    source, thread: { title, hash }, ...(fileLinkOrigin ? { fileLinkOrigin } : {}), ...(serverLabel ? { serverLabel } : {}),
                 });
             }
         }

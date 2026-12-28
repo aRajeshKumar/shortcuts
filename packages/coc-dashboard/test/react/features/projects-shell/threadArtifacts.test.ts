@@ -5,13 +5,13 @@
 import { describe, it, expect } from 'vitest';
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
-import { FileSchema, SandboxThreadSchema, parseDocumentId } from '@plusplusoneplusplus/coc-api';
-import { mergeThreadArtifacts, sandboxThreadArtifacts, unreadableSandboxHosts } from '../../../../src/react/features/projects-shell/threadArtifacts';
+import { FileSchema, SandboxState, SandboxThreadSchema, parseDocumentId } from '@plusplusoneplusplus/coc-api';
+import { mergeThreadArtifacts, sandboxFileLinkOrigin, sandboxThreadArtifacts, unreadableSandboxHosts } from '../../../../src/react/features/projects-shell/threadArtifacts';
 import type { ShellProject } from '../../../../src/react/features/projects-shell/projectsModel';
 
 const at = (iso: string) => timestampFromDate(new Date(iso));
 const project: ShellProject = { selectionId: 'group-a', workspaceId: 'group-a', name: 'Shop', kind: 'group' };
-const thread = (init: Record<string, unknown>) => create(SandboxThreadSchema, { id: 'l1', serverId: 'local', workspaceId: 'sandbox-s1', chatId: 'c1', title: 'Fix it', online: true, ...init } as never);
+const thread = (init: Record<string, unknown>) => create(SandboxThreadSchema, { id: 'l1', serverId: 'local', sandboxId: 'sb1', workspaceId: 'sandbox-s1', chatId: 'c1', title: 'Fix it', online: true, ...init } as never);
 
 describe('thread artifacts', () => {
     it('reads each thread artifact from its sandbox workspace, local or on the thread\'s server', () => {
@@ -29,6 +29,24 @@ describe('thread artifacts', () => {
         const down = thread({ serverId: 'arm', serverLabel: 'ubuntu-arm', online: false, artifacts: [{ id: 'a', title: 'T', kind: 'markdown' }] });
         expect(sandboxThreadArtifacts(project, [down])).toEqual([]);
         expect(unreadableSandboxHosts([down, thread({})])).toEqual(['ubuntu-arm']);
+    });
+
+    it('records parked, closed and offline sandbox states with the project repos', () => {
+        const repos = [{ id: 'repo-a', name: 'Repo A' }];
+        expect(sandboxFileLinkOrigin(thread({ sandboxState: SandboxState.PARKED }), repos)).toEqual({
+            status: 'parked', serverId: 'local', sandboxId: 'sb1', repos,
+        });
+        expect(sandboxFileLinkOrigin(thread({ sandboxState: SandboxState.REMOVED }), repos)).toEqual({
+            status: 'closed', serverId: 'local', sandboxId: 'sb1', repos,
+        });
+        expect(sandboxFileLinkOrigin(thread({ serverId: 'arm', online: false }), repos)).toEqual({
+            status: 'offline', serverId: 'arm', sandboxId: 'sb1', repos,
+        });
+        const [artifact] = sandboxThreadArtifacts(project, [thread({
+            sandboxState: SandboxState.REMOVED,
+            artifacts: [{ id: 'a', title: 'Plan', kind: 'markdown' }],
+        })], repos);
+        expect(artifact.fileLinkOrigin).toEqual({ status: 'closed', serverId: 'local', sandboxId: 'sb1', repos });
     });
 
     it('merges with the project\'s own artifacts newest first', () => {

@@ -22,8 +22,10 @@ import { ARTIFACTS_HASH, GLOBAL_WORKSPACE_ID, artifactHash, chatHash, type Artif
 import { listArtifactFiles } from '../canvas/canvasRecords';
 import { parseRemoteCloneKey } from '../../repos/cloneIdentity';
 import { remoteServerOfflineByLabel } from '../remote-shell/remoteConnectionStatus';
-import { listSandboxThreads } from '../../repos/repoGroupService';
+import { getRepoGroup, listSandboxThreads } from '../../repos/repoGroupService';
 import { offlineSandboxHosts, sandboxThreadArtifacts, unreadableSandboxHosts } from './threadArtifacts';
+import { SandboxFileLinkOriginProvider, type SandboxFileLinkOrigin } from '../../shared/file-path/SandboxFileLinkOrigin';
+import { sandboxFileLinkOrigin } from './threadArtifacts';
 import { locale, tr } from '../../../i18n';
 import { Tr } from '../../../i18n/Tr';
 
@@ -158,7 +160,7 @@ export function ServerName({ source, testId }: { source: ArtifactSource; testId:
 export interface ListedArtifact {
     artifact: File; source: ArtifactSource;
     /** Set for a sandbox thread's artifact: the thread's title and link. */
-    thread?: { title: string; hash: string };
+    thread?: { title: string; hash: string; fileLinkOrigin?: SandboxFileLinkOrigin };
 }
 
 /** Marks the read of a project's sandbox threads, kept apart from its own artifacts so neither holds the other back. */
@@ -170,8 +172,10 @@ async function readThreadArtifacts(source: ArtifactSource, fail: (server: string
     const links = await listSandboxThreads(project.workspaceId, project.baseUrl);
     const down = new Set(offlineSandboxHosts(links));
     unreadableSandboxHosts(links).forEach(host => fail(host, down.has(host)));
-    return sandboxThreadArtifacts(project, links).map(({ file, source: where, thread, serverLabel }) => ({
-        artifact: file, thread,
+    const needsRepoList = links.some(link => sandboxFileLinkOrigin(link, []) !== undefined);
+    const projectRepos = needsRepoList ? (await getRepoGroup(project.workspaceId, project.baseUrl)).repos : [];
+    return sandboxThreadArtifacts(project, links, projectRepos).map(({ file, source: where, thread, serverLabel, fileLinkOrigin }) => ({
+        artifact: file, thread: { ...thread, ...(fileLinkOrigin ? { fileLinkOrigin } : {}) },
         source: { workspaceId: where.workspaceId, selectionId: where.selectionId ?? where.workspaceId, name: source.name, ...(where.baseUrl ? { baseUrl: where.baseUrl } : {}),
             ...(serverLabel ?? source.serverLabel ? { serverLabel: serverLabel ?? source.serverLabel } : {}) },
     }));
@@ -391,8 +395,10 @@ export function ArtifactsView({ sources, unreachable = [], unreadable = [], open
                     </div>
                     <div className="flex min-h-0 flex-1 flex-col">
                         {/* A remote artifact is read from its own server; a local one stays on this page's origin. */}
-                        <CanvasPanel key={`${selected.source.selectionId}|${artifactIdOf(selected.artifact)}`} workspaceId={selected.source.workspaceId}
-                            routingRef={selectedRemote ? selected.source.selectionId : null} canvasId={artifactIdOf(selected.artifact)} liveEvent={null} hostShowsTitleWhenNarrow />
+                        <SandboxFileLinkOriginProvider origin={selected.thread?.fileLinkOrigin ?? null}>
+                            <CanvasPanel key={`${selected.source.selectionId}|${artifactIdOf(selected.artifact)}`} workspaceId={selected.source.workspaceId}
+                                routingRef={selectedRemote ? selected.source.selectionId : null} canvasId={artifactIdOf(selected.artifact)} liveEvent={null} hostShowsTitleWhenNarrow />
+                        </SandboxFileLinkOriginProvider>
                     </div>
                 </div>
             )}

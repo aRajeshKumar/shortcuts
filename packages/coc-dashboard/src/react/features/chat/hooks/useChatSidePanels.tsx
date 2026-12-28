@@ -15,7 +15,7 @@ import type { ClientConversationTurn } from '../../../types/dashboard';
 import type { useToast } from '../../../ui/Toast';
 import { setWorkspaceDockOpen, useWorkspaceDockToggle } from '../../repo-detail/WorkspaceDockToggle';
 import { chatCommitPanelTarget, openPanelGitCommit } from '../../repo-detail/unified-right-panel/panelGitCommit';
-import { OPEN_PANEL_DIRECTORY_EVENT, SHOW_PANEL_EXPLORER_EVENT, resolveChatFileLink, type ShowPanelExplorerDetail } from '../../repo-detail/unified-right-panel/resolveChatFileLink';
+import { OPEN_PANEL_DIRECTORY_EVENT, SHOW_PANEL_EXPLORER_EVENT, resolveChatFileLink, resolveSandboxFileLinkTargets, sandboxFileLinkRelativePath, type ShowPanelExplorerDetail } from '../../repo-detail/unified-right-panel/resolveChatFileLink';
 import { whisperDiffTabInput } from '../../repo-detail/unified-right-panel/unifiedDiffSources';
 import { useUnifiedPanelHostForChat } from '../../repo-detail/unified-right-panel/unifiedPanelHost';
 import { openUnifiedPanelTab } from '../../repo-detail/unified-right-panel/unifiedPanelOpen';
@@ -26,6 +26,8 @@ import { deriveOpenCanvasMemory, type OpenCanvasMemory } from '../openCanvasMemo
 import { SourceCanvasDock, SourceCanvasPanel, useConversationSourceFiles, useSourceCanvasContent, useSourceCanvasState, useSourceCanvasTree } from '../source-canvas';
 import { WHISPER_DIFF_EVENT, WhisperDiffDock, useWhisperDiffPanelState, useWhisperDiffState } from '../whisper-diff';
 import { tr } from '../../../../i18n';
+import { SandboxFileLinkNotice, useSandboxFileLinkOrigin } from '../../../shared/file-path/SandboxFileLinkOrigin';
+import { WORKSPACE_PREVIEW_PREFIX } from '../../../shared/file-viewer/workspacePreview';
 
 export interface ChatSidePanelsOptions {
     taskId: string;
@@ -43,6 +45,8 @@ export interface ChatSidePanelsOptions {
 
 export function useChatSidePanels({ taskId, workspaceId, sourceSelectionId, canvasPid, turns, workspaceRootPath, chatTitle, fileLinksCover, addToast }: ChatSidePanelsOptions) {
     const { state: appState, dispatch: appDispatch } = useApp();
+    const sandboxFileLinkOrigin = useSandboxFileLinkOrigin();
+    const [sandboxFileNotice, setSandboxFileNotice] = useState<{ origin: NonNullable<typeof sandboxFileLinkOrigin>; targets: Awaited<ReturnType<typeof resolveSandboxFileLinkTargets>> } | null>(null);
     const { isMobile } = useBreakpoint();
     const conversationSourceFiles = useConversationSourceFiles(turns, workspaceId);
 
@@ -146,6 +150,29 @@ export function useChatSidePanels({ taskId, workspaceId, sourceSelectionId, canv
         [taskId, sourceSelectionId, unifiedPanelHost?.workspaceId, unifiedPanelHost?.chatId]);
     const openFileRef = useCallback((fileRef: Parameters<typeof openSourceCanvas>[0], forceSourceViewer = false, serverIdentity?: string) => {
         fileLinkRequest.current?.abort();
+        setSandboxFileNotice(null);
+        const sandboxRelativePath = sandboxFileLinkOrigin ? sandboxFileLinkRelativePath(fileRef, sandboxFileLinkOrigin) : null;
+        if (sandboxFileLinkOrigin && sandboxRelativePath) {
+            const request = new AbortController();
+            fileLinkRequest.current = request;
+            void resolveSandboxFileLinkTargets({
+                fileRef: { ...fileRef, fullPath: sandboxRelativePath, sourceFilePath: undefined },
+                workspaces: resolvableWorkspaces,
+                sourceSelectionId,
+                scopeWorkspaceId: unifiedPanelHost?.workspaceId ?? workspaceId ?? '',
+                chatId: taskId,
+                forceSourceViewer: true,
+            }, sandboxFileLinkOrigin, request.signal).then(targets => {
+                if (request.signal.aborted) return;
+                setSandboxFileNotice({ origin: sandboxFileLinkOrigin, targets });
+            }).catch(error => {
+                if (!request.signal.aborted) {
+                    setSandboxFileNotice({ origin: sandboxFileLinkOrigin, targets: [] });
+                    addToast(getSpaCocClientErrorMessage(error, tr('chat.failedToOpenFile')), 'error');
+                }
+            });
+            return;
+        }
         // A project file on another server opens from that server, never as a local path.
         const projectFile = routeProjectFileLinkNow(fileRef.fullPath, appState.workspaces, {
             serverIdentity, ownerSelectionId: sourceSelectionId,
@@ -192,7 +219,7 @@ export function useChatSidePanels({ taskId, workspaceId, sourceSelectionId, canv
         }).catch(err => {
             if (!request.signal.aborted) addToast(getSpaCocClientErrorMessage(err, tr('chat.failedToOpenFile')), 'error');
         });
-    }, [openSourceCanvas, unifiedPanelHost, resolvableWorkspaces, sourceSelectionId, taskId, workspaceId, addToast, appState.workspaces]);
+    }, [openSourceCanvas, unifiedPanelHost, resolvableWorkspaces, sourceSelectionId, taskId, workspaceId, addToast, appState.workspaces, sandboxFileLinkOrigin]);
     useEffect(() => {
         const handler = (event: Event) => {
             const detail = (event as CustomEvent).detail || {};
@@ -401,6 +428,24 @@ export function useChatSidePanels({ taskId, workspaceId, sourceSelectionId, canv
         explorerOpen,
         onToggleExplorer: canOpenExplorer ? handleToggleExplorer : undefined,
         /** The open side views, to render after the conversation in its row. */
-        sidePanels: <>{sourceCanvasColumn}{whisperDiffColumn}{sourceCanvasCover}</>,
+        sidePanels: <>
+            {sandboxFileNotice && (
+                <div className="fixed inset-x-2 top-2 z-50 mx-auto w-[calc(100vw-1rem)] max-w-[640px] overflow-hidden rounded-lg border border-line bg-panel shadow-lg dark:border-line-dark dark:bg-panel-dark">
+                    <SandboxFileLinkNotice origin={sandboxFileNotice.origin} targets={sandboxFileNotice.targets} onOpen={target => {
+                        if (unifiedPanelHost) openUnifiedPanelTab(unifiedPanelHost.workspaceId, target.input);
+                        else sourceCanvas.open({
+                            fullPath: target.input.resourceId.startsWith(WORKSPACE_PREVIEW_PREFIX)
+                                ? target.input.resourceId.slice(WORKSPACE_PREVIEW_PREFIX.length) : target.input.resourceId,
+                            wsId: target.input.ownerWorkspaceId,
+                            ...(target.input.ownerRoutingRef ? { routingRef: target.input.ownerRoutingRef } : {}),
+                            ...(target.input.line === undefined ? {} : { line: target.input.line, endLine: target.input.endLine }),
+                            kind: 'code',
+                        });
+                        setSandboxFileNotice(null);
+                    }} onDismiss={() => setSandboxFileNotice(null)} />
+                </div>
+            )}
+            {sourceCanvasColumn}{whisperDiffColumn}{sourceCanvasCover}
+        </>,
     };
 }

@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+    isProjectFileLinkPathNow,
     isSafeProjectFileRelativePath,
     projectFileGroups,
     projectFileTabInput,
@@ -21,6 +22,15 @@ const REPORT = '/home/u/.coc/repos/group-coc/files/reports/dictation cleanup.md'
 const local = { localRoots: ['/Users/me/.coc/repos/group-coc', '/Users/me/src/app'], localServerIdentity: 'id-mac' };
 
 describe('routeProjectFileLink', () => {
+    it('recognizes only paths inside a project persistent files folder', () => {
+        expect(isProjectFileLinkPathNow('/Users/me/.coc/repos/group-coc/files/notes/a.md', [
+            { id: 'group-coc', rootPath: mac.rootPath },
+        ])).toBe(true);
+        expect(isProjectFileLinkPathNow('/Users/me/.coc/repos/group-coc/src/a.ts', [
+            { id: 'group-coc', rootPath: mac.rootPath },
+        ])).toBe(false);
+    });
+
     it('routes a remote project report from a local chat to its one owning server', () => {
         expect(routeProjectFileLink(REPORT, [mac, arm], local)).toEqual({
             kind: 'project-file', group: arm, relativePath: 'reports/dictation cleanup.md', absolutePath: REPORT,

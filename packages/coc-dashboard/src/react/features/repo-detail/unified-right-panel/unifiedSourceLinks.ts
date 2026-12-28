@@ -21,7 +21,7 @@ import { WORKSPACE_PREVIEW_PREFIX } from '../../../shared/file-viewer/workspaceP
 export interface SourceLinkWorkspace extends SourceCanvasWorkspace {
     rootPath?: string;
     name?: string;
-    remote?: { serverId?: unknown; cloneKey?: unknown } | null;
+    remote?: { serverId?: unknown; serverLabel?: string; cloneKey?: unknown } | null;
 }
 
 export interface SourceLinkTabInputArgs {

@@ -187,6 +187,18 @@ export function routeProjectFileLinkNow(
     });
 }
 
+/** Whether the absolute path is inside a known project's persistent `files/` folder. */
+export function isProjectFileLinkPathNow(
+    filePath: string,
+    localWorkspaces: ReadonlyArray<{ id: string; rootPath?: string | null }>,
+): boolean {
+    if (!isAbsolutePath(filePath)) return false;
+    const local = localWorkspaces.filter(ws => !isRemoteWorkspace(ws));
+    return projectFileGroups(local, getRemoteGroupWorkspacesSnapshot()).some(group => (
+        relativeInside(filePath, `${normalize(group.rootPath)}/${PROJECT_FILES_DIR}`) !== null
+    ));
+}
+
 /** A read-only file tab for a routed project file, read through its owning server. */
 export function projectFileTabInput(
     route: Extract<ProjectFileLinkRoute, { kind: 'project-file' }>,

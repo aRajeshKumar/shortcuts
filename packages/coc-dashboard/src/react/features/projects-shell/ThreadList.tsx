@@ -22,6 +22,7 @@ import { useReposOptional } from '../../contexts/ReposContext';
 import { loadLinkChip, readLinkChip, useLinkChipsVersion } from '../../shared/link-chips/linkChipData';
 import { useDismiss } from '../../hooks/ui/useDismiss';
 import { locale, tr } from '../../../i18n';
+import type { SandboxFileLinkOrigin } from '../../shared/file-path/SandboxFileLinkOrigin';
 
 export interface ThreadItem {
     id: string;
@@ -482,6 +483,7 @@ export interface ThreadArtifact {
     kind?: string;
     /** Where it is stored when not in the project's own workspace: a sandbox's workspace, and the server that hosts it. */
     source?: { workspaceId: string; baseUrl?: string; selectionId?: string };
+    fileLinkOrigin?: SandboxFileLinkOrigin;
     /** The record revision, so a cached thumbnail redraws when the artifact changes. */
     revision?: number;
 }

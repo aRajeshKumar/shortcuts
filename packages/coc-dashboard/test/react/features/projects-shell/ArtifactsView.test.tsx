@@ -21,9 +21,11 @@ vi.mock('../../../../src/react/api/cocClient', () => ({
         : recordsClient({ listFiles: (req: unknown) => list(req) }),
 }));
 const sandboxThreads = vi.fn<(groupId: string, baseUrl?: string) => Promise<SandboxThread[]>>();
+const projectRepos = vi.fn<() => Promise<{ repos: Array<{ id: string; name: string }> }>>();
 vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => ({
     ...await importOriginal<typeof import('../../../../src/react/repos/repoGroupService')>(),
     listSandboxThreads: (groupId: string, baseUrl?: string) => sandboxThreads(groupId, baseUrl),
+    getRepoGroup: () => projectRepos(),
 }));
 vi.mock('../../../../src/react/features/canvas/CanvasPanel', () => ({
     CanvasPanel: ({ workspaceId, canvasId, routingRef }: { workspaceId: string; canvasId: string; routingRef: string | null }) =>
@@ -54,7 +56,11 @@ const project = { workspaceId: 'group-a', selectionId: 'group-a', name: 'Shop' }
 const remote = { workspaceId: 'group-a', selectionId: 'remote:arm:group-a', name: 'Shop', baseUrl: 'http://arm:4000', serverLabel: 'ubuntu-arm' };
 
 describe('ArtifactsView', () => {
-    beforeEach(() => { list.mockReset(); remoteLists.clear(); });
+    beforeEach(() => {
+        list.mockReset();
+        remoteLists.clear();
+        projectRepos.mockReset().mockResolvedValue({ repos: [] });
+    });
 
     it('merges every source newest first and skips a source that fails', async () => {
         const all = await loadAllArtifacts([GLOBAL_ARTIFACT_SOURCE, project, { workspaceId: 'bad', selectionId: 'bad', name: 'Bad' }], async ({ workspaceId: ws }) => {

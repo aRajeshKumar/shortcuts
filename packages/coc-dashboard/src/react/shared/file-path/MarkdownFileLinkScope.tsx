@@ -1,6 +1,6 @@
 import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useCanvasTabGuestHost, useUnifiedPanelHost } from '../../features/repo-detail/unified-right-panel/unifiedPanelHost';
-import { resolveChatFileLink, OPEN_PANEL_DIRECTORY_EVENT } from '../../features/repo-detail/unified-right-panel/resolveChatFileLink';
+import { resolveChatFileLink, resolveSandboxFileLinkTargets, sandboxFileLinkRelativePath, OPEN_PANEL_DIRECTORY_EVENT } from '../../features/repo-detail/unified-right-panel/resolveChatFileLink';
 import { openUnifiedPanelTab } from '../../features/repo-detail/unified-right-panel/unifiedPanelOpen';
 import type { OpenUnifiedTabInput } from '../../features/repo-detail/unified-right-panel/unifiedPanelTabsModel';
 import { buildRemoteCloneKey, getRemoteCloneKey, parseRemoteCloneKey } from '../../repos/cloneIdentity';
@@ -16,7 +16,10 @@ import type { FileReference } from './file-path-preview';
 import { OPEN_CANVAS_REFERENCE_EVENT, type CanvasLink } from '../canvasLink';
 import { openCanvasLink } from '../../features/repo-detail/unified-right-panel/openCanvasLink';
 import { listWorkspaceRows } from '../../repos/projectRepos';
+import { isAbsolutePath } from '../../utils/path-resolution';
+import { isProjectFileLinkPathNow, projectFileTabInput, routeProjectFileLinkNow } from '../project-files/projectFileLinks';
 import { tr } from '../../../i18n';
+import { SandboxFileLinkNotice, useSandboxFileLinkOrigin } from './SandboxFileLinkOrigin';
 
 const PreviewPane = lazy(() => import('../../features/repo-detail/explorer/PreviewPane').then(module => ({ default: module.PreviewPane })));
 
@@ -35,10 +38,12 @@ export function MarkdownFileLinkScope({ workspaceId, routingRef, sourceFilePath,
     const canvasHost = host ?? guestHost;
     const owner = useWorkspaceOwner(workspaceId);
     const workspaces = useWorkspacesWithRemoteOptional();
+    const sandboxFileLinkOrigin = useSandboxFileLinkOrigin();
     // Read at click time: only the canvas tab's repo label uses it.
     const workspacesRef = useRef(workspaces);
     workspacesRef.current = workspaces;
     const [error, setError] = useState<string | null>(null);
+    const [sandboxNotice, setSandboxNotice] = useState<{ origin: NonNullable<typeof sandboxFileLinkOrigin>; targets: Awaited<ReturnType<typeof resolveSandboxFileLinkTargets>> } | null>(null);
     const fallbackReveal = useRef(0);
     const [fallback, setFallback] = useState<OpenUnifiedTabInput | null>(null);
     const rawWorkspaceId = parseRemoteCloneKey(workspaceId)?.workspaceId ?? workspaceId;
@@ -68,12 +73,69 @@ export function MarkdownFileLinkScope({ workspaceId, routingRef, sourceFilePath,
             const controller = new AbortController();
             request = controller;
             setError(null);
+            setSandboxNotice(null);
             const fileRef: SourceCanvasFileRef = {
                 fullPath: ref.filePath, wsId: rawWorkspaceId,
                 sourceFilePath,
                 line: ref.line, endLine: ref.endLine,
                 kind: isSourceCanvasDirectoryPath(ref.filePath) ? 'dir' : 'code',
             };
+            const sandboxRelativePath = sandboxFileLinkOrigin ? sandboxFileLinkRelativePath(fileRef, sandboxFileLinkOrigin) : null;
+            if (!sandboxRelativePath && isAbsolutePath(fileRef.fullPath)
+                && isProjectFileLinkPathNow(fileRef.fullPath, workspacesRef.current)) {
+                const projectFile = routeProjectFileLinkNow(fileRef.fullPath, workspacesRef.current, {
+                    serverIdentity: ref.serverIdentity, ownerSelectionId: ownerRoute,
+                });
+                if (projectFile?.kind === 'error') {
+                    setError(projectFile.message);
+                    return;
+                }
+                if (projectFile) {
+                    const input = projectFileTabInput(projectFile, host?.chatId ?? null, fileRef.line, fileRef.endLine);
+                    if (host) openUnifiedPanelTab(host.workspaceId, input);
+                    else {
+                        fallbackReveal.current++;
+                        setFallback(input);
+                    }
+                    return;
+                }
+            }
+            if (sandboxFileLinkOrigin && sandboxRelativePath) {
+                const sandboxFileRef = { ...fileRef, fullPath: sandboxRelativePath, sourceFilePath: undefined };
+                void (async () => {
+                    // The sandbox checkout is gone. Check only project members on this device or that sandbox's server.
+                    const remote = parseRemoteCloneKey(ownerRoute);
+                    let ownerCandidates: typeof workspaces = [];
+                    if (sandboxFileLinkOrigin.status !== 'offline') {
+                        const route = ownerRoute === undefined ? resolveCloneRoute(workspaceId) : resolveCloneRoute(ownerRoute);
+                        if (route.kind !== 'local' && !remote) throw new Error(tr('shared.theOwningRemoteServerIsUnavailable'));
+                        const client = workspacePreviewClient(rawWorkspaceId, ownerRoute ?? null);
+                        const ownerWorkspaces = await listWorkspaceRows(client, controller.signal);
+                        if (controller.signal.aborted) return;
+                        ownerCandidates = ownerWorkspaces.map(ws => ({
+                            ...ws,
+                            ...(remote ? { remote: { serverId: remote.serverId, cloneKey: buildRemoteCloneKey(remote.serverId, ws.id) } } : {}),
+                        }));
+                    }
+                    const available = [...workspacesRef.current, ...ownerCandidates];
+                    const unique = [...new Map(available.map(ws => [`${ws.id}|${getRemoteCloneKey(ws) ?? ''}`, ws])).values()];
+                    const targets = await resolveSandboxFileLinkTargets({
+                        fileRef: sandboxFileRef,
+                        workspaces: unique,
+                        sourceSelectionId: ownerRoute ?? rawWorkspaceId,
+                        scopeWorkspaceId: host?.workspaceId ?? rawWorkspaceId,
+                        chatId: host?.chatId ?? null,
+                    }, sandboxFileLinkOrigin, controller.signal);
+                    if (controller.signal.aborted || !element.isConnected) return;
+                    setSandboxNotice({ origin: sandboxFileLinkOrigin, targets });
+                })().catch(cause => {
+                    if (!controller.signal.aborted) {
+                        setSandboxNotice({ origin: sandboxFileLinkOrigin, targets: [] });
+                        setError(getSpaCocClientErrorMessage(cause, tr('shared.failedToOpenFile')));
+                    }
+                });
+                return;
+            }
             if (!host && onNavigate) {
                 onNavigate(fileRef);
                 return;
@@ -127,6 +189,7 @@ export function MarkdownFileLinkScope({ workspaceId, routingRef, sourceFilePath,
             event.preventDefault();
             event.stopPropagation();
             request?.abort();
+            setSandboxNotice(null);
             // A remote resource's canvas lives on its remote clone, so the clone key routes the tab's requests there.
             const result = openCanvasLink({
                 canvasId,
@@ -145,11 +208,19 @@ export function MarkdownFileLinkScope({ workspaceId, routingRef, sourceFilePath,
             element.removeEventListener('coc-open-file-reference', handle);
             element.removeEventListener(OPEN_CANVAS_REFERENCE_EVENT, handleCanvas);
         };
-    }, [workspaceId, rawWorkspaceId, ownerRoute, sourceFilePath, host, canvasHost, onNavigate]);
+    }, [workspaceId, rawWorkspaceId, ownerRoute, sourceFilePath, host, canvasHost, onNavigate, sandboxFileLinkOrigin]);
 
     return (
         <div ref={container} className="h-full min-h-0" data-markdown-file-links=""
             data-ws-id={rawWorkspaceId} data-source-file={sourceFilePath}>
+            {sandboxNotice && <SandboxFileLinkNotice origin={sandboxNotice.origin} targets={sandboxNotice.targets} onOpen={target => {
+                if (host) openUnifiedPanelTab(host.workspaceId, target.input);
+                else {
+                    fallbackReveal.current++;
+                    setFallback(target.input);
+                }
+                setSandboxNotice(null);
+            }} />}
             {error && <div role="alert" className="p-2 text-xs text-red-500">{error}</div>}
             {children}
             {fallback && <FloatingDialog title={fallback.label} open resizable noPadding className="w-[80vw] h-[70vh]" onClose={() => setFallback(null)}>

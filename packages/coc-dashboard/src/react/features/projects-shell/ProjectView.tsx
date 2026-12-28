@@ -50,7 +50,8 @@ import { revisionOf } from '../canvas/canvasRecords';
 import { ChatArtifactOpenerProvider, type ChatArtifactOpener } from '../../shared/ArtifactCard';
 import { buildRemoteCloneKey } from '../../repos/cloneIdentity';
 import { ArtifactStrip, artifactIdOf, artifactKindOf, useArtifacts } from './ArtifactStrip';
-import { mergeThreadArtifacts, sandboxThreadArtifacts } from './threadArtifacts';
+import { mergeThreadArtifacts, sandboxFileLinkOrigin, sandboxThreadArtifacts } from './threadArtifacts';
+import { SandboxFileLinkOriginProvider } from '../../shared/file-path/SandboxFileLinkOrigin';
 import { useThreadPrBindings } from './useThreadPrBindings';
 import { AttachDialog } from './ProjectDialogs';
 import { ProjectGitNavigator } from './ProjectGitNavigator';
@@ -759,7 +760,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     const refreshKey = items.map(i => `${i.id}:${i.state}:${i.activityAt ?? ''}`).join('|');
     const artifacts = useArtifacts(artifactWorkspace, group ? undefined : taskId ?? undefined, refreshKey) ?? [];
     // The strip also lists the artifacts the project's sandbox threads saved, newest first.
-    const threadFiles = useMemo(() => (group && project ? sandboxThreadArtifacts(project, sandbox.chats) : []), [group, project, sandbox.chats]);
+    const threadFiles = useMemo(() => (group && project ? sandboxThreadArtifacts(project, sandbox.chats, members ?? []) : []), [group, project, sandbox.chats, members]);
     const stripArtifacts = useMemo(() => mergeThreadArtifacts(artifacts, threadFiles), [artifacts, threadFiles]);
     // PR chat bindings live under the repos' origins: the project's member repos, and the chats' own repos.
     const prRepos = useMemo(() => [...new Set([...(members ?? []).map(m => m.id), ...owners])], [members, owners]);
@@ -852,17 +853,22 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     };
     // Opens a card or link of the opened thread in the viewer its header button uses, on the server the thread runs on.
     // Its identity stays fixed: it is a context value that every turn reads, so a new one per render would redraw them all.
-    const openerState = useRef({ sandboxLinks, project, openWorkspace, scope, baseUrl });
-    openerState.current = { sandboxLinks, project, openWorkspace, scope, baseUrl };
+    const openerState = useRef({ sandboxLinks, project, openWorkspace, scope, baseUrl, members });
+    openerState.current = { sandboxLinks, project, openWorkspace, scope, baseUrl, members };
     const openChatArtifact = useCallback<ChatArtifactOpener>((ref, wsId) => {
-        const { sandboxLinks: links, project: proj, openWorkspace: openWs, scope: sc, baseUrl: base } = openerState.current;
+        const { sandboxLinks: links, project: proj, openWorkspace: openWs, scope: sc, baseUrl: base, members: projectRepos } = openerState.current;
         const link = links.find(l => l.workspaceId === wsId);
         const route = link && proj ? sandboxChatRoute(proj, link)
             : wsId === openWs || wsId === scopeWorkspace(sc)
                 ? (base ? { baseUrl: base, selectionId: buildRemoteCloneKey(proj?.serverId ?? base, wsId) } : {})
                 : null;
         if (!route) return false;
-        setOpenArtifact({ id: ref.artifactId, title: ref.title, ...(ref.kind ? { kind: ref.kind } : {}), source: { workspaceId: wsId, ...route } });
+        const fileLinkOrigin = link ? sandboxFileLinkOrigin(link, projectRepos ?? [], proj ?? undefined) : undefined;
+        setOpenArtifact({
+            id: ref.artifactId, title: ref.title, ...(ref.kind ? { kind: ref.kind } : {}),
+            source: { workspaceId: wsId, ...route },
+            ...(fileLinkOrigin ? { fileLinkOrigin } : {}),
+        });
         return true;
     }, []);
     // The opened thread, Claude-app style: one header row, then the live transcript and composer. The list stays
@@ -881,7 +887,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
                     <CanvasTabGuestProvider guest={canvasGuest}>
                     <ChatArtifactOpenerProvider value={openChatArtifact}>
                     {open.linkId && project
-                        ? <RemoteChatPane key={open.id} project={project} linkId={open.linkId} processId={open.processId} embedded headerActions={headerActions} onHeaderMetadataChange={setOpenMeta} onOpenProcess={openProcess} onUnavailable={back} />
+                        ? <RemoteChatPane key={open.id} project={project} linkId={open.linkId} processId={open.processId} embedded headerActions={headerActions} onHeaderMetadataChange={setOpenMeta} onOpenProcess={openProcess} onUnavailable={back} projectRepos={members ?? []} />
                         : <ChatDetail key={open.id} taskId={open.id} workspaceId={openWorkspace}
                             sourceBaseUrl={baseUrl} sourceSelectionId={selection} onOpenProcess={openProcess} standalone hideHeader onHeaderMetadataChange={setOpenMeta} fileLinksCover unavailableAction={{ kind: 'close', onClick: back }} />}
                     </ChatArtifactOpenerProvider>
@@ -893,8 +899,10 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     const artifactSource = openArtifact ? openArtifact.source ?? (artifactWorkspace ? { workspaceId: artifactWorkspace } : null) : null;
     if (openArtifact && artifactSource) {
         const panel = (
-            <CanvasPanel key={`${artifactSource.baseUrl ?? ''}|${artifactSource.workspaceId}|${openArtifact.id}`} workspaceId={artifactSource.workspaceId}
-                routingRef={artifactSource.baseUrl ? undefined : null} canvasId={openArtifact.id} liveEvent={null} />
+            <SandboxFileLinkOriginProvider origin={openArtifact.fileLinkOrigin ?? null}>
+                <CanvasPanel key={`${artifactSource.baseUrl ?? ''}|${artifactSource.workspaceId}|${openArtifact.id}`} workspaceId={artifactSource.workspaceId}
+                    routingRef={artifactSource.baseUrl ? undefined : null} canvasId={openArtifact.id} liveEvent={null} />
+            </SandboxFileLinkOriginProvider>
         );
         return (
             <div className="flex min-h-0 flex-1 flex-col" data-testid="projects-panel-artifact">
@@ -919,7 +927,8 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
                 sourceOf={a => threadFiles.find(t => t.file === a)?.source ?? (artifactWorkspace ? { workspaceId: artifactWorkspace } : undefined)}
                 onOpen={a => {
                 const stored = threadFiles.find(t => t.file === a);
-                setOpenArtifact({ id: artifactIdOf(a), title: a.name, kind: artifactKindOf(a), ...(stored ? { source: stored.source } : {}) });
+                setOpenArtifact({ id: artifactIdOf(a), title: a.name, kind: artifactKindOf(a),
+                    ...(stored ? { source: stored.source, ...(stored.fileLinkOrigin ? { fileLinkOrigin: stored.fileLinkOrigin } : {}) } : {}) });
             }} />
             {group && project && <LinkedPlans projectId={project.workspaceId} baseUrl={baseUrl} onOpenThread={actions.onOpen} />}
             {items.length === 0 && newThread && <div className="flex flex-none justify-end p-2">{newThread}</div>}

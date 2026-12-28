@@ -434,16 +434,16 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                                         : (
                                             <div className="flex min-w-0 flex-1 flex-col">
                                             <button type="button" onClick={() => actions.onOpen(item.id)} data-testid="projects-panel-thread-row"
-                                                className={cn('flex min-w-0 flex-1 items-start gap-2.5 rounded-lg py-2 pr-2 text-left', menuItems.length > 0 && '[@media(hover:none)]:pr-12 [@media(pointer:coarse)]:pr-12')}>
+                                                className={cn('flex min-w-0 flex-1 items-start gap-2.5 rounded-lg py-2 pr-2 text-left', menuItems.length > 0 && '[@media(hover:hover)_and_(pointer:fine)]:group-hover/thread:pr-9 [@media(hover:none)]:pr-12 [@media(pointer:coarse)]:pr-12')}>
                                                 <span className="flex min-w-0 flex-1 flex-col">
                                                     <span className={cn('truncate text-[13px] text-ink dark:text-[#e0e0e0]', item.unread ? 'font-semibold' : 'font-medium')}>{item.title}</span>
                                                     {item.subtitle && <span data-testid="projects-thread-status" className="truncate text-[12px] text-ink-soft dark:text-ink-dark-soft">{item.subtitle}</span>}
                                                     <ListStallHint status={item.state === 'working' ? 'running' : undefined} lastOutputAt={item.lastOutputAt} />
                                                 </span>
-                                                <span className={cn('flex flex-none items-center gap-1.5 text-[11px] text-[#8a8a8a]', menuItems.length > 0 && '[@media(hover:hover)_and_(pointer:fine)]:group-hover/thread:invisible')}>
+                                                <span className="flex flex-none items-center gap-1.5 text-[11px] text-[#8a8a8a]">
                                                     {item.unread && <span role="img" aria-label={tr('projects.unread')} data-testid="projects-thread-unread" className="h-2 w-2 rounded-full bg-accent" />}
                                                     {item.pinnedAt && <PinGlyph />}
-                                                    {item.location && <RunLocationIcon location={item.location} testId="projects-thread-location" />}
+                                                    {item.location && <RunLocationIcon location={item.location} focusParent testId="projects-thread-location" />}
                                                     {item.remindAt
                                                         ? <span data-testid="projects-thread-reminder">{tr('projects.reminderRemindAt', { remindAt: reminderLabel(item.remindAt) })}</span>
                                                         : timeAgo(item.activityAt)}

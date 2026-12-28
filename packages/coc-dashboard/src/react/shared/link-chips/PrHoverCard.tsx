@@ -221,18 +221,20 @@ export const FloatingCard = React.forwardRef<HTMLDivElement, {
  * Wraps a trigger (a link) and shows `card(close)` beside it after a short hover or on focus. The card is built only
  * while open, so its data loads lazily.
  */
-export function HoverCard({ card, children, className, testId = 'pr-hover-trigger', openOnClick = false }: {
+export function HoverCard({ card, children, className, testId = 'pr-hover-trigger', openOnClick = false, focusParent = false }: {
     card: (close: () => void) => React.ReactNode;
     children: React.ReactNode;
     className?: string;
     testId?: string;
     openOnClick?: boolean;
+    focusParent?: boolean;
 }) {
     const triggerRef = useRef<HTMLSpanElement>(null);
     const cardRef = useRef<HTMLDivElement>(null);
     const [placement, setPlacement] = useState<CardPlacement | null>(null);
     const openTimer = useRef<number | undefined>(undefined);
     const closeTimer = useRef<number | undefined>(undefined);
+    const parentKeyboardFocus = useRef(false);
 
     const clearTimers = useCallback(() => {
         window.clearTimeout(openTimer.current);
@@ -250,6 +252,25 @@ export function HoverCard({ card, children, className, testId = 'pr-hover-trigge
     }, [clearTimers]);
 
     useEffect(() => clearTimers, [clearTimers]);
+    useEffect(() => {
+        if (!focusParent) return undefined;
+        const parent = triggerRef.current?.closest('button');
+        if (!parent) return undefined;
+        const onFocus = () => {
+            parentKeyboardFocus.current = parent.matches(':focus-visible');
+            if (parentKeyboardFocus.current) scheduleOpen();
+        };
+        const onBlur = () => {
+            if (parentKeyboardFocus.current) scheduleClose();
+            parentKeyboardFocus.current = false;
+        };
+        parent.addEventListener('focus', onFocus);
+        parent.addEventListener('blur', onBlur);
+        return () => {
+            parent.removeEventListener('focus', onFocus);
+            parent.removeEventListener('blur', onBlur);
+        };
+    }, [focusParent, scheduleOpen, scheduleClose]);
     useEffect(() => {
         if (!placement) {return undefined;}
         const close = () => setPlacement(null);
@@ -273,7 +294,7 @@ export function HoverCard({ card, children, className, testId = 'pr-hover-trigge
             className={className ?? 'inline-flex min-w-0 max-w-full'}
             data-testid={testId}
             onMouseEnter={scheduleOpen}
-            onMouseLeave={scheduleClose}
+            onMouseLeave={() => { if (!parentKeyboardFocus.current) scheduleClose(); }}
             onFocus={scheduleOpen}
             onBlur={scheduleClose}
             onClick={openOnClick ? event => {
@@ -284,7 +305,8 @@ export function HoverCard({ card, children, className, testId = 'pr-hover-trigge
         >
             {children}
             {placement && (
-                <FloatingCard ref={cardRef} placement={placement} onMouseEnter={clearTimers} onMouseLeave={scheduleClose}>
+                <FloatingCard ref={cardRef} placement={placement} onMouseEnter={clearTimers}
+                    onMouseLeave={() => { if (!parentKeyboardFocus.current) scheduleClose(); }}>
                     {card(() => { clearTimers(); setPlacement(null); })}
                 </FloatingCard>
             )}

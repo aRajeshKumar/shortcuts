@@ -536,6 +536,7 @@
     "workWasOnBranch": "; work was on {{branch}}",
     "sandboxDeletedValue": "Sandbox deleted{{value}}",
     "inItsOwnSandboxValue": "In its own sandbox{{value}}",
+    "sandboxPreparing": "Sandbox preparing",
     "copiedBranchName": "Copied branch name",
     "copyBranchName": "Copy branch name",
     "startup": "Startup",

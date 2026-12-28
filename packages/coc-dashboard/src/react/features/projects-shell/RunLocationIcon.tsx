@@ -37,6 +37,8 @@ export interface RunLocation {
     closed?: 'parked' | 'removed';
     /** A sandbox thread's startup timings, when its host kept them. */
     startup?: ThreadStartupTimes;
+    online?: boolean;
+    sandboxState?: SandboxState;
 }
 
 type ProjectHost = Pick<ShellProject, 'baseUrl' | 'serverLabel' | 'serverId'>;
@@ -52,12 +54,14 @@ export function projectRunLocation(project: ProjectHost | null | undefined): Run
 }
 
 /** Where a project's sandbox chat runs. */
-export function sandboxRunLocation(project: ProjectHost | null | undefined, chat: Pick<SandboxThread, 'serverId'> & Partial<Pick<SandboxThread, 'serverLabel' | 'branch' | 'keptBranches' | 'sandboxState'>>): RunLocation {
+export function sandboxRunLocation(project: ProjectHost | null | undefined, chat: Pick<SandboxThread, 'serverId'> & Partial<Pick<SandboxThread, 'serverLabel' | 'branch' | 'keptBranches' | 'sandboxState' | 'online'>>): RunLocation {
     const closed: RunLocation['closed'] = chat.sandboxState === SandboxState.PARKED ? 'parked' : chat.sandboxState === SandboxState.REMOVED ? 'removed' : undefined;
     const heldOn = closed === 'parked' && chat.keptBranches?.length ? chat.keptBranches.join(', ') : chat.branch;
     const branch = {
         ...(heldOn ? { branch: heldOn } : {}),
         ...(closed ? { closed } : {}),
+        ...(chat.sandboxState ? { sandboxState: chat.sandboxState } : {}),
+        ...(chat.serverId === LOCAL_SANDBOX_SERVER_ID && !project?.baseUrl ? { online: true } : chat.online !== undefined ? { online: chat.online } : {}),
     };
     if (chat.serverId === LOCAL_SANDBOX_SERVER_ID) {
         return project?.baseUrl
@@ -123,6 +127,16 @@ function CopyBranchButton({ branch }: { branch: string }) {
     );
 }
 
+function sandboxStatus(location: RunLocation): string[] {
+    const state = location.sandboxState === SandboxState.PREPARING ? tr('projects.sandboxPreparing')
+        : location.sandboxState === SandboxState.READY ? tr('shared.sandboxReady')
+            : location.sandboxState === SandboxState.FAILED ? tr('shared.sandboxFailed') : undefined;
+    return [
+        ...(location.online !== undefined ? [location.online ? tr('common.connected') : tr('layout.disconnected')] : []),
+        ...(state ? [state] : []),
+    ];
+}
+
 /** The hover card body: selectable heading and line, and the branch with a copy button. */
 export function RunLocationCard({ location }: { location: RunLocation }) {
     const tip = runLocationTip(location);
@@ -130,6 +144,7 @@ export function RunLocationCard({ location }: { location: RunLocation }) {
     return (
         <div data-testid="run-location-tip" className="max-w-[362px] select-text cursor-auto">
             <div className="font-semibold text-[#1a1a1a] dark:text-[#f0f0f0]">{tip.heading}</div>
+            {sandbox && sandboxStatus(location).map(status => <div key={status}>{status}</div>)}
             {sandbox && location.branch ? (
                 <div className="flex items-start gap-1.5">
                     <span className="min-w-0 break-all">{tip.line.slice(0, tip.line.length - location.branch.length)}<span data-testid="run-location-branch">{location.branch}</span></span>
@@ -168,19 +183,21 @@ function StartupTimes({ startup }: { startup: ThreadStartupTimes }) {
     );
 }
 
-export function RunLocationIcon({ location, size = 13, className, focusable = false, testId = 'run-location-icon' }: {
+export function RunLocationIcon({ location, size = 13, className, focusable = false, focusParent = false, testId = 'run-location-icon' }: {
     location: RunLocation;
     size?: number;
     className?: string;
     /** Headers make it keyboard-focusable; rows sit inside a button and leave it out of the tab order. */
     focusable?: boolean;
+    focusParent?: boolean;
     testId?: string;
 }) {
     const tip = runLocationTip(location);
     const remote = location.kind === 'remote' || location.kind === 'remote-sandbox';
+    const sandbox = location.kind === 'local-sandbox' || location.kind === 'remote-sandbox';
     return (
-        <HoverCard className="inline-flex flex-none" testId={`${testId}-hover`} card={() => <RunLocationCard location={location} />}>
-            <span role="img" aria-label={`${tip.heading}. ${tip.line}`}
+        <HoverCard className="inline-flex flex-none" testId={`${testId}-hover`} focusParent={focusParent} card={() => <RunLocationCard location={location} />}>
+            <span role="img" aria-label={[tip.heading, ...(sandbox ? sandboxStatus(location) : []), tip.line].join('. ')}
                 tabIndex={focusable ? 0 : undefined} data-testid={testId} data-kind={location.kind} data-closed={location.closed}
                 className={cn('inline-flex flex-none items-center justify-center rounded outline-none focus-visible:ring-1 focus-visible:ring-accent',
                     remote && !location.closed ? 'text-[#0b5cad] dark:text-[#7ab8ff]' : 'text-[#6b6b6b] dark:text-ink-dark-soft', className)}>

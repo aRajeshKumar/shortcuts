@@ -17,7 +17,7 @@ describe('run location model', () => {
     });
 
     it('places a sandbox chat on this computer, a remote, or the remote that owns the project', () => {
-        expect(sandboxRunLocation(null, { serverId: 'local', branch: 'coc/a' })).toEqual({ kind: 'local-sandbox', machine: 'MBP', branch: 'coc/a' });
+        expect(sandboxRunLocation(null, { serverId: 'local', branch: 'coc/a' })).toEqual({ kind: 'local-sandbox', machine: 'MBP', branch: 'coc/a', online: true });
         expect(sandboxRunLocation(null, { serverId: 'srv2', serverLabel: 'Build box' })).toEqual({ kind: 'remote-sandbox', machine: 'Build box' });
         expect(sandboxRunLocation(null, { serverId: 'srv2' })).toEqual({ kind: 'remote-sandbox', machine: 'srv2' });
         // A "local" sandbox of a remote project is local to that remote.
@@ -34,9 +34,9 @@ describe('run location model', () => {
 
     it('marks a closed or deleted sandbox and names the branch that keeps the work', () => {
         expect(sandboxRunLocation(null, { serverId: 'srv2', serverLabel: 'ubuntu-arm', branch: 'coc/a', sandboxState: SandboxState.PARKED }))
-            .toEqual({ kind: 'remote-sandbox', machine: 'ubuntu-arm', branch: 'coc/a', closed: 'parked' });
-        expect(sandboxRunLocation(null, { serverId: 'local', sandboxState: SandboxState.REMOVED })).toEqual({ kind: 'local-sandbox', machine: 'MBP', closed: 'removed' });
-        expect(sandboxRunLocation(null, { serverId: 'local', sandboxState: SandboxState.READY })).toEqual({ kind: 'local-sandbox', machine: 'MBP' });
+            .toEqual({ kind: 'remote-sandbox', machine: 'ubuntu-arm', branch: 'coc/a', closed: 'parked', sandboxState: SandboxState.PARKED });
+        expect(sandboxRunLocation(null, { serverId: 'local', sandboxState: SandboxState.REMOVED })).toEqual({ kind: 'local-sandbox', machine: 'MBP', closed: 'removed', sandboxState: SandboxState.REMOVED, online: true });
+        expect(sandboxRunLocation(null, { serverId: 'local', sandboxState: SandboxState.READY })).toEqual({ kind: 'local-sandbox', machine: 'MBP', sandboxState: SandboxState.READY, online: true });
         expect(runLocationTip({ kind: 'remote-sandbox', machine: 'ubuntu-arm', branch: 'coc/a', closed: 'parked' }).line).toBe('Sandbox closed; work kept on coc/a');
         expect(runLocationTip({ kind: 'remote-sandbox', machine: 'ubuntu-arm', closed: 'parked' }).line).toBe('Sandbox closed');
         expect(runLocationTip({ kind: 'local-sandbox', machine: 'MBP', branch: 'coc/a', closed: 'removed' }).line).toBe('Sandbox deleted; work was on coc/a');
@@ -131,6 +131,37 @@ describe('RunLocationIcon', () => {
             vi.useRealTimers();
         }
     });
+
+    it.each([
+        [SandboxState.PREPARING, 'Sandbox preparing'],
+        [SandboxState.READY, 'Sandbox ready'],
+        [SandboxState.FAILED, 'Sandbox failed'],
+    ])('shows the known connection and sandbox state on focus', (sandboxState, stateText) => {
+        vi.useFakeTimers();
+        try {
+            const location = sandboxRunLocation(null, { serverId: 'srv', serverLabel: 'Build box', online: false, sandboxState, branch: 'coc/a' });
+            render(<RunLocationIcon location={location} focusable />);
+            const icon = screen.getByTestId('run-location-icon');
+            fireEvent.focus(icon);
+            act(() => { vi.advanceTimersByTime(300); });
+            expect(screen.getByTestId('run-location-tip')).toHaveTextContent(`Runs on Build boxDisconnected${stateText}In its own sandbox · coc/a`);
+            expect(icon).toHaveAttribute('aria-label', `Runs on Build box. Disconnected. ${stateText}. In its own sandbox · coc/a`);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('shows this computer as connected', () => {
+        vi.useFakeTimers();
+        try {
+            render(<RunLocationIcon location={sandboxRunLocation(null, { serverId: 'local', online: false, sandboxState: SandboxState.READY })} focusable />);
+            fireEvent.focus(screen.getByTestId('run-location-icon'));
+            act(() => { vi.advanceTimersByTime(300); });
+            expect(screen.getByTestId('run-location-tip')).toHaveTextContent('Runs on this computer (MBP)ConnectedSandbox ready');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
 });
 
 describe('ThreadList rows', () => {
@@ -143,5 +174,49 @@ describe('ThreadList rows', () => {
         const icons = screen.getAllByTestId('projects-thread-location');
         expect(icons.map(i => i.getAttribute('data-kind')).sort()).toEqual(['local', 'remote-sandbox']);
         expect(icons.every(i => !i.hasAttribute('tabindex'))).toBe(true);
+    });
+
+    it('opens the sandbox details when its row receives keyboard focus', () => {
+        vi.useFakeTimers();
+        try {
+            const onOpen = vi.fn();
+            render(<ThreadList items={[{
+                id: 'sandbox:b', title: 'Remote', subtitle: '', state: 'working',
+                location: sandboxRunLocation(null, { serverId: 'srv', serverLabel: 'Build box', online: true, sandboxState: SandboxState.READY, branch: 'coc/a' }),
+            }]} taskId={null} actions={{ onOpen, onRename: () => {} }} />);
+            const row = screen.getByTestId('projects-panel-thread-row');
+            vi.spyOn(row, 'matches').mockReturnValue(true);
+            fireEvent.focus(row);
+            act(() => { vi.advanceTimersByTime(300); });
+            expect(screen.getByTestId('run-location-tip')).toHaveTextContent('Runs on Build boxConnectedSandbox readyIn its own sandbox · coc/a');
+            expect(onOpen).not.toHaveBeenCalled();
+            fireEvent.mouseEnter(screen.getByTestId('projects-thread-location-hover'));
+            fireEvent.mouseLeave(screen.getByTestId('projects-thread-location-hover'));
+            act(() => { vi.advanceTimersByTime(200); });
+            expect(screen.getByTestId('run-location-tip')).toBeInTheDocument();
+            fireEvent.blur(row);
+            act(() => { vi.advanceTimersByTime(150); });
+            expect(screen.queryByTestId('run-location-tip')).toBeNull();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('does not open the card when a mouse click focuses the row', () => {
+        vi.useFakeTimers();
+        try {
+            render(<ThreadList items={[{
+                id: 'sandbox:b', title: 'Remote', subtitle: '', state: 'working',
+                location: { kind: 'remote-sandbox', machine: 'Build box' },
+            }]} taskId={null} actions={{ onOpen: () => {} }} />);
+            const row = screen.getByTestId('projects-panel-thread-row');
+            vi.spyOn(row, 'matches').mockReturnValue(false);
+            fireEvent.focus(row);
+            fireEvent.click(row);
+            act(() => { vi.advanceTimersByTime(300); });
+            expect(screen.queryByTestId('run-location-tip')).toBeNull();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });

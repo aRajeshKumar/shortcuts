@@ -531,6 +531,7 @@
     "workWasOnBranch": "；工作原在 {{branch}} 上",
     "sandboxDeletedValue": "沙盒已删除{{value}}",
     "inItsOwnSandboxValue": "在独立沙盒中{{value}}",
+    "sandboxPreparing": "沙盒准备中",
     "copiedBranchName": "已复制分支名称",
     "copyBranchName": "复制分支名称",
     "startup": "启动",

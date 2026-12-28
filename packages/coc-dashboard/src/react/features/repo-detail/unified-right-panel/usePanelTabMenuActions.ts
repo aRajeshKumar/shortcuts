@@ -20,7 +20,7 @@ interface UsePanelTabMenuActionsOptions extends
     Pick<UnifiedPanelTabsApi, 'tabs' | 'promote' | 'openBeside'>,
     Pick<PanelTabClosing, 'requestClose' | 'requestBulkClose'>,
     Pick<PanelOwners, 'rootPathForTab'>,
-    Pick<PanelNavigator, 'showExplorer'>,
+    Pick<PanelNavigator, 'showTree'>,
     Pick<PanelTreeReveal, 'setTreeRevealRequest'> {
     chatId: string | null;
     panelRootRef: RefObject<HTMLDivElement | null>;
@@ -31,7 +31,7 @@ interface UsePanelTabMenuActionsOptions extends
 
 export function usePanelTabMenuActions({
     chatId, dock, panelRootRef, tabs, dirtyIds, promote, openBeside, requestClose, requestBulkClose,
-    rootPathForTab, openToSide, showExplorer, setTreeRevealRequest, addToast,
+    rootPathForTab, openToSide, showTree, setTreeRevealRequest, addToast,
 }: UsePanelTabMenuActionsOptions) {
     // A tab opened from a keyboard or menu gesture (a reopened or duplicated web
     // tab) takes focus in the strip once it renders.
@@ -98,14 +98,14 @@ export function usePanelTabMenuActions({
         if (action === 'reveal-in-explorer') {
             const path = unifiedPanelRelativeFilePath(tab);
             if (!path || !dock.setTarget(tab.ownerWorkspaceId)) return;
-            showExplorer();
+            showTree();
             setTreeRevealRequest(prev => ({
                 ownerWorkspaceId: tab.ownerWorkspaceId,
                 path,
                 nonce: (prev?.nonce ?? 0) + 1,
             }));
         }
-    }, [addToast, chatId, dirtyIds, dock, openBeside, openToSide, promote, requestBulkClose, requestClose, rootPathForTab, showExplorer, tabs]);
+    }, [addToast, chatId, dirtyIds, dock, openBeside, openToSide, promote, requestBulkClose, requestClose, rootPathForTab, showTree, tabs]);
 
     return { handleTabMenuAction, setFocusTabId };
 }

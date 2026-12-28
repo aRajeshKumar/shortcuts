@@ -21,7 +21,7 @@
  *    an unavailable target disables the repo-bound actions with the reason rather than silently dropping them.
  *
  * Selection is handed back as an `OpenUnifiedTabInput` (files, canvases, changes) or a workspace-resource action
- * (terminal, explorer, notes) — `explorer` toggles the panel's file-tree column rather than opening a tab; the panel
+ * (terminal, explorer, notes). The panel
  * owns the tab session, so this component never touches it directly.
  */
 

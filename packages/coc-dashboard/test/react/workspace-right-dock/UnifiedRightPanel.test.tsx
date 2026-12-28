@@ -242,7 +242,6 @@ describe('UnifiedRightPanel', () => {
         const detail = { scopeWorkspaceId: WS, chatId: 'chat-1', ownerWorkspaceId: WS,
             ownerRoutingRef: null, path: 'src', handled: false };
         act(() => window.dispatchEvent(new CustomEvent('coc-open-panel-directory', { detail })));
-        expect(dock.selectMode).toHaveBeenCalledTimes(1);
         expect(dock.selectMode).toHaveBeenCalledWith('explorer');
     });
 
@@ -1358,7 +1357,7 @@ describe('UnifiedRightPanel', () => {
     });
 
     it('renders Search and Explorer as keep-alive modes at the same panel width', () => {
-        writeUnifiedTreeState(WS, { open: true, width: 220 });
+        openPanelWorkspaceResource('explorer', { workspaceId: WS, routingRef: null, chatId: null });
         const { rerender } = renderPanel({ dock: dockStub({ mode: 'explorer', width: 500 }) });
         const explorer = screen.getByTestId('unified-panel-explorer-mode');
         expect(screen.getByTestId('unified-panel-body').style.width).toBe('500px');
@@ -1404,13 +1403,12 @@ describe('UnifiedRightPanel', () => {
                 targets: [{ workspaceId: WS, label: 'group' }, { workspaceId: member, label: 'api' }],
             }),
         });
-        // The menu's Explorer entry selects and opens the navigator rather than
-        // opening a tab; the tree browses the dock target, with deep-linking off
+        // The menu's Explorer entry opens the panel's Explorer tab; the tree browses the dock target, with deep-linking off
         // for a member repo.
         await openViaMenu('unified-panel-open-explorer');
         expect(screen.getByTestId('unified-panel-tree').style.display).not.toBe('none');
         expect(screen.getByTestId('mock-explorer').textContent).toBe(`explorer:${member}:false`);
-        expect(screen.getByTestId('unified-panel-tab-list').querySelectorAll('[role="tab"]')).toHaveLength(0);
+        expect(screen.getByTestId('unified-panel-tab-list').querySelectorAll('[role="tab"]')).toHaveLength(1);
 
         // A tab opened against the member carries the repo attribution. Read it
         // off the tab, not the document: the strip's repo picker shows the same

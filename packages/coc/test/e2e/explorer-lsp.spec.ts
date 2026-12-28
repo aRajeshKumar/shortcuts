@@ -163,8 +163,9 @@ function editorTab(page: Page, label: string, index = 0): Locator {
         .nth(index);
 }
 
+/** The open files, leaving out the Explorer tab they were opened from. */
 async function openEditorTabLabels(page: Page): Promise<string[]> {
-    return page.locator(`${UNIFIED_PANEL} [data-testid^="unified-panel-tab-label-"]`).evaluateAll(
+    return page.locator(`${UNIFIED_PANEL} [data-kind="file"] [data-testid^="unified-panel-tab-label-"]`).evaluateAll(
         nodes => nodes.map(node => (node.textContent ?? '').trim()),
     );
 }

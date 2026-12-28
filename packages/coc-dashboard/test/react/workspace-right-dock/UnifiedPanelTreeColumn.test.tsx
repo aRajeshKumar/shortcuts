@@ -5,8 +5,8 @@ import '@testing-library/jest-dom/vitest';
  * panel-level column on the right edge rather than as a tab.
  *
  * What these cases pin is the shell's side of the contract: the column is there
- * for every kind of active tab and for no tabs at all, it survives a tab switch
- * without remounting, it never squeezes the active view below its minimum, and a
+ * beside a file, that the Explorer tab shows the same tree at full width (and no
+ * other tab shows it), it survives a tab switch without remounting, it never squeezes the active view below its minimum, and a
  * panel dragged too narrow hides it without discarding the user's open bit. The
  * state module's own rules (clamping maths, the codec) are covered in
  * `unifiedPanelTree.test.tsx`.
@@ -76,6 +76,7 @@ vi.mock('../../../src/react/features/language-servers/languageServerClient',
 
 
 import { UnifiedRightPanel } from '../../../src/react/features/repo-detail/unified-right-panel/UnifiedRightPanel';
+import { openUnifiedPanelTab } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelOpen';
 import { clearUnifiedPanelState } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
 import {
     UNIFIED_PANEL_VIEW_MIN_WIDTH,
@@ -129,6 +130,13 @@ function treeWidth(): number | null {
     return inner === null || inner === undefined ? null : Number(inner.getAttribute('data-tree-width'));
 }
 
+/** The column sits beside files, so most cases start with one open. */
+function openFile() {
+    openUnifiedPanelTab(WS, { kind: 'file', ownerWorkspaceId: WS, chatId: null, resourceId: 'src/open.ts', label: 'open.ts' });
+}
+
+const explorerTab = () => screen.queryByRole('tab', { name: /^Explorer/ });
+
 function GitNavigatorStub() {
     const open = useContext(GitNavigatorOpenDetailContext);
     return <button type="button" onClick={() => open?.()}>Select changed file</button>;
@@ -155,33 +163,74 @@ describe('unified panel file-tree column', () => {
 
     it('collapses and reopens the navigator without closing the panel or remounting Explorer', async () => {
         writeUnifiedTreeState(WS, { open: true, width: 220 });
+        openFile();
         renderPanel();
         const explorer = screen.getByTestId('mock-explorer');
 
         await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Hide Explorer' })); });
         expect(readUnifiedTreeState(WS).open).toBe(false);
         expect(screen.getByTestId('unified-panel-mode-column').style.display).toBe('none');
-        expect(screen.getByTestId('unified-panel-empty')).toBeTruthy();
+        expect(explorerTab()).toBeNull();
 
         await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Show Explorer' })); });
         expect(readUnifiedTreeState(WS).open).toBe(true);
         expect(screen.getByTestId('unified-panel-tree').style.display).toBe('');
         expect(screen.getByTestId('mock-explorer')).toBe(explorer);
+        expect(explorerTab()).toBeNull();
     });
 
-    it('renders beside the empty state, so closing the last tab leaves the panel open', () => {
+    it('opens the Explorer as one tab the tree fills, and keeps the tree beside a file picked in it', async () => {
+        renderPanel();
+        const tree = screen.getByTestId('mock-explorer');
+        await openViaMenu('unified-panel-open-explorer');
+
+        expect(explorerTab()).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByTestId('unified-panel-tree').style.display).toBe('');
+        expect(screen.getByTestId('unified-panel-views')).not.toBeVisible();
+        expect(screen.getByTestId('unified-panel-tree-resize-handle')).not.toBeVisible();
+        // The tab is the tree: there is nothing to toggle.
+        expect(screen.queryByTestId('unified-panel-tree-toggle')).toBeNull();
+
+        fireEvent.click(screen.getByTestId('mock-explorer-open'));
+        await screen.findByRole('tab', { name: /app.ts/ });
+        expect(screen.getByTestId('unified-panel-views')).toBeVisible();
+        expect(treeWidth()).toBe(220);
+        expect(screen.getByTestId('mock-explorer')).toBe(tree);
+
+        await openViaMenu('unified-panel-open-explorer');
+        expect(screen.getAllByRole('tab', { name: /^Explorer/ })).toHaveLength(1);
+        expect(screen.getByTestId('unified-panel-views')).not.toBeVisible();
+    });
+
+    it('never shows the tree beside a tab that is not a file; its button opens the Explorer tab', async () => {
         writeUnifiedTreeState(WS, { open: true, width: 220 });
         renderPanel();
+        await openViaMenu('unified-panel-open-notes');
+        expect(screen.getByTestId('unified-panel-mode-column').style.display).toBe('none');
 
-        // Tree + "Nothing open" together: the column is panel-level chrome, so
-        // an empty tab set is not an empty panel.
-        expect(screen.getByTestId('unified-panel-tree')).toBeTruthy();
-        expect(screen.getByTestId('unified-panel-empty')).toBeTruthy();
-        expect(screen.getByTestId('mock-explorer').getAttribute('data-mode')).toBe('sidebar');
-        expect(treeWidth()).toBe(220);
+        fireEvent.click(screen.getByRole('button', { name: 'Show Explorer' }));
+        expect(explorerTab()).toHaveAttribute('aria-selected', 'true');
+        fireEvent.click(screen.getByRole('tab', { name: /Notes/ }));
+        expect(screen.getByTestId('unified-panel-mode-column').style.display).toBe('none');
+        expect(screen.getByTestId('mock-notes')).toBeVisible();
     });
 
-    it('renders for every tab kind and survives a tab switch without remounting', async () => {
+    it('swaps the Explorer tab between the tree and Search', async () => {
+        const selectMode = vi.fn();
+        openPanelWorkspaceResource('explorer', { workspaceId: WS, routingRef: null, chatId: null });
+        const { rerender } = renderPanel({ dock: dockStub({ selectMode }) });
+        fireEvent.click(screen.getByTestId('unified-panel-search-toggle'));
+        expect(selectMode).toHaveBeenLastCalledWith('search');
+
+        rerender(<UnifiedRightPanel workspaceId={WS} dock={dockStub({ mode: 'search', selectMode })} />);
+        expect(selectMode).toHaveBeenCalledTimes(1);
+        expect(screen.getByTestId('unified-panel-search-mode')).toBeVisible();
+        fireEvent.click(screen.getByTestId('unified-panel-tree-toggle'));
+        expect(selectMode).toHaveBeenLastCalledWith('explorer');
+        expect(readUnifiedTreeState(WS).open).toBe(false);
+    });
+
+    it('stays mounted for every tab kind and survives a tab switch without remounting', async () => {
         writeUnifiedTreeState(WS, { open: true, width: 220 });
         renderPanel();
         await openViaMenu('unified-panel-open-terminal');
@@ -197,6 +246,7 @@ describe('unified panel file-tree column', () => {
 
     it('stays open across a collapse and reopen of the dock', () => {
         writeUnifiedTreeState(WS, { open: true, width: 260 });
+        openFile();
         const { rerender } = renderPanel();
         const tree = screen.getByTestId('mock-explorer');
 
@@ -262,6 +312,7 @@ describe('unified panel file-tree column', () => {
     it('clamps its width so the active view keeps its minimum', () => {
         // A stored width wider than this panel can afford beside a usable view.
         writeUnifiedTreeState(WS, { open: true, width: 400 });
+        openFile();
         renderPanel({ dock: dockStub({ width: 500 }) });
         expect(treeWidth()).toBe(500 - UNIFIED_PANEL_VIEW_MIN_WIDTH);
         // The user's request is untouched — a wider panel gets it back.
@@ -271,6 +322,7 @@ describe('unified panel file-tree column', () => {
     it('hides on a panel too narrow for both columns, and returns when it widens', () => {
         writeUnifiedTreeState(WS, { open: true, width: 220 });
         const narrow = dockStub({ width: UNIFIED_TREE_MIN_PANEL_WIDTH - 1 });
+        openFile();
         const { rerender } = renderPanel({ dock: narrow });
 
         // Hidden, not unmounted: the tree keeps its expansion, and the open bit
@@ -284,6 +336,7 @@ describe('unified panel file-tree column', () => {
 
     it('persists a width dragged on its own handle', () => {
         writeUnifiedTreeState(WS, { open: true, width: 220 });
+        openFile();
         renderPanel();
 
         const handle = screen.getByTestId('unified-panel-tree-resize-handle');
@@ -299,6 +352,7 @@ describe('unified panel file-tree column', () => {
 
     it('shrinks to the minimum after the panel width clamps the resize range', () => {
         writeUnifiedTreeState(WS, { open: true, width: 200 });
+        openFile();
         const { rerender } = renderPanel();
         rerender(<UnifiedRightPanel workspaceId={WS} dock={dockStub({ width: UNIFIED_TREE_MIN_PANEL_WIDTH + 4 })} />);
 
@@ -320,6 +374,7 @@ describe('unified panel file-tree column', () => {
     });
 
     it('reacts to a tree state written from outside the panel', () => {
+        openFile();
         renderPanel();
         expect(screen.queryByTestId('unified-panel-tree')).toBeNull();
 
@@ -339,8 +394,6 @@ describe('unified panel file-tree column', () => {
         expect(screen.getByTestId('unified-panel-mode-column').style.display).toBe('none');
         expect(readUnifiedTreeState(WS)).toEqual({ open: true, width: 220 });
 
-        fireEvent.click(screen.getByRole('button', { name: 'Show Explorer' }));
-        expect(screen.getByTestId('unified-panel-tree').style.display).toBe('');
         fireEvent.click(fileTab);
         expect(screen.getByTestId('unified-panel-tree').style.display).toBe('');
         fireEvent.click(screen.getByRole('tab', { name: /Git/ }));
@@ -360,7 +413,8 @@ describe('unified panel file-tree column', () => {
             fireEvent.click(screen.getByRole('tab', { name: 'Threads' }));
             await openViaMenu('unified-panel-open-explorer');
             expect(screen.getByTestId('unified-panel-tree').style.display).toBe('');
-            expect(readUnifiedTreeState(WS).open).toBe(savedOpen);
+            expect(explorerTab()).toHaveAttribute('aria-selected', 'true');
+            expect(screen.getByTestId('unified-panel-git-navigator').style.display).toBe('none');
         },
     );
 
@@ -370,8 +424,7 @@ describe('unified panel file-tree column', () => {
         const detail = { scopeWorkspaceId: WS, chatId: null, ownerWorkspaceId: WS, path: 'src', handled: false };
         act(() => { window.dispatchEvent(new CustomEvent(OPEN_PANEL_DIRECTORY_EVENT, { detail })); });
         expect(detail.handled).toBe(true);
-        expect(screen.getByTestId('unified-panel-tree').style.display).toBe('');
-        expect(readUnifiedTreeState(WS).open).toBe(false);
+        expect(explorerTab()).toHaveAttribute('aria-selected', 'true');
     });
 
     it('collapses the Git sidebar without remounting it or closing the detail, and reopens it after a tab switch', async () => {

@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { subscribeWorkspaceDockReveal } from '../WorkspaceDockToggle';
-import { setGitExplorerState } from './unifiedPanelTree';
 import { cocPageKindOf, parseCocAddress } from './unifiedPanelAddresses';
 import { onGitNavigatorDetailRequest } from './gitNavigatorContext';
 import { WORKSPACE_SCOPE_KEY } from './unifiedPanelTabsModel';
@@ -24,20 +23,14 @@ export function usePanelHostTabs({
     const [hostActiveId, setHostActiveId] = useState<string | null>(() => hostTabs?.[0]?.id ?? null);
     const [navigatorRequested, setNavigatorRequested] = useState(false);
     const hostActive = hostActiveId !== null && (hostTabs ?? []).some(tab => tab.id === hostActiveId) ? hostActiveId : null;
-    const gitActive = hostActive === null && cocPageKindOf(active?.browserUrl) === 'git';
+    const shownPage = hostActive === null ? cocPageKindOf(active?.browserUrl) : null;
+    const gitActive = shownPage === 'git';
+    const explorerActive = shownPage === 'explorer';
     const [gitNavigatorCollapsed, setGitNavigatorCollapsed] = useState(false);
-    const [gitExplorerOpen, setGitExplorerOpen] = useState(false);
     const [gitDetailOpen, setGitDetailOpen] = useState(() => {
         const address = parseCocAddress(active?.browserUrl ?? '');
         return 'kind' in address && address.kind === 'git' && !!address.view && address.view.type !== 'branch-range';
     });
-    useEffect(() => {
-        if (!gitActive) setGitExplorerOpen(false);
-    }, [gitActive]);
-    useEffect(() => {
-        setGitExplorerState(workspaceId, gitActive, gitActive && gitExplorerOpen);
-    }, [workspaceId, gitActive, gitExplorerOpen]);
-    useEffect(() => () => setGitExplorerState(workspaceId, false, false), [workspaceId]);
     const openGitDetail = useCallback(() => setGitDetailOpen(true), []);
     useEffect(() => onGitNavigatorDetailRequest(workspaceId, openGitDetail), [workspaceId, openGitDetail]);
     const [visitedHostTabs, setVisitedHostTabs] = useState<ReadonlySet<string>>(() => new Set());
@@ -72,7 +65,7 @@ export function usePanelHostTabs({
 
     return {
         hostActive, setHostActiveId, visitedHostTabs, navigatorRequested, setNavigatorRequested,
-        gitActive, gitExplorerOpen, setGitExplorerOpen, gitDetailOpen, setGitDetailOpen, openGitDetail,
+        gitActive, explorerActive, gitDetailOpen, setGitDetailOpen, openGitDetail,
         gitNavigatorCollapsed, setGitNavigatorCollapsed,
     };
 }

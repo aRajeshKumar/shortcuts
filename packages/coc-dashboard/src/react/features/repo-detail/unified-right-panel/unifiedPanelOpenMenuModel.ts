@@ -142,8 +142,7 @@ export interface OpenMenuActionsInput {
  *
  * Explorer is omitted (not disabled) when the target has no single file tree: a repo group's own root is the
  * synthetic `~/.coc/repos/group-<name>` directory, so a tree there would be meaningless. Selecting it opens the
- * panel's file-tree column rather than opening a tab — the entry keeps its position and label, but the Explorer is no
- * longer a tab kind. Notes stays enabled even for an unavailable target: notes belong to the panel's workspace, not
+ * panel's one `coc://explorer` tab. Notes stays enabled even for an unavailable target: notes belong to the panel's workspace, not
  * to the repo the terminal points at.
  *
  * Changes is the one entry that can be absent for a reason other than the target: it opens the selected chat's own

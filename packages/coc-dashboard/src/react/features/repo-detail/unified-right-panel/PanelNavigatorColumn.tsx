@@ -13,7 +13,7 @@ import type { PanelTreeReveal } from './usePanelTreeReveal';
 
 interface PanelNavigatorColumnProps extends
     Pick<UnifiedRightPanelProps, 'workspaceId' | 'filesPlaceholder' | 'explorerDeepLink' | 'dock'>,
-    Pick<PanelNavigator, 'mountedModes' | 'navigatorOpen' | 'navigatorCoversPanel' | 'modeColumnVisible' | 'treeResize' | 'treeWidth'>,
+    Pick<PanelNavigator, 'mountedModes' | 'navigatorOpen' | 'navigatorFills' | 'modeColumnVisible' | 'treeResize' | 'treeWidth'>,
     Pick<PanelOwners, 'targetRoutingRef'>,
     Pick<PanelTreeReveal, 'treeRevealRequest'>,
     Pick<PanelFileOpening, 'recordExplorerRoute' | 'openTreeFile' | 'openSearchMatch'> {
@@ -24,13 +24,13 @@ interface PanelNavigatorColumnProps extends
 }
 
 export function PanelNavigatorColumn({
-    workspaceId, filesPlaceholder, explorerDeepLink, dock, width, mountedModes, navigatorOpen, navigatorCoversPanel, modeColumnVisible,
+    workspaceId, filesPlaceholder, explorerDeepLink, dock, width, mountedModes, navigatorOpen, navigatorFills, modeColumnVisible,
     treeResize, treeWidth, targetRoutingRef, treeRevealRequest, trackedTreeFile, recordExplorerRoute, openTreeFile, openSearchMatch,
 }: PanelNavigatorColumnProps) {
     const { mode, target } = dock;
     return (
         <div
-            className={cn('flex min-h-0', navigatorCoversPanel ? 'min-w-0 flex-1' : 'flex-shrink-0')}
+            className={cn('flex min-h-0', navigatorFills ? 'min-w-0 flex-1' : 'flex-shrink-0')}
             style={{ display: modeColumnVisible ? undefined : 'none' }}
             data-testid={navigatorOpen ? 'unified-panel-tree' : 'unified-panel-mode-column'}
             data-mode={mode}
@@ -42,7 +42,7 @@ export function PanelNavigatorColumn({
                     'hover:bg-accent/15 active:bg-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 transition-colors',
                     treeResize.isDragging && 'bg-accent/20',
                 )}
-                style={navigatorCoversPanel ? { display: 'none' } : undefined}
+                style={navigatorFills ? { display: 'none' } : undefined}
                 onMouseDown={treeResize.handleMouseDown}
                 onTouchStart={treeResize.handleTouchStart}
                 data-testid="unified-panel-tree-resize-handle"
@@ -55,8 +55,8 @@ export function PanelNavigatorColumn({
                 tabIndex={0}
             />
             <div
-                className={cn('flex min-h-0 flex-col overflow-hidden', navigatorCoversPanel ? 'min-w-0 flex-1' : 'flex-shrink-0')}
-                style={navigatorCoversPanel ? undefined : { width: treeWidth }}
+                className={cn('flex min-h-0 flex-col overflow-hidden', navigatorFills ? 'min-w-0 flex-1' : 'flex-shrink-0')}
+                style={navigatorFills ? undefined : { width: treeWidth }}
                 data-tree-width={treeWidth}
             >
                 {filesPlaceholder ? (
@@ -102,7 +102,7 @@ export function PanelNavigatorColumn({
                             routingRef={targetRoutingRef}
                             stateKey={targetRoutingRef ?? target}
                             onOpenMatch={openSearchMatch}
-                            narrow={!navigatorCoversPanel && treeWidth < 300}
+                            narrow={!navigatorFills && treeWidth < 300}
                         />
                     </div>
                 )}

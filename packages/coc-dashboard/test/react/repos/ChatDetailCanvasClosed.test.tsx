@@ -40,7 +40,7 @@ import { UnifiedCocPage } from '../../../src/react/features/repo-detail/unified-
 import { canvasPageResourceId } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelAddresses';
 import { clearUnifiedChatChanges, getUnifiedChatChanges, getUnifiedChatChangesEntry } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedChatChanges';
 import { activeTabId, closeTab, openTab, visibleTabs } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelTabsModel';
-import { updateUnifiedPanelState } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelOpen';
+import { openUnifiedPanelTab, updateUnifiedPanelState } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelOpen';
 
 // ── Hoisted mock state ──────────────────────────────────────────────────────
 
@@ -89,6 +89,10 @@ const { mockState } = vi.hoisted(() => ({
 // global setup stub is not applied to ChatDetail's transitive import graph under
 // vitest 4.x, so stub it file-locally — these tests never render an Excalidraw
 // canvas (CanvasPanel / source-canvas / whisper-diff are all mocked below).
+vi.mock('../../../src/react/shared/file-viewer/MonacoFileEditor', () => ({
+    MonacoFileEditor: () => <div data-testid="mock-monaco" />,
+    getMonacoLanguage: () => 'plaintext',
+}));
 vi.mock('@excalidraw/excalidraw', () => ({
     Excalidraw: () => null,
     restoreElements: (elements: unknown) => (Array.isArray(elements) ? elements : []),
@@ -560,93 +564,87 @@ describe('ChatDetail — no chat-owned AI canvas column', () => {
         await waitFor(() => expect(screen.queryByTestId('source-canvas-dock')).toBeNull());
     });
 
-    it('opens the hosted right-panel Explorer without creating a source canvas or resource tab, then hides only the tree', async () => {
-        updateUnifiedPanelState(WS_ID, prev => openTab(prev, {
-            kind: 'terminal', ownerWorkspaceId: WS_ID, chatId: null,
-            resourceId: 'terminal', label: 'Terminal',
-        }));
-        const tabsBefore = readUnifiedPanelState(WS_ID);
-        renderHostedChat('task-A');
-        const toggle = await screen.findByTestId('chat-explorer-toggle-btn');
-        expect(toggle.getAttribute('aria-pressed')).toBe('false');
-
-        fireEvent.click(toggle);
-        await waitFor(() => expect(toggle.getAttribute('aria-pressed')).toBe('true'));
-        expect(localStorage.getItem(workspaceDockOpenStorageKey(WS_ID))).toBe('1');
-        expect(readUnifiedTreeState(WS_ID).open).toBe(true);
-        expect(screen.queryByTestId('source-canvas-dock')).toBeNull();
-        expect(readUnifiedPanelState(WS_ID)).toBe(tabsBefore);
-
-        fireEvent.click(toggle);
-        await waitFor(() => expect(toggle.getAttribute('aria-pressed')).toBe('false'));
-        expect(readUnifiedTreeState(WS_ID).open).toBe(false);
-        expect(localStorage.getItem(workspaceDockOpenStorageKey(WS_ID))).toBe('1');
-        expect(readUnifiedPanelState(WS_ID)).toBe(tabsBefore);
-    });
-
-    it.each([false, true])('opens and closes Explorer from the chat header on Git (saved open: %s)', async savedOpen => {
+    /** The chat beside the real right panel, as every hosted layout mounts them. */
+    function renderChatWithPanel(panelWorkspaceId = WS_ID) {
         function Panel() {
-            const dock = useWorkspaceDock(WS_ID, undefined, 900);
-            return <UnifiedRightPanel workspaceId={WS_ID} chatId="task-A" dock={dock} gitNavigator={<div>Git files</div>} />;
+            const dock = useWorkspaceDock(panelWorkspaceId, undefined, 900);
+            return <UnifiedRightPanel workspaceId={panelWorkspaceId} chatId="task-A" dock={dock} gitNavigator={<div>Git files</div>} />;
         }
-        writeUnifiedTreeState(WS_ID, { open: savedOpen, width: 220 });
-        act(() => { openPanelWorkspaceResource('git', { workspaceId: WS_ID, routingRef: null, chatId: 'task-A' }); });
-        render(
+        return render(
             <Wrap>
-                <UnifiedPanelHostProvider host={{ workspaceId: WS_ID, chatId: 'task-A' }}>
+                <UnifiedPanelHostProvider host={{ workspaceId: panelWorkspaceId, chatId: 'task-A' }}>
                     <ChatDetail taskId="task-A" workspaceId={WS_ID} />
                     <Panel />
                 </UnifiedPanelHostProvider>
             </Wrap>,
         );
+    }
+    const explorerTabs = (scope = WS_ID) => visibleTabs(readUnifiedPanelState(scope), 'task-A').filter(tab => tab.browserUrl === 'coc://explorer');
+
+    it.each([false, true])('opens and closes the Explorer tab from the chat header on Git (tree saved open: %s)', async savedOpen => {
+        writeUnifiedTreeState(WS_ID, { open: savedOpen, width: 220 });
+        act(() => { openPanelWorkspaceResource('git', { workspaceId: WS_ID, routingRef: null, chatId: 'task-A' }); });
+        renderChatWithPanel();
         const toggle = await screen.findByTestId('chat-explorer-toggle-btn');
         await waitFor(() => expect(toggle.getAttribute('aria-pressed')).toBe('false'));
         expect(screen.getByTestId('unified-panel-mode-column').style.display).toBe('none');
         fireEvent.click(toggle);
         await waitFor(() => expect(toggle.getAttribute('aria-pressed')).toBe('true'));
         expect(screen.getByTestId('unified-panel-tree').style.display).toBe('');
+        expect(explorerTabs()).toHaveLength(1);
+        expect(screen.queryByTestId('source-canvas-dock')).toBeNull();
         fireEvent.click(toggle);
         await waitFor(() => expect(toggle.getAttribute('aria-pressed')).toBe('false'));
-        expect(screen.getByTestId('unified-panel-mode-column').style.display).toBe('none');
-        expect(readUnifiedTreeState(WS_ID).open).toBe(savedOpen);
+        expect(explorerTabs()).toHaveLength(0);
+        // Closing it leaves the Git tab, not a collapsed panel.
+        expect(localStorage.getItem(workspaceDockOpenStorageKey(WS_ID))).toBe('1');
     });
 
-    it('reopens a collapsed hosted panel when Explorer mode and its tree were already selected', async () => {
-        localStorage.setItem(workspaceDockModeStorageKey(WS_ID), 'explorer');
+    it('hides only the tree when it sits beside a file', async () => {
+        // Room for the chat, the file and the tree.
+        vi.stubGlobal('innerWidth', 1800);
         writeUnifiedTreeState(WS_ID, { open: true, width: 220 });
-        renderHostedChat('task-A');
+        act(() => {
+            openUnifiedPanelTab(WS_ID, { kind: 'file', ownerWorkspaceId: WS_ID, chatId: 'task-A', resourceId: 'src/a.ts', label: 'a.ts' });
+        });
+        renderChatWithPanel();
+        const toggle = await screen.findByTestId('chat-explorer-toggle-btn');
+        await waitFor(() => expect(toggle.getAttribute('aria-pressed')).toBe('true'));
+        const tabsBefore = readUnifiedPanelState(WS_ID);
+        fireEvent.click(toggle);
+        await waitFor(() => expect(toggle.getAttribute('aria-pressed')).toBe('false'));
+        expect(readUnifiedTreeState(WS_ID).open).toBe(false);
+        expect(readUnifiedPanelState(WS_ID)).toBe(tabsBefore);
+    });
+
+    it.each(['explorer', 'search'])('reopens a collapsed panel on the Explorer tab when it last showed %s', async mode => {
+        localStorage.setItem(workspaceDockModeStorageKey(WS_ID), mode);
+        renderChatWithPanel();
         const toggle = await screen.findByTestId('chat-explorer-toggle-btn');
         expect(toggle.getAttribute('aria-pressed')).toBe('false');
 
         fireEvent.click(toggle);
         await waitFor(() => expect(toggle.getAttribute('aria-pressed')).toBe('true'));
         expect(localStorage.getItem(workspaceDockOpenStorageKey(WS_ID))).toBe('1');
-        expect(readUnifiedTreeState(WS_ID).open).toBe(true);
-    });
-
-    it('switches the hosted navigator from Search to Explorer without collapsing the right panel', async () => {
-        localStorage.setItem(workspaceDockOpenStorageKey(WS_ID), '1');
-        localStorage.setItem(workspaceDockModeStorageKey(WS_ID), 'search');
-        writeUnifiedTreeState(WS_ID, { open: true, width: 220 });
-        renderHostedChat('task-A');
-        const toggle = await screen.findByTestId('chat-explorer-toggle-btn');
-
-        fireEvent.click(toggle);
-        await waitFor(() => expect(toggle.getAttribute('aria-pressed')).toBe('true'));
         expect(localStorage.getItem(workspaceDockModeStorageKey(WS_ID))).toBe('explorer');
-        expect(localStorage.getItem(workspaceDockOpenStorageKey(WS_ID))).toBe('1');
-        expect(readUnifiedTreeState(WS_ID).open).toBe(true);
     });
 
     it('opens the group-scoped Explorer without changing the member workspace dock', async () => {
         const groupId = 'group-example';
-        renderHostedChat('task-A', 'task-A', groupId);
+        renderChatWithPanel(groupId);
         fireEvent.click(await screen.findByTestId('chat-explorer-toggle-btn'));
 
-        await waitFor(() => expect(readUnifiedTreeState(groupId).open).toBe(true));
+        await waitFor(() => expect(explorerTabs(groupId)).toHaveLength(1));
         expect(localStorage.getItem(workspaceDockOpenStorageKey(groupId))).toBe('1');
-        expect(readUnifiedTreeState(WS_ID).open).toBe(false);
+        expect(explorerTabs()).toHaveLength(0);
         expect(localStorage.getItem(workspaceDockOpenStorageKey(WS_ID))).toBeNull();
+    });
+
+    it('files the Explorer tab when no panel is mounted to answer', async () => {
+        renderHostedChat('task-A');
+        fireEvent.click(await screen.findByTestId('chat-explorer-toggle-btn'));
+        expect(explorerTabs()).toHaveLength(1);
+        expect(localStorage.getItem(workspaceDockOpenStorageKey(WS_ID))).toBe('1');
     });
 
     it('keeps the source-canvas fallback when the panel hosts a different chat', async () => {

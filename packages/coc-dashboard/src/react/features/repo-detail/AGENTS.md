@@ -5,7 +5,8 @@ The repo view, the file explorer and the unified right panel.
 ## Right panel (`unified-right-panel/`)
 
 - It is the workspace's only right panel. Reuse existing views for files, diffs, terminals and canvases; do not add a second one.
-- Tools (Git, terminal, settings, notes, automation, canvas, artifact, Ralph) are `coc://` pages, not tab kinds.
+- Tools (Explorer, Git, terminal, settings, notes, automation, canvas, artifact, Ralph) are `coc://` pages, not tab kinds.
+- The file tree fills the Explorer tab, or sits as a column beside a file. No other tab shows it. Search shares its slot.
 - Three identities differ: the **panel scope** (storage; the project in a project view), the **tab owner** (workspace plus route, used for every call) and the **dock target** (where new tabs open). Changing the target never moves open tabs.
 - Files, diffs and pastes belong to the selected chat. Hand-opened web tabs belong to the chat that opened them. Pull requests and notes belong to the workspace.
 - `unifiedPanelTabsModel.ts` is pure, and no-op updates return the same state object.

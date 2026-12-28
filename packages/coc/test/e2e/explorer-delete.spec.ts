@@ -107,6 +107,8 @@ test('keeps the destructive menu and confirmation usable in a narrow desktop pan
     await expect(panel).toHaveAttribute('data-expanded', 'true');
     const tree = page.locator('[data-testid="unified-panel-explorer-mode"]');
     await expect(tree).toBeVisible();
+    // Beside a file the tree is a column, which can get narrow.
+    await tree.getByTestId(`tree-node-${name}`).click();
     const resize = page.getByRole('separator', { name: 'Resize file tree' });
     await resize.hover();
     const minimum = Number(await resize.getAttribute('aria-valuemin'));

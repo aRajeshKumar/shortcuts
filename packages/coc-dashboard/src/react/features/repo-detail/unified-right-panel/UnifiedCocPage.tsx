@@ -42,6 +42,8 @@ export function UnifiedCocPage({ page, active, terminalOpenRequest, reloadNonce 
             return <ChatTerminalTab page={page} active={active} />;
         case 'automation':
             return <AutomationPage chatId={page.chatId} />;
+        case 'explorer':
+            return null;
         case 'notes':
             return <NotesView
                 workspaceId={page.ownerWorkspaceId}

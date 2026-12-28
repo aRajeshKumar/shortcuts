@@ -272,6 +272,15 @@ export function gitPageInput(context: BrowserOpenContext, address?: { gitMemberI
     };
 }
 
+/** The panel's Explorer page: one per panel, showing the repo the panel points at. */
+export function explorerPageInput(context: Omit<BrowserOpenContext, 'browserChatId'>): OpenUnifiedTabInput {
+    return {
+        ...browserOpenInput({ ...context, browserChatId: null }, formatCocAddress({ kind: 'explorer' })),
+        resourceId: 'coc-explorer',
+        label: tr('repoDetail.explorer'),
+    };
+}
+
 /**
  * The status page of one Ralph session: `coc://ralph/<sessionId>`, owned by the workspace whose server runs the
  * session. Workspace-global (no owning chat), so it stays while the main pane moves between the session's iteration

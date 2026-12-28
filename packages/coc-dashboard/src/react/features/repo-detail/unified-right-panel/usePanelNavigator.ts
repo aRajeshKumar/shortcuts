@@ -1,19 +1,25 @@
-/** The Explorer and Search column: whether it shows, over or beside the tab, how wide it is, and its toggles. */
+/** The Explorer and Search: whether they fill the panel (the Explorer tab) or show as a column, how wide, and the toggles. */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useResizablePanel } from '../../../hooks/ui/useResizablePanel';
 import { setWorkspaceDockOpen } from '../WorkspaceDockToggle';
-import { UNIFIED_TREE_MIN_WIDTH, isUnifiedTreeVisible, unifiedTreeFits, clampUnifiedTreeWidth, maxUnifiedTreeWidth, useUnifiedPanelTree } from './unifiedPanelTree';
+import { UNIFIED_TREE_MIN_WIDTH, isUnifiedTreeVisible, unifiedTreeFits, clampUnifiedTreeWidth, maxUnifiedTreeWidth, setExplorerShown, useUnifiedPanelTree } from './unifiedPanelTree';
 import { cocPageKindOf } from './unifiedPanelAddresses';
 import { migrateUnifiedPanelState } from './unifiedPanelStore';
+import { panelExplorerInput } from './unifiedPanelWorkspaceResources';
+import type { UnifiedTabKind } from './unifiedPanelTabsModel';
 import type { UnifiedRightPanelProps } from './UnifiedRightPanel';
 import type { PanelHostTabs } from './usePanelHostTabs';
 import type { UnifiedPanelTabsApi } from './useUnifiedPanelTabs';
 
+/** Tabs the Explorer column may sit beside. Any other tab leaves the Explorer to its own tab. */
+const FILE_TAB_KINDS: ReadonlySet<UnifiedTabKind> = new Set<UnifiedTabKind>(['file', 'external', 'html-page']);
+
 interface UsePanelNavigatorOptions extends
-    Pick<UnifiedRightPanelProps, 'workspaceId' | 'hostTabs' | 'dock'>,
-    Pick<UnifiedPanelTabsApi, 'active' | 'activeId'>,
-    Pick<PanelHostTabs, 'hostActive' | 'setHostActiveId' | 'navigatorRequested' | 'setNavigatorRequested' | 'gitActive' | 'gitExplorerOpen' | 'setGitExplorerOpen'> {
+    Pick<UnifiedRightPanelProps, 'workspaceId' | 'routingRef' | 'hostTabs' | 'dock'>,
+    Pick<UnifiedPanelTabsApi, 'tabs' | 'active' | 'activeId' | 'activate' | 'open'>,
+    Pick<PanelHostTabs, 'hostActive' | 'setHostActiveId' | 'navigatorRequested' | 'setNavigatorRequested' | 'explorerActive'> {
+    chatId: string | null;
     hostOwnsVisibility: boolean;
     /** The panel's width; a panel that fills the screen is as wide as the screen. */
     width: number;
@@ -21,14 +27,15 @@ interface UsePanelNavigatorOptions extends
 }
 
 export function usePanelNavigator({
-    workspaceId, hostTabs, dock, active, activeId, hostActive, setHostActiveId, navigatorRequested, setNavigatorRequested,
-    gitActive, gitExplorerOpen, setGitExplorerOpen, hostOwnsVisibility, width, fillsScreen,
+    workspaceId, routingRef, chatId, hostTabs, dock, tabs, active, activeId, activate, open, hostActive, setHostActiveId, navigatorRequested, setNavigatorRequested,
+    explorerActive, hostOwnsVisibility, width, fillsScreen,
 }: UsePanelNavigatorOptions) {
     const { isOpen, mode } = dock;
     // Panel-level, not per-tab: the navigator width stays put across tab
     // switches, mode switches, a collapse, and a reload.
     const tree = useUnifiedPanelTree(workspaceId);
-    const navigatorOpen = gitActive && mode === 'explorer' ? gitExplorerOpen : tree.state.open;
+    const besideFile = active !== null && FILE_TAB_KINDS.has(active.kind);
+    const navigatorOpen = explorerActive || (tree.state.open && (mode === 'search' || besideFile));
 
     // Bring an older persisted layout up to the current codec, once per panel scope. It runs in an effect rather than
     // in the store's read because it writes: an `explorer` tab from the previous version restores as "open the tree
@@ -36,10 +43,11 @@ export function usePanelNavigator({
     useEffect(() => {
         migrateUnifiedPanelState(workspaceId);
     }, [workspaceId]);
-    // Too narrow for Explorer/Search beside the tab: they take the whole panel when asked for.
+    // Too narrow for Search beside the tab: it takes the whole panel when asked for. The Explorer has its tab.
     const navigatorFillsPanel = !unifiedTreeFits(width, fillsScreen);
-    const navigatorCoversPanel = navigatorRequested && navigatorOpen && navigatorFillsPanel;
-    const modeColumnVisible = isUnifiedTreeVisible({ ...tree.state, open: navigatorOpen }, width, fillsScreen) || navigatorCoversPanel;
+    const navigatorCoversPanel = navigatorRequested && navigatorOpen && navigatorFillsPanel && mode === 'search';
+    const navigatorFills = explorerActive || navigatorCoversPanel;
+    const modeColumnVisible = isUnifiedTreeVisible({ ...tree.state, open: navigatorOpen }, width, fillsScreen) || navigatorFills;
     useEffect(() => {
         if (!navigatorFillsPanel) setNavigatorRequested(false);
     }, [navigatorFillsPanel]);
@@ -47,28 +55,34 @@ export function usePanelNavigator({
     useEffect(() => {
         if (hostOwnsVisibility && hostActive === null && activeId === null && !modeColumnVisible) setHostActiveId(hostTabs?.[0]?.id ?? null);
     }, [hostOwnsVisibility, hostActive, activeId, modeColumnVisible, hostTabs]);
-    // The Explorer/Search column lives behind the host tabs, so showing it, from
-    // here or from outside (a chat's folder button), leaves the host tab. Read from
-    // the saved column, not `navigatorOpen`: that also changes when a host tab takes
-    // over from Git, which would send the user straight back to Git.
-    const navigatorKey = tree.state.open ? mode : null;
-    const previousNavigatorKey = useRef(navigatorKey);
+    // Arriving on the Explorer tab shows the tree; Search can take its place from there.
     useEffect(() => {
-        const previous = previousNavigatorKey.current;
-        previousNavigatorKey.current = navigatorKey;
-        if (hostOwnsVisibility && navigatorKey !== null && navigatorKey !== previous) setHostActiveId(null);
-    }, [hostOwnsVisibility, navigatorKey]);
-    // Opens (never toggles) the Explorer navigator. `selectMode` closes the whole panel when its mode is already
-    // selected, which is what the To-do tab leaves behind after hiding the tree.
-    const showExplorer = useCallback((openForFile = false) => {
+        if (explorerActive && isOpen && mode !== 'explorer') dock.selectMode('explorer');
+    }, [explorerActive, isOpen]);
+    const explorerShown = isOpen && hostActive === null && mode === 'explorer' && modeColumnVisible;
+    useEffect(() => {
+        setExplorerShown(workspaceId, explorerShown);
+        return () => setExplorerShown(workspaceId, false);
+    }, [workspaceId, explorerShown]);
+
+    // Puts the tree beside files, without opening anything. `selectMode` closes the whole panel when its mode is
+    // already selected.
+    const showTreeBesideFiles = useCallback(() => {
         if (!isOpen || mode !== 'explorer') dock.selectMode('explorer');
         setWorkspaceDockOpen(workspaceId, true);
-        const returningToGit = cocPageKindOf(active?.browserUrl) === 'git';
-        if (returningToGit) setGitExplorerOpen(true);
-        if (!returningToGit || openForFile) tree.setOpen(true);
-        setNavigatorRequested(navigatorFillsPanel);
+        tree.setOpen(true);
+        setNavigatorRequested(false);
         setHostActiveId(null);
-    }, [dock, isOpen, mode, tree, active?.browserUrl, navigatorFillsPanel, workspaceId]);
+    }, [dock, isOpen, mode, tree, workspaceId]);
+    // Opens (never toggles) the Explorer tab. Files opened from it keep the tree beside them.
+    const showExplorer = useCallback(() => {
+        showTreeBesideFiles();
+        const existing = tabs.find(tab => cocPageKindOf(tab.browserUrl) === 'explorer');
+        if (existing) activate(existing.id);
+        else open(panelExplorerInput({ workspaceId, routingRef: routingRef ?? null, chatId }));
+    }, [showTreeBesideFiles, tabs, activate, open, workspaceId, routingRef, chatId]);
+    /** The tree beside the file on screen when there is one with room for it, else the Explorer tab. */
+    const showTree = besideFile && hostActive === null && !navigatorFillsPanel ? showTreeBesideFiles : showExplorer;
 
     // The column's drag.
     const treeResize = useResizablePanel({
@@ -100,22 +114,27 @@ export function usePanelNavigator({
     }, [isOpen, mode]);
 
     const toggleNavigator = useCallback((next: typeof mode) => {
+        if (explorerActive) {
+            const shown = next === mode ? 'explorer' : next;
+            if (shown !== mode) dock.selectMode(shown);
+            return;
+        }
         if (modeColumnVisible && mode === next) {
-            if (gitActive && next === 'explorer') setGitExplorerOpen(false);
-            else tree.setOpen(false);
+            tree.setOpen(false);
             return;
         }
         if (next === 'explorer') {
-            showExplorer();
+            showTree();
             return;
         }
         if (mode !== next) dock.selectMode(next);
         tree.setOpen(true);
         setNavigatorRequested(navigatorFillsPanel);
-    }, [dock, mode, modeColumnVisible, navigatorFillsPanel, tree, gitActive, showExplorer]);
+    }, [dock, mode, modeColumnVisible, navigatorFillsPanel, tree, explorerActive, showTree]);
 
     return {
-        tree, navigatorOpen, navigatorCoversPanel, modeColumnVisible, mountedModes, treeResize, treeWidth, showExplorer, toggleNavigator,
+        tree, navigatorOpen, navigatorCoversPanel, navigatorFills, modeColumnVisible, explorerShown, mountedModes, treeResize, treeWidth,
+        showExplorer, showTree, showTreeBesideFiles, toggleNavigator,
     };
 }
 

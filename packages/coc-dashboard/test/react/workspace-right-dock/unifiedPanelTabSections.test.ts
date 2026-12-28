@@ -10,13 +10,15 @@ const tab = (id: string, kind: UnifiedTabKind = 'file'): UnifiedPanelTab => ({
 const page = (id: string, url: string): UnifiedPanelTab => ({ ...tab(id, 'browser'), browserUrl: url, chatId: null });
 
 const automation = page('auto', 'coc://automation');
+const explorer = page('explorer', 'coc://explorer');
 const git = page('git', 'coc://git/abc1234');
 const canvas = page('canvas', 'coc://canvas/kusto-1');
 const artifact = page('artifact', 'coc://artifact/plan-1');
 
 describe('stripSectionForTab', () => {
-    it('puts Automation, Git, and Canvas/Artifact pages in their own sections', () => {
+    it('puts Automation, Explorer, Git, and Canvas/Artifact pages in their own sections', () => {
         expect(stripSectionForTab(automation)).toBe('automation');
+        expect(stripSectionForTab(explorer)).toBe('explorer');
         expect(stripSectionForTab(git)).toBe('git');
         expect(stripSectionForTab(page('member-git', 'coc://git/member/repo-b/working-changes'))).toBe('git');
         expect(stripSectionForTab(canvas)).toBe('canvas');
@@ -34,15 +36,16 @@ describe('stripSectionForTab', () => {
 });
 
 describe('stripSections / orderStripTabs', () => {
-    it('orders Automation, Git, Canvas, then the rest, keeping saved order inside each section', () => {
-        const saved = [tab('f1'), artifact, tab('w', 'browser'), git, canvas, tab('f2'), automation];
+    it('orders Automation, Explorer, Git, Canvas, then the rest, keeping saved order inside each section', () => {
+        const saved = [tab('f1'), artifact, tab('w', 'browser'), git, canvas, tab('f2'), explorer, automation];
         expect(stripSections(saved).map(entry => [entry.section, entry.tabs.map(item => item.id)])).toEqual([
             ['automation', ['auto']],
+            ['explorer', ['explorer']],
             ['git', ['git']],
             ['canvas', ['artifact', 'canvas']],
             ['other', ['f1', 'w', 'f2']],
         ]);
-        expect(orderStripTabs(saved).map(item => item.id)).toEqual(['auto', 'git', 'artifact', 'canvas', 'f1', 'w', 'f2']);
+        expect(orderStripTabs(saved).map(item => item.id)).toEqual(['auto', 'explorer', 'git', 'artifact', 'canvas', 'f1', 'w', 'f2']);
     });
 
     it('omits empty sections and never caps how many tabs show', () => {

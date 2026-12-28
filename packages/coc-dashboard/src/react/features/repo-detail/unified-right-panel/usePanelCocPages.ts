@@ -9,13 +9,15 @@ import { unifiedTabId } from './unifiedPanelTabsModel';
 import { tr } from '../../../../i18n';
 import type { ChatAutomationOwner } from './chatAutomationModel';
 import type { UnifiedRightPanelProps } from './UnifiedRightPanel';
+import type { PanelNavigator } from './usePanelNavigator';
 import type { PanelOwners } from './usePanelOwners';
 import type { UnifiedPanelTabsApi } from './useUnifiedPanelTabs';
 
 interface UsePanelCocPagesOptions extends
     Pick<UnifiedRightPanelProps, 'workspaceId' | 'routingRef' | 'dock'>,
     Pick<UnifiedPanelTabsApi, 'state' | 'tabs' | 'automationId' | 'activate' | 'open'>,
-    Pick<PanelOwners, 'targetRoutingRef' | 'targetLabel'> {
+    Pick<PanelOwners, 'targetRoutingRef' | 'targetLabel'>,
+    Pick<PanelNavigator, 'showExplorer'> {
     chatId: string | null;
     /** The selected chat's workspace, once the chat is on screen. */
     chatOwner: ChatAutomationOwner | null;
@@ -25,7 +27,7 @@ interface UsePanelCocPagesOptions extends
 }
 
 export function usePanelCocPages({
-    workspaceId, routingRef, chatId, dock, state, tabs, automationId, activate, open, targetRoutingRef, targetLabel, chatOwner, settingsOwner, setMenuOpen,
+    workspaceId, routingRef, chatId, dock, state, tabs, automationId, activate, open, targetRoutingRef, targetLabel, chatOwner, settingsOwner, showExplorer, setMenuOpen,
 }: UsePanelCocPagesOptions) {
     const { target } = dock;
     // Terminal, Settings and Canvas are `coc://` pages in web tabs. The text never names an owner: Settings uses the
@@ -56,6 +58,7 @@ export function usePanelCocPages({
         if (address.kind === 'ralph') {
             return { kind: 'ralph', ownerWorkspaceId: tab.ownerWorkspaceId, ownerRoutingRef: tab.ownerRoutingRef, sessionId: address.sessionId };
         }
+        if (address.kind === 'explorer') return { kind: 'explorer' };
         if (address.kind === 'automation') {
             const pageChat = tab.browserChatId ?? chatId;
             return pageChat ? { kind: 'automation', chatId: pageChat } : tr('repoDetail.openAChatToSeeIts');
@@ -87,6 +90,11 @@ export function usePanelCocPages({
             if (automationId === null) return tr('repoDetail.openAChatToSeeIts');
             setMenuOpen(false);
             activate(automationId);
+            return;
+        }
+        if (address.kind === 'explorer') {
+            setMenuOpen(false);
+            showExplorer();
             return;
         }
         if (address.kind === 'notes') {
@@ -138,7 +146,7 @@ export function usePanelCocPages({
         if (page.kind !== 'terminal') return;
         const id = existing?.id ?? unifiedTabId(input);
         setCocOpenRequests(prev => ({ ...prev, [id]: (prev[id] ?? 0) + 1 }));
-    }, [workspaceId, routingRef, target, targetRoutingRef, targetLabel, chatId, resolveCocPage, tabs, open, activate, automationId, chatOwner]);
+    }, [workspaceId, routingRef, target, targetRoutingRef, targetLabel, chatId, resolveCocPage, tabs, open, activate, automationId, chatOwner, showExplorer]);
 
     return { settingsAvailable, resolveCocPage, cocOpenRequests, openCocPage };
 }

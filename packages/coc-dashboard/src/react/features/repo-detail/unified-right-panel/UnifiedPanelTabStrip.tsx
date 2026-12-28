@@ -153,11 +153,18 @@ export const AUTOMATION_ICON = (
     </svg>
 );
 
+const EXPLORER_ICON = (
+    <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" aria-hidden="true">
+        <path d="M1.8 12.8V3.4h4.4l1.4 1.8h6.6v7.6z" />
+    </svg>
+);
+
 const COC_PAGE_ICONS: Readonly<Record<CocAddress['kind'], JSX.Element>> = {
     settings: SETTINGS_ICON,
     terminal: TERMINAL_ICON,
     'chat-terminal': TERMINAL_ICON,
     automation: AUTOMATION_ICON,
+    explorer: EXPLORER_ICON,
     canvas: CANVAS_ICON,
     artifact: ARTIFACT_ICON,
     notes: NOTES_ICON,

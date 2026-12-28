@@ -42,8 +42,8 @@ export interface PersistedNotesView {
  * Terminal, Settings and Canvas are not kinds: they are `coc://` pages shown in a `browser` tab
  * (`unifiedPanelAddresses`).
  *
- * There is deliberately no `explorer` kind: the file tree is a panel-level column (`unifiedPanelTree`), not a tab, so
- * it cannot be closed by accident, duplicated per chat, or ordered among resources.
+ * There is no `explorer` kind either: the Explorer tab is the `coc://explorer` page, and beside a file the same tree is
+ * a panel-level column (`unifiedPanelTree`).
  *
  * `external` is a read-only standard-library or dependency source a language server named as a definition. Its
  * `resourceId` is the opaque capability the owning host issued — never a path — so it has no entry in the "+" menu

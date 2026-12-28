@@ -14,12 +14,12 @@ import { openWorkspaceDock } from '../WorkspaceDockToggle';
 import { updateUnifiedPanelState } from './unifiedPanelOpen';
 import { useUnifiedPanelHost } from './unifiedPanelHost';
 import { activeTabId, openTab, unifiedTabId, type OpenUnifiedTabInput } from './unifiedPanelTabsModel';
-import { browserOpenInput, gitPageInput, notesPageInput, openCocPageTab } from './unifiedBrowserTabs';
+import { browserOpenInput, explorerPageInput, gitPageInput, notesPageInput, openCocPageTab } from './unifiedBrowserTabs';
 import { tr } from '../../../../i18n';
 import { requestGitNavigatorDetail } from './gitNavigatorContext';
 
-export type PanelWorkspaceResourceKind = 'notes' | 'settings' | 'terminal' | 'git' | 'pull-requests';
-type PanelTabResourceKind = Exclude<PanelWorkspaceResourceKind, 'settings' | 'terminal' | 'notes' | 'git'>;
+export type PanelWorkspaceResourceKind = 'notes' | 'settings' | 'terminal' | 'git' | 'explorer' | 'pull-requests';
+type PanelTabResourceKind = Exclude<PanelWorkspaceResourceKind, 'settings' | 'terminal' | 'notes' | 'git' | 'explorer'>;
 
 export interface PanelWorkspaceResourceOwner {
     /** The panel's scope and the resource owner: a raw repo or group workspace id. */
@@ -78,6 +78,11 @@ export function panelGitInput(
     }, address);
 }
 
+/** The panel workspace's `coc://explorer` page. */
+export function panelExplorerInput(owner: PanelWorkspaceResourceOwner): OpenUnifiedTabInput {
+    return explorerPageInput({ ownerWorkspaceId: owner.workspaceId, ownerRoutingRef: owner.routingRef, chatId: owner.chatId });
+}
+
 /**
  * Open (or focus) `owner`'s resource tab and reveal its panel; returns the tab id. A `notePath` selects that note in
  * the Notes tab, mounted or not. A `gitMemberId`/`view` deep-links the Git page, mounted or not. The tab goes into
@@ -92,8 +97,8 @@ export function openPanelWorkspaceResource(
     const scope = options.scopeWorkspaceId ?? owner.workspaceId;
     // The repo's name on a tab of another repo than the panel's, so two repos' tabs can be told apart.
     const labelled = (input: OpenUnifiedTabInput): OpenUnifiedTabInput => (options.repoLabel ? { ...input, repoLabel: options.repoLabel } : input);
-    if (kind === 'settings' || kind === 'terminal') {
-        const input = labelled(panelPageInput(kind, owner));
+    if (kind === 'settings' || kind === 'terminal' || kind === 'explorer') {
+        const input = labelled(kind === 'explorer' ? panelExplorerInput(owner) : panelPageInput(kind, owner));
         updateUnifiedPanelState(scope, prev => {
             const opened = openCocPageTab(prev, input);
             id = activeTabId(opened, owner.chatId) ?? '';

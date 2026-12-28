@@ -151,5 +151,7 @@ test('Explorer opens from the menu when Threads covers Git', async ({ page }, te
     await page.getByTestId('unified-panel-open-explorer').click();
     await expect(page.getByTestId('unified-panel-tree')).toBeVisible();
     await expect(page.getByText('Explorer fixture')).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Explorer' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('unified-panel-views')).toBeHidden();
     await page.screenshot({ path: testInfo.outputPath('git-explorer-1440.png') });
 });

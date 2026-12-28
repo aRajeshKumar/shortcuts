@@ -124,6 +124,7 @@ import {
     clearUnifiedPanelState,
     readUnifiedPanelState,
 } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
+import { openPanelWorkspaceResource } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelWorkspaceResources';
 import { openUnifiedPanelTab } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelOpen';
 import {
     clearUnifiedTreeState,
@@ -259,7 +260,7 @@ describe('unified panel quick open', () => {
     });
 
     it('focuses Filter files on Ctrl+F when focus is in the Explorer navigator', () => {
-        writeUnifiedTreeState(WS, { open: true, width: 220 });
+        openPanelWorkspaceResource('explorer', { workspaceId: WS, routingRef: null, chatId: null });
         renderPanel();
         const explorer = screen.getByTestId('mock-explorer');
         explorer.focus();
@@ -277,7 +278,7 @@ describe('unified panel quick open', () => {
     });
 
     it('focuses Filter files on Cmd+F too', () => {
-        writeUnifiedTreeState(WS, { open: true, width: 220 });
+        openPanelWorkspaceResource('explorer', { workspaceId: WS, routingRef: null, chatId: null });
         renderPanel();
         const explorer = screen.getByTestId('mock-explorer');
         explorer.focus();
@@ -660,6 +661,9 @@ describe('unified panel quick open', () => {
     });
 
     it('still opens with the tree column already expanded', () => {
+        openUnifiedPanelTab(WS, {
+            kind: 'file', ownerWorkspaceId: WS, chatId: null, resourceId: 'src/app.ts', label: 'app.ts',
+        });
         writeUnifiedTreeState(WS, { open: true, width: 220 });
         renderPanel();
         expect(screen.getByTestId('unified-panel-tree')).toBeTruthy();

@@ -3,15 +3,16 @@ import type { UnifiedPanelTab } from './unifiedPanelTabsModel';
 
 /**
  * The strip's fixed sections, in display order: the chat's Automation page,
- * Git pages, Canvas and Artifact pages, then every other tab.
+ * the Explorer, Git pages, Canvas and Artifact pages, then every other tab.
  */
-export type UnifiedTabStripSection = 'automation' | 'git' | 'canvas' | 'other';
+export type UnifiedTabStripSection = 'automation' | 'explorer' | 'git' | 'canvas' | 'other';
 
-export const UNIFIED_TAB_STRIP_SECTIONS: readonly UnifiedTabStripSection[] = ['automation', 'git', 'canvas', 'other'];
+export const UNIFIED_TAB_STRIP_SECTIONS: readonly UnifiedTabStripSection[] = ['automation', 'explorer', 'git', 'canvas', 'other'];
 
 export function stripSectionForTab(tab: Pick<UnifiedPanelTab, 'browserUrl'>): UnifiedTabStripSection {
     switch (cocPageKindOf(tab.browserUrl)) {
         case 'automation': return 'automation';
+        case 'explorer': return 'explorer';
         case 'git': return 'git';
         case 'canvas':
         case 'artifact':

@@ -17,11 +17,11 @@ import type { PanelOwners } from './usePanelOwners';
 interface UsePanelQuickOpenOptions extends
     Pick<UnifiedRightPanelProps, 'routingRef' | 'repoGroup' | 'dock'>,
     Pick<PanelOwners, 'targetRoutingRef' | 'targetLabel'>,
-    Pick<PanelNavigator, 'showExplorer'>,
+    Pick<PanelNavigator, 'showTreeBesideFiles'>,
     Pick<PanelFileOpening, 'openTreeFile' | 'openNavigationFile' | 'openFileForOwner'> {}
 
 export function usePanelQuickOpen({
-    routingRef, repoGroup, dock, targetRoutingRef, targetLabel, showExplorer, openTreeFile, openNavigationFile, openFileForOwner,
+    routingRef, repoGroup, dock, targetRoutingRef, targetLabel, showTreeBesideFiles, openTreeFile, openNavigationFile, openFileForOwner,
 }: UsePanelQuickOpenOptions) {
     const { target } = dock;
     // ------------------------------------------------------------------
@@ -48,7 +48,7 @@ export function usePanelQuickOpen({
         setExactOpenVisible(false);
         // The open bit is set even when the panel is currently too narrow for `isUnifiedTreeVisible` to show the
         // column: the bit is what the user asked for, and widening the panel later brings the tree back.
-        showExplorer(true);
+        showTreeBesideFiles();
         if (filePath.startsWith(TRUSTED_PATH_PREFIX)) {
             const name = trustedFileName(filePath.slice(TRUSTED_PATH_PREFIX.length));
             openTreeFile({ path: filePath, name }, { preview: false });
@@ -56,7 +56,7 @@ export function usePanelQuickOpen({
         }
         const name = filePath.includes('/') ? filePath.slice(filePath.lastIndexOf('/') + 1) : filePath;
         openTreeFile({ path: filePath, name }, { preview: true });
-    }, [showExplorer, openTreeFile]);
+    }, [showTreeBesideFiles, openTreeFile]);
 
     /** A row picked in the palette, file or symbol. */
     const handleQuickOpenSelect = useCallback(async (
@@ -102,7 +102,7 @@ export function usePanelQuickOpen({
         // Past the liveness and routing guards this pick is going to open something, so the palette is done —
         // otherwise it stays stacked over the file it just opened. The single-repo branch closes the same way.
         setQuickOpenVisible(false);
-        showExplorer(true);
+        showTreeBesideFiles();
         const name = fileNameOf(result.path);
         if (position) {
             openNavigationFile({ path: result.path, name, ...position }, {
@@ -126,7 +126,7 @@ export function usePanelQuickOpen({
         repoGroup,
         target,
         dock,
-        showExplorer,
+        showTreeBesideFiles,
         openFileForOwner,
         handlePanelFileSelect,
         routingRef,

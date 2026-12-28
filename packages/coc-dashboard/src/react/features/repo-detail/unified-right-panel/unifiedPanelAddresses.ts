@@ -1,7 +1,7 @@
 /**
  * unifiedPanelAddresses — the `coc://` pages a web tab can show.
  *
- * Automation, Settings, Terminal, a chat's own terminal, Canvas, Artifact, Notes, Git and Ralph exist only as these pages; there is no
+ * Automation, Explorer, Settings, Terminal, a chat's own terminal, Canvas, Artifact, Notes, Git and Ralph exist only as these pages; there is no
  * dedicated tab kind for them. An address names a page only, never an owner: the panel resolves the owner from the
  * tab and the selected chat, so text can never route a repo group or remote clone to the wrong repo. `coc://` is
  * parsed here only; it never reaches a webview, browser URL normalization, history or site approval.
@@ -16,6 +16,7 @@ export type CocAddress =
     | { kind: 'settings' }
     | { kind: 'terminal' }
     | { kind: 'automation' }
+    | { kind: 'explorer' }
     | { kind: 'chat-terminal' }
     | { kind: 'canvas'; canvasId: string }
     | { kind: 'artifact'; artifactId: string }
@@ -109,7 +110,7 @@ export function parseCocAddress(text: string): CocAddress | { error: string } {
     const parts = rest.replace(/\/+$/, '').split('/');
     const host = parts[0].toLowerCase();
     if (!host || parts.some(part => part === '')) return { error: COC_ADDRESS_INVALID };
-    if (host === 'settings' || host === 'terminal' || host === 'automation' || host === 'chat-terminal') {
+    if (host === 'settings' || host === 'terminal' || host === 'automation' || host === 'explorer' || host === 'chat-terminal') {
         return parts.length === 1 ? { kind: host } : { error: COC_ADDRESS_INVALID };
     }
     if (host === 'canvas' || host === 'artifact') {
@@ -207,6 +208,7 @@ export function cocAddressLabel(address: CocAddress): string {
     if (address.kind === 'canvas') return tr('repoDetail.canvas');
     if (address.kind === 'artifact') return tr('repoDetail.artifact');
     if (address.kind === 'notes') return tr('repoDetail.notes');
+    if (address.kind === 'explorer') return tr('repoDetail.explorer');
     if (address.kind === 'git') return tr('repoDetail.git');
     if (address.kind === 'ralph') return 'Ralph';
     return tr('repoDetail.automation');
@@ -220,6 +222,8 @@ export type CocPage =
     | { kind: 'settings'; ownerKey: string }
     | { kind: 'terminal'; ownerWorkspaceId: string; ownerRoutingRef?: string | null }
     | { kind: 'automation'; chatId: string }
+    /** The panel draws the file tree itself, for whichever repo it points at. */
+    | { kind: 'explorer' }
     | { kind: 'chat-terminal'; ownerWorkspaceId: string; ownerRoutingRef?: string | null; scopeWorkspaceId: string; chatId: string }
     | {
         /** A Canvas or Artifact page: both edit one record through the canvas API. */

@@ -26,7 +26,7 @@ interface UsePanelFileOpeningOptions extends
     Pick<PanelTabClosing, 'pendingPreviewOpen' | 'requestClose' | 'closeTab'>,
     Pick<PanelOwners, 'targetRoutingRef' | 'targetLabel'>,
     Pick<PanelHostTabs, 'setNavigatorRequested'>,
-    Pick<PanelNavigator, 'showExplorer'>,
+    Pick<PanelNavigator, 'showExplorer' | 'showTreeBesideFiles'>,
     Pick<PanelTreeReveal, 'setTreeRevealRequest'> {
     chatId: string | null;
     dirtyIds: ReadonlySet<string>;
@@ -38,7 +38,7 @@ export function usePanelFileOpening({
     workspaceId, routingRef, chatId, dock, active, activeId, activate, open, openPreview, previewToReplace,
     navigationHistoryRef, setNavigationHistory, pendingNavigationReason, navigationControllers, pendingReplay,
     activeIdRef, tabsRef, restoreNavigationLocation, prepareFileNavigation, pendingPreviewOpen, requestClose, closeTab,
-    targetRoutingRef, targetLabel, setNavigatorRequested, showExplorer, setTreeRevealRequest, dirtyIds, errorIds, fileIdentity,
+    targetRoutingRef, targetLabel, setNavigatorRequested, showExplorer, showTreeBesideFiles, setTreeRevealRequest, dirtyIds, errorIds, fileIdentity,
 }: UsePanelFileOpeningOptions) {
     const { target } = dock;
     // Reusing the preview slot destroys the outgoing buffer, so it goes through the same unsaved-edits guard a close
@@ -185,10 +185,12 @@ export function usePanelFileOpening({
             }
             if (explorerRouteRef.current === location.hash) return;
             explorerRouteRef.current = location.hash;
-            showExplorer();
             const path = decodeSegment(segments.slice(3).join('/'));
+            const name = path?.split('/').pop() ?? '';
+            // A file link shows the tree beside the file; any other opens the Explorer tab.
+            if (name.includes('.')) showTreeBesideFiles();
+            else showExplorer();
             if (!path) return;
-            const name = path.split('/').pop() ?? '';
             setTreeRevealRequest(prev => ({
                 ownerWorkspaceId: workspaceId, path,
                 directory: !name.includes('.'), nonce: (prev?.nonce ?? 0) + 1,
@@ -201,7 +203,7 @@ export function usePanelFileOpening({
         restoreExplorer();
         window.addEventListener('hashchange', restoreExplorer);
         return () => window.removeEventListener('hashchange', restoreExplorer);
-    }, [workspaceId, routingRef, showExplorer, openFileForOwner]);
+    }, [workspaceId, routingRef, showExplorer, showTreeBesideFiles, openFileForOwner]);
     const openBreadcrumbFile = useCallback((file: { path: string; name: string }) => {
         if (!active || active.kind !== 'file') {
             return;

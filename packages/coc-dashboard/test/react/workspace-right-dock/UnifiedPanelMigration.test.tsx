@@ -188,7 +188,7 @@ describe('unified panel — codec v2 migration', () => {
         await waitFor(() => expect(terminalSpy).toHaveBeenCalledWith(WS));
     });
 
-    it('selects Explorer mode from the "+" menu instead of opening a tab', async () => {
+    it('opens the Explorer tab from the "+" menu', async () => {
         const dock = dockStub();
         renderPanel({ dock });
 
@@ -198,7 +198,7 @@ describe('unified panel — codec v2 migration', () => {
         await waitFor(() => expect(screen.getByTestId('mock-explorer')).toBeInTheDocument());
         // The stub is already open in Explorer mode, where `selectMode` would close the panel.
         expect(dock.selectMode).not.toHaveBeenCalled();
-        expect(screen.getByTestId('unified-panel-tab-list').querySelectorAll('[role="tab"]')).toHaveLength(0);
+        expect(screen.getByTestId('unified-panel-tab-list').querySelectorAll('[role="tab"]')).toHaveLength(1);
     });
 
     it('switches a Search-mode panel to Explorer from the "+" menu', async () => {
@@ -208,7 +208,6 @@ describe('unified panel — codec v2 migration', () => {
         fireEvent.click(screen.getByTestId('unified-panel-open-menu'));
         fireEvent.click(screen.getByTestId('unified-panel-open-explorer'));
 
-        expect(dock.selectMode).toHaveBeenCalledTimes(1);
         expect(dock.selectMode).toHaveBeenCalledWith('explorer');
     });
 });

@@ -9,9 +9,11 @@ import type { PanelNavigator } from './usePanelNavigator';
 interface PanelNavigatorControlsProps extends Pick<PanelNavigator, 'modeColumnVisible' | 'toggleNavigator'> {
     placement: 'toolbar' | 'strip';
     mode: WorkspaceDockMode;
+    /** The Explorer tab is on screen, so its tree needs no toggle. */
+    explorerActive: boolean;
 }
 
-export function PanelNavigatorControls({ placement, mode, modeColumnVisible, toggleNavigator }: PanelNavigatorControlsProps) {
+export function PanelNavigatorControls({ placement, mode, explorerActive, modeColumnVisible, toggleNavigator }: PanelNavigatorControlsProps) {
     const active = modeColumnVisible && mode === 'search';
     const label = active ? tr('repoDetail.hideSearch') : tr('repoDetail.showSearch');
     return (
@@ -37,11 +39,11 @@ export function PanelNavigatorControls({ placement, mode, modeColumnVisible, tog
             >
                 <SearchIcon />
             </button>
-            <UnifiedPanelTreeToggle
+            {!(explorerActive && mode === 'explorer') && <UnifiedPanelTreeToggle
                 open={modeColumnVisible && mode === 'explorer'}
                 onToggle={() => toggleNavigator('explorer')}
                 placement={placement}
-            />
+            />}
         </div>
     );
 }

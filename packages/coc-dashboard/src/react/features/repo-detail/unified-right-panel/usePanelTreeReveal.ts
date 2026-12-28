@@ -7,19 +7,23 @@ import type { UnifiedRightPanelProps } from './UnifiedRightPanel';
 import type { PanelHostTabs } from './usePanelHostTabs';
 import type { PanelNavigator } from './usePanelNavigator';
 import type { PanelOwners } from './usePanelOwners';
+import type { PanelTabClosing } from './usePanelTabClosing';
+import type { UnifiedPanelTabsApi } from './useUnifiedPanelTabs';
 
 interface UsePanelTreeRevealOptions extends
     Pick<UnifiedRightPanelProps, 'workspaceId' | 'routingRef' | 'dock'>,
     Pick<PanelOwners, 'targetOptions'>,
-    Pick<PanelNavigator, 'tree' | 'modeColumnVisible' | 'showExplorer'>,
-    Pick<PanelHostTabs, 'gitActive' | 'setGitExplorerOpen'> {
+    Pick<PanelNavigator, 'tree' | 'explorerShown' | 'showExplorer'>,
+    Pick<PanelHostTabs, 'explorerActive'>,
+    Pick<UnifiedPanelTabsApi, 'activeId'>,
+    Pick<PanelTabClosing, 'requestClose'> {
     chatId: string | null;
 }
 
 export function usePanelTreeReveal({
-    workspaceId, routingRef, chatId, dock, targetOptions, tree, modeColumnVisible, showExplorer, gitActive, setGitExplorerOpen,
+    workspaceId, routingRef, chatId, dock, targetOptions, tree, explorerShown, showExplorer, explorerActive, activeId, requestClose,
 }: UsePanelTreeRevealOptions) {
-    const { isOpen, mode, target } = dock;
+    const { target } = dock;
     // "Reveal in Explorer" asks the tree to reveal a specific tab's file even when
     // the passive tracking above already points at it (and so would not re-fire).
     const [treeRevealRequest, setTreeRevealRequest] = useState<
@@ -53,8 +57,8 @@ export function usePanelTreeReveal({
             const detail = (event as CustomEvent<ShowPanelExplorerDetail>).detail;
             if (detail.workspaceId !== workspaceId) return;
             detail.handled = true;
-            if (detail.toggle && isOpen && mode === 'explorer' && modeColumnVisible) {
-                if (gitActive) setGitExplorerOpen(false);
+            if (detail.toggle && explorerShown) {
+                if (explorerActive && activeId !== null) requestClose(activeId);
                 else tree.setOpen(false);
             } else {
                 showExplorer();
@@ -62,7 +66,7 @@ export function usePanelTreeReveal({
         };
         window.addEventListener(SHOW_PANEL_EXPLORER_EVENT, onShowExplorer);
         return () => window.removeEventListener(SHOW_PANEL_EXPLORER_EVENT, onShowExplorer);
-    }, [workspaceId, showExplorer, isOpen, mode, modeColumnVisible, gitActive, tree]);
+    }, [workspaceId, showExplorer, explorerShown, explorerActive, activeId, requestClose, tree]);
 
     return { treeRevealRequest, setTreeRevealRequest };
 }

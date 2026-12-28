@@ -97,8 +97,9 @@ function editorTab(page: Page, idOrLabel: string, index = 0): Locator {
         .nth(index);
 }
 
+/** The open files, leaving out the Explorer tab that `gotoExplorer` opened them from. */
 async function openEditorTabLabels(page: Page): Promise<string[]> {
-    return page.locator(`${UNIFIED_PANEL} [data-testid^="unified-panel-tab-label-"]`).evaluateAll(
+    return page.locator(`${UNIFIED_PANEL} [data-kind="file"] [data-testid^="unified-panel-tab-label-"]`).evaluateAll(
         nodes => nodes.map(node => (node.textContent ?? '').trim()),
     );
 }
@@ -827,9 +828,10 @@ test.describe('ExplorerPanel – Editor tabs', () => {
 
             // 4. Home lands on the first tab and End on the last tab,
             //    still by keyboard.
+            const explorerTab = editorTab(page, 'Explorer');
             await page.keyboard.press('Home');
-            await expect(utilsTab).toBeFocused();
-            await expect(utilsTab).toHaveAttribute('aria-selected', 'true');
+            await expect(explorerTab).toBeFocused();
+            await expect(explorerTab).toHaveAttribute('aria-selected', 'true');
             await page.keyboard.press('End');
             await expect(indexTab).toBeFocused();
             await expect(indexTab).toHaveAttribute('aria-selected', 'true');

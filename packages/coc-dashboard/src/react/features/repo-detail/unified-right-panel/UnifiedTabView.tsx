@@ -4,8 +4,8 @@
  * Every kind maps onto a view that already exists elsewhere in the app; nothing here is a second editor, a second
  * file transport, or a second canvas store:
  *
- *  - `notes` — the full editable `NotesView`. There is no Explorer tab: the file tree is the panel's own right-edge
- *    column, which the panel shell renders beside whichever view is active. Terminal, Settings, To-do, Canvas and Git
+ *  - `notes` — the full editable `NotesView`. The Explorer tab has no view here: the panel shell renders
+ *    the file tree itself, filling that tab or beside a file. Terminal, Settings, To-do, Canvas and Git
  *    are `coc://` pages inside web tabs (`UnifiedCocPage`); Git's page is an empty host the split workspace's
  *    `RepoGitTab` portals its detail pane into (`UnifiedGitTab`), so the commit / file diff / range / working-tree
  *    views are the same components the middle pane used.

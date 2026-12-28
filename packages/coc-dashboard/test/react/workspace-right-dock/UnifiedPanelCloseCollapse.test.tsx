@@ -89,6 +89,7 @@ vi.mock('../../../src/react/features/language-servers/languageServerClient',
 
 import { UnifiedRightPanel } from '../../../src/react/features/repo-detail/unified-right-panel/UnifiedRightPanel';
 import { clearUnifiedPanelState } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
+import { openPanelWorkspaceResource } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelWorkspaceResources';
 import { openUnifiedPanelTab } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelOpen';
 import {
     clearUnifiedTreeState,
@@ -267,8 +268,16 @@ describe('UnifiedRightPanel collapses when its last tab closes', () => {
         expect(dockOpenBit()).toBe('0');
     });
 
-    it('stays open when the Explorer navigator is showing', async () => {
+    it('collapses when the last file closes, though the Explorer column was beside it', async () => {
         writeUnifiedTreeState(WS, { open: true, width: 220 });
+        const tabId = openFile('src/a.ts');
+        renderPanel();
+        fireEvent.click(await screen.findByTestId(`unified-panel-tab-close-${tabId}`));
+        expect(dockOpenBit()).toBe('0');
+    });
+
+    it('stays open on the Explorer tab when the last file closes', async () => {
+        openPanelWorkspaceResource('explorer', { workspaceId: WS, routingRef: null, chatId: null });
         const tabId = openFile('src/a.ts');
         renderPanel();
 

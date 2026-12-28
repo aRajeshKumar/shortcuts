@@ -10,7 +10,8 @@ import { getSpaCocClient } from '../../api/cocClient';
 import { artifactIdOf, listArtifactFiles, revisionOf } from '../canvas/canvasRecords';
 import { ArtifactThumbnail } from './ArtifactThumbnail';
 import { artifactIcon, type ThreadArtifact } from './ThreadList';
-import { tr } from '../../../i18n';
+import { timeAgo } from './projectsModel';
+import { locale, tr } from '../../../i18n';
 
 export { artifactIdOf };
 
@@ -28,9 +29,14 @@ export function artifactKindLabel(artifact: Pick<File, 'document'>): string {
     return KIND_LABEL[kind] ?? kind;
 }
 
-/** When the artifact last changed, ISO, or '' when unknown. */
-export function artifactUpdatedAt(artifact: Pick<File, 'updatedAt'>): string {
-    return artifact.updatedAt ? new Date(timestampMs(artifact.updatedAt)).toISOString() : '';
+/** When the artifact last changed, for a card: "5m" or "12h" for two days, then "Dec 22" (with the year when it is not this one). */
+export function artifactTimeLabel(artifact: Pick<File, 'updatedAt'>, now = Date.now()): string {
+    if (!artifact.updatedAt) return '';
+    const at = new Date(timestampMs(artifact.updatedAt));
+    if (now - at.getTime() < 2 * 86_400_000) return timeAgo(at.toISOString(), now);
+    return at.toLocaleDateString(locale, at.getFullYear() === new Date(now).getFullYear()
+        ? { month: 'short', day: 'numeric' }
+        : { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 /** Newest first. */
@@ -73,7 +79,10 @@ export function ArtifactStrip({ artifacts, onOpen, sourceOf }: {
                         className="flex w-[128px] flex-none flex-col gap-1 rounded-lg border border-line bg-white p-2 text-left hover:border-[#a0a0a0] dark:border-line-dark dark:bg-panel-dark">
                         <ArtifactThumbnail artifact={thumbnailArtifactOf(a, sourceOf?.(a))} width={110} height={56} fallback={artifactIcon(artifactKindOf(a))} />
                         <span className="truncate text-[12.5px] font-medium leading-tight text-ink dark:text-[#e0e0e0]">{a.name || tr('projects.untitled')}</span>
-                        <span className="truncate text-[11px] text-[#8a8a8a]">{artifactKindLabel(a)}</span>
+                        <span className="flex items-center gap-1.5 text-[11px] text-[#8a8a8a]">
+                            <span className="truncate">{artifactKindLabel(a)}</span>
+                            <span className="ml-auto flex-none" data-testid="projects-panel-artifact-time">{artifactTimeLabel(a)}</span>
+                        </span>
                     </button>
                 ))}
             </div>

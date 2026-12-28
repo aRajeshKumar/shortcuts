@@ -15,10 +15,9 @@ import { FileSchema, type File } from '@plusplusoneplusplus/coc-api';
 import { getCocClientFor } from '../../api/cocClient';
 import { cn } from '../../ui';
 import { CanvasPanel } from '../canvas/CanvasPanel';
-import { artifactIdOf, artifactKindLabel, artifactKindOf, artifactUpdatedAt, sortArtifacts, thumbnailArtifactOf } from './ArtifactStrip';
+import { artifactIdOf, artifactKindLabel, artifactKindOf, artifactTimeLabel, sortArtifacts, thumbnailArtifactOf } from './ArtifactStrip';
 import { ArtifactThumbnail } from './ArtifactThumbnail';
 import { artifactIcon } from './ThreadList';
-import { timeAgo } from './ProjectView';
 import { ARTIFACTS_HASH, GLOBAL_WORKSPACE_ID, artifactHash, chatHash, type ArtifactRef, type ShellProject } from './projectsModel';
 import { listArtifactFiles } from '../canvas/canvasRecords';
 import { parseRemoteCloneKey } from '../../repos/cloneIdentity';
@@ -354,7 +353,7 @@ export function ArtifactsView({ sources, unreachable = [], unreadable = [], open
                                     <span className="mt-auto flex min-w-0 items-center gap-1.5 text-[12px] text-ink-soft dark:text-ink-dark-soft">
                                         <span className="truncate">{group ? tr('projects.countImages', { count: group.length }) : artifactKindLabel(artifact)} · {source.name}</span>
                                         <ServerName source={source} testId="projects-artifacts-server" />
-                                        <span className="ml-auto flex-none">{timeAgo(artifactUpdatedAt(artifact))}</span>
+                                        <span className="ml-auto flex-none">{artifactTimeLabel(artifact)}</span>
                                     </span>
                                     {entry.thread && <span data-testid="projects-artifacts-thread" className="truncate text-[12px] text-[#8a8a8a]">{entry.thread.title}</span>}
                                 </button>

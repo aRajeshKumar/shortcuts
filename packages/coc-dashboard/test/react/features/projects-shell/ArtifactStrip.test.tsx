@@ -15,7 +15,7 @@ vi.mock('../../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => recordsClient({ listFiles: (req: unknown) => list(req) }),
 }));
 
-import { ArtifactStrip, artifactKindLabel, sortArtifacts, useArtifacts } from '../../../../src/react/features/projects-shell/ArtifactStrip';
+import { ArtifactStrip, artifactKindLabel, artifactTimeLabel, sortArtifacts, useArtifacts } from '../../../../src/react/features/projects-shell/ArtifactStrip';
 
 function artifact(id: string, updatedAt: string, extra: { title?: string; kind?: string; language?: string; processId?: string } = {}): File {
     const at = Date.parse(updatedAt);
@@ -44,6 +44,22 @@ describe('ArtifactStrip', () => {
     it('sorts newest first and keeps bad dates last', () => {
         const sorted = sortArtifacts([artifact('a', '2026-01-01T00:00:00Z'), artifact('b', 'bad'), artifact('c', '2026-02-01T00:00:00Z')]);
         expect(sorted.map(a => a.path)).toEqual(['c', 'a', 'b']);
+    });
+
+    it('labels recent changes by age and older ones by date', () => {
+        const now = new Date(2026, 11, 28, 12).getTime();
+        const label = (at: Date) => artifactTimeLabel(artifact('a', at.toISOString()), now);
+        expect(label(new Date(2026, 11, 28, 11, 55))).toBe('5m');
+        expect(label(new Date(2026, 11, 28, 0))).toBe('12h');
+        expect(label(new Date(2026, 11, 26, 12, 1))).toBe('2d');
+        expect(label(new Date(2026, 11, 26, 12))).toBe('Dec 26');
+        expect(label(new Date(2025, 11, 22, 12))).toBe('Dec 22, 2025');
+        expect(artifactTimeLabel(artifact('a', ''), now)).toBe('');
+    });
+
+    it('shows when each artifact changed on its card', () => {
+        render(<ArtifactStrip artifacts={[artifact('a', new Date(Date.now() - 5 * 60_000).toISOString())]} onOpen={() => {}} />);
+        expect(screen.getByTestId('projects-panel-artifact-time').textContent).toBe('5m');
     });
 
     it('renders nothing when empty and opens a card on click', () => {

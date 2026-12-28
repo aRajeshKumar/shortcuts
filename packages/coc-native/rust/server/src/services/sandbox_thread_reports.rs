@@ -391,11 +391,16 @@ impl ThreadReports {
     /// that takes longer is `Pending`, and dashboards hear of `project` when
     /// it lands.
     async fn live(&self, server: &str, host: &Host, (project, origin): (&str, &str), ids: Vec<String>) -> Live {
-        let origin = origin.to_owned();
         let key = format!("{server}\u{0}{origin}");
         if let Some(last) = self.unchanged(server, &key) {
             return Live::Listed(last);
         }
+        self.live_after_check(server, host, (project, origin), ids).await
+    }
+
+    async fn live_after_check(&self, server: &str, host: &Host, (project, origin): (&str, &str), ids: Vec<String>) -> Live {
+        let origin = origin.to_owned();
+        let key = format!("{server}\u{0}{origin}");
         let (read, last) = {
             let mut listings = guard(&self.0.listings);
             let cached = listings.entry(key.clone()).or_default();
@@ -403,6 +408,9 @@ impl ThreadReports {
             let read = match &cached.read {
                 Some(read) => read.clone(),
                 None => {
+                    if let Some(last) = self.unchanged_cached(server, &key, cached) {
+                        return Live::Listed(last);
+                    }
                     let number = self.state().next();
                     self.state().begun.insert(key.clone(), (number, Instant::now()));
                     let (reports, host, key) = (self.clone(), host.clone(), key.clone());
@@ -454,7 +462,12 @@ impl ThreadReports {
     /// [`UNCHANGED_FOR`]. Then pages that read on a signal of this server do
     /// not ask the other one again.
     fn unchanged(&self, server: &str, key: &str) -> Option<Arc<Listing>> {
-        let last = guard(&self.0.listings).get(key)?.last.clone()?;
+        let listings = guard(&self.0.listings);
+        self.unchanged_cached(server, key, listings.get(key)?)
+    }
+
+    fn unchanged_cached(&self, server: &str, key: &str, cached: &Cached) -> Option<Arc<Listing>> {
+        let last = cached.last.clone()?;
         if last.sandboxes.iter().any(busy) || !self.pushes(server) {
             return None;
         }
@@ -1721,4 +1734,42 @@ pub fn sandbox_json(sandbox: &Sandbox) -> Js {
         ("local", if sandbox.local { Js::Bool(true) } else { Js::Undef }),
         ("environmentId", some(&sandbox.environment_id)),
     ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_listing_finished_after_the_first_check_is_reused() {
+        let chats = ChatDatabase::default();
+        let reports = ThreadReports::new(Parts {
+            servers: RemoteServers::new(chats.clone(), Default::default()),
+            chats,
+            links: PeerLinks::default(),
+        });
+        let key = "local\u{0}here:p";
+        let old = Arc::new(Listing { read: 1, sandboxes: vec![] });
+        {
+            let mut listings = guard(&reports.0.listings);
+            listings.insert(key.to_owned(), Cached { last: Some(old), ..Cached::default() });
+            let mut state = reports.state();
+            state.linked = 2;
+            state.begun.insert(key.to_owned(), (1, Instant::now()));
+        }
+
+        // The late caller has rejected the old listing, but has not taken the lock.
+        assert!(reports.unchanged(LOCAL, key).is_none());
+        let fresh = Arc::new(Listing { read: 3, sandboxes: vec![] });
+        {
+            let mut listings = guard(&reports.0.listings);
+            listings.get_mut(key).unwrap().last = Some(fresh.clone());
+            reports.state().begun.insert(key.to_owned(), (3, Instant::now()));
+        }
+        let listed = reports.live_after_check(LOCAL, &Host::Here, ("p", "here:p"), vec![]).await;
+        match listed {
+            Live::Listed(listed) => assert!(Arc::ptr_eq(&listed, &fresh)),
+            _ => panic!("the fresh listing should be reused"),
+        }
+    }
 }

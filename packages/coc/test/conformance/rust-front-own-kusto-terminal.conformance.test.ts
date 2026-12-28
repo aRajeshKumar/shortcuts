@@ -14,7 +14,7 @@ import { startWithoutNode } from './without-node';
 const why = rustFrontUnavailable();
 const REPO = 'ws-own-kusto';
 
-describe.skipIf(why !== undefined)(`Kusto canvases and terminals without Node${why ? ` [skipped: ${why}]` : ''}`, () => {
+describe.skipIf(why !== undefined)(`Kusto canvases and terminals${why ? ` [skipped: ${why}]` : ''}`, () => {
     let dir: string;
     let front: RustFront;
 

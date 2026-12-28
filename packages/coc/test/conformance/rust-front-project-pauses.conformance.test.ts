@@ -18,7 +18,7 @@ const why = rustFrontUnavailable();
 const ID = 'group-pauses';
 const until = <T>(check: () => T | Promise<T>) => vi.waitFor(check, { timeout: 30_000, interval: 100 });
 
-describe.skipIf(why !== undefined)(`Pausing projects without Node${why ? ` [skipped: ${why}]` : ''}`, () => {
+describe.skipIf(why !== undefined)(`Pausing projects${why ? ` [skipped: ${why}]` : ''}`, () => {
     let dir: string;
     let front: RustFront;
     let main: string;

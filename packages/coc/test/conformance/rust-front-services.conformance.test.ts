@@ -10,10 +10,10 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { brotliCompressSync, brotliDecompressSync, gunzipSync, gzipSync } from 'zlib';
-import { create, fromJson, toBinary, type JsonObject, type MessageInitShape } from '@bufbuild/protobuf';
+import { create, fromBinary, fromJson, toBinary, toJson, type DescMessage, type JsonObject, type MessageInitShape } from '@bufbuild/protobuf';
 import { ValueSchema } from '@bufbuild/protobuf/wkt';
 import {
-    CheckClaudeProxyRequestSchema, GetFileRequestSchema, GetWorkItemRequestSchema, GitService, ListFilesRequestSchema, ListWorkItemsRequestSchema, ProjectService, RootKind, createCocClient, createCocTransport, SettingScopeKind, SettingService,
+    CheckClaudeProxyRequestSchema, FileService, GetFileRequestSchema, GetWorkItemRequestSchema, GitService, ListFilesRequestSchema, ListWorkItemsRequestSchema, ProjectService, RootKind, WorkItemService, createCocClient, createCocTransport, SettingScopeKind, SettingService,
 } from '@plusplusoneplusplus/coc-api';
 import { GitWorktrees, NativeDatabase, runSandboxOp } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore, type AIProcess } from '../helpers/chat-store';
@@ -48,7 +48,6 @@ function post(baseUrl: string, path: string, headers: Record<string, string>, bo
                 resolve({
                     status: res.statusCode ?? 0,
                     headers: Object.fromEntries(COMPARED.map(name => [name, res.headers[name] as string | undefined])),
-                    // The two sides may pack the same bytes differently.
                     body: (unpack[res.headers['content-encoding'] ?? '']?.(body) ?? body).toString('base64'),
                 });
             });
@@ -59,6 +58,12 @@ function post(baseUrl: string, path: string, headers: Record<string, string>, bo
         req.end(body);
     });
 }
+
+/** An answer's body; one in proto as the JSON of its `output`. */
+const textOf = ({ headers, body }: Answer, output: DescMessage): string => {
+    const bytes = Buffer.from(body, 'base64');
+    return headers['content-type'] === 'application/proto' ? JSON.stringify(toJson(output, fromBinary(output, bytes))) : bytes.toString();
+};
 
 /** An error without its parser's own words for text that is no JSON, or bytes that are no message. */
 const withoutWords = (error: string) => error.replace(/( from JSON: |parse binary: )[^{}]*(?="})/, '$1…');
@@ -164,32 +169,24 @@ const pluginState = {
 };
 
 describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why}]` : ''}`, () => {
-    let node: RustFront;
-    let rust: RustFront;
+    let front: RustFront;
     let proxy: Awaited<ReturnType<typeof fakeProxy>>;
     beforeAll(async () => {
-        // Both servers' commits get the same shas.
+        // The server's commits get the same shas in every run.
         const dates = { GIT_AUTHOR_DATE: '2026-02-03T04:05:06Z', GIT_COMMITTER_DATE: '2026-02-03T04:05:06Z' };
-        const owners = { ...dates };
-        [node, rust, proxy] = await Promise.all([
-            startRustFront('127.0.0.1', owners),
-            startRustFront('127.0.0.1', owners),
+        [front, proxy] = await Promise.all([
+            startRustFront('127.0.0.1', dates),
             fakeProxy(),
         ]);
     }, 120_000);
     afterAll(async () => {
-        await Promise.all([node?.close(), rust?.close(), proxy?.close()]);
+        await Promise.all([front?.close(), proxy?.close()]);
     });
-
-    /** How a call comes to the first front: through its Node server, as from a phone. */
-    const through = (front: RustFront) => front === node ? '' : '';
 
     /** The answers, for a snapshot; `folders` as `loggedAnswer` takes them. */
     let log: string[] = [];
-    const keep = (name: string, answer: Answer, folders?: Record<string, string>) => {
-        // The proto answers have the same fields, with folders in them that can't be named.
-        if (answer.headers['content-type'] === 'application/proto') {return;}
-        log.push(loggedAnswer(name, answer.status, Buffer.from(answer.body, 'base64').toString(), folders));
+    const keep = (name: string, answer: Answer, output: DescMessage, folders?: Record<string, string>) => {
+        log.push(loggedAnswer(name, answer.status, textOf(answer, output), folders));
     };
     /** A Git answer; git's own words differ between its versions. */
     const keepGit = (request: JsonObject, answer: { status?: number; text: string }, folders?: Record<string, string>) => {
@@ -258,40 +255,38 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         ['other type', { 'content-type': 'text/plain', origin: 'http://localhost:4000' }, '{}'],
     ];
 
-    it('answers CheckClaudeProxy the same either way', async () => {
+    it('answers CheckClaudeProxy', async () => {
+        // What pages may send is the same in every answer.
+        let allowed: string | undefined;
+        const headersOf = ({ headers: { 'access-control-allow-methods': methods, 'access-control-allow-headers': names, ...headers } }: Answer) => {
+            if (allowed === undefined) {log.push(allowed = `${methods} | ${names}`);}
+            expect(`${methods} | ${names}`).toBe(allowed);
+            return JSON.stringify(headers);
+        };
         for (const [name, headers, body] of cases()) {
-            const [fromNode, fromRust] = await Promise.all([node, rust].map(front => post(front.url, `${CHECK}${through(front)}`, headers, body)));
-            for (const answer of /not JSON|undecodable/.test(name) ? [fromNode, fromRust] : []) {
-                answer.body = withoutWords(Buffer.from(answer.body, 'base64').toString());
-            }
-            expect({ name, ...fromRust }).toEqual({ name, ...fromNode });
-            log.push(loggedAnswer(name, fromRust.status, /not JSON|undecodable/.test(name) ? fromRust.body : Buffer.from(fromRust.body, 'base64').toString(), { [proxy.url]: 'PROXY' }));
+            const answer = await post(front.url, CHECK, headers, body);
+            const text = Buffer.from(answer.body, 'base64').toString();
+            log.push(loggedAnswer(name, answer.status, /not JSON|undecodable/.test(name) ? withoutWords(text) : text, { [proxy.url]: 'PROXY' }), headersOf(answer));
+        }
+        for (const [method, target] of [['GET', CHECK], ['PUT', CHECK], ['HEAD', CHECK], ['POST', `${CHECK}?x=1`], ['GET', '/rpc/coc.v1.ServerService/BatchReads']]) {
+            const answer = await post(front.url, target, json, '{}', method);
+            log.push(loggedAnswer(`${method} ${target}`, answer.status, Buffer.from(answer.body, 'base64').toString()), headersOf(answer));
         }
         expectLogged(log);
-        for (const [method, target] of [['GET', CHECK], ['PUT', CHECK], ['HEAD', CHECK], ['POST', `${CHECK}?x=1`], ['GET', '/rpc/coc.v1.ServerService/BatchReads']]) {
-            const [fromNode, fromRust] = await Promise.all([node, rust].map(front => post(front.url, target, json, '{}', method)));
-            expect({ method, target, ...fromRust }).toEqual({ method, target, ...fromNode });
-        }
     }, 60_000);
 
-    it('answers the Git reads the same either way', async () => {
+    it('answers the Git reads', async () => {
         const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-git-')));
         const { root, renamed, binary } = makeRepo(dir);
-        const add = async (front: RustFront) => {
-            const { repo } = await createCocClient(ProjectService, createCocTransport({ baseUrl: front.url })).createRepo({ rootPath: root, name: 'front-git' });
-            return repo!.id;
-        };
-        const [nodeId, rustId] = await Promise.all([add(node), add(rust)]);
+        const git = createCocClient(GitService, createCocTransport({ baseUrl: front.url }));
+        const repoId = (await createCocClient(ProjectService, createCocTransport({ baseUrl: front.url })).createRepo({ rootPath: root, name: 'front-git' })).repo!.id;
         const { diff, listCommits, getCommit, compare, blame, listBranches, getStatus } = GitService.method;
         // One chat is bound to a full sha, one to the short sha it was opened with.
         const short = binary.slice(0, 9);
-        for (const [front, repoId] of [[node, nodeId], [rust, rustId]] as const) {
-            const git = createCocClient(GitService, createCocTransport({ baseUrl: front.url }));
-            await git.run({ repoId, op: { case: 'bindChat', value: { sha: renamed, chatId: 'chat-full' } } });
-            await git.run({ repoId, op: { case: 'bindChat', value: { sha: short, chatId: 'chat-short' } } });
-            expect((await git.getCommit({ repoId, sha: renamed.slice(0, 7) })).commit?.chatId).toBe('chat-full');
-            expect((await git.getCommit({ repoId, sha: short })).commit?.chatId).toBe('chat-short');
-        }
+        await git.run({ repoId, op: { case: 'bindChat', value: { sha: renamed, chatId: 'chat-full' } } });
+        await git.run({ repoId, op: { case: 'bindChat', value: { sha: short, chatId: 'chat-short' } } });
+        expect((await git.getCommit({ repoId, sha: renamed.slice(0, 7) })).commit?.chatId).toBe('chat-full');
+        expect((await git.getCommit({ repoId, sha: short })).commit?.chatId).toBe('chat-short');
         const upstream = 'COMPARE_BASE_UPSTREAM';
         const calls: Array<[typeof diff | typeof listCommits | typeof getCommit | typeof compare | typeof blame | typeof listBranches | typeof getStatus, JsonObject]> = [
             [getStatus, {}],
@@ -360,61 +355,47 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         ];
         try {
             for (const [method, request] of calls) {
-                const name = `${method.name} ${JSON.stringify(request)}`;
-                const send = (front: RustFront, repoId: string, headers: Record<string, string>) => {
-                    const body = { repoId, ...request };
-                    return post(front.url, `/rpc/${GitService.typeName}/${method.name}${through(front)}`, headers,
-                        headers === json ? JSON.stringify(body) : Buffer.from(toBinary(method.input, fromJson(method.input, body))));
-                };
-                for (const headers of [json, protoHeaders]) {
-                    const [fromNode, fromRust] = await Promise.all([send(node, nodeId, headers), send(rust, rustId, headers)]);
-                    // The ids differ between the servers; answers that name one are Node's.
-                    expect({ name, ...fromRust, text: Buffer.from(fromRust.body, 'base64').toString() })
-                        .toEqual({ name, ...fromNode, text: Buffer.from(fromNode.body, 'base64').toString() });
-                    // A patch ends with git's version.
-                    if (headers === json && !('formatPatch' in request)) {
-                        keepGit({ [method.name]: request }, { status: fromRust.status, text: Buffer.from(fromRust.body, 'base64').toString() }, { [dir]: 'DIR' });
-                    }
-                }
+                const body = { repoId, ...request };
+                const url = `/rpc/${GitService.typeName}/${method.name}`;
+                const answer = await post(front.url, url, json, JSON.stringify(body));
+                const text = textOf(answer, method.output);
+                // A patch ends with git's version.
+                keepGit({ [method.name]: request }, { status: answer.status, text: text.replace(/-- \\n\d[^"\\]*/, '-- \\nVERSION') }, { [dir]: 'DIR', [repoId]: 'REPO' });
+                const inProto = await post(front.url, url, protoHeaders, Buffer.from(toBinary(method.input, fromJson(method.input, body))));
+                expect({ request, status: inProto.status, body: JSON.parse(textOf(inProto, method.output)) }).toEqual({ request, status: answer.status, body: JSON.parse(text) });
             }
             // A commit's chat moves with it and is archived for a new one.
             const [oldSha, newSha] = [renamed, 'c'.repeat(40)];
-            const chats = await Promise.all([[node, nodeId], [rust, rustId]].map(async ([to, repoId]) => {
-                const front = to as RustFront;
-                const store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
-                try {
-                    await store.addProcess({
-                        id: 'queue_about-commit', type: 'chat', promptPreview: '', fullPrompt: '', status: 'completed', startTime: new Date(0),
-                        metadata: { type: 'chat', workspaceId: 'w', commitChat: { commitHash: oldSha, commitMessage: 'Rename' } },
-                    } as unknown as AIProcess);
-                    const answers = [];
-                    for (const op of [
-                        { bindChat: { sha: oldSha, chatId: 'about-commit' } }, { rebindChat: { oldSha, newSha } }, { rebindChat: { oldSha, newSha } },
-                        { freshChat: newSha }, { freshChat: newSha }, { bindChat: { sha: newSha, chatId: 'gone' } }, { freshChat: newSha },
-                        { bindChat: { sha: newSha, chatId: 'gone' } }, { unbindChat: newSha }, { unbindChat: newSha }, { unbindChat: 'HEAD' },
-                        { bindChat: { sha: 'ABCDEF', chatId: 'x' } }, { bindChat: { sha: newSha } }, { rebindChat: { oldSha, newSha: '' } }, { freshChat: '' },
-                    ]) {
-                        const answer = await post(front.url, `/rpc/${GitService.typeName}/Run${through(front)}`, json, JSON.stringify({ repoId, ...op }));
-                        const chat = await store.getProcess('queue_about-commit');
-                        answers.push({ op, status: answer.status, text: Buffer.from(answer.body, 'base64').toString(), metadata: chat?.metadata, archived: chat?.archived });
-                    }
-                    return answers;
-                } finally {
-                    store.close();
+            const store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
+            const chats: { status: number; metadata?: unknown; archived?: boolean }[] = [];
+            try {
+                await store.addProcess({
+                    id: 'queue_about-commit', type: 'chat', promptPreview: '', fullPrompt: '', status: 'completed', startTime: new Date(0),
+                    metadata: { type: 'chat', workspaceId: 'w', commitChat: { commitHash: oldSha, commitMessage: 'Rename' } },
+                } as unknown as AIProcess);
+                for (const op of [
+                    { bindChat: { sha: oldSha, chatId: 'about-commit' } }, { rebindChat: { oldSha, newSha } }, { rebindChat: { oldSha, newSha } },
+                    { freshChat: newSha }, { freshChat: newSha }, { bindChat: { sha: newSha, chatId: 'gone' } }, { freshChat: newSha },
+                    { bindChat: { sha: newSha, chatId: 'gone' } }, { unbindChat: newSha }, { unbindChat: newSha }, { unbindChat: 'HEAD' },
+                    { bindChat: { sha: 'ABCDEF', chatId: 'x' } }, { bindChat: { sha: newSha } }, { rebindChat: { oldSha, newSha: '' } }, { freshChat: '' },
+                ]) {
+                    const answer = await post(front.url, `/rpc/${GitService.typeName}/Run`, json, JSON.stringify({ repoId, ...op }));
+                    const chat = await store.getProcess('queue_about-commit');
+                    const seen = { op, status: answer.status, text: Buffer.from(answer.body, 'base64').toString(), metadata: chat?.metadata, archived: chat?.archived };
+                    log.push(loggedAnswer('chat', answer.status, JSON.stringify(seen)));
+                    chats.push(seen);
                 }
-            }));
-            expect(chats[1]).toEqual(chats[0]);
-            log.push(...chats[1].map(answer => loggedAnswer('chat', answer.status, JSON.stringify(answer))));
-            expectLogged(log);
-            expect(chats[1][1]).toMatchObject({ status: 200, metadata: { commitChat: { commitHash: newSha, commitMessage: 'Rename' } } });
-            expect(chats[1][3]).toMatchObject({ status: 200, archived: true });
+            } finally {
+                store.close();
+            }
+            expect(chats[1]).toMatchObject({ status: 200, metadata: { commitChat: { commitHash: newSha, commitMessage: 'Rename' } } });
+            expect(chats[3]).toMatchObject({ status: 200, archived: true });
             // A broken repo, a detached commit, and more untracked files than are listed.
-            const status = async (name: string, request: JsonObject = {}) => {
-                const send = (front: RustFront, repoId: string) => post(front.url, `/rpc/${GitService.typeName}/GetStatus${through(front)}`, json, JSON.stringify({ repoId, ...request }));
-                const answers = await Promise.all([send(node, nodeId), send(rust, rustId)]);
-                const [fromNode, fromRust] = answers.map(({ body, ...answer }) => ({ name, ...answer, text: Buffer.from(body, 'base64').toString() }));
-                expect(fromRust).toEqual(fromNode);
-                return fromRust.text;
+            const status = async (name: string) => {
+                const answer = await post(front.url, `/rpc/${GitService.typeName}/GetStatus`, json, JSON.stringify({ repoId }));
+                const text = Buffer.from(answer.body, 'base64').toString();
+                keepGit({ GetStatus: name }, { status: answer.status, text }, { [dir]: 'DIR' });
+                return text;
             };
             execFileSync('git', ['checkout', '-q', '--detach'], { cwd: root });
             expect(await status('detached')).toContain('"detachedSha"');
@@ -422,21 +403,22 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             expect(await status('many untracked')).toContain('"untrackedTruncated":true');
             fs.renameSync(path.join(root, '.git'), path.join(dir, 'git-away'));
             await status('not a repo');
-            const failure = await post(rust.url, `/rpc/${GitService.typeName}/GetStatus`, json, JSON.stringify({ repoId: rustId, refresh: true }));
+            const failure = await post(front.url, `/rpc/${GitService.typeName}/GetStatus`, json, JSON.stringify({ repoId, refresh: true }));
             expect(failure.status).toBe(500);
             expect(JSON.parse(Buffer.from(failure.body, 'base64').toString())).toMatchObject({ code: 'internal', message: expect.stringContaining('not a git repository') });
-            const unknown = await Promise.all([node, rust].map(front => post(front.url, `/rpc/coc.v1.GitService/Compare${through(front)}`, json, '{"repoId":"nope"}')));
-            expect(unknown[1]).toEqual(unknown[0]);
-            expect(unknown[1].status).toBe(404);
+            const unknown = await post(front.url, `/rpc/${GitService.typeName}/Compare`, json, '{"repoId":"nope"}');
+            expect(unknown.status).toBe(404);
+            keepGit({ Compare: 'unknown repo' }, { status: 404, text: Buffer.from(unknown.body, 'base64').toString() });
+            expectLogged(log);
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }
     }, 180_000);
 
-    it('answers GetOperation from its own store, whichever way the call comes', async () => {
+    it('answers GetOperation from its own store', async () => {
         const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-ops-')));
         try {
-            const transport = createCocTransport({ baseUrl: rust.url });
+            const transport = createCocTransport({ baseUrl: front.url });
             const { root } = makeRepo(dir);
             const { repo } = await createCocClient(ProjectService, transport).createRepo({ rootPath: root, name: 'front-ops' });
             const git = createCocClient(GitService, transport);
@@ -452,47 +434,47 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             await createCocClient(SettingService, transport).updateSettings({
                 scope: { kind: SettingScopeKind.WORKSPACE, id: repoId }, values: { autoPull: fromJson(ValueSchema, { enabled: true, intervalMinutes: 60 }) },
             });
-            const statusFrom = (query: string) => post(rust.url, `/rpc/${GitService.typeName}/GetStatus${query}`, json, JSON.stringify({ repoId }));
-            await expect.poll(async () => Buffer.from((await statusFrom('')).body, 'base64').toString(), { timeout: 10_000 }).toContain('nextRunAt');
-            const [status, statusFromNode] = await Promise.all(['', ''].map(statusFrom));
-            expect(status).toEqual(statusFromNode);
-            expect(JSON.parse(Buffer.from(status.body, 'base64').toString())).toMatchObject({ autoPull: { enabled: true, intervalMinutes: 60, nextRunAt: expect.any(String) } });
+            const statusFrom = () => post(front.url, `/rpc/${GitService.typeName}/GetStatus`, json, JSON.stringify({ repoId }));
+            await expect.poll(async () => Buffer.from((await statusFrom()).body, 'base64').toString(), { timeout: 10_000 }).toContain('nextRunAt');
+            expect(JSON.parse(Buffer.from((await statusFrom()).body, 'base64').toString())).toMatchObject({ autoPull: { enabled: true, intervalMinutes: 60, nextRunAt: expect.any(String) } });
             const url = `/rpc/${GitService.typeName}/GetOperation`;
-            for (const request of [{}, { kind: 'pull' }, { kind: 'push' }, { id: jobId }, { id: 'nope' }]) {
-                const input = GitService.method.getOperation.input;
+            const pulled = { operation: { id: jobId, kind: 'pull', status: 'failed', error: expect.stringContaining('git pull failed') } };
+            for (const [request, status, expected] of [
+                [{}, 200, pulled], [{ kind: 'pull' }, 200, pulled], [{ kind: 'push' }, 200, {}], [{ id: jobId }, 200, pulled], [{ id: 'nope' }, 404, { code: 'not_found' }],
+            ] as [JsonObject, number, object][]) {
+                const { input, output } = GitService.method.getOperation;
                 const body = { repoId, ...request };
-                for (const [headers, bytes] of [[json, JSON.stringify(body)], [protoHeaders, Buffer.from(toBinary(input, fromJson(input, body)))]] as const) {
-                    // The front leaves a call with a query to Node.
-                    const [fromRust, fromNode] = await Promise.all([post(rust.url, url, headers, bytes), post(rust.url, `${url}`, headers, bytes)]);
-                    expect({ request, ...fromRust }).toEqual({ request, ...fromNode });
-                }
+                const answer = await post(front.url, url, json, JSON.stringify(body));
+                const seen = { status: answer.status, body: JSON.parse(textOf(answer, output)) as object };
+                expect(seen).toMatchObject({ status, body: expected });
+                const inProto = await post(front.url, url, protoHeaders, Buffer.from(toBinary(input, fromJson(input, body))));
+                expect({ status: inProto.status, body: JSON.parse(textOf(inProto, output)) }).toEqual(seen);
             }
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }
     }, 60_000);
 
-    it('lists and removes the worktrees of isolated runs the same either way', async () => {
+    it('lists and removes the worktrees of isolated runs', async () => {
         const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-worktrees-')));
-        const database = new NativeDatabase(path.join(rust.dataDir, 'processes.db'));
+        const database = new NativeDatabase(path.join(front.dataDir, 'processes.db'));
         try {
-            const transport = createCocTransport({ baseUrl: rust.url });
-            // On both servers: other tests compare their settings.
-            const setting = (on: boolean) => Promise.all([node, rust].map(({ url }) => createCocClient(SettingService, createCocTransport({ baseUrl: url })).updateSettings({
+            const transport = createCocTransport({ baseUrl: front.url });
+            const setting = (on: boolean) => createCocClient(SettingService, transport).updateSettings({
                 scope: { kind: SettingScopeKind.SERVER }, values: { 'features.gitWorktreeExecution': fromJson(ValueSchema, on) },
-            })));
+            });
             const { root } = makeRepo(dir);
             const { repo } = await createCocClient(ProjectService, transport).createRepo({ rootPath: root, name: 'front-worktrees' });
             const repoId = repo!.id;
-            const worktrees = new GitWorktrees(database, rust.dataDir);
+            const worktrees = new GitWorktrees(database, front.dataDir);
             const make = (runId: string, more = {}) => worktrees.create(root, { workspaceId: repoId, runId, slug: 'Fix login', ...more });
-            const list = (id = repoId) => sameServiceAnswer<{ worktrees?: JsonObject[] }>(rust.url, GitService, 'listWorktrees', { repoId: id });
-            const remove = (id: string) => sameServiceAnswer<JsonObject>(rust.url, GitService, 'run', { repoId, removeWorktree: id });
+            const list = (id = repoId) => sameServiceAnswer<{ worktrees?: JsonObject[] }>(front.url, GitService, 'listWorktrees', { repoId: id });
+            const remove = (id: string) => sameServiceAnswer<JsonObject>(front.url, GitService, 'run', { repoId, removeWorktree: id });
 
             const clean = await make('run-clean');
             await make('run-chat', { processId: 'queue_busy', baseRef: 'HEAD~1' });
             await make('run-dirty', { ralphSessionId: 'gone' });
-            fs.writeFileSync(path.join(rust.dataDir, 'repos', repoId, 'git-worktrees', 'run-dirty', 'wip.txt'), 'wip');
+            fs.writeFileSync(path.join(front.dataDir, 'repos', repoId, 'git-worktrees', 'run-dirty', 'wip.txt'), 'wip');
             database.prepare('INSERT INTO processes (id, workspace_id, status, start_time) VALUES (?, ?, ?, ?)').run('queue_busy', repoId, 'running', new Date().toISOString());
 
             await setting(false);
@@ -516,66 +498,49 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         }
     }, 60_000);
 
-    it('runs the local Git operations the same either way, and open pages hear of them', async () => {
+    it('runs the local Git operations, and open pages hear of them', async () => {
         const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-run-')));
         const url = `/rpc/${GitService.typeName}/Run`;
-        const sides = await Promise.all([node, rust].map(async (front, i) => {
-            const { root } = makeRepo(path.join(dir, String(i)));
-            const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
-            git('config', 'user.name', 'T');
-            git('config', 'user.email', 't@example.com');
-            git('config', 'commit.gpgsign', 'false');
-            const { repo } = await createCocClient(ProjectService, createCocTransport({ baseUrl: front.url })).createRepo({ rootPath: root, name: 'front-run' });
-            const repoId = repo!.id;
-            /** The answer, this side's folder taken out. */
-            const run = async (op: JsonObject, method = 'Run') => {
-                const { body, ...answer } = await post(front.url, `${url.replace('Run', method)}${through(front)}`, json, JSON.stringify({ repoId, ...op }));
-                const folder = path.dirname(root);
-                // Git names the folder with forward slashes on Windows too.
-                const text = Buffer.from(body, 'base64').toString().replaceAll(JSON.stringify(folder).slice(1, -1), '<dir>').replaceAll(folder.replaceAll('\\', '/'), '<dir>');
-                return { ...answer, text };
-            };
-            return { front, root, git, repoId, run };
-        }));
-        const both = async (op: JsonObject) => {
-            const [fromNode, fromRust] = await Promise.all(sides.map(side => side.run(op)));
-            expect({ op, ...fromRust }).toEqual({ op, ...fromNode });
-            const [nodeStatus, rustStatus] = await Promise.all(sides.map(side => side.run({}, 'GetStatus')));
-            expect({ after: op, ...rustStatus }).toEqual({ after: op, ...nodeStatus });
-            keepGit(op, fromRust);
-            return fromRust.text;
+        const { root } = makeRepo(dir);
+        const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+        git('config', 'user.name', 'T');
+        git('config', 'user.email', 't@example.com');
+        git('config', 'commit.gpgsign', 'false');
+        const repoId = (await createCocClient(ProjectService, createCocTransport({ baseUrl: front.url })).createRepo({ rootPath: root, name: 'front-run' })).repo!.id;
+        const call = async (request: JsonObject, method = 'Run') => {
+            const { body, status } = await post(front.url, url.replace('Run', method), json, JSON.stringify({ repoId, ...request }));
+            // Git names the folder with forward slashes on Windows too.
+            const text = Buffer.from(body, 'base64').toString().replaceAll(JSON.stringify(dir).slice(1, -1), '<dir>').replaceAll(dir.replaceAll('\\', '/'), '<dir>');
+            return { status, text };
         };
-        /** Like `both`, and each server's open pages hear that its repo changed. */
-        const heard = async (op: JsonObject) => {
-            const answers = await Promise.all(sides.map(async side => {
-                let answer: ReturnType<typeof side.run> | undefined;
-                await waitForChange(side.front.url, 'git', () => (answer = side.run(op)), changed => changed.workspaceIds.includes(side.repoId));
-                return answer;
-            }));
-            expect(answers[1]).toEqual(answers[0]);
+        /** Runs an operation. The log has its answer and the repo's status after it. */
+        const run = async (op: JsonObject) => {
+            const answer = await call(op);
+            keepGit(op, answer);
+            keepGit({ after: Object.keys(op)[0] }, await call({}, 'GetStatus'));
+            return answer.text;
         };
-        const write = (name: string, content: string) => sides.forEach(side => fs.writeFileSync(path.join(side.root, name), content));
-        const same = (...args: string[]) => {
-            const [inNode, inRust] = sides.map(side => side.git(...args));
-            expect(inRust).toBe(inNode);
-            return inRust;
+        /** Like `run`, and open pages hear that the repo changed. */
+        const heard = (op: JsonObject) => waitForChange(front.url, 'git', () => run(op), changed => changed.workspaceIds.includes(repoId));
+        const write = (name: string, content: string) => fs.writeFileSync(path.join(root, name), content);
+        const logGit = (...args: string[]) => {
+            const text = git(...args);
+            log.push(loggedAnswer(`git ${args.join(' ')}`, 0, text));
+            return text;
         };
-        /** A background operation on both: jobs that read the same once settled. */
+        /** A background operation, once it is settled. */
         const job = async (op: JsonObject, status: string) => {
-            const settled = await Promise.all(sides.map(async side => {
-                const { jobId } = JSON.parse((await side.run(op)).text) as { jobId: string };
-                expect(jobId).toMatch(/^[a-z-]+-\d{13}-[a-z0-9]{1,6}$/);
-                for (let i = 0; ; i++) {
-                    const { operation } = JSON.parse((await side.run({ id: jobId }, 'GetOperation')).text) as { operation: JsonObject };
-                    if (operation.status !== 'running' || i === 100) {
-                        return { ...operation, id: '', startedAt: typeof operation.startedAt, finishedAt: typeof operation.finishedAt };
-                    }
-                    await new Promise(resolve => setTimeout(resolve, 100));
-                }
-            }));
-            expect(settled[1]).toEqual(settled[0]);
-            expect(settled[1]).toMatchObject({ status, finishedAt: 'string' });
-            keepGit(op, { status: 200, text: JSON.stringify(settled[1]) });
+            const { jobId } = JSON.parse((await call(op)).text) as { jobId: string };
+            expect(jobId).toMatch(/^[a-z-]+-\d{13}-[a-z0-9]{1,6}$/);
+            let operation: JsonObject;
+            for (let i = 0; ; i++) {
+                ({ operation } = JSON.parse((await call({ id: jobId }, 'GetOperation')).text) as { operation: JsonObject });
+                if (operation.status !== 'running' || i === 100) {break;}
+                await new Promise(resolve => setTimeout(resolve, 100));
+            }
+            const settled = { ...operation, id: '', startedAt: typeof operation.startedAt, finishedAt: typeof operation.finishedAt };
+            expect(settled).toMatchObject({ status, finishedAt: 'string' });
+            keepGit(op, { status: 200, text: JSON.stringify(settled) });
         };
         try {
             await heard({ unstage: { paths: ['b.txt'] } });
@@ -594,7 +559,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 { amend: { title: 'third, again', body: 'why\n\nbecause' } },
                 { deleteUntracked: { paths: ['empty.txt', 'gone.txt'] } },
                 { deleteUntracked: { paths: [] } },
-            ]) {await both(op);}
+            ]) {await run(op);}
             write('b.txt', 'mine\n');
             for (const op of [
                 { discard: { paths: ['b.txt'] } },
@@ -611,120 +576,116 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 { branchDelete: { name: 'topic', force: true } },
                 { branchDelete: {} },
                 { branchCreate: { name: 'work', checkout: true } },
-            ]) {await both(op);}
+            ]) {await run(op);}
             write('b.txt', 'theirs\n');
-            await both({ stash: { message: 'kept' } });
-            same('stash', 'list');
-            await both({ stashPop: {} });
-            await both({ cherryPick: { shas: ['topic'] } }); // refused: the tree is dirty
-            expect(await both({ branchSwitch: 'topic' })).toContain('or conflicts'); // the popped stash conflicts
-            await both({ commit: { message: 'work' } });
-            for (const name of ['', 'gone', 'topic', 'topic']) {await both({ branchSwitch: name });}
-            expect(same('branch', '--show-current')).toBe('topic');
+            await run({ stash: { message: 'kept' } });
+            logGit('stash', 'list');
+            await run({ stashPop: {} });
+            await run({ cherryPick: { shas: ['topic'] } }); // refused: the tree is dirty
+            expect(await run({ branchSwitch: 'topic' })).toContain('or conflicts'); // the popped stash conflicts
+            await run({ commit: { message: 'work' } });
+            for (const name of ['', 'gone', 'topic', 'topic']) {await run({ branchSwitch: name });}
+            expect(logGit('branch', '--show-current')).toBe('topic');
             await heard({ branchSwitch: 'work' });
             // Not while a chat runs or waits in the repo.
             for (const status of ['running', 'queued', 'completed']) {
-                const stores = sides.map(({ front }) => new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') }));
-                await Promise.all(sides.map(({ repoId }, side) => addChat(stores[side], 'switch', repoId, { status })));
-                expect(await both({ branchSwitch: 'work' })).toContain(status === 'completed' ? '"success":true' : 'work is active');
-                await Promise.all(stores.map(store => store.removeProcess('switch')));
-                stores.forEach(store => store.close());
+                const store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
+                await addChat(store, 'switch', repoId, { status });
+                expect(await run({ branchSwitch: 'work' })).toContain(status === 'completed' ? '"success":true' : 'work is active');
+                await store.removeProcess('switch');
+                store.close();
             }
-            // coc-server answers it itself.
-            await sameServiceAnswer(rust.url, GitService, 'run', { repoId: sides[1].repoId, branchSwitch: 'gone' }, undefined, true);
-            await both({ reset: { sha: 'topic' } });
-            await both({ reset: { sha: 'nope' } });
+            await sameServiceAnswer(front.url, GitService, 'run', { repoId, branchSwitch: 'gone' }, undefined, true);
+            await run({ reset: { sha: 'topic' } });
+            await run({ reset: { sha: 'nope' } });
             write('b.txt', 'ours\n');
-            expect(await both({ branchSwitch: 'topic' })).toContain('Commit or stash');
-            await both({ commit: { message: 'ours' } });
-            await both({ branchCreate: { name: 'base' } });
+            expect(await run({ branchSwitch: 'topic' })).toContain('Commit or stash');
+            await run({ commit: { message: 'ours' } });
+            await run({ branchCreate: { name: 'base' } });
             write('c.txt', 'c\n');
-            await both({ commit: { message: 'add c' } });
-            const add = same('rev-parse', 'HEAD');
-            await both({ cherryPick: {} });
-            await both({ cherryPick: { shas: [add], targetBranch: 'gone' } });
-            await both({ cherryPick: { shas: [add], targetBranch: 'base' } });
-            await both({ cherryPick: { shas: [add.replace(/./g, '0')] } });
-            await both({ merge: 'gone' });
-            await both({ merge: 'base' });
-            await both({ reset: { sha: 'HEAD~1', mode: 'RESET_MODE_SOFT' } });
-            await both({ reset: { sha: 'HEAD', mode: 'RESET_MODE_MIXED' } });
-            await both({ discardAll: {} });
-            same('log', '--all', '--format=%H %P %s%n%b', '--graph');
-            same('status', '--porcelain');
+            await run({ commit: { message: 'add c' } });
+            const add = logGit('rev-parse', 'HEAD');
+            await run({ cherryPick: {} });
+            await run({ cherryPick: { shas: [add], targetBranch: 'gone' } });
+            await run({ cherryPick: { shas: [add], targetBranch: 'base' } });
+            await run({ cherryPick: { shas: [add.replace(/./g, '0')] } });
+            await run({ merge: 'gone' });
+            await run({ merge: 'base' });
+            await run({ reset: { sha: 'HEAD~1', mode: 'RESET_MODE_SOFT' } });
+            await run({ reset: { sha: 'HEAD', mode: 'RESET_MODE_MIXED' } });
+            await run({ discardAll: {} });
+            logGit('log', '--all', '--format=%H %P %s%n%b', '--graph');
+            logGit('status', '--porcelain');
 
             // Background operations. `work` has no upstream yet.
-            await both({ continueOperation: {} });
-            await both({ abortOperation: {} });
+            await run({ continueOperation: {} });
+            await run({ abortOperation: {} });
             await job({ rebaseAutosquash: {} }, 'failed');
-            sides.forEach(side => side.git('branch', '--set-upstream-to=origin/main'));
+            git('branch', '--set-upstream-to=origin/main');
             for (const name of ['d', 'e']) {
                 write(`${name}.txt`, `${name}\n`);
-                await both({ commit: { message: `add ${name}` } });
+                await run({ commit: { message: `add ${name}` } });
             }
-            await job({ reword: { sha: same('rev-parse', 'HEAD~1'), title: 'add d, reworded' } }, 'success');
-            await job({ dropCommit: same('rev-parse', 'HEAD~1') }, 'success');
+            await job({ reword: { sha: logGit('rev-parse', 'HEAD~1'), title: 'add d, reworded' } }, 'success');
+            await job({ dropCommit: logGit('rev-parse', 'HEAD~1') }, 'success');
             await job({ dropCommit: 'nope' }, 'failed');
             await job({ rebaseAutosquash: {} }, 'success');
-            same('log', '--format=%H %s');
+            logGit('log', '--format=%H %s');
 
             // A merge that stops, then is aborted; again, then resolved.
-            await both({ branchCreate: { name: 'left' } });
+            await run({ branchCreate: { name: 'left' } });
             write('b.txt', 'right\n');
-            await both({ commit: { message: 'right' } });
-            sides.forEach(side => side.git('checkout', '-q', 'left'));
+            await run({ commit: { message: 'right' } });
+            git('checkout', '-q', 'left');
             write('b.txt', 'left\n');
-            await both({ commit: { message: 'left' } });
-            await both({ cherryPick: { shas: [same('rev-parse', 'work')] } });
-            await both({ reset: { sha: 'HEAD' } }); // the conflict stays in the tree
-            expect(await both({ merge: 'work' })).toContain('merge work failed');
-            expect(await both({ branchSwitch: 'work' })).toContain('Resolve the current Git operation');
-            await both({ abortOperation: {} });
-            await both({ merge: 'work' });
+            await run({ commit: { message: 'left' } });
+            await run({ cherryPick: { shas: [logGit('rev-parse', 'work')] } });
+            await run({ reset: { sha: 'HEAD' } }); // the conflict stays in the tree
+            expect(await run({ merge: 'work' })).toContain('merge work failed');
+            expect(await run({ branchSwitch: 'work' })).toContain('Resolve the current Git operation');
+            await run({ abortOperation: {} });
+            await run({ merge: 'work' });
             write('b.txt', 'both\n');
-            await both({ stage: { paths: ['b.txt'] } });
+            await run({ stage: { paths: ['b.txt'] } });
             await job({ continueOperation: {} }, 'success');
-            same('log', '--all', '--format=%H %P %s');
-            same('status', '--porcelain');
+            logGit('log', '--all', '--format=%H %P %s');
+            logGit('status', '--porcelain');
 
             // A submodule: changed files in it, then another commit of it.
             const { root: lib } = makeRepo(path.join(dir, 'lib'));
-            sides.forEach(side => {
-                side.git('clone', '-q', lib, 'sub');
-                side.git('-C', 'sub', 'checkout', '-q', '--detach', '-f', 'HEAD');
-            });
+            git('clone', '-q', lib, 'sub');
+            git('-C', 'sub', 'checkout', '-q', '--detach', '-f', 'HEAD');
             write('.gitmodules', '[submodule "sub"]\n\tpath = sub\n\turl = ../lib\n');
-            const status = async () => (await both({ stage: { paths: [] } }), await sides[1].run({}, 'GetStatus')).text;
+            const status = async () => (await run({ stage: { paths: [] } }), await call({}, 'GetStatus')).text;
             const diffs = async (...stages: string[]) => {
                 for (const stage of stages) {
                     for (const request of [{ stage }, { stage, path: 'sub' }, { stage, path: 'sub', sides: true }]) {
-                        const [fromNode, fromRust] = await Promise.all(sides.map(side => side.run(request, 'Diff')));
-                        expect({ request, ...fromRust }).toEqual({ request, ...fromNode });
+                        keepGit({ Diff: request }, await call(request, 'Diff'));
                     }
                 }
             };
-            await both({ stage: { paths: ['.gitmodules', 'sub'] } });
+            await run({ stage: { paths: ['.gitmodules', 'sub'] } });
             expect(await status()).toContain('"path":"sub"');
             await diffs('CHANGE_STAGE_STAGED');
-            await both({ commit: { message: 'add sub' } });
+            await run({ commit: { message: 'add sub' } });
             write('sub/b.txt', 'changed in sub\n');
             expect(await status()).toContain('"path":"sub"');
             await diffs('CHANGE_STAGE_UNSTAGED');
-            await both({ stage: { paths: ['sub'] } }); // nothing to stage: the commit is the same
-            await both({ discard: { paths: ['sub'] } });
-            sides.forEach(side => side.git('-C', 'sub', 'checkout', '-q', '-f', 'HEAD~1'));
+            await run({ stage: { paths: ['sub'] } }); // nothing to stage: the commit is the same
+            await run({ discard: { paths: ['sub'] } });
+            git('-C', 'sub', 'checkout', '-q', '-f', 'HEAD~1');
             await diffs('CHANGE_STAGE_UNSTAGED');
-            await both({ discard: { paths: ['sub'] } });
-            await both({ stage: { paths: ['sub'] } });
+            await run({ discard: { paths: ['sub'] } });
+            await run({ stage: { paths: ['sub'] } });
             await diffs('CHANGE_STAGE_STAGED');
-            await both({ unstage: { paths: ['sub'] } });
-            await both({ stash: {} });
-            await both({ stage: { paths: ['sub'] } });
-            await both({ commit: { message: 'move sub' } });
-            await both({ branchSwitch: 'work' });
-            await both({ discardAll: {} });
-            same('log', '--all', '--format=%H %P %s');
-            same('status', '--porcelain');
+            await run({ unstage: { paths: ['sub'] } });
+            await run({ stash: {} });
+            await run({ stage: { paths: ['sub'] } });
+            await run({ commit: { message: 'move sub' } });
+            await run({ branchSwitch: 'work' });
+            await run({ discardAll: {} });
+            logGit('log', '--all', '--format=%H %P %s');
+            logGit('status', '--porcelain');
             expectLogged(log);
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
@@ -743,7 +704,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             head.writeUInt32BE(bytes.length, 1);
             return Buffer.concat([head, bytes]);
         };
-        const send = async (front: RustFront, headers: Record<string, string>, body: Buffer) => {
+        const send = async (headers: Record<string, string>, body: Buffer) => {
             const answer = await post(front.url, '/rpc/coc.v1.ServerService/BatchReads', { 'content-type': 'application/connect+json', 'connect-protocol-version': '1', ...headers }, body);
             if (answer.status !== 200) {return answer;}
             const unpack = answer.headers['connect-content-encoding'] === 'br' ? brotliDecompressSync : gunzipSync;
@@ -751,7 +712,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             for (let rest = Buffer.from(answer.body, 'base64'); rest.length >= 5;) {
                 const end = 5 + rest.readUInt32BE(1);
                 const message = rest.subarray(5, end);
-                // Which answers are compressed is part of what is compared.
+                // Which answers are compressed is part of the answer.
                 const text = (rest[0] & 1 ? unpack(message) : message).toString();
                 answers.push({ flags: rest[0], message: JSON.parse((rest[0] & 2 ? withoutWords(text) : text) || 'null') });
                 rest = rest.subarray(end);
@@ -810,7 +771,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         try {
             // A listing names its parent too: the temp folder, which is longer on macOS.
             for (const [name, headers, body] of cases) {
-                const answer = await send(rust, headers, body);
+                const answer = await send(headers, body);
                 if (name.startsWith('mixed')) {expect(answer.body).toHaveLength(14);}
                 log.push(loggedAnswer(name, answer.status, JSON.stringify([answer.headers, answer.body]).replaceAll(JSON.stringify(JSON.stringify(dir).slice(1, -1)).slice(1, -1), 'DIR'), { [dir]: 'DIR', [path.dirname(dir)]: 'TMP' }));
             }
@@ -820,26 +781,22 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         }
     }, 60_000);
 
-    it('reads the My Work lists the same either way', async () => {
-        const LIST = '/rpc/coc.v1.WorkItemService/ListWorkItems';
-        const GET = '/rpc/coc.v1.WorkItemService/GetWorkItem';
-        const compare = async (name: string, method: string, headers: Record<string, string>, body: Buffer | string): Promise<Answer> => {
-            const [fromNode, fromRust] = await Promise.all([post(node.url, method, headers, body), post(rust.url, method, headers, body)]);
-            expect({ name, ...fromRust }).toEqual({ name, ...fromNode });
-            keep(name, fromRust);
-            return fromRust;
+    it('reads the My Work lists', async () => {
+        const { listWorkItems: LIST, getWorkItem: GET } = WorkItemService.method;
+        const ask = async (name: string, method: typeof LIST | typeof GET, headers: Record<string, string>, body: Buffer | string): Promise<Answer> => {
+            const answer = await post(front.url, `/rpc/${WorkItemService.typeName}/${method.name}`, headers, body);
+            keep(name, answer, method.output);
+            return answer;
         };
         const repoId = 'my_work';
         const write = (actionItems: string, followUps: string) => {
-            for (const front of [node, rust]) {
-                const notes = path.join(front.dataDir, 'repos', repoId, 'notes');
-                fs.mkdirSync(notes, { recursive: true });
-                fs.writeFileSync(path.join(notes, 'Action Items.md'), actionItems);
-                fs.writeFileSync(path.join(notes, 'Follow Ups.md'), followUps);
-            }
+            const notes = path.join(front.dataDir, 'repos', repoId, 'notes');
+            fs.mkdirSync(notes, { recursive: true });
+            fs.writeFileSync(path.join(notes, 'Action Items.md'), actionItems);
+            fs.writeFileSync(path.join(notes, 'Follow Ups.md'), followUps);
         };
-        const list = (req: object) => compare(`list ${JSON.stringify(req)}`, LIST, json, JSON.stringify({ repoId, ...req }));
-        const get = (id: string) => compare(`get ${id}`, GET, json, JSON.stringify({ repoId, id }));
+        const list = (req: object) => ask(`list ${JSON.stringify(req)}`, LIST, json, JSON.stringify({ repoId, ...req }));
+        const get = (id: string) => ask(`get ${id}`, GET, json, JSON.stringify({ repoId, id }));
 
         write('', '');
         await list({});
@@ -859,35 +816,29 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         for (const { id } of all.workItems) {await get(id);}
         for (const id of ['', 'missing', 'a"b']) {await get(id);}
         const proto = { list: (init: MessageInitShape<typeof ListWorkItemsRequestSchema>) => Buffer.from(toBinary(ListWorkItemsRequestSchema, create(ListWorkItemsRequestSchema, init))) };
-        await compare('proto list', LIST, protoHeaders, proto.list({ repoId }));
-        await compare('proto page', LIST, protoHeaders, proto.list({ repoId, statuses: [1], pageSize: 3 }));
-        await compare('proto elsewhere', LIST, protoHeaders, proto.list({ repoId: 'x' }));
-        await compare('proto get', GET, protoHeaders, Buffer.from(toBinary(GetWorkItemRequestSchema, create(GetWorkItemRequestSchema, { repoId, id: all.workItems[0].id }))));
+        await ask('proto list', LIST, protoHeaders, proto.list({ repoId }));
+        await ask('proto page', LIST, protoHeaders, proto.list({ repoId, statuses: [1], pageSize: 3 }));
+        await ask('proto elsewhere', LIST, protoHeaders, proto.list({ repoId: 'x' }));
+        await ask('proto get', GET, protoHeaders, Buffer.from(toBinary(GetWorkItemRequestSchema, create(GetWorkItemRequestSchema, { repoId, id: all.workItems[0].id }))));
         write(Array.from({ length: 450 }, (_, n) => `- [ ] Item ${n}`).join('\n'), '');
         for (const req of [{}, { pageToken: '200' }, { pageToken: '400' }, { pageToken: '450' }]) {await list(req);}
         expect(log).toMatchSnapshot();
     }, 60_000);
 
-    it('changes the My Work lists the same either way, down to the files', async () => {
+    it('changes the My Work lists, down to the files', async () => {
         const repoId = 'my_work';
-        const files = (front: RustFront) => ['Action Items.md', 'Follow Ups.md']
-            .map(name => fs.readFileSync(path.join(front.dataDir, 'repos', repoId, 'notes', name), 'utf8'));
+        const notes = path.join(front.dataDir, 'repos', repoId, 'notes');
         const call = async (method: string, request: object) => {
             const body = JSON.stringify({ repoId, ...request });
-            const [fromNode, fromRust] = await Promise.all([node, rust].map(async front => {
-                const answer = await post(front.url, `/rpc/coc.v1.WorkItemService/${method}`, json, body);
-                return { method, request, ...answer, body: Buffer.from(answer.body, 'base64').toString(), files: files(front) };
-            }));
-            expect(fromRust).toEqual(fromNode);
-            log.push(loggedAnswer(`${method} ${JSON.stringify(request)}`, fromRust.status, JSON.stringify([fromRust.body, ...fromRust.files])));
-            return JSON.parse(fromRust.body) as { workItem?: { id: string }; archivedCount?: number };
+            const answer = await post(front.url, `/rpc/coc.v1.WorkItemService/${method}`, json, body);
+            const text = Buffer.from(answer.body, 'base64').toString();
+            const files = ['Action Items.md', 'Follow Ups.md'].map(name => fs.readFileSync(path.join(notes, name), 'utf8'));
+            log.push(loggedAnswer(`${method} ${JSON.stringify(request)}`, answer.status, JSON.stringify([text, ...files])));
+            return JSON.parse(text) as { workItem?: { id: string }; archivedCount?: number };
         };
-        for (const front of [node, rust]) {
-            const notes = path.join(front.dataDir, 'repos', repoId, 'notes');
-            fs.mkdirSync(notes, { recursive: true });
-            fs.writeFileSync(path.join(notes, 'Action Items.md'), '# Action Items\n- [ ] Same\n- [ ] Same @due(2026-08-19) #a\n\n## Archive\n- [x] Old\n');
-            fs.writeFileSync(path.join(notes, 'Follow Ups.md'), '# Follow Ups\r\n## Sarah\r\n- [ ] API timeline\r\n');
-        }
+        fs.mkdirSync(notes, { recursive: true });
+        fs.writeFileSync(path.join(notes, 'Action Items.md'), '# Action Items\n- [ ] Same\n- [ ] Same @due(2026-08-19) #a\n\n## Archive\n- [x] Old\n');
+        fs.writeFileSync(path.join(notes, 'Follow Ups.md'), '# Follow Ups\r\n## Sarah\r\n- [ ] API timeline\r\n');
         for (const request of [
             {}, { title: ' ' }, { repoId: 'x', title: '' }, { repoId: 'x', title: 'a' }, { title: ' Écrire "le" parser 🎉 ' }, { title: 'Same' },
             { title: 'Ship @due(2026-09-01) #two' }, { title: 'two\nlines' }, { title: 'Ask', person: ' Sarah ' }, { title: 'Ask', person: 'Bob B.' }, { title: 'x', person: '  ' },
@@ -911,96 +862,83 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         expect(log).toMatchSnapshot();
     }, 60_000);
 
-    it('fetches, pushes, pulls and clones the same either way, and refuses an account that is not signed in', async () => {
+    it('fetches, pushes, pulls and clones, and refuses an account that is not signed in', async () => {
         const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-net-')));
-        const sides = await Promise.all([node, rust].map(async (front, i) => {
-            const folder = path.join(dir, String(i));
-            const { root } = makeRepo(folder);
-            const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
-            for (const [key, value] of [['user.name', 'T'], ['user.email', 't@example.com'], ['commit.gpgsign', 'false']]) {git('config', key, value);}
-            git('reset', '-q', '--hard');
-            const projects = createCocClient(ProjectService, createCocTransport({ baseUrl: front.url }));
-            let repoId = (await projects.createRepo({ rootPath: root, name: 'front-net' })).repo!.id;
-            /** Go on in a repo that is on GitHub since it was added. */
-            const onGitHub = async () => {
-                const rootPath = path.join(folder, 'github');
-                execFileSync('git', ['clone', '-q', path.join(folder, 'remote.git'), rootPath]);
-                execFileSync('git', ['remote', 'set-url', 'origin', 'https://github.com/coc-conformance/none.git'], { cwd: rootPath });
-                repoId = (await projects.createRepo({ rootPath, name: 'front-github' })).repo!.id;
-            };
-            fs.mkdirSync(path.join(folder, 'clones'));
-            const call = async (method: string, request: JsonObject) => {
-                const clone = request.clone as JsonObject | undefined;
-                if (String(clone?.parentDir ?? '').trim()) {request = { clone: { ...clone, parentDir: path.join(folder, String(clone!.parentDir)) } };}
-                const { body, ...answer } = await post(front.url, `/rpc/${GitService.typeName}/${method}${through(front)}`, json, JSON.stringify({ repoId, ...request }));
-                // Git names the folder with forward slashes on Windows too.
-                const text = Buffer.from(body, 'base64').toString().replaceAll(JSON.stringify(folder).slice(1, -1), '<dir>').replaceAll(folder.replaceAll('\\', '/'), '<dir>');
-                return { ...answer, text };
-            };
-            return { front, git, call, onGitHub };
-        }));
-        const both = async (op: JsonObject) => {
-            const [fromNode, fromRust] = await Promise.all(sides.map(side => side.call('Run', op)));
-            expect({ op, ...fromRust }).toEqual({ op, ...fromNode });
-            return fromRust.text;
+        const { root } = makeRepo(dir);
+        const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+        for (const [key, value] of [['user.name', 'T'], ['user.email', 't@example.com'], ['commit.gpgsign', 'false']]) {git('config', key, value);}
+        git('reset', '-q', '--hard');
+        const projects = createCocClient(ProjectService, createCocTransport({ baseUrl: front.url }));
+        let repoId = (await projects.createRepo({ rootPath: root, name: 'front-net' })).repo!.id;
+        fs.mkdirSync(path.join(dir, 'clones'));
+        const call = async (method: string, request: JsonObject) => {
+            const clone = request.clone as JsonObject | undefined;
+            const sent = String(clone?.parentDir ?? '').trim() ? { clone: { ...clone, parentDir: path.join(dir, String(clone!.parentDir)) } } : request;
+            const { body, status } = await post(front.url, `/rpc/${GitService.typeName}/${method}`, json, JSON.stringify({ repoId, ...sent }));
+            // Git names the folder with forward slashes on Windows too.
+            const text = Buffer.from(body, 'base64').toString().replaceAll(JSON.stringify(dir).slice(1, -1), '<dir>').replaceAll(dir.replaceAll('\\', '/'), '<dir>');
+            return { status, text };
+        };
+        const run = async (op: JsonObject) => {
+            const answer = await call('Run', op);
+            keepGit(op, answer);
+            return answer.text;
         };
         const pull = async (op: JsonObject) => {
-            const settled = await Promise.all(sides.map(async side => {
-                const { jobId } = JSON.parse((await side.call('Run', { pull: op })).text) as { jobId: string };
-                for (let i = 0; ; i++) {
-                    const { operation } = JSON.parse((await side.call('GetOperation', { id: jobId })).text) as { operation: JsonObject };
-                    if (operation.status !== 'running' || i === 100) {return { ...operation, id: '', startedAt: '', finishedAt: '' } as JsonObject;}
-                    await new Promise(resolve => setTimeout(resolve, 100));
+            const { jobId } = JSON.parse((await call('Run', { pull: op })).text) as { jobId: string };
+            for (let i = 0; ; i++) {
+                const { operation } = JSON.parse((await call('GetOperation', { id: jobId })).text) as { operation: JsonObject };
+                if (operation.status !== 'running' || i === 100) {
+                    const settled = { ...operation, id: '', startedAt: '', finishedAt: '' };
+                    keepGit({ pull: op }, { status: 200, text: JSON.stringify(settled) });
+                    return settled;
                 }
-            }));
-            expect({ op, ...settled[1] }).toEqual({ op, ...settled[0] });
-            return settled[1];
-        };
-        const same = (...args: string[]) => {
-            const [inNode, inRust] = sides.map(side => side.git(...args));
-            expect(inRust).toBe(inNode);
-            return inRust;
+                await new Promise(resolve => setTimeout(resolve, 100));
+            }
         };
         try {
             // `topic` tracks nothing yet.
-            await both({ push: {} });
-            await both({ fetch: { currentBranchOnly: true } });
+            await run({ push: {} });
+            await run({ fetch: { currentBranchOnly: true } });
             expect(await pull({ currentBranchOnly: true })).toMatchObject({ status: 'failed' });
-            await both({ push: { upToSha: same('rev-parse', 'HEAD~1') } });
-            await both({ push: { upToSha: 'nope' } });
-            expect(await both({ push: { setUpstream: true } })).toBe('{"success":true}');
-            for (const fetch of [{}, { remote: 'origin' }, { remote: 'gone' }, { currentBranchOnly: true }]) {await both({ fetch });}
+            await run({ push: { upToSha: git('rev-parse', 'HEAD~1') } });
+            await run({ push: { upToSha: 'nope' } });
+            expect(await run({ push: { setUpstream: true } })).toBe('{"success":true}');
+            for (const fetch of [{}, { remote: 'origin' }, { remote: 'gone' }, { currentBranchOnly: true }]) {await run({ fetch });}
             for (const op of [{}, { rebase: true }, { currentBranchOnly: true }, { rebase: true, currentBranchOnly: true }]) {
                 expect(await pull(op)).toMatchObject({ status: 'success' });
             }
-            same('log', '--all', '--format=%H %s');
+            log.push(git('log', '--all', '--format=%H %s'));
 
             const url = '../remote.git';
             for (const [clone, answer] of [
                 [{ url: ` ${url} ` }, 'remote"'], [{ url, dirName: ' named ' }, 'named"'], [{ url }, 'already exists'],
                 [{ url: '../gone.git' }, 'does not exist'], [{ url, parentDir: 'gone' }, 'gone'], [{ url: ' ' }, 'required'], [{ url, parentDir: ' ' }, 'required'],
-            ] as const) {expect(await both({ clone: { parentDir: 'clones', ...clone } })).toContain(answer);}
+            ] as const) {expect(await run({ clone: { parentDir: 'clones', ...clone } })).toContain(answer);}
 
             // The account chosen for the host is gone, or the list can't be read: nothing else is tried.
-            await Promise.all(sides.map(side => side.onGitHub()));
+            const rootPath = path.join(dir, 'github');
+            execFileSync('git', ['clone', '-q', path.join(dir, 'remote.git'), rootPath]);
+            execFileSync('git', ['remote', 'set-url', 'origin', 'https://github.com/coc-conformance/none.git'], { cwd: rootPath });
+            repoId = (await projects.createRepo({ rootPath, name: 'front-github' })).repo!.id;
             for (const [accounts, message] of [['{"version":1,"accounts":[],"defaults":{"github.com":"gone"}}', 'not signed in on this server'], ['{"accounts":[', 'is damaged']]) {
-                sides.forEach(side => fs.writeFileSync(path.join(side.front.dataDir, 'accounts.json'), accounts));
+                fs.writeFileSync(path.join(front.dataDir, 'accounts.json'), accounts);
                 for (const op of [{ fetch: {} }, { fetch: { currentBranchOnly: true } }, { push: {} }, { push: { upToSha: 'HEAD' } }]) {
-                    expect(await both(op)).toContain(message);
+                    expect(await run(op)).toContain(message);
                 }
                 expect(await pull({ rebase: true })).toMatchObject({ status: 'failed', error: expect.stringContaining(message) });
             }
+            expectLogged(log);
         } finally {
-            sides.forEach(side => fs.rmSync(path.join(side.front.dataDir, 'accounts.json'), { force: true }));
-            // Windows can refuse for a moment: a server may still be reading a repo's status.
+            fs.rmSync(path.join(front.dataDir, 'accounts.json'), { force: true });
+            // Windows can refuse for a moment: the server may still be reading a repo's status.
             fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
         }
     }, 120_000);
 
     describe('FileService reads', () => {
         const REPO = 'ws-rust-front-files';
-        const LIST = '/rpc/coc.v1.FileService/ListFiles';
-        const GET = '/rpc/coc.v1.FileService/GetFile';
+        const { listFiles: LIST, getFile: GET } = FileService.method;
         let base: string;
         let outside: string;
 
@@ -1038,25 +976,21 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 fs.symlinkSync(path.join(outside, 'secret.txt'), path.join(repo, 'link-file'));
                 fs.symlinkSync(path.join(base, 'nowhere'), path.join(repo, 'link-broken'));
             }
-            for (const front of [node, rust]) {
-                const projects = createCocClient(ProjectService, createCocTransport({ baseUrl: front.url }));
-                await projects.createRepo({ rootPath: repo, name: 'files', id: REPO });
-            }
+            await createCocClient(ProjectService, createCocTransport({ baseUrl: front.url })).createRepo({ rootPath: repo, name: 'files', id: REPO });
         }, 60_000);
         // Windows has other paths, and no file links here.
         afterEach(() => expectLogged(log));
         afterAll(() => fs.rmSync(base, { recursive: true, force: true }));
 
-        const compare = async (name: string, method: string, headers: Record<string, string>, body: Buffer | string, kept = true): Promise<Answer> => {
-            const [fromNode, fromRust] = await Promise.all([post(node.url, method, headers, body), post(rust.url, method, headers, body)]);
-            expect({ name, ...fromRust }).toEqual({ name, ...fromNode });
-            if (kept) {keep(name, fromRust, { [base]: 'BASE', [base.slice(1)]: 'BASE', [os.homedir()]: 'HOME' });}
-            return fromRust;
+        const ask = async (name: string, method: typeof LIST | typeof GET, headers: Record<string, string>, body: Buffer | string, kept = true): Promise<Answer> => {
+            const answer = await post(front.url, `/rpc/${FileService.typeName}/${method.name}`, headers, body);
+            if (kept) {keep(name, answer, method.output, { [base]: 'BASE', [base.slice(1)]: 'BASE', [os.homedir()]: 'HOME' });}
+            return answer;
         };
         const root = { kind: 'ROOT_KIND_REPO', id: REPO };
         const text = (answer: Answer) => Buffer.from(answer.body, 'base64').toString();
 
-        it('lists and reads a repo the same either way', async () => {
+        it('lists and reads a repo', async () => {
             const lists: Record<string, unknown>[] = [
                 {}, { path: '.' }, { path: '/' }, { depth: 1 }, { depth: 3 }, { depth: 99, showIgnored: true }, { depth: -2 }, { showIgnored: true },
                 { path: 'src' }, { path: '/src/' }, { path: './src' }, { path: 'src', depth: 2 }, { path: 'many' }, { path: 'link-in' }, { path: 'link-out' },
@@ -1066,17 +1000,17 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 { recursive: true, path: '\\src' }, { path: '\\src' },
                 { noteChats: true }, { canvases: true }, { depth: '2' }, { depth: 1.5 }, { showIgnored: 'yes' }, { path: 'a', unknown: [1] },
             ];
-            for (const req of lists) {await compare(`list ${JSON.stringify(req)}`, LIST, json, JSON.stringify({ root, ...req }));}
+            for (const req of lists) {await ask(`list ${JSON.stringify(req)}`, LIST, json, JSON.stringify({ root, ...req }));}
             const files = [
                 'README.md', '/README.md', './README.md', 'src//b.ts', 'src/', 'empty.txt', 'bom.txt', 'latin1.txt', 'image.png', 'big.txt', 'huge.bin', 'ignored/x.txt',
                 'link-in/b.ts', 'link-out/secret.txt', 'link-file', 'link-broken', 'missing.txt', 'path traversal', 'not found/none', 'README.md/x', 'src\\b.ts', '', '/', '.', 'a\u0000b',
             ];
-            for (const file of files) {await compare(`get ${file}`, GET, json, JSON.stringify({ root, path: file }));}
+            for (const file of files) {await ask(`get ${file}`, GET, json, JSON.stringify({ root, path: file }));}
             for (const extra of [{ view: 'FILE_VIEW_STAT' }, { view: 'NOPE' }, { lines: 3 }, { revision: '1' }]) {
-                await compare(`get ${JSON.stringify(extra)}`, GET, json, JSON.stringify({ root, path: 'README.md', ...extra }));
+                await ask(`get ${JSON.stringify(extra)}`, GET, json, JSON.stringify({ root, path: 'README.md', ...extra }));
             }
-            // The answers above are compared, not asserted; these pin that the reads worked.
-            expect(JSON.parse(text(await compare('content', GET, json, JSON.stringify({ root, path: 'src/b.ts' }))))).toEqual({
+            // These pin that the reads worked.
+            expect(JSON.parse(text(await ask('content', GET, json, JSON.stringify({ root, path: 'src/b.ts' }))))).toEqual({
                 file: { path: 'src/b.ts', name: 'b.ts', size: '11', revision: '8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881' },
                 content: 'export {};\n', mimeType: 'application/typescript',
             });
@@ -1089,14 +1023,14 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 '//localhost/C$/Windows', '\\\\?\\C:\\Windows', '\\\\.\\C:', 'x/C:/Windows/win.ini', './C:/Windows/win.ini', 'src\\C:\\Windows', '%2e%2e/outside', '~', '~/x',
             ];
             for (const p of paths) {
-                const read = await compare(`get ${p}`, GET, json, JSON.stringify({ root, path: p }));
+                const read = await ask(`get ${p}`, GET, json, JSON.stringify({ root, path: p }));
                 expect(read.status, p).not.toBe(200);
-                await compare(`list ${p}`, LIST, json, JSON.stringify({ root, path: p }));
-                await compare(`walk ${p}`, LIST, json, JSON.stringify({ root, path: p, recursive: true }));
+                await ask(`list ${p}`, LIST, json, JSON.stringify({ root, path: p }));
+                await ask(`walk ${p}`, LIST, json, JSON.stringify({ root, path: p, recursive: true }));
             }
             for (const other of [undefined, {}, { kind: 1 }, { kind: 1, id: 'nope' }, { kind: 'ROOT_KIND_SERVER', id: REPO }, { kind: 6, id: REPO }, { kind: 99, id: REPO }, { kind: 'x' }]) {
-                await compare(`get root ${JSON.stringify(other)}`, GET, json, JSON.stringify({ root: other, path: 'README.md' }));
-                if (other?.kind !== 'ROOT_KIND_SERVER') {await compare(`list root ${JSON.stringify(other)}`, LIST, json, JSON.stringify({ root: other }));}
+                await ask(`get root ${JSON.stringify(other)}`, GET, json, JSON.stringify({ root: other, path: 'README.md' }));
+                if (other?.kind !== 'ROOT_KIND_SERVER') {await ask(`list root ${JSON.stringify(other)}`, LIST, json, JSON.stringify({ root: other }));}
             }
         }, 60_000);
 
@@ -1104,53 +1038,48 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             const repoRoot = { kind: RootKind.REPO, id: REPO };
             const list = (init: MessageInitShape<typeof ListFilesRequestSchema>) => Buffer.from(toBinary(ListFilesRequestSchema, create(ListFilesRequestSchema, init)));
             const get = (file: string) => Buffer.from(toBinary(GetFileRequestSchema, create(GetFileRequestSchema, { root: repoRoot, path: file })));
-            await compare('proto list', LIST, protoHeaders, list({ root: repoRoot, depth: 3, showIgnored: true }));
-            await compare('proto walk', LIST, protoHeaders, list({ root: repoRoot, path: 'src', recursive: true }));
-            await compare('proto picker', LIST, protoHeaders, list({ root: { kind: RootKind.SERVER }, path: outside, showHidden: true }));
-            for (const file of ['README.md', 'image.png', 'empty.txt', '../x', 'missing']) {await compare(`proto ${file}`, GET, protoHeaders, get(file));}
+            await ask('proto list', LIST, protoHeaders, list({ root: repoRoot, depth: 3, showIgnored: true }));
+            await ask('proto walk', LIST, protoHeaders, list({ root: repoRoot, path: 'src', recursive: true }));
+            await ask('proto picker', LIST, protoHeaders, list({ root: { kind: RootKind.SERVER }, path: outside, showHidden: true }));
+            for (const file of ['README.md', 'image.png', 'empty.txt', '../x', 'missing']) {await ask(`proto ${file}`, GET, protoHeaders, get(file));}
             for (const accept of ['gzip, deflate, br', 'gzip;q=1', 'br, gzip', 'identity', 'deflate', '*']) {
-                const large = await compare(`large, ${accept}`, GET, { ...protoHeaders, 'accept-encoding': accept }, get('big.txt'));
+                const large = await ask(`large, ${accept}`, GET, { ...protoHeaders, 'accept-encoding': accept }, get('big.txt'));
                 expect(large.headers['content-encoding']).toBe(accept.startsWith('gzip,') ? 'gzip' : accept.startsWith('br') ? 'br' : undefined);
-                await compare(`small, ${accept}`, GET, { ...json, 'accept-encoding': accept }, JSON.stringify({ root, path: 'src/b.ts' }));
-                await compare(`many, ${accept}`, LIST, { ...json, 'accept-encoding': accept }, JSON.stringify({ root, path: 'many' }));
+                await ask(`small, ${accept}`, GET, { ...json, 'accept-encoding': accept }, JSON.stringify({ root, path: 'src/b.ts' }));
+                await ask(`many, ${accept}`, LIST, { ...json, 'accept-encoding': accept }, JSON.stringify({ root, path: 'many' }));
             }
         }, 60_000);
 
-        it('lists folders for the picker the same either way', async () => {
+        it('lists folders for the picker', async () => {
             const server = { kind: 'ROOT_KIND_SERVER' };
             for (const req of [
                 { path: outside }, { path: outside, showHidden: true }, { path: `${outside}/` }, { path: ` ${outside} ` }, { path: path.join(base, 'repo') },
                 { path: path.join(outside, 'missing') }, { path: path.join(outside, 'secret.txt') }, { path: '~nobody' },
                 { path: `${outside}/../repo` }, { path: 'C:\\' }, { path: '\\\\localhost\\missing' },
             ]) {
-                await compare(`browse ${JSON.stringify(req)}`, LIST, json, JSON.stringify({ root: server, ...req }));
+                await ask(`browse ${JSON.stringify(req)}`, LIST, json, JSON.stringify({ root: server, ...req }));
             }
             // Every machine has other folders here.
             for (const req of [{}, { path: '/' }, { path: '~' }, { path: '~/' }, { path: '.' }]) {
-                expect((await compare(`browse ${JSON.stringify(req)}`, LIST, json, JSON.stringify({ root: server, ...req }), false)).status).toBe(200);
+                expect((await ask(`browse ${JSON.stringify(req)}`, LIST, json, JSON.stringify({ root: server, ...req }), false)).status).toBe(200);
             }
-            const listed = JSON.parse(text(await compare('fields', LIST, json, JSON.stringify({ root: server, path: outside })))) as { files: unknown[] };
+            const listed = JSON.parse(text(await ask('fields', LIST, json, JSON.stringify({ root: server, path: outside })))) as { files: unknown[] };
             expect(listed.files).toEqual([{ path: `${outside.replace(/\\/g, '/')}/checkout`, name: 'checkout', isDir: true, isGitRepo: true }]);
         }, 60_000);
     });
 
-    it('saves settings the same either way', async () => {
+    it('saves settings', async () => {
         const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-prefs-')));
         const { root } = makeRepo(dir);
-        const sides = await Promise.all([node, rust].map(async front => {
-            const { repo } = await createCocClient(ProjectService, createCocTransport({ baseUrl: front.url })).createRepo({ rootPath: root, name: 'front-prefs' });
-            const call = async (method: 'GetSettings' | 'UpdateSettings', scope: 'user' | 'repo' | 'server', request: JsonObject = {}) => {
-                const scoped = { ...request, scope: scope !== 'repo' ? { kind: `SETTING_SCOPE_KIND_${scope.toUpperCase()}` } : { kind: 'SETTING_SCOPE_KIND_WORKSPACE', id: repo!.id } };
-                const { body, ...answer } = await post(front.url, `/rpc/coc.v1.SettingService/${method}${through(front)}`, json, JSON.stringify(scoped));
-                return { ...answer, body: JSON.parse(Buffer.from(body, 'base64').toString()) as { values?: JsonObject } };
-            };
-            return call;
-        }));
-        const both = async (...args: Parameters<typeof sides[0]>) => {
-            const [fromNode, fromRust] = await Promise.all(sides.map(call => call(...args)));
-            expect({ args, ...fromRust }).toEqual({ args, ...fromNode });
-            log.push(loggedAnswer(JSON.stringify(args), fromRust.status, JSON.stringify(sorted(fromRust.body))));
-            return fromRust;
+        const { repo } = await createCocClient(ProjectService, createCocTransport({ baseUrl: front.url })).createRepo({ rootPath: root, name: 'front-prefs' });
+        const call = async (method: 'GetSettings' | 'UpdateSettings', scope: 'user' | 'repo' | 'server', request: JsonObject = {}) => {
+            const scoped = { ...request, scope: scope !== 'repo' ? { kind: `SETTING_SCOPE_KIND_${scope.toUpperCase()}` } : { kind: 'SETTING_SCOPE_KIND_WORKSPACE', id: repo!.id } };
+            const { body, status } = await post(front.url, `/rpc/coc.v1.SettingService/${method}`, json, JSON.stringify(scoped));
+            return { status, body: JSON.parse(Buffer.from(body, 'base64').toString()) as { values?: JsonObject } };
+        };
+        const ask = async (...args: Parameters<typeof call>) => {
+            const { status, body } = await call(...args);
+            log.push(loggedAnswer(JSON.stringify(args), status, JSON.stringify(sorted(body))));
         };
         try {
             for (const [scope, request] of [
@@ -1167,100 +1096,93 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 ['server', { values: { nope: 1 } }],
                 ['server', { values: { timeout: 60 }, removeKeys: ['model'] }],
             ] as Array<['user' | 'repo' | 'server', JsonObject]>) {
-                await both('UpdateSettings', scope, request);
-                await both('GetSettings', scope, scope === 'server' ? { keys: ['toolCompactness', 'model', 'timeout'] } : {});
+                await ask('UpdateSettings', scope, request);
+                await ask('GetSettings', scope, scope === 'server' ? { keys: ['toolCompactness', 'model', 'timeout'] } : {});
             }
             expectLogged(log);
             // Changes made at the same time are all kept.
             const names = Array.from({ length: 12 }, (_, i) => `skill-${i}`);
-            await Promise.all(sides.flatMap(call => names.map(name => call('UpdateSettings', 'repo', { values: { skillUsageMap: { [name]: '2026-01-01T00:00:00Z' } } }))));
-            for (const call of sides) {
-                const { body } = await call('GetSettings', 'repo');
-                expect(Object.keys(body.values!.skillUsageMap as JsonObject).sort()).toEqual([...names].sort());
-            }
+            await Promise.all(names.map(name => call('UpdateSettings', 'repo', { values: { skillUsageMap: { [name]: '2026-01-01T00:00:00Z' } } })));
+            const { body } = await call('GetSettings', 'repo');
+            expect(Object.keys(body.values!.skillUsageMap as JsonObject).sort()).toEqual([...names].sort());
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }
     }, 60_000);
 
-    it('answers LLM tool settings and plugin reads the same whichever way a call comes', async () => {
-        const repoIds: string[] = [];
+    it('answers LLM tool settings and plugin reads', async () => {
         const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-ext-')));
         const { root } = makeRepo(dir);
-        const sides = await Promise.all([node, rust].map(async front => {
-            const projects = createCocClient(ProjectService, createCocTransport({ baseUrl: front.url }));
-            const { repo } = await projects.createRepo({ rootPath: root, name: 'front-ext' });
-            const { project } = await projects.createProject({ name: 'front-ext-project', repoIds: [repo!.id] });
-            fs.mkdirSync(path.join(front.dataDir, 'plugins'), { recursive: true });
-            fs.writeFileSync(path.join(front.dataDir, 'plugins', 'state.json'), JSON.stringify(pluginState));
-            repoIds.push(repo!.id, project!.id);
-            return (service: string, method: string, request: JsonObject) => post(front.url, `/rpc/coc.v1.${service}/${method}${through(front)}`, json,
-                JSON.stringify(request).replaceAll('$REPO', repo!.id).replaceAll('$PROJECT', project!.id));
-        }));
-        const both = async (method: string, request: JsonObject, service = 'ExtensionService') => {
-            const [fromNode, fromRust] = (await Promise.all(sides.map(call => call(service, method, request))))
-                // Parsed: Rust keeps no order in the settings' maps.
-                .map(answer => ({ request, ...answer, body: JSON.parse(Buffer.from(answer.body, 'base64').toString()) as object }));
-            expect(fromRust).toEqual(fromNode);
-            if (service === 'ExtensionService') {log.push(loggedAnswer(`${method} ${JSON.stringify(request)}`, fromRust.status, JSON.stringify(fromRust.body), { [dir]: 'DIR', [rust.dataDir]: 'DATA', [repoIds[2]]: 'REPO' }));}
-            return fromRust.body as { code?: string; extensions?: JsonObject[]; extension?: JsonObject; llmToolPolicy?: JsonObject };
+        const projects = createCocClient(ProjectService, createCocTransport({ baseUrl: front.url }));
+        const repo = (await projects.createRepo({ rootPath: root, name: 'front-ext' })).repo!;
+        const ownProject = (await projects.createProject({ name: 'front-ext-project', repoIds: [repo.id] })).project!;
+        fs.mkdirSync(path.join(front.dataDir, 'plugins'), { recursive: true });
+        fs.writeFileSync(path.join(front.dataDir, 'plugins', 'state.json'), JSON.stringify(pluginState));
+        const ask = async (method: string, request: JsonObject, service = 'ExtensionService') => {
+            const answer = await post(front.url, `/rpc/coc.v1.${service}/${method}`, json, JSON.stringify(request).replaceAll('$REPO', repo.id).replaceAll('$PROJECT', ownProject.id));
+            const body = JSON.parse(Buffer.from(answer.body, 'base64').toString()) as { code?: string; extensions?: JsonObject[]; extension?: JsonObject; llmToolPolicy?: JsonObject };
+            // The server's own settings are too many to keep; the settings' maps have no order.
+            if (method === 'UpdateSettings') {expect(body).not.toHaveProperty('code');} else {
+                log.push(loggedAnswer(`${method} ${JSON.stringify(request)}`, answer.status, JSON.stringify(service === 'SettingService' ? sorted(body) : body), { [dir]: 'DIR', [front.dataDir]: 'DATA', [repo.id]: 'REPO' }));
+            }
+            return body;
         };
-        const flags = (values: JsonObject) => both('UpdateSettings', { scope: { kind: 'SETTING_SCOPE_KIND_SERVER' }, values }, 'SettingService');
+        const flags = (values: JsonObject) => ask('UpdateSettings', { scope: { kind: 'SETTING_SCOPE_KIND_SERVER' }, values }, 'SettingService');
         const tools = { kinds: ['EXTENSION_KIND_LLM_TOOL'], repoId: '$REPO' };
-        const update = (paths: string, llmToolPolicy: JsonObject, repoId = '$REPO') => both('UpdateExtension', {
+        const update = (paths: string, llmToolPolicy: JsonObject, repoId = '$REPO') => ask('UpdateExtension', {
             extension: { kind: 'EXTENSION_KIND_LLM_TOOL', llmToolPolicy }, updateMask: paths, repoId,
         });
         try {
             await flags({ 'plugins.enabled': false });
-            expect(await both('ListExtensions', {})).toMatchObject({ code: 'failed_precondition' });
+            expect(await ask('ListExtensions', {})).toMatchObject({ code: 'failed_precondition' });
             await flags({ 'plugins.enabled': true, 'kusto.enabled': true });
 
-            expect((await both('ListExtensions', tools)).extensions).toContainEqual(expect.objectContaining({ id: 'tool:kusto_query' }));
+            expect((await ask('ListExtensions', tools)).extensions).toContainEqual(expect.objectContaining({ id: 'tool:kusto_query' }));
             await flags({ 'kusto.enabled': false });
-            await both('ListExtensions', tools);
+            await ask('ListExtensions', tools);
             await update('llmToolPolicy.disabled,llmToolPolicy.approvalRequired', { disabled: ['web_search', 'nope', 'create_bug'], approvalRequired: ['ask_user', 'react', 'web_search', 'web_search'] });
-            expect((await both('ListExtensions', tools)).llmToolPolicy).toMatchObject({ approvalRequired: ['web_search'] });
+            expect((await ask('ListExtensions', tools)).llmToolPolicy).toMatchObject({ approvalRequired: ['web_search'] });
             for (const approvalRequired of [['mcp_call', 'web_search'], ['web_search'], []]) {
                 await update('llmToolPolicy.approvalRequired', { approvalRequired });
-                await both('GetSettings', { scope: { kind: 'SETTING_SCOPE_KIND_WORKSPACE', id: '$REPO' } }, 'SettingService');
+                await ask('GetSettings', { scope: { kind: 'SETTING_SCOPE_KIND_WORKSPACE', id: '$REPO' } }, 'SettingService');
             }
             await update('llmToolPolicy.disabled', { disabled: [] });
-            await both('ListExtensions', tools);
-            await both('GetSettings', { scope: { kind: 'SETTING_SCOPE_KIND_WORKSPACE', id: '$REPO' } }, 'SettingService');
+            await ask('ListExtensions', tools);
+            await ask('GetSettings', { scope: { kind: 'SETTING_SCOPE_KIND_WORKSPACE', id: '$REPO' } }, 'SettingService');
             await update('llmToolPolicy.disabled', {}, 'gone');
             await update('llmToolPolicy.disabled', {}, '');
             await update('', {});
             await update('enabled', {});
-            await both('UpdateExtension', { extension: { id: 'tool:web_search', kind: 'EXTENSION_KIND_LLM_TOOL' }, updateMask: 'enabled', repoId: '$REPO' });
+            await ask('UpdateExtension', { extension: { id: 'tool:web_search', kind: 'EXTENSION_KIND_LLM_TOOL' }, updateMask: 'enabled', repoId: '$REPO' });
             for (const request of [{ kinds: tools.kinds }, { ...tools, repoId: 'gone' }, { ...tools, kinds: [...tools.kinds, 'EXTENSION_KIND_PLUGIN'] }]) {
-                expect(await both('ListExtensions', request)).toHaveProperty('code');
+                expect(await ask('ListExtensions', request)).toHaveProperty('code');
             }
             for (const [id, repoId] of [['tool:web_search', '$REPO'], ['tool:nope', '$REPO'], ['tool:web_search', 'gone'], ['tool:', '$REPO'], ['nothing', '']]) {
-                await both('GetExtension', { id, repoId });
+                await ask('GetExtension', { id, repoId });
             }
 
             // A project's tools are its own, and those of canvas extensions come and go with their switch.
             const project = { ...tools, repoId: '$PROJECT' };
             const canvas = ['tool:invoke_canvas_action', 'tool:list_canvas_capabilities', 'tool:manage_canvas'];
-            const listed = async (request: JsonObject) => (await both('ListExtensions', request)).extensions!.map(e => e.id as string);
+            const listed = async (request: JsonObject) => (await ask('ListExtensions', request)).extensions!.map(e => e.id as string);
             for (const on of [true, false]) {
                 await flags({ 'canvasExtensions.enabled': on });
                 for (const request of [tools, project]) {expect((await listed(request)).filter(id => canvas.includes(id)).sort()).toEqual(on ? canvas : []);}
                 await update('llmToolPolicy.disabled', { disabled: on ? ['manage_canvas', 'ask_user'] : [] }, '$PROJECT');
-                expect((await both('ListExtensions', project)).llmToolPolicy?.disabled).toEqual(on ? ['manage_canvas', 'ask_user'] : undefined);
-                expect((await both('ListExtensions', tools)).llmToolPolicy?.disabled).toBeUndefined();
+                expect((await ask('ListExtensions', project)).llmToolPolicy?.disabled).toEqual(on ? ['manage_canvas', 'ask_user'] : undefined);
+                expect((await ask('ListExtensions', tools)).llmToolPolicy?.disabled).toBeUndefined();
             }
 
             const contexts = [{}, { projectId: 'p1' }, { projectId: 'p1', chatId: 'c1' }, { chatId: 'c1' }, { projectId: 'sandbox-1' }];
             for (const context of contexts) {
                 for (const request of [{}, { available: true }, { kinds: ['EXTENSION_KIND_MARKETPLACE'] }, { kinds: ['EXTENSION_KIND_PLUGIN'] }, { kinds: ['EXTENSION_KIND_SKILL', 'EXTENSION_KIND_PLUGIN'] }]) {
-                    await both('ListExtensions', { ...context, ...request });
+                    await ask('ListExtensions', { ...context, ...request });
                 }
                 for (const id of ['plugin:global@coc', 'plugin:git@market', 'plugin:folder@direct', 'plugin:odd@market', 'plugin:gone@market', 'marketplace:market', 'marketplace:gone', 'prompt:read-only-mode']) {
-                    await both('GetExtension', { ...context, id });
+                    await ask('GetExtension', { ...context, id });
                 }
             }
-            expect((await both('ListExtensions', { available: true })).extensions!.map(e => e.id)).toEqual([
+            expect((await ask('ListExtensions', { available: true })).extensions!.map(e => e.id)).toEqual([
                 'plugin:global@coc', 'plugin:git@market', 'plugin:folder@direct', 'plugin:in-market@market',
                 'plugin:hosted@market', 'plugin:odd@market', 'plugin:near@local', 'marketplace:market', 'marketplace:local',
             ]);
@@ -1270,37 +1192,34 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         }
     }, 60_000);
 
-    it('shows and changes the plugins that a sandbox came with the same whichever way a call comes', async () => {
+    it('shows and changes the plugins that a sandbox came with', async () => {
         const content = (text: string) => Buffer.from(text).toString('base64');
         const boxed = (id: string, files: Record<string, string>) => ({ id, source: { kind: 'files' as const, files: Object.entries(files).map(([path, text]) => ({ path, content: content(text) })) } });
-        for (const front of [node, rust]) {
-            for (const [id, globalEnabled] of [['sandbox-on', true], ['sandbox-off', false]] as const) {
-                await runSandboxOp('plugins.save', { dataDir: front.dataDir, workspaceId: id, snapshot: {
-                    globalEnabled, globalDisabledSkills: [], globalSkills: [],
-                    plugins: [
-                        boxed('boxed@far', { '.claude-plugin/plugin.json': '{"name":"boxed","version":"2.1.0","description":"Came along"}', 'skills/one/SKILL.md': '# One', 'commands/go.md': 'go' }),
-                        boxed('plain@far', { 'skills/two/SKILL.md': '# Two' }),
-                    ],
-                } });
-            }
+        for (const [id, globalEnabled] of [['sandbox-on', true], ['sandbox-off', false]] as const) {
+            await runSandboxOp('plugins.save', { dataDir: front.dataDir, workspaceId: id, snapshot: {
+                globalEnabled, globalDisabledSkills: [], globalSkills: [],
+                plugins: [
+                    boxed('boxed@far', { '.claude-plugin/plugin.json': '{"name":"boxed","version":"2.1.0","description":"Came along"}', 'skills/one/SKILL.md': '# One', 'commands/go.md': 'go' }),
+                    boxed('plain@far', { 'skills/two/SKILL.md': '# Two' }),
+                ],
+            } });
         }
-        const both = async (method: string, request: JsonObject) => {
-            const [fromNode, fromRust] = (await Promise.all([node, rust].map(front => post(front.url, `/rpc/coc.v1.ExtensionService/${method}${through(front)}`, json, JSON.stringify(request)))))
-                .map(answer => ({ request, ...answer, body: Buffer.from(answer.body, 'base64').toString() }));
-            expect(fromRust).toEqual(fromNode);
-            log.push(loggedAnswer(`${method} ${JSON.stringify(request)}`, fromRust.status, fromRust.body, { [rust.dataDir]: 'DATA' }));
-            return JSON.parse(fromRust.body) as { code?: string; message?: string; extension?: JsonObject; extensions?: JsonObject[] };
+        const ask = async (method: string, request: JsonObject) => {
+            const answer = await post(front.url, `/rpc/coc.v1.ExtensionService/${method}`, json, JSON.stringify(request));
+            const body = Buffer.from(answer.body, 'base64').toString();
+            log.push(loggedAnswer(`${method} ${JSON.stringify(request)}`, answer.status, body, { [front.dataDir]: 'DATA' }));
+            return JSON.parse(body) as { code?: string; message?: string; extension?: JsonObject; extensions?: JsonObject[] };
         };
         const kinds = ['EXTENSION_KIND_PLUGIN'];
         const on = { projectId: 'sandbox-on', chatId: 'c-box' };
         const off = { projectId: 'sandbox-off', chatId: 'c-box' };
-        const listed = (await both('ListExtensions', { kinds, available: true, ...on })).extensions!;
+        const listed = (await ask('ListExtensions', { kinds, available: true, ...on })).extensions!;
         expect(listed.map(e => e.id)).toEqual(['plugin:global@coc', 'plugin:boxed@far', 'plugin:plain@far']);
         expect(listed[1]).toMatchObject({ version: '2.1.0', description: 'Came along', skills: ['one'], commands: ['go'], enabled: true });
-        await both('ListExtensions', { kinds, projectId: 'sandbox-none' });
+        await ask('ListExtensions', { kinds, projectId: 'sandbox-none' });
 
         const update = (id: string, field: string, setting: 'ON' | 'OFF' | 'UNSPECIFIED', context: JsonObject) =>
-            both('UpdateExtension', { extension: { id, [field]: `EXTENSION_SETTING_${setting}` }, updateMask: field, ...context });
+            ask('UpdateExtension', { extension: { id, [field]: `EXTENSION_SETTING_${setting}` }, updateMask: field, ...context });
         expect(await update('plugin:boxed@far', 'projectSetting', 'OFF', on)).toMatchObject({ extension: { projectSetting: 'EXTENSION_SETTING_OFF' } });
         expect(await update('plugin:boxed@far', 'chatSetting', 'ON', on)).toMatchObject({ extension: { enabled: true } });
         expect(await update('plugin:global@coc', 'projectSetting', 'OFF', off)).toHaveProperty('extension');
@@ -1308,13 +1227,13 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         expect(await update('plugin:plain@far', 'globalSetting', 'OFF', on)).toMatchObject({ message: 'A remote sandbox cannot change the origin global setting' });
         expect(await update('plugin:gone@far', 'projectSetting', 'OFF', on)).toMatchObject({ code: 'not_found' });
         for (const context of [on, off, { projectId: 'sandbox-on' }]) {
-            for (const id of ['plugin:global@coc', 'plugin:boxed@far', 'plugin:plain@far', 'plugin:gone@far']) {await both('GetExtension', { id, ...context });}
+            for (const id of ['plugin:global@coc', 'plugin:boxed@far', 'plugin:plain@far', 'plugin:gone@far']) {await ask('GetExtension', { id, ...context });}
         }
-        expect((await both('GetExtension', { id: 'plugin:global@coc', ...off })).extension).not.toHaveProperty('enabled');
+        expect((await ask('GetExtension', { id: 'plugin:global@coc', ...off })).extension).not.toHaveProperty('enabled');
         expectLogged(log);
     }, 60_000);
 
-    it('installs, updates and deletes plugins the same whichever way a call comes, and refuses an account that is not signed in', async () => {
+    it('installs, updates and deletes plugins, and refuses an account that is not signed in', async () => {
         const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-plugins-')));
         const plugin = (folder: string, manifest: JsonObject) => {
             fs.mkdirSync(path.join(folder, 'commands'), { recursive: true });
@@ -1329,25 +1248,27 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         fs.writeFileSync(path.join(market, 'marketplace.json'), JSON.stringify({
             name: 'shop', plugins: [{ name: 'near', source: './near', category: 'tools' }, { name: 'far', source: './far', version: '9' }],
         }));
-        const stateOf = (front: RustFront) => fs.readFileSync(path.join(front.dataDir, 'plugins', 'state.json'), 'utf-8').replace(/"\d{4}-\d\d-\d\dT[^"]+"/g, '"<TIME>"');
-        const both = async (method: string, request: JsonObject, service = 'ExtensionService') => {
-            const [fromNode, fromRust] = (await Promise.all([node, rust].map(front => post(front.url, `/rpc/coc.v1.${service}/${method}${through(front)}`, json, JSON.stringify(request)))))
-                .map(answer => ({ request, ...answer, body: Buffer.from(answer.body, 'base64').toString().replace(/"updatedAt":"[^"]+"/g, '"updatedAt":"<TIME>"') }));
-            expect(fromRust).toEqual(fromNode);
-            expect(stateOf(rust)).toBe(stateOf(node));
-            log.push(loggedAnswer(`${method} ${JSON.stringify(request)}`, fromRust.status, fromRust.body, { [dir]: 'DIR', [rust.dataDir]: 'DATA' }));
-            return JSON.parse(fromRust.body) as { code?: string; message?: string; extension?: JsonObject; extensions?: JsonObject[] };
+        const state = path.join(front.dataDir, 'plugins', 'state.json');
+        let saved = '{}';
+        /** Asks the server. The log has the answer, and the saved state when it changed. */
+        const ask = async (method: string, request: JsonObject) => {
+            const answer = await post(front.url, `/rpc/coc.v1.ExtensionService/${method}`, json, JSON.stringify(request));
+            const folders = { [dir]: 'DIR', [front.dataDir]: 'DATA' };
+            const body = Buffer.from(answer.body, 'base64').toString().replace(/"updatedAt":"[^"]+"/g, '"updatedAt":"<TIME>"');
+            log.push(loggedAnswer(`${method} ${JSON.stringify(request)}`, answer.status, body, folders));
+            const now = JSON.stringify(JSON.parse(fs.readFileSync(state, 'utf-8'))).replace(/"\d{4}-\d\d-\d\dT[^"]+"/g, '"<TIME>"');
+            if (now !== saved) {log.push(loggedAnswer('state.json', 0, now, folders));}
+            saved = now;
+            return JSON.parse(body) as { code?: string; message?: string; extension?: JsonObject; extensions?: JsonObject[] };
         };
-        const flag = (enabled: boolean) => Promise.all([node, rust].map(front => post(front.url, '/rpc/coc.v1.SettingService/UpdateSettings', json,
-            JSON.stringify({ scope: { kind: 'SETTING_SCOPE_KIND_SERVER' }, values: { 'plugins.enabled': enabled } }))));
-        const install = (kind: string, source: string) => both('InstallExtension', { kind: `EXTENSION_KIND_${kind}`, source });
-        const update = (extension: JsonObject, updateMask: string, context: JsonObject = {}) => both('UpdateExtension', { extension, updateMask, ...context });
-        const remove = (id: string, options: JsonObject = {}) => both('DeleteExtension', { id, ...options });
+        const flag = (enabled: boolean) => post(front.url, '/rpc/coc.v1.SettingService/UpdateSettings', json,
+            JSON.stringify({ scope: { kind: 'SETTING_SCOPE_KIND_SERVER' }, values: { 'plugins.enabled': enabled } }));
+        const install = (kind: string, source: string) => ask('InstallExtension', { kind: `EXTENSION_KIND_${kind}`, source });
+        const update = (extension: JsonObject, updateMask: string, context: JsonObject = {}) => ask('UpdateExtension', { extension, updateMask, ...context });
+        const remove = (id: string, options: JsonObject = {}) => ask('DeleteExtension', { id, ...options });
         try {
-            for (const front of [node, rust]) {
-                fs.mkdirSync(path.join(front.dataDir, 'plugins'), { recursive: true });
-                fs.writeFileSync(path.join(front.dataDir, 'plugins', 'state.json'), '{}');
-            }
+            fs.mkdirSync(path.dirname(state), { recursive: true });
+            fs.writeFileSync(state, saved);
             await flag(false);
             expect(await install('PLUGIN', path.join(dir, 'solo'))).toMatchObject({ code: 'failed_precondition' });
             await flag(true);
@@ -1355,7 +1276,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             expect(await install('MARKETPLACE', ` ${market} `)).toMatchObject({ extension: { id: 'marketplace:shop', pluginCount: 2 } });
             expect(await install('MARKETPLACE', 'shop')).toMatchObject({ extension: { id: 'marketplace:shop' } });
             expect(await install('MARKETPLACE', market)).toMatchObject({ code: 'invalid_argument' });
-            expect(await both('GetExtension', { id: 'plugin:near@shop' })).toMatchObject({ extension: { version: '1.2.3', commands: ['go'] } });
+            expect(await ask('GetExtension', { id: 'plugin:near@shop' })).toMatchObject({ extension: { version: '1.2.3', commands: ['go'] } });
             expect(await install('PLUGIN', 'near@shop')).toMatchObject({ extension: { id: 'plugin:near@shop', installed: true } });
             expect(await install('PLUGIN', 'near@shop')).toMatchObject({ extension: { id: 'plugin:near@shop' } });
             expect(await install('PLUGIN', path.join(dir, 'solo'))).toMatchObject({ extension: { id: 'plugin:solo@direct' } });
@@ -1363,7 +1284,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 expect(await install('PLUGIN', source)).toHaveProperty('code');
                 expect(await install('MARKETPLACE', source)).toHaveProperty('code');
             }
-            expect((await both('ListExtensions', { checkUpdates: true, available: true })).extensions).toHaveLength(5);
+            expect((await ask('ListExtensions', { checkUpdates: true, available: true })).extensions).toHaveLength(5);
 
             const near = { id: 'plugin:near@shop', globalSetting: 'EXTENSION_SETTING_OFF', projectSetting: 'EXTENSION_SETTING_ON', chatSetting: 'EXTENSION_SETTING_OFF' };
             expect(await update(near, 'globalSetting,projectSetting,chatSetting', { projectId: 'p1', chatId: 'c1' })).toMatchObject({ extension: { projectSetting: 'EXTENSION_SETTING_ON' } });
@@ -1384,18 +1305,16 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             }
             await remove('plugin:solo@direct', { deleteData: true });
             await remove('marketplace:shop', { force: true });
-            expect((await both('ListExtensions', {})).extensions!.map(e => e.id)).toEqual(['plugin:global@coc']);
+            expect((await ask('ListExtensions', {})).extensions!.map(e => e.id)).toEqual(['plugin:global@coc']);
 
             // The account chosen for the host is not connected: nothing is asked of GitHub.
-            for (const front of [node, rust]) {
-                fs.writeFileSync(path.join(front.dataDir, 'accounts.json'), '{"version":1,"accounts":[],"defaults":{"github.com":"octo"}}');
-            }
+            fs.writeFileSync(path.join(front.dataDir, 'accounts.json'), '{"version":1,"accounts":[],"defaults":{"github.com":"octo"}}');
             const refused = await install('PLUGIN', 'acme/private');
             expect(refused).toMatchObject({ code: 'failed_precondition' });
             expect(refused.message).toContain('"octo" (default), which is not signed in');
             expectLogged(log);
         } finally {
-            for (const front of [node, rust]) {fs.rmSync(path.join(front.dataDir, 'accounts.json'), { force: true });}
+            fs.rmSync(path.join(front.dataDir, 'accounts.json'), { force: true });
             fs.rmSync(dir, { recursive: true, force: true });
         }
     }, 60_000);

@@ -15,7 +15,7 @@ const why = rustFrontUnavailable();
 const REPO = 'ws-own-git', CLONE = 'ws-own-git-clone', ELSEWHERE = 'ws-own-git-elsewhere';
 const SAID = 'fix: say b';
 
-describe.skipIf(why !== undefined)(`Git runs without Node${why ? ` [skipped: ${why}]` : ''}`, () => {
+describe.skipIf(why !== undefined)(`Git runs${why ? ` [skipped: ${why}]` : ''}`, () => {
     let dir: string;
     let front: RustFront;
     const at = (name: string) => path.join(dir, name);

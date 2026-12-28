@@ -19,7 +19,7 @@ const why = rustFrontUnavailable();
 const REPO = 'ws-ralph';
 const until = <T>(check: () => T | Promise<T>, timeout = 60_000) => vi.waitFor(check, { timeout, interval: 100 });
 
-describe.skipIf(why !== undefined)(`Ralph without Node${why ? ` [skipped: ${why}]` : ''}`, () => {
+describe.skipIf(why !== undefined)(`Ralph${why ? ` [skipped: ${why}]` : ''}`, () => {
     let dir: string;
     let front: RustFront;
     const watching = new AbortController();

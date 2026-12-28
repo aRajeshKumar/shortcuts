@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`Rust front owning the sandboxes > makes, parks, restores and deletes a sandbox, with and without Node 1`] = `
+exports[`Rust front owning the sandboxes > makes, parks, restores and deletes a sandbox 1`] = `
 [
   "preparing 1",
   "ready {"activityAt":"TIME","branch":"coc/first-HASH","createdAt":"TIME","id":"ID","origin":{"project":"p","server":"srv"},"projectId":"p","repoDetails":[{"baseSha":"COMMIT","name":"app","path":"DATA/sandboxes/ID/app","setup":{"command":"node -e \\"require('fs').writeFileSync('setup.txt', 'done')\\"","ok":true},"url":"https://github.com/o/app"}],"repos":["app"],"requestId":"req-1","rootPath":"DATA/sandboxes/ID","serverId":"srv","sizeBytes":"21","startup":{"steps":[{"step":"slot"},{"repo":"app","step":"clone"},{"repo":"app","step":"base"},{"repo":"app","step":"worktree"},{"repo":"app","step":"setup"},{"step":"finish"}]},"state":"SANDBOX_STATE_READY","title":"First","updatedAt":"TIME","workspaceId":"sandbox-ID"}",

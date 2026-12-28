@@ -65,8 +65,8 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
         return { front, client: createCocClient(SandboxService, createCocTransport({ baseUrl: front.url })) };
     }
 
-    async function transcript(switches: Record<string, string>): Promise<Transcript> {
-        const { front, client } = await start(switches);
+    async function transcript(): Promise<Transcript> {
+        const { front, client } = await start({});
         const root = path.join(fs.realpathSync(front.dataDir), 'sandboxes');
         const seen: Transcript = {};
         const told = new Map<string, string>();
@@ -430,10 +430,8 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
         return seen;
     }
 
-    it('makes, parks, restores and deletes a sandbox, with and without Node', async () => {
-        const [seen, alone] = await Promise.all([
-            transcript({}), transcript({}),
-        ]);
+    it('makes, parks, restores and deletes a sandbox', async () => {
+        const seen = await transcript();
         expect(seen.readyFiles).toEqual(['app/README.md', 'app/setup.txt']);
         expect(seen.parkedFiles).toEqual([]);
         expect(seen.restoredFiles).toContain('app/new.txt');
@@ -473,7 +471,6 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
             ['no error', 1, 1], ['no error', 1, 1], ['no error', 1, 1], ['no error', 1, 1], ['no error', 1, 0], [[Code.NotFound, 'Remote chat not found'], 1, 0],
         ]);
         expect(seen.leftThreads).toEqual([]);
-        expect(alone).toEqual(seen);
         // Commit ids, the order of a row's columns, and this machine's name, sign-ins and temporary folder differ by run.
         const kept = (key: string, value: unknown) => key === 'signIns' ? undefined
             : value !== null && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : 1)) : value;

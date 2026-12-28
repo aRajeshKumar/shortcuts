@@ -420,7 +420,7 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
             { summarizeChatIds: ['unknown'], projectId: repo }, { summarizeChatIds: ['a'] }, { summarizeChatIds: [' '], projectId: repo },
             { summarizeChatIds: Array.from({ length: 21 }, () => 'a'), projectId: repo },
         ]) {await sameAnswer(front.url, 'createChat', request);}
-        // The quotas that choose a dream's provider are Node's.
+        // A dream of a provider that is none.
         await sameAnswer(front.url, 'createChat', { task: { type: 'dream-run', payload: { workspaceId: repo, trigger: 'manual', provider: 'nobody' } } });
     }, 60_000);
 

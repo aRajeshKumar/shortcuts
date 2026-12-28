@@ -75,7 +75,7 @@ describe.skipIf(why !== undefined)(`Rust front terminals${why ? ` [skipped: ${wh
         await expect.poll(async () => same('listTerminals', { repoId })).toEqual({});
     });
 
-    it('refuses the same requests as Node', async () => {
+    it('refuses wrong requests', async () => {
         await same('listTerminals', { repoId: 'none' });
         await same('deleteTerminal', { repoId, id: 'none' });
         await same('restartTerminal', { repoId, id: 'none' });
@@ -83,7 +83,7 @@ describe.skipIf(why !== undefined)(`Rust front terminals${why ? ` [skipped: ${wh
     });
 });
 
-describe.skipIf(why !== undefined)(`Terminals without Node${why ? ` [skipped: ${why}]` : ''}`, () => {
+describe.skipIf(why !== undefined)(`Terminals${why ? ` [skipped: ${why}]` : ''}`, () => {
     const REPO = 'ws-terminals';
     const folder = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-terminal-')));
     const pages: WebSocket[] = [];

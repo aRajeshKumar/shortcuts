@@ -15,7 +15,7 @@ const why = rustFrontUnavailable();
 const REPO = 'ws-plan-gate';
 const until = <T>(check: () => T | Promise<T>, timeout = 60_000) => vi.waitFor(check, { timeout, interval: 100 });
 
-describe.skipIf(why !== undefined)(`Plans that wait for a pull request, without Node${why ? ` [skipped: ${why}]` : ''}`, () => {
+describe.skipIf(why !== undefined)(`Plans that wait for a pull request${why ? ` [skipped: ${why}]` : ''}`, () => {
     let dir: string;
     let front: RustFront;
 

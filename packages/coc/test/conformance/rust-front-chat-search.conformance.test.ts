@@ -62,7 +62,7 @@ describe.skipIf(why !== undefined)(`Rust front chat search${why ? ` [skipped: ${
         for (const query of ['', '  ', 'needle other', "it's", 'needle AND', '*']) {await search({ query, messagesOnly: true });}
     }, 60_000);
 
-    it('finds punctuation and quoted phrases through both servers', async () => {
+    it('finds punctuation and quoted phrases in the message search', async () => {
         await addChat(store, 'literal-search', project, { ...ended, conversationTurns: [
             reply({ content: 'Literal marker node.js 100% C++ and exact phrase' }),
         ] });
@@ -117,14 +117,12 @@ describe.skipIf(why !== undefined)(`Rust front chat search${why ? ` [skipped: ${
         await same('listChatGroups', { projectId: 'odd' });
     });
 
-    it('reports database failures from both servers', async () => {
+    it('reports database failures', async () => {
         store.getDatabase().exec('DROP TABLE conversation_search');
-        for (const node of [false, true]) {
-            for (const messagesOnly of [false, true]) {
-                const answer = await oneAnswer(front.url, 'searchChats', { query: 'needle', messagesOnly });
-                expect(answer.status).not.toBe(200);
-                expect(JSON.stringify(answer.body)).toContain('conversation_search');
-            }
+        for (const messagesOnly of [false, true]) {
+            const answer = await oneAnswer(front.url, 'searchChats', { query: 'needle', messagesOnly });
+            expect(answer.status).not.toBe(200);
+            expect(JSON.stringify(answer.body)).toContain('conversation_search');
         }
     });
 });

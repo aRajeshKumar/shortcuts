@@ -52,21 +52,17 @@ describe.skipIf(why !== undefined)(`Rust front MCP servers${why ? ` [skipped: ${
     }
     const list = (repoId: string, more: object = {}) => same<Listed>('listExtensions', { kinds: [KIND], repoId, refresh: true, ...more });
     const get = (repoId: string, name: string) => same<{ extension?: Server; code?: string }>('getExtension', { id: `mcp:${name}`, repoId });
-    /** Runs a change through Node, then straight from the same start; the answers and every file must match. */
+    /** Runs a change; the log has the answer and every file that changed. */
     async function change(method: string, request: object): Promise<{ code?: string; message?: string; extension?: { mcpPolicy?: object } }> {
         const files = [global, own('repo'), own('member'), path.join(front.dataDir, 'repos', repo, 'preferences.json')];
         const before = files.map(read);
-        const run = async (node: boolean) => {
-            const { status, body } = await oneServiceAnswer(front.url, ExtensionService, method, request);
-            return { status, body, files: files.map(read) };
-        };
-        const fromNode = await run(true);
-        files.forEach((file, i) => {
-            if (before[i] === undefined) {fs.rmSync(file, { force: true });} else if (read(file) !== before[i]) {fs.writeFileSync(file, before[i]!);}
-        });
-        expect(await run(false), `${method} ${JSON.stringify(request)}`).toEqual(fromNode);
-        keep(method, request, fromNode.status, fromNode.body);
-        return fromNode.body as object;
+        const { status, body } = await oneServiceAnswer(front.url, ExtensionService, method, request);
+        keep(method, request, status, body);
+        for (const [i, name] of ['global', 'repo', 'member', 'preferences'].entries()) {
+            const now = read(files[i]);
+            if (now !== before[i]) {log.push(`${name}: ${now?.replaceAll(remoteUrl, 'REMOTE')}`);}
+        }
+        return body as object;
     }
     const install = (name: string, mcp: object, more: object = {}, repoId = repo) => change('installExtension', { kind: KIND, repoId, extension: { name, mcp, ...more } });
     const update = (name: string, updateMask: string, extension: object, repoId = repo) => change('updateExtension', { repoId, updateMask, extension: { id: `mcp:${name}`, ...extension } });

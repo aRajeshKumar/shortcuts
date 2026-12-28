@@ -327,7 +327,7 @@ const DELETES: Call[] = [
 /** The methods of the API, `ChatService/ListChats`. */
 const METHODS = Object.values(api as Loose).flatMap((of: Loose) => of?.kind === 'service' ? of.methods.map((method: Loose) => ({ name: `${of.name}/${method.name}`, stream: method.methodKind !== 'unary' })) : []);
 
-describe.skipIf(why !== undefined)(`Every method without Node${why ? ` [skipped: ${why}]` : ''}`, () => {
+describe.skipIf(why !== undefined)(`Every method${why ? ` [skipped: ${why}]` : ''}`, () => {
     let dir: string;
     let front: RustFront;
     let github: FakeGitHub;

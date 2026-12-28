@@ -15,7 +15,7 @@ const why = rustFrontUnavailable();
 const REPO = 'ws-own-questions-to-ai';
 const PNG = `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]).toString('base64')}`;
 
-describe.skipIf(why !== undefined)(`Questions to an AI without Node${why ? ` [skipped: ${why}]` : ''}`, () => {
+describe.skipIf(why !== undefined)(`Questions to an AI${why ? ` [skipped: ${why}]` : ''}`, () => {
     let dir: string;
     let front: RustFront;
 

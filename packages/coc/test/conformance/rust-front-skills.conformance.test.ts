@@ -19,7 +19,6 @@ const why = rustFrontUnavailable();
 type Body = Record<string, unknown>;
 interface Listed { id: string; name: string; enabled?: boolean; installed?: boolean; origin?: string; path?: string; skillReadError?: string }
 interface Answer { extensions?: Listed[]; results?: { name: string; action: string; reason?: string }[]; extension?: Listed; commands?: { name: string }[]; skillConflicts?: Body[]; code?: string; message?: string }
-interface Side { base: string; front: RustFront; store: SqliteProcessStore }
 
 const SKILLS = '.github/skills';
 const COMES_WITH_COC = fs.readdirSync(path.resolve(__dirname, '../../resources/bundled-skills'));
@@ -28,20 +27,20 @@ const CHECKOUT = path.resolve(__dirname, '../../../..');
 const skillText = (name: string, more = '') => `---\nname: ${name}\ndescription: "Does ${name} é"\nversion: 1.2.0\nvariables: [a, b]\n${more}---\n\n# ${name}\n\nThe body.\n`;
 
 describe.skipIf(why !== undefined)(`Rust front skills${why ? ` [skipped: ${why}]` : ''}`, () => {
-    let dir: string;
-    let node: Side;
-    let rust: Side;
+    /** The server's folders: repos, home and the rest. */
+    let base: string;
+    let front: RustFront;
+    let store: SqliteProcessStore;
 
     const write = (file: string, text: string | Buffer) => {
         fs.mkdirSync(path.dirname(file), { recursive: true });
         fs.writeFileSync(file, text);
     };
-    /** Without what differs between the two sides: their folders. */
-    const plain = (side: Side, text: string) => [side.front.dataDir, side.base].reduce(
+    /** Without the folders of this run. */
+    const plain = (text: string) => [front.dataDir, base].reduce(
         (all, folder, i) => all.replaceAll(JSON.stringify(folder).slice(1, -1), i ? '<base>' : '<data>').replaceAll(folder, i ? '<base>' : '<data>'), text);
 
-    async function start(name: string): Promise<Side> {
-        const base = path.join(dir, name);
+    async function start(): Promise<void> {
         const at = (...parts: string[]) => path.join(base, ...parts);
         for (const [skill, text] of Object.entries({ own: skillText('own'), shared: skillText('shared'), plain: 'No header.\n', broken: '---\nname: [\n---\nx' })) {
             write(at('repo', SKILLS, skill, 'SKILL.md'), text);
@@ -77,7 +76,7 @@ case "$*" in
 esac
 `);
         fs.chmodSync(at('bin', 'gh'), 0o755);
-        const front = await startRustFront('127.0.0.1', {
+        front = await startRustFront('127.0.0.1', {
             HOME: home, USERPROFILE: home, PATH: `${at('bin')}${path.delimiter}${process.env.PATH}`,
         }, false, undefined, ['  globalExtraFolders: []', 'mine: kept']);
         write(path.join(front.dataDir, 'skills', 'mine', 'SKILL.md'), skillText('mine'));
@@ -85,25 +84,24 @@ esac
         // Names that sort by more than their bytes, and one that is a command's.
         for (const name of ['Zed', 'écrit', 'eager', 'a-b', 'ab', 'a_b', 'model', 'x10', 'x9']) {write(path.join(front.dataDir, 'skills', name, 'SKILL.md'), skillText(name));}
         write(path.join(front.dataDir, 'preferences.json'), '{"theirs":1,"global":{"theme":"dark"}}');
-        const store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
+        store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
         for (const id of ['repo', 'second']) {await store.registerWorkspace({ id, name: id, rootPath: at(id) });}
-        return { base, front, store };
     }
 
     /** Every file a change may touch, but not the big ones' content. */
-    async function kept(side: Side): Promise<unknown> {
+    async function kept(): Promise<{ files: Record<string, string>; off?: string[]; folders?: string[] }> {
         const files: Record<string, string> = {};
         const walk = (folder: string) => {
             for (const entry of fs.existsSync(folder) ? fs.readdirSync(folder, { withFileTypes: true }) : []) {
                 const full = path.join(folder, entry.name);
-                if (entry.isDirectory()) {files[plain(side, full)] = 'folder'; walk(full);} else {files[plain(side, full)] = plain(side, fs.readFileSync(full, 'latin1').slice(0, 4000));}
+                if (entry.isDirectory()) {files[plain(full)] = 'folder'; walk(full);} else {files[plain(full)] = plain(fs.readFileSync(full, 'latin1').slice(0, 4000));}
             }
         };
-        for (const folder of ['repo', 'more', 'single', 'source', 'home/OneDrive']) {walk(path.join(side.base, folder));}
-        walk(path.join(side.front.dataDir, 'skills'));
-        for (const file of [path.join(side.front.dataDir, 'preferences.json'), path.join(side.front.dataDir, 'config.yaml')]) {files[plain(side, file)] = plain(side, fs.readFileSync(file, 'utf8'));}
-        const repo = (await side.store.getWorkspaces()).find(w => w.id === 'repo')!;
-        return { files, off: repo.disabledSkills, folders: repo.extraSkillFolders?.map(f => plain(side, f)) };
+        for (const folder of ['repo', 'more', 'single', 'source', 'home/OneDrive']) {walk(path.join(base, folder));}
+        walk(path.join(front.dataDir, 'skills'));
+        for (const file of [path.join(front.dataDir, 'preferences.json'), path.join(front.dataDir, 'config.yaml')]) {files[plain(file)] = plain(fs.readFileSync(file, 'utf8'));}
+        const repo = (await store.getWorkspaces()).find(w => w.id === 'repo')!;
+        return { files, off: repo.disabledSkills, folders: repo.extraSkillFolders?.map(f => plain(f)) };
     }
 
     /** Not one of the skills that come with CoC, which change with it. */
@@ -112,40 +110,44 @@ esac
     beforeEach(() => { log = []; });
     // Paths and errors read differently on Windows.
     afterEach(() => expectLogged(log));
-    const filled = (side: Side, body: Body) => JSON.parse(JSON.stringify(body).replaceAll('<base>', JSON.stringify(side.base).slice(1, -1)).replaceAll('<data>', JSON.stringify(side.front.dataDir).slice(1, -1))) as Body;
-    /** Asks both servers, which must answer alike and leave the same files. */
-    async function same(method: string, body: Body, code?: string, service: typeof ExtensionService | typeof ChatService = ExtensionService): Promise<Answer> {
+    const filled = (body: Body) => JSON.parse(JSON.stringify(body).replaceAll('<base>', JSON.stringify(base).slice(1, -1)).replaceAll('<data>', JSON.stringify(front.dataDir).slice(1, -1))) as Body;
+    let before: Record<string, string> = {};
+    /** Asks the server. The log has the answer, and what it changed in the files and settings. */
+    async function ask(method: string, body: Body, code?: string, service: typeof ExtensionService | typeof ChatService = ExtensionService): Promise<Answer> {
         const asked = `${method} ${JSON.stringify(body)}`;
-        const ask = async (side: Side) => {
-            const answer = await oneServiceAnswer(side.front.url, service, method, filled(side, body));
-            return { status: answer.status, body: plain(side, JSON.stringify(answer.body)) };
-        };
-        const [fromNode, fromRust] = [await ask(node), await ask(rust)];
-        expect({ ...fromRust, body: JSON.parse(fromRust.body) }, asked).toEqual({ ...fromNode, body: JSON.parse(fromNode.body) });
-        expect(fromRust.body, asked).toBe(fromNode.body);
-        expect(await kept(rust), asked).toEqual(await kept(node));
-        const answer = JSON.parse(fromNode.body) as Answer;
+        const answer = JSON.parse(plain(JSON.stringify((await oneServiceAnswer(front.url, service, method, filled(body))).body))) as Answer;
         expect(answer.code, asked).toBe(code);
         const shown = JSON.stringify({ ...answer, extensions: answer.extensions?.filter(own), extension: own(answer.extension) ? answer.extension : undefined });
         log.push(`${asked}\n${shown.replaceAll(CHECKOUT, '<checkout>')}`);
+        const { files, ...settings } = await kept();
+        const now: Record<string, string> = { ...files, settings: JSON.stringify(settings) };
+        for (const file of new Set([...Object.keys(before), ...Object.keys(now)])) {
+            // The skills that come with CoC change with it.
+            const text = COMES_WITH_COC.some(name => file.includes(`${path.sep}${name}`)) ? 'comes with CoC' : now[file];
+            if (now[file] !== before[file]) {log.push(`${file}: ${now[file] === undefined ? 'gone' : text}`);}
+        }
+        before = now;
         return answer;
     }
-    const list = async (repoId = '', more: Body = {}) => (await same('listExtensions', { kinds: ['EXTENSION_KIND_SKILL'], repoId, ...more })).extensions ?? [];
-    const folders = async (repoId = '') => (await same('listExtensions', { kinds: ['EXTENSION_KIND_SKILL_FOLDER'], repoId })).extensions ?? [];
+    const list = async (repoId = '', more: Body = {}) => (await ask('listExtensions', { kinds: ['EXTENSION_KIND_SKILL'], repoId, ...more })).extensions ?? [];
+    const folders = async (repoId = '') => (await ask('listExtensions', { kinds: ['EXTENSION_KIND_SKILL_FOLDER'], repoId })).extensions ?? [];
     const names = (extensions: Listed[]) => extensions.map(e => e.name);
-    const install = (body: Body, code?: string) => same('installExtension', { kind: 'EXTENSION_KIND_SKILL', ...body }, code);
-    const addFolder = (source: string, repoId = '', code?: string) => same('installExtension', { kind: 'EXTENSION_KIND_SKILL_FOLDER', source, repoId }, code);
-    const update = (extension: Body, updateMask: string, repoId = '', code?: string) => same('updateExtension', { extension, updateMask, repoId }, code);
-    const commands = async (body: Body, code?: string) => (await same('listCommands', body, code, ChatService)).commands ?? [];
-    const remove = (id: string, repoId = '', code?: string) => same('deleteExtension', { id, repoId }, code);
+    const install = (body: Body, code?: string) => ask('installExtension', { kind: 'EXTENSION_KIND_SKILL', ...body }, code);
+    const addFolder = (source: string, repoId = '', code?: string) => ask('installExtension', { kind: 'EXTENSION_KIND_SKILL_FOLDER', source, repoId }, code);
+    const update = (extension: Body, updateMask: string, repoId = '', code?: string) => ask('updateExtension', { extension, updateMask, repoId }, code);
+    const commands = async (body: Body, code?: string) => (await ask('listCommands', body, code, ChatService)).commands ?? [];
+    const remove = (id: string, repoId = '', code?: string) => ask('deleteExtension', { id, repoId }, code);
 
     beforeAll(async () => {
-        dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-skills-')));
-        [node, rust] = await Promise.all([start('n'), start('r')]);
+        base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-skills-')));
+        await start();
+        const { files, ...settings } = await kept();
+        before = { ...files, settings: JSON.stringify(settings) };
     }, 180_000);
     afterAll(async () => {
-        await Promise.all([node, rust].map(async side => { side?.store.close(); await side?.front.close(); }));
-        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+        store?.close();
+        await front?.close();
+        fs.rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     });
 
     it('lists skills and folders', async () => {
@@ -156,17 +158,17 @@ esac
         expect(names(await list('', { globalSkillSources: true }))).toContain('cloud');
         await list('repo', { globalSkillSources: true });
         expect((await folders('repo')).length).toBeGreaterThan((await folders()).length - 1);
-        const { skillConflicts } = await same('listExtensions', { kinds: ['EXTENSION_KIND_SKILL', 'EXTENSION_KIND_SKILL_FOLDER'], repoId: 'repo', skillConflicts: true });
+        const { skillConflicts } = await ask('listExtensions', { kinds: ['EXTENSION_KIND_SKILL', 'EXTENSION_KIND_SKILL_FOLDER'], repoId: 'repo', skillConflicts: true });
         expect(skillConflicts).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'shared' })]));
-        await same('listExtensions', { kinds: ['EXTENSION_KIND_SKILL'], repoId: 'none' }, 'not_found');
+        await ask('listExtensions', { kinds: ['EXTENSION_KIND_SKILL'], repoId: 'none' }, 'not_found');
         // In both encodings, down to the bytes.
         for (const repoId of ['', 'repo']) {
-            await sameServiceAnswer(rust.front.url, ExtensionService, 'listExtensions', { kinds: ['EXTENSION_KIND_SKILL', 'EXTENSION_KIND_SKILL_FOLDER'], repoId, available: true, skillConflicts: true, globalSkillSources: true });
+            await sameServiceAnswer(front.url, ExtensionService, 'listExtensions', { kinds: ['EXTENSION_KIND_SKILL', 'EXTENSION_KIND_SKILL_FOLDER'], repoId, available: true, skillConflicts: true, globalSkillSources: true });
         }
     }, 60_000);
 
     it('reads one skill, its files and one folder', async () => {
-        const get = (id: string, repoId = '', filePath = '', code?: string) => same('getExtension', { id, repoId, filePath }, code);
+        const get = (id: string, repoId = '', filePath = '', code?: string) => ask('getExtension', { id, repoId, filePath }, code);
         for (const name of ['own', 'shared', 'plain', 'broken', 'mine', 'cloud']) {await get(`skill:${name}`, 'repo');}
         for (const name of ['mine', 'cloud', 'canvas']) {await get(`skill:${name}`);}
         for (const file of ['SKILL.md', 'references/notes.md', './scripts/../scripts/run.sh', 'raw.bin']) {await get('skill:own', 'repo', file);}
@@ -184,9 +186,7 @@ esac
     }, 60_000);
 
     it('lists the same slash commands', async () => {
-        for (const side of [node, rust]) {
-            for (const [id, workspace] of [['in-repo', 'repo'], ['in-project', 'group-1'], ['in-none', GLOBAL_WORKSPACE_ID], ['in-gone', 'gone']]) {await addChat(side.store, id, workspace, {});}
-        }
+        for (const [id, workspace] of [['in-repo', 'repo'], ['in-project', 'group-1'], ['in-none', GLOBAL_WORKSPACE_ID], ['in-gone', 'gone']]) {await addChat(store, id, workspace, {});}
         expect(await commands({})).toHaveLength((await list()).filter(e => e.enabled).length + 1);
         const ofRepo = await commands({ repoId: 'repo' });
         expect(ofRepo).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'own', kind: 'COMMAND_KIND_SKILL' })]));
@@ -204,8 +204,8 @@ esac
         await addFolder('<base>/more', 'repo');
         await addFolder('<base>/missing', 'repo');
         expect(names(await list('repo'))).toEqual(expect.arrayContaining(['extra', 'far']));
-        await same('getExtension', { id: 'skill:extra', repoId: 'repo' });
-        await same('getExtension', { id: 'skill-folder:tools', repoId: 'repo' });
+        await ask('getExtension', { id: 'skill:extra', repoId: 'repo' });
+        await ask('getExtension', { id: 'skill-folder:tools', repoId: 'repo' });
         await folders('repo');
         await remove('skill-folder:tools', 'repo');
         await remove('skill-folder:tools', 'repo', 'not_found');
@@ -217,7 +217,7 @@ esac
         await folders('repo');
         await list('repo');
         expect(names(await list('', { globalSkillSources: true }))).toEqual(expect.arrayContaining(['far', 'single']));
-        await same('getExtension', { id: 'skill:single' });
+        await ask('getExtension', { id: 'skill:single' });
         await remove(`skill-folder:<base>${path.sep}home${path.sep}nowhere`);
         await remove('skill-folder:relative/folder');
         await remove('skill-folder:<base>/none', '', 'not_found');
@@ -246,8 +246,8 @@ esac
         await update({ id: 'skill:not-here', globalSetting: off, repoSetting: off }, 'globalSetting,repoSetting', 'repo');
         expect((await list('repo')).find(e => e.name === 'not-here')?.installed).toBeUndefined();
         await list();
-        await same('getExtension', { id: 'skill:own', repoId: 'repo' });
-        await same('listExtensions', { kinds: ['EXTENSION_KIND_SKILL'], repoId: 'repo', skillConflicts: true });
+        await ask('getExtension', { id: 'skill:own', repoId: 'repo' });
+        await ask('listExtensions', { kinds: ['EXTENSION_KIND_SKILL'], repoId: 'repo', skillConflicts: true });
         for (const name of ['own', 'mine', 'not-here']) {await update({ id: `skill:${name}`, repoSetting: on }, 'repoSetting', 'repo');}
         for (const name of ['shared', 'not-here']) {await update({ id: `skill:${name}`, globalSetting: on }, 'globalSetting');}
 
@@ -302,31 +302,27 @@ esac
     }, 60_000);
 
     it('gives a project its repos\' skills', async () => {
-        for (const { front } of [node, rust]) {
-            const res = await fetch(`${front.url}/rpc/coc.v1.ProjectService/CreateProject`, {
-                method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Both', repoIds: ['repo', 'second'] }),
-            });
-            expect(res.status).toBe(200);
-        }
-        const ids = await Promise.all([node, rust].map(async ({ store }) => (await store.getWorkspaces()).find(w => w.id.startsWith('group-'))!.id));
-        expect(ids[1]).toBe(ids[0]);
-        const skills = await list(ids[0]);
+        const res = await fetch(`${front.url}/rpc/coc.v1.ProjectService/CreateProject`, {
+            method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Both', repoIds: ['repo', 'second'] }),
+        });
+        expect(res.status).toBe(200);
+        const { id } = (await store.getWorkspaces()).find(w => w.id.startsWith('group-'))!;
+        const skills = await list(id);
         expect(skills.find(e => e.name === 'member')).toMatchObject({ origin: 'SKILL_ORIGIN_PROJECT_REPO' });
-        await folders(ids[0]);
-        await same('getExtension', { id: 'skill:member', repoId: ids[0] });
-        await same('listExtensions', { kinds: ['EXTENSION_KIND_SKILL'], repoId: ids[0], skillConflicts: true });
+        await folders(id);
+        await ask('getExtension', { id: 'skill:member', repoId: id });
+        await ask('listExtensions', { kinds: ['EXTENSION_KIND_SKILL'], repoId: id, skillConflicts: true });
     }, 60_000);
 
     it('keeps every change made at the same time', async () => {
-        const { front } = rust;
-        const ask = async (method: string, body: Body) => expect((await oneServiceAnswer(front.url, ExtensionService, method, body)).status).toBe(200);
+        const change = async (method: string, body: Body) => expect((await oneServiceAnswer(front.url, ExtensionService, method, body)).status).toBe(200);
         const many = Array.from({ length: 8 }, (_, i) => `at-once-${i}`);
         await Promise.all(many.flatMap(name => [
-            ask('updateExtension', { extension: { id: `skill:${name}`, globalSetting: 'EXTENSION_SETTING_OFF' }, updateMask: 'globalSetting' }),
-            ask('updateExtension', { extension: { id: `skill:${name}`, repoSetting: 'EXTENSION_SETTING_OFF' }, updateMask: 'repoSetting', repoId: 'repo' }),
-            ask('installExtension', { kind: 'EXTENSION_KIND_SKILL_FOLDER', source: `/${name}` }),
+            change('updateExtension', { extension: { id: `skill:${name}`, globalSetting: 'EXTENSION_SETTING_OFF' }, updateMask: 'globalSetting' }),
+            change('updateExtension', { extension: { id: `skill:${name}`, repoSetting: 'EXTENSION_SETTING_OFF' }, updateMask: 'repoSetting', repoId: 'repo' }),
+            change('installExtension', { kind: 'EXTENSION_KIND_SKILL_FOLDER', source: `/${name}` }),
         ]));
-        const state = JSON.stringify(await kept(rust));
+        const state = JSON.stringify(await kept());
         for (const name of many) {expect(state.split(name).length - 1, name).toBe(3);}
     }, 60_000);
 });

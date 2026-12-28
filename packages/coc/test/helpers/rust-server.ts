@@ -1,5 +1,5 @@
 /**
- * `createExecutionServer` for suites about what coc-server answers: it starts one without a Node server on
+ * `createExecutionServer` for suites about what coc-server answers: it starts one on
  * the suite's data folder. The suite's `store` reads and writes the same chat database.
  */
 import * as fs from 'fs';

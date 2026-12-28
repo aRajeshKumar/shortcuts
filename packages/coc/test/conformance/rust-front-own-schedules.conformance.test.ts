@@ -17,7 +17,7 @@ const why = rustFrontUnavailable();
 const REPO = 'ws-schedules';
 const until = <T>(check: () => T | Promise<T>, timeout = 30_000) => vi.waitFor(check, { timeout, interval: 100 });
 
-describe.skipIf(why !== undefined)(`Schedules without Node${why ? ` [skipped: ${why}]` : ''}`, () => {
+describe.skipIf(why !== undefined)(`Schedules${why ? ` [skipped: ${why}]` : ''}`, () => {
     let dir: string;
     let front: RustFront;
     let project: string;

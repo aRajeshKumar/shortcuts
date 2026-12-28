@@ -21,7 +21,7 @@ const why = rustFrontUnavailable();
 const REPO = 'ws-cards';
 const until = <T>(check: () => T | Promise<T>) => vi.waitFor(check, { timeout: 20_000, interval: 50 });
 
-describe.skipIf(why !== undefined)(`Approval cards without Node${why ? ` [skipped: ${why}]` : ''}`, () => {
+describe.skipIf(why !== undefined)(`Approval cards${why ? ` [skipped: ${why}]` : ''}`, () => {
     let dir: string;
     let front: RustFront;
 

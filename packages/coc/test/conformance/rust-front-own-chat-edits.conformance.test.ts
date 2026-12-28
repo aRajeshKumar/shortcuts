@@ -20,7 +20,7 @@ const REPO = 'ws-edits';
 const OTHER = 'ws-other';
 const until = <T>(check: () => T | Promise<T>, timeout = 20_000) => vi.waitFor(check, { timeout, interval: 50 });
 
-describe.skipIf(why !== undefined)(`Changes to chats without Node${why ? ` [skipped: ${why}]` : ''}`, () => {
+describe.skipIf(why !== undefined)(`Changes to chats${why ? ` [skipped: ${why}]` : ''}`, () => {
     let dir: string;
     let front: RustFront;
 

@@ -20,7 +20,7 @@ const REPO = 'ws-running';
 const PNG = 'iVBORw0KGgo=';
 const until = <T>(check: () => T | Promise<T>, timeout = 20_000) => vi.waitFor(check, { timeout, interval: 50 });
 
-describe.skipIf(why !== undefined)(`Messages into running turns without Node${why ? ` [skipped: ${why}]` : ''}`, () => {
+describe.skipIf(why !== undefined)(`Messages into running turns${why ? ` [skipped: ${why}]` : ''}`, () => {
     let dir: string;
     let front: RustFront;
 

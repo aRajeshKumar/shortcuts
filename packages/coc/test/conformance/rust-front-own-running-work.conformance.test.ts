@@ -19,7 +19,7 @@ const REPO = 'ws-running';
 const until = <T>(check: () => T | Promise<T>, timeout = 20_000) => vi.waitFor(check, { timeout, interval: 50 });
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
-describe.skipIf(why !== undefined)(`Commands a chat left running, without Node${why ? ` [skipped: ${why}]` : ''}`, () => {
+describe.skipIf(why !== undefined)(`Commands a chat left running${why ? ` [skipped: ${why}]` : ''}`, () => {
     let dir: string;
     let front: RustFront;
 

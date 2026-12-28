@@ -26,7 +26,7 @@ const until = <T>(check: () => T | Promise<T>, timeout = 30_000) => vi.waitFor(c
 
 interface Notice { projectId: string; chatId: string; kind: string; title: string; body: string; threadId?: string }
 
-describe.skipIf(why !== undefined)(`Projects looked after without Node${why ? ` [skipped: ${why}]` : ''}`, () => {
+describe.skipIf(why !== undefined)(`Projects looked after${why ? ` [skipped: ${why}]` : ''}`, () => {
     let dir: string;
     let here: RustFront;
     let far: RustFront;

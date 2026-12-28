@@ -15,7 +15,7 @@ import { startWithoutNode } from './without-node';
 const why = rustFrontUnavailable();
 const REPO = 'ws-own-import';
 
-describe.skipIf(why !== undefined)(`Import and wipe without Node${why ? ` [skipped: ${why}]` : ''}`, () => {
+describe.skipIf(why !== undefined)(`Import and wipe${why ? ` [skipped: ${why}]` : ''}`, () => {
     let dir: string;
     let front: RustFront;
 

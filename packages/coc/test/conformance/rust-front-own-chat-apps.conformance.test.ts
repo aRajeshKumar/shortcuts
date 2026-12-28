@@ -18,7 +18,7 @@ const why = rustFrontUnavailable();
 const { SLACK, TELEGRAM, TEAMS, WHATSAPP } = MessagingProvider;
 const DM = 'slack/T0MOCK/D0ANA';
 
-describe.skipIf(why !== undefined)(`Chat apps without Node${why ? ` [skipped: ${why}]` : ''}`, () => {
+describe.skipIf(why !== undefined)(`Chat apps${why ? ` [skipped: ${why}]` : ''}`, () => {
     let dir: string;
     let front: RustFront | undefined;
     let slack: MockSlackServer;

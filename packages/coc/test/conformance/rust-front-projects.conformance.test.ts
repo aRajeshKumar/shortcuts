@@ -39,7 +39,7 @@ describe.skipIf(why !== undefined)(`Rust front projects${why ? ` [skipped: ${why
     let plain: string;
     let pinned: string;
 
-    /** Asks both ways, and logs the answer without this machine's names and the times of the run. */
+    /** Asks in both encodings, and logs the answer without this machine's names and the times of the run. */
     const same = async <T>(method: string, request: object, except?: string): Promise<T> => {
         const answer = await sameServiceAnswer<T>(front.url, ProjectService, method, request, except);
         let text = JSON.stringify([`${method} ${JSON.stringify(request).slice(0, 200)}`, answer]).replaceAll(JSON.stringify(os.hostname()), '"<machine>"');

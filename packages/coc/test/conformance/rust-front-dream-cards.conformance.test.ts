@@ -7,6 +7,7 @@ import { AutomationService } from '@plusplusoneplusplus/coc-api';
 import { DreamStore, type DreamCard } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore } from '../helpers/chat-store';
 import { oneServiceAnswer, sameServiceAnswer } from './front-parity';
+import { expectLogged, loggedAnswer } from './answer-log';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const selected = (process.env.COC_CONFORMANCE_TARGET ?? '').split(',').map(n => n.trim().toLowerCase()).includes('rust-front');
@@ -37,19 +38,14 @@ describe.skipIf(why !== undefined)(`Rust front dream cards${why ? ` [skipped: ${
         });
         return visible ? store.promoteCandidate(REPO, candidate.id, { criticRationale: 'Concrete and actionable.' }) : candidate;
     }
-    /** Runs a review on one card through Node and on another directly; the answers must match but for what tells the cards apart. */
-    async function review(change: object, cards?: [string, string], more: object = {}): Promise<{ status: number; body: { code?: string; message?: string; card?: Record<string, unknown> } }> {
-        const [a, b] = cards ?? [(await card()).id, (await card()).id];
-        const run = async (id: string, node: boolean) => {
-            const { status, body } = await oneServiceAnswer(front.url, AutomationService, 'updateDreamCard', { card: { id, repoId: REPO, ...change }, updateMask: 'status', ...more });
-            const text = JSON.stringify(body).replaceAll(id || 'no id', '<id>').replace(/"\d{4}-[^"]+Z"/g, '"<time>"').replace(/suggestions \d+/g, 'suggestions')
-                .replace(/"dedupFingerprint":"[^"]*"/, '"dedupFingerprint":"<own>"').replace(/"sourceRanges":\[[^\]]*\]/, '"sourceRanges":[]');
-            return { status, body: JSON.parse(text) as { code?: string; message?: string; card?: Record<string, unknown> } };
-        };
-        const throughNode = await run(a, true);
-        const direct = await run(b, false);
-        expect(direct, JSON.stringify(change)).toEqual(throughNode);
-        return direct;
+    /** Reviews a card, a new one unless `of` names one. The log has the answer without what tells cards apart. */
+    async function review(change: object, of?: string, more: object = {}): Promise<{ status: number; body: { code?: string; message?: string; card?: Record<string, unknown> } }> {
+        const id = of ?? (await card()).id;
+        const { status, body } = await oneServiceAnswer(front.url, AutomationService, 'updateDreamCard', { card: { id, repoId: REPO, ...change }, updateMask: 'status', ...more });
+        const text = JSON.stringify(body).replaceAll(id || 'no id', '<id>').replace(/"\d{4}-[^"]+Z"/g, '"<time>"').replace(/suggestions \d+/g, 'suggestions')
+            .replace(/"dedupFingerprint":"[^"]*"/, '"dedupFingerprint":"<own>"').replace(/"sourceRanges":\[[^\]]*\]/, '"sourceRanges":[]');
+        log.push(loggedAnswer(JSON.stringify({ ...change, ...more }).replace(/dream-(card-)?\d+-\w+/g, '<card>'), status, text.replace(/dream-(card-)?\d+-\w+/g, '<card>')));
+        return { status, body: JSON.parse(text) as { code?: string; message?: string; card?: Record<string, unknown> } };
     }
 
     beforeAll(async () => {
@@ -66,6 +62,8 @@ describe.skipIf(why !== undefined)(`Rust front dream cards${why ? ` [skipped: ${
         await Promise.all([front?.close(), off?.close()]);
     });
 
+    const log: string[] = [];
+
     it('list the cards of a repo', async () => {
         expect((await list({ repoId: REPO })).cards).toBeUndefined();
         const shown = await card();
@@ -79,7 +77,7 @@ describe.skipIf(why !== undefined)(`Rust front dream cards${why ? ` [skipped: ${
     }, 60_000);
 
     it('review a card', async () => {
-        const approved: [string, string] = [(await card()).id, (await card()).id];
+        const approved = (await card()).id;
         expect((await review({ status: 'approved' }, approved)).body.card).toMatchObject({ status: 'approved', approvedAt: '<time>' });
         expect(await review({ status: 'approved' }, approved)).toMatchObject({ body: { code: 'failed_precondition' } });
         const conversion = { artifactType: 'work-item', artifactId: ' 12 ', artifactUrl: ' https://example.com/12 ' };
@@ -90,14 +88,15 @@ describe.skipIf(why !== undefined)(`Rust front dream cards${why ? ` [skipped: ${
         }
         await review({ status: 'dismissed' });
         expect((await review({ status: 'dismissed', dedupRationale: ' done ' })).body.card).toMatchObject({ dedupRationale: 'done' });
-        await review({ status: 'superseded', dedupRationale: 'same', supersededByCardId: approved[0] });
-        await review({ status: 'superseded', dedupRationale: 'same' }, [(await card(false)).id, (await card(false)).id]);
+        await review({ status: 'superseded', dedupRationale: 'same', supersededByCardId: approved });
+        await review({ status: 'superseded', dedupRationale: 'same' }, (await card(false)).id);
         for (const status of ['superseded', 'visible', '']) {expect(await review({ status })).toMatchObject({ body: { code: 'invalid_argument' } });}
-        await review({ status: 'approved' }, ['card-1', 'card-1']);
-        await review({ status: 'approved' }, ['dream-card-1-abcdef', 'dream-card-1-abcdef']);
-        await review({ status: 'approved' }, ['', '']);
+        await review({ status: 'approved' }, 'card-1');
+        await review({ status: 'approved' }, 'dream-card-1-abcdef');
+        await review({ status: 'approved' }, '');
         await review({ status: 'approved' }, undefined, { updateMask: 'status,category' });
         await review({ status: 'approved' }, undefined, { updateMask: '' });
         await list({ repoId: REPO, includeHidden: true });
+        expectLogged(log);
     }, 60_000);
 });

@@ -23,7 +23,7 @@ const URL_GONE = 'https://github.com/o/gone';
 const until = <T>(check: () => T | Promise<T>) => vi.waitFor(check, { timeout: 30_000, interval: 100 });
 const text = (words: string) => ({ content: Buffer.from(words).toString('base64') });
 
-describe.skipIf(why !== undefined)(`Where turns run without Node${why ? ` [skipped: ${why}]` : ''}`, () => {
+describe.skipIf(why !== undefined)(`Where turns run${why ? ` [skipped: ${why}]` : ''}`, () => {
     let dir: string;
     let front: RustFront;
 

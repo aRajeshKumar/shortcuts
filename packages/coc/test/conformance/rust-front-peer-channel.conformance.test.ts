@@ -37,8 +37,8 @@ async function settled<T>(call: Promise<T>): Promise<unknown> {
 describe.skipIf(why !== undefined)(`Rust front event channel${why ? ` [skipped: ${why}]` : ''}`, () => {
     let front: RustFront;
     let identity: string;
-    let direct: Side;
-    let relayed: Side;
+    let first: Side;
+    let second: Side;
 
     beforeAll(async () => {
         front = await startRustFront('127.0.0.1');
@@ -47,13 +47,13 @@ describe.skipIf(why !== undefined)(`Rust front event channel${why ? ` [skipped: 
         const side = (from: string, query: string): Side => ({
             from, peers: createCocClient(PeerService, createCocTransport({ baseUrl: front.url, fetch: (url, init) => fetch(`${String(url)}${query}`, init) })),
         });
-        direct = side('peer-direct', '');
-        relayed = side('peer-relayed', '');
+        first = side('peer-first', '');
+        second = side('peer-second', '');
     }, 120_000);
 
     afterAll(() => front?.close());
 
-    /** An answer with the caller, this server's identity and times written the same way for both ways. */
+    /** An answer with the caller, this server's identity and times named. */
     function shown(value: unknown, side: Side): unknown {
         const text = JSON.stringify(value, (key, v: unknown) => typeof v === 'bigint' ? v.toString()
             : key === 'resultJson' && typeof v === 'string' && v ? decoded(v) : v);
@@ -61,9 +61,9 @@ describe.skipIf(why !== undefined)(`Rust front event channel${why ? ` [skipped: 
             .replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '<time>'));
     }
 
-    /** The same calls both ways, answered alike. */
+    /** The same calls from two servers, answered alike. */
     const same = async (ask: (side: Side) => Promise<unknown>): Promise<unknown> => {
-        const [one, other] = await Promise.all([direct, relayed].map(async side => shown(await ask(side), side)));
+        const [one, other] = await Promise.all([first, second].map(async side => shown(await ask(side), side)));
         expect(other).toEqual(one);
         return one;
     };
@@ -88,7 +88,7 @@ describe.skipIf(why !== undefined)(`Rust front event channel${why ? ` [skipped: 
             from: side.from, to: identity, events: [rpcCall(side.from, id, 'ChatService/CreateChat', { text: 'Hello', title: side.from })],
         });
         const statuses = [];
-        for (const side of [direct, relayed]) {
+        for (const side of [first, second]) {
             const first = shown(await settled(send(side, 'create-1')), side);
             const again = shown(await settled(send(side, 'create-1')), side);
             expect(again).toEqual(first);
@@ -97,7 +97,7 @@ describe.skipIf(why !== undefined)(`Rust front event channel${why ? ` [skipped: 
         }
         expect(statuses).toEqual([[true, 200], [true, 200]]);
         const { chats } = await createCocClient(ChatService, createCocTransport({ baseUrl: front.url })).listChats({});
-        for (const { from } of [direct, relayed]) {expect(chats.filter(chat => chat.title === from)).toHaveLength(1);}
+        for (const { from } of [first, second]) {expect(chats.filter(chat => chat.title === from)).toHaveLength(1);}
     });
 
     it('says the same about acks, answers and pieces of data nobody asked for', async () => {

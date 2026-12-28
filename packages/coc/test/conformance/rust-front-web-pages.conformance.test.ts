@@ -81,7 +81,7 @@ describe.skipIf(why !== undefined)(`the dashboard's pages and files${why ? ` (${
             '/index.html', '/a/chat/1?x=/api/', '/api', '/mcp/x', '/ws', '//a//b', '/a/../../x', '/..%2f..%2fpackage.json', '/%5c..%5cx', '/%',
             '/%ff', '/a%00b', '/%62undle.css', '/editor.worker.js', '/x/../editor.worker.js', '/editor.worker.js/', '/canvas-vendor', '/canvas-vendor/recharts.js',
             '/assets/bundle.0000000000000000.css', '/assets/bundle.0000000000000000.map', '/assets/bundle.x.js', css, js,
-            // Still Node's.
+            // No pages.
             '/api/none', '/%61pi/none', '/mcp', '/remote/x', '/rpc/none',
         ];
         for (const target of targets) {await same(target);}

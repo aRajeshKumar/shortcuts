@@ -6,21 +6,20 @@
 import * as http from 'http';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { fromJsonString, toBinary } from '@bufbuild/protobuf';
+import { fromBinary, fromJsonString, toBinary, toJsonString } from '@bufbuild/protobuf';
 import { ServerService } from '@plusplusoneplusplus/coc-api';
 import { TurnPerformanceStore, type TurnPerformanceEvent } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore, type AIProcess } from '../helpers/chat-store';
+import { loggedAnswer } from './answer-log';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const selected = (process.env.COC_CONFORMANCE_TARGET ?? '').split(',').map(n => n.trim().toLowerCase()).includes('rust-front');
 const why = !selected ? 'COC_CONFORMANCE_TARGET does not include rust-front' : rustFrontUnavailable();
 
 type Method = 'listTokenUsage' | 'listTurnPerformance';
-/** `generated_at`'s field number. */
-const GENERATED_AT: Record<Method, number> = { listTokenUsage: 3, listTurnPerformance: 8 };
 interface Answer { status: number; type?: string; body: Buffer }
 
-function post(baseUrl: string, method: Method, request: object, { proto = false, node = false } = {}): Promise<Answer> {
+function post(baseUrl: string, method: Method, request: object, proto = false): Promise<Answer> {
     const { input, name } = ServerService.method[method];
     const text = JSON.stringify(request);
     const body = proto ? Buffer.from(toBinary(input, fromJsonString(input, text))) : Buffer.from(text);
@@ -38,35 +37,6 @@ function post(baseUrl: string, method: Method, request: object, { proto = false,
         req.on('error', reject);
         req.end(body);
     });
-}
-
-function varint(bytes: Buffer, at: number): [number, number] {
-    let value = 0;
-    for (let shift = 0; ; shift += 7) {
-        const byte = bytes[at++];
-        value += (byte & 0x7f) * 2 ** shift;
-        if (byte < 0x80) {return [value, at];}
-    }
-}
-
-/** The message without one top-level field. */
-function withoutField(bytes: Buffer, field: number): Buffer {
-    const kept: Buffer[] = [];
-    let at = 0;
-    while (at < bytes.length) {
-        const start = at;
-        const [tag, next] = varint(bytes, at);
-        at = next;
-        switch (tag & 7) {
-            case 0: at = varint(bytes, at)[1]; break;
-            case 1: at += 8; break;
-            case 2: { const [length, from] = varint(bytes, at); at = from + length; break; }
-            case 5: at += 4; break;
-            default: throw new Error(`wire type ${tag & 7}`);
-        }
-        if (Math.floor(tag / 8) !== field) {kept.push(bytes.subarray(start, at));}
-    }
-    return Buffer.concat(kept);
 }
 
 const T0 = Date.UTC(2026, 0, 2, 23, 30, 0, 0);
@@ -127,55 +97,52 @@ describe.skipIf(why !== undefined)(`Rust front server usage${why ? ` [skipped: $
         await front?.close();
     });
 
-    /** Both answers, but for the time of the call. */
-    async function same(method: Method, request: object): Promise<Answer> {
-        let json: Answer | undefined;
-        for (const proto of [true, false]) {
-            const [ours, node] = await Promise.all([post(front.url, method, request, { proto }), post(front.url, method, request, { proto, node: true })]);
-            const name = `${method} ${JSON.stringify(request)}${proto ? ' (proto)' : ''}`;
-            const shown = ({ status, type, body }: Answer) => ({
-                status, type,
-                body: status !== 200 ? body.toString() : proto ? withoutField(body, GENERATED_AT[method]).toString('hex') : body.toString().replace(/"generatedAt":"[^"]*"/, ''),
-            });
-            expect(shown(ours), name).toEqual(shown(node));
-            if (!proto) {json = ours;}
-        }
-        return json!;
+    const log: string[] = [];
+    /** Asks in both encodings, which must say the same but for the time of the call. The log names the days that depend on today. */
+    async function ask(method: Method, request: object): Promise<Answer> {
+        const { output } = ServerService.method[method];
+        const [answer, inProto] = await Promise.all([post(front.url, method, request), post(front.url, method, request, true)]);
+        const name = `${method} ${JSON.stringify(request)}`;
+        const steady = (text: string) => ({ ...JSON.parse(text) as Loose, generatedAt: '' });
+        const text = answer.body.toString();
+        expect([inProto.status, answer.type], name).toEqual([answer.status, 'application/json']);
+        expect(steady(inProto.status === 200 ? toJsonString(output, fromBinary(output, inProto.body)) : inProto.body.toString()), name).toEqual(steady(text));
+        log.push(loggedAnswer(name, answer.status, text.replace(/"generatedAt":"[^"]*"/, '').replace(/"(?!2025-12|2026-01-0)\d{4}-\d\d-\d\d"/g, '"RECENT"')));
+        return answer;
     }
 
-    it('adds up the same token usage', async () => {
+    it('adds up the token usage', async () => {
         for (const request of [
             {}, { days: 1 }, { days: 7 }, { days: 30 }, { days: -1 }, { days: 2147483647 },
             { timeZone: 'America/Los_Angeles' }, { timeZone: 'Asia/Kolkata', days: 7 }, { timeZone: 'Pacific/Chatham' },
             { timeZone: 'Nope/Zone' }, { timeZone: 'utc' }, { timeZone: 'A'.repeat(64) }, { timeZone: 'A'.repeat(65) },
-        ]) {await same('listTokenUsage', request);}
-        const answer = JSON.parse((await same('listTokenUsage', {})).body.toString()) as { days: Array<{ byModel: Loose }> };
-        // Node's object order: integer-like keys first.
+        ]) {await ask('listTokenUsage', request);}
+        const answer = JSON.parse((await ask('listTokenUsage', {})).body.toString()) as { days: Array<{ byModel: Loose }> };
+        // Integer-like keys come first.
         expect(Object.keys(answer.days.find(day => '10' in day.byModel)!.byModel).slice(0, 2)).toEqual(['2', '10']);
     }, 60_000);
 
-    it('groups the same turn performance', async () => {
+    it('groups the turn performance', async () => {
         for (const request of [
             {}, { groupBy: ['model'] }, { groupBy: ['workspace'] }, { groupBy: ['kind'] }, { groupBy: ['turnIndex'] }, { groupBy: ['day'] },
             { groupBy: ['turnIndex,model', 'model'] }, { groupBy: [' provider , day ', ''] }, { groupBy: ['day', 'kind', 'workspace', 'provider', 'model', 'turnIndex'] },
             { firstTurnOnly: true }, { chatId: 'ten' }, { chatId: 'ten', firstTurnOnly: true, groupBy: ['model'] }, { chatId: 'nobody' },
             { days: 1 }, { days: 1, groupBy: ['model'] }, { days: -2 },
-        ]) {await same('listTurnPerformance', request);}
-        // Checked before any read, with Node's words.
+        ]) {await ask('listTurnPerformance', request);}
+        // Checked before any read.
         for (const groupBy of [['colour'], ['model, nope'], [',', 'Model']]) {
-            const answer = await same('listTurnPerformance', { groupBy });
+            const answer = await ask('listTurnPerformance', { groupBy });
             expect(answer.status).toBe(400);
         }
     }, 60_000);
 
-    it('fails the same way on a damaged chat, naming what failed', async () => {
+    it('fails on a damaged chat, naming what failed', async () => {
         store.getDatabase().exec("UPDATE processes SET start_time = 'not a time' WHERE id = 'gpt'");
         for (const proto of [true, false]) {
-            const [ours, node] = await Promise.all([post(front.url, 'listTokenUsage', {}, { proto }), post(front.url, 'listTokenUsage', {}, { proto, node: true })]);
-            const code = (a: Answer) => (JSON.parse(a.body.toString()) as { code?: string }).code;
-            expect([ours.status, ours.type, code(ours)]).toEqual([node.status, node.type, code(node)]);
-            expect(ours.status).toBe(500);
-            expect((JSON.parse(ours.body.toString()) as { message: string }).message).toMatch(/^reading the token usage failed: /);
+            const answer = await post(front.url, 'listTokenUsage', {}, proto);
+            expect([answer.status, answer.type]).toEqual([500, 'application/json']);
+            expect(JSON.parse(answer.body.toString())).toMatchObject({ code: 'internal', message: expect.stringMatching(/^reading the token usage failed: /) });
         }
+        expect(log).toMatchSnapshot();
     });
 });

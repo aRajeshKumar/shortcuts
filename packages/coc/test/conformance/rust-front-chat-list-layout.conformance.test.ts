@@ -12,24 +12,17 @@ import { rustFrontUnavailable, startRustFront, type RustFront } from './targets'
 const why = rustFrontUnavailable();
 
 type Body = Record<string, unknown>;
-/** `ids`: the folders this server made, in order, which are random. */
-interface Side { front: RustFront; store: SqliteProcessStore; ids: string[] }
-
 describe.skipIf(why !== undefined)(`Rust front chat list layout${why ? ` [skipped: ${why}]` : ''}`, () => {
-    /** Asked through its Node server, and directly. */
-    let node: Side;
-    let rust: Side;
+    let front: RustFront;
+    let store: SqliteProcessStore;
+    /** The folders the server made, in order, which are random. */
+    let ids: string[] = [];
     let log: unknown[];
     let scopes = 0;
     let scopeId: string;
 
-    const start = async (): Promise<Side> => {
-        const front = await startRustFront();
-        return { front, store: new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') }), ids: [] };
-    };
     /** One request; `<1>` in it is the first folder made, and in the answer too. Times of the change itself read `<now>`. */
-    const call = async (side: Side, method: string, body: Body) => {
-        const { front, ids } = side;
+    const call = async (method: string, body: Body) => {
         const res = await fetch(`${front.url}/rpc/coc.v1.ProjectService/${method}`, {
             method: 'POST', headers: { 'content-type': 'application/json', 'accept-encoding': 'identity' },
             body: JSON.stringify(body).replace(/<(\d+)>/g, (_, n: string) => ids[Number(n) - 1]),
@@ -40,32 +33,32 @@ describe.skipIf(why !== undefined)(`Rust front chat list layout${why ? ` [skippe
         }).replace(/"20(?!30|26-01-02)\d\d-[^"]*Z"/g, '"<now>"');
         return { status: res.status, type: res.headers.get('content-type'), json: JSON.parse(text) as Body };
     };
-    const same = async (method: string, body: Body, status = 200) => {
-        const [fromNode, fromRust] = [await call(node, method, body), await call(rust, method, body)];
+    const ask = async (method: string, body: Body, status = 200) => {
+        const answer = await call(method, body);
         const asked = `${method} ${JSON.stringify(body)}`;
-        expect(fromRust, asked).toEqual(fromNode);
-        expect(fromNode.status, asked).toBe(status);
-        log.push([asked.slice(0, 200), fromRust]);
-        return fromNode.json;
+        expect(answer.status, asked).toBe(status);
+        log.push([asked.slice(0, 200), answer]);
+        return answer.json;
     };
-    /** A change, after which both lists must be the same too. */
+    /** A change, and the list after it. */
     const change = async (method: string, body: Body, status = 200) => {
-        const answer = await same(method, { scopeId, ...body }, status);
-        await same('GetChatList', { scopeId });
+        const answer = await ask(method, { scopeId, ...body }, status);
+        await ask('GetChatList', { scopeId });
         return answer;
     };
 
-    beforeAll(async () => { [node, rust] = await Promise.all([start(), start()]); }, 180_000);
-    afterAll(async () => { await Promise.all([node, rust].map(async side => { side?.store.close(); await side?.front.close(); })); });
+    beforeAll(async () => {
+        front = await startRustFront();
+        store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
+    }, 180_000);
+    afterAll(async () => { store?.close(); await front?.close(); });
     beforeEach(async () => {
         log = [];
         scopeId = `ws-${++scopes}`;
-        for (const side of [node, rust]) {
-            side.ids.length = 0;
-            await side.store.registerWorkspace({ id: scopeId, name: scopeId, rootPath: `/none/${scopeId}` });
-            for (const [n, chat] of [{ ...ended, pinnedAt: iso(1) }, { ...ended, pinnedAt: iso(2) }, ended, { status: 'running' }].entries()) {
-                await addChat(side.store, `${scopeId}-c${n}`, scopeId, chat);
-            }
+        ids = [];
+        await store.registerWorkspace({ id: scopeId, name: scopeId, rootPath: `/none/${scopeId}` });
+        for (const [n, chat] of [{ ...ended, pinnedAt: iso(1) }, { ...ended, pinnedAt: iso(2) }, ended, { status: 'running' }].entries()) {
+            await addChat(store, `${scopeId}-c${n}`, scopeId, chat);
         }
     });
 
@@ -84,7 +77,7 @@ describe.skipIf(why !== undefined)(`Rust front chat list layout${why ? ` [skippe
         }
         await change('UpdateChatFolder', { folder: { id: 'none', name: 'x' }, updateMask: 'name' }, 404);
         await change('UpdateChatGroupPlacement', { group: { type: 'ralph-session', id: 'r-1', folderId: '<1>' }, updateMask: 'folderId' });
-        for (const { ids } of [node, rust]) {expect(ids).toHaveLength(3);}
+        expect(ids).toHaveLength(3);
         expect((await change('DeleteChatFolder', { id: '<1>' })).unfiledGroups).toEqual([{ type: 'ralph-session', id: 'r-1' }]);
         for (const id of ['<1>', '', 'none']) {await change('DeleteChatFolder', { id }, 404);}
     });
@@ -109,10 +102,8 @@ describe.skipIf(why !== undefined)(`Rust front chat list layout${why ? ` [skippe
         const order = (pinOrder: Body[], status = 200) => change('UpdateChatList', { pinOrder, updateMask: 'pinOrder' }, status);
         const { pinned } = await order([{ chatId: `${scopeId}-c0` }, { group: { type: 'ralph-session', id: 'r-1' } }, { chatId: `${scopeId}-c1` }, { chatId: `${scopeId}-c2` }, { chatId: 'none' }]);
         expect(pinned).toHaveLength(3);
-        for (const { store } of [node, rust]) {
-            const pins = await Promise.all([0, 1, 2].map(async n => String((await store.getProcess(`${scopeId}-c${n}`))?.pinnedAt ?? '')));
-            expect(pins[0] > pins[1] && !pins[2], pins.join()).toBe(true);
-        }
+        const pins = await Promise.all([0, 1, 2].map(async n => String((await store.getProcess(`${scopeId}-c${n}`))?.pinnedAt ?? '')));
+        expect(pins[0] > pins[1] && !pins[2], pins.join()).toBe(true);
         await order([], 400);
         await order([{}], 400);
         await order(Array.from({ length: 501 }, (_, n) => ({ chatId: `x-${n}` })), 400);
@@ -130,13 +121,13 @@ describe.skipIf(why !== undefined)(`Rust front chat list layout${why ? ` [skippe
     it('refuses unknown repos', async () => {
         const group = { type: 'ralph-session', id: 'r-1' };
         for (const [scope, status] of [['none', 404], ['', 400]] as const) {
-            await same('GetChatList', { scopeId: scope }, status);
-            await same('CreateChatFolder', { scopeId: scope, folder: { name: 'x' } }, status);
-            await same('UpdateChatFolder', { scopeId: scope, folder: { id: 'x' }, updateMask: 'name' }, status);
-            await same('DeleteChatFolder', { scopeId: scope, id: 'x' }, status);
-            await same('UpdateChatGroupPlacement', { scopeId: scope, group, updateMask: 'pinned' }, status);
-            await same('UpdateChatList', { scopeId: scope, pinOrder: [{ chatId: 'x' }], updateMask: 'pinOrder' }, status);
+            await ask('GetChatList', { scopeId: scope }, status);
+            await ask('CreateChatFolder', { scopeId: scope, folder: { name: 'x' } }, status);
+            await ask('UpdateChatFolder', { scopeId: scope, folder: { id: 'x' }, updateMask: 'name' }, status);
+            await ask('DeleteChatFolder', { scopeId: scope, id: 'x' }, status);
+            await ask('UpdateChatGroupPlacement', { scopeId: scope, group, updateMask: 'pinned' }, status);
+            await ask('UpdateChatList', { scopeId: scope, pinOrder: [{ chatId: 'x' }], updateMask: 'pinOrder' }, status);
         }
-        await same('UpdateChatList', { scopeId: 'none', updateMask: 'readAt' });
+        await ask('UpdateChatList', { scopeId: 'none', updateMask: 'readAt' });
     });
 });

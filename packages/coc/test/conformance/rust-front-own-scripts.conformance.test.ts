@@ -15,7 +15,7 @@ const why = rustFrontUnavailable();
 const REPO = 'ws-own-scripts';
 const until = <T>(check: () => T | Promise<T>, timeout = 30_000) => vi.waitFor(check, { timeout, interval: 100 });
 
-describe.skipIf(why !== undefined)(`Scripts without Node${why ? ` [skipped: ${why}]` : ''}`, () => {
+describe.skipIf(why !== undefined)(`Scripts${why ? ` [skipped: ${why}]` : ''}`, () => {
     let dir: string;
     let root: string;
     let front: RustFront;

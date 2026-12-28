@@ -1,8 +1,8 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`Rust front CLI sessions > import a session as the same chat 1`] = `"listCopilotCliSessions {"repoId":"ws-a"} | 200 {"sessions":[{"sessionId":"elsewhere","title":"Build fix","folder":"<coc-cli-sessions>/Other","createdAt":"TIME","updatedAt":"TIME"}],"total":1}"`;
+exports[`Rust front CLI sessions > import a session into two repos as the same chat 1`] = `"listCopilotCliSessions {"repoId":"ws-a"} | 200 {"sessions":[{"sessionId":"elsewhere","title":"Build fix","folder":"<coc-cli-sessions>/Other","createdAt":"TIME","updatedAt":"TIME"}],"total":1}"`;
 
-exports[`Rust front CLI sessions > import a session as the same chat 2`] = `"listCopilotCliSessions {"repoId":"ws-b"} | 200 {"sessions":[{"sessionId":"elsewhere","title":"Build fix","folder":"<coc-cli-sessions>/Other","createdAt":"TIME","updatedAt":"TIME"}],"total":1}"`;
+exports[`Rust front CLI sessions > import a session into two repos as the same chat 2`] = `"listCopilotCliSessions {"repoId":"ws-b"} | 200 {"sessions":[{"sessionId":"elsewhere","title":"Build fix","folder":"<coc-cli-sessions>/Other","createdAt":"TIME","updatedAt":"TIME"}],"total":1}"`;
 
 exports[`Rust front CLI sessions > list the sessions of a repo 1`] = `"listCopilotCliSessions {"repoId":"ws-a"} | 200 {"sessions":[{"sessionId":"elsewhere","title":"Build fix","folder":"<coc-cli-sessions>/Other","createdAt":"TIME","updatedAt":"TIME"},{"sessionId":"here","title":"List the files","folder":"<coc-cli-sessions>/ws-a/src","branch":"main","createdAt":"TIME","updatedAt":"TIME"}],"total":2}"`;
 

@@ -1,7 +1,6 @@
 /**
- * A chat reads the same from coc-server as from one with
- * it: its pull requests, where it runs, its folder, its checkouts and its pad.
- * Both servers run on the same data, one after the other. Runs with
+ * What a chat shows around it: its pull requests, where it runs, its folder, its checkouts and its pad.
+ * It reads the same after a restart. Runs with
  * COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
@@ -23,7 +22,6 @@ const REPO = 'app';
 const CHATS: Record<string, string> = {
     plain: REPO, queue_filed: REPO, elsewhere: 'gone', global: GLOBAL_WORKSPACE_ID, boxed: 'sandbox-sb1', closed: 'sandbox-sb2',
 };
-const NODE = {};
 const pull = (number: number, over: object) => ({ number, title: `Pull ${number}`, head: String(number).repeat(40), base: 'b'.repeat(40), diff: '', createdAt: '2026-03-04T05:06:07Z', ...over });
 
 describe.skipIf(why !== undefined)(`Rust front chat context${why ? ` [skipped: ${why}]` : ''}`, () => {
@@ -31,8 +29,8 @@ describe.skipIf(why !== undefined)(`Rust front chat context${why ? ` [skipped: $
     let dataDir: string;
     let front: RustFront | undefined;
 
-    const serve = async (owners: Record<string, string>) => {
-        front = await startRustFront('127.0.0.1', { COC_TEST_GITHUB_API: github.url, ...owners }, false, dataDir);
+    const serve = async () => {
+        front = await startRustFront('127.0.0.1', { COC_TEST_GITHUB_API: github.url }, false, dataDir);
         return createConnectTransport({ baseUrl: `${front.url}/rpc` });
     };
 
@@ -67,8 +65,8 @@ describe.skipIf(why !== undefined)(`Rust front chat context${why ? ` [skipped: $
         fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     });
 
-    it('reads as it does with Node', async () => {
-        const transport = await serve(NODE);
+    it('reads the same after a restart', async () => {
+        const transport = await serve();
         const root = path.join(dataDir, 'app');
         fs.mkdirSync(root);
         const projects = createClient(ProjectService, transport);
@@ -95,13 +93,13 @@ describe.skipIf(why !== undefined)(`Rust front chat context${why ? ` [skipped: $
         const { folder } = await projects.createChatFolder({ scopeId: REPO, folder: { name: 'Kept' } });
         await chats.updateChat({ chat: { id: 'queue_filed', folderId: folder!.id }, updateMask: { paths: ['folder_id'] } });
 
-        const withNode = await read(transport);
+        const before = await read(transport);
         await front!.kill();
-        const withoutNode = await read(await serve({}));
-        expect(withoutNode).toEqual(withNode);
+        const after = await read(await serve());
+        expect(after).toEqual(before);
 
         // What was compared is there.
-        const chat = (id: string) => (withoutNode[`${id} UNSPECIFIED`] as { chat: object }).chat;
+        const chat = (id: string) => (after[`${id} UNSPECIFIED`] as { chat: object }).chat;
         expect(chat('plain')).toMatchObject({ runLocation: { machine: 'Lab' }, workRepoIds: [REPO], pad: { note: 'a note', rows: [{ key: 'Port', updatedBy: 'user' }] } });
         expect(chat('queue_filed')).toMatchObject({
             folderId: folder!.id, pullRequests: [{ number: 2, title: 'Pull 2' }, { number: 1, repoId: REPO, checks: 'CHECKS_STATE_PENDING' }],

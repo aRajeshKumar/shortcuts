@@ -23,7 +23,7 @@ const URL_APP = 'https://github.com/acme/app';
 const ORIGIN = 'gh_acme_app';
 const until = <T>(check: () => T | Promise<T>) => vi.waitFor(check, { timeout: 30_000, interval: 100 });
 
-describe.skipIf(why !== undefined)(`Pull requests of agents without Node${why ? ` [skipped: ${why}]` : ''}`, () => {
+describe.skipIf(why !== undefined)(`Pull requests of agents${why ? ` [skipped: ${why}]` : ''}`, () => {
     let dir: string;
     let front: RustFront;
     let github: FakeGitHub;

@@ -44,7 +44,7 @@ describe.skipIf(why !== undefined)(`Rust front CLI sessions${why ? ` [skipped: $
         fs.utimesSync(file, 1_796_000_000 + second, 1_796_000_000 + second + 0.4567);
     }
     const list = (request: object) => sameServiceAnswer<Listed>(front.url, ChatService, 'listCopilotCliSessions', request);
-    const importInto = (repoId: string, sessionId: string, node: boolean) =>
+    const importInto = (repoId: string, sessionId: string) =>
         oneServiceAnswer(front.url, ChatService, 'importCopilotCliSession', { repoId, sessionId });
 
     beforeAll(async () => {
@@ -77,17 +77,17 @@ describe.skipIf(why !== undefined)(`Rust front CLI sessions${why ? ` [skipped: $
         expect(await list({})).toMatchObject({ code: 'invalid_argument' });
     }, 60_000);
 
-    it('import a session as the same chat', async () => {
+    it('import a session into two repos as the same chat', async () => {
         const seen = [];
-        for (const [repoId, node] of [['ws-a', true], ['ws-b', false]] as const) {
+        for (const repoId of ['ws-a', 'ws-b']) {
             const changes = await overHttp(front.url, 'json', { subscriptions: [{ id: 'c', changes: { topics: ['chats'] } }] });
             await vi.waitFor(() => { expect(changes.sent.join('\n')).toContain('synced'); }, 10_000);
             // Two at once make one chat.
-            const [first, second] = await Promise.all([importInto(repoId, 'here', node), importInto(repoId, 'here', node)]);
+            const [first, second] = await Promise.all([importInto(repoId, 'here'), importInto(repoId, 'here')]);
             const { chatId } = first.body as Imported;
             expect(chatId).toMatch(/^queue_\d{13}-[a-z0-9]{1,7}$/);
             expect((second.body as Imported).chatId).toBe(chatId);
-            const again = await importInto(repoId, 'here', node);
+            const again = await importInto(repoId, 'here');
             expect(again.body).toEqual({ chatId });
             expect((await list({ repoId })).sessions!.map(s => s.sessionId)).toEqual(['elsewhere']);
             // The open pages hear of the new chat.
@@ -101,14 +101,12 @@ describe.skipIf(why !== undefined)(`Rust front CLI sessions${why ? ` [skipped: $
         expect(seen[1].chat).toMatchObject({ title: 'List the files', workingDirectory: 'ROOT', sdkSessionId: 'here' });
     }, 60_000);
 
-    it('refuse the same imports', async () => {
+    it('refuse imports that name no session or repo', async () => {
         for (const [repoId, sessionId, code] of [
             ['ws-a', '../x', 'invalid_argument'], ['ws-a', '', 'invalid_argument'], ['', 'here', 'invalid_argument'],
             ['nope', 'here', 'not_found'], ['ws-a', 'missing', 'not_found'],
         ]) {
-            const [node, rust] = [await importInto(repoId, sessionId, true), await importInto(repoId, sessionId, false)];
-            expect(rust, `${repoId} ${sessionId}`).toEqual(node);
-            expect(rust.body).toMatchObject({ code });
+            expect((await importInto(repoId, sessionId)).body, `${repoId} ${sessionId}`).toMatchObject({ code });
         }
     }, 60_000);
 

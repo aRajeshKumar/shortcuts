@@ -16,7 +16,7 @@ import { startFilesServer } from './without-node';
 const why = rustFrontUnavailable();
 const SOCKET = { connection: 'Upgrade', upgrade: 'websocket', 'sec-websocket-version': '13', 'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==' };
 
-describe.skipIf(why !== undefined)(`Other servers without Node${why ? ` [skipped: ${why}]` : ''}`, () => {
+describe.skipIf(why !== undefined)(`Other servers${why ? ` [skipped: ${why}]` : ''}`, () => {
     const fronts: Pick<RustFront, 'url' | 'close'>[] = [];
     const remote = http.createServer((req, res) => {
         const chunks: Buffer[] = [];

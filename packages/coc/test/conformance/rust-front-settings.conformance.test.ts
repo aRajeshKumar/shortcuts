@@ -11,7 +11,6 @@ import { rustFrontUnavailable, startRustFront, type RustFront } from './targets'
 const why = rustFrontUnavailable();
 
 type Body = Record<string, unknown>;
-interface Side { front: RustFront; repo: string; root: string }
 
 const SERVER = { kind: 'SETTING_SCOPE_KIND_SERVER' };
 const USER = { kind: 'SETTING_SCOPE_KIND_USER' };
@@ -23,8 +22,9 @@ const sorted = (value: unknown): unknown => Array.isArray(value) ? value.map(sor
     ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, held]) => [key, sorted(held)])) : value;
 
 describe.skipIf(why !== undefined)(`Rust front settings${why ? ` [skipped: ${why}]` : ''}`, () => {
-    /** Asked through its Node server, and directly. */
-    let sides: [node: Side, rust: Side];
+    let front: RustFront;
+    let repo: string;
+    let root: string;
     let dir: string;
     let log: unknown[];
     let kept: Record<string, string | null> = {};
@@ -32,54 +32,47 @@ describe.skipIf(why !== undefined)(`Rust front settings${why ? ` [skipped: ${why
     beforeEach(() => { log = []; });
     afterEach(() => { expectLogged(log); });
 
-    const post = (side: Side, service: string, method: string, body: Body) => fetch(`${side.front.url}/rpc/coc.v1.${service}/${method}`, {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body).replaceAll('<repo>', side.repo),
+    const post = (service: string, method: string, body: Body) => fetch(`${front.url}/rpc/coc.v1.${service}/${method}`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body).replaceAll('<repo>', repo),
     });
 
     beforeAll(async () => {
         dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-settings-')));
-        const start = async (name: string): Promise<Side> => {
-            const front = await startRustFront('127.0.0.1');
-            const side = { front, repo: '', root: path.join(dir, name) };
-            fs.mkdirSync(path.join(side.root, 'docs'), { recursive: true });
-            const made = await (await post(side, 'ProjectService', 'CreateRepo', { rootPath: side.root, name: 'settings' })).json() as { repo: { id: string } };
-            return { ...side, repo: made.repo.id };
-        };
-        sides = await Promise.all([start('node'), start('rust')]);
+        front = await startRustFront('127.0.0.1');
+        root = path.join(dir, 'repo');
+        fs.mkdirSync(path.join(root, 'docs'), { recursive: true });
+        const made = await (await post('ProjectService', 'CreateRepo', { rootPath: root, name: 'settings' })).json() as { repo: { id: string } };
+        repo = made.repo.id;
     }, 180_000);
     afterAll(async () => {
-        await Promise.all((sides ?? []).map(side => side.front.close()));
+        await front?.close();
         if (dir) {fs.rmSync(dir, { recursive: true, force: true });}
     });
 
-    /** Text with this side's own paths, port and repo id named. */
-    const plain = (side: Side, text: string) => [[side.front.dataDir, '<data>'], [side.root, '<root>'], [side.repo, '<repo>']]
+    /** Text with the paths, the port and the repo id named. */
+    const plain = (text: string) => [[front.dataDir, '<data>'], [root, '<root>'], [repo, '<repo>']]
         .reduce((all, [own, name]) => all.replaceAll(JSON.stringify(own).slice(1, -1), name), text)
         .replace(/("(?:serve\.)?port":\s*)\d+/g, '$1"<port>"');
-    const files = (side: Side) => Object.fromEntries([
-        ...['config.yaml', 'preferences.json', 'providers.json', 'browser-approved-sites.json', 'accounts.json', `repos/${side.repo}/preferences.json`,
-            `repos/${side.repo}/tasks-settings.json`, 'repos/p1/preferences.json'].map(name => path.join(side.front.dataDir, name)),
-        ...['instructions.md', 'instructions-ask.md'].map(name => path.join(side.root, '.github', 'coc', name)),
-    ].map(file => [path.basename(path.dirname(file)).replace(side.repo, '<repo>') + '/' + path.basename(file), fs.existsSync(file) ? plain(side, fs.readFileSync(file, 'utf8')) : null])
-        .map(([name, text]) => [String(name).replace(path.basename(side.front.dataDir), '<data>'), text]));
+    const files = () => Object.fromEntries([
+        ...['config.yaml', 'preferences.json', 'providers.json', 'browser-approved-sites.json', 'accounts.json', `repos/${repo}/preferences.json`,
+            `repos/${repo}/tasks-settings.json`, 'repos/p1/preferences.json'].map(name => path.join(front.dataDir, name)),
+        ...['instructions.md', 'instructions-ask.md'].map(name => path.join(root, '.github', 'coc', name)),
+    ].map(file => [path.basename(path.dirname(file)).replace(repo, '<repo>') + '/' + path.basename(file), fs.existsSync(file) ? plain(fs.readFileSync(file, 'utf8')) : null])
+        .map(([name, text]) => [String(name).replace(path.basename(front.dataDir), '<data>'), text]));
 
-    /** Asks both servers, which must answer alike and leave the same files. */
-    const same = async (method: 'GetSettings' | 'UpdateSettings', body: Body, code?: string): Promise<{ values?: Body; revision?: string; restartRequired?: boolean; message?: string }> => {
-        const answers = [];
-        for (const side of sides) {
-            const res = await post(side, 'SettingService', method, body);
-            answers.push({ json: JSON.parse(plain(side, await res.text())) as Body, files: files(side) });
-        }
+    /** Asks the server. The log has each answer and the files it changed. */
+    const ask = async (method: 'GetSettings' | 'UpdateSettings', body: Body, code?: string): Promise<{ values?: Body; revision?: string; restartRequired?: boolean; message?: string }> => {
+        const json = JSON.parse(plain(await (await post('SettingService', method, body)).text())) as Body;
         const asked = `${method} ${JSON.stringify(body)}`;
-        expect(answers[1], asked).toEqual(answers[0]);
-        expect(answers[0].json.code, `${asked}: ${JSON.stringify(answers[0].json)}`).toBe(code);
-        const changed = Object.entries(answers[0].files).filter(([name, text]) => text !== (kept[name] ?? null));
-        kept = answers[0].files;
-        log.push([loggedAnswer(asked, code ? 400 : 200, JSON.stringify(sorted(answers[0].json))), ...changed.map(([name, text]) => `${name}: ${text}`)]);
-        return answers[0].json;
+        expect(json.code, `${asked}: ${JSON.stringify(json)}`).toBe(code);
+        const now = files();
+        const changed = Object.entries(now).filter(([name, text]) => text !== (kept[name] ?? null));
+        kept = now;
+        log.push([loggedAnswer(asked, code ? 400 : 200, JSON.stringify(sorted(json))), ...changed.map(([name, text]) => `${name}: ${text}`)]);
+        return json;
     };
-    const get = (scope: Body | undefined, keys: string[] = [], code?: string) => same('GetSettings', { scope, keys }, code);
-    const save = (scope: Body | undefined, values: Body, removeKeys: string[] = [], code?: string) => same('UpdateSettings', { scope, values, removeKeys }, code);
+    const get = (scope: Body | undefined, keys: string[] = [], code?: string) => ask('GetSettings', { scope, keys }, code);
+    const save = (scope: Body | undefined, values: Body, removeKeys: string[] = [], code?: string) => ask('UpdateSettings', { scope, values, removeKeys }, code);
 
     it('reads and saves the config file', async () => {
         const first = await get(SERVER);
@@ -97,7 +90,7 @@ describe.skipIf(why !== undefined)(`Rust front settings${why ? ` [skipped: ${why
     });
 
     it('keeps a config edited by hand, and says so when it is broken', async () => {
-        const write = (text: string) => sides.forEach(side => fs.writeFileSync(path.join(side.front.dataDir, 'config.yaml'), text));
+        const write = (text: string) => fs.writeFileSync(path.join(front.dataDir, 'config.yaml'), text);
         write('# mine\ntimeout: 45\nserve:\n  theme: dark\n');
         // Taken up with the next save, not before.
         expect((await get(SERVER, ['timeout'])).values).not.toEqual({ timeout: 45 });
@@ -201,14 +194,12 @@ describe.skipIf(why !== undefined)(`Rust front settings${why ? ` [skipped: ${why
         await save(undefined, { theme: 'dark' }, [], 'invalid_argument');
     });
 
-    it('applies what coc-server saved to the running Node server', async () => {
+    it('applies what was saved to the running server', async () => {
         await save(SERVER, { 'plugins.enabled': false });
         for (const [enabled, code] of [[true, undefined], [false, 'failed_precondition']] as const) {
             await save(SERVER, { 'plugins.enabled': enabled });
-            for (const side of sides) {
-                const answer = await (await post(side, 'ExtensionService', 'ListExtensions', { kinds: ['EXTENSION_KIND_PLUGIN'] })).json() as Body;
-                expect(answer.code).toBe(code);
-            }
+            const answer = await (await post('ExtensionService', 'ListExtensions', { kinds: ['EXTENSION_KIND_PLUGIN'] })).json() as Body;
+            expect(answer.code).toBe(code);
         }
     });
 });

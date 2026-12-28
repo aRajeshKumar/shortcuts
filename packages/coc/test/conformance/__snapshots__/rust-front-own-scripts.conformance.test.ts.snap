@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`Scripts without Node > ends a script with its chat 1`] = `
+exports[`Scripts > ends a script with its chat 1`] = `
 {
   "chat": {
     "conversationTurns": [
@@ -55,7 +55,7 @@ exports[`Scripts without Node > ends a script with its chat 1`] = `
 }
 `;
 
-exports[`Scripts without Node > leaves the chat and task of a script that fails 1`] = `
+exports[`Scripts > leaves the chat and task of a script that fails 1`] = `
 {
   "chat": {
     "conversationTurns": [
@@ -155,7 +155,7 @@ details
 }
 `;
 
-exports[`Scripts without Node > leaves the chat and task of a script that takes too long 1`] = `
+exports[`Scripts > leaves the chat and task of a script that takes too long 1`] = `
 {
   "chat": {
     "conversationTurns": [
@@ -239,7 +239,7 @@ hello
 }
 `;
 
-exports[`Scripts without Node > leaves the chat and task of a script that works 1`] = `
+exports[`Scripts > leaves the chat and task of a script that works 1`] = `
 {
   "chat": {
     "conversationTurns": [
@@ -322,7 +322,7 @@ hello
 }
 `;
 
-exports[`Scripts without Node > leaves the chat and task of a script with a name 1`] = `
+exports[`Scripts > leaves the chat and task of a script with a name 1`] = `
 {
   "chat": {
     "conversationTurns": [
@@ -389,7 +389,7 @@ exports[`Scripts without Node > leaves the chat and task of a script with a name
 }
 `;
 
-exports[`Scripts without Node > says why a script did not start 1`] = `
+exports[`Scripts > says why a script did not start 1`] = `
 {
   "chat": {
     "conversationTurns": [

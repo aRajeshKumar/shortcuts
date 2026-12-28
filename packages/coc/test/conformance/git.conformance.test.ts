@@ -387,7 +387,7 @@ describe.each(conformanceTargets())('GitService ($name)', (factory) => {
             const main = local.find(b => b.name === 'main')!;
             expect(main.lastCommitSubject).toBe('Add notes');
             expect(local.find(b => b.name === 'feature')!.lastCommitSubject).toBe('Add feature');
-            // Unset or a real time: the Node server reads git's relative dates ("5 minutes ago") and leaves it unset.
+            // Unset, or a real time.
             for (const b of local) {
                 if (b.lastCommitAt) {expect(Math.abs(timestampDate(b.lastCommitAt).getTime() - Date.now())).toBeLessThan(3_600_000);}
             }

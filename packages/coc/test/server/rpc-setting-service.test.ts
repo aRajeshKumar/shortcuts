@@ -1,6 +1,6 @@
 /**
- * SettingService as coc-server answers it, without a Node server.
- * `rust-front-settings.conformance.test.ts` has what goes through the Node server.
+ * SettingService as coc-server answers it.
+ * `rust-front-settings.conformance.test.ts` has its answers in full.
  */
 import * as fs from 'fs';
 import * as http from 'http';

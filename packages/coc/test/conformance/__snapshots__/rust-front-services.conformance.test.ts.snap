@@ -2,24 +2,36 @@
 
 exports[`Rust front services > FileService reads > answers in proto, and compressed when asked to 1`] = `
 [
+  "proto list | 200 5248 characters, 692a47093d208a19cc4de06f7da1b6eda22430ab2db0fe40cd233fddab7f1152",
+  "proto walk | 200 {"files":[{"path":"src/a/deep/deeper/deepest/f.txt","name":"f.txt"},{"path":"src/Äpfel.ts","name":"Äpfel.ts"},{"path":"src/b.ts","name":"b.ts"}]}",
+  "proto picker | 200 {"files":[{"path":"BASE/outside/.hidden","name":".hidden","isDir":true},{"path":"BASE/outside/checkout","name":"checkout","isDir":true,"isGitRepo":true}],"rootPath":"BASE/outside","parent":"BASE"}",
+  "proto README.md | 200 {"file":{"path":"README.md","name":"README.md","size":"31","revision":"92299cd2b3a4f3c547e95b1ac7f3c190452feda6147a689e89f1df90cf0fd28e"},"content":"# Title\\n\\"quoted\\"   \\u0001 é 🎉\\n","mimeType":"text/markdown"}",
+  "proto image.png | 200 {"file":{"path":"image.png","name":"image.png","size":"5","revision":"2a8a9feb3a99ae15a258d9614aaff18476ab1eece678ab06a90829dc98c3c99a"},"content":"iVAAAQI=","binary":true,"mimeType":"image/png"}",
+  "proto empty.txt | 200 {"file":{"path":"empty.txt","name":"empty.txt","revision":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},"mimeType":"text/plain"}",
   "proto ../x | 400 {"code":"invalid_argument","message":"Invalid path: directory traversal not allowed"}",
   "proto missing | 404 {"code":"not_found","message":"File not found: missing"}",
+  "large, gzip, deflate, br | 200 70174 characters, b79a5420f191a66bced16cfc121bf7ac55d3d1b5c1b41362c0a948ee07ff1d12",
   "small, gzip, deflate, br | 200 {"file":{"path":"src/b.ts","name":"b.ts","size":"11","revision":"8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881"},"content":"export {};\\n","mimeType":"application/typescript"}",
   "many, gzip, deflate, br | 200 3591 characters, e823722d63c0dec4a3218301bc387b4ace19a097e6cd0037f0351b040e8acbb7",
+  "large, gzip;q=1 | 200 70174 characters, b79a5420f191a66bced16cfc121bf7ac55d3d1b5c1b41362c0a948ee07ff1d12",
   "small, gzip;q=1 | 200 {"file":{"path":"src/b.ts","name":"b.ts","size":"11","revision":"8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881"},"content":"export {};\\n","mimeType":"application/typescript"}",
   "many, gzip;q=1 | 200 3591 characters, e823722d63c0dec4a3218301bc387b4ace19a097e6cd0037f0351b040e8acbb7",
+  "large, br, gzip | 200 70174 characters, b79a5420f191a66bced16cfc121bf7ac55d3d1b5c1b41362c0a948ee07ff1d12",
   "small, br, gzip | 200 {"file":{"path":"src/b.ts","name":"b.ts","size":"11","revision":"8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881"},"content":"export {};\\n","mimeType":"application/typescript"}",
   "many, br, gzip | 200 3591 characters, e823722d63c0dec4a3218301bc387b4ace19a097e6cd0037f0351b040e8acbb7",
+  "large, identity | 200 70174 characters, b79a5420f191a66bced16cfc121bf7ac55d3d1b5c1b41362c0a948ee07ff1d12",
   "small, identity | 200 {"file":{"path":"src/b.ts","name":"b.ts","size":"11","revision":"8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881"},"content":"export {};\\n","mimeType":"application/typescript"}",
   "many, identity | 200 3591 characters, e823722d63c0dec4a3218301bc387b4ace19a097e6cd0037f0351b040e8acbb7",
+  "large, deflate | 200 70174 characters, b79a5420f191a66bced16cfc121bf7ac55d3d1b5c1b41362c0a948ee07ff1d12",
   "small, deflate | 200 {"file":{"path":"src/b.ts","name":"b.ts","size":"11","revision":"8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881"},"content":"export {};\\n","mimeType":"application/typescript"}",
   "many, deflate | 200 3591 characters, e823722d63c0dec4a3218301bc387b4ace19a097e6cd0037f0351b040e8acbb7",
+  "large, * | 200 70174 characters, b79a5420f191a66bced16cfc121bf7ac55d3d1b5c1b41362c0a948ee07ff1d12",
   "small, * | 200 {"file":{"path":"src/b.ts","name":"b.ts","size":"11","revision":"8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881"},"content":"export {};\\n","mimeType":"application/typescript"}",
   "many, * | 200 3591 characters, e823722d63c0dec4a3218301bc387b4ace19a097e6cd0037f0351b040e8acbb7",
 ]
 `;
 
-exports[`Rust front services > FileService reads > lists and reads a repo the same either way 1`] = `
+exports[`Rust front services > FileService reads > lists and reads a repo 1`] = `
 [
   "list {} | 200 {"files":[{"path":".git","name":".git","isDir":true},{"path":"link-in","name":"link-in","isDir":true},{"path":"link-out","name":"link-out","isDir":true},{"path":"many","name":"many","isDir":true},{"path":"not found","name":"not found","isDir":true},{"path":"src","name":"src","isDir":true},{"path":".gitignore","name":".gitignore","size":"15"},{"path":"big.txt","name":"big.txt","size":"65000"},{"path":"bom.txt","name":"bom.txt","size":"6"},{"path":"empty.txt","name":"empty.txt"},{"path":"huge.bin","name":"huge.bin","size":"1048577"},{"path":"image.png","name":"image.png","size":"5"},{"path":"latin1.txt","name":"latin1.txt","size":"4"},{"path":"link-file","name":"link-file","size":"16"},{"path":"README.md","name":"README.md","size":"31"}]}",
   "list {"path":"."} | 200 {"files":[{"path":".git","name":".git","isDir":true},{"path":"link-in","name":"link-in","isDir":true},{"path":"link-out","name":"link-out","isDir":true},{"path":"many","name":"many","isDir":true},{"path":"not found","name":"not found","isDir":true},{"path":"src","name":"src","isDir":true},{"path":".gitignore","name":".gitignore","size":"15"},{"path":"big.txt","name":"big.txt","size":"65000"},{"path":"bom.txt","name":"bom.txt","size":"6"},{"path":"empty.txt","name":"empty.txt"},{"path":"huge.bin","name":"huge.bin","size":"1048577"},{"path":"image.png","name":"image.png","size":"5"},{"path":"latin1.txt","name":"latin1.txt","size":"4"},{"path":"link-file","name":"link-file","size":"16"},{"path":"README.md","name":"README.md","size":"31"}]}",
@@ -88,7 +100,7 @@ exports[`Rust front services > FileService reads > lists and reads a repo the sa
 ]
 `;
 
-exports[`Rust front services > FileService reads > lists folders for the picker the same either way 1`] = `
+exports[`Rust front services > FileService reads > lists folders for the picker 1`] = `
 [
   "browse {"path":"BASE/outside"} | 200 {"files":[{"path":"BASE/outside/checkout","name":"checkout","isDir":true,"isGitRepo":true}],"rootPath":"BASE/outside","parent":"BASE"}",
   "browse {"path":"BASE/outside","showHidden":true} | 200 {"files":[{"path":"BASE/outside/.hidden","name":".hidden","isDir":true},{"path":"BASE/outside/checkout","name":"checkout","isDir":true,"isGitRepo":true}],"rootPath":"BASE/outside","parent":"BASE"}",
@@ -203,70 +215,139 @@ exports[`Rust front services > FileService reads > refuses the same paths 1`] = 
 ]
 `;
 
-exports[`Rust front services > answers CheckClaudeProxy the same either way 1`] = `
+exports[`Rust front services > answers CheckClaudeProxy 1`] = `
 [
+  "GET, POST, PUT, PATCH, DELETE, OPTIONS | Authorization, Content-Type, Connect-Protocol-Version, Connect-Timeout-Ms, Connect-Accept-Encoding, Connect-Content-Encoding",
   "no address | 400 {"code":"invalid_argument","message":"Enter the proxy address first."}",
+  "{"content-type":"application/json"}",
   "null address | 400 {"code":"invalid_argument","message":"Enter the proxy address first."}",
+  "{"content-type":"application/json"}",
   "refused scheme | 400 {"code":"invalid_argument","message":"Enter an https:// address, or http:// for this computer (localhost or 127.0.0.1)."}",
+  "{"content-type":"application/json"}",
   "http off this machine | 400 {"code":"invalid_argument","message":"Enter an https:// address, or http:// for this computer (localhost or 127.0.0.1)."}",
+  "{"content-type":"application/json"}",
   "proto name | 200 {}",
+  "{"content-type":"application/json"}",
   "healthy proxy | 200 {}",
+  "{"content-type":"application/json"}",
   "trailing slashes | 200 {}",
+  "{"content-type":"application/json"}",
   "redirect | 400 {"code":"failed_precondition","message":"PROXY/moved answered with HTTP 302, so it may not be a proxy."}",
+  "{"content-type":"application/json"}",
   "server error | 400 {"code":"failed_precondition","message":"PROXY/broken answered with HTTP 500, so it may not be a proxy."}",
+  "{"content-type":"application/json"}",
   "nothing listening | 503 {"code":"unavailable","message":"Nothing answered at http://127.0.0.1:1. Check that the proxy is running."}",
+  "{"content-type":"application/json"}",
   "port out of range | 503 {"code":"unavailable","message":"Nothing answered at https://localhost:99999. Check that the proxy is running."}",
+  "{"content-type":"application/json"}",
   "unknown length | 200 {}",
+  "{"content-type":"application/json"}",
   "long body | 200 {}",
+  "{"content-type":"application/json"}",
   "charset | 400 {"code":"invalid_argument","message":"Enter the proxy address first."}",
+  "{"content-type":"application/json"}",
   "loopback origin | 400 {"code":"invalid_argument","message":"Enter the proxy address first."}",
+  "{"content-type":"application/json","vary":"Origin","access-control-allow-origin":"http://localhost:4000","access-control-allow-credentials":"true"}",
   "other origin | 400 {"code":"invalid_argument","message":"Enter the proxy address first."}",
+  "{"content-type":"application/json"}",
   "wrong field type | 400 {"code":"invalid_argument","message":"cannot decode field coc.v1.CheckClaudeProxyRequest.base_url from JSON: expected string, got 5"}",
+  "{"content-type":"application/json"}",
   "not an object | 400 {"code":"invalid_argument","message":"cannot decode message coc.v1.CheckClaudeProxyRequest from JSON: Array(0)"}",
+  "{"content-type":"application/json"}",
   "not JSON | 400 {"code":"invalid_argument","message":"cannot decode message coc.v1.CheckClaudeProxyRequest from JSON: …"}",
+  "{"content-type":"application/json"}",
   "proto empty | 400 {"code":"invalid_argument","message":"Enter the proxy address first."}",
+  "{"content-type":"application/json"}",
   "proto healthy | 200 ",
+  "{"content-type":"application/proto"}",
   "proto refused | 400 {"code":"invalid_argument","message":"Enter an https:// address, or http:// for this computer (localhost or 127.0.0.1)."}",
+  "{"content-type":"application/json"}",
   "proto undecodable | 500 {"code":"internal","message":"parse binary: …"}",
+  "{"content-type":"application/json"}",
   "gzip | 200 {}",
+  "{"content-type":"application/json"}",
   "gzip, proto | 200 ",
+  "{"content-type":"application/proto"}",
   "gzip, chunked | 200 {}",
+  "{"content-type":"application/json"}",
   "gzip, empty, not JSON | 400 {"code":"invalid_argument","message":"cannot decode message coc.v1.CheckClaudeProxyRequest from JSON: …"}",
+  "{"content-type":"application/json"}",
   "gzip, not packed | 400 {"code":"invalid_argument","message":"decompression failed"}",
+  "{"content-type":"application/json"}",
   "gzip, cut | 500 {"code":"internal","message":"decompression failed"}",
+  "{"content-type":"application/json"}",
   "gzip, more after it | 400 {"code":"invalid_argument","message":"decompression failed"}",
+  "{"content-type":"application/json"}",
   "gzip, zeros after it | 200 {}",
+  "{"content-type":"application/json"}",
   "gzip, not JSON | 400 {"code":"invalid_argument","message":"cannot decode message coc.v1.CheckClaudeProxyRequest from JSON: …"}",
+  "{"content-type":"application/json"}",
   "gzip, a long error | 400 {"code":"invalid_argument","message":"cannot decode field coc.v1.CheckClaudeProxyRequest.base_url from JSON: expected string, got object"}",
+  "{"content-type":"application/json"}",
   "gzip, a long error for a client that takes none | 400 {"code":"invalid_argument","message":"cannot decode field coc.v1.CheckClaudeProxyRequest.base_url from JSON: expected string, got Array(0)"}",
+  "{"content-type":"application/json"}",
   "br | 200 {}",
+  "{"content-type":"application/json"}",
   "br, proto | 200 ",
+  "{"content-type":"application/proto"}",
   "br, chunked | 200 {}",
+  "{"content-type":"application/json"}",
   "br, empty, not JSON | 400 {"code":"invalid_argument","message":"cannot decode message coc.v1.CheckClaudeProxyRequest from JSON: …"}",
+  "{"content-type":"application/json"}",
   "br, not packed | 400 {"code":"invalid_argument","message":"decompression failed"}",
+  "{"content-type":"application/json"}",
   "br, cut | 500 {"code":"internal","message":"decompression failed"}",
+  "{"content-type":"application/json"}",
   "br, more after it | 200 {}",
+  "{"content-type":"application/json"}",
   "br, zeros after it | 200 {}",
+  "{"content-type":"application/json"}",
   "br, not JSON | 400 {"code":"invalid_argument","message":"cannot decode message coc.v1.CheckClaudeProxyRequest from JSON: …"}",
+  "{"content-type":"application/json"}",
   "br, a long error | 400 {"code":"invalid_argument","message":"cannot decode field coc.v1.CheckClaudeProxyRequest.base_url from JSON: expected string, got object"}",
+  "{"content-type":"application/json"}",
   "br, a long error for a client that takes none | 400 {"code":"invalid_argument","message":"cannot decode field coc.v1.CheckClaudeProxyRequest.base_url from JSON: expected string, got Array(0)"}",
+  "{"content-type":"application/json"}",
   "two members | 400 {"code":"invalid_argument","message":"Enter the proxy address first."}",
+  "{"content-type":"application/json"}",
   "identity | 400 {"code":"invalid_argument","message":"Enter the proxy address first."}",
+  "{"content-type":"application/json"}",
   "unknown compression | 501 {"code":"unimplemented","message":"unknown compression \\"zstd\\": supported encodings are gzip,br"}",
+  "{"content-type":"application/json"}",
   "compression in capitals | 501 {"code":"unimplemented","message":"unknown compression \\"GZIP\\": supported encodings are gzip,br"}",
+  "{"content-type":"application/json"}",
   "compression of a stream | 400 {"code":"invalid_argument","message":"Enter the proxy address first."}",
+  "{"content-type":"application/json"}",
   "wrong deadline | 400 {"code":"invalid_argument","message":"protocol error: invalid connect timeout value: 5s"}",
+  "{"content-type":"application/json"}",
   "deadline | 400 {"code":"invalid_argument","message":"Enter the proxy address first."}",
+  "{"content-type":"application/json"}",
   "other protocol version | 400 {"code":"invalid_argument","message":"Enter the proxy address first."}",
+  "{"content-type":"application/json"}",
   "no type | 415 ",
+  "{}",
   "type in capitals | 400 {"code":"invalid_argument","message":"Enter the proxy address first."}",
+  "{"content-type":"application/json"}",
   "other charset | 415 ",
+  "{}",
   "type of a stream | 415 ",
+  "{}",
   "other type | 415 ",
+  "{"vary":"Origin","access-control-allow-origin":"http://localhost:4000","access-control-allow-credentials":"true"}",
+  "GET /rpc/coc.v1.SettingService/CheckClaudeProxy | 405 ",
+  "{}",
+  "PUT /rpc/coc.v1.SettingService/CheckClaudeProxy | 405 ",
+  "{}",
+  "HEAD /rpc/coc.v1.SettingService/CheckClaudeProxy | 405 ",
+  "{}",
+  "POST /rpc/coc.v1.SettingService/CheckClaudeProxy?x=1 | 400 {"code":"invalid_argument","message":"Enter the proxy address first."}",
+  "{"content-type":"application/json"}",
+  "GET /rpc/coc.v1.ServerService/BatchReads | 405 ",
+  "{}",
 ]
 `;
 
-exports[`Rust front services > answers LLM tool settings and plugin reads the same whichever way a call comes 1`] = `
+exports[`Rust front services > answers LLM tool settings and plugin reads 1`] = `
 [
   "ListExtensions {} | 400 {"code":"failed_precondition","message":"plugins are turned off (plugins.enabled)"}",
   "ListExtensions {"kinds":["EXTENSION_KIND_LLM_TOOL"],"repoId":"$REPO"} | 200 15607 characters, 1599a410713b5b49883ba7e00fa4ed9b49ea6f242af6cdf1679f12665aec118b",
@@ -274,10 +355,14 @@ exports[`Rust front services > answers LLM tool settings and plugin reads the sa
   "UpdateExtension {"extension":{"kind":"EXTENSION_KIND_LLM_TOOL","llmToolPolicy":{"disabled":["web_search","nope","create_bug"],"approvalRequired":["ask_user","react","web_search","web_search"]}},"updateMask":"llmToolPolicy.disabled,llmToolPolicy.approvalRequired","repoId":"$REPO"} | 200 {}",
   "ListExtensions {"kinds":["EXTENSION_KIND_LLM_TOOL"],"repoId":"$REPO"} | 200 13952 characters, 5498a7c7ec5cc2d89bf0973a6494dd88527f2ec97fd6bbe14aeb26bf4ac29cb4",
   "UpdateExtension {"extension":{"kind":"EXTENSION_KIND_LLM_TOOL","llmToolPolicy":{"approvalRequired":["mcp_call","web_search"]}},"updateMask":"llmToolPolicy.approvalRequired","repoId":"$REPO"} | 200 {}",
+  "GetSettings {"scope":{"kind":"SETTING_SCOPE_KIND_WORKSPACE","id":"$REPO"}} | 200 {"values":{"approvalOptOutLlmTools":[],"approvalRequiredLlmTools":["mcp_call","web_search"],"disabledLlmTools":["web_search","nope"]}}",
   "UpdateExtension {"extension":{"kind":"EXTENSION_KIND_LLM_TOOL","llmToolPolicy":{"approvalRequired":["web_search"]}},"updateMask":"llmToolPolicy.approvalRequired","repoId":"$REPO"} | 200 {}",
+  "GetSettings {"scope":{"kind":"SETTING_SCOPE_KIND_WORKSPACE","id":"$REPO"}} | 200 {"values":{"approvalOptOutLlmTools":[],"approvalRequiredLlmTools":["web_search"],"disabledLlmTools":["web_search","nope"]}}",
   "UpdateExtension {"extension":{"kind":"EXTENSION_KIND_LLM_TOOL","llmToolPolicy":{"approvalRequired":[]}},"updateMask":"llmToolPolicy.approvalRequired","repoId":"$REPO"} | 200 {}",
+  "GetSettings {"scope":{"kind":"SETTING_SCOPE_KIND_WORKSPACE","id":"$REPO"}} | 200 {"values":{"approvalOptOutLlmTools":[],"approvalRequiredLlmTools":[],"disabledLlmTools":["web_search","nope"]}}",
   "UpdateExtension {"extension":{"kind":"EXTENSION_KIND_LLM_TOOL","llmToolPolicy":{"disabled":[]}},"updateMask":"llmToolPolicy.disabled","repoId":"$REPO"} | 200 {}",
   "ListExtensions {"kinds":["EXTENSION_KIND_LLM_TOOL"],"repoId":"$REPO"} | 200 13886 characters, 8202e1e3d1b08460c37528b9ab6d27d773e9e9277e5e689c77ad4662df8c7fe8",
+  "GetSettings {"scope":{"kind":"SETTING_SCOPE_KIND_WORKSPACE","id":"$REPO"}} | 200 {"values":{"approvalOptOutLlmTools":[],"approvalRequiredLlmTools":[],"disabledLlmTools":[]}}",
   "UpdateExtension {"extension":{"kind":"EXTENSION_KIND_LLM_TOOL","llmToolPolicy":{}},"updateMask":"llmToolPolicy.disabled","repoId":"gone"} | 404 {"code":"not_found","message":"workspace gone not found"}",
   "UpdateExtension {"extension":{"kind":"EXTENSION_KIND_LLM_TOOL","llmToolPolicy":{}},"updateMask":"llmToolPolicy.disabled","repoId":""} | 400 {"code":"invalid_argument","message":"repo id is required"}",
   "UpdateExtension {"extension":{"kind":"EXTENSION_KIND_LLM_TOOL","llmToolPolicy":{}},"updateMask":"","repoId":"$REPO"} | 400 {"code":"invalid_argument","message":"update_mask must name llm_tool_policy.disabled and/or llm_tool_policy.approval_required"}",
@@ -401,7 +486,7 @@ exports[`Rust front services > answers a batch of reads 1`] = `
 ]
 `;
 
-exports[`Rust front services > answers the Git reads the same either way 1`] = `
+exports[`Rust front services > answers the Git reads 1`] = `
 [
   "{"GetStatus":{}} | 200 {"branch":"topic","changes":[{"path":"b.txt","status":"FILE_STATUS_MODIFIED","stage":"CHANGE_STAGE_STAGED","additions":1,"deletions":40},{"path":"b.txt","status":"FILE_STATUS_MODIFIED","stage":"CHANGE_STAGE_UNSTAGED","additions":1,"deletions":1},{"path":"empty.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"},{"path":"new.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"DIR/repo"}",
   "{"GetStatus":{"refresh":true}} | 200 {"branch":"topic","changes":[{"path":"b.txt","status":"FILE_STATUS_MODIFIED","stage":"CHANGE_STAGE_STAGED","additions":1,"deletions":40},{"path":"b.txt","status":"FILE_STATUS_MODIFIED","stage":"CHANGE_STAGE_UNSTAGED","additions":1,"deletions":1},{"path":"empty.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"},{"path":"new.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"DIR/repo"}",
@@ -464,6 +549,7 @@ exports[`Rust front services > answers the Git reads the same either way 1`] = `
   "{"Diff":{"compare":"COMPARE_BASE_DEFAULT_BRANCH"}} | 200 {"diff":"diff --git a/a.txt b/b.txt\\nsimilarity index 96%\\nrename from a.txt\\nrename to b.txt\\nindex 7fc45da..8d06050 100644\\n--- a/a.txt\\n+++ b/b.txt\\n@@ -18,7 +18,7 @@ line 16\\n line 17\\n line 18\\n line 19\\n-line 20\\n+line twenty\\n line 21\\n line 22\\n line 23\\ndiff --git a/bin.dat b/bin.dat\\nnew file mode 100644\\nindex 0000000..5086790\\nBinary files /dev/null and b/bin.dat differ"}",
   "{"Diff":{"compare":"COMPARE_BASE_UPSTREAM","path":"b.txt"}} | 200 {"diff":"diff --git a/b.txt b/b.txt\\nnew file mode 100644\\nindex 0000000..8d06050\\n--- /dev/null\\n+++ b/b.txt\\n@@ -0,0 +1,40 @@\\n+line 0\\n+line 1\\n+line 2\\n+line 3\\n+line 4\\n+line 5\\n+line 6\\n+line 7\\n+line 8\\n+line 9\\n+line 10\\n+line 11\\n+line 12\\n+line 13\\n+line 14\\n+line 15\\n+line 16\\n+line 17\\n+line 18\\n+line 19\\n+line twenty\\n+line 21\\n+line 22\\n+line 23\\n+line 24\\n+line 25\\n+line 26\\n+line 27\\n+line 28\\n+line 29\\n+line 30\\n+line 31\\n+line 32\\n+line 33\\n+line 34\\n+line 35\\n+line 36\\n+line 37\\n+line 38\\n+line 39"}",
   "{"Diff":{"compare":"COMPARE_BASE_UPSTREAM","path":"b.txt","sides":true}} | 200 {"base":{"content":"line 0\\nline 1\\nline 2\\nline 3\\nline 4\\nline 5\\nline 6\\nline 7\\nline 8\\nline 9\\nline 10\\nline 11\\nline 12\\nline 13\\nline 14\\nline 15\\nline 16\\nline 17\\nline 18\\nline 19\\nline 20\\nline 21\\nline 22\\nline 23\\nline 24\\nline 25\\nline 26\\nline 27\\nline 28\\nline 29\\nline 30\\nline 31\\nline 32\\nline 33\\nline 34\\nline 35\\nline 36\\nline 37\\nline 38\\nline 39\\n","ref":"7f7406848545e861b60568c0cb402d78eaa66621","exists":true},"head":{"content":"line 0\\nline 1\\nline 2\\nline 3\\nline 4\\nline 5\\nline 6\\nline 7\\nline 8\\nline 9\\nline 10\\nline 11\\nline 12\\nline 13\\nline 14\\nline 15\\nline 16\\nline 17\\nline 18\\nline 19\\nline twenty\\nline 21\\nline 22\\nline 23\\nline 24\\nline 25\\nline 26\\nline 27\\nline 28\\nline 29\\nline 30\\nline 31\\nline 32\\nline 33\\nline 34\\nline 35\\nline 36\\nline 37\\nline 38\\nline 39\\n","ref":"7168e24518eab1f798f491ef0d1f30b7e448d873","exists":true},"language":"txt"}",
+  "{"Diff":{"formatPatch":{"shas":["e92259163c39ea32cbacc989396a2121894a2c2f"]}}} | 200 {"diff":"From e92259163c39ea32cbacc989396a2121894a2c2f Mon Sep 17 00:00:00 2001\\nFrom: CoC Test <coc-test@example.com>\\nDate: Fri, 2 Jan 2026 03:04:05 +0200\\nSubject: [PATCH] rename it\\n\\n\\ndiff --git a/a.txt b/b.txt\\nsimilarity index 100%\\nrename from a.txt\\nrename to b.txt\\n-- \\nVERSION\\n","patchSource":{"repoId":"REPO","repoName":"front-git","commits":[{"sha":"e92259163c39ea32cbacc989396a2121894a2c2f","subject":"rename it","author":"CoC Test","authorEmail":"coc-test@example.com","authoredAt":"TIME"}],"normalizedRemoteUrl":"DIR/remote","repoSlug":"remote"}}",
   "{"Diff":{"notes":true}} | 200 {}",
   "chat | 200 {"op":{"bindChat":{"sha":"e92259163c39ea32cbacc989396a2121894a2c2f","chatId":"about-commit"}},"status":200,"text":"{\\"success\\":true,\\"chatId\\":\\"about-commit\\"}","metadata":{"type":"chat","workspaceId":"w","commitChat":{"commitHash":"e92259163c39ea32cbacc989396a2121894a2c2f","commitMessage":"Rename"}}}",
   "chat | 200 {"op":{"rebindChat":{"oldSha":"e92259163c39ea32cbacc989396a2121894a2c2f","newSha":"cccccccccccccccccccccccccccccccccccccccc"}},"status":200,"text":"{\\"success\\":true,\\"chatId\\":\\"about-commit\\"}","metadata":{"type":"chat","workspaceId":"w","commitChat":{"commitHash":"cccccccccccccccccccccccccccccccccccccccc","commitMessage":"Rename"}}}",
@@ -480,10 +566,14 @@ exports[`Rust front services > answers the Git reads the same either way 1`] = `
   "chat | 400 {"op":{"bindChat":{"sha":"cccccccccccccccccccccccccccccccccccccccc"}},"status":400,"text":"{\\"code\\":\\"invalid_argument\\",\\"message\\":\\"Missing or invalid field: taskId\\"}","metadata":{"type":"chat","workspaceId":"w","commitChat":{"commitHash":"cccccccccccccccccccccccccccccccccccccccc","commitMessage":"Rename"}},"archived":true}",
   "chat | 400 {"op":{"rebindChat":{"oldSha":"e92259163c39ea32cbacc989396a2121894a2c2f","newSha":""}},"status":400,"text":"{\\"code\\":\\"invalid_argument\\",\\"message\\":\\"Missing or invalid field: newHash\\"}","metadata":{"type":"chat","workspaceId":"w","commitChat":{"commitHash":"cccccccccccccccccccccccccccccccccccccccc","commitMessage":"Rename"}},"archived":true}",
   "chat | 400 {"op":{"freshChat":""},"status":400,"text":"{\\"code\\":\\"invalid_argument\\",\\"message\\":\\"Missing or invalid field: commitHash\\"}","metadata":{"type":"chat","workspaceId":"w","commitChat":{"commitHash":"cccccccccccccccccccccccccccccccccccccccc","commitMessage":"Rename"}},"archived":true}",
+  "{"GetStatus":"detached"} | 200 {"detachedSha":"7168e24518eab1f798f491ef0d1f30b7e448d873","changes":[{"path":"b.txt","status":"FILE_STATUS_MODIFIED","stage":"CHANGE_STAGE_STAGED","additions":1,"deletions":40},{"path":"b.txt","status":"FILE_STATUS_MODIFIED","stage":"CHANGE_STAGE_UNSTAGED","additions":1,"deletions":1},{"path":"empty.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"},{"path":"new.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"DIR/repo"}",
+  "{"GetStatus":"many untracked"} | 200 48758 characters, 5c44e70247b353b8d0c247217023675766eec4e9716c9d0f6a8f843d56336d88",
+  "{"GetStatus":"not a repo"} | 200 {"autoPull":{},"rootPath":"DIR/repo"}",
+  "{"Compare":"unknown repo"} | 404 {"code":"not_found","message":"repo nope not found"}",
 ]
 `;
 
-exports[`Rust front services > changes the My Work lists the same either way, down to the files 1`] = `
+exports[`Rust front services > changes the My Work lists, down to the files 1`] = `
 [
   "CreateWorkItem {} | 400 ["{\\"code\\":\\"invalid_argument\\",\\"message\\":\\"title is required\\"}","# Action Items\\n- [ ] Same\\n- [ ] Same @due(2026-08-19) #a\\n\\n## Archive\\n- [x] Old\\n","# Follow Ups\\r\\n## Sarah\\r\\n- [ ] API timeline\\r\\n"]",
   "CreateWorkItem {"title":" "} | 400 ["{\\"code\\":\\"invalid_argument\\",\\"message\\":\\"title is required\\"}","# Action Items\\n- [ ] Same\\n- [ ] Same @due(2026-08-19) #a\\n\\n## Archive\\n- [x] Old\\n","# Follow Ups\\r\\n## Sarah\\r\\n- [ ] API timeline\\r\\n"]",
@@ -533,16 +623,59 @@ exports[`Rust front services > changes the My Work lists the same either way, do
 ]
 `;
 
-exports[`Rust front services > installs, updates and deletes plugins the same whichever way a call comes, and refuses an account that is not signed in 1`] = `
+exports[`Rust front services > fetches, pushes, pulls and clones, and refuses an account that is not signed in 1`] = `
+[
+  "{"push":{}} | 200 {"message":"git push failed…",
+  "{"fetch":{"currentBranchOnly":true}} | 200 {"message":"Current branch \\"topic\\" has no upstream configured"}",
+  "{"pull":{"currentBranchOnly":true}} | 200 {"id":"","kind":"pull","status":"failed","startedAt":"","finishedAt":"","error":"Current branch \\"topic\\" has no upstream configured"}",
+  "{"push":{"upToSha":"e92259163c39ea32cbacc989396a2121894a2c2f"}} | 200 {"success":true}",
+  "{"push":{"upToSha":"nope"}} | 200 {"message":"git push origin nope:refs/heads/topic failed…",
+  "{"push":{"setUpstream":true}} | 200 {"success":true}",
+  "{"fetch":{}} | 200 {"success":true}",
+  "{"fetch":{"remote":"origin"}} | 200 {"success":true}",
+  "{"fetch":{"remote":"gone"}} | 200 {"message":"git fetch gone failed…",
+  "{"fetch":{"currentBranchOnly":true}} | 200 {"success":true}",
+  "{"pull":{}} | 200 {"id":"","kind":"pull","status":"success","startedAt":"","finishedAt":""}",
+  "{"pull":{"rebase":true}} | 200 {"id":"","kind":"pull","status":"success","startedAt":"","finishedAt":""}",
+  "{"pull":{"currentBranchOnly":true}} | 200 {"id":"","kind":"pull","status":"success","startedAt":"","finishedAt":""}",
+  "{"pull":{"rebase":true,"currentBranchOnly":true}} | 200 {"id":"","kind":"pull","status":"success","startedAt":"","finishedAt":""}",
+  "7f7406848545e861b60568c0cb402d78eaa66621 first "commit"
+7168e24518eab1f798f491ef0d1f30b7e448d873 binary
+e92259163c39ea32cbacc989396a2121894a2c2f rename it
+2a7549a523397150b9b1fcc395cc0ce13697adac second: 100% done",
+  "{"clone":{"parentDir":"clones","url":" ../remote.git "}} | 200 {"success":true,"clonedPath":"<dir>/clones/remote"}",
+  "{"clone":{"parentDir":"clones","url":"../remote.git","dirName":" named "}} | 200 {"success":true,"clonedPath":"<dir>/clones/named"}",
+  "{"clone":{"parentDir":"clones","url":"../remote.git"}} | 500 {"code":"internal","message":"git clone -- ../remote.git failed…",
+  "{"clone":{"parentDir":"clones","url":"../gone.git"}} | 500 {"code":"internal","message":"git clone -- ../gone.git failed…",
+  "{"clone":{"parentDir":"gone","url":"../remote.git"}} | 500 {"code":"internal","message":"git clone -- ../remote.git failed…",
+  "{"clone":{"parentDir":"clones","url":" "}} | 400 {"code":"invalid_argument","message":"url and parent_dir are required"}",
+  "{"clone":{"parentDir":" ","url":"../remote.git"}} | 400 {"code":"invalid_argument","message":"url and parent_dir are required"}",
+  "{"fetch":{}} | 200 {"message":"This repo uses the github.com account \\"gone\\" (default), which is not signed in on this server. Sign in under Settings > Accounts."}",
+  "{"fetch":{"currentBranchOnly":true}} | 200 {"message":"This repo uses the github.com account \\"gone\\" (default), which is not signed in on this server. Sign in under Settings > Accounts."}",
+  "{"push":{}} | 200 {"message":"This repo uses the github.com account \\"gone\\" (default), which is not signed in on this server. Sign in under Settings > Accounts."}",
+  "{"push":{"upToSha":"HEAD"}} | 200 {"message":"This repo uses the github.com account \\"gone\\" (default), which is not signed in on this server. Sign in under Settings > Accounts."}",
+  "{"pull":{"rebase":true}} | 200 {"id":"","kind":"pull","status":"failed","startedAt":"","finishedAt":"","error":"This repo uses the github.com account \\"gone\\" (default), which is not signed in on this server. Sign in under Settings > Accounts."}",
+  "{"fetch":{}} | 200 {"message":"accounts.json in CoC's data folder is damaged. Connected accounts can't be used until it is repaired, or moved away and the accounts connected again under Settings > Accounts."}",
+  "{"fetch":{"currentBranchOnly":true}} | 200 {"message":"accounts.json in CoC's data folder is damaged. Connected accounts can't be used until it is repaired, or moved away and the accounts connected again under Settings > Accounts."}",
+  "{"push":{}} | 200 {"message":"accounts.json in CoC's data folder is damaged. Connected accounts can't be used until it is repaired, or moved away and the accounts connected again under Settings > Accounts."}",
+  "{"push":{"upToSha":"HEAD"}} | 200 {"message":"accounts.json in CoC's data folder is damaged. Connected accounts can't be used until it is repaired, or moved away and the accounts connected again under Settings > Accounts."}",
+  "{"pull":{"rebase":true}} | 200 {"id":"","kind":"pull","status":"failed","startedAt":"","finishedAt":"","error":"accounts.json in CoC's data folder is damaged. Connected accounts can't be used until it is repaired, or moved away and the accounts connected again under Settings > Accounts."}",
+]
+`;
+
+exports[`Rust front services > installs, updates and deletes plugins, and refuses an account that is not signed in 1`] = `
 [
   "InstallExtension {"kind":"EXTENSION_KIND_PLUGIN","source":"DIR/solo"} | 400 {"code":"failed_precondition","message":"plugins are turned off (plugins.enabled)"}",
   "InstallExtension {"kind":"EXTENSION_KIND_MARKETPLACE","source":" DIR/market "} | 200 {"extension":{"id":"marketplace:shop","kind":"EXTENSION_KIND_MARKETPLACE","name":"shop","source":"DIR/market","installed":true,"supported":true,"updatedAt":"<TIME>","pluginCount":2}}",
+  "state.json | 0 {"version":1,"marketplaces":[{"name":"shop","source":{"kind":"local","path":"DIR/market"},"fetchedAt":"<TIME>","catalog":[{"name":"near","category":"tools","source":{"kind":"path","path":"near"}},{"name":"far","version":"9","source":{"kind":"path","path":"far"}}]}],"plugins":[],"enablement":{"global":{},"projects":{},"chats":{}},"settings":{"autoUpdate":false}}",
   "InstallExtension {"kind":"EXTENSION_KIND_MARKETPLACE","source":"shop"} | 200 {"extension":{"id":"marketplace:shop","kind":"EXTENSION_KIND_MARKETPLACE","name":"shop","source":"DIR/market","installed":true,"supported":true,"updatedAt":"<TIME>","pluginCount":2}}",
   "InstallExtension {"kind":"EXTENSION_KIND_MARKETPLACE","source":"DIR/market"} | 400 {"code":"invalid_argument","message":"A marketplace named \\"shop\\" is already added"}",
   "GetExtension {"id":"plugin:near@shop"} | 200 {"extension":{"id":"plugin:near@shop","kind":"EXTENSION_KIND_PLUGIN","name":"near","description":"Near one","version":"1.2.3","source":"shop","supported":true,"marketplace":"shop","category":"tools","providers":["claude","copilot"],"commands":["go"],"homepage":"https://example.com/near"}}",
   "InstallExtension {"kind":"EXTENSION_KIND_PLUGIN","source":"near@shop"} | 200 {"extension":{"id":"plugin:near@shop","kind":"EXTENSION_KIND_PLUGIN","name":"near","description":"Near one","version":"1.2.3","source":"DIR/market/near","installed":true,"supported":true,"updatedAt":"<TIME>","marketplace":"shop","category":"tools","providers":["claude","copilot"],"enabled":true,"commands":["go"],"homepage":"https://example.com/near"}}",
+  "state.json | 0 {"version":1,"marketplaces":[{"name":"shop","source":{"kind":"local","path":"DIR/market"},"fetchedAt":"<TIME>","catalog":[{"name":"near","category":"tools","source":{"kind":"path","path":"near"}},{"name":"far","version":"9","source":{"kind":"path","path":"far"}}]}],"plugins":[{"id":"near@shop","name":"near","marketplace":"shop","source":{"kind":"local","path":"DIR/market/near"},"version":"1.2.3","dir":"DIR/market/near","installedAt":"<TIME>","updatedAt":"<TIME>","manifest":{"name":"near","version":"1.2.3","description":"Near one","homepage":"https://example.com/near","format":"claude","components":{"skills":[],"agents":[],"commands":["go"],"mcpServers":[],"hooks":false,"lspServers":false,"bin":false},"providers":["claude","copilot"]}}],"enablement":{"global":{},"projects":{},"chats":{}},"settings":{"autoUpdate":false}}",
   "InstallExtension {"kind":"EXTENSION_KIND_PLUGIN","source":"near@shop"} | 200 {"extension":{"id":"plugin:near@shop","kind":"EXTENSION_KIND_PLUGIN","name":"near","description":"Near one","version":"1.2.3","source":"DIR/market/near","installed":true,"supported":true,"updatedAt":"<TIME>","marketplace":"shop","category":"tools","providers":["claude","copilot"],"enabled":true,"commands":["go"],"homepage":"https://example.com/near"}}",
   "InstallExtension {"kind":"EXTENSION_KIND_PLUGIN","source":"DIR/solo"} | 200 {"extension":{"id":"plugin:solo@direct","kind":"EXTENSION_KIND_PLUGIN","name":"solo","source":"DIR/solo","installed":true,"supported":true,"updatedAt":"<TIME>","marketplace":"direct","providers":["claude","copilot"],"enabled":true,"commands":["go"]}}",
+  "state.json | 0 {"version":1,"marketplaces":[{"name":"shop","source":{"kind":"local","path":"DIR/market"},"fetchedAt":"<TIME>","catalog":[{"name":"near","category":"tools","source":{"kind":"path","path":"near"}},{"name":"far","version":"9","source":{"kind":"path","path":"far"}}]}],"plugins":[{"id":"near@shop","name":"near","marketplace":"shop","source":{"kind":"local","path":"DIR/market/near"},"version":"1.2.3","dir":"DIR/market/near","installedAt":"<TIME>","updatedAt":"<TIME>","manifest":{"name":"near","version":"1.2.3","description":"Near one","homepage":"https://example.com/near","format":"claude","components":{"skills":[],"agents":[],"commands":["go"],"mcpServers":[],"hooks":false,"lspServers":false,"bin":false},"providers":["claude","copilot"]}},{"id":"solo@direct","name":"solo","marketplace":"direct","source":{"kind":"local","path":"DIR/solo"},"dir":"DIR/solo","installedAt":"<TIME>","updatedAt":"<TIME>","manifest":{"name":"solo","format":"claude","components":{"skills":[],"agents":[],"commands":["go"],"mcpServers":[],"hooks":false,"lspServers":false,"bin":false},"providers":["claude","copilot"]}}],"enablement":{"global":{},"projects":{},"chats":{}},"settings":{"autoUpdate":false}}",
   "InstallExtension {"kind":"EXTENSION_KIND_PLUGIN","source":""} | 400 {"code":"invalid_argument","message":"source is required"}",
   "InstallExtension {"kind":"EXTENSION_KIND_MARKETPLACE","source":""} | 400 {"code":"invalid_argument","message":"source is required"}",
   "InstallExtension {"kind":"EXTENSION_KIND_PLUGIN","source":"gone@shop"} | 404 {"code":"not_found","message":"Plugin \\"gone\\" in marketplace \\"shop\\" not found"}",
@@ -555,11 +688,17 @@ exports[`Rust front services > installs, updates and deletes plugins the same wh
   "InstallExtension {"kind":"EXTENSION_KIND_MARKETPLACE","source":"a b c"} | 400 {"code":"invalid_argument","message":"Not a marketplace source: a b c. Use owner/repo, owner/repo#ref, a GitHub URL or a local folder."}",
   "ListExtensions {"checkUpdates":true,"available":true} | 200 {"extensions":[{"id":"plugin:global@coc","kind":"EXTENSION_KIND_PLUGIN","name":"Global","description":"Global and bundled skills","installed":true,"supported":true,"marketplace":"CoC","providers":["claude","copilot","codex"],"enabled":true},{"id":"plugin:near@shop","kind":"EXTENSION_KIND_PLUGIN","name":"near","description":"Near one","version":"1.2.3","source":"DIR/market/near","installed":true,"supported":true,"updatedAt":"<TIME>","marketplace":"shop","category":"tools","providers":["claude","copilot"],"enabled":true,"commands":["go"],"homepage":"https://example.com/near"},{"id":"plugin:solo@direct","kind":"EXTENSION_KIND_PLUGIN","name":"solo","source":"DIR/solo","installed":true,"supported":true,"updatedAt":"<TIME>","marketplace":"direct","providers":["claude","copilot"],"enabled":true,"commands":["go"]},{"id":"plugin:far@shop","kind":"EXTENSION_KIND_PLUGIN","name":"far","version":"9","source":"shop","supported":true,"marketplace":"shop"},{"id":"marketplace:shop","kind":"EXTENSION_KIND_MARKETPLACE","name":"shop","source":"DIR/market","installed":true,"supported":true,"updatedAt":"<TIME>","pluginCount":2}],"autoDetect":true}",
   "UpdateExtension {"extension":{"id":"plugin:near@shop","globalSetting":"EXTENSION_SETTING_OFF","projectSetting":"EXTENSION_SETTING_ON","chatSetting":"EXTENSION_SETTING_OFF"},"updateMask":"globalSetting,projectSetting,chatSetting","projectId":"p1","chatId":"c1"} | 200 {"extension":{"id":"plugin:near@shop","kind":"EXTENSION_KIND_PLUGIN","name":"near","description":"Near one","version":"1.2.3","source":"DIR/market/near","installed":true,"supported":true,"updatedAt":"<TIME>","marketplace":"shop","category":"tools","providers":["claude","copilot"],"globalSetting":"EXTENSION_SETTING_OFF","projectSetting":"EXTENSION_SETTING_ON","chatSetting":"EXTENSION_SETTING_OFF","commands":["go"],"homepage":"https://example.com/near"}}",
+  "state.json | 0 {"version":1,"marketplaces":[{"name":"shop","source":{"kind":"local","path":"DIR/market"},"fetchedAt":"<TIME>","catalog":[{"name":"near","category":"tools","source":{"kind":"path","path":"near"}},{"name":"far","version":"9","source":{"kind":"path","path":"far"}}]}],"plugins":[{"id":"near@shop","name":"near","marketplace":"shop","source":{"kind":"local","path":"DIR/market/near"},"version":"1.2.3","dir":"DIR/market/near","installedAt":"<TIME>","updatedAt":"<TIME>","manifest":{"name":"near","version":"1.2.3","description":"Near one","homepage":"https://example.com/near","format":"claude","components":{"skills":[],"agents":[],"commands":["go"],"mcpServers":[],"hooks":false,"lspServers":false,"bin":false},"providers":["claude","copilot"]}},{"id":"solo@direct","name":"solo","marketplace":"direct","source":{"kind":"local","path":"DIR/solo"},"dir":"DIR/solo","installedAt":"<TIME>","updatedAt":"<TIME>","manifest":{"name":"solo","format":"claude","components":{"skills":[],"agents":[],"commands":["go"],"mcpServers":[],"hooks":false,"lspServers":false,"bin":false},"providers":["claude","copilot"]}}],"enablement":{"global":{"near@shop":false},"projects":{"p1":{"near@shop":true}},"chats":{"c1":{"near@shop":false}}},"settings":{"autoUpdate":false}}",
   "UpdateExtension {"extension":{"id":"plugin:near@shop"},"updateMask":"globalSetting"} | 200 {"extension":{"id":"plugin:near@shop","kind":"EXTENSION_KIND_PLUGIN","name":"near","description":"Near one","version":"1.2.3","source":"DIR/market/near","installed":true,"supported":true,"updatedAt":"<TIME>","marketplace":"shop","category":"tools","providers":["claude","copilot"],"enabled":true,"commands":["go"],"homepage":"https://example.com/near"}}",
+  "state.json | 0 {"version":1,"marketplaces":[{"name":"shop","source":{"kind":"local","path":"DIR/market"},"fetchedAt":"<TIME>","catalog":[{"name":"near","category":"tools","source":{"kind":"path","path":"near"}},{"name":"far","version":"9","source":{"kind":"path","path":"far"}}]}],"plugins":[{"id":"near@shop","name":"near","marketplace":"shop","source":{"kind":"local","path":"DIR/market/near"},"version":"1.2.3","dir":"DIR/market/near","installedAt":"<TIME>","updatedAt":"<TIME>","manifest":{"name":"near","version":"1.2.3","description":"Near one","homepage":"https://example.com/near","format":"claude","components":{"skills":[],"agents":[],"commands":["go"],"mcpServers":[],"hooks":false,"lspServers":false,"bin":false},"providers":["claude","copilot"]}},{"id":"solo@direct","name":"solo","marketplace":"direct","source":{"kind":"local","path":"DIR/solo"},"dir":"DIR/solo","installedAt":"<TIME>","updatedAt":"<TIME>","manifest":{"name":"solo","format":"claude","components":{"skills":[],"agents":[],"commands":["go"],"mcpServers":[],"hooks":false,"lspServers":false,"bin":false},"providers":["claude","copilot"]}}],"enablement":{"global":{},"projects":{"p1":{"near@shop":true}},"chats":{"c1":{"near@shop":false}}},"settings":{"autoUpdate":false}}",
   "UpdateExtension {"extension":{"id":"plugin:global@coc","chatSetting":"EXTENSION_SETTING_OFF"},"updateMask":"chatSetting","chatId":"c1"} | 200 {"extension":{"id":"plugin:global@coc","kind":"EXTENSION_KIND_PLUGIN","name":"Global","description":"Global and bundled skills","installed":true,"supported":true,"marketplace":"CoC","providers":["claude","copilot","codex"],"chatSetting":"EXTENSION_SETTING_OFF"}}",
+  "state.json | 0 {"version":1,"marketplaces":[{"name":"shop","source":{"kind":"local","path":"DIR/market"},"fetchedAt":"<TIME>","catalog":[{"name":"near","category":"tools","source":{"kind":"path","path":"near"}},{"name":"far","version":"9","source":{"kind":"path","path":"far"}}]}],"plugins":[{"id":"near@shop","name":"near","marketplace":"shop","source":{"kind":"local","path":"DIR/market/near"},"version":"1.2.3","dir":"DIR/market/near","installedAt":"<TIME>","updatedAt":"<TIME>","manifest":{"name":"near","version":"1.2.3","description":"Near one","homepage":"https://example.com/near","format":"claude","components":{"skills":[],"agents":[],"commands":["go"],"mcpServers":[],"hooks":false,"lspServers":false,"bin":false},"providers":["claude","copilot"]}},{"id":"solo@direct","name":"solo","marketplace":"direct","source":{"kind":"local","path":"DIR/solo"},"dir":"DIR/solo","installedAt":"<TIME>","updatedAt":"<TIME>","manifest":{"name":"solo","format":"claude","components":{"skills":[],"agents":[],"commands":["go"],"mcpServers":[],"hooks":false,"lspServers":false,"bin":false},"providers":["claude","copilot"]}}],"enablement":{"global":{},"projects":{"p1":{"near@shop":true}},"chats":{"c1":{"near@shop":false,"global@coc":false}}},"settings":{"autoUpdate":false}}",
   "UpdateExtension {"extension":{"id":"marketplace:shop","autoUpdate":"EXTENSION_SETTING_ON"},"updateMask":"autoUpdate"} | 200 {"extension":{"id":"marketplace:shop","kind":"EXTENSION_KIND_MARKETPLACE","name":"shop","source":"DIR/market","installed":true,"supported":true,"updatedAt":"<TIME>","autoUpdate":"EXTENSION_SETTING_ON","pluginCount":2}}",
+  "state.json | 0 {"version":1,"marketplaces":[{"name":"shop","source":{"kind":"local","path":"DIR/market"},"fetchedAt":"<TIME>","catalog":[{"name":"near","category":"tools","source":{"kind":"path","path":"near"}},{"name":"far","version":"9","source":{"kind":"path","path":"far"}}],"autoUpdate":true}],"plugins":[{"id":"near@shop","name":"near","marketplace":"shop","source":{"kind":"local","path":"DIR/market/near"},"version":"1.2.3","dir":"DIR/market/near","installedAt":"<TIME>","updatedAt":"<TIME>","manifest":{"name":"near","version":"1.2.3","description":"Near one","homepage":"https://example.com/near","format":"claude","components":{"skills":[],"agents":[],"commands":["go"],"mcpServers":[],"hooks":false,"lspServers":false,"bin":false},"providers":["claude","copilot"]}},{"id":"solo@direct","name":"solo","marketplace":"direct","source":{"kind":"local","path":"DIR/solo"},"dir":"DIR/solo","installedAt":"<TIME>","updatedAt":"<TIME>","manifest":{"name":"solo","format":"claude","components":{"skills":[],"agents":[],"commands":["go"],"mcpServers":[],"hooks":false,"lspServers":false,"bin":false},"providers":["claude","copilot"]}}],"enablement":{"global":{},"projects":{"p1":{"near@shop":true}},"chats":{"c1":{"near@shop":false,"global@coc":false}}},"settings":{"autoUpdate":false}}",
   "UpdateExtension {"extension":{"id":"marketplace:shop"},"updateMask":"autoUpdate"} | 200 {"extension":{"id":"marketplace:shop","kind":"EXTENSION_KIND_MARKETPLACE","name":"shop","source":"DIR/market","installed":true,"supported":true,"updatedAt":"<TIME>","pluginCount":2}}",
+  "state.json | 0 {"version":1,"marketplaces":[{"name":"shop","source":{"kind":"local","path":"DIR/market"},"fetchedAt":"<TIME>","catalog":[{"name":"near","category":"tools","source":{"kind":"path","path":"near"}},{"name":"far","version":"9","source":{"kind":"path","path":"far"}}]}],"plugins":[{"id":"near@shop","name":"near","marketplace":"shop","source":{"kind":"local","path":"DIR/market/near"},"version":"1.2.3","dir":"DIR/market/near","installedAt":"<TIME>","updatedAt":"<TIME>","manifest":{"name":"near","version":"1.2.3","description":"Near one","homepage":"https://example.com/near","format":"claude","components":{"skills":[],"agents":[],"commands":["go"],"mcpServers":[],"hooks":false,"lspServers":false,"bin":false},"providers":["claude","copilot"]}},{"id":"solo@direct","name":"solo","marketplace":"direct","source":{"kind":"local","path":"DIR/solo"},"dir":"DIR/solo","installedAt":"<TIME>","updatedAt":"<TIME>","manifest":{"name":"solo","format":"claude","components":{"skills":[],"agents":[],"commands":["go"],"mcpServers":[],"hooks":false,"lspServers":false,"bin":false},"providers":["claude","copilot"]}}],"enablement":{"global":{},"projects":{"p1":{"near@shop":true}},"chats":{"c1":{"near@shop":false,"global@coc":false}}},"settings":{"autoUpdate":false}}",
   "UpdateExtension {"extension":{"autoUpdate":"EXTENSION_SETTING_ON"},"updateMask":"autoUpdate"} | 200 {}",
+  "state.json | 0 {"version":1,"marketplaces":[{"name":"shop","source":{"kind":"local","path":"DIR/market"},"fetchedAt":"<TIME>","catalog":[{"name":"near","category":"tools","source":{"kind":"path","path":"near"}},{"name":"far","version":"9","source":{"kind":"path","path":"far"}}]}],"plugins":[{"id":"near@shop","name":"near","marketplace":"shop","source":{"kind":"local","path":"DIR/market/near"},"version":"1.2.3","dir":"DIR/market/near","installedAt":"<TIME>","updatedAt":"<TIME>","manifest":{"name":"near","version":"1.2.3","description":"Near one","homepage":"https://example.com/near","format":"claude","components":{"skills":[],"agents":[],"commands":["go"],"mcpServers":[],"hooks":false,"lspServers":false,"bin":false},"providers":["claude","copilot"]}},{"id":"solo@direct","name":"solo","marketplace":"direct","source":{"kind":"local","path":"DIR/solo"},"dir":"DIR/solo","installedAt":"<TIME>","updatedAt":"<TIME>","manifest":{"name":"solo","format":"claude","components":{"skills":[],"agents":[],"commands":["go"],"mcpServers":[],"hooks":false,"lspServers":false,"bin":false},"providers":["claude","copilot"]}}],"enablement":{"global":{},"projects":{"p1":{"near@shop":true}},"chats":{"c1":{"near@shop":false,"global@coc":false}}},"settings":{"autoUpdate":true}}",
   "UpdateExtension {"extension":{},"updateMask":"autoUpdate"} | 400 {"code":"invalid_argument","message":"without an id only auto_update (ON or OFF) can be set"}",
   "UpdateExtension {"extension":{},"updateMask":""} | 400 {"code":"invalid_argument","message":"update_mask is required"}",
   "UpdateExtension {"extension":{"id":"plugin:near@shop","globalSetting":"EXTENSION_SETTING_OFF","projectSetting":"EXTENSION_SETTING_ON","chatSetting":"EXTENSION_SETTING_OFF"},"updateMask":""} | 400 {"code":"invalid_argument","message":"update_mask is required"}",
@@ -577,13 +716,15 @@ exports[`Rust front services > installs, updates and deletes plugins the same wh
   "DeleteExtension {"id":"marketplace:gone"} | 404 {"code":"not_found","message":"Marketplace \\"gone\\" not found"}",
   "DeleteExtension {"id":"odd"} | 400 {"code":"invalid_argument","message":"not an extension id: odd"}",
   "DeleteExtension {"id":"plugin:solo@direct","deleteData":true} | 200 {}",
+  "state.json | 0 {"version":1,"marketplaces":[{"name":"shop","source":{"kind":"local","path":"DIR/market"},"fetchedAt":"<TIME>","catalog":[{"name":"near","category":"tools","source":{"kind":"path","path":"near"}},{"name":"far","version":"9","source":{"kind":"path","path":"far"}}]}],"plugins":[{"id":"near@shop","name":"near","marketplace":"shop","source":{"kind":"local","path":"DIR/market/near"},"version":"1.2.3","dir":"DIR/market/near","installedAt":"<TIME>","updatedAt":"<TIME>","manifest":{"name":"near","version":"1.2.3","description":"Near one","homepage":"https://example.com/near","format":"claude","components":{"skills":[],"agents":[],"commands":["go"],"mcpServers":[],"hooks":false,"lspServers":false,"bin":false},"providers":["claude","copilot"]}}],"enablement":{"global":{},"projects":{"p1":{"near@shop":true}},"chats":{"c1":{"near@shop":false,"global@coc":false}}},"settings":{"autoUpdate":true}}",
   "DeleteExtension {"id":"marketplace:shop","force":true} | 200 {}",
+  "state.json | 0 {"version":1,"marketplaces":[],"plugins":[],"enablement":{"global":{},"projects":{},"chats":{"c1":{"global@coc":false}}},"settings":{"autoUpdate":true}}",
   "ListExtensions {} | 200 {"extensions":[{"id":"plugin:global@coc","kind":"EXTENSION_KIND_PLUGIN","name":"Global","description":"Global and bundled skills","installed":true,"supported":true,"marketplace":"CoC","providers":["claude","copilot","codex"],"enabled":true}],"autoUpdate":true,"autoDetect":true}",
   "InstallExtension {"kind":"EXTENSION_KIND_PLUGIN","source":"acme/private"} | 400 {"code":"failed_precondition","message":"This repo uses the github.com account \\"octo\\" (default), which is not signed in on this server. Sign in under Settings > Accounts."}",
 ]
 `;
 
-exports[`Rust front services > reads the My Work lists the same either way 1`] = `
+exports[`Rust front services > reads the My Work lists 1`] = `
 [
   "list {} | 200 {}",
   "get  | 404 {"code":"not_found","message":"Task not found: "}",
@@ -625,7 +766,10 @@ exports[`Rust front services > reads the My Work lists the same either way 1`] =
   "get  | 400 {"code":"invalid_argument","message":"id is required"}",
   "get missing | 404 {"code":"not_found","message":"Task not found: missing"}",
   "get a"b | 404 {"code":"not_found","message":"Task not found: a\\"b"}",
+  "proto list | 200 1688 characters, ea97604312e1d284d4028ea9ad8bfd10f5a1289bdaa48d2a67edbab9c8282423",
+  "proto page | 200 {"workItems":[{"id":"848cce07d2f4","repoId":"my_work","title":"No date","type":"WORK_ITEM_TYPE_TASK","status":"WORK_ITEM_STATUS_CREATED"},{"id":"9876ff612fd5","repoId":"my_work","title":"Ship the slice","type":"WORK_ITEM_TYPE_TASK","status":"WORK_ITEM_STATUS_CREATED","tags":["contoso","two"],"createdAt":"TIME","externalUrl":"https://x.test/t?a=1&b=2","due":"2026-08-19"},{"id":"6aaf05db2a62","repoId":"my_work","title":"Same","type":"WORK_ITEM_TYPE_TASK","status":"WORK_ITEM_STATUS_CREATED","createdAt":"TIME"}],"nextPageToken":"3","total":9}",
   "proto elsewhere | 404 {"code":"not_found","message":"no work items for x: only \\"my_work\\" has them"}",
+  "proto get | 200 {"workItem":{"id":"848cce07d2f4","repoId":"my_work","title":"No date","type":"WORK_ITEM_TYPE_TASK","status":"WORK_ITEM_STATUS_CREATED"}}",
   "list {} | 200 24939 characters, b28e9683994a06c656e97a37a51cf4cf4b5e03a1fb85f4295a31442e00d09d00",
   "list {"pageToken":"200"} | 200 25049 characters, 931fed2622398fae565b055f7cf4fe13170be11d8f1f0900c6e2256d07463873",
   "list {"pageToken":"400"} | 200 6277 characters, 2f601f285a593353f91a3c33626f59a696e4008917ca0641e8393915d46d5f64",
@@ -633,101 +777,257 @@ exports[`Rust front services > reads the My Work lists the same either way 1`] =
 ]
 `;
 
-exports[`Rust front services > runs the local Git operations the same either way, and open pages hear of them 1`] = `
+exports[`Rust front services > runs the local Git operations, and open pages hear of them 1`] = `
 [
+  "{"unstage":{"paths":["b.txt"]}} | 200 {"success":true}",
+  "{"after":"unstage"} | 200 {"branch":"topic","changes":[{"path":"b.txt","status":"FILE_STATUS_MODIFIED","stage":"CHANGE_STAGE_UNSTAGED","additions":1,"deletions":40},{"path":"empty.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"},{"path":"new.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"stage":{"paths":["b.txt","new.txt"]}} | 200 {"success":true,"fileCount":2}",
+  "{"after":"stage"} | 200 {"branch":"topic","changes":[{"path":"b.txt","status":"FILE_STATUS_MODIFIED","stage":"CHANGE_STAGE_STAGED","additions":1,"deletions":40},{"path":"new.txt","status":"FILE_STATUS_ADDED","stage":"CHANGE_STAGE_STAGED","additions":2},{"path":"empty.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"stage":{"paths":["gone.txt"]}} | 200 {"message":"git add -- <dir>/repo/gone.txt failed…",
+  "{"after":"stage"} | 200 {"branch":"topic","changes":[{"path":"b.txt","status":"FILE_STATUS_MODIFIED","stage":"CHANGE_STAGE_STAGED","additions":1,"deletions":40},{"path":"new.txt","status":"FILE_STATUS_ADDED","stage":"CHANGE_STAGE_STAGED","additions":2},{"path":"empty.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"stage":{"paths":["b.txt","gone.txt"]}} | 200 {"message":"<dir>/repo/gone.txt: git add -- <dir>/repo/gone.txt failed…",
+  "{"after":"stage"} | 200 {"branch":"topic","changes":[{"path":"b.txt","status":"FILE_STATUS_MODIFIED","stage":"CHANGE_STAGE_STAGED","additions":1,"deletions":40},{"path":"new.txt","status":"FILE_STATUS_ADDED","stage":"CHANGE_STAGE_STAGED","additions":2},{"path":"empty.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"stage":{"paths":[]}} | 200 {"success":true}",
+  "{"after":"stage"} | 200 {"branch":"topic","changes":[{"path":"b.txt","status":"FILE_STATUS_MODIFIED","stage":"CHANGE_STAGE_STAGED","additions":1,"deletions":40},{"path":"new.txt","status":"FILE_STATUS_ADDED","stage":"CHANGE_STAGE_STAGED","additions":2},{"path":"empty.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"stage":{"paths":["../x"]}} | 400 {"code":"invalid_argument","message":"Path is outside the workspace"}",
+  "{"after":"stage"} | 200 {"branch":"topic","changes":[{"path":"b.txt","status":"FILE_STATUS_MODIFIED","stage":"CHANGE_STAGE_STAGED","additions":1,"deletions":40},{"path":"new.txt","status":"FILE_STATUS_ADDED","stage":"CHANGE_STAGE_STAGED","additions":2},{"path":"empty.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"unstage":{"paths":["new.txt"]}} | 200 {"success":true}",
+  "{"after":"unstage"} | 200 {"branch":"topic","changes":[{"path":"b.txt","status":"FILE_STATUS_MODIFIED","stage":"CHANGE_STAGE_STAGED","additions":1,"deletions":40},{"path":"empty.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"},{"path":"new.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"revert":{"path":"b.txt","stage":"CHANGE_STAGE_STAGED","expected":[{"path":"b.txt","stage":"CHANGE_STAGE_STAGED","status":"D"}]}} | 200 {"message":"This file changed since the list was loaded. Refresh and try again."}",
+  "{"after":"revert"} | 200 {"branch":"topic","changes":[{"path":"b.txt","status":"FILE_STATUS_MODIFIED","stage":"CHANGE_STAGE_STAGED","additions":1,"deletions":40},{"path":"empty.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"},{"path":"new.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"revert":{"path":"b.txt","stage":"CHANGE_STAGE_STAGED"}} | 400 {"code":"invalid_argument","message":"path, stage and expected rows are required"}",
+  "{"after":"revert"} | 200 {"branch":"topic","changes":[{"path":"b.txt","status":"FILE_STATUS_MODIFIED","stage":"CHANGE_STAGE_STAGED","additions":1,"deletions":40},{"path":"empty.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"},{"path":"new.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"commit":{"message":""}} | 400 {"code":"invalid_argument","message":"message is required"}",
+  "{"after":"commit"} | 200 {"branch":"topic","changes":[{"path":"b.txt","status":"FILE_STATUS_MODIFIED","stage":"CHANGE_STAGE_STAGED","additions":1,"deletions":40},{"path":"empty.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"},{"path":"new.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"commit":{"message":" third é \\n"}} | 200 {"success":true,"sha":"3efdf9274b3616e27478841d16c679c8791ee730","fileCount":1,"commitMode":"staged"}",
+  "{"after":"commit"} | 200 {"branch":"topic","changes":[{"path":"empty.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"},{"path":"new.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"amend":{"title":""}} | 400 {"code":"invalid_argument","message":"title is required"}",
+  "{"after":"amend"} | 200 {"branch":"topic","changes":[{"path":"empty.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"},{"path":"new.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"amend":{"title":"third, again","body":"why\\n\\nbecause"}} | 200 {"success":true,"sha":"2061448923aaab92ab3adc13b6258572f373114a"}",
+  "{"after":"amend"} | 200 {"branch":"topic","changes":[{"path":"empty.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"},{"path":"new.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"deleteUntracked":{"paths":["empty.txt","gone.txt"]}} | 200 {"message":"File does not exist: <dir>/repo/gone.txt","errors":["File does not exist: <dir>/repo/gone.txt"]}",
+  "{"after":"deleteUntracked"} | 200 {"branch":"topic","changes":[{"path":"new.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"deleteUntracked":{"paths":[]}} | 400 {"code":"invalid_argument","message":"paths must be non-empty"}",
+  "{"after":"deleteUntracked"} | 200 {"branch":"topic","changes":[{"path":"new.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"discard":{"paths":["b.txt"]}} | 200 {"success":true}",
+  "{"after":"discard"} | 200 {"branch":"topic","changes":[{"path":"new.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"discard":{"paths":["gone.txt"]}} | 200 {"message":"git checkout -- <dir>/repo/gone.txt failed…",
+  "{"after":"discard"} | 200 {"branch":"topic","changes":[{"path":"new.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"stash":{}} | 200 {"success":true}",
+  "{"after":"stash"} | 200 {"branch":"topic","changes":[{"path":"new.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"stashPop":{}} | 200 {"message":"git stash pop failed…",
+  "{"after":"stashPop"} | 200 {"branch":"topic","changes":[{"path":"new.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"stashPop":{}} | 200 {"message":"git stash pop failed…",
+  "{"after":"stashPop"} | 200 {"branch":"topic","changes":[{"path":"new.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"branchCreate":{"name":"side"}} | 200 {"success":true}",
+  "{"after":"branchCreate"} | 200 {"branch":"topic","changes":[{"path":"new.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"branchCreate":{"name":"side"}} | 200 {"message":"git branch side failed…",
+  "{"after":"branchCreate"} | 200 {"branch":"topic","changes":[{"path":"new.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"branchCreate":{"name":"bad name"}} | 200 {"message":"git branch bad name failed…",
+  "{"after":"branchCreate"} | 200 {"branch":"topic","changes":[{"path":"new.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"branchRename":{"oldName":"side","newName":"other"}} | 200 {"success":true}",
+  "{"after":"branchRename"} | 200 {"branch":"topic","changes":[{"path":"new.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"branchRename":{"oldName":"side","newName":"x"}} | 200 {"message":"git branch -m side x failed…",
+  "{"after":"branchRename"} | 200 {"branch":"topic","changes":[{"path":"new.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"branchDelete":{"name":"other"}} | 200 {"success":true}",
+  "{"after":"branchDelete"} | 200 {"branch":"topic","changes":[{"path":"new.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"branchDelete":{"name":"topic","force":true}} | 200 {"message":"git branch -D topic failed…",
+  "{"after":"branchDelete"} | 200 {"branch":"topic","changes":[{"path":"new.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"branchDelete":{}} | 400 {"code":"invalid_argument","message":"name is required"}",
+  "{"after":"branchDelete"} | 200 {"branch":"topic","changes":[{"path":"new.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"branchCreate":{"name":"work","checkout":true}} | 200 {"success":true}",
+  "{"after":"branchCreate"} | 200 {"branch":"work","changes":[{"path":"new.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"stash":{"message":"kept"}} | 200 {"success":true}",
+  "{"after":"stash"} | 200 {"branch":"work","changes":[{"path":"new.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
+  "git stash list | 0 stash@{0}: On work: kept",
   "{"stashPop":{}} | 200 {"success":true}",
+  "{"after":"stashPop"} | 200 {"branch":"work","changes":[{"path":"b.txt","status":"FILE_STATUS_MODIFIED","stage":"CHANGE_STAGE_UNSTAGED","additions":1,"deletions":1},{"path":"new.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"cherryPick":{"shas":["topic"]}} | 200 {"message":"git cherry-pick topic failed…",
+  "{"after":"cherryPick"} | 200 {"branch":"work","changes":[{"path":"b.txt","status":"FILE_STATUS_MODIFIED","stage":"CHANGE_STAGE_UNSTAGED","additions":1,"deletions":1},{"path":"new.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"operation":"cherry-pick","autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"branchSwitch":"topic"} | 400 {"code":"failed_precondition","message":"Resolve the current Git operation or conflicts before switching branches"}",
+  "{"after":"branchSwitch"} | 200 {"branch":"work","changes":[{"path":"b.txt","status":"FILE_STATUS_MODIFIED","stage":"CHANGE_STAGE_UNSTAGED","additions":1,"deletions":1},{"path":"new.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"operation":"cherry-pick","autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"commit":{"message":"work"}} | 200 {"success":true,"sha":"7ffbc7be8d49e694a354b4da54cc2d9f4101a8ab","fileCount":2,"commitMode":"all"}",
+  "{"after":"commit"} | 200 {"branch":"work","autoPull":{},"rootPath":"<dir>/repo"}",
   "{"branchSwitch":""} | 400 {"code":"invalid_argument","message":"branch_switch is required"}",
+  "{"after":"branchSwitch"} | 200 {"branch":"work","autoPull":{},"rootPath":"<dir>/repo"}",
   "{"branchSwitch":"gone"} | 200 {"message":"git checkout gone failed…",
+  "{"after":"branchSwitch"} | 200 {"branch":"work","autoPull":{},"rootPath":"<dir>/repo"}",
   "{"branchSwitch":"topic"} | 200 {"success":true}",
+  "{"after":"branchSwitch"} | 200 {"branch":"topic","autoPull":{},"rootPath":"<dir>/repo"}",
   "{"branchSwitch":"topic"} | 200 {"success":true}",
-  "{"branchSwitch":"work"} | 400 {"code":"failed_precondition","message":"Cannot switch branches while workspace work is active"}",
-  "{"branchSwitch":"work"} | 400 {"code":"failed_precondition","message":"Cannot switch branches while workspace work is active"}",
+  "{"after":"branchSwitch"} | 200 {"branch":"topic","autoPull":{},"rootPath":"<dir>/repo"}",
+  "git branch --show-current | 0 topic",
   "{"branchSwitch":"work"} | 200 {"success":true}",
+  "{"after":"branchSwitch"} | 200 {"branch":"work","autoPull":{},"rootPath":"<dir>/repo"}",
+  "{"branchSwitch":"work"} | 400 {"code":"failed_precondition","message":"Cannot switch branches while workspace work is active"}",
+  "{"after":"branchSwitch"} | 200 {"branch":"work","autoPull":{},"rootPath":"<dir>/repo"}",
+  "{"branchSwitch":"work"} | 400 {"code":"failed_precondition","message":"Cannot switch branches while workspace work is active"}",
+  "{"after":"branchSwitch"} | 200 {"branch":"work","autoPull":{},"rootPath":"<dir>/repo"}",
+  "{"branchSwitch":"work"} | 200 {"success":true}",
+  "{"after":"branchSwitch"} | 200 {"branch":"work","autoPull":{},"rootPath":"<dir>/repo"}",
   "{"reset":{"sha":"topic"}} | 200 {"success":true}",
+  "{"after":"reset"} | 200 {"branch":"work","autoPull":{},"rootPath":"<dir>/repo"}",
   "{"reset":{"sha":"nope"}} | 200 {"message":"Failed to reset: git reset --hard nope failed…",
+  "{"after":"reset"} | 200 {"branch":"work","autoPull":{},"rootPath":"<dir>/repo"}",
   "{"branchSwitch":"topic"} | 400 {"code":"failed_precondition","message":"Commit or stash your changes before switching branches"}",
+  "{"after":"branchSwitch"} | 200 {"branch":"work","changes":[{"path":"b.txt","status":"FILE_STATUS_MODIFIED","stage":"CHANGE_STAGE_UNSTAGED","additions":1,"deletions":1}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"commit":{"message":"ours"}} | 200 {"success":true,"sha":"dca771d55fefaad98ebe910186cc31f7c0d48590","fileCount":1,"commitMode":"all"}",
+  "{"after":"commit"} | 200 {"branch":"work","autoPull":{},"rootPath":"<dir>/repo"}",
   "{"branchCreate":{"name":"base"}} | 200 {"success":true}",
+  "{"after":"branchCreate"} | 200 {"branch":"work","autoPull":{},"rootPath":"<dir>/repo"}",
   "{"commit":{"message":"add c"}} | 200 {"success":true,"sha":"f940eaa30fe685e1adcfff0f4fdbb5a2e9e84d3c","fileCount":1,"commitMode":"all"}",
+  "{"after":"commit"} | 200 {"branch":"work","autoPull":{},"rootPath":"<dir>/repo"}",
+  "git rev-parse HEAD | 0 f940eaa30fe685e1adcfff0f4fdbb5a2e9e84d3c",
   "{"cherryPick":{}} | 400 {"code":"invalid_argument","message":"shas is required"}",
+  "{"after":"cherryPick"} | 200 {"branch":"work","autoPull":{},"rootPath":"<dir>/repo"}",
   "{"cherryPick":{"shas":["f940eaa30fe685e1adcfff0f4fdbb5a2e9e84d3c"],"targetBranch":"gone"}} | 400 {"code":"invalid_argument","message":"Target branch must be a local branch"}",
+  "{"after":"cherryPick"} | 200 {"branch":"work","autoPull":{},"rootPath":"<dir>/repo"}",
   "{"cherryPick":{"shas":["f940eaa30fe685e1adcfff0f4fdbb5a2e9e84d3c"],"targetBranch":"base"}} | 200 {"success":true,"targetBranch":"base","originalBranch":"work","appliedShas":["f940eaa30fe685e1adcfff0f4fdbb5a2e9e84d3c"]}",
+  "{"after":"cherryPick"} | 200 {"branch":"work","autoPull":{},"rootPath":"<dir>/repo"}",
   "{"cherryPick":{"shas":["0000000000000000000000000000000000000000"]}} | 200 {"message":"Cherry-pick failed…",
+  "{"after":"cherryPick"} | 200 {"branch":"work","autoPull":{},"rootPath":"<dir>/repo"}",
   "{"merge":"gone"} | 200 {"message":"git merge gone failed…",
+  "{"after":"merge"} | 200 {"branch":"work","autoPull":{},"rootPath":"<dir>/repo"}",
   "{"merge":"base"} | 200 {"success":true}",
+  "{"after":"merge"} | 200 {"branch":"work","autoPull":{},"rootPath":"<dir>/repo"}",
   "{"reset":{"sha":"HEAD~1","mode":"RESET_MODE_SOFT"}} | 200 {"success":true}",
+  "{"after":"reset"} | 200 {"branch":"work","changes":[{"path":"c.txt","status":"FILE_STATUS_ADDED","stage":"CHANGE_STAGE_STAGED","additions":1}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"reset":{"sha":"HEAD","mode":"RESET_MODE_MIXED"}} | 200 {"success":true}",
+  "{"after":"reset"} | 200 {"branch":"work","changes":[{"path":"c.txt","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"discardAll":{}} | 200 {"success":true,"fileCount":1}",
+  "{"after":"discardAll"} | 200 {"branch":"work","autoPull":{},"rootPath":"<dir>/repo"}",
+  "git log --all --format=%H %P %s%n%b --graph | 0 * f940eaa30fe685e1adcfff0f4fdbb5a2e9e84d3c dca771d55fefaad98ebe910186cc31f7c0d48590 add c
+| 
+* dca771d55fefaad98ebe910186cc31f7c0d48590 2061448923aaab92ab3adc13b6258572f373114a ours
+| 
+* 2061448923aaab92ab3adc13b6258572f373114a 7168e24518eab1f798f491ef0d1f30b7e448d873 third, again
+| why
+| 
+| because
+| 
+* 7168e24518eab1f798f491ef0d1f30b7e448d873 e92259163c39ea32cbacc989396a2121894a2c2f binary
+| 
+* e92259163c39ea32cbacc989396a2121894a2c2f 2a7549a523397150b9b1fcc395cc0ce13697adac rename it
+| 
+* 2a7549a523397150b9b1fcc395cc0ce13697adac 7f7406848545e861b60568c0cb402d78eaa66621 second: 100% done
+| 
+* 7f7406848545e861b60568c0cb402d78eaa66621  first "commit"
+  A body	with é, 😀 and <tags>.",
+  "git status --porcelain | 0 ",
   "{"continueOperation":{}} | 400 {"code":"failed_precondition","message":"No Git operation is in progress"}",
+  "{"after":"continueOperation"} | 200 {"branch":"work","autoPull":{},"rootPath":"<dir>/repo"}",
   "{"abortOperation":{}} | 400 {"code":"failed_precondition","message":"No Git operation is in progress"}",
+  "{"after":"abortOperation"} | 200 {"branch":"work","autoPull":{},"rootPath":"<dir>/repo"}",
   "{"rebaseAutosquash":{}} | 200 {"id":"","kind":"rebase-autosquash","status":"failed…",
   "{"commit":{"message":"add d"}} | 200 {"success":true,"sha":"d1a1a8e9875a02eb12e093d25c43a756663daea6","fileCount":1,"commitMode":"all"}",
+  "{"after":"commit"} | 200 {"branch":"work","upstream":"origin/main","ahead":6,"autoPull":{},"rootPath":"<dir>/repo"}",
   "{"commit":{"message":"add e"}} | 200 {"success":true,"sha":"917d2f2c3487056a58d3c33e5029a9474ae52d0f","fileCount":1,"commitMode":"all"}",
+  "{"after":"commit"} | 200 {"branch":"work","upstream":"origin/main","ahead":7,"autoPull":{},"rootPath":"<dir>/repo"}",
+  "git rev-parse HEAD~1 | 0 d1a1a8e9875a02eb12e093d25c43a756663daea6",
   "{"reword":{"sha":"d1a1a8e9875a02eb12e093d25c43a756663daea6","title":"add d, reworded"}} | 200 {"id":"","kind":"reword","status":"success","startedAt":"string","finishedAt":"string"}",
+  "git rev-parse HEAD~1 | 0 aa3abcbc6b777e2cad2a85c620de818f6c5f7005",
   "{"dropCommit":"aa3abcbc6b777e2cad2a85c620de818f6c5f7005"} | 200 {"id":"","kind":"drop-commit","status":"success","startedAt":"string","finishedAt":"string"}",
   "{"dropCommit":"nope"} | 200 {"id":"","kind":"drop-commit","status":"failed…",
   "{"rebaseAutosquash":{}} | 200 {"id":"","kind":"rebase-autosquash","status":"success","startedAt":"string","finishedAt":"string"}",
+  "git log --format=%H %s | 0 34ee3e191f7cc9428216745e6798d6850341e141 add e
+dca771d55fefaad98ebe910186cc31f7c0d48590 ours
+2061448923aaab92ab3adc13b6258572f373114a third, again
+7168e24518eab1f798f491ef0d1f30b7e448d873 binary
+e92259163c39ea32cbacc989396a2121894a2c2f rename it
+2a7549a523397150b9b1fcc395cc0ce13697adac second: 100% done
+7f7406848545e861b60568c0cb402d78eaa66621 first "commit"",
   "{"branchCreate":{"name":"left"}} | 200 {"success":true}",
+  "{"after":"branchCreate"} | 200 {"branch":"work","upstream":"origin/main","ahead":6,"autoPull":{},"rootPath":"<dir>/repo"}",
   "{"commit":{"message":"right"}} | 200 {"success":true,"sha":"a64a1841b93323a938ac61ec9fc8ac071a5ebd7d","fileCount":1,"commitMode":"all"}",
+  "{"after":"commit"} | 200 {"branch":"work","upstream":"origin/main","ahead":7,"autoPull":{},"rootPath":"<dir>/repo"}",
   "{"commit":{"message":"left"}} | 200 {"success":true,"sha":"14e61a0013cfdf0830fcb721ebc57df5f4cd3a51","fileCount":1,"commitMode":"all"}",
+  "{"after":"commit"} | 200 {"branch":"left","autoPull":{},"rootPath":"<dir>/repo"}",
+  "git rev-parse work | 0 a64a1841b93323a938ac61ec9fc8ac071a5ebd7d",
   "{"cherryPick":{"shas":["a64a1841b93323a938ac61ec9fc8ac071a5ebd7d"]}} | 200 {"message":"git cherry-pick a64a1841b93323a938ac61ec9fc8ac071a5ebd7d failed…",
+  "{"after":"cherryPick"} | 200 {"branch":"left","changes":[{"path":"b.txt","status":"FILE_STATUS_CONFLICTED","stage":"CHANGE_STAGE_STAGED"},{"path":"b.txt","status":"FILE_STATUS_CONFLICTED","stage":"CHANGE_STAGE_UNSTAGED"}],"operation":"cherry-pick","conflictPaths":["b.txt"],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"reset":{"sha":"HEAD"}} | 200 {"success":true}",
+  "{"after":"reset"} | 200 {"branch":"left","autoPull":{},"rootPath":"<dir>/repo"}",
   "{"merge":"work"} | 200 {"message":"git merge work failed…",
+  "{"after":"merge"} | 200 {"branch":"left","changes":[{"path":"b.txt","status":"FILE_STATUS_CONFLICTED","stage":"CHANGE_STAGE_STAGED"},{"path":"b.txt","status":"FILE_STATUS_CONFLICTED","stage":"CHANGE_STAGE_UNSTAGED"}],"operation":"merge","conflictPaths":["b.txt"],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"branchSwitch":"work"} | 400 {"code":"failed_precondition","message":"Resolve the current Git operation or conflicts before switching branches"}",
+  "{"after":"branchSwitch"} | 200 {"branch":"left","changes":[{"path":"b.txt","status":"FILE_STATUS_CONFLICTED","stage":"CHANGE_STAGE_STAGED"},{"path":"b.txt","status":"FILE_STATUS_CONFLICTED","stage":"CHANGE_STAGE_UNSTAGED"}],"operation":"merge","conflictPaths":["b.txt"],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"abortOperation":{}} | 200 {"success":true}",
+  "{"after":"abortOperation"} | 200 {"branch":"left","autoPull":{},"rootPath":"<dir>/repo"}",
   "{"merge":"work"} | 200 {"message":"git merge work failed…",
+  "{"after":"merge"} | 200 {"branch":"left","changes":[{"path":"b.txt","status":"FILE_STATUS_CONFLICTED","stage":"CHANGE_STAGE_STAGED"},{"path":"b.txt","status":"FILE_STATUS_CONFLICTED","stage":"CHANGE_STAGE_UNSTAGED"}],"operation":"merge","conflictPaths":["b.txt"],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"stage":{"paths":["b.txt"]}} | 200 {"success":true}",
+  "{"after":"stage"} | 200 {"branch":"left","changes":[{"path":"b.txt","status":"FILE_STATUS_MODIFIED","stage":"CHANGE_STAGE_STAGED","additions":1,"deletions":1}],"operation":"merge","autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"continueOperation":{}} | 200 {"id":"","kind":"merge-continue","status":"success","startedAt":"string","finishedAt":"string"}",
+  "git log --all --format=%H %P %s | 0 f940eaa30fe685e1adcfff0f4fdbb5a2e9e84d3c dca771d55fefaad98ebe910186cc31f7c0d48590 add c
+87cee79ec8ad184871bb48a1ae2d1d30b65fdbe0 14e61a0013cfdf0830fcb721ebc57df5f4cd3a51 a64a1841b93323a938ac61ec9fc8ac071a5ebd7d Merge branch 'work' into left
+2061448923aaab92ab3adc13b6258572f373114a 7168e24518eab1f798f491ef0d1f30b7e448d873 third, again
+a64a1841b93323a938ac61ec9fc8ac071a5ebd7d 34ee3e191f7cc9428216745e6798d6850341e141 right
+dca771d55fefaad98ebe910186cc31f7c0d48590 2061448923aaab92ab3adc13b6258572f373114a ours
+14e61a0013cfdf0830fcb721ebc57df5f4cd3a51 34ee3e191f7cc9428216745e6798d6850341e141 left
+34ee3e191f7cc9428216745e6798d6850341e141 dca771d55fefaad98ebe910186cc31f7c0d48590 add e
+7f7406848545e861b60568c0cb402d78eaa66621  first "commit"
+7168e24518eab1f798f491ef0d1f30b7e448d873 e92259163c39ea32cbacc989396a2121894a2c2f binary
+e92259163c39ea32cbacc989396a2121894a2c2f 2a7549a523397150b9b1fcc395cc0ce13697adac rename it
+2a7549a523397150b9b1fcc395cc0ce13697adac 7f7406848545e861b60568c0cb402d78eaa66621 second: 100% done",
+  "git status --porcelain | 0 ",
   "{"stage":{"paths":[".gitmodules","sub"]}} | 200 {"success":true,"fileCount":2}",
+  "{"after":"stage"} | 200 {"branch":"left","changes":[{"path":".gitmodules","status":"FILE_STATUS_ADDED","stage":"CHANGE_STAGE_STAGED","additions":3},{"path":"sub","status":"FILE_STATUS_ADDED","stage":"CHANGE_STAGE_STAGED","additions":1}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"stage":{"paths":[]}} | 200 {"success":true}",
+  "{"after":"stage"} | 200 {"branch":"left","changes":[{"path":".gitmodules","status":"FILE_STATUS_ADDED","stage":"CHANGE_STAGE_STAGED","additions":3},{"path":"sub","status":"FILE_STATUS_ADDED","stage":"CHANGE_STAGE_STAGED","additions":1}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
+  "{"Diff":{"stage":"CHANGE_STAGE_STAGED"}} | 400 {"code":"invalid_argument","message":"path is required"}",
+  "{"Diff":{"stage":"CHANGE_STAGE_STAGED","path":"sub"}} | 200 {"diff":"diff --git a/sub b/sub\\nnew file mode 160000\\nindex 0000000..7168e24\\n--- /dev/null\\n+++ b/sub\\n@@ -0,0 +1 @@\\n+Subproject commit 7168e24518eab1f798f491ef0d1f30b7e448d873"}",
+  "{"Diff":{"stage":"CHANGE_STAGE_STAGED","path":"sub","sides":true}} | 200 {"base":{"ref":"87cee79ec8ad184871bb48a1ae2d1d30b65fdbe0"},"head":{"ref":"INDEX","exists":true},"binary":true}",
   "{"commit":{"message":"add sub"}} | 200 {"success":true,"sha":"e3acf14f207843a5fc3b9b213028a1abcd754fe2","fileCount":2,"commitMode":"staged"}",
+  "{"after":"commit"} | 200 {"branch":"left","autoPull":{},"rootPath":"<dir>/repo"}",
   "{"stage":{"paths":[]}} | 200 {"success":true}",
+  "{"after":"stage"} | 200 {"branch":"left","changes":[{"path":"sub","status":"FILE_STATUS_MODIFIED","stage":"CHANGE_STAGE_UNSTAGED","additions":1,"deletions":1}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
+  "{"Diff":{"stage":"CHANGE_STAGE_UNSTAGED"}} | 400 {"code":"invalid_argument","message":"path is required"}",
+  "{"Diff":{"stage":"CHANGE_STAGE_UNSTAGED","path":"sub"}} | 200 {"diff":"diff --git a/sub b/sub\\n--- a/sub\\n+++ b/sub\\n@@ -1 +1 @@\\n-Subproject commit 7168e24518eab1f798f491ef0d1f30b7e448d873\\n+Subproject commit 7168e24518eab1f798f491ef0d1f30b7e448d873-dirty"}",
+  "{"Diff":{"stage":"CHANGE_STAGE_UNSTAGED","path":"sub","sides":true}} | 200 {"base":{"ref":"INDEX","exists":true},"head":{"ref":"WORKTREE","exists":true},"binary":true}",
   "{"stage":{"paths":["sub"]}} | 200 {"success":true}",
+  "{"after":"stage"} | 200 {"branch":"left","changes":[{"path":"sub","status":"FILE_STATUS_MODIFIED","stage":"CHANGE_STAGE_UNSTAGED","additions":1,"deletions":1}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"discard":{"paths":["sub"]}} | 200 {"success":true}",
+  "{"after":"discard"} | 200 {"branch":"left","changes":[{"path":"sub","status":"FILE_STATUS_MODIFIED","stage":"CHANGE_STAGE_UNSTAGED","additions":1,"deletions":1}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
+  "{"Diff":{"stage":"CHANGE_STAGE_UNSTAGED"}} | 400 {"code":"invalid_argument","message":"path is required"}",
+  "{"Diff":{"stage":"CHANGE_STAGE_UNSTAGED","path":"sub"}} | 200 {"diff":"diff --git a/sub b/sub\\nindex 7168e24..e922591 160000\\n--- a/sub\\n+++ b/sub\\n@@ -1 +1 @@\\n-Subproject commit 7168e24518eab1f798f491ef0d1f30b7e448d873\\n+Subproject commit e92259163c39ea32cbacc989396a2121894a2c2f"}",
+  "{"Diff":{"stage":"CHANGE_STAGE_UNSTAGED","path":"sub","sides":true}} | 200 {"base":{"ref":"INDEX","exists":true},"head":{"ref":"WORKTREE","exists":true},"binary":true}",
   "{"discard":{"paths":["sub"]}} | 200 {"success":true}",
+  "{"after":"discard"} | 200 {"branch":"left","changes":[{"path":"sub","status":"FILE_STATUS_MODIFIED","stage":"CHANGE_STAGE_UNSTAGED","additions":1,"deletions":1}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"stage":{"paths":["sub"]}} | 200 {"success":true}",
+  "{"after":"stage"} | 200 {"branch":"left","changes":[{"path":"sub","status":"FILE_STATUS_MODIFIED","stage":"CHANGE_STAGE_STAGED","additions":1,"deletions":1}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
+  "{"Diff":{"stage":"CHANGE_STAGE_STAGED"}} | 400 {"code":"invalid_argument","message":"path is required"}",
+  "{"Diff":{"stage":"CHANGE_STAGE_STAGED","path":"sub"}} | 200 {"diff":"diff --git a/sub b/sub\\nindex 7168e24..e922591 160000\\n--- a/sub\\n+++ b/sub\\n@@ -1 +1 @@\\n-Subproject commit 7168e24518eab1f798f491ef0d1f30b7e448d873\\n+Subproject commit e92259163c39ea32cbacc989396a2121894a2c2f"}",
+  "{"Diff":{"stage":"CHANGE_STAGE_STAGED","path":"sub","sides":true}} | 200 {"base":{"ref":"e3acf14f207843a5fc3b9b213028a1abcd754fe2","exists":true},"head":{"ref":"INDEX","exists":true},"binary":true}",
   "{"unstage":{"paths":["sub"]}} | 200 {"success":true}",
+  "{"after":"unstage"} | 200 {"branch":"left","changes":[{"path":"sub","status":"FILE_STATUS_MODIFIED","stage":"CHANGE_STAGE_UNSTAGED","additions":1,"deletions":1}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"stash":{}} | 200 {"success":true}",
+  "{"after":"stash"} | 200 {"branch":"left","changes":[{"path":"sub","status":"FILE_STATUS_MODIFIED","stage":"CHANGE_STAGE_UNSTAGED","additions":1,"deletions":1}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"stage":{"paths":["sub"]}} | 200 {"success":true}",
+  "{"after":"stage"} | 200 {"branch":"left","changes":[{"path":"sub","status":"FILE_STATUS_MODIFIED","stage":"CHANGE_STAGE_STAGED","additions":1,"deletions":1}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"commit":{"message":"move sub"}} | 200 {"success":true,"sha":"0fc3a9d0f6d88339b7c5e6fb1649c0b02e57d404","fileCount":1,"commitMode":"staged"}",
+  "{"after":"commit"} | 200 {"branch":"left","autoPull":{},"rootPath":"<dir>/repo"}",
   "{"branchSwitch":"work"} | 200 {"success":true}",
+  "{"after":"branchSwitch"} | 200 {"branch":"work","upstream":"origin/main","ahead":7,"changes":[{"path":"sub","status":"FILE_STATUS_UNTRACKED","stage":"CHANGE_STAGE_UNTRACKED"}],"autoPull":{},"dirty":true,"rootPath":"<dir>/repo"}",
   "{"discardAll":{}} | 200 {"success":true,"fileCount":1}",
+  "{"after":"discardAll"} | 200 {"branch":"work","upstream":"origin/main","ahead":7,"autoPull":{},"rootPath":"<dir>/repo"}",
+  "git log --all --format=%H %P %s | 0 f940eaa30fe685e1adcfff0f4fdbb5a2e9e84d3c dca771d55fefaad98ebe910186cc31f7c0d48590 add c
+0fc3a9d0f6d88339b7c5e6fb1649c0b02e57d404 e3acf14f207843a5fc3b9b213028a1abcd754fe2 move sub
+2061448923aaab92ab3adc13b6258572f373114a 7168e24518eab1f798f491ef0d1f30b7e448d873 third, again
+a64a1841b93323a938ac61ec9fc8ac071a5ebd7d 34ee3e191f7cc9428216745e6798d6850341e141 right
+dca771d55fefaad98ebe910186cc31f7c0d48590 2061448923aaab92ab3adc13b6258572f373114a ours
+e3acf14f207843a5fc3b9b213028a1abcd754fe2 87cee79ec8ad184871bb48a1ae2d1d30b65fdbe0 add sub
+34ee3e191f7cc9428216745e6798d6850341e141 dca771d55fefaad98ebe910186cc31f7c0d48590 add e
+87cee79ec8ad184871bb48a1ae2d1d30b65fdbe0 14e61a0013cfdf0830fcb721ebc57df5f4cd3a51 a64a1841b93323a938ac61ec9fc8ac071a5ebd7d Merge branch 'work' into left
+14e61a0013cfdf0830fcb721ebc57df5f4cd3a51 34ee3e191f7cc9428216745e6798d6850341e141 left
+7f7406848545e861b60568c0cb402d78eaa66621  first "commit"
+7168e24518eab1f798f491ef0d1f30b7e448d873 e92259163c39ea32cbacc989396a2121894a2c2f binary
+e92259163c39ea32cbacc989396a2121894a2c2f 2a7549a523397150b9b1fcc395cc0ce13697adac rename it
+2a7549a523397150b9b1fcc395cc0ce13697adac 7f7406848545e861b60568c0cb402d78eaa66621 second: 100% done",
+  "git status --porcelain | 0 ",
 ]
 `;
 
-exports[`Rust front services > saves settings the same either way 1`] = `
+exports[`Rust front services > saves settings 1`] = `
 [
   "["UpdateSettings","user",{"values":{"theme":"dark","recentRemotes":["a","b"]}}] | 200 {"values":{"recentRemotes":["a","b"],"theme":"dark"}}",
   "["GetSettings","user",{}] | 200 {"values":{"recentRemotes":["a","b"],"theme":"dark"}}",
@@ -756,7 +1056,7 @@ exports[`Rust front services > saves settings the same either way 1`] = `
 ]
 `;
 
-exports[`Rust front services > shows and changes the plugins that a sandbox came with the same whichever way a call comes 1`] = `
+exports[`Rust front services > shows and changes the plugins that a sandbox came with 1`] = `
 [
   "ListExtensions {"kinds":["EXTENSION_KIND_PLUGIN"],"available":true,"projectId":"sandbox-on","chatId":"c-box"} | 200 {"extensions":[{"id":"plugin:global@coc","kind":"EXTENSION_KIND_PLUGIN","name":"Global","description":"Global and bundled skills","installed":true,"supported":true,"marketplace":"CoC","providers":["claude","copilot","codex"],"enabled":true,"globalSetting":"EXTENSION_SETTING_ON"},{"id":"plugin:boxed@far","kind":"EXTENSION_KIND_PLUGIN","name":"boxed","description":"Came along","version":"2.1.0","installed":true,"supported":true,"marketplace":"far","providers":["claude","copilot"],"enabled":true,"globalSetting":"EXTENSION_SETTING_ON","skills":["one"],"commands":["go"]},{"id":"plugin:plain@far","kind":"EXTENSION_KIND_PLUGIN","name":"plain","installed":true,"supported":true,"marketplace":"far","providers":["claude","copilot"],"enabled":true,"globalSetting":"EXTENSION_SETTING_ON","skills":["two"]}],"autoUpdate":true,"autoDetect":true}",
   "ListExtensions {"kinds":["EXTENSION_KIND_PLUGIN"],"projectId":"sandbox-none"} | 200 {"extensions":[{"id":"plugin:global@coc","kind":"EXTENSION_KIND_PLUGIN","name":"Global","description":"Global and bundled skills","installed":true,"supported":true,"marketplace":"CoC","providers":["claude","copilot","codex"],"enabled":true,"globalSetting":"EXTENSION_SETTING_ON"},{"id":"plugin:git@market","kind":"EXTENSION_KIND_PLUGIN","name":"git","description":"From the catalog","version":"1.2.0","source":"o/git/tools/git","installed":true,"supported":true,"updatedAt":"TIME","marketplace":"market","category":"dev","providers":["claude","copilot"],"globalSetting":"EXTENSION_SETTING_OFF","skills":["s1","s2"],"commands":["c"],"mcpServers":["m"],"hooks":true,"updateVersion":"1111111","updateNeedsConfirm":true,"programs":true,"displayName":"Git tools","author":"A","homepage":"https://example.com"},{"id":"plugin:folder@direct","kind":"EXTENSION_KIND_PLUGIN","name":"folder","description":"Mine","source":"/srv/folder","installed":true,"supported":true,"marketplace":"direct","enabled":true,"updateVersion":"new","author":"Me"},{"id":"plugin:in-market@market","kind":"EXTENSION_KIND_PLUGIN","name":"in-market","version":"abcdefa","source":"market","installed":true,"supported":true,"updatedAt":"TIME","marketplace":"market","providers":["copilot"],"enabled":true,"agents":["a"],"updateVersion":"9","lspServers":true,"homepage":"https://github.com/o/market/tree/abcdefabcdef/plugins/in%20market"}],"autoUpdate":true,"autoDetect":true}",

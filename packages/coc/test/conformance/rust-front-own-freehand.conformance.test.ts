@@ -1,5 +1,5 @@
 /**
- * Freehand chats on a coc-server without a Node server: the reply is stored, a message sent while a turn
+ * Freehand chats on coc-server: the reply is stored, a message sent while a turn
  * runs waits for it, Stop ends the turn and its agent, and a chat goes on with its session, also after a
  * restart. Freehand is coc-native's mock ACP agent. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
@@ -15,7 +15,7 @@ const MOCK = path.resolve(__dirname, '../../../coc-native/rust/core/tests/fixtur
 const why = process.platform === 'win32' ? 'the fake freehand is a script, not an executable, on Windows' : rustFrontUnavailable();
 const REPO = 'ws-own-freehand';
 
-describe.skipIf(why !== undefined)(`Freehand without Node${why ? ` [skipped: ${why}]` : ''}`, () => {
+describe.skipIf(why !== undefined)(`Freehand${why ? ` [skipped: ${why}]` : ''}`, () => {
     let dir: string;
     let front: RustFront;
 

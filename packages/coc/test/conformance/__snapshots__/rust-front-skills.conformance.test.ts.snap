@@ -4,12 +4,15 @@ exports[`Rust front skills > adds and removes folders 1`] = `
 [
   "installExtension {"kind":"EXTENSION_KIND_SKILL_FOLDER","source":"tools","repoId":"repo"}
 {"extension":{"id":"skill-folder:tools","kind":"EXTENSION_KIND_SKILL_FOLDER","name":"tools","source":"tools","installed":true,"supported":true,"origin":"SKILL_ORIGIN_EXTRA_FOLDER","path":"<base>/repo/tools","folderStatus":"SKILL_FOLDER_STATUS_AVAILABLE","skillCount":1,"configured":"tools"}}",
+  "settings: {"folders":["tools"]}",
   "installExtension {"kind":"EXTENSION_KIND_SKILL_FOLDER","source":" tools ","repoId":"repo"}
 {"extension":{"id":"skill-folder:tools","kind":"EXTENSION_KIND_SKILL_FOLDER","name":"tools","source":"tools","installed":true,"supported":true,"origin":"SKILL_ORIGIN_EXTRA_FOLDER","path":"<base>/repo/tools","folderStatus":"SKILL_FOLDER_STATUS_AVAILABLE","skillCount":1,"configured":"tools"}}",
   "installExtension {"kind":"EXTENSION_KIND_SKILL_FOLDER","source":"<base>/more","repoId":"repo"}
 {"extension":{"id":"skill-folder:<base>/more","kind":"EXTENSION_KIND_SKILL_FOLDER","name":"more","source":"<base>/more","installed":true,"supported":true,"origin":"SKILL_ORIGIN_EXTRA_FOLDER","path":"<base>/more","folderStatus":"SKILL_FOLDER_STATUS_AVAILABLE","skillCount":2,"configured":"<base>/more"}}",
+  "settings: {"folders":["tools","<base>/more"]}",
   "installExtension {"kind":"EXTENSION_KIND_SKILL_FOLDER","source":"<base>/missing","repoId":"repo"}
 {"extension":{"id":"skill-folder:<base>/missing","kind":"EXTENSION_KIND_SKILL_FOLDER","name":"missing","source":"<base>/missing","installed":true,"supported":true,"origin":"SKILL_ORIGIN_EXTRA_FOLDER","path":"<base>/missing","folderStatus":"SKILL_FOLDER_STATUS_MISSING","configured":"<base>/missing"}}",
+  "settings: {"folders":["tools","<base>/more","<base>/missing"]}",
   "listExtensions {"kinds":["EXTENSION_KIND_SKILL"],"repoId":"repo"}
 {"extensions":[{"id":"skill:broken","kind":"EXTENSION_KIND_SKILL","name":"broken","source":"repo","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_REPO","path":"<base>/repo/.github/skills"},{"id":"skill:own","kind":"EXTENSION_KIND_SKILL","name":"own","description":"Does own é","version":"1.2.0","source":"repo","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_REPO","path":"<base>/repo/.github/skills","references":["notes.md"],"scripts":["run.sh"],"variables":["a","b"]},{"id":"skill:plain","kind":"EXTENSION_KIND_SKILL","name":"plain","description":"No header.","source":"repo","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_REPO","path":"<base>/repo/.github/skills"},{"id":"skill:shared","kind":"EXTENSION_KIND_SKILL","name":"shared","description":"Does shared é","version":"1.2.0","source":"repo","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_REPO","path":"<base>/repo/.github/skills","variables":["a","b"]},{"id":"skill:Zed","kind":"EXTENSION_KIND_SKILL","name":"Zed","description":"Does Zed é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:a-b","kind":"EXTENSION_KIND_SKILL","name":"a-b","description":"Does a-b é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:a_b","kind":"EXTENSION_KIND_SKILL","name":"a_b","description":"Does a_b é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:ab","kind":"EXTENSION_KIND_SKILL","name":"ab","description":"Does ab é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:eager","kind":"EXTENSION_KIND_SKILL","name":"eager","description":"Does eager é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:mine","kind":"EXTENSION_KIND_SKILL","name":"mine","description":"Does mine é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:model","kind":"EXTENSION_KIND_SKILL","name":"model","description":"Does model é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:x10","kind":"EXTENSION_KIND_SKILL","name":"x10","description":"Does x10 é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:x9","kind":"EXTENSION_KIND_SKILL","name":"x9","description":"Does x9 é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:écrit","kind":"EXTENSION_KIND_SKILL","name":"écrit","description":"Does écrit é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:extra","kind":"EXTENSION_KIND_SKILL","name":"extra","description":"Does extra é","version":"1.2.0","source":"extra-folder","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_EXTRA_FOLDER","path":"<base>/repo/tools","variables":["a","b"]},{"id":"skill:far","kind":"EXTENSION_KIND_SKILL","name":"far","description":"Does far é","version":"1.2.0","source":"extra-folder","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_EXTRA_FOLDER","path":"<base>/more","variables":["a","b"]},{"id":"skill:cloud","kind":"EXTENSION_KIND_SKILL","name":"cloud","description":"Does cloud é","version":"1.2.0","source":"extra-folder","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_EXTRA_FOLDER","path":"<base>/home/OneDrive/.github/skills","variables":["a","b"]}],"autoDetect":true}",
   "getExtension {"id":"skill:extra","repoId":"repo"}
@@ -20,20 +23,77 @@ exports[`Rust front skills > adds and removes folders 1`] = `
 {"extensions":[{"id":"skill-folder:<base>/repo/.github/skills","kind":"EXTENSION_KIND_SKILL_FOLDER","name":"skills","source":"<base>/repo/.github/skills","installed":true,"supported":true,"origin":"SKILL_ORIGIN_REPO","path":"<base>/repo/.github/skills","folderStatus":"SKILL_FOLDER_STATUS_AVAILABLE","skillCount":4},{"id":"skill-folder:<data>/skills","kind":"EXTENSION_KIND_SKILL_FOLDER","name":"skills","source":"<data>/skills","installed":true,"supported":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","folderStatus":"SKILL_FOLDER_STATUS_AVAILABLE","skillCount":11,"global":true},{"id":"skill-folder:tools","kind":"EXTENSION_KIND_SKILL_FOLDER","name":"tools","source":"tools","installed":true,"supported":true,"origin":"SKILL_ORIGIN_EXTRA_FOLDER","path":"<base>/repo/tools","folderStatus":"SKILL_FOLDER_STATUS_AVAILABLE","skillCount":1,"configured":"tools"},{"id":"skill-folder:<base>/more","kind":"EXTENSION_KIND_SKILL_FOLDER","name":"more","source":"<base>/more","installed":true,"supported":true,"origin":"SKILL_ORIGIN_EXTRA_FOLDER","path":"<base>/more","folderStatus":"SKILL_FOLDER_STATUS_AVAILABLE","skillCount":2,"configured":"<base>/more"},{"id":"skill-folder:<base>/missing","kind":"EXTENSION_KIND_SKILL_FOLDER","name":"missing","source":"<base>/missing","installed":true,"supported":true,"origin":"SKILL_ORIGIN_EXTRA_FOLDER","path":"<base>/missing","folderStatus":"SKILL_FOLDER_STATUS_MISSING","configured":"<base>/missing"},{"id":"skill-folder:<base>/home/OneDrive/.github/skills","kind":"EXTENSION_KIND_SKILL_FOLDER","name":"skills","source":"<base>/home/OneDrive/.github/skills","installed":true,"supported":true,"origin":"SKILL_ORIGIN_AUTO_DETECTED","path":"<base>/home/OneDrive/.github/skills","folderStatus":"SKILL_FOLDER_STATUS_AVAILABLE","skillCount":1,"global":true},{"id":"skill-folder:<checkout>/node_modules/@plusplusoneplusplus/coc/resources/bundled-skills","kind":"EXTENSION_KIND_SKILL_FOLDER","name":"bundled-skills","source":"<checkout>/node_modules/@plusplusoneplusplus/coc/resources/bundled-skills","installed":true,"supported":true,"origin":"SKILL_ORIGIN_BUNDLED","path":"<checkout>/node_modules/@plusplusoneplusplus/coc/resources/bundled-skills","folderStatus":"SKILL_FOLDER_STATUS_AVAILABLE","skillCount":21,"global":true}],"autoDetect":true}",
   "deleteExtension {"id":"skill-folder:tools","repoId":"repo"}
 {}",
+  "settings: {"folders":["<base>/more","<base>/missing"]}",
   "deleteExtension {"id":"skill-folder:tools","repoId":"repo"}
 {"code":"not_found","message":"tools is not a configured skill folder here"}",
   "deleteExtension {"id":"skill-folder:<base>/missing","repoId":"repo"}
 {}",
+  "settings: {"folders":["<base>/more"]}",
   "installExtension {"kind":"EXTENSION_KIND_SKILL_FOLDER","source":"<base>/more","repoId":""}
 {"extension":{"id":"skill-folder:<base>/more","kind":"EXTENSION_KIND_SKILL_FOLDER","name":"more","source":"<base>/more","installed":true,"supported":true,"origin":"SKILL_ORIGIN_GLOBAL_EXTRA_FOLDER","path":"<base>/more","folderStatus":"SKILL_FOLDER_STATUS_AVAILABLE","skillCount":2,"global":true,"configured":"<base>/more"}}",
+  "<data>/config.yaml: terminal:
+  enabled: false
+skills:
+  autoUpdate: false
+  defaultSkills: []
+  globalExtraFolders:
+    - <base>/more
+mine: kept
+",
   "installExtension {"kind":"EXTENSION_KIND_SKILL_FOLDER","source":"<base>/single","repoId":""}
 {"extension":{"id":"skill-folder:<base>/single","kind":"EXTENSION_KIND_SKILL_FOLDER","name":"single","source":"<base>/single","installed":true,"supported":true,"origin":"SKILL_ORIGIN_GLOBAL_EXTRA_FOLDER","path":"<base>/single","folderStatus":"SKILL_FOLDER_STATUS_NO_SKILLS","global":true,"configured":"<base>/single"}}",
+  "<data>/config.yaml: terminal:
+  enabled: false
+skills:
+  autoUpdate: false
+  defaultSkills: []
+  globalExtraFolders:
+    - <base>/more
+    - <base>/single
+mine: kept
+",
   "installExtension {"kind":"EXTENSION_KIND_SKILL_FOLDER","source":"<base>/empty","repoId":""}
 {"extension":{"id":"skill-folder:<base>/empty","kind":"EXTENSION_KIND_SKILL_FOLDER","name":"empty","source":"<base>/empty","installed":true,"supported":true,"origin":"SKILL_ORIGIN_GLOBAL_EXTRA_FOLDER","path":"<base>/empty","folderStatus":"SKILL_FOLDER_STATUS_NO_SKILLS","global":true,"configured":"<base>/empty"}}",
+  "<data>/config.yaml: terminal:
+  enabled: false
+skills:
+  autoUpdate: false
+  defaultSkills: []
+  globalExtraFolders:
+    - <base>/more
+    - <base>/single
+    - <base>/empty
+mine: kept
+",
   "installExtension {"kind":"EXTENSION_KIND_SKILL_FOLDER","source":"~/nowhere","repoId":""}
 {"extension":{"id":"skill-folder:~/nowhere","kind":"EXTENSION_KIND_SKILL_FOLDER","name":"nowhere","source":"~/nowhere","installed":true,"supported":true,"origin":"SKILL_ORIGIN_GLOBAL_EXTRA_FOLDER","path":"<base>/home/nowhere","folderStatus":"SKILL_FOLDER_STATUS_MISSING","global":true,"configured":"~/nowhere"}}",
+  "<data>/config.yaml: terminal:
+  enabled: false
+skills:
+  autoUpdate: false
+  defaultSkills: []
+  globalExtraFolders:
+    - <base>/more
+    - <base>/single
+    - <base>/empty
+    - ~/nowhere
+mine: kept
+",
   "installExtension {"kind":"EXTENSION_KIND_SKILL_FOLDER","source":"relative/folder","repoId":""}
 {"extension":{"id":"skill-folder:relative/folder","kind":"EXTENSION_KIND_SKILL_FOLDER","name":"folder","source":"relative/folder","installed":true,"origin":"SKILL_ORIGIN_GLOBAL_EXTRA_FOLDER","path":"relative/folder","folderStatus":"SKILL_FOLDER_STATUS_SKIPPED","note":"Global extra folders must be absolute paths","global":true,"configured":"relative/folder"}}",
+  "<data>/config.yaml: terminal:
+  enabled: false
+skills:
+  autoUpdate: false
+  defaultSkills: []
+  globalExtraFolders:
+    - <base>/more
+    - <base>/single
+    - <base>/empty
+    - ~/nowhere
+    - relative/folder
+mine: kept
+",
   "installExtension {"kind":"EXTENSION_KIND_SKILL_FOLDER","source":"<base>/more","repoId":""}
 {"extension":{"id":"skill-folder:<base>/more","kind":"EXTENSION_KIND_SKILL_FOLDER","name":"more","source":"<base>/more","installed":true,"supported":true,"origin":"SKILL_ORIGIN_GLOBAL_EXTRA_FOLDER","path":"<base>/more","folderStatus":"SKILL_FOLDER_STATUS_AVAILABLE","skillCount":2,"global":true,"configured":"<base>/more"}}",
   "listExtensions {"kinds":["EXTENSION_KIND_SKILL_FOLDER"],"repoId":""}
@@ -48,8 +108,31 @@ exports[`Rust front skills > adds and removes folders 1`] = `
 {"extension":{"id":"skill:single","kind":"EXTENSION_KIND_SKILL","name":"single","description":"Does single é","version":"1.2.0","source":"global-extra-folder","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL_EXTRA_FOLDER","path":"<base>","body":"# single\\n\\nThe body.","variables":["a","b"]}}",
   "deleteExtension {"id":"skill-folder:<base>/home/nowhere","repoId":""}
 {}",
+  "<data>/config.yaml: terminal:
+  enabled: false
+skills:
+  autoUpdate: false
+  defaultSkills: []
+  globalExtraFolders:
+    - <base>/more
+    - <base>/single
+    - <base>/empty
+    - relative/folder
+mine: kept
+",
   "deleteExtension {"id":"skill-folder:relative/folder","repoId":""}
 {}",
+  "<data>/config.yaml: terminal:
+  enabled: false
+skills:
+  autoUpdate: false
+  defaultSkills: []
+  globalExtraFolders:
+    - <base>/more
+    - <base>/single
+    - <base>/empty
+mine: kept
+",
   "deleteExtension {"id":"skill-folder:<base>/none","repoId":""}
 {"code":"not_found","message":"<base>/none is not a configured skill folder here"}",
   "installExtension {"kind":"EXTENSION_KIND_SKILL_FOLDER","source":"  ","repoId":""}
@@ -63,12 +146,36 @@ exports[`Rust front skills > finds default folders or not 1`] = `
 [
   "updateExtension {"extension":{"autoDetect":"EXTENSION_SETTING_OFF"},"updateMask":"autoDetect","repoId":""}
 {}",
+  "<data>/config.yaml: terminal:
+  enabled: false
+skills:
+  autoUpdate: false
+  defaultSkills: []
+  globalExtraFolders:
+    - <base>/more
+    - <base>/single
+    - <base>/empty
+  autoDetectDefaultFolders: false
+mine: kept
+",
   "listExtensions {"kinds":["EXTENSION_KIND_SKILL"],"repoId":"repo"}
 {"extensions":[{"id":"skill:broken","kind":"EXTENSION_KIND_SKILL","name":"broken","source":"repo","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_REPO","path":"<base>/repo/.github/skills"},{"id":"skill:own","kind":"EXTENSION_KIND_SKILL","name":"own","description":"Does own é","version":"1.2.0","source":"repo","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_REPO","path":"<base>/repo/.github/skills","references":["notes.md"],"scripts":["run.sh"],"variables":["a","b"]},{"id":"skill:plain","kind":"EXTENSION_KIND_SKILL","name":"plain","description":"No header.","source":"repo","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_REPO","path":"<base>/repo/.github/skills"},{"id":"skill:shared","kind":"EXTENSION_KIND_SKILL","name":"shared","description":"Does shared é","version":"1.2.0","source":"repo","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_REPO","path":"<base>/repo/.github/skills","variables":["a","b"]},{"id":"skill:Zed","kind":"EXTENSION_KIND_SKILL","name":"Zed","description":"Does Zed é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:a-b","kind":"EXTENSION_KIND_SKILL","name":"a-b","description":"Does a-b é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:a_b","kind":"EXTENSION_KIND_SKILL","name":"a_b","description":"Does a_b é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:ab","kind":"EXTENSION_KIND_SKILL","name":"ab","description":"Does ab é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:eager","kind":"EXTENSION_KIND_SKILL","name":"eager","description":"Does eager é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:mine","kind":"EXTENSION_KIND_SKILL","name":"mine","description":"Does mine é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:model","kind":"EXTENSION_KIND_SKILL","name":"model","description":"Does model é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:x10","kind":"EXTENSION_KIND_SKILL","name":"x10","description":"Does x10 é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:x9","kind":"EXTENSION_KIND_SKILL","name":"x9","description":"Does x9 é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:écrit","kind":"EXTENSION_KIND_SKILL","name":"écrit","description":"Does écrit é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:far","kind":"EXTENSION_KIND_SKILL","name":"far","description":"Does far é","version":"1.2.0","source":"global-extra-folder","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL_EXTRA_FOLDER","path":"<base>/more","variables":["a","b"]}]}",
   "listExtensions {"kinds":["EXTENSION_KIND_SKILL_FOLDER"],"repoId":""}
 {"extensions":[{"id":"skill-folder:<data>/skills","kind":"EXTENSION_KIND_SKILL_FOLDER","name":"skills","source":"<data>/skills","installed":true,"supported":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","folderStatus":"SKILL_FOLDER_STATUS_AVAILABLE","skillCount":11,"global":true},{"id":"skill-folder:<base>/more","kind":"EXTENSION_KIND_SKILL_FOLDER","name":"more","source":"<base>/more","installed":true,"supported":true,"origin":"SKILL_ORIGIN_GLOBAL_EXTRA_FOLDER","path":"<base>/more","folderStatus":"SKILL_FOLDER_STATUS_AVAILABLE","skillCount":2,"global":true,"configured":"<base>/more"},{"id":"skill-folder:<base>/single","kind":"EXTENSION_KIND_SKILL_FOLDER","name":"single","source":"<base>/single","installed":true,"supported":true,"origin":"SKILL_ORIGIN_GLOBAL_EXTRA_FOLDER","path":"<base>/single","folderStatus":"SKILL_FOLDER_STATUS_NO_SKILLS","global":true,"configured":"<base>/single"},{"id":"skill-folder:<base>/empty","kind":"EXTENSION_KIND_SKILL_FOLDER","name":"empty","source":"<base>/empty","installed":true,"supported":true,"origin":"SKILL_ORIGIN_GLOBAL_EXTRA_FOLDER","path":"<base>/empty","folderStatus":"SKILL_FOLDER_STATUS_NO_SKILLS","global":true,"configured":"<base>/empty"},{"id":"skill-folder:<checkout>/node_modules/@plusplusoneplusplus/coc/resources/bundled-skills","kind":"EXTENSION_KIND_SKILL_FOLDER","name":"bundled-skills","source":"<checkout>/node_modules/@plusplusoneplusplus/coc/resources/bundled-skills","installed":true,"supported":true,"origin":"SKILL_ORIGIN_BUNDLED","path":"<checkout>/node_modules/@plusplusoneplusplus/coc/resources/bundled-skills","folderStatus":"SKILL_FOLDER_STATUS_AVAILABLE","skillCount":21,"global":true}]}",
   "updateExtension {"extension":{"autoDetect":"EXTENSION_SETTING_ON"},"updateMask":"autoDetect","repoId":""}
 {}",
+  "<data>/config.yaml: terminal:
+  enabled: false
+skills:
+  autoUpdate: false
+  defaultSkills: []
+  globalExtraFolders:
+    - <base>/more
+    - <base>/single
+    - <base>/empty
+  autoDetectDefaultFolders: true
+mine: kept
+",
   "listExtensions {"kinds":["EXTENSION_KIND_SKILL"],"repoId":"repo"}
 {"extensions":[{"id":"skill:broken","kind":"EXTENSION_KIND_SKILL","name":"broken","source":"repo","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_REPO","path":"<base>/repo/.github/skills"},{"id":"skill:own","kind":"EXTENSION_KIND_SKILL","name":"own","description":"Does own é","version":"1.2.0","source":"repo","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_REPO","path":"<base>/repo/.github/skills","references":["notes.md"],"scripts":["run.sh"],"variables":["a","b"]},{"id":"skill:plain","kind":"EXTENSION_KIND_SKILL","name":"plain","description":"No header.","source":"repo","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_REPO","path":"<base>/repo/.github/skills"},{"id":"skill:shared","kind":"EXTENSION_KIND_SKILL","name":"shared","description":"Does shared é","version":"1.2.0","source":"repo","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_REPO","path":"<base>/repo/.github/skills","variables":["a","b"]},{"id":"skill:Zed","kind":"EXTENSION_KIND_SKILL","name":"Zed","description":"Does Zed é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:a-b","kind":"EXTENSION_KIND_SKILL","name":"a-b","description":"Does a-b é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:a_b","kind":"EXTENSION_KIND_SKILL","name":"a_b","description":"Does a_b é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:ab","kind":"EXTENSION_KIND_SKILL","name":"ab","description":"Does ab é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:eager","kind":"EXTENSION_KIND_SKILL","name":"eager","description":"Does eager é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:mine","kind":"EXTENSION_KIND_SKILL","name":"mine","description":"Does mine é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:model","kind":"EXTENSION_KIND_SKILL","name":"model","description":"Does model é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:x10","kind":"EXTENSION_KIND_SKILL","name":"x10","description":"Does x10 é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:x9","kind":"EXTENSION_KIND_SKILL","name":"x9","description":"Does x9 é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:écrit","kind":"EXTENSION_KIND_SKILL","name":"écrit","description":"Does écrit é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:far","kind":"EXTENSION_KIND_SKILL","name":"far","description":"Does far é","version":"1.2.0","source":"global-extra-folder","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL_EXTRA_FOLDER","path":"<base>/more","variables":["a","b"]},{"id":"skill:cloud","kind":"EXTENSION_KIND_SKILL","name":"cloud","description":"Does cloud é","version":"1.2.0","source":"extra-folder","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_EXTRA_FOLDER","path":"<base>/home/OneDrive/.github/skills","variables":["a","b"]}],"autoDetect":true}",
   "updateExtension {"extension":{},"updateMask":"autoDetect","repoId":""}
@@ -95,6 +202,10 @@ exports[`Rust front skills > installs and deletes skills 1`] = `
 {"extensions":[]}",
   "installExtension {"kind":"EXTENSION_KIND_SKILL","source":"bundled","names":["canvas","delegate"],"repoId":""}
 {"extensions":[],"results":[{"name":"delegate","action":"INSTALL_ACTION_INSTALLED"},{"name":"canvas","action":"INSTALL_ACTION_INSTALLED"}]}",
+  "<data>/skills/canvas: comes with CoC",
+  "<data>/skills/canvas/SKILL.md: comes with CoC",
+  "<data>/skills/delegate: comes with CoC",
+  "<data>/skills/delegate/SKILL.md: comes with CoC",
   "installExtension {"kind":"EXTENSION_KIND_SKILL","source":"bundled","names":["canvas"],"repoId":""}
 {"results":[{"name":"canvas","action":"INSTALL_ACTION_SKIPPED","reason":"User declined to replace existing skill"}]}",
   "installExtension {"kind":"EXTENSION_KIND_SKILL","source":"bundled","names":["canvas"],"replace":true,"repoId":""}
@@ -103,8 +214,35 @@ exports[`Rust front skills > installs and deletes skills 1`] = `
 {"extensions":[{"id":"skill:one","kind":"EXTENSION_KIND_SKILL","name":"one","description":"name: one","source":"<base>/source","supported":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<base>/source/one"},{"id":"skill:two","kind":"EXTENSION_KIND_SKILL","name":"two","description":"name: two","source":"<base>/source","supported":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<base>/source/two"}]}",
   "installExtension {"kind":"EXTENSION_KIND_SKILL","source":"<base>/source","names":["one"],"repoId":""}
 {"extensions":[{"id":"skill:one","kind":"EXTENSION_KIND_SKILL","name":"one","description":"Does one é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","scripts":["one.sh"],"variables":["a","b"]}],"results":[{"name":"one","action":"INSTALL_ACTION_INSTALLED"}]}",
+  "<data>/skills/one: folder",
+  "<data>/skills/one/SKILL.md: ---
+name: one
+description: "Does one Ã©"
+version: 1.2.0
+variables: [a, b]
+---
+
+# one
+
+The body.
+",
+  "<data>/skills/one/scripts: folder",
+  "<data>/skills/one/scripts/one.sh: echo one
+",
   "installExtension {"kind":"EXTENSION_KIND_SKILL","source":"<base>/source","repoId":""}
 {"extensions":[{"id":"skill:two","kind":"EXTENSION_KIND_SKILL","name":"two","description":"Does two é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]}],"results":[{"name":"one","action":"INSTALL_ACTION_SKIPPED","reason":"User declined to replace existing skill"},{"name":"two","action":"INSTALL_ACTION_INSTALLED"}]}",
+  "<data>/skills/two: folder",
+  "<data>/skills/two/SKILL.md: ---
+name: two
+description: "Does two Ã©"
+version: 1.2.0
+variables: [a, b]
+---
+
+# two
+
+The body.
+",
   "installExtension {"kind":"EXTENSION_KIND_SKILL","source":"<base>/source","replace":true,"repoId":""}
 {"extensions":[{"id":"skill:one","kind":"EXTENSION_KIND_SKILL","name":"one","description":"Does one é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","scripts":["one.sh"],"variables":["a","b"]},{"id":"skill:two","kind":"EXTENSION_KIND_SKILL","name":"two","description":"Does two é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]}],"results":[{"name":"one","action":"INSTALL_ACTION_REPLACED"},{"name":"two","action":"INSTALL_ACTION_REPLACED"}]}",
   "installExtension {"kind":"EXTENSION_KIND_SKILL","source":"<base>/source/two","replace":true,"repoId":""}
@@ -113,6 +251,10 @@ exports[`Rust front skills > installs and deletes skills 1`] = `
 {"extensions":[{"id":"skill:Zed","kind":"EXTENSION_KIND_SKILL","name":"Zed","description":"Does Zed é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","variables":["a","b"]},{"id":"skill:a-b","kind":"EXTENSION_KIND_SKILL","name":"a-b","description":"Does a-b é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","variables":["a","b"]},{"id":"skill:a_b","kind":"EXTENSION_KIND_SKILL","name":"a_b","description":"Does a_b é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","variables":["a","b"]},{"id":"skill:ab","kind":"EXTENSION_KIND_SKILL","name":"ab","description":"Does ab é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","variables":["a","b"]},{"id":"skill:eager","kind":"EXTENSION_KIND_SKILL","name":"eager","description":"Does eager é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","variables":["a","b"]},{"id":"skill:mine","kind":"EXTENSION_KIND_SKILL","name":"mine","description":"Does mine é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","variables":["a","b"]},{"id":"skill:model","kind":"EXTENSION_KIND_SKILL","name":"model","description":"Does model é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","variables":["a","b"]},{"id":"skill:one","kind":"EXTENSION_KIND_SKILL","name":"one","description":"Does one é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","scripts":["one.sh"],"variables":["a","b"]},{"id":"skill:shared","kind":"EXTENSION_KIND_SKILL","name":"shared","description":"Does shared é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","variables":["a","b"]},{"id":"skill:two","kind":"EXTENSION_KIND_SKILL","name":"two","description":"Does two é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","variables":["a","b"]},{"id":"skill:x10","kind":"EXTENSION_KIND_SKILL","name":"x10","description":"Does x10 é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","variables":["a","b"]},{"id":"skill:x9","kind":"EXTENSION_KIND_SKILL","name":"x9","description":"Does x9 é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","variables":["a","b"]},{"id":"skill:écrit","kind":"EXTENSION_KIND_SKILL","name":"écrit","description":"Does écrit é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","variables":["a","b"]}],"autoDetect":true}",
   "installExtension {"kind":"EXTENSION_KIND_SKILL","source":"bundled","names":["canvas","delegate"],"repoId":"repo"}
 {"extensions":[],"results":[{"name":"delegate","action":"INSTALL_ACTION_INSTALLED"},{"name":"canvas","action":"INSTALL_ACTION_INSTALLED"}]}",
+  "<base>/repo/.github/skills/canvas: comes with CoC",
+  "<base>/repo/.github/skills/canvas/SKILL.md: comes with CoC",
+  "<base>/repo/.github/skills/delegate: comes with CoC",
+  "<base>/repo/.github/skills/delegate/SKILL.md: comes with CoC",
   "installExtension {"kind":"EXTENSION_KIND_SKILL","source":"bundled","names":["canvas"],"repoId":"repo"}
 {"results":[{"name":"canvas","action":"INSTALL_ACTION_SKIPPED","reason":"User declined to replace existing skill"}]}",
   "installExtension {"kind":"EXTENSION_KIND_SKILL","source":"bundled","names":["canvas"],"replace":true,"repoId":"repo"}
@@ -121,8 +263,35 @@ exports[`Rust front skills > installs and deletes skills 1`] = `
 {"extensions":[{"id":"skill:one","kind":"EXTENSION_KIND_SKILL","name":"one","description":"name: one","source":"<base>/source","supported":true,"origin":"SKILL_ORIGIN_REPO","path":"<base>/source/one"},{"id":"skill:two","kind":"EXTENSION_KIND_SKILL","name":"two","description":"name: two","source":"<base>/source","supported":true,"origin":"SKILL_ORIGIN_REPO","path":"<base>/source/two"}]}",
   "installExtension {"kind":"EXTENSION_KIND_SKILL","source":"<base>/source","names":["one"],"repoId":"repo"}
 {"extensions":[{"id":"skill:one","kind":"EXTENSION_KIND_SKILL","name":"one","description":"Does one é","version":"1.2.0","source":"repo","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_REPO","path":"<base>/repo/.github/skills","scripts":["one.sh"],"variables":["a","b"]}],"results":[{"name":"one","action":"INSTALL_ACTION_INSTALLED"}]}",
+  "<base>/repo/.github/skills/one: folder",
+  "<base>/repo/.github/skills/one/SKILL.md: ---
+name: one
+description: "Does one Ã©"
+version: 1.2.0
+variables: [a, b]
+---
+
+# one
+
+The body.
+",
+  "<base>/repo/.github/skills/one/scripts: folder",
+  "<base>/repo/.github/skills/one/scripts/one.sh: echo one
+",
   "installExtension {"kind":"EXTENSION_KIND_SKILL","source":"<base>/source","repoId":"repo"}
 {"extensions":[{"id":"skill:two","kind":"EXTENSION_KIND_SKILL","name":"two","description":"Does two é","version":"1.2.0","source":"repo","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_REPO","path":"<base>/repo/.github/skills","variables":["a","b"]}],"results":[{"name":"one","action":"INSTALL_ACTION_SKIPPED","reason":"User declined to replace existing skill"},{"name":"two","action":"INSTALL_ACTION_INSTALLED"}]}",
+  "<base>/repo/.github/skills/two: folder",
+  "<base>/repo/.github/skills/two/SKILL.md: ---
+name: two
+description: "Does two Ã©"
+version: 1.2.0
+variables: [a, b]
+---
+
+# two
+
+The body.
+",
   "installExtension {"kind":"EXTENSION_KIND_SKILL","source":"<base>/source","replace":true,"repoId":"repo"}
 {"extensions":[{"id":"skill:one","kind":"EXTENSION_KIND_SKILL","name":"one","description":"Does one é","version":"1.2.0","source":"repo","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_REPO","path":"<base>/repo/.github/skills","scripts":["one.sh"],"variables":["a","b"]},{"id":"skill:two","kind":"EXTENSION_KIND_SKILL","name":"two","description":"Does two é","version":"1.2.0","source":"repo","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_REPO","path":"<base>/repo/.github/skills","variables":["a","b"]}],"results":[{"name":"one","action":"INSTALL_ACTION_REPLACED"},{"name":"two","action":"INSTALL_ACTION_REPLACED"}]}",
   "installExtension {"kind":"EXTENSION_KIND_SKILL","source":"<base>/source/two","replace":true,"repoId":"repo"}
@@ -145,10 +314,18 @@ exports[`Rust front skills > installs and deletes skills 1`] = `
 {"code":"not_found","message":"repo none not found"}",
   "deleteExtension {"id":"skill:one","repoId":""}
 {}",
+  "<data>/skills/one: gone",
+  "<data>/skills/one/SKILL.md: gone",
+  "<data>/skills/one/scripts: gone",
+  "<data>/skills/one/scripts/one.sh: gone",
   "deleteExtension {"id":"skill:one","repoId":""}
 {"code":"not_found","message":"skill one is not installed here"}",
   "deleteExtension {"id":"skill:one","repoId":"repo"}
 {}",
+  "<base>/repo/.github/skills/one: gone",
+  "<base>/repo/.github/skills/one/SKILL.md: gone",
+  "<base>/repo/.github/skills/one/scripts: gone",
+  "<base>/repo/.github/skills/one/scripts/one.sh: gone",
   "deleteExtension {"id":"skill:one","repoId":"repo"}
 {"code":"not_found","message":"skill one is not installed here"}",
   "deleteExtension {"id":"skill:cloud","repoId":"repo"}
@@ -170,6 +347,7 @@ exports[`Rust front skills > installs skills from GitHub 1`] = `
 {"extensions":[{"id":"skill:hub","kind":"EXTENSION_KIND_SKILL","name":"hub","description":"name: hub","source":"https://github.com/o/r/tree/main/skills","supported":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"skills/hub"}]}",
   "installExtension {"kind":"EXTENSION_KIND_SKILL","source":"https://github.com/o/r/tree/main/skills","repoId":"repo"}
 {"results":[{"name":"hub","action":"INSTALL_ACTION_INSTALLED"}]}",
+  "<base>/repo/.github/skills/hub: folder",
   "installExtension {"kind":"EXTENSION_KIND_SKILL","source":"https://github.com/o/r/tree/main/skills","repoId":"repo"}
 {"results":[{"name":"hub","action":"INSTALL_ACTION_SKIPPED","reason":"User declined to replace existing skill"}]}",
   "installExtension {"kind":"EXTENSION_KIND_SKILL","source":"https://github.com/o/gone/tree/main/skills"}
@@ -294,16 +472,57 @@ exports[`Rust front skills > turns skills off and on 1`] = `
 {"commands":[{"name":"compact","description":"Compact the conversation to free context","argsHint":"[instructions]","kind":"COMMAND_KIND_COMPACT","builtin":true},{"name":"model","description":"Switch AI model","kind":"COMMAND_KIND_MODEL","builtin":true},{"name":"a_b","description":"Does a_b é","kind":"COMMAND_KIND_SKILL"},{"name":"a-b","description":"Does a-b é","kind":"COMMAND_KIND_SKILL"},{"name":"ab","description":"Does ab é","kind":"COMMAND_KIND_SKILL"},{"name":"broken","kind":"COMMAND_KIND_SKILL"},{"name":"cloud","description":"Does cloud é","kind":"COMMAND_KIND_SKILL"},{"name":"eager","description":"Does eager é","kind":"COMMAND_KIND_SKILL"},{"name":"écrit","description":"Does écrit é","kind":"COMMAND_KIND_SKILL"},{"name":"far","description":"Does far é","kind":"COMMAND_KIND_SKILL"},{"name":"mine","description":"Does mine é","kind":"COMMAND_KIND_SKILL"},{"name":"own","description":"Does own é","kind":"COMMAND_KIND_SKILL"},{"name":"plain","description":"No header.","kind":"COMMAND_KIND_SKILL"},{"name":"shared","description":"Does shared é","kind":"COMMAND_KIND_SKILL"},{"name":"x10","description":"Does x10 é","kind":"COMMAND_KIND_SKILL"},{"name":"x9","description":"Does x9 é","kind":"COMMAND_KIND_SKILL"},{"name":"Zed","description":"Does Zed é","kind":"COMMAND_KIND_SKILL"}]}",
   "updateExtension {"extension":{"id":"skill:own","repoSetting":"EXTENSION_SETTING_OFF"},"updateMask":"repoSetting","repoId":"repo"}
 {"extension":{"id":"skill:own","kind":"EXTENSION_KIND_SKILL","name":"own","description":"Does own é","version":"1.2.0","source":"repo","installed":true,"supported":true,"origin":"SKILL_ORIGIN_REPO","repoSetting":"EXTENSION_SETTING_OFF","path":"<base>/repo/.github/skills","references":["notes.md"],"scripts":["run.sh"],"variables":["a","b"]}}",
+  "settings: {"off":["own"],"folders":["<base>/more"]}",
   "listCommands {"repoId":"repo"}
 {"commands":[{"name":"compact","description":"Compact the conversation to free context","argsHint":"[instructions]","kind":"COMMAND_KIND_COMPACT","builtin":true},{"name":"model","description":"Switch AI model","kind":"COMMAND_KIND_MODEL","builtin":true},{"name":"a_b","description":"Does a_b é","kind":"COMMAND_KIND_SKILL"},{"name":"a-b","description":"Does a-b é","kind":"COMMAND_KIND_SKILL"},{"name":"ab","description":"Does ab é","kind":"COMMAND_KIND_SKILL"},{"name":"broken","kind":"COMMAND_KIND_SKILL"},{"name":"cloud","description":"Does cloud é","kind":"COMMAND_KIND_SKILL"},{"name":"eager","description":"Does eager é","kind":"COMMAND_KIND_SKILL"},{"name":"écrit","description":"Does écrit é","kind":"COMMAND_KIND_SKILL"},{"name":"far","description":"Does far é","kind":"COMMAND_KIND_SKILL"},{"name":"mine","description":"Does mine é","kind":"COMMAND_KIND_SKILL"},{"name":"plain","description":"No header.","kind":"COMMAND_KIND_SKILL"},{"name":"shared","description":"Does shared é","kind":"COMMAND_KIND_SKILL"},{"name":"x10","description":"Does x10 é","kind":"COMMAND_KIND_SKILL"},{"name":"x9","description":"Does x9 é","kind":"COMMAND_KIND_SKILL"},{"name":"Zed","description":"Does Zed é","kind":"COMMAND_KIND_SKILL"}]}",
   "updateExtension {"extension":{"id":"skill:mine","globalSetting":"EXTENSION_SETTING_OFF"},"updateMask":"globalSetting","repoId":""}
 {"extension":{"id":"skill:mine","kind":"EXTENSION_KIND_SKILL","name":"mine","description":"Does mine é","version":"1.2.0","source":"global","installed":true,"supported":true,"globalSetting":"EXTENSION_SETTING_OFF","origin":"SKILL_ORIGIN_GLOBAL","variables":["a","b"]}}",
+  "<data>/preferences.json: {
+  "global": {
+    "theme": "dark"
+  },
+  "theirs": 1,
+  "globalDisabledSkills": [
+    "mine"
+  ]
+}",
   "updateExtension {"extension":{"id":"skill:shared","globalSetting":"EXTENSION_SETTING_OFF"},"updateMask":"globalSetting","repoId":"repo"}
 {"extension":{"id":"skill:shared","kind":"EXTENSION_KIND_SKILL","name":"shared","description":"Does shared é","version":"1.2.0","source":"repo","installed":true,"supported":true,"globalSetting":"EXTENSION_SETTING_OFF","origin":"SKILL_ORIGIN_REPO","path":"<base>/repo/.github/skills","variables":["a","b"]}}",
+  "<data>/preferences.json: {
+  "global": {
+    "theme": "dark"
+  },
+  "theirs": 1,
+  "globalDisabledSkills": [
+    "mine",
+    "shared"
+  ]
+}",
   "updateExtension {"extension":{"id":"skill:mine","globalSetting":"EXTENSION_SETTING_ON","repoSetting":"EXTENSION_SETTING_OFF"},"updateMask":"globalSetting,repoSetting","repoId":"repo"}
 {"extension":{"id":"skill:mine","kind":"EXTENSION_KIND_SKILL","name":"mine","description":"Does mine é","version":"1.2.0","source":"global","installed":true,"supported":true,"origin":"SKILL_ORIGIN_GLOBAL","repoSetting":"EXTENSION_SETTING_OFF","path":"<data>/skills","variables":["a","b"]}}",
+  "<data>/preferences.json: {
+  "global": {
+    "theme": "dark"
+  },
+  "theirs": 1,
+  "globalDisabledSkills": [
+    "shared"
+  ]
+}",
+  "settings: {"off":["own","mine"],"folders":["<base>/more"]}",
   "updateExtension {"extension":{"id":"skill:not-here","globalSetting":"EXTENSION_SETTING_OFF","repoSetting":"EXTENSION_SETTING_OFF"},"updateMask":"globalSetting,repoSetting","repoId":"repo"}
 {"extension":{"id":"skill:not-here","kind":"EXTENSION_KIND_SKILL","name":"not-here","supported":true,"globalSetting":"EXTENSION_SETTING_OFF","repoSetting":"EXTENSION_SETTING_OFF"}}",
+  "<data>/preferences.json: {
+  "global": {
+    "theme": "dark"
+  },
+  "theirs": 1,
+  "globalDisabledSkills": [
+    "shared",
+    "not-here"
+  ]
+}",
+  "settings: {"off":["own","mine","not-here"],"folders":["<base>/more"]}",
   "listExtensions {"kinds":["EXTENSION_KIND_SKILL"],"repoId":"repo"}
 {"extensions":[{"id":"skill:broken","kind":"EXTENSION_KIND_SKILL","name":"broken","source":"repo","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_REPO","path":"<base>/repo/.github/skills"},{"id":"skill:own","kind":"EXTENSION_KIND_SKILL","name":"own","description":"Does own é","version":"1.2.0","source":"repo","installed":true,"supported":true,"origin":"SKILL_ORIGIN_REPO","repoSetting":"EXTENSION_SETTING_OFF","path":"<base>/repo/.github/skills","references":["notes.md"],"scripts":["run.sh"],"variables":["a","b"]},{"id":"skill:plain","kind":"EXTENSION_KIND_SKILL","name":"plain","description":"No header.","source":"repo","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_REPO","path":"<base>/repo/.github/skills"},{"id":"skill:shared","kind":"EXTENSION_KIND_SKILL","name":"shared","description":"Does shared é","version":"1.2.0","source":"repo","installed":true,"supported":true,"globalSetting":"EXTENSION_SETTING_OFF","origin":"SKILL_ORIGIN_REPO","path":"<base>/repo/.github/skills","variables":["a","b"]},{"id":"skill:Zed","kind":"EXTENSION_KIND_SKILL","name":"Zed","description":"Does Zed é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:a-b","kind":"EXTENSION_KIND_SKILL","name":"a-b","description":"Does a-b é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:a_b","kind":"EXTENSION_KIND_SKILL","name":"a_b","description":"Does a_b é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:ab","kind":"EXTENSION_KIND_SKILL","name":"ab","description":"Does ab é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:eager","kind":"EXTENSION_KIND_SKILL","name":"eager","description":"Does eager é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:mine","kind":"EXTENSION_KIND_SKILL","name":"mine","description":"Does mine é","version":"1.2.0","source":"global","installed":true,"supported":true,"origin":"SKILL_ORIGIN_GLOBAL","repoSetting":"EXTENSION_SETTING_OFF","path":"<data>/skills","variables":["a","b"]},{"id":"skill:model","kind":"EXTENSION_KIND_SKILL","name":"model","description":"Does model é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:x10","kind":"EXTENSION_KIND_SKILL","name":"x10","description":"Does x10 é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:x9","kind":"EXTENSION_KIND_SKILL","name":"x9","description":"Does x9 é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:écrit","kind":"EXTENSION_KIND_SKILL","name":"écrit","description":"Does écrit é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:far","kind":"EXTENSION_KIND_SKILL","name":"far","description":"Does far é","version":"1.2.0","source":"global-extra-folder","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL_EXTRA_FOLDER","path":"<base>/more","variables":["a","b"]},{"id":"skill:cloud","kind":"EXTENSION_KIND_SKILL","name":"cloud","description":"Does cloud é","version":"1.2.0","source":"extra-folder","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_EXTRA_FOLDER","path":"<base>/home/OneDrive/.github/skills","variables":["a","b"]},{"id":"skill:not-here","kind":"EXTENSION_KIND_SKILL","name":"not-here","supported":true,"globalSetting":"EXTENSION_SETTING_OFF","repoSetting":"EXTENSION_SETTING_OFF"}],"autoDetect":true}",
   "listExtensions {"kinds":["EXTENSION_KIND_SKILL"],"repoId":""}
@@ -314,14 +533,33 @@ exports[`Rust front skills > turns skills off and on 1`] = `
 {"extensions":[{"id":"skill:broken","kind":"EXTENSION_KIND_SKILL","name":"broken","source":"repo","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_REPO","path":"<base>/repo/.github/skills"},{"id":"skill:own","kind":"EXTENSION_KIND_SKILL","name":"own","description":"Does own é","version":"1.2.0","source":"repo","installed":true,"supported":true,"origin":"SKILL_ORIGIN_REPO","repoSetting":"EXTENSION_SETTING_OFF","path":"<base>/repo/.github/skills","references":["notes.md"],"scripts":["run.sh"],"variables":["a","b"]},{"id":"skill:plain","kind":"EXTENSION_KIND_SKILL","name":"plain","description":"No header.","source":"repo","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_REPO","path":"<base>/repo/.github/skills"},{"id":"skill:shared","kind":"EXTENSION_KIND_SKILL","name":"shared","description":"Does shared é","version":"1.2.0","source":"repo","installed":true,"supported":true,"globalSetting":"EXTENSION_SETTING_OFF","origin":"SKILL_ORIGIN_REPO","path":"<base>/repo/.github/skills","variables":["a","b"]},{"id":"skill:Zed","kind":"EXTENSION_KIND_SKILL","name":"Zed","description":"Does Zed é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:a-b","kind":"EXTENSION_KIND_SKILL","name":"a-b","description":"Does a-b é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:a_b","kind":"EXTENSION_KIND_SKILL","name":"a_b","description":"Does a_b é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:ab","kind":"EXTENSION_KIND_SKILL","name":"ab","description":"Does ab é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:eager","kind":"EXTENSION_KIND_SKILL","name":"eager","description":"Does eager é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:mine","kind":"EXTENSION_KIND_SKILL","name":"mine","description":"Does mine é","version":"1.2.0","source":"global","installed":true,"supported":true,"origin":"SKILL_ORIGIN_GLOBAL","repoSetting":"EXTENSION_SETTING_OFF","path":"<data>/skills","variables":["a","b"]},{"id":"skill:model","kind":"EXTENSION_KIND_SKILL","name":"model","description":"Does model é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:x10","kind":"EXTENSION_KIND_SKILL","name":"x10","description":"Does x10 é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:x9","kind":"EXTENSION_KIND_SKILL","name":"x9","description":"Does x9 é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:écrit","kind":"EXTENSION_KIND_SKILL","name":"écrit","description":"Does écrit é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]},{"id":"skill:far","kind":"EXTENSION_KIND_SKILL","name":"far","description":"Does far é","version":"1.2.0","source":"global-extra-folder","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL_EXTRA_FOLDER","path":"<base>/more","variables":["a","b"]},{"id":"skill:cloud","kind":"EXTENSION_KIND_SKILL","name":"cloud","description":"Does cloud é","version":"1.2.0","source":"extra-folder","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_EXTRA_FOLDER","path":"<base>/home/OneDrive/.github/skills","variables":["a","b"]},{"id":"skill:not-here","kind":"EXTENSION_KIND_SKILL","name":"not-here","supported":true,"globalSetting":"EXTENSION_SETTING_OFF","repoSetting":"EXTENSION_SETTING_OFF"}],"autoDetect":true,"skillConflicts":[{"name":"shared","source":"<base>/more","shadowedBy":"<base>/repo/.github/skills"},{"name":"shared","source":"<data>/skills","shadowedBy":"<base>/repo/.github/skills"}]}",
   "updateExtension {"extension":{"id":"skill:own","repoSetting":"EXTENSION_SETTING_ON"},"updateMask":"repoSetting","repoId":"repo"}
 {"extension":{"id":"skill:own","kind":"EXTENSION_KIND_SKILL","name":"own","description":"Does own é","version":"1.2.0","source":"repo","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_REPO","path":"<base>/repo/.github/skills","references":["notes.md"],"scripts":["run.sh"],"variables":["a","b"]}}",
+  "settings: {"off":["mine","not-here"],"folders":["<base>/more"]}",
   "updateExtension {"extension":{"id":"skill:mine","repoSetting":"EXTENSION_SETTING_ON"},"updateMask":"repoSetting","repoId":"repo"}
 {"extension":{"id":"skill:mine","kind":"EXTENSION_KIND_SKILL","name":"mine","description":"Does mine é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","path":"<data>/skills","variables":["a","b"]}}",
+  "settings: {"off":["not-here"],"folders":["<base>/more"]}",
   "updateExtension {"extension":{"id":"skill:not-here","repoSetting":"EXTENSION_SETTING_ON"},"updateMask":"repoSetting","repoId":"repo"}
 {"extension":{"id":"skill:not-here","kind":"EXTENSION_KIND_SKILL","name":"not-here","supported":true,"globalSetting":"EXTENSION_SETTING_OFF"}}",
+  "settings: {"off":[],"folders":["<base>/more"]}",
   "updateExtension {"extension":{"id":"skill:shared","globalSetting":"EXTENSION_SETTING_ON"},"updateMask":"globalSetting","repoId":""}
 {"extension":{"id":"skill:shared","kind":"EXTENSION_KIND_SKILL","name":"shared","description":"Does shared é","version":"1.2.0","source":"global","installed":true,"supported":true,"enabled":true,"origin":"SKILL_ORIGIN_GLOBAL","variables":["a","b"]}}",
+  "<data>/preferences.json: {
+  "global": {
+    "theme": "dark"
+  },
+  "theirs": 1,
+  "globalDisabledSkills": [
+    "not-here"
+  ]
+}",
   "updateExtension {"extension":{"id":"skill:not-here","globalSetting":"EXTENSION_SETTING_ON"},"updateMask":"globalSetting","repoId":""}
 {"extension":{"id":"skill:not-here","kind":"EXTENSION_KIND_SKILL","name":"not-here","supported":true,"enabled":true}}",
+  "<data>/preferences.json: {
+  "global": {
+    "theme": "dark"
+  },
+  "theirs": 1,
+  "globalDisabledSkills": []
+}",
   "updateExtension {"extension":{"id":"skill:own","repoSetting":"EXTENSION_SETTING_OFF"},"updateMask":"repoSetting","repoId":""}
 {"code":"invalid_argument","message":"repo_id is required for repo_setting"}",
   "updateExtension {"extension":{"id":"skill:own"},"updateMask":"","repoId":"repo"}
@@ -334,8 +572,24 @@ exports[`Rust front skills > turns skills off and on 1`] = `
 {"code":"not_found","message":"repo none not found"}",
   "updateExtension {"extension":{"id":"skill:none","globalSetting":"EXTENSION_SETTING_OFF"},"updateMask":"globalSetting","repoId":"repo"}
 {"code":"not_found","message":"skill none not found"}",
+  "<data>/preferences.json: {
+  "global": {
+    "theme": "dark"
+  },
+  "theirs": 1,
+  "globalDisabledSkills": [
+    "none"
+  ]
+}",
   "updateExtension {"extension":{"id":"skill:none","globalSetting":"EXTENSION_SETTING_ON"},"updateMask":"globalSetting","repoId":""}
 {"extension":{"id":"skill:none","kind":"EXTENSION_KIND_SKILL","name":"none","supported":true,"enabled":true}}",
+  "<data>/preferences.json: {
+  "global": {
+    "theme": "dark"
+  },
+  "theirs": 1,
+  "globalDisabledSkills": []
+}",
   "updateExtension {"extension":{"id":"skill-folder:x"},"updateMask":"path","repoId":""}
 {"code":"invalid_argument","message":"a skill folder has nothing to update; delete it and add another"}",
 ]

@@ -18,7 +18,7 @@ const REPO = 'ws-questions';
 const until = <T>(check: () => T | Promise<T>, timeout = 20_000) => vi.waitFor(check, { timeout, interval: 50 });
 const count = (text: string, part: string) => text.split(part).length - 1;
 
-describe.skipIf(why !== undefined)(`Answers to question cards without Node${why ? ` [skipped: ${why}]` : ''}`, () => {
+describe.skipIf(why !== undefined)(`Answers to question cards${why ? ` [skipped: ${why}]` : ''}`, () => {
     let dir: string;
     let front: RustFront;
 

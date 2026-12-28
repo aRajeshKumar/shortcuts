@@ -10,6 +10,7 @@ import { fromBinary, fromJsonString, toBinary, toJsonString, type DescMessage, t
 import {
     CommentService, CreateCommentResponseSchema, encodeCommentId, GetCommentResponseSchema, ListCommentsResponseSchema, UpdateCommentResponseSchema,
 } from '@plusplusoneplusplus/coc-api';
+import { loggedAnswer } from './answer-log';
 import { snapshotSteps } from './comment-steps';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
@@ -18,7 +19,7 @@ const why = rustFrontUnavailable();
 type Method = keyof typeof CommentService.method;
 interface Answer { status: number; type?: string; encoding?: string; body: Buffer }
 
-function post(baseUrl: string, method: Method, body: Buffer | string, headers: Record<string, string>, node = false): Promise<Answer> {
+function post(baseUrl: string, method: Method, body: Buffer | string, headers: Record<string, string>): Promise<Answer> {
     const url = new URL(`/rpc/coc.v1.CommentService/${CommentService.method[method].name}`, baseUrl);
     return new Promise((resolve, reject) => {
         const req = http.request(url, { method: 'POST', headers: { ...headers, 'content-length': String(Buffer.byteLength(body)) } }, res => {
@@ -67,21 +68,17 @@ describe.skipIf(why !== undefined)(`Rust front page comments${why ? ` [skipped: 
         encodeCommentId({ workspaceId: WS, kind: 'page', key: 'stored', params: {}, commentId, replyId, ...over });
     const target = (over: object = {}) => ({ projectId: WS, kind: 'page', key: 'stored', ...over });
 
-    /** The request in both codecs, straight to coc-server and through Node. */
-    async function everywhere(method: Method, request: object, headers: Record<string, string> = {}): Promise<Answer[][]> {
+    /** The answers to the request in JSON and in proto. */
+    async function inBoth(method: Method, request: object, headers: Record<string, string> = {}): Promise<[Answer, Answer]> {
         const input = CommentService.method[method].input as DescMessage;
         const proto = Buffer.from(toBinary(input, fromJsonString(input, JSON.stringify(request))));
-        const answers: Answer[][] = [];
-        for (const node of [false, true]) {
-            answers.push([
-                await post(front.url, method, JSON.stringify(request), { ...json, ...headers }, node),
-                await post(front.url, method, proto, { 'content-type': 'application/proto', ...headers }, node),
-            ]);
-        }
-        return answers;
+        return [
+            await post(front.url, method, JSON.stringify(request), { ...json, ...headers }),
+            await post(front.url, method, proto, { 'content-type': 'application/proto', ...headers }),
+        ];
     }
 
-    it('reads the same bytes', async () => {
+    it('reads comments', async () => {
         const reads: Array<[Method, object, number]> = [
             ['listComments', { target: target() }, 200],
             ['listComments', { target: target({ key: 'none' }) }, 200],
@@ -107,20 +104,27 @@ describe.skipIf(why !== undefined)(`Rust front page comments${why ? ` [skipped: 
             ['getComment', { id: 'nope' }, 400],
             ['getComment', {}, 400],
         ];
+        const log: string[] = [];
         for (const [method, request, status] of reads) {
-            const [first, viaNode] = await everywhere(method, request);
+            const [answer, inProto] = await inBoth(method, request);
             const name = `${method} ${JSON.stringify(request)}`;
-            expect(first.map(a => a.status), name).toEqual([status, status]);
-            expect(viaNode, name).toEqual(first);
-            if (status === 500) {expect(JSON.parse(first[0].body.toString()), name).toMatchObject({ message: expect.stringMatching(/^reading the comments failed: /) });}
+            expect([answer.status, inProto.status], name).toEqual([status, status]);
+            const output = CommentService.method[method].output as DescMessage;
+            const text = answer.body.toString();
+            // Proto has no cut emoji.
+            const whole = (json: string) => JSON.parse(json, (_key, value: unknown) => typeof value === 'string' ? value.toWellFormed() : value) as unknown;
+            expect(whole(status === 200 ? toJsonString(output, fromBinary(output, inProto.body)) : inProto.body.toString()), name).toEqual(whole(text));
+            expect(answer.type, name).toBe('application/json');
+            log.push(loggedAnswer(name, status, status === 500 ? 'fails' : text));
+            if (status === 500) {expect(JSON.parse(text), name).toMatchObject({ message: expect.stringMatching(/^reading the comments failed: /) });}
         }
+        expect(log).toMatchSnapshot();
     }, 120_000);
 
-    it('compresses the same answers', async () => {
-        for (const accept of ['gzip', 'br, gzip', 'identity']) {
-            const [first, viaNode] = await everywhere('listComments', { target: target() }, { 'accept-encoding': accept });
-            // Two gzip implementations need not agree on bytes; the plain bytes are compared above.
-            expect(viaNode.map(a => [a.status, a.type, a.encoding]), accept).toEqual(first.map(a => [a.status, a.type, a.encoding]));
+    it('compresses answers', async () => {
+        for (const [accept, encoding] of [['gzip', 'gzip'], ['br, gzip', 'br'], ['identity', undefined]] as const) {
+            const answers = await inBoth('listComments', { target: target() }, { 'accept-encoding': accept });
+            expect(answers.map(answer => [answer.status, answer.type, answer.encoding]), accept).toEqual([[200, 'application/json', encoding], [200, 'application/proto', encoding]]);
         }
     }, 60_000);
 
@@ -140,15 +144,15 @@ describe.skipIf(why !== undefined)(`Rust front page comments${why ? ` [skipped: 
             .replace(/20\d\d-\d\d-\d\dT[\d:.]+Z/g, 'TIME');
     }
 
-    it('writes the same comments', async () => {
-        const run = async (node: boolean, key: string, proto: boolean): Promise<string[]> => {
+    it('writes comments', async () => {
+        const run = async (key: string, proto: boolean): Promise<string[]> => {
             const log: string[] = [];
             const file = path.join(front.dataDir, 'repos', WS, 'page-comments', `${key}.json`);
             const call = async <O extends DescMessage>(method: Method, output: O | undefined, request: object): Promise<MessageShape<O> | undefined> => {
                 const input = CommentService.method[method].input as DescMessage;
                 const answer = await post(front.url, method,
                     proto ? Buffer.from(toBinary(input, fromJsonString(input, JSON.stringify(request)))) : JSON.stringify(request),
-                    proto ? { 'content-type': 'application/proto' } : json, node);
+                    proto ? { 'content-type': 'application/proto' } : json);
                 const message = answer.status === 200 && output ? CommentService.method[method].output as unknown as O : undefined;
                 const decoded = message && (proto ? fromBinary(message, answer.body) : fromJsonString(message, answer.body.toString()));
                 // The raw JSON, so its key order counts; a proto answer as JSON, whose order follows the wire.
@@ -198,17 +202,16 @@ describe.skipIf(why !== undefined)(`Rust front page comments${why ? ` [skipped: 
             return log;
         };
         for (const proto of [false, true]) {
-            const [expected, viaNode] = await Promise.all([false, true].map(node => run(node, `chat-${node ? 'n' : 'f'}-${proto ? 'proto' : 'json'}`, proto)));
-            expect(expected[0]).toMatch(/^createComment 200/);
-            expect(viaNode).toEqual(expected);
-            expect(snapshotSteps(expected)).toMatchSnapshot(proto ? 'proto' : 'json');
+            const steps = await run(`chat-${proto ? 'proto' : 'json'}`, proto);
+            expect(steps[0]).toMatch(/^createComment 200/);
+            expect(snapshotSteps(steps)).toMatchSnapshot(proto ? 'proto' : 'json');
         }
     }, 120_000);
 
     it('answers the same when one comment is edited many times at once', async () => {
         const made = await post(front.url, 'createComment', JSON.stringify({ target: target({ key: 'busy' }), data: { comment: 'x', selection } }), json);
         const parentId = fromJsonString(CreateCommentResponseSchema, made.body.toString()).comment!.id;
-        await Promise.all(Array.from({ length: 20 }, (_, i) => post(front.url, 'createComment', JSON.stringify({ parentId, data: { text: `r${i}` } }), json, i % 2 === 0)));
+        await Promise.all(Array.from({ length: 20 }, (_, i) => post(front.url, 'createComment', JSON.stringify({ parentId, data: { text: `r${i}` } }), json)));
         const got = await post(front.url, 'getComment', JSON.stringify({ id: parentId }), json);
         expect(fromJsonString(GetCommentResponseSchema, got.body.toString()).comment!.replies).toHaveLength(20);
     }, 60_000);

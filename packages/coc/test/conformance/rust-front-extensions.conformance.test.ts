@@ -39,34 +39,30 @@ describe.skipIf(why !== undefined)(`Rust front extensions${why ? ` [skipped: ${w
     const saves: string[] = [];
 
     const same = <T = Answer>(method: string, request: object) => sameServiceAnswer<T>(front.url, ExtensionService, method, request);
-    const one = async (method: string, request: object, node: boolean) => {
+    const one = async (method: string, request: object) => {
         const { status, body } = await oneServiceAnswer(front.url, ExtensionService, method, request);
         return { status, body: body as Answer };
     };
     const get = async (id = repoId) => (await same('getLanguageServers', { repoId: id })).languageServers!;
-    /** Runs a change through Node, then straight from the same start; the answers and the saved files must match. */
+    /** Runs a change; `saves` has the answer, and the file when it changed. */
     async function save(request: JsonObject): Promise<Answer> {
         const file = path.join(front.dataDir, 'repos', repoId, 'language-servers.json');
         const read = () => fs.existsSync(file) ? fs.readFileSync(file, 'utf-8') : undefined;
         const before = read();
-        const fromNode = await one('updateLanguageServers', { repoId, ...request }, true);
-        const saved = read();
-        if (before === undefined) {fs.rmSync(file, { force: true });} else {fs.writeFileSync(file, before);}
-        const fromRust = await one('updateLanguageServers', { repoId, ...request }, false);
-        expect(fromRust).toEqual(fromNode);
-        expect(JSON.stringify(fromRust.body)).toBe(JSON.stringify(fromNode.body));
-        expect(read()).toBe(saved);
-        const { status, body: { languageServers, details, ...error } } = fromRust;
+        const answer = await one('updateLanguageServers', { repoId, ...request });
+        const { status, body: { languageServers, details, ...error } } = answer;
         // A detail's encoded bytes hold this machine's paths; what they say is in `debug`.
         const said = (details as { debug: JsonObject }[] | undefined)?.map(detail => detail.debug);
         // Without what depends on the tools this machine has, and on CoC's presets.
         const { definitions, searchPaths, disabled, warnings } = languageServers ?? {};
         saves.push(loggedAnswer(JSON.stringify(request), status, JSON.stringify({ ...error, details: said, definitions, searchPaths, disabled, warnings }), { [process.execPath]: 'NODE', [ECHO_SERVER]: 'ECHO' }));
-        return fromRust.body;
+        const saved = read();
+        if (saved !== before) {saves.push(`saved: ${saved?.replaceAll(process.execPath, 'NODE').replaceAll(ECHO_SERVER, 'ECHO')}`);}
+        return answer.body;
     }
     async function sessions(check: (sessions: Session[]) => boolean): Promise<Session[]> {
         for (const deadline = Date.now() + 20_000; ;) {
-            const { body } = await one('getLanguageServers', { repoId }, true);
+            const { body } = await one('getLanguageServers', { repoId });
             const found = body.languageServers!.sessions ?? [];
             if (check(found)) {return found;}
             if (Date.now() > deadline) {throw new Error(`sessions: ${JSON.stringify(found)}`);}
@@ -144,11 +140,11 @@ chmod +x "$root/node_modules/.bin/yaml-language-server"
     }, 60_000);
 
     it('keep every change made at the same time', async () => {
-        await one('updateLanguageServers', { repoId, languageServers: { definitions: [fixture()] } }, true);
+        await one('updateLanguageServers', { repoId, languageServers: { definitions: [fixture()] } });
         const changes = [
             { languageServers: { searchPaths: ['/opt/a'] }, updateMask: 'searchPaths' }, { languageServers: { disabled: ['go'] }, updateMask: 'disabled' },
         ];
-        await Promise.all(changes.map((change, i) => one('updateLanguageServers', { repoId, ...change }, i === 0)));
+        await Promise.all(changes.map(change => one('updateLanguageServers', { repoId, ...change })));
         expect(await get()).toMatchObject({ definitions: [{ id: 'fixture' }], searchPaths: ['/opt/a'], disabled: ['go'] });
     }, 60_000);
 
@@ -158,13 +154,14 @@ chmod +x "$root/node_modules/.bin/yaml-language-server"
         const [{ id }] = await sessions(all => ['unavailable', 'failed'].includes(all[0]?.status));
         expect((await get()).sessions).toHaveLength(1);
 
-        const restarts = [await one('retryLanguageServer', { repoId, sessionId: id }, true), await one('retryLanguageServer', { repoId, sessionId: id }, false)];
+        const restarts = [await one('retryLanguageServer', { repoId, sessionId: id }), await one('retryLanguageServer', { repoId, sessionId: id })];
+        expect(restarts[0].status).toBe(200);
         expect(untimed(restarts[1])).toEqual(untimed(restarts[0]));
         expect(await same('retryLanguageServer', { repoId, sessionId: 'gone' })).toMatchObject({ code: 'not_found' });
         expect(await same('retryLanguageServer', { repoId })).toMatchObject({ message: 'sessionId is required' });
         expect(await same('retryLanguageServer', { sessionId: id })).toMatchObject({ message: 'repo_id is required' });
 
-        await one('updateLanguageServers', { repoId, languageServers: { definitions: [fixture()] } }, false);
+        await one('updateLanguageServers', { repoId, languageServers: { definitions: [fixture()] } });
         await sessions(all => all.length === 0); // Stopped, as the editor opens it again.
         await open('b.fixture');
         await sessions(all => all[0]?.status === 'ready');
@@ -180,19 +177,19 @@ chmod +x "$root/node_modules/.bin/yaml-language-server"
         expect((await get()).installable).toContain('yaml');
 
         fs.writeFileSync(path.join(home, 'npm-fails'), '');
-        const failures = [await one('installLanguageServer', { repoId, definitionId: 'yaml' }, true), await one('installLanguageServer', { repoId, definitionId: 'yaml' }, false)];
+        const failures = [await one('installLanguageServer', { repoId, definitionId: 'yaml' }), await one('installLanguageServer', { repoId, definitionId: 'yaml' })];
         expect(failures[1]).toEqual(failures[0]);
         expect(failures[1].body).toMatchObject({ code: 'internal' });
         fs.rmSync(path.join(home, 'npm-fails'));
 
-        const { body } = await one('installLanguageServer', { repoId, definitionId: 'yaml' }, false);
+        const { body } = await one('installLanguageServer', { repoId, definitionId: 'yaml' });
         expect(body.languageServers!.sessions).toContainEqual(expect.objectContaining({ definitionId: 'yaml', status: 'ready' }));
         // Nothing is restarted now: the server runs.
-        expect(await one('installLanguageServer', { repoId, definitionId: 'yaml' }, true)).toEqual({ status: 200, body });
+        expect(await one('installLanguageServer', { repoId, definitionId: 'yaml' })).toEqual({ status: 200, body });
     }, 60_000);
 
-    it('serve editors the same, whichever server lets them in', async () => {
-        await one('updateLanguageServers', { repoId, languageServers: { definitions: [fixture()] } }, false);
+    it('serve editors the same, however a loopback origin is spelled', async () => {
+        await one('updateLanguageServers', { repoId, languageServers: { definitions: [fixture()] } });
         fs.writeFileSync(path.join(root, 'c.fixture'), 'x\n');
         /** Sends each message once the one before was answered; answers all that came, without its random parts. */
         const talk = async (origin: string, query: string, ...messages: [JsonObject, string][]) => {
@@ -218,10 +215,9 @@ chmod +x "$root/node_modules/.bin/yaml-language-server"
             return { got: JSON.parse(text), end };
         };
         const editor = `workspaceId=${encodeURIComponent(repoId)}&editingSessionId=`;
-        // coc-server leaves the second spelling of a loopback origin to Node.
-        const [here, handedOn] = ['http://localhost:3000', 'http://LOCALHOST:3000'];
+        const [here, inCapitals] = ['http://localhost:3000', 'http://LOCALHOST:3000'];
         const talks = [];
-        for (const [tab, origin] of Object.entries({ first: here, other: handedOn })) {
+        for (const [tab, origin] of Object.entries({ first: here, other: inCapitals })) {
             talks.push([
                 await talk(origin, editor + tab,
                     [{ type: 'ping' }, 'pong'],

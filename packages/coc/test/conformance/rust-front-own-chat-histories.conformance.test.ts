@@ -31,7 +31,7 @@ function installCodex(dir: string): void {
     writeFakeProgram(path.join(home, 'vendor', `${cpu}-${system}`, 'bin/codex'), program);
 }
 
-describe.skipIf(why !== undefined)(`Shorter chats without Node${why ? ` [skipped: ${why}]` : ''}`, () => {
+describe.skipIf(why !== undefined)(`Shorter chats${why ? ` [skipped: ${why}]` : ''}`, () => {
     let dir: string;
     let front: RustFront;
 

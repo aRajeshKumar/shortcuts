@@ -16,7 +16,7 @@ const OFF = (name: string) => ({ enabled: false, available: false, reason: `${na
 const rule = (provider: string, minimumRemainingPercent: number) => ({ provider, enabled: true, minimumRemainingPercent, weeklyGuard: { enabled: true, minimumRemainingPercent } });
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-describe.skipIf(why !== undefined)(`Choosing the agent without Node${why ? ` [skipped: ${why}]` : ''}`, () => {
+describe.skipIf(why !== undefined)(`Choosing the agent${why ? ` [skipped: ${why}]` : ''}`, () => {
     const dirs: string[] = [];
     const fronts: RustFront[] = [];
 

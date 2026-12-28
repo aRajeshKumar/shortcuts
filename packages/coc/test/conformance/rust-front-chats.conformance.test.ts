@@ -180,16 +180,16 @@ describe.skipIf(why !== undefined)(`Rust front chats${why ? ` [skipped: ${why}]`
         await sameEveryWay(id);
     }, 60_000);
 
-    it('keeps goal rounds as separate text parts on both servers', async () => {
+    it('keeps goal rounds as separate text parts', async () => {
         const answer = await same({ chatId: 'goalRounds' });
         expect(answer.messages?.[0].parts).toMatchObject([
             { id: 'text-1', text: 'first round```' }, { id: 'text-2', text: "I'll add 2" },
         ]);
     });
 
-    it.each([true, false])('reads a stopped chat created by %s with a queued follow-up', async node => {
+    it('reads a stopped chat with a queued follow-up', async () => {
         const prompt = 'First waiting message '.repeat(20).trimEnd();
-        const repoId = node ? 'ws-node-waiting' : 'ws-rust-waiting';
+        const repoId = 'ws-rust-waiting';
         const rootPath = path.join(front.dataDir, repoId);
         fs.mkdirSync(rootPath, { recursive: true });
         const transport = createCocTransport({ baseUrl: front.url });

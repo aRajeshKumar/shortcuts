@@ -1,11 +1,18 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`Rust front FileService writes > creates, writes and deletes repo files the same either way 1`] = `
+exports[`Rust front FileService writes > creates, writes and deletes repo files 1`] = `
 [
   "SearchFiles {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"query":"fresh"} | 200 {}",
   "CreateFile {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":"fresh.md","content":"# Fresh\\n"} | 200 {"file":{"path":"fresh.md","name":"fresh.md","size":"8","revision":"4e46388551b050b7bd5ed986922c4ef27f9b186e4d89c87705b576bab1b54a62"}}",
+  "fresh.md: # Fresh
+",
   "CreateFile {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":"/new/dir/é 😀.txt/","content":"é\\n"} | 200 {"file":{"path":"new/dir/é 😀.txt","name":"é 😀.txt","size":"3","revision":"edd3a863872a04239eb29ad4bc12fc892b3d4ae57cc7e786a3697816f8e141c2"}}",
+  "new/: ",
+  "new/dir/: ",
+  "new/dir/é 😀.txt: é
+",
   "CreateFile {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":"empty.txt"} | 200 {"file":{"path":"empty.txt","name":"empty.txt","revision":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}}",
+  "empty.txt: ",
   "CreateFile {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":"README.md","content":"x"} | 409 {"code":"already_exists","message":"README.md already exists"}",
   "CreateFile {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":"src","content":"x"} | 409 {"code":"already_exists","message":"src already exists"}",
   "CreateFile {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":"huge.txt","content":"x"} | 409 {"code":"already_exists","message":"huge.txt already exists"}",
@@ -26,9 +33,16 @@ exports[`Rust front FileService writes > creates, writes and deletes repo files 
   "CreateFile {"root":{"kind":99,"id":"ws-rust-front-file-writes"},"path":"x"} | 400 {"code":"invalid_argument","message":"root.kind is required"}",
   "SearchFiles {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"query":"fresh"} | 200 {"results":[{"path":"fresh.md","text":"fresh.md","highlights":[{"length":5}],"score":20}]}",
   "UpdateFile {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":"fresh.md","updateMask":"content","content":"changed é\\n"} | 200 {"file":{"path":"fresh.md","name":"fresh.md","size":"11","revision":"5c62b8b03fd6ba738f24a528469c20ef09d9fb5d2a067f54f9933492a1c47bef"}}",
+  "fresh.md: changed é
+",
   "UpdateFile {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":"fresh.md","updateMask":"content","content":"with base\\n","baseRevision":"123"} | 409 {"code":"aborted","message":"fresh.md changed on disk"}",
   "UpdateFile {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":"brand/new.md","updateMask":"content","content":"made by a write\\n"} | 200 {"file":{"path":"brand/new.md","name":"new.md","size":"16","revision":"ff51d40d6ca81451499d9b84d00a4517a0950be335b05db1c1d19fded62a02a7"}}",
+  "brand/: ",
+  "brand/new.md: made by a write
+",
   "UpdateFile {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":"fresh.md","updateMask":"content,path","content":"then refused\\n","file":{"path":"moved.md"}} | 400 {"code":"invalid_argument","message":"repo files can't be moved here; use GitService"}",
+  "fresh.md: then refused
+",
   "UpdateFile {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":"fresh.md","updateMask":"path","file":{"path":"moved.md"}} | 400 {"code":"invalid_argument","message":"repo files can't be moved here; use GitService"}",
   "UpdateFile {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":"fresh.md","updateMask":"path"} | 400 {"code":"invalid_argument","message":"file.path is required"}",
   "UpdateFile {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":"fresh.md","updateMask":"pinned","file":{"pinned":true}} | 400 {"code":"invalid_argument","message":"only project files can be pinned"}",
@@ -46,7 +60,11 @@ exports[`Rust front FileService writes > creates, writes and deletes repo files 
   "UpdateFile {"root":{"kind":"ROOT_KIND_REPO","id":"no-such-repo"},"path":"x","updateMask":"content"} | 404 {"code":"not_found","message":"Unknown repo: no-such-repo"}",
   "UpdateFile {"root":{"kind":"ROOT_KIND_SERVER"},"path":"x","updateMask":"content"} | 400 {"code":"invalid_argument","message":"the server root is read-only: ListFiles and GetFile only"}",
   "DeleteFile {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":"brand/new.md"} | 200 {}",
+  "brand/new.md: gone",
   "DeleteFile {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":"new"} | 200 {}",
+  "new/: gone",
+  "new/dir/: gone",
+  "new/dir/é 😀.txt: gone",
   "DeleteFile {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":"missing.md"} | 404 {"code":"not_found","message":"Path does not exist: missing.md"}",
   "DeleteFile {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":"../x"} | 400 {"code":"invalid_argument","message":"Deletion requires a workspace-relative path without traversal"}",
   "DeleteFile {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":".git"} | 400 {"code":"invalid_argument","message":"Cannot delete Git metadata"}",
@@ -59,10 +77,11 @@ exports[`Rust front FileService writes > creates, writes and deletes repo files 
   "DeleteFile {"root":{"kind":"ROOT_KIND_REPO","id":"no-such-repo"},"path":"x"} | 404 {"code":"not_found","message":"Unknown or non-physical workspace"}",
   "DeleteFile {"root":{"kind":"ROOT_KIND_SERVER"},"path":"x"} | 400 {"code":"invalid_argument","message":"the server root is read-only: ListFiles and GetFile only"}",
   "CreateFile (proto) | 200 ClAKBHAubWQSBHAubWQgBSpAMWNhZmE2ZDg1MWM2NTgxN2QwNGM4NDE2NzNkMDI1ZGNmNGVkNDk4NDM1NDA3MDU4ZDNhMzY2MDhkMTdlMzJiNg==",
+  "p.md: proto",
 ]
 `;
 
-exports[`Rust front FileService writes > finds files by name the same either way 1`] = `
+exports[`Rust front FileService writes > finds files by name 1`] = `
 [
   "SearchFiles {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"query":"a"} | 200 {"results":[{"path":"src/a.ts","text":"a.ts","highlights":[{"start":4,"length":1}],"score":8},{"path":"bin.dat","text":"bin.dat","highlights":[{"start":5,"length":1}],"score":1},{"path":"README.md","text":"README.md","highlights":[{"start":2,"length":1}],"score":1}]}",
   "SearchFiles {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"query":"srcb"} | 200 {"results":[{"path":"src/deep/b.ts","text":"b.ts","highlights":[{"length":3},{"start":9,"length":1}],"score":18}]}",
@@ -102,13 +121,17 @@ exports[`Rust front FileService writes > finds files by name the same either way
   "ListFiles {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"recursive":true,"path":"src"} | 200 {"files":[{"path":"src/a.ts","name":"a.ts"},{"path":"src/deep/b.ts","name":"b.ts"}]}",
   "ListFiles {"root":{"kind":"ROOT_KIND_REPO","id":"no-such-repo"},"recursive":true} | 404 {"code":"not_found","message":"Unknown repo: no-such-repo"}",
   "CreateFile {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":"late/zebra.md","content":"x"} | 200 {"file":{"path":"late/zebra.md","name":"zebra.md","size":"1","revision":"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"}}",
+  "late/: ",
+  "late/zebra.md: x",
   "SearchFiles {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"query":"zebra"} | 200 {"results":[{"path":"late/zebra.md","text":"zebra.md","highlights":[{"start":5,"length":5}],"score":20}]}",
   "DeleteFile {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":"late"} | 200 {}",
+  "late/: gone",
+  "late/zebra.md: gone",
   "SearchFiles {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"query":"zebra"} | 200 {}",
 ]
 `;
 
-exports[`Rust front FileService writes > keeps artifacts the same either way 1`] = `
+exports[`Rust front FileService writes > keeps artifacts 1`] = `
 [
   "ListFiles {"root":{"kind":"ROOT_KIND_ARTIFACTS","id":"ws-rust-front-file-writes"},"canvases":false} | 200 1658 characters, 506503ba9f00cd82e53971756d19171899c9e3ba82fc532cef683b0898e79a6a",
   "ListFiles {"root":{"kind":"ROOT_KIND_ARTIFACTS","id":"ws-rust-front-file-writes"},"canvases":true} | 200 "{\\"files\\":[{\\"path\\":\\"WyJhIiwid3MtcnVzdC1mcm9udC1maWxlLXdyaXRlcyIsImV4dGVuc2lvbi0xIl0\\",\\"name\\":\\"extension-1\\",\\"revision\\":\\"1\\",\\"updatedAt\\":\\"TIME\\",\\"document\\":{\\"kind\\":\\"DOCUMENT_KIND_CANVAS\\",\\"format\\":\\"copilot-extension\\",\\"repoId\\":\\"ws-rust-front-file-writes\\",\\"lastEditor\\":\\"ai\\",\\"createdAt\\":\\"TIME\\"}},{\\"path\\":\\"WyJhIiwid3MtcnVzdC1mcm9udC1maWxlLXdyaXRlcyIsImt1c3RvLTEiXQ\\",\\"name\\":\\"kusto-1\\",\\"revision\\":\\"1\\",\\"updatedAt\\":\\"TIME\\",\\"document\\":{\\"kind\\":\\"DOCUMENT_KIND_CANVAS\\",\\"format\\":\\"kusto\\",\\"repoId\\":\\"ws-rust-front-file-writes\\",\\"chatId\\":\\"artifact-chat\\",\\"lastEditor\\":\\"ai\\",\\"createdAt\\":\\"TIME\\"}}]}"",
@@ -432,10 +455,15 @@ exports[`Rust front FileService writes > keeps artifacts the same either way 1`]
   "UpdateFile {"root":{"kind":"ROOT_KIND_ARTIFACTS","id":"ws-rust-front-file-writes"},"path":"WyJhIiwid3MtcnVzdC1mcm9udC1maWxlLXdyaXRlcyIsImNvZGUtMSJd","updateMask":"content","content":"let x = 1"} | 200 "{\\"file\\":{\\"path\\":\\"WyJhIiwid3MtcnVzdC1mcm9udC1maWxlLXdyaXRlcyIsImNvZGUtMSJd\\",\\"name\\":\\"code-1\\",\\"revision\\":\\"2\\",\\"updatedAt\\":\\"TIME\\",\\"document\\":{\\"kind\\":\\"DOCUMENT_KIND_ARTIFACT\\",\\"format\\":\\"code\\",\\"language\\":\\"swift\\",\\"repoId\\":\\"ws-rust-front-file-writes\\",\\"editable\\":true,\\"lastEditor\\":\\"user\\",\\"createdAt\\":\\"TIME\\"}}}"",
   "GetFile {"root":{"kind":"ROOT_KIND_ARTIFACTS","id":"ws-rust-front-file-writes"},"path":"WyJhIiwid3MtcnVzdC1mcm9udC1maWxlLXdyaXRlcyIsInBsYW4tMSJd"} | 200 "{\\"file\\":{\\"path\\":\\"WyJhIiwid3MtcnVzdC1mcm9udC1maWxlLXdyaXRlcyIsInBsYW4tMSJd\\",\\"revision\\":\\"7\\",\\"updatedAt\\":\\"TIME\\",\\"document\\":{\\"kind\\":\\"DOCUMENT_KIND_ARTIFACT\\",\\"format\\":\\"markdown\\",\\"repoId\\":\\"ws-rust-front-file-writes\\",\\"chatId\\":\\"artifact-chat\\",\\"editable\\":true,\\"lastEditor\\":\\"user\\",\\"createdAt\\":\\"TIME\\"}},\\"content\\":\\"any\\"}"",
   "ListFiles {"root":{"kind":"ROOT_KIND_ARTIFACTS","id":"ws-rust-front-file-writes"},"path":"WyJhIiwid3MtcnVzdC1mcm9udC1maWxlLXdyaXRlcyIsInBsYW4tMSJd","versions":true} | 200 2366 characters, 28ca371cd948b06b239cdac0345330891cc0fb52f6d1ea3edb2d21869e8e4203",
+  "CreateFile {"root":{"kind":"ROOT_KIND_ARTIFACTS","id":"ws-rust-front-file-writes"},"name":"  New one ","content":"# New"} | 200 {"file":{"path":"MADE0","name":"New one","revision":"1","updatedAt":"TIME","document":{"kind":"DOCUMENT_KIND_ARTIFACT","format":"markdown","repoId":"ws-rust-front-file-writes","editable":true,"lastEditor":"user","createdAt":"TIME"}}}",
   "GetFile {"root":{"kind":"ROOT_KIND_ARTIFACTS","id":"ws-rust-front-file-writes"},"path":"MADE0"} | 200 "{\\"file\\":{\\"path\\":\\"MADE0\\",\\"name\\":\\"New one\\",\\"revision\\":\\"1\\",\\"updatedAt\\":\\"TIME\\",\\"document\\":{\\"kind\\":\\"DOCUMENT_KIND_ARTIFACT\\",\\"format\\":\\"markdown\\",\\"repoId\\":\\"ws-rust-front-file-writes\\",\\"editable\\":true,\\"lastEditor\\":\\"user\\",\\"createdAt\\":\\"TIME\\"}},\\"content\\":\\"# New\\"}"",
+  "CreateFile {"root":{"kind":"ROOT_KIND_ARTIFACTS","name":"artifact-chat"},"format":"markdown"} | 200 {"file":{"path":"MADE1","name":"Untitled artifact","revision":"1","updatedAt":"TIME","document":{"kind":"DOCUMENT_KIND_ARTIFACT","format":"markdown","repoId":"ws-rust-front-file-writes","chatId":"artifact-chat","editable":true,"lastEditor":"user","createdAt":"TIME"}}}",
   "GetFile {"root":{"kind":"ROOT_KIND_ARTIFACTS","id":"ws-rust-front-file-writes"},"path":"MADE1"} | 200 "{\\"file\\":{\\"path\\":\\"MADE1\\",\\"name\\":\\"Untitled artifact\\",\\"revision\\":\\"1\\",\\"updatedAt\\":\\"TIME\\",\\"document\\":{\\"kind\\":\\"DOCUMENT_KIND_ARTIFACT\\",\\"format\\":\\"markdown\\",\\"repoId\\":\\"ws-rust-front-file-writes\\",\\"chatId\\":\\"artifact-chat\\",\\"editable\\":true,\\"lastEditor\\":\\"user\\",\\"createdAt\\":\\"TIME\\"}}}"",
+  "CreateFile {"root":{"kind":"ROOT_KIND_ARTIFACTS"}} | 200 {"file":{"path":"MADE2","name":"Untitled artifact","revision":"1","updatedAt":"TIME","document":{"kind":"DOCUMENT_KIND_ARTIFACT","format":"markdown","editable":true,"lastEditor":"user","createdAt":"TIME"}}}",
   "GetFile {"root":{"kind":"ROOT_KIND_ARTIFACTS","id":"ws-rust-front-file-writes"},"path":"MADE2"} | 200 "{\\"file\\":{\\"path\\":\\"MADE2\\",\\"name\\":\\"Untitled artifact\\",\\"revision\\":\\"1\\",\\"updatedAt\\":\\"TIME\\",\\"document\\":{\\"kind\\":\\"DOCUMENT_KIND_ARTIFACT\\",\\"format\\":\\"markdown\\",\\"editable\\":true,\\"lastEditor\\":\\"user\\",\\"createdAt\\":\\"TIME\\"}}}"",
+  "CreateFile {"root":{"kind":"ROOT_KIND_ARTIFACTS","name":"artifact-chat"},"format":"kusto","name":"Q","content":"{}"} | 200 {"file":{"path":"MADE3","name":"Q","revision":"1","updatedAt":"TIME","document":{"kind":"DOCUMENT_KIND_CANVAS","format":"kusto","repoId":"ws-rust-front-file-writes","chatId":"artifact-chat","lastEditor":"user","createdAt":"TIME"}}}",
   "GetFile {"root":{"kind":"ROOT_KIND_ARTIFACTS","id":"ws-rust-front-file-writes"},"path":"MADE3"} | 200 "{\\"file\\":{\\"path\\":\\"MADE3\\",\\"name\\":\\"Q\\",\\"revision\\":\\"1\\",\\"updatedAt\\":\\"TIME\\",\\"document\\":{\\"kind\\":\\"DOCUMENT_KIND_CANVAS\\",\\"format\\":\\"kusto\\",\\"repoId\\":\\"ws-rust-front-file-writes\\",\\"chatId\\":\\"artifact-chat\\",\\"lastEditor\\":\\"user\\",\\"createdAt\\":\\"TIME\\"}},\\"content\\":\\"{}\\"}"",
+  "CreateFile {"root":{"kind":"ROOT_KIND_ARTIFACTS","id":"ws-rust-front-file-writes"},"format":"kusto"} | 200 {"file":{"path":"MADE4","name":"Kusto Query","revision":"1","updatedAt":"TIME","document":{"kind":"DOCUMENT_KIND_CANVAS","format":"kusto","repoId":"ws-rust-front-file-writes","lastEditor":"user","createdAt":"TIME"}}}",
   "GetFile {"root":{"kind":"ROOT_KIND_ARTIFACTS","id":"ws-rust-front-file-writes"},"path":"MADE4"} | 200 "{\\"file\\":{\\"path\\":\\"MADE4\\",\\"name\\":\\"Kusto Query\\",\\"revision\\":\\"1\\",\\"updatedAt\\":\\"TIME\\",\\"document\\":{\\"kind\\":\\"DOCUMENT_KIND_CANVAS\\",\\"format\\":\\"kusto\\",\\"repoId\\":\\"ws-rust-front-file-writes\\",\\"lastEditor\\":\\"user\\",\\"createdAt\\":\\"TIME\\"}}}"",
   "CreateFile {"root":{"kind":"ROOT_KIND_ARTIFACTS","id":"ws-rust-front-file-writes"},"format":"html"} | 400 "{\\"code\\":\\"invalid_argument\\",\\"message\\":\\"only Markdown artifacts and Kusto canvases can be created\\"}"",
   "CreateFile {"root":{"kind":"ROOT_KIND_ARTIFACTS","id":"","name":"no-chat"},"content":"x"} | 404 "{\\"code\\":\\"not_found\\",\\"message\\":\\"chat no-chat not found\\"}"",
@@ -445,25 +473,44 @@ exports[`Rust front FileService writes > keeps artifacts the same either way 1`]
 ]
 `;
 
-exports[`Rust front FileService writes > keeps notes the same either way 1`] = `
+exports[`Rust front FileService writes > keeps notes 1`] = `
 [
   "ListFiles {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"recursive":true} | 200 "{\\"files\\":[{\\"path\\":\\"Plans\\",\\"name\\":\\"Plans\\",\\"isDir\\":true,\\"system\\":true}],\\"rootPath\\":\\"OWN/repos/ws-rust-front-file-writes/notes\\"}"",
+  "notes/: ",
+  "notes/Plans/: ",
   "ListFiles {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"noteChats":true} | 200 "{}"",
   "CreateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"Book","isDir":true} | 200 "{\\"file\\":{\\"path\\":\\"Book\\",\\"name\\":\\"Book\\",\\"isDir\\":true}}"",
+  "notes/Book/: ",
   "CreateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"Book","isDir":true} | 200 "{\\"file\\":{\\"path\\":\\"Book\\",\\"name\\":\\"Book\\",\\"isDir\\":true}}"",
   "CreateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"Book/Part","isDir":true} | 200 "{\\"file\\":{\\"path\\":\\"Book/Part\\",\\"name\\":\\"Part\\",\\"isDir\\":true}}"",
+  "notes/Book/Part/: ",
   "CreateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"Book/Part/one.md","content":"# One\\nfoo Foo\\n"} | 200 "{\\"file\\":{\\"path\\":\\"Book/Part/one.md\\",\\"name\\":\\"one.md\\",\\"size\\":\\"14\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}}"",
+  "notes/Book/Part/one.md: # One
+foo Foo
+",
   "CreateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"Book/Part/one.md"} | 409 "{\\"code\\":\\"already_exists\\",\\"message\\":\\"A page already exists at this path\\"}"",
   "CreateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"Book/two.md"} | 200 "{\\"file\\":{\\"path\\":\\"Book/two.md\\",\\"name\\":\\"two.md\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}}"",
+  "notes/Book/two.md: ",
   "CreateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"/loose/"} | 200 "{\\"file\\":{\\"path\\":\\"loose.md\\",\\"name\\":\\"loose.md\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}}"",
+  "notes/loose.md: ",
   "CreateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"../x.md"} | 403 "{\\"code\\":\\"permission_denied\\",\\"message\\":\\"Access denied: path is outside notes directory\\"}"",
   "CreateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":".hidden"} | 200 "{\\"file\\":{\\"path\\":\\".hidden.md\\",\\"name\\":\\".hidden.md\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}}"",
+  "notes/.hidden.md: ",
   "CreateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"Missing/deep/x.md","content":"x"} | 200 "{\\"file\\":{\\"path\\":\\"Missing/deep/x.md\\",\\"name\\":\\"x.md\\",\\"size\\":\\"1\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}}"",
+  "notes/Missing/: ",
+  "notes/Missing/deep/: ",
+  "notes/Missing/deep/x.md: x",
   "CreateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":""} | 400 "{\\"code\\":\\"invalid_argument\\",\\"message\\":\\"path is required\\"}"",
   "CreateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"Plans","isDir":true} | 200 "{\\"file\\":{\\"path\\":\\"Plans\\",\\"name\\":\\"Plans\\",\\"isDir\\":true}}"",
   "CreateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"2024","isDir":true} | 200 "{\\"file\\":{\\"path\\":\\"2024\\",\\"name\\":\\"2024\\",\\"isDir\\":true}}"",
+  "notes/2024/: ",
   "CreateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"10","isDir":true} | 200 "{\\"file\\":{\\"path\\":\\"10\\",\\"name\\":\\"10\\",\\"isDir\\":true}}"",
+  "notes/10/: ",
   "CreateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"shot.png","binary":true,"content":"iVBORw0KGgo="} | 200 "{\\"file\\":{\\"path\\":\\".attachments/RANDOM.png\\",\\"name\\":\\"RANDOM.png\\",\\"size\\":\\"8\\"}}"",
+  "notes/.attachments/: ",
+  "notes/.attachments/RANDOM.png: �PNG
+
+",
   "CreateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"shot.exe","binary":true,"content":"eA=="} | 400 "{\\"code\\":\\"invalid_argument\\",\\"message\\":\\"File type \\\\\\".exe\\\\\\" is not allowed. Allowed: .png, .jpg, .jpeg, .gif, .svg, .webp, .pdf\\"}"",
   "CreateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"x","isDir":true,"binary":true} | 400 "{\\"code\\":\\"invalid_argument\\",\\"message\\":\\"an attachment is a file\\"}"",
   "ListFiles {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"recursive":true} | 200 "{\\"files\\":[{\\"path\\":\\"10\\",\\"name\\":\\"10\\",\\"isDir\\":true},{\\"path\\":\\"2024\\",\\"name\\":\\"2024\\",\\"isDir\\":true},{\\"path\\":\\"Book\\",\\"name\\":\\"Book\\",\\"isDir\\":true},{\\"path\\":\\"Book/Part\\",\\"name\\":\\"Part\\",\\"isDir\\":true},{\\"path\\":\\"Book/Part/one.md\\",\\"name\\":\\"one.md\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"Book/two.md\\",\\"name\\":\\"two.md\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"Missing\\",\\"name\\":\\"Missing\\",\\"isDir\\":true},{\\"path\\":\\"Missing/deep\\",\\"name\\":\\"deep\\",\\"isDir\\":true},{\\"path\\":\\"Missing/deep/x.md\\",\\"name\\":\\"x.md\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"Plans\\",\\"name\\":\\"Plans\\",\\"isDir\\":true,\\"system\\":true},{\\"path\\":\\".hidden.md\\",\\"name\\":\\".hidden.md\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"loose.md\\",\\"name\\":\\"loose.md\\",\\"updatedAt\\":\\"TIME\\"}],\\"rootPath\\":\\"OWN/repos/ws-rust-front-file-writes/notes\\"}"",
@@ -485,14 +532,18 @@ exports[`Rust front FileService writes > keeps notes the same either way 1`] = `
   "GetFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"OWN/README.md"} | 200 "{\\"file\\":{\\"path\\":\\"OWN/README.md\\",\\"name\\":\\"README.md\\",\\"size\\":\\"41\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},\\"content\\":\\"# Title\\\\nfoo bar BAR\\\\n\\\\\\"quoted\\\\\\" é 😀 foo\\\\n\\",\\"mimeType\\":\\"text/markdown\\"}"",
   "GetFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"Book/Part/one.md"} | 200 "{\\"file\\":{\\"path\\":\\"Book/Part/one.md\\",\\"name\\":\\"one.md\\",\\"size\\":\\"14\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},\\"content\\":\\"# One\\\\nfoo Foo\\\\n\\",\\"mimeType\\":\\"text/markdown\\"}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"Book/Part/one.md","updateMask":"content","content":"changed foo é😀 FOO\\n","baseRevision":"TIME"} | 200 "{\\"file\\":{\\"path\\":\\"Book/Part/one.md\\",\\"name\\":\\"one.md\\",\\"size\\":\\"23\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}}"",
+  "notes/Book/Part/one.md: changed foo é😀 FOO
+",
   "UpdateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"Book/Part/one.md","updateMask":"content","content":"stale","baseRevision":"1"} | 409 "{\\"code\\":\\"aborted\\",\\"message\\":\\"the note changed since it was read\\"}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"Book/Part/one.md","updateMask":"content","content":"bad","baseRevision":"x"} | 400 "{\\"code\\":\\"invalid_argument\\",\\"message\\":\\"bad base_revision x\\"}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"Book/Part/one.md","updateMask":"content","content":"bad","baseRevision":"0x10"} | 409 "{\\"code\\":\\"aborted\\",\\"message\\":\\"the note changed since it was read\\"}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"Book/Part/one.md","updateMask":"content","content":"bad","baseRevision":" "} | 409 "{\\"code\\":\\"aborted\\",\\"message\\":\\"the note changed since it was read\\"}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"Book/Part/one.md","updateMask":"content","content":"bad","baseRevision":"Infinity"} | 400 "{\\"code\\":\\"invalid_argument\\",\\"message\\":\\"bad base_revision Infinity\\"}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"Book/new.md","updateMask":"content","content":"made by a write"} | 200 "{\\"file\\":{\\"path\\":\\"Book/new.md\\",\\"name\\":\\"new.md\\",\\"size\\":\\"15\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}}"",
+  "notes/Book/new.md: made by a write",
   "UpdateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"Book/two.md","updateMask":"content","content":"eA==","binary":true} | 400 "{\\"code\\":\\"invalid_argument\\",\\"message\\":\\"notes are written as text\\"}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"../x.md","updateMask":"content","content":"x"} | 200 "{\\"file\\":{\\"path\\":\\"../x.md\\",\\"name\\":\\"x.md\\",\\"size\\":\\"1\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}}"",
+  "x.md: x",
   "UpdateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"Book","updateMask":"content","content":"x"} | 500 "internal"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"","updateMask":"content"} | 400 "{\\"code\\":\\"invalid_argument\\",\\"message\\":\\"path is required\\"}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"Book/two.md","updateMask":""} | 400 "{\\"code\\":\\"invalid_argument\\",\\"message\\":\\"update_mask is required\\"}"",
@@ -508,9 +559,26 @@ exports[`Rust front FileService writes > keeps notes the same either way 1`] = `
   "UpdateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"Book","updateMask":"noteChat,content"} | 400 "{\\"code\\":\\"invalid_argument\\",\\"message\\":\\"note_chat is updated on its own\\"}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"02","updateMask":"noteChat"} | 200 "{\\"file\\":{\\"path\\":\\"02\\",\\"name\\":\\"02\\"}}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"Book","updateMask":"order","file":{"order":["two.md","Part","new.md"]}} | 200 "{\\"file\\":{\\"path\\":\\"Book\\",\\"name\\":\\"Book\\",\\"isDir\\":true,\\"order\\":[\\"two.md\\",\\"Part\\",\\"new.md\\"]}}"",
+  "notes/Book/.order.json: {
+  "order": [
+    "two.md",
+    "Part",
+    "new.md"
+  ]
+}",
   "UpdateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"","updateMask":"order","file":{"order":["Book","10","Plans"]}} | 200 "{\\"file\\":{\\"isDir\\":true,\\"order\\":[\\"Book\\",\\"10\\",\\"Plans\\"]}}"",
+  "notes/.order.json: {
+  "order": [
+    "Book",
+    "10",
+    "Plans"
+  ]
+}",
   "UpdateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"Nope","updateMask":"order","file":{"order":["x"]}} | 404 "{\\"code\\":\\"not_found\\",\\"message\\":\\"parentPath directory not found\\"}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"Book","updateMask":"order"} | 200 "{\\"file\\":{\\"path\\":\\"Book\\",\\"name\\":\\"Book\\",\\"isDir\\":true}}"",
+  "notes/Book/.order.json: {
+  "order": []
+}",
   "ListFiles {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"recursive":true} | 200 "{\\"files\\":[{\\"path\\":\\"Book\\",\\"name\\":\\"Book\\",\\"isDir\\":true},{\\"path\\":\\"Book/Part\\",\\"name\\":\\"Part\\",\\"isDir\\":true},{\\"path\\":\\"Book/Part/one.md\\",\\"name\\":\\"one.md\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"Book/new.md\\",\\"name\\":\\"new.md\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"Book/two.md\\",\\"name\\":\\"two.md\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"10\\",\\"name\\":\\"10\\",\\"isDir\\":true},{\\"path\\":\\"Plans\\",\\"name\\":\\"Plans\\",\\"isDir\\":true,\\"system\\":true},{\\"path\\":\\"2024\\",\\"name\\":\\"2024\\",\\"isDir\\":true},{\\"path\\":\\"Missing\\",\\"name\\":\\"Missing\\",\\"isDir\\":true},{\\"path\\":\\"Missing/deep\\",\\"name\\":\\"deep\\",\\"isDir\\":true},{\\"path\\":\\"Missing/deep/x.md\\",\\"name\\":\\"x.md\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\".hidden.md\\",\\"name\\":\\".hidden.md\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"loose.md\\",\\"name\\":\\"loose.md\\",\\"updatedAt\\":\\"TIME\\"}],\\"rootPath\\":\\"OWN/repos/ws-rust-front-file-writes/notes\\"}"",
   "ListFiles {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"noteChats":true} | 200 "{\\"files\\":[{\\"path\\":\\"10\\",\\"name\\":\\"10\\",\\"noteChat\\":{\\"chatId\\":\\"c10\\",\\"createdAt\\":\\"TIME\\"}},{\\"path\\":\\"2024\\",\\"name\\":\\"2024\\",\\"noteChat\\":{\\"chatId\\":\\"c2024\\",\\"createdAt\\":\\"TIME\\"}},{\\"path\\":\\"Book/Part/one.md\\",\\"name\\":\\"one.md\\",\\"noteChat\\":{\\"chatId\\":\\"chat-1\\",\\"createdAt\\":\\"TIME\\"}}]}"",
   "SearchFiles {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"query":"foo"} | 200 "{}"",
@@ -530,7 +598,32 @@ exports[`Rust front FileService writes > keeps notes the same either way 1`] = `
   "SearchFiles {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"query":"o","limit":1} | 200 "{\\"results\\":[{\\"path\\":\\"Book/Part/one.md\\",\\"text\\":\\"one.md\\",\\"highlights\\":[{\\"length\\":1}]}],\\"truncated\\":true}"",
   "SearchFiles {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"query":"o","limit":1,"content":true} | 200 "{\\"results\\":[{\\"path\\":\\"Book/Part/one.md\\",\\"line\\":1,\\"text\\":\\"changed foo é😀 FOO\\",\\"highlights\\":[{\\"start\\":9,\\"length\\":1},{\\"start\\":10,\\"length\\":1},{\\"start\\":16,\\"length\\":1},{\\"start\\":17,\\"length\\":1}]}]}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"Book/Part/one.md","updateMask":"path","file":{"path":"Book/Part/uno.md"}} | 200 "{\\"file\\":{\\"path\\":\\"Book/Part/uno.md\\",\\"name\\":\\"uno.md\\"}}"",
+  "notes/Book/Part/one.md: gone",
+  "notes/Book/Part/uno.md: changed foo é😀 FOO
+",
   "UpdateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"Book","updateMask":"path","file":{"path":"Shelf"}} | 200 "{\\"file\\":{\\"path\\":\\"Shelf\\",\\"name\\":\\"Shelf\\"}}"",
+  "notes/.order.json: {
+  "order": [
+    "Shelf",
+    "10",
+    "Plans"
+  ]
+}",
+  "notes/Book/: gone",
+  "notes/Book/.order.json: gone",
+  "notes/Book/new.md: gone",
+  "notes/Book/Part/: gone",
+  "notes/Book/Part/uno.md: gone",
+  "notes/Book/two.md: gone",
+  "notes/Shelf/: ",
+  "notes/Shelf/.order.json: {
+  "order": []
+}",
+  "notes/Shelf/new.md: made by a write",
+  "notes/Shelf/Part/: ",
+  "notes/Shelf/Part/uno.md: changed foo é😀 FOO
+",
+  "notes/Shelf/two.md: ",
   "UpdateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"Shelf/two.md","updateMask":"path","file":{"path":"Shelf/new.md"}} | 409 "{\\"code\\":\\"already_exists\\",\\"message\\":\\"Destination path already exists\\"}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"Plans","updateMask":"path","file":{"path":"Other"}} | 403 "{\\"code\\":\\"permission_denied\\",\\"message\\":\\"Cannot rename a system folder\\"}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"none.md","updateMask":"path","file":{"path":"x.md"}} | 404 "{\\"code\\":\\"not_found\\",\\"message\\":\\"Source path not found\\"}"",
@@ -538,18 +631,51 @@ exports[`Rust front FileService writes > keeps notes the same either way 1`] = `
   "UpdateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"Shelf","updateMask":"path","file":{"path":""}} | 400 "{\\"code\\":\\"invalid_argument\\",\\"message\\":\\"file.path is required\\"}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"Shelf","updateMask":"path","file":{"path":"Shelf"}} | 409 "{\\"code\\":\\"already_exists\\",\\"message\\":\\"Destination path already exists\\"}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"Shelf/two.md","updateMask":"content,path","content":"both","file":{"path":"Shelf/both.md"}} | 200 "{\\"file\\":{\\"path\\":\\"Shelf/both.md\\",\\"name\\":\\"both.md\\"}}"",
+  "notes/Shelf/two.md: gone",
+  "notes/Shelf/both.md: both",
   "ListFiles {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"recursive":true} | 200 "{\\"files\\":[{\\"path\\":\\"Shelf\\",\\"name\\":\\"Shelf\\",\\"isDir\\":true},{\\"path\\":\\"Shelf/Part\\",\\"name\\":\\"Part\\",\\"isDir\\":true},{\\"path\\":\\"Shelf/Part/uno.md\\",\\"name\\":\\"uno.md\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"Shelf/both.md\\",\\"name\\":\\"both.md\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"Shelf/new.md\\",\\"name\\":\\"new.md\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"10\\",\\"name\\":\\"10\\",\\"isDir\\":true},{\\"path\\":\\"Plans\\",\\"name\\":\\"Plans\\",\\"isDir\\":true,\\"system\\":true},{\\"path\\":\\"2024\\",\\"name\\":\\"2024\\",\\"isDir\\":true},{\\"path\\":\\"Missing\\",\\"name\\":\\"Missing\\",\\"isDir\\":true},{\\"path\\":\\"Missing/deep\\",\\"name\\":\\"deep\\",\\"isDir\\":true},{\\"path\\":\\"Missing/deep/x.md\\",\\"name\\":\\"x.md\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\".hidden.md\\",\\"name\\":\\".hidden.md\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"loose.md\\",\\"name\\":\\"loose.md\\",\\"updatedAt\\":\\"TIME\\"}],\\"rootPath\\":\\"OWN/repos/ws-rust-front-file-writes/notes\\"}"",
   "ListFiles {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"noteChats":true} | 200 "{\\"files\\":[{\\"path\\":\\"10\\",\\"name\\":\\"10\\",\\"noteChat\\":{\\"chatId\\":\\"c10\\",\\"createdAt\\":\\"TIME\\"}},{\\"path\\":\\"2024\\",\\"name\\":\\"2024\\",\\"noteChat\\":{\\"chatId\\":\\"c2024\\",\\"createdAt\\":\\"TIME\\"}},{\\"path\\":\\"Shelf/Part/uno.md\\",\\"name\\":\\"uno.md\\",\\"noteChat\\":{\\"chatId\\":\\"chat-1\\",\\"createdAt\\":\\"TIME\\"}}]}"",
   "DeleteFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"Shelf/Part/uno.md"} | 200 "{}"",
+  "notes/Shelf/Part/uno.md: gone",
   "DeleteFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"Plans"} | 403 "{\\"code\\":\\"permission_denied\\",\\"message\\":\\"Cannot delete a system folder\\"}"",
   "DeleteFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"none.md"} | 404 "{\\"code\\":\\"not_found\\",\\"message\\":\\"Path not found\\"}"",
   "DeleteFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"../x"} | 403 "{\\"code\\":\\"permission_denied\\",\\"message\\":\\"Access denied: path is outside notes directory\\"}"",
   "DeleteFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":""} | 400 "{\\"code\\":\\"invalid_argument\\",\\"message\\":\\"path is required\\"}"",
   "DeleteFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"Shelf"} | 200 "{}"",
+  "notes/.order.json: {
+  "order": [
+    "10",
+    "Plans"
+  ]
+}",
+  "notes/Shelf/: gone",
+  "notes/Shelf/.order.json: gone",
+  "notes/Shelf/both.md: gone",
+  "notes/Shelf/new.md: gone",
+  "notes/Shelf/Part/: gone",
   "DeleteFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"10"} | 200 "{}"",
+  "notes/.order.json: {
+  "order": [
+    "Plans"
+  ]
+}",
+  "notes/10/: gone",
   "ListFiles {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"recursive":true} | 200 "{\\"files\\":[{\\"path\\":\\"Plans\\",\\"name\\":\\"Plans\\",\\"isDir\\":true,\\"system\\":true},{\\"path\\":\\"2024\\",\\"name\\":\\"2024\\",\\"isDir\\":true},{\\"path\\":\\"Missing\\",\\"name\\":\\"Missing\\",\\"isDir\\":true},{\\"path\\":\\"Missing/deep\\",\\"name\\":\\"deep\\",\\"isDir\\":true},{\\"path\\":\\"Missing/deep/x.md\\",\\"name\\":\\"x.md\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\".hidden.md\\",\\"name\\":\\".hidden.md\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"loose.md\\",\\"name\\":\\"loose.md\\",\\"updatedAt\\":\\"TIME\\"}],\\"rootPath\\":\\"OWN/repos/ws-rust-front-file-writes/notes\\"}"",
   "ListFiles {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"noteChats":true} | 200 "{\\"files\\":[{\\"path\\":\\"2024\\",\\"name\\":\\"2024\\",\\"noteChat\\":{\\"chatId\\":\\"c2024\\",\\"createdAt\\":\\"TIME\\"}}]}"",
   "CreateRoot {"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes","path":"src"} | 200 "{\\"root\\":{\\"root\\":{\\"kind\\":\\"ROOT_KIND_NOTES\\",\\"id\\":\\"ws-rust-front-file-writes\\",\\"name\\":\\"src\\"},\\"label\\":\\"src\\"}}"",
+  "preferences.json: {
+  "additionalNotesRoots": [
+    "./src",
+    "more/0",
+    "more/1",
+    "more/2",
+    "more/4",
+    "more/5",
+    "more/6",
+    "more/7",
+    "src"
+  ]
+}",
   "CreateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes","name":"src"},"path":"deep/page.md","content":"foo in src"} | 200 "{\\"file\\":{\\"path\\":\\"deep/page.md\\",\\"name\\":\\"page.md\\",\\"size\\":\\"10\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}}"",
   "ListFiles {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes","name":"src"},"recursive":true} | 200 "{\\"files\\":[{\\"path\\":\\"deep\\",\\"name\\":\\"deep\\",\\"isDir\\":true},{\\"path\\":\\"deep/page.md\\",\\"name\\":\\"page.md\\",\\"updatedAt\\":\\"TIME\\"}],\\"rootPath\\":\\"OWN/src\\"}"",
   "GetFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes","name":"src"},"path":"deep/page.md"} | 200 "{\\"file\\":{\\"path\\":\\"deep/page.md\\",\\"name\\":\\"page.md\\",\\"size\\":\\"10\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},\\"content\\":\\"foo in src\\",\\"mimeType\\":\\"text/markdown\\"}"",
@@ -571,9 +697,11 @@ exports[`Rust front FileService writes > keeps notes the same either way 1`] = `
   "ListFiles {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes","name":"default"},"noteChats":true} | 200 "{\\"files\\":[{\\"path\\":\\"2024\\",\\"name\\":\\"2024\\",\\"noteChat\\":{\\"chatId\\":\\"c2024\\",\\"createdAt\\":\\"TIME\\"}},{\\"path\\":\\"x.md\\",\\"name\\":\\"x.md\\",\\"noteChat\\":{\\"chatId\\":\\"c\\",\\"createdAt\\":\\"TIME\\"}}]}"",
   "GetFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes","name":"default"},"path":"x.md"} | 404 "{\\"code\\":\\"not_found\\",\\"message\\":\\"File not found\\"}"",
   "CreateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes","name":"default"},"path":"y.md"} | 200 "{\\"file\\":{\\"path\\":\\"y.md\\",\\"name\\":\\"y.md\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}}"",
+  "notes/y.md: ",
   "DeleteFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes","name":"default"},"path":"z.md"} | 404 "{\\"code\\":\\"not_found\\",\\"message\\":\\"Path not found\\"}"",
   "SearchFiles {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes","name":"default"},"query":"x"} | 200 "{\\"results\\":[{\\"path\\":\\"Missing/deep/x.md\\",\\"text\\":\\"x.md\\",\\"highlights\\":[{\\"length\\":1}]}]}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes","name":"default"},"path":"x.md","updateMask":"content"} | 200 "{\\"file\\":{\\"path\\":\\"x.md\\",\\"name\\":\\"x.md\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}}"",
+  "notes/x.md: ",
   "UpdateFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes","name":"default"},"path":"x.md","updateMask":"noteChat","file":{"noteChat":{"chatId":"c"}}} | 200 "{\\"file\\":{\\"path\\":\\"x.md\\",\\"name\\":\\"x.md\\",\\"noteChat\\":{\\"chatId\\":\\"c\\",\\"createdAt\\":\\"TIME\\"}}}"",
   "ListFiles {"root":{"kind":"ROOT_KIND_NOTES","id":"no-such-repo"}} | 404 "{\\"code\\":\\"not_found\\",\\"message\\":\\"Workspace not found\\"}"",
   "ListFiles {"root":{"kind":"ROOT_KIND_NOTES","id":"no-such-repo"},"noteChats":true} | 200 "{}"",
@@ -602,21 +730,33 @@ exports[`Rust front FileService writes > keeps notes the same either way 1`] = `
 ]
 `;
 
-exports[`Rust front FileService writes > keeps project files the same either way 1`] = `
+exports[`Rust front FileService writes > keeps project files 1`] = `
 [
   "ListFiles {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"}} | 200 "{\\"rootPath\\":\\"OWN/repos/group-shared/files\\",\\"storage\\":{\\"freeBytes\\":\\"FREE\\"}}"",
   "CreateFile {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"path":"a.md","content":"# A\\n"} | 200 "{\\"file\\":{\\"path\\":\\"a.md\\",\\"name\\":\\"a.md\\",\\"size\\":\\"4\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}}"",
+  "a.md: # A
+",
   "CreateFile {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"path":"a.md","content":"x"} | 409 "{\\"code\\":\\"already_exists\\",\\"message\\":\\"a.md already exists\\"}"",
   "CreateFile {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"path":"docs","isDir":true} | 200 "{\\"file\\":{\\"path\\":\\"docs\\",\\"name\\":\\"docs\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"}}"",
+  "docs/: ",
   "CreateFile {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"path":"docs","isDir":true} | 409 "{\\"code\\":\\"already_exists\\",\\"message\\":\\"docs already exists\\"}"",
   "CreateFile {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"path":"docs/deep/b.txt","content":"b é"} | 200 "{\\"file\\":{\\"path\\":\\"docs/deep/b.txt\\",\\"name\\":\\"b.txt\\",\\"size\\":\\"4\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}}"",
+  "docs/deep/: ",
+  "docs/deep/b.txt: b é",
   "CreateFile {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"path":"pic.png","content":"iVBORw0KGgo=","binary":true} | 200 "{\\"file\\":{\\"path\\":\\"pic.png\\",\\"name\\":\\"pic.png\\",\\"size\\":\\"8\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}}"",
+  "pic.png: �PNG
+
+",
   "CreateFile {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"path":"../x","content":"x"} | 400 "{\\"code\\":\\"invalid_argument\\",\\"message\\":\\"Invalid path\\"}"",
   "CreateFile {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"path":"/abs/"} | 200 "{\\"file\\":{\\"path\\":\\"abs\\",\\"name\\":\\"abs\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}}"",
+  "abs: ",
   "CreateFile {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"path":""} | 400 "{\\"code\\":\\"invalid_argument\\",\\"message\\":\\"path is required\\"}"",
   "CreateFile {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"path":"a.md/x","content":"x"} | 500 "internal"",
   "CreateFile {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"path":"new/dir","isDir":true} | 200 "{\\"file\\":{\\"path\\":\\"new/dir\\",\\"name\\":\\"dir\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"}}"",
+  "new/: ",
+  "new/dir/: ",
   "CreateFile {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"path":"data.json","content":"{}"} | 200 "{\\"file\\":{\\"path\\":\\"data.json\\",\\"name\\":\\"data.json\\",\\"size\\":\\"2\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}}"",
+  "data.json: {}",
   "ListFiles {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"recursive":true} | 200 "{\\"files\\":[{\\"path\\":\\"docs\\",\\"name\\":\\"docs\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"docs/deep\\",\\"name\\":\\"deep\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"docs/deep/b.txt\\",\\"name\\":\\"b.txt\\",\\"size\\":\\"4\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"new\\",\\"name\\":\\"new\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"new/dir\\",\\"name\\":\\"dir\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"a.md\\",\\"name\\":\\"a.md\\",\\"size\\":\\"4\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"abs\\",\\"name\\":\\"abs\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"data.json\\",\\"name\\":\\"data.json\\",\\"size\\":\\"2\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"pic.png\\",\\"name\\":\\"pic.png\\",\\"size\\":\\"8\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}]}"",
   "ListFiles {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"}} | 200 "{\\"files\\":[{\\"path\\":\\"docs\\",\\"name\\":\\"docs\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"new\\",\\"name\\":\\"new\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"a.md\\",\\"name\\":\\"a.md\\",\\"size\\":\\"4\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"abs\\",\\"name\\":\\"abs\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"data.json\\",\\"name\\":\\"data.json\\",\\"size\\":\\"2\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"pic.png\\",\\"name\\":\\"pic.png\\",\\"size\\":\\"8\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}],\\"rootPath\\":\\"OWN/repos/group-shared/files\\",\\"storage\\":{\\"usedBytes\\":\\"18\\",\\"freeBytes\\":\\"FREE\\"}}"",
   "ListFiles {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"path":"docs"} | 200 "{\\"files\\":[{\\"path\\":\\"docs/deep\\",\\"name\\":\\"deep\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"}],\\"rootPath\\":\\"OWN/repos/group-shared/files\\",\\"storage\\":{\\"usedBytes\\":\\"18\\",\\"freeBytes\\":\\"FREE\\"}}"",
@@ -635,13 +775,16 @@ exports[`Rust front FileService writes > keeps project files the same either way
   "GetFile {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"path":""} | 400 "{\\"code\\":\\"invalid_argument\\",\\"message\\":\\"path is required\\"}"",
   "GetFile {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"path":"a.md"} | 200 "{\\"file\\":{\\"path\\":\\"a.md\\",\\"name\\":\\"a.md\\",\\"size\\":\\"4\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},\\"content\\":\\"# A\\\\n\\",\\"mimeType\\":\\"text/markdown\\"}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"path":"a.md","updateMask":"content","content":"changed","baseRevision":"TIME"} | 200 "{\\"file\\":{\\"path\\":\\"a.md\\",\\"name\\":\\"a.md\\",\\"size\\":\\"7\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}}"",
+  "a.md: changed",
   "UpdateFile {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"path":"a.md","updateMask":"content","content":"changed","baseRevision":"old"} | 409 "{\\"code\\":\\"aborted\\",\\"message\\":\\"a.md changed since revision old\\"}"",
   "ListFiles {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"recursive":true} | 200 "{\\"files\\":[{\\"path\\":\\"docs\\",\\"name\\":\\"docs\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"docs/deep\\",\\"name\\":\\"deep\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"docs/deep/b.txt\\",\\"name\\":\\"b.txt\\",\\"size\\":\\"4\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"new\\",\\"name\\":\\"new\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"new/dir\\",\\"name\\":\\"dir\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"a.md\\",\\"name\\":\\"a.md\\",\\"size\\":\\"7\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"abs\\",\\"name\\":\\"abs\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"data.json\\",\\"name\\":\\"data.json\\",\\"size\\":\\"2\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"pic.png\\",\\"name\\":\\"pic.png\\",\\"size\\":\\"8\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}]}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"path":"none","updateMask":"content","content":"changed","baseRevision":"old"} | 404 "{\\"code\\":\\"not_found\\",\\"message\\":\\"none not found\\"}"",
   "ListFiles {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"recursive":true} | 200 "{\\"files\\":[{\\"path\\":\\"docs\\",\\"name\\":\\"docs\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"docs/deep\\",\\"name\\":\\"deep\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"docs/deep/b.txt\\",\\"name\\":\\"b.txt\\",\\"size\\":\\"4\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"new\\",\\"name\\":\\"new\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"new/dir\\",\\"name\\":\\"dir\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"a.md\\",\\"name\\":\\"a.md\\",\\"size\\":\\"7\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"abs\\",\\"name\\":\\"abs\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"data.json\\",\\"name\\":\\"data.json\\",\\"size\\":\\"2\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"pic.png\\",\\"name\\":\\"pic.png\\",\\"size\\":\\"8\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}]}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"path":"made.md","updateMask":"content","content":"changed"} | 200 "{\\"file\\":{\\"path\\":\\"made.md\\",\\"name\\":\\"made.md\\",\\"size\\":\\"7\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}}"",
+  "made.md: changed",
   "ListFiles {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"recursive":true} | 200 "{\\"files\\":[{\\"path\\":\\"docs\\",\\"name\\":\\"docs\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"docs/deep\\",\\"name\\":\\"deep\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"docs/deep/b.txt\\",\\"name\\":\\"b.txt\\",\\"size\\":\\"4\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"new\\",\\"name\\":\\"new\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"new/dir\\",\\"name\\":\\"dir\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"a.md\\",\\"name\\":\\"a.md\\",\\"size\\":\\"7\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"abs\\",\\"name\\":\\"abs\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"data.json\\",\\"name\\":\\"data.json\\",\\"size\\":\\"2\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"made.md\\",\\"name\\":\\"made.md\\",\\"size\\":\\"7\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"pic.png\\",\\"name\\":\\"pic.png\\",\\"size\\":\\"8\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}]}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"path":"a.md","updateMask":"content","content":"eA==","binary":true} | 200 "{\\"file\\":{\\"path\\":\\"a.md\\",\\"name\\":\\"a.md\\",\\"size\\":\\"1\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}}"",
+  "a.md: x",
   "ListFiles {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"recursive":true} | 200 "{\\"files\\":[{\\"path\\":\\"docs\\",\\"name\\":\\"docs\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"docs/deep\\",\\"name\\":\\"deep\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"docs/deep/b.txt\\",\\"name\\":\\"b.txt\\",\\"size\\":\\"4\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"new\\",\\"name\\":\\"new\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"new/dir\\",\\"name\\":\\"dir\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"a.md\\",\\"name\\":\\"a.md\\",\\"size\\":\\"1\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"abs\\",\\"name\\":\\"abs\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"data.json\\",\\"name\\":\\"data.json\\",\\"size\\":\\"2\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"made.md\\",\\"name\\":\\"made.md\\",\\"size\\":\\"7\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"pic.png\\",\\"name\\":\\"pic.png\\",\\"size\\":\\"8\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}]}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"path":"docs","updateMask":"content","content":"changed"} | 400 "{\\"code\\":\\"invalid_argument\\",\\"message\\":\\"A folder with that name exists\\"}"",
   "ListFiles {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"recursive":true} | 200 "{\\"files\\":[{\\"path\\":\\"docs\\",\\"name\\":\\"docs\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"docs/deep\\",\\"name\\":\\"deep\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"docs/deep/b.txt\\",\\"name\\":\\"b.txt\\",\\"size\\":\\"4\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"new\\",\\"name\\":\\"new\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"new/dir\\",\\"name\\":\\"dir\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"a.md\\",\\"name\\":\\"a.md\\",\\"size\\":\\"1\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"abs\\",\\"name\\":\\"abs\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"data.json\\",\\"name\\":\\"data.json\\",\\"size\\":\\"2\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"made.md\\",\\"name\\":\\"made.md\\",\\"size\\":\\"7\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"pic.png\\",\\"name\\":\\"pic.png\\",\\"size\\":\\"8\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}]}"",
@@ -660,8 +803,16 @@ exports[`Rust front FileService writes > keeps project files the same either way
   "UpdateFile {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"path":"a.md","updateMask":"noteChat"} | 400 "{\\"code\\":\\"invalid_argument\\",\\"message\\":\\"note chats are on notes roots\\"}"",
   "ListFiles {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"recursive":true} | 200 "{\\"files\\":[{\\"path\\":\\"docs\\",\\"name\\":\\"docs\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"docs/deep\\",\\"name\\":\\"deep\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"docs/deep/b.txt\\",\\"name\\":\\"b.txt\\",\\"size\\":\\"4\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\",\\"pinned\\":true},{\\"path\\":\\"new\\",\\"name\\":\\"new\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"new/dir\\",\\"name\\":\\"dir\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"a.md\\",\\"name\\":\\"a.md\\",\\"size\\":\\"1\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\",\\"pinned\\":true},{\\"path\\":\\"abs\\",\\"name\\":\\"abs\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"data.json\\",\\"name\\":\\"data.json\\",\\"size\\":\\"2\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"made.md\\",\\"name\\":\\"made.md\\",\\"size\\":\\"7\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"pic.png\\",\\"name\\":\\"pic.png\\",\\"size\\":\\"8\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}]}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"path":"a.md","updateMask":"path","file":{"path":"moved.md"}} | 200 "{\\"file\\":{\\"path\\":\\"moved.md\\",\\"name\\":\\"moved.md\\",\\"size\\":\\"1\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\",\\"pinned\\":true}}"",
+  "a.md: gone",
+  "moved.md: x",
   "ListFiles {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"recursive":true} | 200 "{\\"files\\":[{\\"path\\":\\"docs\\",\\"name\\":\\"docs\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"docs/deep\\",\\"name\\":\\"deep\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"docs/deep/b.txt\\",\\"name\\":\\"b.txt\\",\\"size\\":\\"4\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\",\\"pinned\\":true},{\\"path\\":\\"new\\",\\"name\\":\\"new\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"new/dir\\",\\"name\\":\\"dir\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"abs\\",\\"name\\":\\"abs\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"data.json\\",\\"name\\":\\"data.json\\",\\"size\\":\\"2\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"made.md\\",\\"name\\":\\"made.md\\",\\"size\\":\\"7\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"moved.md\\",\\"name\\":\\"moved.md\\",\\"size\\":\\"1\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\",\\"pinned\\":true},{\\"path\\":\\"pic.png\\",\\"name\\":\\"pic.png\\",\\"size\\":\\"8\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}]}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"path":"docs","updateMask":"path","file":{"path":"papers"}} | 200 "{\\"file\\":{\\"path\\":\\"papers\\",\\"name\\":\\"papers\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"}}"",
+  "docs/: gone",
+  "docs/deep/: gone",
+  "docs/deep/b.txt: gone",
+  "papers/: ",
+  "papers/deep/: ",
+  "papers/deep/b.txt: b é",
   "ListFiles {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"recursive":true} | 200 "{\\"files\\":[{\\"path\\":\\"new\\",\\"name\\":\\"new\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"new/dir\\",\\"name\\":\\"dir\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"papers\\",\\"name\\":\\"papers\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"papers/deep\\",\\"name\\":\\"deep\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"papers/deep/b.txt\\",\\"name\\":\\"b.txt\\",\\"size\\":\\"4\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\",\\"pinned\\":true},{\\"path\\":\\"abs\\",\\"name\\":\\"abs\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"data.json\\",\\"name\\":\\"data.json\\",\\"size\\":\\"2\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"made.md\\",\\"name\\":\\"made.md\\",\\"size\\":\\"7\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"moved.md\\",\\"name\\":\\"moved.md\\",\\"size\\":\\"1\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\",\\"pinned\\":true},{\\"path\\":\\"pic.png\\",\\"name\\":\\"pic.png\\",\\"size\\":\\"8\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}]}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"path":"moved.md","updateMask":"path","file":{"path":"made.md"}} | 409 "{\\"code\\":\\"already_exists\\",\\"message\\":\\"Something with that name already exists\\"}"",
   "ListFiles {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"recursive":true} | 200 "{\\"files\\":[{\\"path\\":\\"new\\",\\"name\\":\\"new\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"new/dir\\",\\"name\\":\\"dir\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"papers\\",\\"name\\":\\"papers\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"papers/deep\\",\\"name\\":\\"deep\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"papers/deep/b.txt\\",\\"name\\":\\"b.txt\\",\\"size\\":\\"4\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\",\\"pinned\\":true},{\\"path\\":\\"abs\\",\\"name\\":\\"abs\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"data.json\\",\\"name\\":\\"data.json\\",\\"size\\":\\"2\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"made.md\\",\\"name\\":\\"made.md\\",\\"size\\":\\"7\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"moved.md\\",\\"name\\":\\"moved.md\\",\\"size\\":\\"1\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\",\\"pinned\\":true},{\\"path\\":\\"pic.png\\",\\"name\\":\\"pic.png\\",\\"size\\":\\"8\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}]}"",
@@ -674,6 +825,8 @@ exports[`Rust front FileService writes > keeps project files the same either way
   "UpdateFile {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"path":"moved.md","updateMask":"path"} | 400 "{\\"code\\":\\"invalid_argument\\",\\"message\\":\\"file.path is required\\"}"",
   "ListFiles {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"recursive":true} | 200 "{\\"files\\":[{\\"path\\":\\"new\\",\\"name\\":\\"new\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"new/dir\\",\\"name\\":\\"dir\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"papers\\",\\"name\\":\\"papers\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"papers/deep\\",\\"name\\":\\"deep\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"papers/deep/b.txt\\",\\"name\\":\\"b.txt\\",\\"size\\":\\"4\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\",\\"pinned\\":true},{\\"path\\":\\"abs\\",\\"name\\":\\"abs\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"data.json\\",\\"name\\":\\"data.json\\",\\"size\\":\\"2\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"made.md\\",\\"name\\":\\"made.md\\",\\"size\\":\\"7\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"moved.md\\",\\"name\\":\\"moved.md\\",\\"size\\":\\"1\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\",\\"pinned\\":true},{\\"path\\":\\"pic.png\\",\\"name\\":\\"pic.png\\",\\"size\\":\\"8\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}]}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"path":"made.md","updateMask":"content,path,pinned","content":"all","file":{"path":"all.md","pinned":true}} | 200 "{\\"file\\":{\\"path\\":\\"all.md\\",\\"name\\":\\"all.md\\",\\"size\\":\\"3\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\",\\"pinned\\":true}}"",
+  "made.md: gone",
+  "all.md: all",
   "ListFiles {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"recursive":true} | 200 "{\\"files\\":[{\\"path\\":\\"new\\",\\"name\\":\\"new\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"new/dir\\",\\"name\\":\\"dir\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"papers\\",\\"name\\":\\"papers\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"papers/deep\\",\\"name\\":\\"deep\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"papers/deep/b.txt\\",\\"name\\":\\"b.txt\\",\\"size\\":\\"4\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\",\\"pinned\\":true},{\\"path\\":\\"abs\\",\\"name\\":\\"abs\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"all.md\\",\\"name\\":\\"all.md\\",\\"size\\":\\"3\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\",\\"pinned\\":true},{\\"path\\":\\"data.json\\",\\"name\\":\\"data.json\\",\\"size\\":\\"2\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"moved.md\\",\\"name\\":\\"moved.md\\",\\"size\\":\\"1\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\",\\"pinned\\":true},{\\"path\\":\\"pic.png\\",\\"name\\":\\"pic.png\\",\\"size\\":\\"8\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}]}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"path":"all.md"} | 400 "{\\"code\\":\\"invalid_argument\\",\\"message\\":\\"update_mask is required\\"}"",
   "ListFiles {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"recursive":true} | 200 "{\\"files\\":[{\\"path\\":\\"new\\",\\"name\\":\\"new\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"new/dir\\",\\"name\\":\\"dir\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"papers\\",\\"name\\":\\"papers\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"papers/deep\\",\\"name\\":\\"deep\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"papers/deep/b.txt\\",\\"name\\":\\"b.txt\\",\\"size\\":\\"4\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\",\\"pinned\\":true},{\\"path\\":\\"abs\\",\\"name\\":\\"abs\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"all.md\\",\\"name\\":\\"all.md\\",\\"size\\":\\"3\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\",\\"pinned\\":true},{\\"path\\":\\"data.json\\",\\"name\\":\\"data.json\\",\\"size\\":\\"2\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"moved.md\\",\\"name\\":\\"moved.md\\",\\"size\\":\\"1\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\",\\"pinned\\":true},{\\"path\\":\\"pic.png\\",\\"name\\":\\"pic.png\\",\\"size\\":\\"8\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}]}"",
@@ -685,8 +838,12 @@ exports[`Rust front FileService writes > keeps project files the same either way
   "SearchFiles {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"query":"a","content":true} | 400 "{\\"code\\":\\"invalid_argument\\",\\"message\\":\\"project files are searched by name\\"}"",
   "SearchFiles {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"query":"a","path":"nope"} | 200 "{}"",
   "DeleteFile {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"path":"papers"} | 200 "{}"",
+  "papers/: gone",
+  "papers/deep/: gone",
+  "papers/deep/b.txt: gone",
   "ListFiles {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"recursive":true} | 200 "{\\"files\\":[{\\"path\\":\\"new\\",\\"name\\":\\"new\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"new/dir\\",\\"name\\":\\"dir\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"abs\\",\\"name\\":\\"abs\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"all.md\\",\\"name\\":\\"all.md\\",\\"size\\":\\"3\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\",\\"pinned\\":true},{\\"path\\":\\"data.json\\",\\"name\\":\\"data.json\\",\\"size\\":\\"2\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"moved.md\\",\\"name\\":\\"moved.md\\",\\"size\\":\\"1\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\",\\"pinned\\":true},{\\"path\\":\\"pic.png\\",\\"name\\":\\"pic.png\\",\\"size\\":\\"8\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}]}"",
   "DeleteFile {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"path":"all.md"} | 200 "{}"",
+  "all.md: gone",
   "ListFiles {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"recursive":true} | 200 "{\\"files\\":[{\\"path\\":\\"new\\",\\"name\\":\\"new\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"new/dir\\",\\"name\\":\\"dir\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"abs\\",\\"name\\":\\"abs\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"data.json\\",\\"name\\":\\"data.json\\",\\"size\\":\\"2\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"moved.md\\",\\"name\\":\\"moved.md\\",\\"size\\":\\"1\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\",\\"pinned\\":true},{\\"path\\":\\"pic.png\\",\\"name\\":\\"pic.png\\",\\"size\\":\\"8\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}]}"",
   "DeleteFile {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"path":"none"} | 404 "{\\"code\\":\\"not_found\\",\\"message\\":\\"File not found\\"}"",
   "ListFiles {"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"group-shared"},"recursive":true} | 200 "{\\"files\\":[{\\"path\\":\\"new\\",\\"name\\":\\"new\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"new/dir\\",\\"name\\":\\"dir\\",\\"isDir\\":true,\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"abs\\",\\"name\\":\\"abs\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"data.json\\",\\"name\\":\\"data.json\\",\\"size\\":\\"2\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},{\\"path\\":\\"moved.md\\",\\"name\\":\\"moved.md\\",\\"size\\":\\"1\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\",\\"pinned\\":true},{\\"path\\":\\"pic.png\\",\\"name\\":\\"pic.png\\",\\"size\\":\\"8\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}]}"",
@@ -709,31 +866,84 @@ exports[`Rust front FileService writes > keeps project files the same either way
 ]
 `;
 
-exports[`Rust front FileService writes > keeps task folders the same either way 1`] = `
+exports[`Rust front FileService writes > keeps task folders 1`] = `
 [
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"}} | 200 "{\\"files\\":[{\\"isDir\\":true,\\"task\\":{\\"taskRootPath\\":\\"OWN/repos/ws-rust-front-file-writes/tasks\\",\\"absolutePath\\":\\"OWN/repos/ws-rust-front-file-writes/tasks\\"}}]}"",
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-other"}} | 200 "{\\"files\\":[{\\"isDir\\":true,\\"task\\":{\\"taskRootPath\\":\\"OWN/repos/ws-rust-front-other/tasks\\",\\"absolutePath\\":\\"OWN/repos/ws-rust-front-other/tasks\\"}}]}"",
   "CreateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"feature","isDir":true} | 200 "{\\"file\\":{\\"path\\":\\"feature\\",\\"name\\":\\"feature\\",\\"isDir\\":true}}"",
+  "ws-rust-front-file-writes/tasks/: ",
+  "ws-rust-front-file-writes/tasks/feature/: ",
   "CreateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"feature","isDir":true} | 200 "{\\"file\\":{\\"path\\":\\"feature\\",\\"name\\":\\"feature\\",\\"isDir\\":true}}"",
   "CreateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"feature/part","isDir":true} | 200 "{\\"file\\":{\\"path\\":\\"feature/part\\",\\"name\\":\\"part\\",\\"isDir\\":true}}"",
+  "ws-rust-front-file-writes/tasks/feature/part/: ",
   "CreateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"","isDir":true} | 400 "{\\"code\\":\\"invalid_argument\\",\\"message\\":\\"path is required\\"}"",
   "CreateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"../out","isDir":true} | 403 "{\\"code\\":\\"permission_denied\\",\\"message\\":\\"Access denied: path is outside tasks folder\\"}"",
   "CreateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"none/x","isDir":true} | 200 "{\\"file\\":{\\"path\\":\\"none/x\\",\\"name\\":\\"x\\",\\"isDir\\":true}}"",
+  "ws-rust-front-file-writes/tasks/none/: ",
+  "ws-rust-front-file-writes/tasks/none/x/: ",
   "CreateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"one.md"} | 200 "{\\"file\\":{\\"path\\":\\"one.md\\",\\"name\\":\\"one.md\\"}}"",
+  "ws-rust-front-file-writes/tasks/one.md: ---
+status: pending
+---
+
+# one
+",
   "CreateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"one.md"} | 409 "{\\"code\\":\\"already_exists\\",\\"message\\":\\"File already exists\\"}"",
   "CreateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"feature/two.plan.md"} | 200 "{\\"file\\":{\\"path\\":\\"feature/two.plan.md\\",\\"name\\":\\"two.plan.md\\"}}"",
+  "ws-rust-front-file-writes/tasks/feature/two.plan.md: ---
+status: pending
+---
+
+# two
+",
   "CreateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"feature/two.spec.md"} | 200 "{\\"file\\":{\\"path\\":\\"feature/two.spec.md\\",\\"name\\":\\"two.spec.md\\"}}"",
+  "ws-rust-front-file-writes/tasks/feature/two.spec.md: ---
+status: pending
+---
+
+# two
+",
   "CreateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"feature\\\\back.MD"} | 200 "{\\"file\\":{\\"path\\":\\"feature/back.md\\",\\"name\\":\\"back.md\\"}}"",
+  "ws-rust-front-file-writes/tasks/feature/back.md: ---
+status: pending
+---
+
+# back
+",
   "CreateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"a.b.c.md"} | 200 "{\\"file\\":{\\"path\\":\\"a.b.c.md\\",\\"name\\":\\"a.b.c.md\\"}}"",
+  "ws-rust-front-file-writes/tasks/a.b.c.md: ---
+status: pending
+---
+
+# a.b
+",
   "CreateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":".md"} | 400 "{\\"code\\":\\"invalid_argument\\",\\"message\\":\\"Missing required field: name\\"}"",
   "CreateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"x..md"} | 200 "{\\"file\\":{\\"path\\":\\"x.md\\",\\"name\\":\\"x.md\\"}}"",
+  "ws-rust-front-file-writes/tasks/x.md: ---
+status: pending
+---
+
+# x
+",
   "CreateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"one.txt"} | 400 "{\\"code\\":\\"invalid_argument\\",\\"message\\":\\"task files end in .md\\"}"",
   "CreateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"x.md","content":"x"} | 400 "{\\"code\\":\\"invalid_argument\\",\\"message\\":\\"task files are created from the template; write content after\\"}"",
   "CreateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"x.md","binary":true} | 400 "{\\"code\\":\\"invalid_argument\\",\\"message\\":\\"task files are created from the template; write content after\\"}"",
   "CreateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"../x.md"} | 403 "{\\"code\\":\\"permission_denied\\",\\"message\\":\\"Access denied: path is outside tasks folder\\"}"",
   "CreateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"none/x.md"} | 200 "{\\"file\\":{\\"path\\":\\"none/x.md\\",\\"name\\":\\"x.md\\"}}"",
+  "ws-rust-front-file-writes/tasks/none/x.md: ---
+status: pending
+---
+
+# x
+",
   "CreateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":""} | 400 "{\\"code\\":\\"invalid_argument\\",\\"message\\":\\"path is required\\"}"",
   "CreateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"feature/README.md"} | 200 "{\\"file\\":{\\"path\\":\\"feature/README.md\\",\\"name\\":\\"README.md\\"}}"",
+  "ws-rust-front-file-writes/tasks/feature/README.md: ---
+status: pending
+---
+
+# README
+",
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"}} | 200 3584 characters, 0fe6fff7b559033ea53528f16f95f5fae5681a62b7c3061798438e0adb23f4fe",
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-other"}} | 200 "{\\"files\\":[{\\"isDir\\":true,\\"task\\":{\\"taskRootPath\\":\\"OWN/repos/ws-rust-front-other/tasks\\",\\"absolutePath\\":\\"OWN/repos/ws-rust-front-other/tasks\\"}}]}"",
   "CreateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes","name":"/x"},"path":"x.md"} | 400 "{\\"code\\":\\"invalid_argument\\",\\"message\\":\\"task files are created in the repo's own task root\\"}"",
@@ -756,6 +966,11 @@ exports[`Rust front FileService writes > keeps task folders the same either way 
   "GetFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes","name":"/nowhere"},"path":"extra.md"} | 403 "{\\"code\\":\\"permission_denied\\",\\"message\\":\\"Access denied: path is outside tasks folder\\"}"",
   "GetFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"one.md"} | 200 "{\\"file\\":{\\"path\\":\\"one.md\\",\\"name\\":\\"one.md\\",\\"size\\":\\"31\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"},\\"content\\":\\"---\\\\nstatus: pending\\\\n---\\\\n\\\\n# one\\\\n\\",\\"mimeType\\":\\"text/markdown\\"}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"one.md","updateMask":"content","content":"---\\nstatus: in-progress\\n---\\né\\n","baseRevision":"TIME"} | 200 "{\\"file\\":{\\"path\\":\\"one.md\\",\\"name\\":\\"one.md\\",\\"size\\":\\"31\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\"}}"",
+  "ws-rust-front-file-writes/tasks/one.md: ---
+status: in-progress
+---
+é
+",
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"}} | 200 3588 characters, c7dc045c0b7094410e43c3756dcb9c937fce3b9f1ff4dfc7c8fb426d9dc8a6f4",
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-other"}} | 200 "{\\"files\\":[{\\"isDir\\":true,\\"task\\":{\\"taskRootPath\\":\\"OWN/repos/ws-rust-front-other/tasks\\",\\"absolutePath\\":\\"OWN/repos/ws-rust-front-other/tasks\\"}}]}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"one.md","updateMask":"content","content":"stale","baseRevision":"1"} | 409 "{\\"code\\":\\"aborted\\",\\"message\\":\\"the file changed since it was read\\"}"",
@@ -783,6 +998,11 @@ exports[`Rust front FileService writes > keeps task folders the same either way 
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"}} | 200 3588 characters, c7dc045c0b7094410e43c3756dcb9c937fce3b9f1ff4dfc7c8fb426d9dc8a6f4",
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-other"}} | 200 "{\\"files\\":[{\\"isDir\\":true,\\"task\\":{\\"taskRootPath\\":\\"OWN/repos/ws-rust-front-other/tasks\\",\\"absolutePath\\":\\"OWN/repos/ws-rust-front-other/tasks\\"}}]}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"one.md","updateMask":"task.status","file":{"task":{"status":"done"}}} | 200 "{\\"file\\":{\\"path\\":\\"one.md\\",\\"name\\":\\"one.md\\",\\"task\\":{\\"status\\":\\"done\\"}}}"",
+  "ws-rust-front-file-writes/tasks/one.md: ---
+status: done
+---
+é
+",
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"}} | 200 3581 characters, dcd58db3750a095c854dfc914b253a38269e8219bc54f60cb39a34487eb035b7",
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-other"}} | 200 "{\\"files\\":[{\\"isDir\\":true,\\"task\\":{\\"taskRootPath\\":\\"OWN/repos/ws-rust-front-other/tasks\\",\\"absolutePath\\":\\"OWN/repos/ws-rust-front-other/tasks\\"}}]}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"one.md","updateMask":"task.status","file":{"task":{"status":"nearly"}}} | 400 "{\\"code\\":\\"invalid_argument\\",\\"message\\":\\"Invalid status. Must be one of: pending, in-progress, done, future\\"}"",
@@ -795,9 +1015,20 @@ exports[`Rust front FileService writes > keeps task folders the same either way 
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"}} | 200 3581 characters, dcd58db3750a095c854dfc914b253a38269e8219bc54f60cb39a34487eb035b7",
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-other"}} | 200 "{\\"files\\":[{\\"isDir\\":true,\\"task\\":{\\"taskRootPath\\":\\"OWN/repos/ws-rust-front-other/tasks\\",\\"absolutePath\\":\\"OWN/repos/ws-rust-front-other/tasks\\"}}]}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"a.b.c.md","updateMask":"content,task.status","content":"both\\n","file":{"task":{"status":"future"}}} | 200 "{\\"file\\":{\\"path\\":\\"a.b.c.md\\",\\"name\\":\\"a.b.c.md\\",\\"size\\":\\"5\\",\\"revision\\":\\"TIME\\",\\"updatedAt\\":\\"TIME\\",\\"task\\":{\\"status\\":\\"future\\"}}}"",
+  "ws-rust-front-file-writes/tasks/a.b.c.md: ---
+status: future
+---
+both
+",
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"}} | 200 3580 characters, d51fc82f903db944f505deb2d291436b8f99395c4503ffea281dec1ff79b9ea4",
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-other"}} | 200 "{\\"files\\":[{\\"isDir\\":true,\\"task\\":{\\"taskRootPath\\":\\"OWN/repos/ws-rust-front-other/tasks\\",\\"absolutePath\\":\\"OWN/repos/ws-rust-front-other/tasks\\"}}]}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"one.md","updateMask":"name","file":{"name":"uno"}} | 200 "{\\"file\\":{\\"path\\":\\"uno.md\\",\\"name\\":\\"uno.md\\"}}"",
+  "ws-rust-front-file-writes/tasks/one.md: gone",
+  "ws-rust-front-file-writes/tasks/uno.md: ---
+status: done
+---
+é
+",
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"}} | 200 3580 characters, ae1be14ebc9d653db669f33a3f0f20886f45b8641f1e196c4cc09c1f9a2a4198",
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-other"}} | 200 "{\\"files\\":[{\\"isDir\\":true,\\"task\\":{\\"taskRootPath\\":\\"OWN/repos/ws-rust-front-other/tasks\\",\\"absolutePath\\":\\"OWN/repos/ws-rust-front-other/tasks\\"}}]}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"uno.md","updateMask":"name"} | 400 "{\\"code\\":\\"invalid_argument\\",\\"message\\":\\"file.name is required\\"}"",
@@ -807,15 +1038,69 @@ exports[`Rust front FileService writes > keeps task folders the same either way 
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"}} | 200 3580 characters, ae1be14ebc9d653db669f33a3f0f20886f45b8641f1e196c4cc09c1f9a2a4198",
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-other"}} | 200 "{\\"files\\":[{\\"isDir\\":true,\\"task\\":{\\"taskRootPath\\":\\"OWN/repos/ws-rust-front-other/tasks\\",\\"absolutePath\\":\\"OWN/repos/ws-rust-front-other/tasks\\"}}]}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"feature","updateMask":"name","file":{"name":"big"}} | 200 "{\\"file\\":{\\"path\\":\\"big\\",\\"name\\":\\"big\\"}}"",
+  "ws-rust-front-file-writes/tasks/feature/: gone",
+  "ws-rust-front-file-writes/tasks/feature/back.md: gone",
+  "ws-rust-front-file-writes/tasks/feature/part/: gone",
+  "ws-rust-front-file-writes/tasks/feature/README.md: gone",
+  "ws-rust-front-file-writes/tasks/feature/two.plan.md: gone",
+  "ws-rust-front-file-writes/tasks/feature/two.spec.md: gone",
+  "ws-rust-front-file-writes/tasks/big/: ",
+  "ws-rust-front-file-writes/tasks/big/back.md: ---
+status: pending
+---
+
+# back
+",
+  "ws-rust-front-file-writes/tasks/big/part/: ",
+  "ws-rust-front-file-writes/tasks/big/README.md: ---
+status: pending
+---
+
+# README
+",
+  "ws-rust-front-file-writes/tasks/big/two.plan.md: ---
+status: pending
+---
+
+# two
+",
+  "ws-rust-front-file-writes/tasks/big/two.spec.md: ---
+status: pending
+---
+
+# two
+",
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"}} | 200 3504 characters, 218b48b1abb6806983e45153fbe1b5e89a03a2c4ce919fe39b0e771be69ac06e",
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-other"}} | 200 "{\\"files\\":[{\\"isDir\\":true,\\"task\\":{\\"taskRootPath\\":\\"OWN/repos/ws-rust-front-other/tasks\\",\\"absolutePath\\":\\"OWN/repos/ws-rust-front-other/tasks\\"}}]}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"big/two.plan.md","updateMask":"name","file":{"name":"zwei"}} | 200 "{\\"file\\":{\\"path\\":\\"big/zwei.plan.md\\",\\"name\\":\\"zwei.plan.md\\"}}"",
+  "ws-rust-front-file-writes/tasks/big/two.plan.md: gone",
+  "ws-rust-front-file-writes/tasks/big/two.spec.md: gone",
+  "ws-rust-front-file-writes/tasks/big/zwei.plan.md: ---
+status: pending
+---
+
+# two
+",
+  "ws-rust-front-file-writes/tasks/big/zwei.spec.md: ---
+status: pending
+---
+
+# two
+",
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"}} | 200 3512 characters, 9f641b1d17783c1e50361f8ccce9a0e03ffd3ab4f45ea2ff41da4b5c46df9086",
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-other"}} | 200 "{\\"files\\":[{\\"isDir\\":true,\\"task\\":{\\"taskRootPath\\":\\"OWN/repos/ws-rust-front-other/tasks\\",\\"absolutePath\\":\\"OWN/repos/ws-rust-front-other/tasks\\"}}]}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"uno.md","updateMask":"path","file":{"path":"big/uno.md"}} | 200 "{\\"file\\":{\\"path\\":\\"big/uno.md\\",\\"name\\":\\"uno.md\\"}}"",
+  "ws-rust-front-file-writes/tasks/uno.md: gone",
+  "ws-rust-front-file-writes/tasks/big/uno.md: ---
+status: done
+---
+é
+",
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"}} | 200 3545 characters, e31cf24b6addcee6ee7a5159a374e37bd5ab01366264d1fdd630b913283d5fb7",
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-other"}} | 200 "{\\"files\\":[{\\"isDir\\":true,\\"task\\":{\\"taskRootPath\\":\\"OWN/repos/ws-rust-front-other/tasks\\",\\"absolutePath\\":\\"OWN/repos/ws-rust-front-other/tasks\\"}}]}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"big/part","updateMask":"path","file":{"path":"part"}} | 200 "{\\"file\\":{\\"path\\":\\"part\\",\\"name\\":\\"part\\"}}"",
+  "ws-rust-front-file-writes/tasks/big/part/: gone",
+  "ws-rust-front-file-writes/tasks/part/: ",
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"}} | 200 3533 characters, e50fea138c7b53dc93010a8035b5a3345f912f041efaf2f67e8bde61d6ad589a",
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-other"}} | 200 "{\\"files\\":[{\\"isDir\\":true,\\"task\\":{\\"taskRootPath\\":\\"OWN/repos/ws-rust-front-other/tasks\\",\\"absolutePath\\":\\"OWN/repos/ws-rust-front-other/tasks\\"}}]}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"none.md","updateMask":"path","file":{"path":"big/x.md"}} | 404 "{\\"code\\":\\"not_found\\",\\"message\\":\\"Source file or folder not found\\"}"",
@@ -825,6 +1110,14 @@ exports[`Rust front FileService writes > keeps task folders the same either way 
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"}} | 200 3533 characters, e50fea138c7b53dc93010a8035b5a3345f912f041efaf2f67e8bde61d6ad589a",
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-other"}} | 200 "{\\"files\\":[{\\"isDir\\":true,\\"task\\":{\\"taskRootPath\\":\\"OWN/repos/ws-rust-front-other/tasks\\",\\"absolutePath\\":\\"OWN/repos/ws-rust-front-other/tasks\\"}}]}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"big/uno.md","updateMask":"path","file":{"path":"uno.md"},"destinationRoot":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-other"}} | 200 "{\\"file\\":{\\"path\\":\\"uno.md\\",\\"name\\":\\"uno.md\\"}}"",
+  "ws-rust-front-file-writes/tasks/big/uno.md: gone",
+  "ws-rust-front-other/: ",
+  "ws-rust-front-other/tasks/: ",
+  "ws-rust-front-other/tasks/uno.md: ---
+status: done
+---
+é
+",
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"}} | 200 3238 characters, bd06fa4510f61d54b0114d6cb0c9b044772d97f510ea4aadabd789d9ae212b94",
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-other"}} | 200 "{\\"files\\":[{\\"isDir\\":true,\\"task\\":{\\"taskRootPath\\":\\"OWN/repos/ws-rust-front-other/tasks\\",\\"absolutePath\\":\\"OWN/repos/ws-rust-front-other/tasks\\"}},{\\"path\\":\\"uno.md\\",\\"name\\":\\"uno.md\\",\\"updatedAt\\":\\"TIME\\",\\"task\\":{\\"depth\\":1,\\"taskRootPath\\":\\"OWN/repos/ws-rust-front-other/tasks\\",\\"absolutePath\\":\\"OWN/repos/ws-rust-front-other/tasks/uno.md\\",\\"baseName\\":\\"uno\\",\\"status\\":\\"done\\"}}]}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"a.b.c.md","updateMask":"path","file":{"path":"x"},"destinationRoot":{"id":"no-such-repo"}} | 404 "{\\"code\\":\\"not_found\\",\\"message\\":\\"Destination workspace not found\\"}"",
@@ -834,9 +1127,70 @@ exports[`Rust front FileService writes > keeps task folders the same either way 
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"}} | 200 3238 characters, bd06fa4510f61d54b0114d6cb0c9b044772d97f510ea4aadabd789d9ae212b94",
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-other"}} | 200 "{\\"files\\":[{\\"isDir\\":true,\\"task\\":{\\"taskRootPath\\":\\"OWN/repos/ws-rust-front-other/tasks\\",\\"absolutePath\\":\\"OWN/repos/ws-rust-front-other/tasks\\"}},{\\"path\\":\\"uno.md\\",\\"name\\":\\"uno.md\\",\\"updatedAt\\":\\"TIME\\",\\"task\\":{\\"depth\\":1,\\"taskRootPath\\":\\"OWN/repos/ws-rust-front-other/tasks\\",\\"absolutePath\\":\\"OWN/repos/ws-rust-front-other/tasks/uno.md\\",\\"baseName\\":\\"uno\\",\\"status\\":\\"done\\"}}]}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"big","updateMask":"task.archived","file":{"task":{"archived":true}}} | 200 "{\\"file\\":{\\"path\\":\\"archive/big\\",\\"name\\":\\"big\\",\\"task\\":{\\"archived\\":true}}}"",
+  "ws-rust-front-file-writes/tasks/big/: gone",
+  "ws-rust-front-file-writes/tasks/big/back.md: gone",
+  "ws-rust-front-file-writes/tasks/big/README.md: gone",
+  "ws-rust-front-file-writes/tasks/big/zwei.plan.md: gone",
+  "ws-rust-front-file-writes/tasks/big/zwei.spec.md: gone",
+  "ws-rust-front-file-writes/tasks/archive/: ",
+  "ws-rust-front-file-writes/tasks/archive/big/: ",
+  "ws-rust-front-file-writes/tasks/archive/big/back.md: ---
+status: pending
+---
+
+# back
+",
+  "ws-rust-front-file-writes/tasks/archive/big/README.md: ---
+status: pending
+---
+
+# README
+",
+  "ws-rust-front-file-writes/tasks/archive/big/zwei.plan.md: ---
+status: pending
+---
+
+# two
+",
+  "ws-rust-front-file-writes/tasks/archive/big/zwei.spec.md: ---
+status: pending
+---
+
+# two
+",
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"}} | 200 3365 characters, e9e2fada1cdc184a5a84e1fd4a8c91ab49f7dd13ff39a77089bbab18c39f2f4b",
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-other"}} | 200 "{\\"files\\":[{\\"isDir\\":true,\\"task\\":{\\"taskRootPath\\":\\"OWN/repos/ws-rust-front-other/tasks\\",\\"absolutePath\\":\\"OWN/repos/ws-rust-front-other/tasks\\"}},{\\"path\\":\\"uno.md\\",\\"name\\":\\"uno.md\\",\\"updatedAt\\":\\"TIME\\",\\"task\\":{\\"depth\\":1,\\"taskRootPath\\":\\"OWN/repos/ws-rust-front-other/tasks\\",\\"absolutePath\\":\\"OWN/repos/ws-rust-front-other/tasks/uno.md\\",\\"baseName\\":\\"uno\\",\\"status\\":\\"done\\"}}]}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"archive/big","updateMask":"task.archived"} | 200 "{\\"file\\":{\\"path\\":\\"big\\",\\"name\\":\\"big\\",\\"task\\":{}}}"",
+  "ws-rust-front-file-writes/tasks/archive/big/: gone",
+  "ws-rust-front-file-writes/tasks/archive/big/back.md: gone",
+  "ws-rust-front-file-writes/tasks/archive/big/README.md: gone",
+  "ws-rust-front-file-writes/tasks/archive/big/zwei.plan.md: gone",
+  "ws-rust-front-file-writes/tasks/archive/big/zwei.spec.md: gone",
+  "ws-rust-front-file-writes/tasks/big/: ",
+  "ws-rust-front-file-writes/tasks/big/back.md: ---
+status: pending
+---
+
+# back
+",
+  "ws-rust-front-file-writes/tasks/big/README.md: ---
+status: pending
+---
+
+# README
+",
+  "ws-rust-front-file-writes/tasks/big/zwei.plan.md: ---
+status: pending
+---
+
+# two
+",
+  "ws-rust-front-file-writes/tasks/big/zwei.spec.md: ---
+status: pending
+---
+
+# two
+",
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"}} | 200 3501 characters, 2df8a11726f58ccd11d6213347c1b2a538276d8df579d32af9c283c6c835fb44",
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-other"}} | 200 "{\\"files\\":[{\\"isDir\\":true,\\"task\\":{\\"taskRootPath\\":\\"OWN/repos/ws-rust-front-other/tasks\\",\\"absolutePath\\":\\"OWN/repos/ws-rust-front-other/tasks\\"}},{\\"path\\":\\"uno.md\\",\\"name\\":\\"uno.md\\",\\"updatedAt\\":\\"TIME\\",\\"task\\":{\\"depth\\":1,\\"taskRootPath\\":\\"OWN/repos/ws-rust-front-other/tasks\\",\\"absolutePath\\":\\"OWN/repos/ws-rust-front-other/tasks/uno.md\\",\\"baseName\\":\\"uno\\",\\"status\\":\\"done\\"}}]}"",
   "UpdateFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"none.md","updateMask":"task.archived","file":{"task":{"archived":true}}} | 404 "{\\"code\\":\\"not_found\\",\\"message\\":\\"File or folder not found\\"}"",
@@ -844,11 +1198,24 @@ exports[`Rust front FileService writes > keeps task folders the same either way 
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-other"}} | 200 "{\\"files\\":[{\\"isDir\\":true,\\"task\\":{\\"taskRootPath\\":\\"OWN/repos/ws-rust-front-other/tasks\\",\\"absolutePath\\":\\"OWN/repos/ws-rust-front-other/tasks\\"}},{\\"path\\":\\"uno.md\\",\\"name\\":\\"uno.md\\",\\"updatedAt\\":\\"TIME\\",\\"task\\":{\\"depth\\":1,\\"taskRootPath\\":\\"OWN/repos/ws-rust-front-other/tasks\\",\\"absolutePath\\":\\"OWN/repos/ws-rust-front-other/tasks/uno.md\\",\\"baseName\\":\\"uno\\",\\"status\\":\\"done\\"}}]}"",
   "SearchFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"query":"x"} | 501 "unimplemented"",
   "DeleteFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"a.b.c.md"} | 200 "{}"",
+  "ws-rust-front-file-writes/tasks/a.b.c.md: gone",
   "DeleteFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"big"} | 200 "{}"",
+  "ws-rust-front-file-writes/tasks/big/: gone",
+  "ws-rust-front-file-writes/tasks/big/back.md: gone",
+  "ws-rust-front-file-writes/tasks/big/README.md: gone",
+  "ws-rust-front-file-writes/tasks/big/zwei.plan.md: gone",
+  "ws-rust-front-file-writes/tasks/big/zwei.spec.md: gone",
   "DeleteFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"none.md"} | 404 "{\\"code\\":\\"not_found\\",\\"message\\":\\"File or folder not found\\"}"",
   "DeleteFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"../x"} | 403 "{\\"code\\":\\"permission_denied\\",\\"message\\":\\"Access denied: path is outside tasks folder\\"}"",
   "DeleteFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":""} | 400 "{\\"code\\":\\"invalid_argument\\",\\"message\\":\\"path is required\\"}"",
   "DeleteFile {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"},"path":"."} | 200 "{}"",
+  "ws-rust-front-file-writes/tasks/: gone",
+  "ws-rust-front-file-writes/tasks/archive/: gone",
+  "ws-rust-front-file-writes/tasks/none/: gone",
+  "ws-rust-front-file-writes/tasks/none/x/: gone",
+  "ws-rust-front-file-writes/tasks/none/x.md: gone",
+  "ws-rust-front-file-writes/tasks/part/: gone",
+  "ws-rust-front-file-writes/tasks/x.md: gone",
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-file-writes"}} | 200 "{\\"files\\":[{\\"isDir\\":true,\\"task\\":{\\"taskRootPath\\":\\"OWN/repos/ws-rust-front-file-writes/tasks\\",\\"absolutePath\\":\\"OWN/repos/ws-rust-front-file-writes/tasks\\"}}]}"",
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"ws-rust-front-other"}} | 200 "{\\"files\\":[{\\"isDir\\":true,\\"task\\":{\\"taskRootPath\\":\\"OWN/repos/ws-rust-front-other/tasks\\",\\"absolutePath\\":\\"OWN/repos/ws-rust-front-other/tasks\\"}},{\\"path\\":\\"uno.md\\",\\"name\\":\\"uno.md\\",\\"updatedAt\\":\\"TIME\\",\\"task\\":{\\"depth\\":1,\\"taskRootPath\\":\\"OWN/repos/ws-rust-front-other/tasks\\",\\"absolutePath\\":\\"OWN/repos/ws-rust-front-other/tasks/uno.md\\",\\"baseName\\":\\"uno\\",\\"status\\":\\"done\\"}}]}"",
   "ListFiles {"root":{"kind":"ROOT_KIND_TASKS","id":"no-such-repo"}} | 404 "{\\"code\\":\\"not_found\\",\\"message\\":\\"Workspace not found\\"}"",
@@ -866,7 +1233,7 @@ exports[`Rust front FileService writes > keeps task folders the same either way 
 ]
 `;
 
-exports[`Rust front FileService writes > keeps the notes roots the same either way 1`] = `
+exports[`Rust front FileService writes > keeps the notes roots 1`] = `
 [
   "ListRoots {"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"} | 200 {"roots":[{"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"label":"Notes","isDefault":true}],"maxAdditional":10}",
   "CreateRoot {"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes","path":"docs"} | 200 {"root":{"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes","name":"docs"},"label":"docs"}}",
@@ -908,10 +1275,22 @@ exports[`Rust front FileService writes > keeps the notes roots the same either w
   "ListRoots {"id":"ws-rust-front-file-writes"} | 400 {"code":"invalid_argument","message":"only notes roots are named"}",
   "ListRoots {"kind":"ROOT_KIND_NOTES","id":"global-workspace-00"} | 200 {"roots":[{"root":{"kind":"ROOT_KIND_NOTES","id":"global-workspace-00"},"label":"Notes","isDefault":true}],"maxAdditional":10}",
   "ListRoots {"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"} | 200 {"roots":[{"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"label":"Notes","isDefault":true},{"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes","name":"./src"},"label":"./src"},{"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes","name":"more/0"},"label":"more/0"},{"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes","name":"more/1"},"label":"more/1"},{"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes","name":"more/2"},"label":"more/2"},{"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes","name":"more/4"},"label":"more/4"},{"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes","name":"more/5"},"label":"more/5"},{"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes","name":"more/6"},"label":"more/6"},{"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes","name":"more/7"},"label":"more/7"}],"maxAdditional":10}",
+  "preferences.json: {
+  "additionalNotesRoots": [
+    "./src",
+    "more/0",
+    "more/1",
+    "more/2",
+    "more/4",
+    "more/5",
+    "more/6",
+    "more/7"
+  ]
+}",
 ]
 `;
 
-exports[`Rust front FileService writes > previews files the same either way 1`] = `
+exports[`Rust front FileService writes > previews files 1`] = `
 [
   "GetFile {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":"README.md","view":"FILE_VIEW_PREVIEW"} | 200 "{\\"preview\\":{\\"kind\\":\\"PREVIEW_KIND_FILE\\",\\"path\\":\\"OWN/README.md\\",\\"resolvedRepoId\\":\\"ws-rust-front-file-writes\\",\\"name\\":\\"README.md\\",\\"lines\\":[\\"# Title\\",\\"foo bar FOO\\",\\"\\\\\\"quoted\\\\\\" é 😀 foo\\"],\\"totalLines\\":3,\\"language\\":\\"md\\",\\"mtimeMs\\":0}}"",
   "GetFile {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":"src","view":"FILE_VIEW_PREVIEW"} | 200 "{\\"preview\\":{\\"kind\\":\\"PREVIEW_KIND_DIRECTORY\\",\\"path\\":\\"OWN/src\\",\\"resolvedRepoId\\":\\"ws-rust-front-file-writes\\",\\"name\\":\\"src\\",\\"entries\\":[{\\"name\\":\\"deep\\",\\"isDir\\":true},{\\"name\\":\\"a.ts\\"}],\\"totalEntries\\":2}}"",
@@ -1114,7 +1493,7 @@ exports[`Rust front FileService writes > previews files the same either way 1`] 
 ]
 `;
 
-exports[`Rust front FileService writes > reads files by their server path the same either way 1`] = `
+exports[`Rust front FileService writes > reads files by their server path 1`] = `
 [
   "GetFile {"root":{"kind":"ROOT_KIND_SERVER"},"path":"OWN/README.md"} | 200 "{\\"file\\":{\\"path\\":\\"OWN/README.md\\",\\"name\\":\\"README.md\\",\\"size\\":\\"41\\"},\\"content\\":\\"# Title\\\\nfoo bar FOO\\\\n\\\\\\"quoted\\\\\\" é 😀 foo\\\\n\\",\\"mimeType\\":\\"text/markdown\\"}"",
   "GetFile {"root":{"kind":"ROOT_KIND_SERVER"},"path":"OWN/src/a.ts"} | 200 "{\\"file\\":{\\"path\\":\\"OWN/src/a.ts\\",\\"name\\":\\"a.ts\\",\\"size\\":\\"44\\"},\\"content\\":\\"export const foo = 1;\\\\nconst food = foo + 2;\\\\n\\",\\"mimeType\\":\\"application/typescript\\"}"",
@@ -1153,24 +1532,38 @@ exports[`Rust front FileService writes > reads files by their server path the sa
 exports[`Rust front FileService writes > refuses stale repo-file saves and chains revisions across accepted saves 1`] = `
 [
   "CreateFile {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":"revision.txt","content":"one"} | 200 {"file":{"path":"revision.txt","name":"revision.txt","size":"3","revision":"7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed"}}",
+  "revision.txt: one",
   "GetFile {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":"revision.txt"} | 200 {"file":{"path":"revision.txt","name":"revision.txt","size":"3","revision":"7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed"},"content":"one","mimeType":"text/plain"}",
   "UpdateFile {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":"revision.txt","content":"mine","baseRevision":"7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed","updateMask":"content"} | 409 {"code":"aborted","message":"revision.txt changed on disk"}",
   "UpdateFile {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":"revision.txt","content":"mine","baseRevision":"stale","updateMask":"content"} | 409 {"code":"aborted","message":"revision.txt changed on disk"}",
   "GetFile {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":"revision.txt"} | 200 {"file":{"path":"revision.txt","name":"revision.txt","size":"5","revision":"804f51f71254c4081e37e7c887073560f4a6fa6cdad202e9ac67e032c43ed1e1"},"content":"newer","mimeType":"text/plain"}",
   "UpdateFile {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":"revision.txt","content":"two","baseRevision":"804f51f71254c4081e37e7c887073560f4a6fa6cdad202e9ac67e032c43ed1e1","updateMask":"content"} | 200 {"file":{"path":"revision.txt","name":"revision.txt","size":"3","revision":"3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3"}}",
+  "revision.txt: two",
   "GetFile {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":"revision.txt"} | 200 {"file":{"path":"revision.txt","name":"revision.txt","size":"3","revision":"3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3"},"content":"two","mimeType":"text/plain"}",
   "UpdateFile {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":"revision.txt","content":"three","baseRevision":"3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3","updateMask":"content"} | 200 {"file":{"path":"revision.txt","name":"revision.txt","size":"5","revision":"8b5b9db0c13db24256c829aa364aa90c6d2eba318b9232a4ab9313b954d3555f"}}",
+  "revision.txt: three",
   "GetFile {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":"revision.txt"} | 200 {"file":{"path":"revision.txt","name":"revision.txt","size":"5","revision":"8b5b9db0c13db24256c829aa364aa90c6d2eba318b9232a4ab9313b954d3555f"},"content":"three","mimeType":"text/plain"}",
   "UpdateFile {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":"revision.txt","content":"mine","baseRevision":"8b5b9db0c13db24256c829aa364aa90c6d2eba318b9232a4ab9313b954d3555f","updateMask":"content"} | 409 {"code":"aborted","message":"Cannot check revision of revision.txt"}",
   "UpdateFile {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":"revision.txt","content":"forced","baseRevision":"","updateMask":"content"} | 200 {"file":{"path":"revision.txt","name":"revision.txt","size":"6","revision":"38c8632dfc3b9f597420c9564a4850f9176ae335bc06fd04d0c60cbfcb58616a"}}",
+  "revision.txt: forced",
 ]
 `;
 
-exports[`Rust front FileService writes > replaces text the same either way 1`] = `
+exports[`Rust front FileService writes > replaces text 1`] = `
 [
   "ReplaceText {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"query":"foo","replacement":"baz","files":[{"path":"src/a.ts","targets":[{"line":1,"text":"export const foo = 1;","startColumn":13,"endColumn":16},{"line":2,"text":"const food = foo + 2;","startColumn":13,"endColumn":16}]}]} | 200 {"replacedMatches":2,"replacedFiles":1}",
+  "src/a.ts: export const baz = 1;
+const food = baz + 2;
+",
   "ReplaceText {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"query":"foo","replacement":"BAR","preserveCase":true,"files":[{"path":"README.md","targets":[{"line":2,"text":"foo bar FOO","startColumn":8,"endColumn":11}]}]} | 200 {"replacedMatches":1,"replacedFiles":1}",
+  "README.md: # Title
+foo bar BAR
+"quoted" é 😀 foo
+",
   "ReplaceText {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"query":"f(o+)","replacement":"$1x","regex":true,"files":[{"path":"crlf.txt","targets":[{"line":1,"text":"one foo","startColumn":4,"endColumn":7}]}]} | 200 {"replacedMatches":1,"replacedFiles":1}",
+  "crlf.txt: one oox
+two foo
+",
   "ReplaceText {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"query":"foo","replacement":"x","files":[{"path":"src/deep/b.ts","targets":[{"line":1,"text":"changed","startColumn":0,"endColumn":3}]},{"path":"gone.ts","targets":[{"line":1,"text":"foo","startColumn":0,"endColumn":3}]},{"path":"bin.dat","targets":[{"line":1,"text":"foo","startColumn":0,"endColumn":3}]},{"path":"huge.txt","targets":[{"line":1,"text":"foo","startColumn":0,"endColumn":3}]},{"path":"src","targets":[{"line":1,"text":"foo","startColumn":0,"endColumn":3}]}]} | 200 {"skipped":[{"path":"src/deep/b.ts","reason":"stale","message":"Line 1 changed on disk"},{"path":"gone.ts","reason":"missing","message":"File no longer exists"},{"path":"bin.dat","reason":"unreadable","message":"File is binary"},{"path":"huge.txt","reason":"unreadable","message":"File is too large to replace in"},{"path":"src","reason":"unreadable","message":"Not a file"}]}",
   "ReplaceText {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"query":"a\\nb","files":[{"path":"README.md","targets":[{"line":1,"text":"a","startColumn":0,"endColumn":1}]}]} | 400 {"code":"invalid_argument","message":"Replace does not support multi-line queries"}",
   "ReplaceText {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"query":"","files":[]} | 400 {"code":"invalid_argument","message":"Missing required field: query"}",
@@ -1187,7 +1580,7 @@ exports[`Rust front FileService writes > replaces text the same either way 1`] =
 ]
 `;
 
-exports[`Rust front FileService writes > runs Kusto canvases the same either way 1`] = `
+exports[`Rust front FileService writes > runs Kusto canvases 1`] = `
 [
   "{"root":{"kind":"ROOT_KIND_ARTIFACTS"},"path":"WyJhIiwid3MtcnVzdC1mcm9udC1maWxlLXdyaXRlcyIsInJ1bi0xIl0","kusto":{}} | 200 {"file":{"path":"WyJhIiwid3MtcnVzdC1mcm9udC1maWxlLXdyaXRlcyIsInJ1bi0xIl0","name":"run-1","revision":"2","updatedAt":"TIME","document":{"kind":"DOCUMENT_KIND_CANVAS","format":"kusto","repoId":"ws-rust-front-file-writes","chatId":"kusto-chat","lastEditor":"user","createdAt":"TIME"}},"content":"{\\n  \\"query\\": \\"mock: {\\\\\\"columns\\\\\\":[{\\\\\\"name\\\\\\":\\\\\\"a\\\\\\",\\\\\\"type\\\\\\":\\\\\\"dynamic\\\\\\"},{\\\\\\"type\\\\\\":\\\\\\"real\\\\\\"}],\\\\\\"rows\\\\\\":[[{\\\\\\"b\\\\\\":1},2.5],[\\\\\\"é\\\\\\"]]}\\",\\n  \\"clusterUrl\\": \\"https://c.kusto.windows.net\\",\\n  \\"database\\": \\"D\\",\\n  \\"columns\\": [\\n    {\\n      \\"name\\": \\"a\\",\\n      \\"type\\": \\"dynamic\\"\\n    },\\n    {\\n      \\"name\\": \\"Column2\\",\\n      \\"type\\": \\"real\\"\\n    }\\n  ],\\n  \\"rows\\": [\\n    [\\n      \\"{\\\\\\"b\\\\\\":1}\\",\\n      2.5\\n    ],\\n    [\\n      \\"é\\",\\n      null\\n    ]\\n  ],\\n  \\"truncated\\": false,\\n  \\"chartConfig\\": {\\n    \\"type\\": \\"bar\\",\\n    \\"x\\": \\"a\\"\\n  },\\n  \\"lastRun\\": {\\n    \\"timestamp\\": \\"TIME\\",\\n    \\"status\\": \\"success\\",\\n    \\"rowCount\\": 2\\n  }\\n}"}",
   "{"root":{"kind":"ROOT_KIND_ARTIFACTS"},"path":"WyJhIiwid3MtcnVzdC1mcm9udC1maWxlLXdyaXRlcyIsInJ1bi0xIl0","kusto":{"query":"mock: big"}} | 200 621230 characters, 5dae4aa043d5c3fedcfd924a7b58b85a8d8ecf7566b699641dbf0655a1d34b52",
@@ -1208,12 +1601,14 @@ exports[`Rust front FileService writes > runs Kusto canvases the same either way
   "{"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":"WyJhIiwid3MtcnVzdC1mcm9udC1maWxlLXdyaXRlcyIsInJ1bi0xIl0","kusto":{}} | 400 {"code":"invalid_argument","message":"canvases run in an artifacts root"}",
   "{"kusto":{}} | 400 {"code":"invalid_argument","message":"canvases run in an artifacts root"}",
   "{} | 400 {"code":"invalid_argument","message":"canvases run in an artifacts root"}",
+  "run-1 on disk | 0 [{"revision":9,"title":"run-1","editor":"user","updatedAt":"TIME"},{"revision":8,"title":"run-1","editor":"user","updatedAt":"TIME"},{"revision":7,"title":"run-1","editor":"user","updatedAt":"TIME"},{"revision":6,"title":"run-1","editor":"user","updatedAt":"TIME"},{"revision":5,"title":"run-1","editor":"user","updatedAt":"TIME"},{"revision":4,"title":"run-1","editor":"user","updatedAt":"TIME"},{"revision":3,"title":"run-1","editor":"user","updatedAt":"TIME"},{"revision":2,"title":"run-1","editor":"user","updatedAt":"TIME"},{"revision":1,"title":"run-1","editor":"ai","updatedAt":"TIME"}]",
+  "run-gone on disk | 0 [{"revision":1,"title":"run-gone","editor":"ai","updatedAt":"TIME"}]",
   "{"root":{"kind":"ROOT_KIND_ARTIFACTS"},"path":"WyJhIiwid3MtcnVzdC1mcm9udC1maWxlLXdyaXRlcyIsInJ1bi0xIl0","kusto":{}} | 400 {"code":"failed_precondition","message":"Kusto is turned off"}",
   "{"root":{"kind":"ROOT_KIND_ARTIFACTS"},"path":"WyJhIiwid3MtcnVzdC1mcm9udC1maWxlLXdyaXRlcyIsInJ1bi10ZXh0Il0","kusto":{}} | 400 {"code":"invalid_argument","message":"only Kusto canvases run"}",
 ]
 `;
 
-exports[`Rust front FileService writes > searches a project the same either way 1`] = `
+exports[`Rust front FileService writes > searches a project 1`] = `
 [
   "SearchFiles {"root":{"kind":"ROOT_KIND_PROJECT","id":"group-searched"},"query":"a"} | 200 "{\\"results\\":[{\\"path\\":\\"src/a.ts\\",\\"text\\":\\"a.ts\\",\\"highlights\\":[{\\"start\\":4,\\"length\\":1}],\\"score\\":8,\\"repoId\\":\\"ws-rust-front-file-writes\\",\\"repoName\\":\\"files\\"},{\\"path\\":\\"src/a.ts\\",\\"text\\":\\"a.ts\\",\\"highlights\\":[{\\"start\\":4,\\"length\\":1}],\\"score\\":8,\\"repoId\\":\\"ws-rust-front-second\\",\\"repoName\\":\\"second\\"},{\\"path\\":\\"bin.dat\\",\\"text\\":\\"bin.dat\\",\\"highlights\\":[{\\"start\\":5,\\"length\\":1}],\\"score\\":1,\\"repoId\\":\\"ws-rust-front-file-writes\\",\\"repoName\\":\\"files\\"},{\\"path\\":\\"README.md\\",\\"text\\":\\"README.md\\",\\"highlights\\":[{\\"start\\":2,\\"length\\":1}],\\"score\\":1,\\"repoId\\":\\"ws-rust-front-file-writes\\",\\"repoName\\":\\"files\\"}],\\"project\\":{\\"status\\":\\"partial\\",\\"memberCount\\":4,\\"searchableMemberCount\\":2,\\"searchedMemberCount\\":2,\\"unavailableMemberCount\\":2}}"",
   "SearchFiles {"root":{"kind":"ROOT_KIND_PROJECT","id":"group-searched"},"query":"a.ts"} | 200 "{\\"results\\":[{\\"path\\":\\"src/a.ts\\",\\"text\\":\\"a.ts\\",\\"highlights\\":[{\\"start\\":4,\\"length\\":4}],\\"score\\":20,\\"repoId\\":\\"ws-rust-front-file-writes\\",\\"repoName\\":\\"files\\"},{\\"path\\":\\"src/a.ts\\",\\"text\\":\\"a.ts\\",\\"highlights\\":[{\\"start\\":4,\\"length\\":4}],\\"score\\":20,\\"repoId\\":\\"ws-rust-front-second\\",\\"repoName\\":\\"second\\"}],\\"project\\":{\\"status\\":\\"partial\\",\\"memberCount\\":4,\\"searchableMemberCount\\":2,\\"searchedMemberCount\\":2,\\"unavailableMemberCount\\":2}}"",
@@ -1259,7 +1654,7 @@ exports[`Rust front FileService writes > searches a project the same either way 
 ]
 `;
 
-exports[`Rust front FileService writes > searches text the same either way 1`] = `
+exports[`Rust front FileService writes > searches text 1`] = `
 [
   "SearchFiles {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"content":true,"query":"foo"} | 200 2104 characters, a4cc83f14ecaa97722e64e2704946f8907b7d8e927fe77511aa06a05909cf96c",
   "SearchFiles {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"content":true,"query":"FOO","caseSensitive":true} | 200 {"results":[{"path":"README.md","line":2,"text":"foo bar FOO","highlights":[{"start":8,"length":3}],"before":["# Title"],"after":["\\"quoted\\" é 😀 foo"]}],"truncated":true}",
@@ -1577,7 +1972,7 @@ exports[`Rust front FileService writes > sends files by address 1`] = `
 ]
 `;
 
-exports[`Rust front FileService writes > shows a file in the file manager the same either way 1`] = `
+exports[`Rust front FileService writes > shows a file in the file manager 1`] = `
 [
   "RevealFile {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":"../x"} | 400 {"code":"invalid_argument","message":"Invalid path: directory traversal not allowed"}",
   "RevealFile {"root":{"kind":"ROOT_KIND_REPO","id":"ws-rust-front-file-writes"},"path":"/etc/passwd"} | 400 {"code":"invalid_argument","message":"Invalid path: directory traversal not allowed"}",
@@ -1586,5 +1981,10 @@ exports[`Rust front FileService writes > shows a file in the file manager the sa
   "RevealFile {"root":{"kind":"ROOT_KIND_REPO","id":"no-such-repo"},"path":"x"} | 404 {"code":"not_found","message":"Unknown repo: no-such-repo"}",
   "RevealFile {"root":{"kind":"ROOT_KIND_NOTES","id":"ws-rust-front-file-writes"},"path":"x"} | 400 {"code":"invalid_argument","message":"files are revealed from repo roots"}",
   "RevealFile {} | 400 {"code":"invalid_argument","message":"files are revealed from repo roots"}",
+  "src/deep/b.ts opens BASE/repo/src/deep",
+  "README.md opens BASE/repo",
+  "src/ opens BASE/repo",
+  ". opens BASE",
+  "not-there/x.md opens BASE/repo/not-there",
 ]
 `;

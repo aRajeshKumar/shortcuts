@@ -1,5 +1,5 @@
 /**
- * A coc-server that runs without a Node server, with everything of it on
+ * A coc-server with everything of it on
  * and the fake Copilot and Claude CLIs of other tests as its agents.
  */
 import * as fs from 'fs';

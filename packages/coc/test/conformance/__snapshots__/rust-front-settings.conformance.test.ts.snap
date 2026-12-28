@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`Rust front settings > applies what coc-server saved to the running Node server 1`] = `
+exports[`Rust front settings > applies what was saved to the running server 1`] = `
 [
   [
     "UpdateSettings {"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"values":{"plugins.enabled":false},"removeKeys":[]} | 200 14544 characters, 4130f20abf0f3069b4d19b6d92b2903c31b8e4142e8978b2be13baf504f303f9",

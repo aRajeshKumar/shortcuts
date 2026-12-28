@@ -20,7 +20,7 @@ const REPO = 'ws-canvas-tools';
 const COC = path.resolve(__dirname, '../..');
 const until = <T>(check: () => T | Promise<T>, timeout = 30_000) => vi.waitFor(check, { timeout, interval: 50 });
 
-describe.skipIf(why !== undefined)(`Canvas extensions, tool scripts and chat tools without Node${why ? ` [skipped: ${why}]` : ''}`, () => {
+describe.skipIf(why !== undefined)(`Canvas extensions, tool scripts and chat tools${why ? ` [skipped: ${why}]` : ''}`, () => {
     let dir: string;
     let front: RustFront;
     let chat: string;

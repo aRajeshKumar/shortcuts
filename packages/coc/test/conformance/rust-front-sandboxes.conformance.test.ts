@@ -20,7 +20,7 @@ type Method = keyof typeof SandboxService.method;
 type Loose = Record<string, unknown>;
 interface Answer { status: number; type?: string; body: Buffer }
 
-function post(baseUrl: string, method: Method, request: object, { proto = false, node = false } = {}): Promise<Answer> {
+function post(baseUrl: string, method: Method, request: object, proto = false): Promise<Answer> {
     const { input, name } = SandboxService.method[method];
     const text = JSON.stringify(request);
     const body = proto ? Buffer.from(toBinary(input, fromJsonString(input, text))) : Buffer.from(text);
@@ -118,27 +118,21 @@ describe.skipIf(why !== undefined)(`Rust front sandboxes${why ? ` [skipped: ${wh
     /** Made-up ids, and what the log calls them. */
     const named: Record<string, string> = {};
 
-    /** Both answers to a request, in both encodings, must match; answers the JSON one, and logs it. */
-    /** `live` names top-level fields that change between two reads (free disk bytes, machine load); they are left out of the comparison. */
-    async function same(method: Method, request: object, live: readonly string[] = []): Promise<Loose> {
+    /** Asks in both encodings, which must say the same; answers the JSON one, and logs it but for the fields in `live`, which change between two reads (free disk bytes, machine load). */
+    async function ask(method: Method, request: object, live: readonly string[] = []): Promise<Loose> {
         const { output } = SandboxService.method[method];
-        let answer: Answer | undefined;
-        for (const proto of [true, false]) {
-            const [ours, node] = await Promise.all([post(front.url, method, request, { proto }), post(front.url, method, request, { proto, node: true })]);
-            const text = ({ status, body }: Answer) => proto && status === 200 ? toJsonString(output, fromBinary(output, body), { prettySpaces: 1 }) : body.toString();
-            const steady = (answer: Answer) => {
-                if (live.length === 0 || answer.status !== 200) {return text(answer);}
-                const json = JSON.parse(text(answer)) as Loose;
-                for (const field of live) {delete json[field];}
-                return json;
-            };
-            const shown = (answer: Answer) => ({ status: answer.status, type: answer.type, text: steady(answer) });
-            expect(shown(ours), `${method} ${JSON.stringify(request)}`).toEqual(shown(node));
-            if (proto && live.length === 0) {expect(ours.body.equals(node.body), `${method} ${JSON.stringify(request)}: the same bytes`).toBe(true);}
-            answer = ours;
-        }
-        if (live.length === 0) {log.push(loggedAnswer(`${method} ${JSON.stringify(request)}`, answer!.status, answer!.body.toString(), named));}
-        return JSON.parse(answer!.body.toString()) as Loose;
+        const [answer, inProto] = await Promise.all([post(front.url, method, request), post(front.url, method, request, true)]);
+        const name = `${method} ${JSON.stringify(request)}`;
+        const steady = (text: string) => {
+            const json = JSON.parse(text) as Loose;
+            for (const field of live) {delete json[field];}
+            return json;
+        };
+        const text = answer.body.toString();
+        expect([inProto.status, answer.type], name).toEqual([answer.status, 'application/json']);
+        expect(steady(inProto.status === 200 ? toJsonString(output, fromBinary(output, inProto.body)) : inProto.body.toString()), name).toEqual(steady(text));
+        if (live.length === 0) {log.push(loggedAnswer(name, answer.status, text, named));}
+        return JSON.parse(text) as Loose;
     }
 
     function put(id: string, over: Loose, project: string) {
@@ -177,26 +171,26 @@ describe.skipIf(why !== undefined)(`Rust front sandboxes${why ? ` [skipped: ${wh
         await front?.close();
     });
 
-    it('lists no sandboxes the same', async () => {
-        expect(await same('listSandboxes', {})).toEqual({});
+    it('lists no sandboxes', async () => {
+        expect(await ask('listSandboxes', {})).toEqual({});
     });
 
-    it('refuses a malformed request the same', async () => {
+    it('refuses a malformed request', async () => {
         for (const id of ['', '../x', 'a-b', 'é']) {
-            await same('getSandbox', { id });
-            await same('getSandbox', { id, closeCheck: true });
+            await ask('getSandbox', { id });
+            await ask('getSandbox', { id, closeCheck: true });
         }
-        await same('listSandboxThreads', {});
+        await ask('listSandboxThreads', {});
     });
 
-    it('lists the same overview', async () => {
+    it('lists the overview', async () => {
         for (const [id, over] of Object.entries(RECORDS)) {put(id, over, project);}
         for (const [id, chat] of Object.entries(CHATS)) {
             await add(`remote-${id}`, 'sandbox-remote', chat);
             await add(`local-${id}`, 'sandbox-local', chat);
         }
         await add('other', 'ws-repo', ended);
-        const { sandboxes } = await same('listSandboxes', {}) as { sandboxes: Array<Loose & { id: string; chats?: unknown[] }> };
+        const { sandboxes } = await ask('listSandboxes', {}) as { sandboxes: Array<Loose & { id: string; chats?: unknown[] }> };
         const ids = sandboxes.map(s => s.id);
         expect(ids).not.toContain('removed');
         expect(ids).toHaveLength(Object.keys(RECORDS).length - 1);
@@ -206,7 +200,7 @@ describe.skipIf(why !== undefined)(`Rust front sandboxes${why ? ` [skipped: ${wh
         expect(sandboxes.find(s => s.id === 'noWorkspace')?.chats?.length).toBeGreaterThan(Object.keys(CHATS).length);
     });
 
-    it('lists the same when records and chats are put together at random', async () => {
+    it('lists records and chats put together at random', async () => {
         let seed = 11;
         const next = (n: number) => {
             seed = (seed * 1103515245 + 12345) % 2147483648;
@@ -222,10 +216,10 @@ describe.skipIf(why !== undefined)(`Rust front sandboxes${why ? ` [skipped: ${wh
                 await add(`random${n}-${c}`, `sandbox-random${n}`, { ...chat, lastEventAt: next(3) ? at(next(300)) : undefined });
             }
         }
-        await same('listSandboxes', {});
+        await ask('listSandboxes', {});
     }, 60_000);
 
-    it('reads full sandboxes the same, with each chat\'s latest reply, first chat and artifacts', async () => {
+    it('reads full sandboxes, with each chat\'s latest reply, first chat and artifacts', async () => {
         const first = new DocumentCollection<Loose>(store.getDatabase(), 'sandbox-first-chats');
         first.put('_server', 'remote', { sandboxId: 'remote', state: 'started', processId: 'remote-bare', queuedAt: iso(3) });
         first.put('_server', 'preparing', { sandboxId: 'preparing', state: 'pending', request: { content: 'secret words' } });
@@ -240,7 +234,7 @@ describe.skipIf(why !== undefined)(`Rust front sandboxes${why ? ` [skipped: ${wh
             const { id } = canvases.createCanvas({ workspaceId: 'sandbox-full', title: `Artifact ${n}`, content: 'x', processId: 'full-plain', ...over });
             named[id] = `ARTIFACT${n}`;
         }
-        const chats = ((await same('getSandbox', { id: 'full' })).sandbox as { chats: Array<Loose & { chatId: string }> }).chats;
+        const chats = ((await ask('getSandbox', { id: 'full' })).sandbox as { chats: Array<Loose & { chatId: string }> }).chats;
         const chat = (id: string) => chats.find(c => c.chatId === `full-${id}`);
         expect(chat('plain')?.artifacts).toHaveLength(3);
         expect(chat('afterTools')?.lastReplyPreview).toBe('All set 😀');
@@ -249,31 +243,31 @@ describe.skipIf(why !== undefined)(`Rust front sandboxes${why ? ` [skipped: ${wh
         expect(chat('empty-running')?.lastReplyPreview).toBe('Working on empty');
         // A chat that runs again shows its new answer.
         await store.updateProcess('full-plain', { endTime: at(80), lastEventAt: at(80) });
-        await same('getSandbox', { id: 'full' });
+        await ask('getSandbox', { id: 'full' });
 
         // Hosting is off: only this server's own sandboxes are shown.
-        const read = async (id: string) => (await same('getSandbox', { id })).code;
+        const read = async (id: string) => (await ask('getSandbox', { id })).code;
         expect([await read('remote'), await read('local'), await read('removed'), await read('none')])
             .toEqual(['permission_denied', undefined, 'permission_denied', 'permission_denied']);
-        expect((await same('listSandboxes', { origin: 'srv-a' })).code).toBe('permission_denied');
+        expect((await ask('listSandboxes', { origin: 'srv-a' })).code).toBe('permission_denied');
         await host(true);
-        for (const id of [...Object.keys(RECORDS), 'none', 'random1', 'random2', 'random3']) {await same('getSandbox', { id });}
+        for (const id of [...Object.keys(RECORDS), 'none', 'random1', 'random2', 'random3']) {await ask('getSandbox', { id });}
         expect(await read('removed')).toBe('not_found');
-        for (const origin of ['srv-a', 'srv-a:p1', 'srv-a:', 'p1', 'srv-b', 'me', `me:${project}`, 'no']) {await same('listSandboxes', { origin });}
-        expect((await same('listSandboxes', { origin: 'srv-a:p1' })).sandboxes).not.toHaveLength(0);
+        for (const origin of ['srv-a', 'srv-a:p1', 'srv-a:', 'p1', 'srv-b', 'me', `me:${project}`, 'no']) {await ask('listSandboxes', { origin });}
+        expect((await ask('listSandboxes', { origin: 'srv-a:p1' })).sandboxes).not.toHaveLength(0);
     }, 60_000);
 
-    it('looks into a checkout, tells the room left and lists threads the same', async () => {
-        await same('getSandbox', { id: 'local', closeCheck: true });
-        await same('getSandboxCapacity', {}, ['freeBytes', 'hostLoad']);
-        await same('listSandboxThreads', { projectId: project });
+    it('looks into a checkout, tells the room left and lists threads', async () => {
+        await ask('getSandbox', { id: 'local', closeCheck: true });
+        expect(await ask('getSandboxCapacity', {}, ['freeBytes', 'hostLoad'])).toMatchObject({ enabled: true, freeBytes: expect.any(String), freeBytesKnown: true, hostLoad: expect.any(Object) });
+        await ask('listSandboxThreads', { projectId: project });
     });
 
     it('fails on a damaged record, and names what failed', async () => {
         records.put('_server', 'zz', { id: 'zz' });
         const db = store.getDatabase();
         db.prepare("UPDATE documents SET json = '{' WHERE collection = 'sandboxes' AND id = 'zz'").run();
-        expect((await same('listSandboxes', {})).message).toMatch(/^reading the sandboxes failed: the record of zz is not JSON/);
+        expect((await ask('listSandboxes', {})).message).toMatch(/^reading the sandboxes failed: the record of zz is not JSON/);
         expectLogged(log);
     });
 });

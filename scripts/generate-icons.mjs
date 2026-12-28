@@ -3,9 +3,9 @@
  * Usage: node scripts/generate-icons.mjs
  */
 import sharp from 'sharp';
-import { mkdirSync, writeFileSync } from 'fs';
-import { join, dirname } from 'path';
-import { fileURLToPath } from 'url';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const rootDir = join(__dirname, '..');
@@ -42,23 +42,27 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width
   <circle cx="50" cy="50" r="9" fill="none" stroke="${color2}" stroke-width="1.2" opacity="0.45"/>
 </svg>`;
 
-const outDir = join(rootDir, 'packages', 'coc', 'assets', 'icons');
-mkdirSync(outDir, { recursive: true });
+const defaultOutDir = join(rootDir, 'packages', 'coc', 'assets', 'icons');
 
-// Save the default SVG
-writeFileSync(join(outDir, 'coc-icon.svg'), svg);
-console.log('Wrote coc-icon.svg');
+export async function generateIcons(outDir = defaultOutDir) {
+    mkdirSync(outDir, { recursive: true });
 
-const sizes = [256, 512];
-const svgBuf = Buffer.from(svg);
+    writeFileSync(join(outDir, 'coc-icon.svg'), svg);
+    console.log('Wrote coc-icon.svg');
 
-for (const size of sizes) {
-    const outPath = join(outDir, `coc-icon-${size}x${size}.png`);
-    await sharp(svgBuf)
-        .resize(size, size)
-        .png()
-        .toFile(outPath);
-    console.log(`Wrote coc-icon-${size}x${size}.png`);
+    const svgBuf = Buffer.from(svg);
+    for (const size of [256, 512]) {
+        const outPath = join(outDir, `coc-icon-${size}x${size}.png`);
+        await sharp(svgBuf)
+            .resize(size, size)
+            .png()
+            .toFile(outPath);
+        console.log(`Wrote coc-icon-${size}x${size}.png`);
+    }
+
+    console.log(`Done! Icons saved to ${outDir}`);
 }
 
-console.log('Done! Icons saved to packages/coc/assets/icons/');
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+    await generateIcons();
+}

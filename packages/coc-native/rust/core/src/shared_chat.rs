@@ -32,8 +32,6 @@ static FILE_AT: LazyLock<Regex> = LazyLock::new(|| {
     regex(r#"\s*<attached_file(?:\s+[a-z]+="[^"]*")*>\n[\s\S]*?\n</attached_file>"#)
 });
 static ATTRIBUTE: LazyLock<Regex> = LazyLock::new(|| regex(r#"([a-z]+)="([^"]*)""#));
-static LINE_BREAK: LazyLock<Regex> = LazyLock::new(|| regex(r"\r?\n"));
-static FRAME_BREAK: LazyLock<Regex> = LazyLock::new(|| regex(r"\r?\n\r?\n"));
 
 // ECMAScript whitespace differs from Rust's Unicode whitespace (notably BOM and NEL).
 fn whitespace(unit: &u16) -> bool {
@@ -182,49 +180,4 @@ pub fn build_prompt_preview(text: &[u16]) -> Vec<u16> {
         text.extend(units("..."));
     }
     text
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub struct SseFrame {
-    pub event: Option<Vec<u16>>,
-    pub data: Vec<u16>,
-    pub id: Option<Vec<u16>>,
-}
-
-fn split<'a>(text: &'a [u16], delimiter: &Regex) -> Vec<&'a [u16]> {
-    let mut parts = Vec::new();
-    let mut at = 0;
-    for separator in delimiter.find_from_ucs2(text, 0) {
-        parts.push(&text[at..separator.start()]);
-        at = separator.end();
-    }
-    parts.push(&text[at..]);
-    parts
-}
-
-pub fn parse_sse_block(block: &[u16]) -> Option<SseFrame> {
-    let mut event = None;
-    let mut id = None;
-    let mut data = Vec::new();
-    let mut has_data = false;
-    for line in split(block, &LINE_BREAK) {
-        if starts(line, "event:") {
-            event = Some(trim(&line[6..]).to_vec());
-        } else if starts(line, "id:") {
-            id = Some(trim(&line[3..]).to_vec());
-        } else if starts(line, "data:") {
-            if has_data {
-                data.push(10);
-            }
-            has_data = true;
-            data.extend(trim_start(&line[5..]));
-        }
-    }
-    has_data.then_some(SseFrame { event, data, id })
-}
-
-pub fn parse_sse_buffer(buffer: &[u16]) -> (Vec<SseFrame>, Vec<u16>) {
-    let mut blocks = split(buffer, &FRAME_BREAK);
-    let rest = blocks.pop().expect("split has a tail").to_vec();
-    (blocks.into_iter().filter_map(parse_sse_block).collect(), rest)
 }

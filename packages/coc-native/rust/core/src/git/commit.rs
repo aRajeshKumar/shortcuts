@@ -277,16 +277,6 @@ pub fn file_content_at_commit(
         .map(|bytes| String::from_utf8_lossy(&bytes).into_owned()))
 }
 
-/// Whether `<rev>:<path>` names anything at all.
-///
-/// True for a directory as well as a file, because `git cat-file -e` asks
-/// whether the object exists and a tree is an object.
-pub fn file_exists_at_commit(repo_root: &Path, rev: &str, path: &str) -> Result<bool, GitError> {
-    let spec = format!("{rev}:{path}");
-    let repo = open(repo_root, &["cat-file", "-e", &spec])?;
-    Ok(lookup_entry(&repo, rev, path).is_some())
-}
-
 /// Resolve a ref and return its hash when — and only when — it names a commit.
 ///
 /// A port of `rev-parse --verify <ref>` followed by `cat-file -t <hash>`, quirk

@@ -176,19 +176,6 @@ pub fn cli_candidates(path_value: &str, home_dir: &str, windows: bool) -> Vec<St
     candidates
 }
 
-/// Resolve the CLI from `PATH`, then `~/.coc/bin`; `None` when it is not
-/// installed (`cli-missing`). Never installs it.
-pub fn resolve_cli_path(
-    path_value: &str,
-    home_dir: &str,
-    windows: bool,
-    file_exists: impl Fn(&str) -> bool,
-) -> Option<String> {
-    cli_candidates(path_value, home_dir, windows)
-        .into_iter()
-        .find(|candidate| file_exists(candidate))
-}
-
 /// `fs.statSync(path).isFile()`, the default existence check.
 pub fn is_file(path: &str) -> bool {
     Path::new(path).is_file()
@@ -270,12 +257,6 @@ fn normalize_win32(path: &str) -> String {
     }
     let root = if absolute && prefix != "\\\\" { "\\" } else { "" };
     format!("{prefix}{root}{out}")
-}
-
-/// The per-call management timeout: `COC_DEVTUNNEL_CLI_TIMEOUT_SEC` when it is
-/// a positive integer, else 30 s. Never applies to `devtunnel host`.
-pub fn resolve_cli_timeout_ms(raw: Option<&str>) -> f64 {
-    super::timing::DurationSetting::CliTimeout.resolve_ms(raw)
 }
 
 /// Classify an auth / ownership / missing-CLI signal; `None` when nothing

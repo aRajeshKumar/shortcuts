@@ -357,7 +357,20 @@ impl Driver {
                 Ok(Value::Null)
             }
             "title" => {
-                self.registry.set_title(&self.id(&text(1)), &text(2));
+                // A title an earlier server saved, read back from the disk.
+                let id = self.id(&text(1));
+                let workspace = self.registry.get(&id).unwrap().workspace_id.clone();
+                let file = Path::new(&self.data_dir)
+                    .join("repos")
+                    .join(&workspace)
+                    .join("terminals")
+                    .join(format!("{id}.json"));
+                let mut meta: Value =
+                    serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+                meta["title"] = json!(text(2));
+                fs::write(&file, meta.to_string()).unwrap();
+                self.registry = Self::registry(&self.data_dir, &json!({}));
+                self.registry.hydrate(&workspace);
                 Ok(Value::Null)
             }
             "input" => self.live(&text(1)).map(|()| Value::Null),

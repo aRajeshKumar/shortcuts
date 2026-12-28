@@ -817,16 +817,6 @@ impl TeamsReceipts {
         }
     }
 
-    /// Marks a task's requests as accepted by the queue.
-    pub fn acknowledge_task(&mut self, task_id: &str) -> Result<(), String> {
-        let files: Vec<String> = self
-            .all()
-            .filter(|r| r.is("taskId", task_id) && r.is("status", "admitting"))
-            .map(|r| r.file.clone())
-            .collect();
-        files.iter().try_for_each(|file| self.update(file, "awaiting", Vec::new()))
-    }
-
     /// Marks a message's request as accepted; returns its tasks.
     pub fn acknowledge_message(
         &mut self,
@@ -1022,15 +1012,6 @@ impl TeamsReceipts {
         self.all().any(|r| r.of(workspace_id, process_id) && r.is("releaseState", "releasing"))
     }
 
-    /// One unfinished release per chat.
-    pub fn unreleased(&self) -> Vec<&Receipt> {
-        let mut seen = HashSet::new();
-        self.all()
-            .filter(|r| r.is("releaseState", "releasing"))
-            .filter(|r| seen.insert((r.text("workspaceId"), r.text("processId"))))
-            .collect()
-    }
-
     /// What giving up this receipt's binding takes now.
     pub fn release(&self, file: &str) -> Option<Release> {
         let receipt = self.get(file)?;
@@ -1048,10 +1029,6 @@ impl TeamsReceipts {
                 .map(str::to_owned)
         };
         Some(Release::Last { origin: chat().find_map(started) })
-    }
-
-    pub fn set_release(&mut self, file: &str, state: &str) -> Result<(), String> {
-        self.patch(file, vec![("releaseState".into(), str_of(state))])
     }
 }
 

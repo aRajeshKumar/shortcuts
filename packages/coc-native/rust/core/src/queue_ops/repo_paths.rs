@@ -65,11 +65,6 @@ impl RepoIdPaths {
         get(&self.id_to_path, repo_id).cloned()
     }
 
-    /// The repo id registered at exactly `root_path` (resolved).
-    pub fn id_at(&self, win32: bool, cwd: &str, root_path: &str) -> Option<String> {
-        get(&self.path_to_id, &resolve(win32, cwd, root_path)).cloned()
-    }
-
     /// `getRepoIdForPath`: the exact registration, else the longest
     /// registered path `root_path` lies under, else the resolved path.
     pub fn id_for(&self, win32: bool, cwd: &str, root_path: &str) -> String {

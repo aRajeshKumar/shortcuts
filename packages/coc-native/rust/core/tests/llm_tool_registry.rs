@@ -2,12 +2,12 @@
 //! answered) against `llm_tool_registry`.
 
 use coc_native_core::llm_tool_registry::{
-    compact_param_type, default_disabled, effective_registry, effective_registry_json,
-    enabled_mask, filter_approval_required, filter_removed, is_approval_gateable, is_removed,
-    is_scriptable, parameter_schemas_json, registry_json, settings_list_json,
-    summarize_parameters_json, tool_names, RegistryFlags, CANVAS_EXTENSION_TOOLS, CANVAS_TOOLS,
-    CHAT_PAD_TOOLS, DEFAULT_APPROVAL_REQUIRED_TOOLS, KUSTO_TOOLS, NON_GATEABLE_TOOLS,
-    QUERY_PULL_REQUEST_TOOLS, SYSTEM_ONE_TOOLS, TOOL_SCRIPTING_TOOLS,
+    compact_param_type, default_disabled, effective_registry, enabled_mask,
+    filter_approval_required, filter_removed, is_approval_gateable, is_removed, is_scriptable,
+    parameter_schema, params_json, registry_json, settings_list, summarize_parameters, tool_names,
+    RegistryFlags, CANVAS_EXTENSION_TOOLS, CANVAS_TOOLS, CHAT_PAD_TOOLS,
+    DEFAULT_APPROVAL_REQUIRED_TOOLS, KUSTO_TOOLS, NON_GATEABLE_TOOLS, QUERY_PULL_REQUEST_TOOLS,
+    SYSTEM_ONE_TOOLS, TOOL_SCRIPTING_TOOLS,
 };
 use coc_native_core::transcripts::json::Json;
 
@@ -62,18 +62,21 @@ fn tables_are_byte_identical() {
 /// shows the same summary of the live ones.
 #[test]
 fn live_schemas_summarize_as_the_old_mirror() {
-    let summaries = |schemas: &str| {
-        let Some(Json::Obj(schemas)) = Json::parse(schemas) else { panic!("schemas") };
-        let mut summaries: Vec<(String, Option<String>)> = schemas
-            .into_iter()
-            .map(|(name, schema)| (name, summarize_parameters_json(&schema.stringify())))
-            .collect();
-        summaries.sort();
-        summaries
-    };
+    let summary = |schema: &Json| summarize_parameters(schema).map(|p| params_json(&p).stringify());
     let g = golden();
-    let recorded = summaries(s(g.get("parameterSchemasJson").unwrap()));
-    assert_eq!(summaries(&parameter_schemas_json()), recorded);
+    let recorded = Json::parse(s(g.get("parameterSchemasJson").unwrap()));
+    let Some(Json::Obj(mut recorded)) = recorded else { panic!("schemas") };
+    recorded.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut live: Vec<&str> = tool_names()
+        .iter()
+        .map(String::as_str)
+        .filter(|name| parameter_schema(name).is_some())
+        .collect();
+    live.sort();
+    assert_eq!(live, recorded.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>());
+    for (name, schema) in &recorded {
+        assert_eq!(summary(parameter_schema(name).unwrap()), summary(schema), "{name}");
+    }
 }
 
 #[test]
@@ -105,14 +108,14 @@ fn effective_registry_and_settings_list_match() {
             effective_registry(f).iter().map(|t| s(t.get("name").unwrap()).to_string()).collect();
         assert_eq!(names, strings(case.get("names").unwrap()), "{f:?}");
         if let Some(expected) = case.get("settingsJson") {
-            assert_eq!(settings_list_json(f), s(expected), "{f:?}");
+            assert_eq!(Json::Arr(settings_list(f)).stringify(), s(expected), "{f:?}");
         }
     }
     let none = RegistryFlags::default();
     let names: Vec<String> =
         effective_registry(none).iter().map(|t| s(t.get("name").unwrap()).to_string()).collect();
     assert_eq!(names, strings(g.get("effectiveNoArgs").unwrap()));
-    assert!(effective_registry_json(none).starts_with("[{\"name\":\"suggest_follow_ups\""));
+    assert_eq!(names[0], "suggest_follow_ups");
 }
 
 #[test]
@@ -155,10 +158,11 @@ fn disabled_filter_matches() {
 #[test]
 fn parameter_summaries_match() {
     let g = golden();
+    let summary = |schema: &Json| summarize_parameters(schema).map(|p| params_json(&p).stringify());
     for case in arr(g.get("summaries").unwrap()) {
-        let schema = case.get("schema").unwrap().stringify();
+        let schema = case.get("schema").unwrap();
         let expected = case.get("summaryJson").unwrap().as_str().map(str::to_string);
-        assert_eq!(summarize_parameters_json(&schema), expected, "{schema}");
+        assert_eq!(summary(schema), expected, "{}", schema.stringify());
     }
     for case in arr(g.get("compactTypes").unwrap()) {
         let prop = case.get("prop").unwrap();

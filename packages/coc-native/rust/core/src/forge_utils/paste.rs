@@ -145,11 +145,6 @@ pub fn rewrite_large_prompt(
     Ok(Some(RewrittenPrompt { rewritten_prompt, file_path }))
 }
 
-/// Best-effort delete of one paste file (`fs.rmSync(path, { force: true })`).
-pub fn remove_paste_file(file_path: &str) {
-    let _ = fs::remove_file(file_path);
-}
-
 /// `Date.now()`: whole milliseconds.
 fn now_ms() -> f64 {
     SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0.0, |d| d.as_millis() as f64)

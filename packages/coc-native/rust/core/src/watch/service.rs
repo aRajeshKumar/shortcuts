@@ -51,7 +51,6 @@ type Reply<T> = SyncSender<Result<T, WatchError>>;
 enum Command {
     Subscribe(WatchSubscription, Reply<u32>),
     Unsubscribe(u32, Reply<()>),
-    Workspace(String, Reply<()>),
     Count(Reply<usize>),
     Stop(Reply<()>),
 }
@@ -119,10 +118,6 @@ impl WatchService {
 
     pub fn unsubscribe(&self, id: u32) -> Result<(), WatchError> {
         self.request(|reply| Command::Unsubscribe(id, reply))
-    }
-
-    pub fn unwatch_workspace(&self, workspace_id: &str) -> Result<(), WatchError> {
-        self.request(|reply| Command::Workspace(workspace_id.into(), reply))
     }
 
     pub fn root_count(&self) -> Result<usize, WatchError> {
@@ -399,12 +394,6 @@ fn run(receiver: Receiver<Command>, callback: impl Fn(WatchBatch), backend: Box<
             }
             Ok(Command::Unsubscribe(id, reply)) => {
                 subscriptions.remove(&id);
-                prune(&mut roots, &subscriptions);
-                let _ = reply.send(Ok(()));
-            }
-            Ok(Command::Workspace(workspace, reply)) => {
-                subscriptions
-                    .retain(|_, subscription| subscription.options.workspace_id != workspace);
                 prune(&mut roots, &subscriptions);
                 let _ = reply.send(Ok(()));
             }

@@ -6,8 +6,8 @@ use std::collections::HashMap;
 
 use coc_native_core::language_servers::uri_mapping::{
     browser_document_uri, collect_uris, external_resource_uri, is_inside_root,
-    parse_browser_document_uri, parse_external_resource_uri, resolve_workspace_document,
-    to_browser_uri, to_server_uri, translate_to_browser, translate_to_server, PathFlavor,
+    parse_browser_document_uri, resolve_workspace_document, to_browser_uri, to_server_uri,
+    translate_to_browser, translate_to_server, PathFlavor,
 };
 use coc_native_core::transcripts::json::Json;
 
@@ -70,15 +70,6 @@ fn replay(flavour: &str) {
     for row in rows(g, "externalResourceUri") {
         let actual = external_resource_uri(s(row, "resourceId"), s(row, "displayName"));
         check("externalResourceUri", row, str_json(&actual).stringify());
-    }
-    for row in rows(g, "parseExternalResourceUri") {
-        let actual = match parse_external_resource_uri(s(row, "uri")) {
-            Some((id, name)) => {
-                obj(vec![("resourceId", str_json(&id)), ("displayName", str_json(&name))])
-            }
-            None => Json::Null,
-        };
-        check("parseExternalResourceUri", row, actual.stringify());
     }
     for row in rows(g, "collectUris") {
         let actual = collect_uris(row.get("value").unwrap());

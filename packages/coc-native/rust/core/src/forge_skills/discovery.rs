@@ -1,6 +1,4 @@
-//! Repo instructions (`.github/coc/instructions*.md`) and `.prompt.md` files.
-
-use serde::Serialize;
+//! Repo instructions (`.github/coc/instructions*.md`).
 
 use super::{node_fs, node_path};
 use crate::forge_utils::js_trim;
@@ -62,67 +60,4 @@ pub fn load_instructions(root_dir: &str, mode: &str, scope: Option<&str>) -> Opt
         return Some(format!("<custom_instruction>\n{cut}\n</custom_instruction>"));
     }
     Some(format!("<custom_instruction>\n{combined}\n</custom_instruction>"))
-}
-
-/// `PromptFileInfo`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PromptFile {
-    pub absolute_path: String,
-    pub relative_path: String,
-    pub name: String,
-    pub source_folder: String,
-}
-
-const DEFAULT_PROMPT_LOCATION: &str = ".github/prompts";
-
-/// `findPromptFiles(rootDir, locations)`: every `*.prompt.md` under each
-/// location (default `.github/prompts`), depth first in readdir order. A
-/// location that fails part way keeps what it found before the failure.
-pub fn find_prompt_files(
-    cwd: &str,
-    root_dir: &str,
-    locations: Option<&[String]>,
-) -> Vec<PromptFile> {
-    let defaults = [DEFAULT_PROMPT_LOCATION.to_owned()];
-    let folders = match locations {
-        Some(list) if !list.is_empty() => list,
-        _ => &defaults[..],
-    };
-    let mut results = Vec::new();
-    for location in folders {
-        let folder = if node_path::is_absolute(location) {
-            location.clone()
-        } else {
-            node_path::join(&[root_dir, location])
-        };
-        if !node_fs::exists(&folder) {
-            continue;
-        }
-        let _ = scan_folder(cwd, &folder, root_dir, location, &mut results);
-    }
-    results
-}
-
-fn scan_folder(
-    cwd: &str,
-    folder: &str,
-    root_dir: &str,
-    source_folder: &str,
-    results: &mut Vec<PromptFile>,
-) -> std::io::Result<()> {
-    for entry in node_fs::read_dir(folder)? {
-        let full = node_path::join(&[folder, &entry.name]);
-        if entry.is_dir {
-            scan_folder(cwd, &full, root_dir, source_folder, results)?;
-        } else if entry.is_file && entry.name.ends_with(".prompt.md") {
-            results.push(PromptFile {
-                relative_path: node_path::relative(cwd, root_dir, &full),
-                absolute_path: full,
-                name: entry.name.replacen(".prompt.md", "", 1),
-                source_folder: source_folder.to_owned(),
-            });
-        }
-    }
-    Ok(())
 }

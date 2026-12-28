@@ -48,7 +48,6 @@ pub mod forge_ai;
 pub mod forge_connectors;
 pub mod forge_git;
 pub mod forge_queue;
-pub mod forge_review;
 pub mod forge_skills;
 pub mod forge_tasks;
 pub mod forge_utils;

@@ -121,12 +121,6 @@ fn long_answers_split_like_the_typescript() {
             answer(text, &labels),
         );
     }
-    for case in list(&golden, "labeled") {
-        let name = case["name"].as_str().unwrap();
-        let text = golden["long"][name].as_str().unwrap_or_default();
-        let chunks = whatsapp::format_result_chunks(text, case["receipt"].as_str().unwrap());
-        diffs.check("labeled", name, &case["chunks"], json!(chunks));
-    }
     diffs.finish();
 }
 

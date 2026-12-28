@@ -187,20 +187,6 @@ impl QueueHistory {
         let status = self.newest(id)?.status.as_deref()?;
         matches!(status, "queued" | "running").then_some(status)
     }
-
-    /// Per id, the newest entry's status when it is `queued` or `running`,
-    /// newest first.
-    pub fn reachable_statuses(&self) -> Vec<(String, String)> {
-        let (ids, _) = id_keys(&self.entries, None);
-        let mut out = Vec::new();
-        for index in queue_history::newest_per_id(&ids) {
-            let e = &self.entries[index];
-            if let Some(status @ ("queued" | "running")) = e.status.as_deref() {
-                out.push((e.id.clone(), status.to_owned()));
-            }
-        }
-        out
-    }
 }
 
 #[cfg(test)]
@@ -269,7 +255,6 @@ mod tests {
         assert_eq!(h.find("x"), Some(new));
         assert_eq!(h.reachable_status("x"), None);
         assert_eq!(h.reachable_status("y"), Some("queued"));
-        assert_eq!(h.reachable_statuses(), [("y".to_owned(), "queued".to_owned())]);
         assert!(h.sync(new, "x", Some("running".into())));
         assert_eq!(h.reachable_status("x"), Some("running"));
         assert!(h.remove(new));

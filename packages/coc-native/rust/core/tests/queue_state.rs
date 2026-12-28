@@ -165,7 +165,8 @@ fn every_state_operation_matches_the_typescript() {
     let transitions = golden["transitions"].as_array().unwrap();
     let mut ops = BTreeSet::new();
     for t in transitions {
-        let mut state = TaskQueueState::from_snapshot(snapshot(&t["before"]));
+        let mut state = TaskQueueState::default();
+        state.restore(snapshot(&t["before"]));
         let result = apply(&mut state, t);
         assert!(same(&result, &t["result"]), "answer {result} of {t}");
         assert_eq!(state.snapshot(), snapshot(&t["after"]), "state after {t}");

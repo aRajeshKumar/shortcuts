@@ -466,26 +466,6 @@ impl PatchStore {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn working_tree_patch(
-        &self,
-        ticket: PatchTransport,
-        scope: &str,
-        path: Option<&str>,
-        context: Option<u32>,
-        max_lines: Option<i64>,
-        headings: bool,
-    ) -> Result<PatchResult, PatchStoreError> {
-        self.working_tree_patch_for_paths(
-            ticket,
-            scope,
-            &path.into_iter().collect::<Vec<_>>(),
-            context,
-            max_lines,
-            headings,
-        )
-    }
-
-    #[allow(clippy::too_many_arguments)]
     pub fn working_tree_patch_for_paths(
         &self,
         ticket: PatchTransport,

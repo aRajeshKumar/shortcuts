@@ -17,14 +17,8 @@ use crate::js_text::js_trim;
 
 /// CoC directory name under the home directory (`COC_DIR`).
 pub const COC_DIR: &str = ".coc";
-/// Config file inside a data dir (`CONFIG_FILE_NAME`).
-pub const CONFIG_FILE_NAME: &str = "config.yaml";
-/// Log directory inside a data dir (`serve` defaults `--log-dir` to it).
-pub const LOGS_DIR_NAME: &str = "logs";
 /// Environment override for the server/CLI data dir.
 pub const COC_DATA_DIR_ENV: &str = "COC_DATA_DIR";
-/// Environment override the desktop app passes to its forked server.
-pub const COC_DESKTOP_DATA_DIR_ENV: &str = "COC_DESKTOP_DATA_DIR";
 
 // ---------------------------------------------------------------------------
 // Host paths
@@ -181,16 +175,6 @@ fn data_dir_from_env(explicit: Option<&str>, env_var: &str) -> std::io::Result<P
     let env: Option<OsString> = std::env::var_os(env_var);
     let env = env.as_ref().and_then(|v| v.to_str());
     Ok(resolve_coc_data_dir(&DataDirInputs { explicit, env, home: &home, cwd: &cwd }))
-}
-
-/// `configFilePathForDataDir`: `<dataDir>/config.yaml`.
-pub fn config_file_path_for_data_dir(data_dir: &Path) -> PathBuf {
-    data_dir.join(CONFIG_FILE_NAME)
-}
-
-/// `<dataDir>/logs`, the default `--log-dir`.
-pub fn log_dir_for_data_dir(data_dir: &Path) -> PathBuf {
-    data_dir.join(LOGS_DIR_NAME)
 }
 
 // ---------------------------------------------------------------------------
@@ -416,13 +400,6 @@ mod tests {
         assert_eq!(r(Some(""), Some("")), p("/home/u/.coc"));
         assert_eq!(r(None, Some("~/alt")), p("/home/u/alt"));
         assert_eq!(r(Some("rel"), None), p("/cwd/rel"));
-    }
-
-    #[test]
-    fn data_dir_children() {
-        let d = Path::new("dd");
-        assert_eq!(config_file_path_for_data_dir(d), d.join("config.yaml"));
-        assert_eq!(log_dir_for_data_dir(d), d.join("logs"));
     }
 
     #[test]

@@ -13,7 +13,7 @@ use coc_native_core::sqlite::{Database, Parameters, Row, Value};
 use coc_native_core::store::queue::{self, QueueControlState};
 use coc_native_core::store::queue_domain;
 use coc_native_core::store::queue_persistence::{
-    change_kind, change_kind_table, ChangeKind, QueuePersistence, RestartPolicy, RunningRestore,
+    change_kind, ChangeKind, QueuePersistence, RestartPolicy, RunningRestore,
 };
 use coc_native_core::store::schema;
 use coc_native_core::transcripts::json::Json as Ordered;
@@ -349,8 +349,6 @@ fn change_kinds_cover_every_event_type() {
     assert_eq!(change_kind("drain-started"), ChangeKind::Repo);
     assert_eq!(change_kind("task-delay-skipped"), ChangeKind::None);
     assert_eq!(change_kind("unknown"), ChangeKind::None);
-    let table = change_kind_table();
-    assert_eq!(table.len(), 24);
-    assert!(table.contains(&("reordered", "items")));
-    assert!(table.contains(&("repo-gate-updated", "gate")));
+    assert_eq!(change_kind("reordered"), ChangeKind::Items);
+    assert_eq!(change_kind("repo-gate-updated"), ChangeKind::Gate);
 }

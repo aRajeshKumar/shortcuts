@@ -41,7 +41,6 @@ mod forge_ai;
 mod forge_connectors;
 mod forge_git;
 mod forge_queue;
-mod forge_review;
 mod forge_skills;
 mod forge_skills_io;
 mod forge_skills_remote;

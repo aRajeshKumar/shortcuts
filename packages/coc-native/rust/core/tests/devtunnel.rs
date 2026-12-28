@@ -175,12 +175,12 @@ fn cli_resolution_matches_typescript() {
     let g = golden();
     for case in cases(&g, "resolve") {
         let exists: Vec<String> = serde_json::from_value(case["exists"].clone()).unwrap();
-        let resolved = cli::resolve_cli_path(
+        let candidates = cli::cli_candidates(
             case["PATH"].as_str().unwrap(),
             case["home"].as_str().unwrap(),
             case["platform"] == "win32",
-            |candidate| exists.iter().any(|e| e == candidate),
         );
+        let resolved = candidates.into_iter().find(|candidate| exists.contains(candidate));
         assert_eq!(resolved.as_deref(), opt_str(&case["resolved"]), "{case}");
     }
 }
@@ -217,10 +217,10 @@ fn durations_match_typescript() {
             (DurationSetting::UrlTimeout, "url"),
             (DurationSetting::RestartInterval, "restart"),
             (DurationSetting::LivenessInterval, "liveness"),
+            (DurationSetting::CliTimeout, "cli"),
         ] {
             assert_eq!(setting.resolve_ms(raw), case[key].as_f64().unwrap(), "{key} {raw:?}");
         }
-        assert_eq!(cli::resolve_cli_timeout_ms(raw), case["cli"].as_f64().unwrap());
     }
 }
 

@@ -97,13 +97,14 @@ fn resolves_the_fake_from_a_temp_path() {
     let fake = Fake::new();
     let dir = fake.dir.path().to_str().unwrap();
     let path_value = format!("/nonexistent-dir:{dir}");
-    let resolved =
-        cli::resolve_cli_path(&path_value, "/nonexistent-home", false, cli::is_file).unwrap();
+    let resolve = |path_value: &str| {
+        cli::cli_candidates(path_value, "/nonexistent-home", false)
+            .into_iter()
+            .find(|candidate| cli::is_file(candidate))
+    };
+    let resolved = resolve(&path_value).unwrap();
     assert_eq!(Path::new(&resolved), fake.cli());
-    assert_eq!(
-        cli::resolve_cli_path("/nonexistent-dir", "/nonexistent-home", false, cli::is_file),
-        None
-    );
+    assert_eq!(resolve("/nonexistent-dir"), None);
 }
 
 #[test]

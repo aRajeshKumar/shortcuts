@@ -39,9 +39,6 @@ fn handoff_budgets_estimates_and_markers_match_the_typescript() {
             "{case}"
         );
     }
-    for case in golden["handoffOmitted"].as_array().unwrap() {
-        assert_eq!(handoff::omitted_history(case["text"].as_str()), case["out"] == true, "{case}");
-    }
     let c = &golden["handoffConstants"];
     assert_eq!(c["MAX_HANDOFF_TOKENS"], json!(handoff::MAX_HANDOFF_TOKENS as u64));
     assert_eq!(
@@ -93,13 +90,8 @@ fn tool_preferences_match_the_typescript() {
 }
 
 #[test]
-fn ask_user_conflict_and_web_search_suffix_match_the_typescript() {
+fn the_web_search_suffix_matches_the_typescript() {
     let golden = golden();
-    for case in golden["askUserConflict"].as_array().unwrap() {
-        let tools = (!case["tools"].is_null()).then(|| strings(&case["tools"]));
-        let out = tool_preferences::ask_user_conflict(tools.as_deref(), case["native"] == true);
-        assert_eq!(out, case["error"].as_str(), "{case}");
-    }
     assert_eq!(
         tool_preferences::web_search_guidance_suffix(),
         golden["webSearchSuffix"].as_str().unwrap()

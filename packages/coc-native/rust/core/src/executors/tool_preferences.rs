@@ -7,10 +7,6 @@ use crate::llm_tool_registry::enabled_mask;
 
 use super::prompt_tags::tag_guidance_suffix;
 
-/// The thrown text when a turn has both the custom `ask_user` tool and the
-/// SDK's native `onUserInputRequest`.
-pub const ASK_USER_CONFLICT_MESSAGE: &str = "Configuration conflict: both a custom ask_user tool and native onUserInputRequest are enabled. Only one ask-user authority should be active per session.";
-
 /// One addon: its tools' names and its guidance suffix.
 pub struct Addon<'a> {
     pub tool_names: &'a [String],
@@ -32,15 +28,6 @@ pub fn apply(addons: &[Addon<'_>], disabled: Option<&[String]>) -> (Vec<Vec<bool
         })
         .collect();
     (masks, guidance)
-}
-
-/// `assertNoAskUserConflict`: the error text, when there is a conflict.
-pub fn ask_user_conflict(
-    tool_names: Option<&[String]>,
-    native_callback: bool,
-) -> Option<&'static str> {
-    let custom = tool_names.is_some_and(|names| names.iter().any(|n| n == "ask_user"));
-    (native_callback && custom).then_some(ASK_USER_CONFLICT_MESSAGE)
 }
 
 /// The guidance suffix of the `tavily_web_search` addon.
@@ -73,13 +60,5 @@ mod tests {
         let (masks, guidance) = apply(&addons, Some(&disabled));
         assert_eq!(masks, vec![vec![true, false], vec![false], vec![]]);
         assert_eq!(guidance, " X");
-    }
-
-    #[test]
-    fn conflict_needs_both_paths() {
-        let tools = names(&["bash", "ask_user"]);
-        assert_eq!(ask_user_conflict(Some(&tools), true), Some(ASK_USER_CONFLICT_MESSAGE));
-        assert_eq!(ask_user_conflict(Some(&tools), false), None);
-        assert_eq!(ask_user_conflict(None, true), None);
     }
 }

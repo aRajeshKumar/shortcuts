@@ -29,14 +29,6 @@ pub struct ScheduleRunRow {
     pub task_id: Option<String>,
 }
 
-/// One schedule's runs, newest first.
-#[derive(Clone, Debug, PartialEq)]
-pub struct ScheduleRunGroup {
-    pub repo_id: String,
-    pub schedule_id: String,
-    pub runs: Vec<ScheduleRunRow>,
-}
-
 fn number(value: f64) -> Value {
     if value.fract() == 0.0 {
         Value::Integer(value as i64)
@@ -120,33 +112,6 @@ fn runs_of_repo(database: &Database, repo_id: &str) -> Result<Vec<ScheduleRunRow
         .iter()
         .map(from_row)
         .collect())
-}
-
-/// Every run grouped by `(repo_id, schedule_id)`, groups in the order their
-/// newest run appears and runs newest first. Rows without a schedule id are
-/// skipped.
-pub fn load_all_runs(database: &Database) -> Result<Vec<ScheduleRunGroup>> {
-    let rows = database
-        .prepare("SELECT * FROM schedule_runs ORDER BY started_at DESC")
-        .all(&Parameters::None)?;
-    let mut groups: Vec<ScheduleRunGroup> = Vec::new();
-    for row in rows.iter().map(from_row) {
-        if row.schedule_id.is_empty() {
-            continue;
-        }
-        match groups
-            .iter_mut()
-            .find(|group| group.repo_id == row.repo_id && group.schedule_id == row.schedule_id)
-        {
-            Some(group) => group.runs.push(row),
-            None => groups.push(ScheduleRunGroup {
-                repo_id: row.repo_id.clone(),
-                schedule_id: row.schedule_id.clone(),
-                runs: vec![row],
-            }),
-        }
-    }
-    Ok(groups)
 }
 
 /// The newest run of each schedule of a repository.

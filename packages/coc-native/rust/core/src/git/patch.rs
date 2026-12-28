@@ -327,15 +327,6 @@ pub fn revision_patch_args(
     }
 }
 
-/// Staged compares HEAD to index; unstaged compares index to disk, even for all.
-pub fn working_tree_patch_args(
-    scope: &str,
-    path: Option<&str>,
-    context: Option<u32>,
-) -> Result<Vec<Vec<String>>, GitError> {
-    working_tree_patch_args_for_paths(scope, &path.into_iter().collect::<Vec<_>>(), context)
-}
-
 pub fn working_tree_patch_args_for_paths(
     scope: &str,
     paths: &[&str],

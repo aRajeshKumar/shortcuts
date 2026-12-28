@@ -34,12 +34,6 @@ pub const EXTENDED_UNKNOWN_WINDOW_HANDOFF_TOKENS: f64 = 64_000.0;
 pub const IMAGE_MARKER: &str = "[image attachment not transferred]";
 pub const TRUNCATION_MARKER: &str = "[… truncated during provider handoff …]";
 
-const OMISSION_PREFIX: &str = "[… ";
-const OMISSION_SUFFIXES: [&str; 2] = [
-    " earlier turn omitted during provider handoff …]",
-    " earlier turns omitted during provider handoff …]",
-];
-
 fn known_window(context_window: Option<f64>) -> Option<f64> {
     context_window.filter(|w| w.is_finite() && *w > 0.0)
 }
@@ -70,17 +64,6 @@ pub fn estimate_tokens(text: &str) -> f64 {
 
 fn tokens_to_chars(tokens: f64) -> f64 {
     tokens.max(0.0) * 4.0
-}
-
-/// `conversationHandoffOmittedHistory`: whether the handoff carries an
-/// omission marker (`[… N earlier turn(s) omitted during provider handoff …]`).
-pub fn omitted_history(handoff: Option<&str>) -> bool {
-    let Some(text) = handoff else { return false };
-    text.match_indices(OMISSION_PREFIX).any(|(at, prefix)| {
-        let rest = &text[at + prefix.len()..];
-        let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
-        digits > 0 && OMISSION_SUFFIXES.iter().any(|suffix| rest[digits..].starts_with(suffix))
-    })
 }
 
 fn omission_marker(count: usize) -> String {
@@ -424,15 +407,6 @@ mod tests {
         assert_eq!(estimate_tokens(""), 0.0);
         assert_eq!(estimate_tokens("abcde"), 2.0);
         assert_eq!(estimate_tokens("😀😀"), 1.0);
-    }
-
-    #[test]
-    fn detects_omission_markers_only() {
-        assert!(omitted_history(Some("x [… 3 earlier turns omitted during provider handoff …]")));
-        assert!(omitted_history(Some("[… 1 earlier turn omitted during provider handoff …]")));
-        assert!(!omitted_history(Some("[… x earlier turns omitted during provider handoff …]")));
-        assert!(!omitted_history(Some("")));
-        assert!(!omitted_history(None));
     }
 
     #[test]

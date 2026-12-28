@@ -233,12 +233,6 @@ impl TerminalRegistry {
         }
     }
 
-    pub fn set_title(&mut self, id: &str, title: &str) {
-        if let Some(session) = self.get_mut(id) {
-            session.title = title.to_owned();
-        }
-    }
-
     /// Scrollback for replay: decoded text and whether output was dropped.
     pub fn scrollback(&self, id: &str) -> Option<(String, bool)> {
         self.get(id).map(|s| (s.scrollback.text(), s.scrollback.truncated()))

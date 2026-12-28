@@ -398,14 +398,6 @@ impl Store {
         rows.collect::<Result<_, _>>().map_err(err)
     }
 
-    /// Peers with events waiting.
-    pub fn peers_with_pending(&self) -> Result<Vec<String>, String> {
-        let conn = self.conn.lock();
-        let mut stmt = conn.prepare_cached("SELECT DISTINCT peer FROM outbox").map_err(err)?;
-        let rows = stmt.query_map([], |row| row.get(0)).map_err(err)?;
-        rows.collect::<Result<_, _>>().map_err(err)
-    }
-
     /// Drop `peer`'s events up to and including `up_to_seq` (Stream acks).
     pub fn ack(&self, peer: &str, up_to_seq: i64) -> Result<usize, String> {
         self.conn
@@ -901,30 +893,6 @@ impl Store {
         Ok(())
     }
 
-    /// Shared data past its time: outgoing after `EVENT_TTL_MS` (given up),
-    /// incoming after `SEEN_TTL_MS`. Their rows are removed; the caller
-    /// removes their files.
-    pub fn expire_data(&self, now_ms: i64) -> Result<ExpiredData, String> {
-        let (mut out, mut gone) = (Vec::new(), Vec::new());
-        if !self.prepare_maintenance()? {
-            return Ok((out, gone));
-        }
-        while !self.is_stopping() {
-            let (batch_out, batch_gone) = self.expire_data_batch(now_ms)?;
-            if batch_out.is_empty() && batch_gone.is_empty() {
-                return Ok((out, gone));
-            }
-            out.extend(batch_out);
-            gone.extend(batch_gone);
-            #[cfg(test)]
-            if let Some(after_batch) = self.after_maintenance_batch.lock().take() {
-                after_batch();
-            }
-            std::thread::yield_now();
-        }
-        Ok((out, gone))
-    }
-
     pub(super) fn expire_data_batch(&self, now_ms: i64) -> Result<ExpiredData, String> {
         if !self.prepare_maintenance()? {
             return Ok((Vec::new(), Vec::new()));
@@ -1064,7 +1032,7 @@ mod tests {
         let after: Vec<_> =
             store.pending("a", first, 10).unwrap().into_iter().map(|e| e.id).collect();
         assert_eq!(after, ["3"]);
-        assert_eq!(store.peers_with_pending().unwrap().len(), 2);
+        assert_eq!(store.pending("b", 0, 10).unwrap()[0].id, "2");
     }
 
     #[test]
@@ -1639,12 +1607,9 @@ mod tests {
                 [id.to_string()],
             ).unwrap();
         }
-        let stopping = store.stopping.clone();
-        *store.after_maintenance_batch.lock() = Some(Box::new(move || {
-            stopping.store(true, Ordering::Relaxed);
-        }));
-        let (_, gone) = store.expire_data(SEEN_TTL_MS + 1).unwrap();
-        assert_eq!(gone.len(), 1);
+        assert_eq!(store.expire_data_batch(SEEN_TTL_MS + 1).unwrap().1.len(), 1);
+        store.stopping.store(true, Ordering::Relaxed);
+        assert!(store.expire_data_batch(SEEN_TTL_MS + 1).unwrap().1.is_empty());
         let remaining: i64 = store
             .conn
             .lock()

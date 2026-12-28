@@ -26,16 +26,6 @@ fn aborted_if(cancel: Option<&CancellationToken>) -> ProviderResult<()> {
     }
 }
 
-/// Resolve the ADO identity from the supplied token and organization. A stalled
-/// connection gives up after 10 s.
-pub async fn resolve_ado_user_id_from_connection_data(
-    org_url: &str,
-    bearer_token: &str,
-    cancel: Option<&CancellationToken>,
-) -> ProviderResult<Option<String>> {
-    lookup(org_url, bearer_token, cancel, IDENTITY_TIMEOUT).await
-}
-
 async fn lookup(
     org_url: &str,
     bearer_token: &str,
@@ -253,9 +243,7 @@ mod tests {
     #[tokio::test]
     async fn uses_the_bearer_token_and_strips_the_trailing_slash() {
         let server = Server::ok(ID);
-        let got =
-            resolve_ado_user_id_from_connection_data(&format!("{}/", server.org), BEARER, None)
-                .await;
+        let got = lookup(&format!("{}/", server.org), BEARER, None, IDENTITY_TIMEOUT).await;
         assert_eq!(got, Ok(Some(ID.to_string())));
         let request = server.requests.lock()[0].to_lowercase();
         assert!(request.starts_with("get /example-org/_apis/connectiondata "));

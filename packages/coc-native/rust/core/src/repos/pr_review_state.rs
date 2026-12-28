@@ -181,20 +181,6 @@ fn optional(value: Option<&str>) -> Json {
     value.map_or(Json::Null, |text| Json::Str(text.to_owned()))
 }
 
-/// `{ ok: true, record }` or `{ ok: false, error }`.
-pub fn review_progress_validation_json(input: &Json) -> Json {
-    match validate_review_progress_input(input) {
-        Ok(record) => {
-            Json::Obj(vec![("ok".into(), Json::Bool(true)), ("record".into(), record.to_json())])
-        }
-        Err(error) => failure(error),
-    }
-}
-
-fn failure(error: String) -> Json {
-    Json::Obj(vec![("ok".into(), Json::Bool(false)), ("error".into(), Json::Str(error))])
-}
-
 /// `emptyReviewProgress`: what a reader gets with nothing stored or a moved head.
 pub fn empty_review_progress(repo_id: &str, pr_id: &str, head_sha: &str) -> Json {
     review_record(
@@ -294,16 +280,6 @@ impl RecentOpenedInput {
             entries.push(("webUrl".into(), Json::Str(url.clone())));
         }
         Json::Obj(entries)
-    }
-}
-
-/// `{ ok: true, entry }` or `{ ok: false, error }`.
-pub fn recent_opened_validation_json(input: &Json) -> Json {
-    match validate_recent_opened_input(input) {
-        Ok(entry) => {
-            Json::Obj(vec![("ok".into(), Json::Bool(true)), ("entry".into(), entry.to_json())])
-        }
-        Err(error) => failure(error),
     }
 }
 

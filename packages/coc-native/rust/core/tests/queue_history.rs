@@ -6,6 +6,7 @@
 //! must leave the same entries, reachable statuses and status counts, or the same
 //! reasons.
 
+use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
@@ -28,8 +29,12 @@ fn entries(state: &TaskQueueState) -> Value {
 }
 
 fn statuses(state: &TaskQueueState) -> Value {
-    let statuses = state.history().reachable_statuses().into_iter();
-    Value::Array(statuses.map(|(id, status)| json!({ "id": id, "status": status })).collect())
+    let history = state.history();
+    let mut seen = HashSet::new();
+    let ids = history.entries().iter().map(|e| e.id.as_str()).filter(|id| seen.insert(*id));
+    let statuses =
+        ids.filter_map(|id| Some(json!({ "id": id, "status": history.reachable_status(id)? })));
+    Value::Array(statuses.collect())
 }
 
 fn counts(state: &TaskQueueState) -> Value {
@@ -156,7 +161,8 @@ fn entries_are_newest_first_and_a_trim_reports_what_it_dropped() {
     assert_eq!(history.keys(None), [c.key, b.key]);
     assert_eq!(history.keys(Some("failed")), [c.key]);
     assert!(history.sync(b.key, "b", Some("running".into())));
-    assert_eq!(history.reachable_statuses(), [("b".to_owned(), "running".to_owned())]);
+    assert_eq!(history.reachable_status("b"), Some("running"));
+    assert_eq!(history.reachable_status("c"), None);
     assert!(!history.sync(a.key, "a", None));
     assert_eq!(history.find("a"), None);
     assert!(history.remove(b.key));

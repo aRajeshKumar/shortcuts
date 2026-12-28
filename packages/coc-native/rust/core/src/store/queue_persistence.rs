@@ -118,25 +118,6 @@ pub fn change_kind(event_type: &str) -> ChangeKind {
         .map_or(ChangeKind::None, |(_, kind)| *kind)
 }
 
-/// Every event type with its [`ChangeKind`] name, for the glue's lookup.
-pub fn change_kind_table() -> Vec<(&'static str, &'static str)> {
-    CHANGE_KINDS
-        .iter()
-        .map(|(name, kind)| (*name, kind_name(*kind)))
-        .chain(DRAIN_EVENTS.iter().map(|name| (*name, "repo")))
-        .collect()
-}
-
-fn kind_name(kind: ChangeKind) -> &'static str {
-    match kind {
-        ChangeKind::Items => "items",
-        ChangeKind::Control => "control",
-        ChangeKind::Gate => "gate",
-        ChangeKind::Repo => "repo",
-        ChangeKind::None => "none",
-    }
-}
-
 /// The queue manager's state a change needs, read by the glue. `has_manager`
 /// false means the repo has no queue manager: item, control and repo writes
 /// are skipped and a gate event clears the stored gate.

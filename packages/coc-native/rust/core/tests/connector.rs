@@ -7,11 +7,10 @@ use std::fs;
 use std::path::Path;
 
 use coc_native_core::connector::commands::{
-    help_command_segments, help_segments, parse_command, render_help, HelpCommand, Platform,
-    COMMAND_SPECS, MODE_SPECS,
+    help_segments, parse_command, render_help, Platform, COMMAND_SPECS, MODE_SPECS,
 };
 use coc_native_core::connector::whatsapp::{
-    chunk_text, format_outbound, format_question, strip_global_prefix, Outbound, Question,
+    chunk_text, format_outbound, format_question, Outbound, Question,
 };
 use serde_json::Value;
 
@@ -114,21 +113,6 @@ fn help_matches_typescript() {
         let segments = help_segments(platform(&case["platform"]), fixed);
         assert_eq!(render(&segments, &case["formatters"]), case["expected"], "{case}");
     }
-    for case in golden["helpCommands"].as_array().unwrap() {
-        let specs: Vec<HelpCommand> = case["specs"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|spec| HelpCommand {
-                group: spec["group"].as_str().unwrap().into(),
-                usage: spec["usage"].as_str().unwrap().into(),
-                summary: spec["summary"].as_str().unwrap().into(),
-                example: spec["example"].as_str().map(Into::into),
-            })
-            .collect();
-        let segments = help_command_segments(&specs);
-        assert_eq!(render(&segments, &case["formatters"]), case["expected"], "{case}");
-    }
 }
 
 #[test]
@@ -162,10 +146,6 @@ fn whatsapp_layouts_match_typescript() {
             hint: opts["hint"].as_str().unwrap(),
         };
         assert_eq!(format_question(&question), case["expected"], "{case}");
-    }
-    for case in golden["strip"].as_array().unwrap() {
-        let text = case["text"].as_str().unwrap();
-        assert_eq!(strip_global_prefix(text), case["expected"].as_str(), "{text:?}");
     }
 }
 

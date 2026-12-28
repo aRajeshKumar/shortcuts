@@ -24,14 +24,6 @@ pub const FAILURE_TEXT: [(&str, &str); 5] = [
     ("unknownModel", "Image support could not be confirmed for this model. Select an explicit Copilot model with vision support and send the images again."),
 ];
 
-/// `CHAT_IMAGE_FAILURE_TEXT` as a JSON object in its old key order.
-pub fn failure_text_json() -> String {
-    Json::Obj(
-        FAILURE_TEXT.iter().map(|(k, v)| ((*k).to_owned(), Json::Str((*v).to_owned()))).collect(),
-    )
-    .stringify()
-}
-
 /// The message of this name.
 pub fn failure_text(name: &str) -> &'static str {
     FAILURE_TEXT.iter().find(|(kind, _)| *kind == name).map_or("", |(_, text)| *text)

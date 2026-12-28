@@ -744,7 +744,7 @@ fn working_tree_dispatch_checks_revocation_before_git_for_both_lifecycle_actions
             store.refresh(&identity).unwrap();
         }
         assert_eq!(
-            store.working_tree_patch(ticket, "all", None, None, None, false).unwrap_err(),
+            store.working_tree_patch_for_paths(ticket, "all", &[], None, None, false).unwrap_err(),
             if closed { PatchStoreError::Closed } else { PatchStoreError::Stale }
         );
     }

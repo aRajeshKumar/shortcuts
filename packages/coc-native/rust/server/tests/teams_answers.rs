@@ -14,6 +14,7 @@ use coc_native_core::messaging::teams::Question;
 use coc_native_core::messaging::teams_receipts::{
     Admission, Admitted, EndedTask, TeamsReceipts, ThreadChat,
 };
+use coc_native_core::preferences::Val;
 use coc_native_core::ralph::json::Js;
 use coc_server::job_notices::{Notice, NoticeTransport, Owner};
 use coc_server::question_relay::{Origin, Place, QuestionTransport, Request};
@@ -320,7 +321,25 @@ impl<'a> Bridge<'a> {
                 }
             }
             "acknowledged" => {
-                answers.receipts().acknowledge_task(&string(&value))?;
+                let task = string(&value);
+                {
+                    let mut receipts = answers.receipts();
+                    let admitted: Vec<String> = receipts
+                        .unsettled()
+                        .into_iter()
+                        .map(|receipt| (receipt.file.clone(), &receipt.value))
+                        .filter(|(_, row)| {
+                            let is = |key: &str, text: &str| {
+                                row.get(key).and_then(Val::as_str) == Some(text)
+                            };
+                            is("taskId", &task) && is("status", "admitting")
+                        })
+                        .map(|(file, _)| file)
+                        .collect();
+                    for file in admitted {
+                        receipts.update(&file, "awaiting", Vec::new())?;
+                    }
+                }
                 answers.reconcile().await?;
             }
             "acknowledgedMessage" => {
@@ -430,7 +449,7 @@ async fn a_task_that_ends_is_answered_also_after_a_refusal() {
     let admit = r#"{"admit":{"workspaceId":"w1","teamId":"team","channelId":"chan","messageId":"m",
         "rootId":"m","taskId":"a","processId":"queue_a"}}"#;
     bridge.run("admit", &Js::parse(admit).unwrap()).await.unwrap();
-    bridge.answers.receipts().acknowledge_task("a").unwrap();
+    bridge.answers.receipts().acknowledge_message(["team", "chan", "m"]).unwrap();
 
     let (end, ended) = mpsc::unbounded_channel();
     tokio::spawn(bridge.answers.clone().follow(ended));

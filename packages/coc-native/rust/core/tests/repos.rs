@@ -3,7 +3,7 @@
 
 use crate::chat_database;
 use coc_native_core::repos::pr_review_state::{
-    empty_review_progress, recent_opened_validation_json, review_progress_validation_json,
+    empty_review_progress, validate_recent_opened_input, validate_review_progress_input,
     PrReviewState, RecentOpenedInput, ReviewProgressInput, StorageScope, MAX_FILES_PER_SET,
     MAX_FILE_PATH_LENGTH, MAX_RECENT_OPENED_PULL_REQUESTS, MAX_RECENT_PR_TITLE_LENGTH,
     MAX_RECENT_PR_WEB_URL_LENGTH,
@@ -74,6 +74,14 @@ fn limits_match() {
     );
 }
 
+fn checked(key: &str, result: Result<Json, String>) -> Json {
+    let (ok, key, value) = match result {
+        Ok(value) => (true, key, value),
+        Err(error) => (false, "error", Json::Str(error)),
+    };
+    Json::Obj(vec![("ok".into(), Json::Bool(ok)), (key.into(), value)])
+}
+
 #[test]
 fn validation_matches() {
     let g = golden();
@@ -81,7 +89,8 @@ fn validation_matches() {
     for case in arr(validation.get("review")) {
         let input = case.get("input").unwrap();
         assert_eq!(
-            review_progress_validation_json(input).stringify(),
+            checked("record", validate_review_progress_input(input).map(|r| r.to_json()))
+                .stringify(),
             case.get("output").unwrap().stringify(),
             "review input {}",
             input.stringify().chars().take(200).collect::<String>()
@@ -90,7 +99,7 @@ fn validation_matches() {
     for case in arr(validation.get("recent")) {
         let input = case.get("input").unwrap();
         assert_eq!(
-            recent_opened_validation_json(input).stringify(),
+            checked("entry", validate_recent_opened_input(input).map(|e| e.to_json())).stringify(),
             case.get("output").unwrap().stringify(),
             "recent input {}",
             input.stringify().chars().take(200).collect::<String>()

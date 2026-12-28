@@ -1786,14 +1786,6 @@
     },
     {
      "op": [
-      "title",
-      "s0",
-      "build"
-     ],
-     "result": null
-    },
-    {
-     "op": [
       "data",
       "s0",
       "old output\r\n"
@@ -1819,6 +1811,14 @@
      "op": [
       "tick",
       1000
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "title",
+      "s0",
+      "build"
      ],
      "result": null
     },

@@ -104,23 +104,6 @@ pub fn thread_json(content: &[u16]) -> Option<Vec<u16>> {
     serde_json::from_str::<&serde_json::value::RawValue>(&safe).ok()?;
     Some(payload.to_vec())
 }
-pub fn thread_search_units(title: &[u16], reason: &[u16], summary: &[u16]) -> Vec<u16> {
-    fn trim(value: &[u16]) -> &[u16] {
-        let space = |unit: &u16| matches!(unit, 9..=13 | 32);
-        let start = value.iter().position(|unit| !space(unit)).unwrap_or(value.len());
-        let end = value.iter().rposition(|unit| !space(unit)).map_or(start, |at| at + 1);
-        &value[start..end]
-    }
-    let title = trim(title);
-    let reason = trim(reason);
-    let shown = if reason.is_empty() { trim(summary) } else { reason };
-    title
-        .iter()
-        .copied()
-        .chain((!title.is_empty() && !shown.is_empty()).then_some(10))
-        .chain(shown.iter().copied())
-        .collect()
-}
 fn re(source: &str) -> Regex {
     Regex::new(source).expect("reference patterns are valid JavaScript regexes")
 }
@@ -175,28 +158,6 @@ fn decode_units(value: &[u16]) -> Option<Vec<u16>> {
             index += 3;
         }
         result.extend(units(&String::from_utf8(bytes).ok()?));
-    }
-    Some(result)
-}
-pub fn parse_chat_units(hash: &[u16]) -> Option<Vec<Vec<u16>>> {
-    let parts = hash.split(|unit| *unit == 47).collect::<Vec<_>>();
-    if hash.contains(&63)
-        || parts[0] != units("#chat-references")
-        || parts.len() != 4 && (parts.len() != 6 || parts[4] != units("artifacts"))
-    {
-        return None;
-    }
-    let mut result =
-        parts[1..4].iter().map(|value| decode_units(value)).collect::<Option<Vec<_>>>()?;
-    if !result.iter().all(|value| identity_units(value)) {
-        return None;
-    }
-    if parts.len() == 6 {
-        let path = decode_units(parts[5])?;
-        if hash.len() > 2000 || !artifact_path_units(&path) {
-            return None;
-        }
-        result.push(path);
     }
     Some(result)
 }
@@ -374,29 +335,6 @@ pub fn build_canvas(reference: &Value) -> Result<String, &'static str> {
     }
     Ok(href)
 }
-pub fn ralph_context_index(payload: bool, metadata: bool) -> i32 {
-    if payload {
-        0
-    } else if metadata {
-        1
-    } else {
-        -1
-    }
-}
-pub fn thread_entry_indices(is_null: bool, is_batch: bool, flags: &[bool]) -> Vec<i32> {
-    if is_null {
-        Vec::new()
-    } else if !is_batch {
-        vec![-1]
-    } else {
-        flags
-            .iter()
-            .enumerate()
-            .filter(|(_, valid)| **valid)
-            .map(|(index, _)| index as i32)
-            .collect()
-    }
-}
 
 #[cfg(test)]
 mod tests {
@@ -410,7 +348,10 @@ mod tests {
             Some(&units("/work/a.md")),
         )
         .unwrap();
-        assert_eq!(parse_chat_units(&href).unwrap()[0], units("server/one"));
+        assert_eq!(
+            String::from_utf16(&href).unwrap(),
+            "#chat-references/server%2Fone/workspace/chat/artifacts/%2Fwork%2Fa.md"
+        );
         assert!(remote_path_units(&units("/remote/https%3A%2F%2Fhost/api/x")).is_some());
         assert!(remote_path_units(&units("/remote/https%3A%2F%2Fhost/api/x/%2e%2e/y")).is_none());
         assert!(remote_path_units(&units("/remote/https%3A%2F%2Fuser%40host/api/x")).is_none());
@@ -423,10 +364,6 @@ mod tests {
         let raw = [units(r#"{"summary":""#), vec![0xd800], units(r#""}"#)].concat();
         assert_eq!(thread_json(&[prefix.clone(), raw.clone()].concat()), Some(raw));
         assert_eq!(thread_json(&[prefix, units(r#"{"summary":"\z"}"#)].concat()), None);
-        assert_eq!(
-            thread_search_units(&units(" title\t"), &[32, 0xd800, 32], &units("ignored")),
-            [units("title\n"), vec![0xd800]].concat()
-        );
     }
     #[test]
     fn style_limits_use_code_units_and_normalization_does_not_destroy_text() {
@@ -436,7 +373,5 @@ mod tests {
             vec![("human".into(), vec![0xd800; 4000])]
         );
         assert!(normalize_style_units(vec![("human".into(), vec![0xd800; 4001])]).is_empty());
-        assert_eq!(ralph_context_index(true, true), 0);
-        assert_eq!(thread_entry_indices(false, true, &[true, false, true]), vec![0, 2]);
     }
 }

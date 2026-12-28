@@ -313,7 +313,6 @@ impl Notes {
             root_id: root.root.root_id,
             absolute_path: root.root.absolute_path,
             is_default: root.root.is_default,
-            is_task_derived: root.root.is_task_derived,
         };
         blocking(move || {
             let found = self.search.search(scope, &req.query);

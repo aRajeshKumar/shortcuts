@@ -201,20 +201,6 @@
    {"resourceId":"","displayName":"","out":"coc-lsp-external:///"},
    {"resourceId":"!'()*~","displayName":"%","out":"coc-lsp-external://!'()*~/%25"}
   ],
-  "parseExternalResourceUri": [
-   {"uri":"coc-lsp-external://abc/stdio.h","out":{"resourceId":"abc","displayName":"stdio.h"}},
-   {"uri":"coc-lsp-external://abc/","out":{"resourceId":"abc","displayName":""}},
-   {"uri":"coc-lsp-external://abc","out":null},
-   {"uri":"coc-lsp-external:///x","out":null},
-   {"uri":"coc-lsp-external://a%20b/c%20d.h","out":{"resourceId":"a b","displayName":"c d.h"}},
-   {"uri":"coc-lsp-external://abc/a/b","out":{"resourceId":"abc","displayName":"a"}},
-   {"uri":"coc-lsp-external://abc/x?y","out":{"resourceId":"abc","displayName":"x"}},
-   {"uri":"coc-lsp-external://%zz/x","out":null},
-   {"uri":"coc-lsp-external://abc/%zz","out":null},
-   {"uri":"coc-lsp-external://abc/x#y","out":{"resourceId":"abc","displayName":"x"}},
-   {"uri":"xcoc-lsp-external://abc/x","out":null},
-   {"uri":"coc-lsp-external://%C3%BC/%F0%9F%98%80","out":{"resourceId":"ü","displayName":"😀"}}
-  ],
   "collectUris": [
    {"value":null,"out":[]},
    {"value":1,"out":[]},
@@ -2157,20 +2143,6 @@
    {"resourceId":"x/y","displayName":"a?b#c","out":"coc-lsp-external://x%2Fy/a%3Fb%23c"},
    {"resourceId":"","displayName":"","out":"coc-lsp-external:///"},
    {"resourceId":"!'()*~","displayName":"%","out":"coc-lsp-external://!'()*~/%25"}
-  ],
-  "parseExternalResourceUri": [
-   {"uri":"coc-lsp-external://abc/stdio.h","out":{"resourceId":"abc","displayName":"stdio.h"}},
-   {"uri":"coc-lsp-external://abc/","out":{"resourceId":"abc","displayName":""}},
-   {"uri":"coc-lsp-external://abc","out":null},
-   {"uri":"coc-lsp-external:///x","out":null},
-   {"uri":"coc-lsp-external://a%20b/c%20d.h","out":{"resourceId":"a b","displayName":"c d.h"}},
-   {"uri":"coc-lsp-external://abc/a/b","out":{"resourceId":"abc","displayName":"a"}},
-   {"uri":"coc-lsp-external://abc/x?y","out":{"resourceId":"abc","displayName":"x"}},
-   {"uri":"coc-lsp-external://%zz/x","out":null},
-   {"uri":"coc-lsp-external://abc/%zz","out":null},
-   {"uri":"coc-lsp-external://abc/x#y","out":{"resourceId":"abc","displayName":"x"}},
-   {"uri":"xcoc-lsp-external://abc/x","out":null},
-   {"uri":"coc-lsp-external://%C3%BC/%F0%9F%98%80","out":{"resourceId":"ü","displayName":"😀"}}
   ],
   "collectUris": [
    {"value":null,"out":[]},

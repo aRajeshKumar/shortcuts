@@ -377,31 +377,3 @@ fn stats_match_every_recorded_answer() {
     }
     assert!(delays > 0);
 }
-
-#[test]
-fn a_failed_admission_rolls_back_as_the_typescript_did() {
-    let golden = golden();
-    let rollbacks = golden["rollbacks"].as_array().unwrap();
-    assert!(rollbacks.len() > 3);
-    let mut released = 0;
-    for r in rollbacks {
-        let mut state = load(&r["before"]);
-        let admitted = entry(&r["entry"]);
-        let repo = admitted.repo_id.clone();
-        let had_gate = repo.as_deref().is_some_and(|repo| state.gates().get(repo).is_some());
-        let key = state.order_mut().insert(admitted.clone(), Some("queued".into()), true);
-        if let (Some(repo), Some(chain)) = (repo.as_deref(), admitted.chain_id.as_deref()) {
-            state.gates_mut().activate(repo, chain, &admitted.id);
-        }
-        released += usize::from(state.rollback_admission(
-            Some(key),
-            repo.as_deref(),
-            &admitted.id,
-            had_gate,
-        ));
-        let (actual, expected) = (dump_of(&state), dump_json(&r["after"]));
-        assert_eq!(actual.queue, expected.queue, "{r}");
-        assert_eq!(actual.gates, expected.gates, "{r}");
-    }
-    assert!(released > 0);
-}

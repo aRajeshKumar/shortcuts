@@ -130,6 +130,23 @@ fn s<'a>(json: &'a Json, key: &str) -> &'a str {
     json.get(key).and_then(Json::as_str).unwrap()
 }
 
+/// Writes a repo's whole list: one file for each entry, and no others.
+fn save_repo(dir: &Path, entries: &[Json]) -> Result<(), String> {
+    if entries.is_empty() {
+        return yaml_store::delete_repo_files(dir);
+    }
+    entries.iter().try_for_each(|entry| yaml_store::save_schedule(dir, entry))?;
+    let kept: Vec<&str> =
+        entries.iter().filter_map(|entry| entry.get("id").and_then(Json::as_str)).collect();
+    for file in std::fs::read_dir(dir).unwrap() {
+        let name = file.unwrap().file_name().into_string().unwrap();
+        if let Some(id) = name.strip_suffix(".yaml").filter(|id| !kept.contains(id)) {
+            yaml_store::delete_schedule(dir, id)?;
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn persistence_writes_match_typescript() {
     let golden = golden();
@@ -148,7 +165,7 @@ fn persistence_writes_match_typescript() {
             let dir = root.join("repos").join(args[1].as_str().unwrap()).join("schedules");
             let result = match args[0].as_str().unwrap() {
                 "saveSchedule" => yaml_store::save_schedule(&dir, &args[2]),
-                "saveRepo" => yaml_store::save_repo(&dir, args[2].as_array().unwrap()),
+                "saveRepo" => save_repo(&dir, args[2].as_array().unwrap()),
                 "deleteSchedule" => yaml_store::delete_schedule(&dir, args[2].as_str().unwrap()),
                 "deleteRepo" => yaml_store::delete_repo_files(&dir),
                 other => panic!("unknown op {other}"),

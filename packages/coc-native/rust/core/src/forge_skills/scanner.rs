@@ -2,7 +2,7 @@
 //! API) or a local folder holds.
 
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::Value;
 
 use super::remote::{decode_base64_text, Remote};
 use super::source::{GitHubSource, ParsedSource};
@@ -27,13 +27,6 @@ impl DiscoveredSkill {}
 
 /// `ScanResult`: the skills, or why there are none.
 pub type ScanResult = Result<Vec<DiscoveredSkill>, String>;
-
-pub fn scan_result_json(result: &ScanResult) -> Value {
-    match result {
-        Ok(skills) => json!({ "success": true, "skills": skills }),
-        Err(error) => json!({ "success": false, "error": error, "skills": [] }),
-    }
-}
 
 /// `${value}` of a JSON value as JavaScript would print it.
 pub(crate) fn js_text(value: Option<&Value>) -> String {

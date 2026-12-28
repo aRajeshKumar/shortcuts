@@ -5,9 +5,9 @@ Shared foundation for CoC's Rust crates, the counterpart of `@plusplusoneplusplu
 | Module | Mirrors | Contents |
 |--------|---------|----------|
 | `logging` | `coc-core/logger.ts`, `coc/src/pino-setup.ts`, forge `createPinoAdapter` | `PinoLayer`, a `tracing` layer that writes pino 9 JSON lines (`level` 10..50, `time` epoch ms, `pid`, `hostname`, optional `name`, bindings, span fields, event fields, `msg` last); `LogCategory`; `parse_pino_level`; `init` |
-| `errors` | `coc-core/errors` | `ErrorCode`, `WorkflowErrorCode` (same wire strings), `map_system_error_code`, `CocError` (`PipelineCoreError`: code, ordered meta, source, `to_detailed_string`, `wrap`), `error_cause_message` |
+| `errors` | `coc-core/errors` | `ErrorCode`, `WorkflowErrorCode` (same wire strings), `map_system_error_code`, `CocError` (`PipelineCoreError`: code, ordered meta, source, `wrap`), `error_cause_message` |
 | `cancellation` | `coc-core/runtime/cancellation.ts` | tokio-util `CancellationToken` re-export, `throw_if_cancelled`, `CancellationTokenExt::check` |
-| `paths` | `coc-shared/path-utils.ts` browser helpers, `serve.ts` `resolveDataDir`, `expandHomePath` | `expand_home_path`, `resolve_data_dir`, `resolve_coc_data_dir` (`--data-dir` \|\| `COC_DATA_DIR` \|\| `~/.coc`), `desktop_data_dir`, `config_file_path_for_data_dir`, WSL/drive path-string helpers |
+| `paths` | `coc-shared/path-utils.ts` browser helpers, `serve.ts` `resolveDataDir`, `expandHomePath` | `expand_home_path`, `resolve_data_dir`, `resolve_coc_data_dir` (`--data-dir` \|\| `COC_DATA_DIR` \|\| `~/.coc`), `desktop_data_dir`, WSL/drive path-string helpers |
 
 ## Log format
 

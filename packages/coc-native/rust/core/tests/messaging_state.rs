@@ -15,7 +15,7 @@ use coc_native_core::messaging::teams_state::{
     TeamsUserStates, UserState,
 };
 use coc_native_core::messaging::whatsapp_state::{read_receipts, WhatsAppSelection};
-use coc_native_core::messaging::{echo, files, job_ledger};
+use coc_native_core::messaging::{files, job_ledger};
 use coc_native_core::preferences::Val;
 use coc_native_core::sqlite::{Database, Parameters, Value as Sql};
 use coc_native_core::store::schema;
@@ -210,6 +210,7 @@ fn pending_images() {
         let mut pending = PendingImages::default();
         // What the caller holds: images by batch.
         let mut held: HashMap<u32, u64> = HashMap::new();
+        let mut senders: Vec<Context> = Vec::new();
         for step in run.as_array().unwrap() {
             let context = Context {
                 platform: string(&step["platform"]),
@@ -229,6 +230,7 @@ fn pending_images() {
                     pending.add(&context, &target, message, images as usize, now).map(|added| {
                         if let Added::Batch(number) = added {
                             *held.entry(number).or_default() += images;
+                            senders.push(context.clone());
                         }
                         json!({ "duplicate": added == Added::Duplicate })
                     })
@@ -239,12 +241,14 @@ fn pending_images() {
                     .take(&context, &target, now)
                     .map(|batch| json!(batch.map(|number| held.remove(&number).unwrap()))),
                 "discard" => pending.discard(&context).map(|()| Value::Null),
-                "discardConversation" => pending
-                    .discard_conversation(
-                        &context.platform,
-                        &context.conversation_id,
-                        context.thread_id.as_deref(),
-                    )
+                "discardConversation" => senders
+                    .iter()
+                    .filter(|sender| {
+                        sender.platform == context.platform
+                            && sender.conversation_id == context.conversation_id
+                            && sender.thread_id == context.thread_id
+                    })
+                    .try_for_each(|sender| pending.discard(sender))
                     .map(|()| Value::Null),
                 "dispose" => {
                     pending.dispose();
@@ -348,45 +352,6 @@ fn kept_jobs() {
     }
 }
 
-#[test]
-fn desktop_result_markers() {
-    for case in list(&golden(), "markers") {
-        let teams = case["teams"].as_bool().unwrap();
-        let marker = job_ledger::result_marker(teams, case["text"].as_str().unwrap());
-        let marker = json!(marker.map(|m| json!({
-            "receipt": m.receipt, "part": m.part, "total": m.total,
-        })));
-        assert_eq!(marker, case["marker"], "{case}");
-    }
-    assert_eq!(
-        job_ledger::result_label("abc"),
-        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-    );
-}
-
-#[test]
-fn echoes() {
-    for case in list(&golden(), "echoes") {
-        let incoming = echo::echo_text(case["text"].as_str().unwrap());
-        assert_eq!(json!(incoming), case["plain"], "{case}");
-        // The caller also compares the forms with their entities decoded.
-        let decoded = |text: &str| {
-            text.replace("&lt;", "<")
-                .replace("&gt;", ">")
-                .replace("&quot;", "\"")
-                .replace("&#39;", "'")
-                .replace("&amp;", "&")
-        };
-        let forms =
-            echo::echo_forms(case["teams"].as_bool().unwrap(), case["chunk"].as_str().unwrap());
-        let matches = forms.iter().enumerate().any(|(i, form)| {
-            echo::echo_text(form) == incoming
-                || (i > 0 && echo::echo_text(&decoded(form)) == incoming)
-        });
-        assert_eq!(json!(matches), case["matches"], "{case}");
-    }
-}
-
 /// The moments the recorded scripts don't hit exactly.
 #[test]
 fn waiting_images_end_at_their_time_and_stay_with_their_sender() {
@@ -430,15 +395,15 @@ fn waiting_images_end_at_their_time_and_stay_with_their_sender() {
     assert_eq!(pending.take(&right, &ws, now), Ok(None));
     assert_eq!(pending.take(&left, &ws, now), Ok(Some(of_left)));
 
-    // Ending a thread ends it for all its senders, and no other thread.
-    let senders = ["1", "2"].map(|sender| context("c", Some("t"), sender));
-    let elsewhere = context("c", Some("other"), "1");
-    for context in senders.iter().chain([&elsewhere]) {
+    // Dropping one sender's images leaves those of other senders and threads.
+    let dropped = context("c", Some("t"), "1");
+    let others = [context("c", Some("t"), "2"), context("c", Some("other"), "1")];
+    for context in others.iter().chain([&dropped]) {
         pending.add(context, &ws, "m", 1, now).unwrap();
     }
-    pending.discard_conversation("teams", "c", Some("t")).unwrap();
-    assert!(senders.iter().all(|context| pending.has(context) == Ok(false)));
-    assert_eq!(pending.has(&elsewhere), Ok(true));
+    pending.discard(&dropped).unwrap();
+    assert_eq!(pending.has(&dropped), Ok(false));
+    assert!(others.iter().all(|context| pending.has(context) == Ok(true)));
 }
 
 #[test]

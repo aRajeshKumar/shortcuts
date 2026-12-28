@@ -13,8 +13,7 @@ use std::process::Command;
 
 use coc_native_core::git::commit::{
     commit_diff, commit_files, commit_files_args, file_bytes_at_commit, file_content_at_commit,
-    file_exists_at_commit, parent_hash, parse_commit_files, process_commit_metadata, validate_ref,
-    EMPTY_TREE_HASH,
+    parent_hash, parse_commit_files, process_commit_metadata, validate_ref, EMPTY_TREE_HASH,
 };
 use coc_native_core::git::status::ChangeStatus;
 use coc_native_core::git::GitCommandOptions;
@@ -457,38 +456,6 @@ fn file_bytes_fail_for_a_path_that_is_not_a_repository() {
     let dir = TempDir::new().expect("temp dir");
     let error = file_bytes_at_commit(dir.path(), "HEAD", "a.txt").expect_err("not a repository");
     assert!(error.to_string().starts_with("git show"), "{error}");
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// file_exists_at_commit
-// ─────────────────────────────────────────────────────────────────────────────
-
-#[test]
-fn file_existence_agrees_with_cat_file() {
-    let (dir, _, second) = repo_with_history();
-    for (path, expected) in [("a.txt", true), ("nope.txt", false)] {
-        let spec = format!("{second}:{path}");
-        assert_eq!(git_succeeds(dir.path(), &["cat-file", "-e", &spec]), expected, "{path}");
-        assert_eq!(file_exists_at_commit(dir.path(), &second, path).expect("exists"), expected);
-    }
-}
-
-#[test]
-fn a_directory_exists_the_way_cat_file_says_it_does() {
-    let dir = TempDir::new().expect("temp dir");
-    init(dir.path());
-    write(dir.path(), "a/b.txt", "deep\n");
-    let hash = commit(dir.path(), "first");
-
-    let spec = format!("{hash}:a");
-    assert!(git_succeeds(dir.path(), &["cat-file", "-e", &spec]));
-    assert!(file_exists_at_commit(dir.path(), &hash, "a").expect("exists"));
-}
-
-#[test]
-fn nothing_exists_at_a_revision_that_names_nothing() {
-    let (dir, _, _) = repo_with_history();
-    assert!(!file_exists_at_commit(dir.path(), "no-such-ref", "a.txt").expect("exists"));
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

@@ -1,12 +1,9 @@
 //! The ledger of completion notices: one row per job a chat handed off, with
 //! the turns still to be announced and the ones already done.
 
-use sha2::{Digest, Sha256};
-
 use super::files::{
     self, count, filled, flag_or_absent, json, replace_file, safe_integer, strings, Saved,
 };
-use super::js::{self, Re};
 use crate::preferences::Val;
 
 /// Rows kept per workspace, counting the one being added.
@@ -118,40 +115,4 @@ pub fn jobs_to_keep(created: &[f64], now: f64) -> Vec<usize> {
     let mut kept: Vec<usize> = (0..created.len()).filter(|&i| created[i] >= cutoff).collect();
     kept.drain(..kept.len().saturating_sub(MAX_JOBS - 1));
     kept
-}
-
-/// The receipt a desktop result part names in its first line.
-#[derive(Debug, PartialEq)]
-pub struct ResultMarker {
-    /// A job's task id, or its [`result_label`] in Teams.
-    pub receipt: String,
-    /// Counted from 1, at most `total`.
-    pub part: u32,
-    pub total: u32,
-}
-
-/// Reads the marker of a message CoC may have sent as a desktop result part.
-pub fn result_marker(teams: bool, text: &str) -> Option<ResultMarker> {
-    thread_local! {
-        static TAG: Re = Re::new("<[^>]*>", "g");
-        static WHATSAPP: Re = Re::new(
-            r"^CoC · Desktop result · Receipt ([A-Za-z0-9_-]{1,256}) · Part ([1-9]\d*)\/([1-9]\d*)(?: |$)", "");
-        static TEAMS: Re = Re::new(
-            r"^CoC · Request ([A-Za-z0-9_-]{1,256}) · Part ([1-9]\d*)\/([1-9]\d*) ?Desktop result(?: |$)", "");
-    }
-    let mut text = js::units(text);
-    if teams {
-        text = TAG.with(|tag| tag.replace_all(&text, |_, out| out.push(u16::from(b' '))));
-    }
-    let text = super::echo::collapse(&text);
-    let marker = if teams { &TEAMS } else { &WHATSAPP };
-    let found = marker.with(|marker| marker.exec(&text))?;
-    let group = |n| js::string(js::group(&text, &found, n));
-    let (part, total) = (group(2).parse().ok()?, group(3).parse().ok()?);
-    (part <= total).then(|| ResultMarker { receipt: group(1), part, total })
-}
-
-/// How a Teams part names its receipt.
-pub fn result_label(receipt: &str) -> String {
-    Sha256::digest(receipt.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect()
 }

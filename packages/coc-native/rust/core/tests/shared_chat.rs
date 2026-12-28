@@ -39,26 +39,11 @@ fn trailing_file_blocks_do_not_swallow_text_after_an_earlier_block() {
 }
 
 #[test]
-fn previews_and_frames_preserve_unpaired_utf16_surrogates() {
+fn previews_preserve_unpaired_utf16_surrogates() {
     let mut input = vec![97; 76];
     input.extend([0xd83d, 0xde00]);
     input.extend([98; 10]);
     let preview = build_prompt_preview(&input);
     assert_eq!(preview.len(), 80);
     assert_eq!(&preview[76..], &[0xd83d, 46, 46, 46]);
-    let mut frame = text("data: ");
-    frame.extend([0xd800, 32, 32]);
-    assert_eq!(parse_sse_block(&frame).unwrap().data, [0xd800, 32, 32]);
-}
-
-#[test]
-fn sse_buffer_keeps_incomplete_tail_and_ignores_metadata_only_blocks() {
-    let (frames, rest) = parse_sse_buffer(&text(
-        "event: ignored\r\n\r\nevent: chunk\nid: 1\ndata: first  \ndata:\n\ndata: partial",
-    ));
-    assert_eq!(frames.len(), 1);
-    assert_eq!(frames[0].event, Some(text("chunk")));
-    assert_eq!(frames[0].id, Some(text("1")));
-    assert_eq!(frames[0].data, text("first  \n"));
-    assert_eq!(rest, text("data: partial"));
 }

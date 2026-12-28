@@ -93,11 +93,6 @@ impl TaskQueueState {
         Self::default()
     }
 
-    /// A state holding `snapshot`, without gates or queued work.
-    pub fn from_snapshot(snapshot: QueueStateSnapshot) -> Self {
-        Self { s: snapshot, ..Self::default() }
-    }
-
     /// The scheduling state; the gates have their own accessors.
     pub fn snapshot(&self) -> QueueStateSnapshot {
         self.s.clone()
@@ -198,12 +193,6 @@ impl TaskQueueState {
 
     pub fn autopilot_paused_until(&self) -> Option<f64> {
         self.s.autopilot_paused_until
-    }
-
-    /// Whether a timed pause is in force, so a sweep may have something to do.
-    pub fn has_timed_pause(&self) -> bool {
-        (self.s.paused && self.s.paused_until.is_some())
-            || (self.s.autopilot_paused && self.s.autopilot_paused_until.is_some())
     }
 
     // ---- cooldowns between tasks -----------------------------------------
@@ -500,7 +489,7 @@ mod tests {
         assert!(!s.pause(None));
         assert!(s.pause(Some(5.0)));
         assert!(!s.pause(Some(5.0)));
-        assert!(s.has_timed_pause());
+        assert_eq!(s.paused_until(), Some(5.0));
         assert!(s.resume());
         assert!(!s.resume());
     }

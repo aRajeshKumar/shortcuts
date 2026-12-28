@@ -5,12 +5,13 @@
 //! every write.
 
 use crate::chat_database;
+use coc_native_core::cron::CronClock;
 use coc_native_core::schedules::repo_event_store::{
     RepoEventStore, ITEM_CHAT_RETENTION_MS, REPO_EVENT_RETENTION_MS,
 };
 use coc_native_core::schedules::request::{
-    normalize_schedule_mode, normalize_schedule_provider, parse_result_json,
-    parse_schedule_create_body, parse_schedule_update_body, validate_schedule_input,
+    normalize_schedule_mode, normalize_schedule_provider, parse_schedule_create_body_in,
+    parse_schedule_update_body_in, validate_schedule_input_in, ParseResult,
 };
 use coc_native_core::sqlite::{Database, Parameters, Value};
 use coc_native_core::transcripts::json::Json;
@@ -29,6 +30,18 @@ fn text<'a>(value: &'a Json, key: &str) -> &'a str {
     value.get(key).and_then(Json::as_str).unwrap_or_else(|| panic!("{key} is a string"))
 }
 
+fn parse_result_json(result: &ParseResult) -> Json {
+    match result {
+        Ok(fields) => {
+            let entries = fields.iter().map(|(key, value)| {
+                Json::Arr([Json::Str(key.clone())].into_iter().chain(value.clone()).collect())
+            });
+            obj(vec![("ok", Json::Bool(true)), ("entries", Json::Arr(entries.collect()))])
+        }
+        Err(error) => obj(vec![("ok", Json::Bool(false)), ("error", Json::Str(error.clone()))]),
+    }
+}
+
 fn same(actual: &Json, expected: &Json, what: &str) {
     assert_eq!(actual.stringify(), expected.stringify(), "{what}");
 }
@@ -42,14 +55,15 @@ fn create_bodies_match_the_typescript() {
     let golden = golden();
     let cases = list(&golden, "create");
     assert!(cases.len() > 200);
+    let clock = CronClock::system();
     for case in cases {
         let body = case.get("body").unwrap();
-        let validate = match validate_schedule_input(body) {
+        let validate = match validate_schedule_input_in(body, &clock) {
             Ok(()) => obj(vec![("valid", Json::Bool(true))]),
             Err(error) => obj(vec![("valid", Json::Bool(false)), ("error", Json::Str(error))]),
         };
         same(&validate, case.get("validate").unwrap(), &format!("validate {}", body.stringify()));
-        let result = parse_result_json(&parse_schedule_create_body(body));
+        let result = parse_result_json(&parse_schedule_create_body_in(body, &clock));
         same(&result, case.get("result").unwrap(), &format!("create {}", body.stringify()));
     }
 }
@@ -59,9 +73,10 @@ fn update_bodies_match_the_typescript() {
     let golden = golden();
     let cases = list(&golden, "update");
     assert!(cases.len() > 200);
+    let clock = CronClock::system();
     for case in cases {
         let body = case.get("body").unwrap();
-        let result = parse_result_json(&parse_schedule_update_body(body));
+        let result = parse_result_json(&parse_schedule_update_body_in(body, &clock));
         same(&result, case.get("result").unwrap(), &format!("update {}", body.stringify()));
     }
 }

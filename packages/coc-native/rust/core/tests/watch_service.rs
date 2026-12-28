@@ -67,7 +67,7 @@ fn settle(receiver: &Receiver<WatchBatch>, root: &Path, extension: &str, ids: &[
 }
 
 #[test]
-fn shares_canonical_roots_and_removes_only_the_requested_workspace() {
+fn shares_canonical_roots_and_removes_only_the_requested_subscription() {
     let root = directory();
     let (service, receiver) = service();
     let first = service.subscribe(options(root.path(), "first")).unwrap();
@@ -81,7 +81,7 @@ fn shares_canonical_roots_and_removes_only_the_requested_workspace() {
         ids.insert(batch.subscription_id);
     }
     assert_eq!(ids, [first, second].into_iter().collect());
-    service.unwatch_workspace("first").unwrap();
+    service.unsubscribe(first).unwrap();
     assert_eq!(service.root_count().unwrap(), 1);
     std::fs::write(root.path().join("remaining.md"), "remaining").unwrap();
     let batch = receive(&receiver, |batch| batch.paths.contains(&"remaining.md".into()));
@@ -131,7 +131,9 @@ fn workflows_templates_and_docs_subscriptions_share_one_root_and_preserve_path_c
         }
         delivered.insert(batch.subscription_id);
     }
-    service.unwatch_workspace("workspace").unwrap();
+    for id in [workflows_id, templates_id, docs_id] {
+        service.unsubscribe(id).unwrap();
+    }
     assert_eq!(service.root_count().unwrap(), 0);
 }
 
@@ -189,21 +191,23 @@ fn gitignore_changes_emit_rescan_and_refresh_nested_rules() {
 }
 
 #[test]
-fn workspace_removal_releases_exclusive_roots_but_retains_shared_roots() {
+fn unsubscribing_releases_exclusive_roots_but_retains_shared_roots() {
     let first = directory();
     let second = directory();
     let (service, receiver) = service();
-    service.subscribe(options(first.path(), "removed")).unwrap();
-    service.subscribe(options(second.path(), "removed")).unwrap();
+    let removed = [first.path(), second.path()]
+        .map(|root| service.subscribe(options(root, "removed")).unwrap());
     let retained = service.subscribe(options(first.path(), "retained")).unwrap();
     assert_eq!(service.root_count().unwrap(), 2);
-    service.unwatch_workspace("removed").unwrap();
+    for id in removed {
+        service.unsubscribe(id).unwrap();
+    }
     assert_eq!(service.root_count().unwrap(), 1);
     settle(&receiver, first.path(), "md", &[retained]);
     std::fs::write(first.path().join("retained.md"), "retained").unwrap();
     let batch = receive(&receiver, |batch| batch.paths.contains(&"retained.md".into()));
     assert_eq!(batch.subscription_id, retained);
-    service.unwatch_workspace("retained").unwrap();
+    service.unsubscribe(retained).unwrap();
     assert_eq!(service.root_count().unwrap(), 0);
 }
 

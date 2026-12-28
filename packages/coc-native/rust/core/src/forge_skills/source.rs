@@ -2,7 +2,6 @@
 //! the old messages.
 
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
 
 use super::remote::Remote;
 use super::{
@@ -63,13 +62,6 @@ impl ParsedSource {
 
 /// `{ success: true, source }` or `{ success: false, error }`.
 pub type DetectResult = Result<ParsedSource, String>;
-
-pub fn detect_result_json(result: &DetectResult) -> Value {
-    match result {
-        Ok(source) => json!({ "success": true, "source": source }),
-        Err(error) => json!({ "success": false, "error": error }),
-    }
-}
 
 fn starts_with_host(input: &str, host: &str) -> bool {
     input.starts_with(&format!("https://{host}"))

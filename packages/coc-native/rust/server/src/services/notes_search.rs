@@ -194,7 +194,6 @@ mod tests {
             root_id: "default".into(),
             absolute_path: root.to_string_lossy().into_owned(),
             is_default: true,
-            is_task_derived: false,
         };
         let search = NotesSearch::default();
         let paths = |root| -> Vec<String> {

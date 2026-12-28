@@ -6256,28 +6256,6 @@
    "expected": "{\"kind\":\"patch-transfer\",\"targetWorkspace\":{\"id\":\"ws\",\"name\":\"n\"},\"targetBranch\":\"line break\",\"stashed\":true}"
   }
  ],
- "toGitOpCommitMetadata": [
-  {
-   "payload": {
-    "commitHash": "abc",
-    "subject": "s",
-    "authorName": "n",
-    "authorEmail": "e",
-    "authorDate": "d"
-   },
-   "expected": "{\"hash\":\"abc\",\"subject\":\"s\",\"author\":{\"name\":\"n\",\"email\":\"e\",\"date\":\"d\"}}"
-  },
-  {
-   "payload": {
-    "commitHash": "",
-    "subject": "",
-    "authorName": "",
-    "authorEmail": "",
-    "authorDate": ""
-   },
-   "expected": "{\"hash\":\"\",\"subject\":\"\",\"author\":{\"name\":\"\",\"email\":\"\",\"date\":\"\"}}"
-  }
- ],
  "rebasePrompt": [
   {
    "repoRoot": "/repos/demo",

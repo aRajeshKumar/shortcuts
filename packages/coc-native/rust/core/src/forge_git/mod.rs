@@ -229,8 +229,3 @@ pub fn is_am_conflict(message: &str) -> bool {
     });
     AM_CONFLICT.find(message).is_some()
 }
-
-/// Non-empty lines of git output after a JS `trim` (`trim().split('\n').filter(Boolean)`).
-pub fn parse_name_list(output: &str) -> Vec<String> {
-    js_trim(output).split('\n').filter(|line| !line.is_empty()).map(str::to_string).collect()
-}

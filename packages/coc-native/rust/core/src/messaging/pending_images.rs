@@ -225,29 +225,6 @@ impl PendingImages {
         Ok(())
     }
 
-    /// Ends every sender's batch in one conversation thread.
-    pub fn discard_conversation(
-        &mut self,
-        platform: &str,
-        conversation_id: &str,
-        thread_id: Option<&str>,
-    ) -> Result<(), Refusal> {
-        if conversation_id.is_empty() {
-            return Err(Refusal::Identity);
-        }
-        let ended = &mut self.ended;
-        self.batches.retain(|context, batch| {
-            let of_conversation = context.platform == platform
-                && context.conversation_id == conversation_id
-                && context.thread_id.as_deref() == thread_id;
-            if of_conversation {
-                ended.push(batch.number);
-            }
-            !of_conversation
-        });
-        Ok(())
-    }
-
     /// The connection stopped: every batch ends and no more are taken.
     pub fn dispose(&mut self) {
         self.disposed = true;

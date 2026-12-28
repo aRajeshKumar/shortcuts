@@ -74,19 +74,14 @@ impl fmt::Display for CronError {
 
 impl std::error::Error for CronError {}
 
-/// The check for an expression somebody writes or changes (see [`check_cron`]).
-pub fn validate_cron(expr: &str) -> Result<(), CronError> {
-    check_cron(expr).map(|_| ())
-}
-
-/// [`validate_cron`] as of `now_ms` in `tz`: the schedule's effective zone,
-/// the one its runs are computed in.
+/// Whether a cron may be saved, as of `now_ms` in `tz`: the schedule's
+/// effective zone, the one its runs are computed in.
 pub fn validate_cron_in(expr: &str, now_ms: i64, tz: &TimeZone) -> Result<(), CronError> {
     check_cron_at(expr, now_ms, tz).map(|_| ())
 }
 
 /// The clock and zone a cron check is judged in. Without a configured zone
-/// it is the machine's, as `validate_cron` is.
+/// it is the machine's.
 #[derive(Clone, Debug)]
 pub struct CronClock {
     pub now_ms: i64,
@@ -112,13 +107,7 @@ impl CronClock {
     }
 }
 
-/// Why `expr` is refused, in plain words without the "Invalid cron expression"
-/// lead.
-pub fn cron_reason(expr: &str) -> Option<String> {
-    cron_reason_at(expr, crate::dreams::now_millis(), &TimeZone::system())
-}
-
-/// [`cron_reason`] as of `now_ms` in `tz`.
+/// Why a cron is refused as of `now_ms` in `tz`, or `None` when it is fine.
 pub fn cron_reason_at(expr: &str, now_ms: i64, tz: &TimeZone) -> Option<String> {
     match check::check_cron_at(expr, now_ms, tz) {
         Ok(_) => None,

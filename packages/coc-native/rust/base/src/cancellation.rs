@@ -48,7 +48,7 @@ mod tests {
         let err = token.check().unwrap_err();
         assert_eq!(err.error_code(), ErrorCode::Cancelled);
         assert_eq!(err.message(), "Operation cancelled");
-        assert!(err.is_cancellation());
+        assert_eq!(err.error_code(), crate::errors::ErrorCode::Cancelled);
     }
 
     #[test]

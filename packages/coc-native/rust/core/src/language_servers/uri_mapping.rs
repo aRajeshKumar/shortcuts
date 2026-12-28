@@ -166,21 +166,6 @@ pub fn external_resource_uri(resource_id: &str, display_name: &str) -> String {
     )
 }
 
-/// Inverse of [`external_resource_uri`]: `(resourceId, displayName)`.
-pub fn parse_external_resource_uri(uri: &str) -> Option<(String, String)> {
-    // `^coc-lsp-external://([^/?#]+)/([^/?#]*)`
-    let rest = uri.strip_prefix("coc-lsp-external://")?;
-    let id_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-    if id_end == 0 || !rest[id_end..].starts_with('/') {
-        return None;
-    }
-    let name_part = &rest[id_end + 1..];
-    let name_end = name_part.find(['/', '?', '#']).unwrap_or(name_part.len());
-    let resource_id = decode_uri_component(&rest[..id_end])?;
-    let display_name = decode_uri_component(&name_part[..name_end])?;
-    (!resource_id.is_empty()).then_some((resource_id, display_name))
-}
-
 // ---------------------------------------------------------------------------
 // Node `path` for one flavour
 // ---------------------------------------------------------------------------

@@ -17,16 +17,30 @@ use coc_native_core::forge_skills::bundled::{
     auto_install_default_skills, auto_install_my_work_skills, auto_update_bundled_skills,
     bundled_skills, perform_installation, version_from_file, Conflict, BUNDLED_SKILLS_REGISTRY,
 };
-use coc_native_core::forge_skills::discovery::{find_prompt_files, load_instructions};
+use coc_native_core::forge_skills::discovery::load_instructions;
 use coc_native_core::forge_skills::installer::install_skills;
 use coc_native_core::forge_skills::remote::Remote;
 use coc_native_core::forge_skills::resolver::resolve_skill;
-use coc_native_core::forge_skills::scanner::{scan_for_skills, scan_result_json, DiscoveredSkill};
+use coc_native_core::forge_skills::scanner::{scan_for_skills, DiscoveredSkill, ScanResult};
 use coc_native_core::forge_skills::source::{
-    detect_result_json, detect_source, resolve_clawhub_to_github, ParsedSource,
+    detect_source, resolve_clawhub_to_github, DetectResult, ParsedSource,
 };
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+
+fn scan_result_json(result: &ScanResult) -> Value {
+    match result {
+        Ok(skills) => json!({ "success": true, "skills": skills }),
+        Err(error) => json!({ "success": false, "error": error, "skills": [] }),
+    }
+}
+
+fn detect_result_json(result: &DetectResult) -> Value {
+    match result {
+        Ok(source) => json!({ "success": true, "source": source }),
+        Err(error) => json!({ "success": false, "error": error }),
+    }
+}
 
 fn golden() -> Value {
     let path =
@@ -231,10 +245,6 @@ fn run(op: &str, args: &[Value], root: &str, remote: &FakeRemote) -> Value {
         }
         "loadInstructions" => {
             ok(json!(load_instructions(s(0), s(1), args.get(2).and_then(opt_str))))
-        }
-        "findPromptFiles" => {
-            let locations = args.get(1).and_then(|v| v.as_array()).map(|_| strings(&args[1]));
-            ok(json!(find_prompt_files("/", s(0), locations.as_deref())))
         }
         other => panic!("unknown op {other}"),
     }

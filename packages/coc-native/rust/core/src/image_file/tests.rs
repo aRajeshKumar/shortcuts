@@ -21,10 +21,10 @@ fn extensions_follow_node_extname() {
     assert_eq!(image_extension("/a/photo.png/"), "png");
     assert_eq!(image_extension("photo."), "");
     assert_eq!(image_extension(".."), "");
-    assert!(is_image_file_path("x.svg"));
+    assert!(data_url_mime("svg").is_some());
     assert!(!is_supported_codex_image_path("x.svg"));
     assert!(is_supported_codex_image_path("x.webp"));
-    assert!(!is_image_file_path("x.bmp"));
+    assert!(data_url_mime("bmp").is_none());
 }
 
 #[test]

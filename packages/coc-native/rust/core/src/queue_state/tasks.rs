@@ -159,30 +159,6 @@ impl TaskQueueState {
             .collect()
     }
 
-    /// Undo an admission whose `added` event failed: the queued item with
-    /// `key` leaves (when it is still queued), and the gate of `repo_id` goes when the admission of
-    /// `task_id` opened it (there was none before, `had_gate` false, and it
-    /// names that task). Whether the gate was released.
-    pub fn rollback_admission(
-        &mut self,
-        key: Option<u32>,
-        repo_id: Option<&str>,
-        task_id: &str,
-        had_gate: bool,
-    ) -> bool {
-        if let Some(key) = key {
-            self.order.remove(key);
-        }
-        let Some(repo_id) = repo_id.filter(|_| !had_gate) else {
-            return false;
-        };
-        let opened = self.gates.get(repo_id).is_some_and(|gate| gate.implement_task_id == task_id);
-        if opened {
-            self.gates.release(repo_id, None);
-        }
-        opened
-    }
-
     /// What `getStats()` reports at `now`; the caller sweeps expiries first.
     pub fn stats(&self, now: f64) -> QueueStats {
         let history = self.order.history();
@@ -253,19 +229,6 @@ mod tests {
         let keys = state.queued_successors("a");
         assert_eq!(keys.len(), 2);
         assert_eq!(keys[1], c);
-    }
-
-    #[test]
-    fn a_rollback_releases_only_the_gate_its_admission_opened() {
-        let mut state = TaskQueueState::new();
-        let key = state.order_mut().push(task("g"), None);
-        state.gates_mut().activate("r", "ch", "g");
-        assert!(!state.rollback_admission(Some(key), Some("r"), "g", true));
-        assert!(state.gates().get("r").is_some());
-        assert!(!state.rollback_admission(Some(key), Some("r"), "other", false));
-        assert!(state.rollback_admission(Some(key), Some("r"), "g", false));
-        assert!(state.gates().get("r").is_none());
-        assert_eq!(state.order().len(), 0);
     }
 
     #[test]

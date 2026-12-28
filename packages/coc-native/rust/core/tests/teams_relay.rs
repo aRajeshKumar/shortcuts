@@ -1,7 +1,7 @@
 //! The Teams answer relay's records and sends, and the Messages settings, replayed
 //! against recorded answers (`fixtures/teams_relay/golden.json`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::Path;
 
@@ -62,6 +62,27 @@ struct Relay<'a> {
     store: TeamsReceipts,
 }
 
+/// The request records on disk, by file.
+fn records(dir: &Path) -> Vec<(String, Value)> {
+    let mut found = Vec::new();
+    let mut folders = vec![dir.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        for path in fs::read_dir(folder).unwrap().map(|entry| entry.unwrap().path()) {
+            if path.is_dir() {
+                folders.push(path);
+            } else if let Ok(row @ Value::Object(_)) =
+                serde_json::from_str(&fs::read_to_string(&path).unwrap())
+            {
+                if row["taskId"].is_string() {
+                    found.push((path.to_str().unwrap().to_owned(), row));
+                }
+            }
+        }
+    }
+    found.sort_by(|a, b| a.0.cmp(&b.0));
+    found
+}
+
 type Outcome = Result<Value, String>;
 
 impl<'a> Relay<'a> {
@@ -82,6 +103,23 @@ impl<'a> Relay<'a> {
         self.store.load(&workspaces, now)
     }
 
+    /// Marks a record as an earlier server left it while it gave up a chat.
+    fn set_release(&mut self, file: &str, state: &str) -> Result<(), String> {
+        let receipt = self.store.get(file).unwrap();
+        let status = receipt.value.get("status").and_then(Val::as_str).unwrap().to_owned();
+        let state = Val::Str(state.into());
+        self.store.update(file, &status, vec![("releaseState".into(), state)])
+    }
+
+    fn acknowledge_task(&mut self, task: &str) -> Result<(), String> {
+        let files: Vec<String> = records(self.dir.path())
+            .into_iter()
+            .filter(|(_, row)| row["taskId"] == task && row["status"] == "admitting")
+            .map(|(file, _)| file)
+            .collect();
+        files.iter().try_for_each(|file| self.store.update(file, "awaiting", Vec::new()))
+    }
+
     fn restart(&mut self, now: f64) -> Outcome {
         self.load(now)?;
         let unsettled: Vec<(String, bool)> = self
@@ -98,12 +136,20 @@ impl<'a> Relay<'a> {
             let status = if admitted { "awaiting" } else { "ambiguous" };
             self.store.update(&file, status, Vec::new())?;
         }
-        let unreleased: Vec<String> =
-            self.store.unreleased().into_iter().map(|receipt| receipt.file.clone()).collect();
+        // One record of each chat whose binding was being given up.
+        let mut seen = HashSet::new();
+        let unreleased: Vec<String> = records(self.dir.path())
+            .into_iter()
+            .filter(|(_, row)| row["releaseState"] == "releasing")
+            .filter(|(_, row)| {
+                seen.insert((row["workspaceId"].to_string(), row["processId"].to_string()))
+            })
+            .map(|(file, _)| file)
+            .collect();
         let mut failed = false;
         for file in unreleased {
             match self.store.release(&file) {
-                Some(Release::Shared) => self.store.set_release(&file, "released")?,
+                Some(Release::Shared) => self.set_release(&file, "released")?,
                 // The recorded server had no way to let go of a chat.
                 Some(Release::Last { .. }) => failed = true,
                 other => panic!("{other:?}"),
@@ -216,7 +262,7 @@ impl<'a> Relay<'a> {
             "admitNew" => return Some(self.admit(step, false, now)),
             "admitFollowUp" => return Some(self.admit(step, true, now)),
             "acknowledge" => match step["task"].as_str() {
-                Some(task) => self.store.acknowledge_task(task).unwrap(),
+                Some(task) => self.acknowledge_task(task).unwrap(),
                 None => {
                     let ids = self.ids(str_of(step, "message")).map(str::to_owned);
                     let ids = [&ids[0], &ids[1], &ids[2]].map(String::as_str);
@@ -239,7 +285,7 @@ impl<'a> Relay<'a> {
                     let ids = self.ids(str_of(step, "message"));
                     self.store.file_of(str_of(step, "ws"), ids).unwrap().to_owned()
                 };
-                self.store.set_release(&file, str_of(step, "state")).unwrap();
+                self.set_release(&file, str_of(step, "state")).unwrap();
             }
             "deliver" => self.deliver(step, now),
             "restart" => return Some(self.restart(now)),
@@ -407,8 +453,7 @@ fn a_failed_write_changes_nothing() {
     // A folder in the record's place can't be replaced or deleted as a file.
     fs::remove_file(&file).unwrap();
     fs::create_dir_all(Path::new(&file).join("busy")).unwrap();
-    relay.store.acknowledge_task("t1").unwrap_err();
-    relay.store.set_release(&file, "released").unwrap_err();
+    relay.store.acknowledge_message(ids).unwrap_err();
     relay.store.discard(&file).unwrap_err();
     let receipt = relay.store.get(&file).unwrap();
     assert_eq!(receipt.value.get("status").and_then(Val::as_str), Some("admitting"));

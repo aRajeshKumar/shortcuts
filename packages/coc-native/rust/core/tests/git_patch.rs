@@ -369,8 +369,10 @@ fn commit_planning_matches_root_and_first_parent_without_switching_branches() {
 
 #[test]
 fn working_tree_batch_preserves_comparisons_and_last_metadata() {
-    use coc_native_core::git::patch::{process_working_tree_patch, working_tree_patch_args};
-    let batch = working_tree_patch_args("all", Some("[ab].txt"), Some(0)).unwrap();
+    use coc_native_core::git::patch::{
+        process_working_tree_patch, working_tree_patch_args_for_paths,
+    };
+    let batch = working_tree_patch_args_for_paths("all", &["[ab].txt"], Some(0)).unwrap();
     assert_eq!(batch.len(), 2);
     assert!(batch[0].contains(&"--cached".into()));
     assert!(!batch[1].contains(&"--cached".into()));
@@ -380,7 +382,7 @@ fn working_tree_batch_preserves_comparisons_and_last_metadata() {
         assert_eq!(args.last().unwrap(), "[ab].txt");
         assert!(!args.contains(&"HEAD".into()));
     }
-    assert!(working_tree_patch_args("bad", None, None).is_err());
+    assert!(working_tree_patch_args_for_paths("bad", &[], None).is_err());
     let staged = "diff --git a/same b/same\nnew file mode 100644\n@@ -0,0 +1 @@\n+stage";
     let unstaged = "diff --git a/same b/same\n@@ -1 +1,2 @@\n-stage\n+disk\n+extra";
     let result = process_working_tree_patch(vec![staged.into(), unstaged.into()], Some(2), false);

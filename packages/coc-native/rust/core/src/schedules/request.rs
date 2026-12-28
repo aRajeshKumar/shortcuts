@@ -168,12 +168,7 @@ fn provider_error(provider: Option<&Json>) -> String {
     )
 }
 
-/// `validateScheduleInput`: the create body's checks, first failure wins.
-pub fn validate_schedule_input(body: &Json) -> Result<(), String> {
-    validate_schedule_input_in(body, &CronClock::system())
-}
-
-/// [`validate_schedule_input`] judging the cron in the schedule's own zone.
+/// Checks a create body, judging the cron in the schedule's own zone.
 pub fn validate_schedule_input_in(body: &Json, clock: &CronClock) -> Result<(), String> {
     if !non_blank_string(body.get("name")) {
         return Err("Missing required field: name".into());
@@ -252,12 +247,7 @@ fn check_model_fits(body: &Json) -> Result<(), String> {
     }
 }
 
-/// `parseScheduleCreateBody`: the create fields with every default applied.
-pub fn parse_schedule_create_body(body: &Json) -> ParseResult {
-    parse_schedule_create_body_in(body, &CronClock::system())
-}
-
-/// [`parse_schedule_create_body`] judging the cron in the schedule's own zone.
+/// The fields of a create body, its cron judged in the schedule's own zone.
 pub fn parse_schedule_create_body_in(body: &Json, clock: &CronClock) -> ParseResult {
     validate_schedule_input_in(body, clock)?;
     check_model_fits(body)?;
@@ -288,13 +278,7 @@ pub fn parse_schedule_create_body_in(body: &Json, clock: &CronClock) -> ParseRes
     Ok(fields)
 }
 
-/// `parseScheduleUpdateBody`: only the keys the body has, so an omitted field
-/// never clears a stored value.
-pub fn parse_schedule_update_body(body: &Json) -> ParseResult {
-    parse_schedule_update_body_in(body, &CronClock::system())
-}
-
-/// [`parse_schedule_update_body`] judging the cron in the schedule's own zone.
+/// The fields of an update body, its cron judged in the schedule's own zone.
 pub fn parse_schedule_update_body_in(body: &Json, clock: &CronClock) -> ParseResult {
     if let Some(error) = validate_update_cron(body.get("cron"), clock) {
         return Err(error);
@@ -360,33 +344,6 @@ pub fn parse_schedule_update_body_in(body: &Json, clock: &CronClock) -> ParseRes
     Ok(fields)
 }
 
-/// A parse result as JSON: `{ ok: true, entries: [[key, value] | [key]] }`
-/// or `{ ok: false, error }`.
-pub fn parse_result_json(result: &ParseResult) -> Json {
-    match result {
-        Ok(fields) => Json::Obj(vec![
-            ("ok".into(), Json::Bool(true)),
-            (
-                "entries".into(),
-                Json::Arr(
-                    fields
-                        .iter()
-                        .map(|(key, value)| {
-                            let mut pair = vec![Json::Str(key.clone())];
-                            pair.extend(value.clone());
-                            Json::Arr(pair)
-                        })
-                        .collect(),
-                ),
-            ),
-        ]),
-        Err(error) => Json::Obj(vec![
-            ("ok".into(), Json::Bool(false)),
-            ("error".into(), Json::Str(error.clone())),
-        ]),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -395,9 +352,17 @@ mod tests {
         Json::parse(text).unwrap()
     }
 
+    fn create_fields(body: &Json) -> ParseResult {
+        parse_schedule_create_body_in(body, &CronClock::system())
+    }
+
+    fn update_fields(body: &Json) -> ParseResult {
+        parse_schedule_update_body_in(body, &CronClock::system())
+    }
+
     #[test]
     fn update_keeps_a_cleared_provider_as_undefined() {
-        let fields = parse_schedule_update_body(&body(r#"{"provider":""}"#)).unwrap();
+        let fields = update_fields(&body(r#"{"provider":""}"#)).unwrap();
         assert_eq!(fields, vec![("provider".to_owned(), None)]);
     }
 
@@ -407,11 +372,11 @@ mod tests {
             let text = format!(
                 r#"{{"name":"n","target":"t","cron":"0 9 * * *","provider":"{provider}","model":"{model}"}}"#
             );
-            parse_schedule_create_body(&body(&text))
+            create_fields(&body(&text))
         };
         let update = |provider: &str, model: &str| {
             let text = format!(r#"{{"provider":"{provider}","model":"{model}"}}"#);
-            parse_schedule_update_body(&body(&text))
+            update_fields(&body(&text))
         };
         for (provider, name, model) in [
             ("claude", "Claude", "no-such-model-xyz"),
@@ -435,13 +400,13 @@ mod tests {
             assert!(update(provider, model).is_ok(), "{provider} {model}");
         }
         // With no agent named there is none to refuse the model.
-        let bare = parse_schedule_update_body(&body(r#"{"model":"no-such-model-xyz"}"#));
+        let bare = update_fields(&body(r#"{"model":"no-such-model-xyz"}"#));
         assert!(bare.is_ok());
     }
 
     #[test]
     fn create_reports_the_first_failure() {
-        let error = parse_schedule_create_body(&body(r#"{"name":"n","target":"t","status":"x"}"#));
+        let error = create_fields(&body(r#"{"name":"n","target":"t","status":"x"}"#));
         assert_eq!(error.unwrap_err(), "Invalid status: x. Valid values: active, paused, stopped");
     }
 }

@@ -8,7 +8,7 @@ use crate::chat_database;
 use coc_native_core::schedules::repo_file::{repo_schedule_from_file, RepoScheduleFile};
 use coc_native_core::schedules::repo_on::{parse_on_block, repo_on_block_error, to_on_block};
 use coc_native_core::schedules::{cron_policy, repo_overrides};
-use coc_native_core::sqlite::Error;
+use coc_native_core::sqlite::{Database, Error};
 use coc_native_core::store::cron::{self, CronRecord, WakeupRecord};
 use coc_native_core::store::schedule_run::{self, ScheduleRunRow, MAX_RUNS_DEFAULT};
 use coc_native_core::transcripts::json::Json;
@@ -131,6 +131,26 @@ fn run_from(value: &Value) -> ScheduleRunRow {
         process_id: opt(value, "processId"),
         task_id: opt(value, "taskId"),
     }
+}
+
+/// The runs of the recorded repos by schedule, the schedule with the newest
+/// run first.
+fn all_runs(db: &Database) -> Value {
+    let mut latest: Vec<ScheduleRunRow> = ["repo_a", "repo_b", "r"]
+        .iter()
+        .flat_map(|repo| schedule_run::load_latest_runs(db, repo).unwrap())
+        .filter(|run| !run.schedule_id.is_empty())
+        .collect();
+    latest.sort_by(|a, b| b.started_at.cmp(&a.started_at));
+    let group = |run: &ScheduleRunRow| {
+        let runs = schedule_run::load_runs(db, &run.repo_id, &run.schedule_id).unwrap();
+        json!({
+            "repoId": run.repo_id,
+            "scheduleId": run.schedule_id,
+            "runs": runs.iter().map(run_to).collect::<Vec<_>>(),
+        })
+    };
+    Value::Array(latest.iter().map(group).collect())
 }
 
 fn run_to(run: &ScheduleRunRow) -> Value {
@@ -279,20 +299,7 @@ fn stores_match_typescript() {
                 }
                 ("runs", "trim") => schedule_run::trim_runs(db, arg(0).as_str().unwrap(), max_runs)
                     .map(|()| Value::Null),
-                ("runs", "loadAll") => schedule_run::load_all_runs(db).map(|groups| {
-                    Value::Array(
-                        groups
-                            .iter()
-                            .map(|group| {
-                                json!({
-                                    "repoId": group.repo_id,
-                                    "scheduleId": group.schedule_id,
-                                    "runs": group.runs.iter().map(run_to).collect::<Vec<_>>(),
-                                })
-                            })
-                            .collect(),
-                    )
-                }),
+                ("runs", "loadAll") => Ok(all_runs(db)),
                 other => panic!("unknown step {other:?}"),
             };
             assert_same(&outcome(result), expected, &format!("{} / {step}", scenario["name"]));

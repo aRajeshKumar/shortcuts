@@ -88,11 +88,6 @@ fn data_url_mime(extension: &str) -> Option<&'static str> {
     }
 }
 
-/// An image by its extension (PNG, JPEG, GIF, WebP or SVG).
-pub fn is_image_file_path(file_path: &str) -> bool {
-    data_url_mime(&image_extension(file_path)).is_some()
-}
-
 /// A raster image Codex and Claude can take, by its extension (no SVG).
 pub fn is_supported_codex_image_path(file_path: &str) -> bool {
     ClaudeMediaType::from_extension(&image_extension(file_path)).is_some()

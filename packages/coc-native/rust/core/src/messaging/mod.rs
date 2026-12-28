@@ -36,7 +36,6 @@
 
 pub mod attempts;
 pub mod control;
-pub mod echo;
 pub mod files;
 mod grammar;
 pub mod incoming_images;

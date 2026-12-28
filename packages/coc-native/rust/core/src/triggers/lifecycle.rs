@@ -790,43 +790,6 @@ pub fn remove(trigger: &Trigger) -> (Patch, bool) {
 // Action executor route
 // ---------------------------------------------------------------------------
 
-/// How the action executor delivers a trigger's message.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ActionRoute {
-    /// Verify the PR-bound owner conversation first.
-    pub owner_check: bool,
-    /// Thrown after the owner check.
-    pub error: Option<&'static str>,
-    /// Admit through the durable owner-scoped repair delivery.
-    pub durable: bool,
-}
-
-pub fn action_route(trigger: &Trigger, has_durable_admission: bool) -> ActionRoute {
-    let bound = trigger.binding.is_some();
-    if !bound && trigger.event.is_ci() {
-        let has_receipt = trigger.event.repair_delivery.is_some();
-        if trigger.event.repair_scope.as_deref() == Some("ci-and-conflicts")
-            && (!has_durable_admission || !has_receipt)
-        {
-            return ActionRoute {
-                owner_check: true,
-                error: Some("Conflict repair requires durable owner-scoped admission"),
-                durable: false,
-            };
-        }
-        return ActionRoute {
-            owner_check: true,
-            error: None,
-            durable: has_durable_admission && has_receipt,
-        };
-    }
-    ActionRoute {
-        owner_check: false,
-        error: bound.then_some("Sentinel wake rules were removed"),
-        durable: false,
-    }
-}
-
 /// `crypto.randomUUID()`: a random v4 UUID for receipt and trigger ids.
 pub fn random_uuid() -> String {
     uuid::Uuid::new_v4().to_string()

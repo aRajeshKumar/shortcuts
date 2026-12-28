@@ -226,7 +226,6 @@ fn replay_repo_paths(flavour: &Value, win32: bool) {
                 }
                 "idFor" => Some(reg.id_for(win32, cwd, args[0])),
                 "pathFor" => reg.path_for(args[0]),
-                "idAt" => reg.id_at(win32, cwd, args[0]),
                 "clear" => {
                     reg.clear();
                     None

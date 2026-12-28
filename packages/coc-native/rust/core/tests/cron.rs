@@ -8,14 +8,19 @@ use std::fs;
 use std::path::Path;
 
 use coc_native_core::cron::{
-    check_cron, check_fields, cron_reason, describe_cron, inspect_cron, next_cron_time, parse_cron,
-    resolve_time_zone, validate_cron, CronClock, CronError,
+    check_cron, check_fields, cron_reason_at, describe_cron, inspect_cron, next_cron_time,
+    parse_cron, resolve_time_zone, CronClock, CronError,
 };
 use coc_native_core::schedules::request::{
     parse_schedule_create_body_in, parse_schedule_update_body_in, validate_schedule_input_in,
 };
 use coc_native_core::transcripts::json::Json;
 use serde_json::Value;
+
+fn reason(expr: &str) -> Option<String> {
+    let clock = CronClock::system();
+    cron_reason_at(expr, clock.now_ms, &clock.tz)
+}
 
 fn golden() -> Value {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/cron/golden.json");
@@ -34,12 +39,16 @@ fn validation_matches_typescript() {
         // refused too.
         match case["error"].as_str() {
             Some(error) => {
-                let actual = validate_cron(expr).unwrap_err().to_string();
-                if !matches!(validate_cron(expr), Err(CronError::Invalid(_))) {
+                let actual = CronClock::system().validate(expr).unwrap_err().to_string();
+                if !matches!(CronClock::system().validate(expr), Err(CronError::Invalid(_))) {
                     assert_eq!(actual, error, "{expr:?}");
                 }
             }
-            None => assert_eq!(validate_cron(expr).is_ok(), check_cron(expr).is_ok(), "{expr:?}"),
+            None => assert_eq!(
+                CronClock::system().validate(expr).is_ok(),
+                check_cron(expr).is_ok(),
+                "{expr:?}"
+            ),
         }
     }
 }
@@ -101,10 +110,10 @@ fn zero_steps_are_refused_wherever_they_are() {
         "5-1/0 * * * *",
         "5/0 * * * *",
     ] {
-        assert!(validate_cron(expr).is_err(), "{expr}");
+        assert!(CronClock::system().validate(expr).is_err(), "{expr}");
     }
     // The field count is checked first.
-    assert!(cron_reason("*/0 * *").unwrap().contains("got 3"));
+    assert!(reason("*/0 * *").unwrap().contains("got 3"));
     // The lenient reader used for next times still refuses what could never end.
     assert_eq!(parse_cron("*/0 * * * *"), Err(CronError::ZeroStep));
     assert_eq!(parse_cron("*/0 * *"), Err(CronError::FieldCount(3)));
@@ -112,7 +121,7 @@ fn zero_steps_are_refused_wherever_they_are() {
 
 #[test]
 fn every_wrong_expression_from_the_bug_report_is_refused_with_its_reason() {
-    for (expr, reason) in [
+    for (expr, wanted) in [
         ("0 25 * * *", "Hour must be 0 to 23"),
         ("61 * * * *", "Minute must be 0 to 59"),
         ("0 9 * * 5-1", "goes backwards"),
@@ -121,10 +130,10 @@ fn every_wrong_expression_from_the_bug_report_is_refused_with_its_reason() {
         ("abc", "five fields"),
         ("@daily", "@daily"),
     ] {
-        let found = cron_reason(expr).unwrap_or_else(|| panic!("{expr:?} should be refused"));
-        assert!(found.contains(reason), "{expr:?}: {found}");
+        let found = reason(expr).unwrap_or_else(|| panic!("{expr:?} should be refused"));
+        assert!(found.contains(wanted), "{expr:?}: {found}");
         assert_eq!(
-            validate_cron(expr).unwrap_err().to_string(),
+            CronClock::system().validate(expr).unwrap_err().to_string(),
             format!("Invalid cron expression: {found}")
         );
     }
@@ -264,8 +273,11 @@ fn a_saved_form_the_check_refuses_keeps_the_run_the_scheduler_reads() {
         ("1,60 * * * *", 1_798_088_460_000), // minute 1: 05:01
         ("0 9 * * 1,8", 1_798_448_400_000),  // Mondays: 2026-12-28 09:00
     ] {
-        assert!(validate_cron(expr).is_err(), "{expr} is refused when new or changed");
-        assert!(cron_reason(expr).is_some(), "{expr}");
+        assert!(
+            CronClock::system().validate(expr).is_err(),
+            "{expr} is refused when new or changed"
+        );
+        assert!(reason(expr).is_some(), "{expr}");
         let report = inspect_cron(expr, now, &utc);
         assert!(report.error.is_some(), "{expr}");
         assert!(report.still_runs, "{expr}");
@@ -340,5 +352,5 @@ fn day_of_week_seven_runs_on_sunday() {
         assert!(got <= 1_736_078_400_000, "{expr}");
     }
     assert_eq!(next_cron_time("0 12 * * 7", after, &tz).unwrap(), Some(1_736_078_400_000));
-    assert_eq!(validate_cron("0 12 * * 7"), Ok(()));
+    assert_eq!(CronClock::system().validate("0 12 * * 7"), Ok(()));
 }

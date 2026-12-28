@@ -118,14 +118,6 @@ pub fn chunk_text(text: &str, limit: usize) -> Vec<String> {
     chunks
 }
 
-/// The text after a leading `[global]` (any case) and following whitespace,
-/// or `None` when it has no such prefix.
-pub fn strip_global_prefix(text: &str) -> Option<&str> {
-    const PREFIX: &str = "[global]";
-    let head = text.get(..PREFIX.len())?;
-    head.eq_ignore_ascii_case(PREFIX).then(|| js::trim_start(&text[PREFIX.len()..]))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -137,14 +129,5 @@ mod tests {
         assert_eq!(chunks.concat(), text);
         assert_eq!(chunks[0].encode_utf16().count(), 4095);
         assert!(chunk_text("", 10).is_empty());
-    }
-
-    #[test]
-    fn strips_only_the_prefix() {
-        assert_eq!(strip_global_prefix("[GLOBAL]\u{FEFF} Ask"), Some("Ask"));
-        assert_eq!(strip_global_prefix("[global]"), Some(""));
-        assert_eq!(strip_global_prefix("regular"), None);
-        assert_eq!(strip_global_prefix("[glob"), None);
-        assert_eq!(strip_global_prefix("[globé]x"), None);
     }
 }

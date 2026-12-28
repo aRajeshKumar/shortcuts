@@ -56,8 +56,4 @@ impl HealthWait {
             format!("{base}: {}", self.last_error)
         }
     }
-
-    pub fn cancelled_message(&self) -> String {
-        format!("{} health wait cancelled", self.label)
-    }
 }

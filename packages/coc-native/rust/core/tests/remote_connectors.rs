@@ -330,5 +330,4 @@ fn health_wait_budget_and_messages() {
         wait.timeout_message(),
         "DevTunnel did not become healthy within 20000ms: fetch failed"
     );
-    assert_eq!(wait.cancelled_message(), "DevTunnel health wait cancelled");
 }

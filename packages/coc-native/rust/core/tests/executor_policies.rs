@@ -57,10 +57,11 @@ fn ledger_matches_the_typescript() {
 #[test]
 fn image_texts_and_checks_match_the_typescript() {
     let golden = golden();
-    assert_eq!(
-        chat_image::failure_text_json(),
-        golden_ordered().get("failureText").unwrap().stringify()
-    );
+    let failures = golden["failureText"].as_object().unwrap();
+    assert!(!failures.is_empty());
+    for (name, text) in failures {
+        assert_eq!(text, chat_image::failure_text(name), "{name}");
+    }
     for case in golden["imageIndexes"].as_array().unwrap() {
         let attachments = case["attachments"].as_array().unwrap();
         let indexes: Vec<u64> = attachments

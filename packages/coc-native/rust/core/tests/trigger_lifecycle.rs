@@ -9,10 +9,10 @@ use coc_native_core::triggers::create::{
     build_trigger, plan_monitor_reuse, validate_create_trigger_body,
 };
 use coc_native_core::triggers::lifecycle::{
-    action_route, begin_delivery, claim_writer, complete_action, delivery_admitted,
-    delivery_failed, is_trigger_expired, receipt_id, release_stale_repair, remove, set_status,
-    settle_cut_off, settled_rechecks, stale_repair_check, terminate, ClaimExpectation,
-    DeliveryStart, Patch, PrHead, StaleCheck, Trigger, TriggerEvent,
+    begin_delivery, claim_writer, complete_action, delivery_admitted, delivery_failed,
+    is_trigger_expired, receipt_id, release_stale_repair, remove, set_status, settle_cut_off,
+    settled_rechecks, stale_repair_check, terminate, ClaimExpectation, DeliveryStart, Patch,
+    PrHead, StaleCheck, Trigger, TriggerEvent,
 };
 use serde_json::Value;
 
@@ -443,40 +443,6 @@ fn writer_claims() {
         if let Err(blocker) = result {
             assert_eq!(Some(blocker), opt(&case["blocker"]), "{case}");
         }
-    }
-}
-
-#[test]
-fn action_routes() {
-    let golden = golden();
-    for case in cases(&golden, "queue") {
-        let trigger = parse(text(&case["trigger"]));
-        let route = action_route(&trigger, case["durable"].as_bool().unwrap());
-        let mut calls = Vec::new();
-        let error = (|| {
-            if route.owner_check {
-                calls.push("resolveWorkspaceId");
-                if opt(&case["owner"]) != Some(trigger.workspace_id.as_str()) {
-                    return Some("PR repair owner workspace is missing or changed");
-                }
-                calls.push("validatePrOwner");
-                if case["validateFails"].as_bool().unwrap() {
-                    return Some("not the owner");
-                }
-            }
-            if let Some(error) = route.error {
-                return Some(error);
-            }
-            if route.durable {
-                calls.push("durable");
-            } else {
-                calls.extend(["resolveWorkspaceId", "enqueue"]);
-            }
-            None
-        })();
-        let recorded: Vec<&str> = case["calls"].as_array().unwrap().iter().map(text).collect();
-        assert_eq!(recorded, calls, "{case}");
-        assert_eq!(opt(&case["error"]), error, "{case}");
     }
 }
 

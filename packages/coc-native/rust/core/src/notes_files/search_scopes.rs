@@ -1,9 +1,7 @@
 //! Which notes roots have a search index, and when each index refreshes.
 //!
 //! One scope per workspace and root id, never shared by path: two workspaces
-//! may see the same folder under different rules. Dropping a workspace or a
-//! root also bars it until it is registered again, so a late search cannot
-//! bring it back.
+//! may see the same folder under different rules.
 //!
 //! No I/O here. coc builds the indexes, holds the watch subscriptions and
 //! reports what happened; a [`Refresh`] says what to do next, and at most one
@@ -15,7 +13,6 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use super::with_host_path;
-use crate::notes_roots::DEFAULT_ROOT_ID;
 
 /// More changed files than this refresh the whole index.
 const MAX_INCREMENTAL_PATHS: usize = 1_024;
@@ -27,7 +24,6 @@ pub struct Scope {
     pub root_id: String,
     pub absolute_path: String,
     pub is_default: bool,
-    pub is_task_derived: bool,
 }
 
 /// An index refresh to run: the whole index, or these files.
@@ -65,9 +61,6 @@ struct Entry {
 pub struct SearchScopes {
     next: u32,
     entries: HashMap<u32, Entry>,
-    barred_workspaces: HashSet<String>,
-    barred_roots: HashMap<String, HashSet<String>>,
-    disposed: bool,
 }
 
 /// The key two spellings of one path share.
@@ -114,15 +107,6 @@ impl SearchScopes {
     /// The scope to search, created when this root has none. The error is
     /// why the root cannot be searched.
     pub fn open(&mut self, scope: Scope) -> Result<Opened, String> {
-        if self.disposed {
-            return Err("Notes search service is disposed".to_owned());
-        }
-        if self.barred_workspaces.contains(&scope.workspace_id) {
-            return Err(format!("Notes search workspace '{}' is unavailable", scope.workspace_id));
-        }
-        if self.barred_roots.get(&scope.workspace_id).is_some_and(|r| r.contains(&scope.root_id)) {
-            return Err(format!("Notes search root '{}' is unavailable", scope.root_id));
-        }
         let absolute_path = with_host_path(|np| np.resolve(&[&scope.absolute_path]));
         let scope = Scope { absolute_path: absolute_path.clone(), ..scope };
 
@@ -130,7 +114,6 @@ impl SearchScopes {
         if let Some(id) = existing {
             let held = &self.entries[&id].scope;
             if held.is_default == scope.is_default
-                && held.is_task_derived == scope.is_task_derived
                 && comparison_path(&held.absolute_path) == comparison_path(&absolute_path)
             {
                 return Ok(Opened { scope: id, created: false, absolute_path, closed: None });
@@ -163,69 +146,6 @@ impl SearchScopes {
     /// Forget a scope whose subscription failed.
     pub fn close(&mut self, scope: u32) {
         self.entries.remove(&scope);
-    }
-
-    /// Remove the scopes `gone` picks; returns their ids, oldest first.
-    fn remove_where(&mut self, gone: impl Fn(&Scope) -> bool) -> Vec<u32> {
-        let mut ids: Vec<u32> =
-            self.entries.iter().filter(|(_, e)| gone(&e.scope)).map(|(id, _)| *id).collect();
-        ids.sort_unstable();
-        for id in &ids {
-            self.entries.remove(id);
-        }
-        ids
-    }
-
-    /// Drop one root and bar it; returns the closed scopes.
-    pub fn evict_root(&mut self, workspace_id: &str, root_id: &str) -> Vec<u32> {
-        self.barred_roots.entry(workspace_id.to_owned()).or_default().insert(root_id.to_owned());
-        self.remove_where(|s| s.workspace_id == workspace_id && s.root_id == root_id)
-    }
-
-    /// Drop a workspace and bar it; returns the closed scopes.
-    pub fn evict_workspace(&mut self, workspace_id: &str) -> Vec<u32> {
-        self.barred_workspaces.insert(workspace_id.to_owned());
-        self.remove_where(|s| s.workspace_id == workspace_id)
-    }
-
-    /// Allow a workspace that was registered again.
-    pub fn activate_workspace(&mut self, workspace_id: &str) {
-        self.barred_workspaces.remove(workspace_id);
-        self.barred_roots.remove(workspace_id);
-    }
-
-    /// Match the workspace's scopes to the roots it has now: these are
-    /// allowed again, the others are evicted. With `configured_only`, the
-    /// default root and task-derived roots are left alone.
-    pub fn reconcile_roots(
-        &mut self,
-        workspace_id: &str,
-        root_ids: &[String],
-        configured_only: bool,
-    ) -> Vec<u32> {
-        if let Some(barred) = self.barred_roots.get_mut(workspace_id) {
-            barred.retain(|id| !root_ids.contains(id));
-        }
-        let gone: Vec<String> = self
-            .entries
-            .values()
-            .map(|e| &e.scope)
-            .filter(|s| s.workspace_id == workspace_id && !root_ids.contains(&s.root_id))
-            .filter(|s| !configured_only || (s.root_id != DEFAULT_ROOT_ID && !s.is_task_derived))
-            .map(|s| s.root_id.clone())
-            .collect();
-        let mut closed: Vec<u32> =
-            gone.iter().flat_map(|root_id| self.evict_root(workspace_id, root_id)).collect();
-        closed.sort_unstable();
-        closed
-    }
-
-    /// Close everything and refuse later searches.
-    pub fn dispose(&mut self) -> Vec<u32> {
-        self.disposed = true;
-        self.barred_workspaces.clear();
-        self.barred_roots.clear();
-        self.remove_where(|_| true)
     }
 
     /// Files changed under the scope's root; returns the refresh to start.

@@ -249,12 +249,6 @@ fn patch_transfer_metadata() {
         );
         assert_eq!(actual.stringify(), s(case, "expected"), "{case:?}");
     }
-    for case in cases(&g, "toGitOpCommitMetadata") {
-        assert_eq!(
-            patch_metadata::to_git_op_commit_metadata(v(case, "payload")).stringify(),
-            s(case, "expected")
-        );
-    }
 }
 
 #[test]

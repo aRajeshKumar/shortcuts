@@ -84,24 +84,6 @@ fn unlink(file: &Path) -> Result<(), String> {
     fs::remove_file(file).map_err(|e| node_error(&e, "unlink", Some(&display(file)), None))
 }
 
-/// A repo's whole schedule list: one file per entry, other `*.yaml` files
-/// deleted; an empty list deletes the directory's YAML and the directory.
-pub fn save_repo(dir: &Path, entries: &[Json]) -> Result<(), String> {
-    if entries.is_empty() {
-        return delete_repo_files(dir);
-    }
-    for entry in entries {
-        save_schedule(dir, entry)?;
-    }
-    let keep: HashSet<String> = entries.iter().filter_map(|e| schedule_file_name(e).ok()).collect();
-    let names =
-        yaml_names(dir).map_err(|e| node_error(&e, "scandir", Some(&display(dir)), None))?;
-    for name in names.iter().filter(|name| !keep.contains(*name)) {
-        unlink(&dir.join(name))?;
-    }
-    Ok(())
-}
-
 /// Delete `<id>.yaml`; a missing file is fine.
 pub fn delete_schedule(dir: &Path, id: &str) -> Result<(), String> {
     let file = dir.join(format!("{id}.yaml"));

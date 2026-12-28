@@ -2616,40 +2616,6 @@
       "out": 1
     }
   ],
-  "handoffOmitted": [
-    {
-      "text": null,
-      "out": false
-    },
-    {
-      "text": "",
-      "out": false
-    },
-    {
-      "text": "nothing",
-      "out": false
-    },
-    {
-      "text": "[… 1 earlier turn omitted during provider handoff …]",
-      "out": true
-    },
-    {
-      "text": "x [… 12 earlier turns omitted during provider handoff …] y",
-      "out": true
-    },
-    {
-      "text": "[… 2 earlier turn omitted during provider handoff …]",
-      "out": true
-    },
-    {
-      "text": "[… one earlier turns omitted during provider handoff …]",
-      "out": false
-    },
-    {
-      "text": "[... 3 earlier turns omitted during provider handoff ...]",
-      "out": false
-    }
-  ],
   "handoffConstants": {
     "MAX_HANDOFF_TOKENS": 20000,
     "HANDOFF_CONTEXT_WINDOW_FRACTION": 0.25,
@@ -2915,53 +2881,6 @@
         "a"
       ],
       "toolGuidance": " dup"
-    }
-  ],
-  "askUserConflict": [
-    {
-      "tools": null,
-      "native": false,
-      "error": null
-    },
-    {
-      "tools": null,
-      "native": true,
-      "error": null
-    },
-    {
-      "tools": [],
-      "native": true,
-      "error": null
-    },
-    {
-      "tools": [
-        "ask_user"
-      ],
-      "native": false,
-      "error": null
-    },
-    {
-      "tools": [
-        "ask_user"
-      ],
-      "native": true,
-      "error": "Configuration conflict: both a custom ask_user tool and native onUserInputRequest are enabled. Only one ask-user authority should be active per session."
-    },
-    {
-      "tools": [
-        "bash",
-        "ask_user"
-      ],
-      "native": true,
-      "error": "Configuration conflict: both a custom ask_user tool and native onUserInputRequest are enabled. Only one ask-user authority should be active per session."
-    },
-    {
-      "tools": [
-        "bash",
-        "ASK_USER"
-      ],
-      "native": true,
-      "error": null
     }
   ],
   "webSearchSuffix": "\n\n<web_search_tool>\nYou have access to the `tavily_web_search` tool. Use it proactively when the user asks about recent events, version-specific behavior, newly released libraries/APIs, ongoing incidents, or anything likely past your knowledge cutoff.\n</web_search_tool>",

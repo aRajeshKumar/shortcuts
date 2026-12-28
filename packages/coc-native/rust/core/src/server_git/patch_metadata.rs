@@ -159,20 +159,3 @@ pub fn build_patch_transfer_metadata(
     }
     Out::obj(entries)
 }
-
-/// A `BranchService` patch-export payload as provenance metadata.
-pub fn to_git_op_commit_metadata(payload: &Val) -> Out {
-    let field = |k: &str| Out::Raw(payload.get(k).cloned().unwrap_or(Val::Undef));
-    Out::obj(vec![
-        ("hash", field("commitHash")),
-        ("subject", field("subject")),
-        (
-            "author",
-            Out::obj(vec![
-                ("name", field("authorName")),
-                ("email", field("authorEmail")),
-                ("date", field("authorDate")),
-            ]),
-        ),
-    ])
-}

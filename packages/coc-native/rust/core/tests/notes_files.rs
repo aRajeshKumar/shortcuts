@@ -229,7 +229,6 @@ impl Host {
             root_id: s(&scope["rootId"]).to_owned(),
             absolute_path: s(&scope["absolutePath"]).to_owned(),
             is_default: scope["isDefault"] == json!(true),
-            is_task_derived: scope["isTaskDerived"] == json!(true),
         }) {
             Ok(opened) => opened,
             Err(error) => return json!(error),
@@ -278,24 +277,14 @@ fn search_scopes_refresh_as_the_service_did() {
                         host.refresh(&step["watch"], next);
                     }
                 }
-                "evictRoot" => {
-                    let closed = host.scopes.evict_root(ws, root);
-                    host.closed(closed);
-                }
-                "evictWorkspace" => {
-                    let closed = host.scopes.evict_workspace(ws);
-                    host.closed(closed);
-                }
-                "activateWorkspace" => host.scopes.activate_workspace(ws),
-                op @ ("reconcileWorkspaceRoots" | "reconcileConfiguredRoots") => {
-                    let configured_only = op == "reconcileConfiguredRoots";
-                    let roots = strings(&step["roots"]);
-                    let closed = host.scopes.reconcile_roots(ws, &roots, configured_only);
-                    host.closed(closed);
-                }
-                "dispose" => {
-                    let closed = host.scopes.dispose();
-                    host.closed(closed);
+                "close" => {
+                    let watches = step["watches"].as_array().unwrap();
+                    let scopes = watches.iter().map(|watch| host.scope_of(watch).unwrap());
+                    let scopes: Vec<u32> = scopes.collect();
+                    for scope in &scopes {
+                        host.scopes.close(*scope);
+                    }
+                    host.closed(scopes);
                 }
                 "has" => result = json!(host.scopes.has(ws, root)),
                 other => panic!("unknown op {other}"),

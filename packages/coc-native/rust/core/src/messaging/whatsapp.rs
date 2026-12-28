@@ -2,33 +2,6 @@
 
 use super::js::{index_of, string, units, Units, NL};
 use super::markdown::{self, Cell, Kind, Table, Token};
-use crate::connector::whatsapp::chunk_text;
-
-/// WhatsApp's message limit, in UTF-16 code units.
-const MESSAGE_LIMIT: usize = 4096;
-
-/// `text` in messages headed with a desktop result's receipt and part number.
-pub fn format_result_chunks(text: &str, receipt: &str) -> Vec<String> {
-    let header = |part: usize, total: usize| {
-        format!("CoC · Desktop result · Receipt {receipt} · Part {part}/{total}\n\n")
-    };
-    let mut total = 1;
-    loop {
-        let room = MESSAGE_LIMIT.saturating_sub(header(total, total).encode_utf16().count());
-        let mut chunks = chunk_text(text, room.max(2));
-        if chunks.is_empty() {
-            chunks.push(String::new());
-        }
-        if chunks.len() == total {
-            return chunks
-                .iter()
-                .enumerate()
-                .map(|(index, chunk)| header(index + 1, total) + chunk)
-                .collect();
-        }
-        total = chunks.len();
-    }
-}
 
 /// Undo marked's code escaping; WhatsApp needs literal text.
 fn unescape_code(text: &[u16]) -> String {

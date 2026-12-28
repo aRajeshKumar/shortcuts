@@ -465,13 +465,6 @@ fn push_commands(out: &mut Segments, commands: &[HelpCommand]) {
     }
 }
 
-/// The grouped layout for consumers with their own command grammar.
-pub fn help_command_segments(commands: &[HelpCommand]) -> Vec<HelpSegment> {
-    let mut out = Segments::default();
-    push_commands(&mut out, commands);
-    out.0
-}
-
 /// The connectors' help. Teams supplies Markdown styling, WhatsApp bold
 /// headings; `platform` adds that connector's platform-limited commands.
 pub fn help_segments(platform: Option<Platform>, fixed_teams_channel: bool) -> Vec<HelpSegment> {

@@ -169,8 +169,8 @@ type BoxError = Box<dyn StdError + Send + Sync + 'static>;
 /// Rust counterpart of `PipelineCoreError`: a message, a well-known [`ErrorCode`],
 /// optional metadata, and an optional source.
 ///
-/// Metadata keeps insertion order so [`CocError::to_detailed_string`] and
-/// [`CocError::meta_json`] match `JSON.stringify(meta)` key for key.
+/// Metadata keeps insertion order so [`CocError::meta_json`] matches
+/// `JSON.stringify(meta)` key for key.
 #[derive(Debug, thiserror::Error)]
 #[error("{message}")]
 pub struct CocError {
@@ -231,11 +231,6 @@ impl CocError {
         self.code
     }
 
-    /// True when the code is [`ErrorCode::Cancelled`] (`isCancellationError`).
-    pub fn is_cancellation(&self) -> bool {
-        self.code == ErrorCode::Cancelled
-    }
-
     /// Metadata rendered as `JSON.stringify(meta)` would, or `None` when empty.
     pub fn meta_json(&self) -> Option<String> {
         if self.meta.is_empty() {
@@ -252,19 +247,6 @@ impl CocError {
         }
         out.push('}');
         Some(out)
-    }
-
-    /// `toDetailedString()`: `[CODE] message`, then `Meta: {...}` when there
-    /// is metadata, then `Caused by: <source message>`, joined by newlines.
-    pub fn to_detailed_string(&self) -> String {
-        let mut parts = vec![format!("[{}] {}", self.code, self.message)];
-        if let Some(meta) = self.meta_json() {
-            parts.push(format!("Meta: {meta}"));
-        }
-        if let Some(source) = &self.source {
-            parts.push(format!("Caused by: {source}"));
-        }
-        parts.join("\n")
     }
 
     /// `wrapError(message, cause, code?)`: wrap `cause`, keeping its code and
@@ -312,11 +294,6 @@ pub fn error_cause_message(error: &(dyn StdError + 'static), max_depth: usize) -
     messages.join(" -> ")
 }
 
-/// Whether any error in the chain is a [`CocError`] with code `CANCELLED`.
-pub fn is_cancellation_error(error: &(dyn StdError + 'static)) -> bool {
-    error.downcast_ref::<CocError>().is_some_and(CocError::is_cancellation)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -362,19 +339,10 @@ mod tests {
     }
 
     #[test]
-    fn detailed_string_matches_typescript() {
-        // new PipelineCoreError('Failed to parse CSV', { code: CSV_PARSE_ERROR,
-        //   cause: new Error('bad quote'), meta: { filePath: 'input.csv', line: 42 } })
-        //   .toDetailedString()
+    fn an_error_shows_its_message_only() {
         let err = CocError::with_code(ErrorCode::CsvParseError, "Failed to parse CSV")
-            .meta("filePath", "input.csv")
             .meta("line", 42)
             .source(io::Error::other("bad quote"));
-        assert_eq!(
-            err.to_detailed_string(),
-            "[CSV_PARSE_ERROR] Failed to parse CSV\nMeta: {\"filePath\":\"input.csv\",\"line\":42}\nCaused by: bad quote"
-        );
-        assert_eq!(CocError::new("plain").to_detailed_string(), "[UNKNOWN] plain");
         assert_eq!(err.to_string(), "Failed to parse CSV");
     }
 
@@ -408,9 +376,7 @@ mod tests {
     #[test]
     fn cancellation_errors_are_recognised() {
         let e = CocError::cancelled("Operation cancelled");
-        assert!(e.is_cancellation());
-        assert!(is_cancellation_error(&e));
-        assert!(!is_cancellation_error(&CocError::new("x")));
-        assert!(!is_cancellation_error(&io::Error::other("x")));
+        assert_eq!(e.error_code(), ErrorCode::Cancelled);
+        assert_ne!(CocError::new("x").error_code(), ErrorCode::Cancelled);
     }
 }

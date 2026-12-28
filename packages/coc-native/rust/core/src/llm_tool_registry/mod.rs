@@ -135,17 +135,6 @@ pub fn effective_registry(flags: RegistryFlags) -> Vec<&'static Json> {
     registry().iter().filter(|tool| !hidden(tool_name(tool))).collect()
 }
 
-/// `JSON.stringify` of [`effective_registry`].
-pub fn effective_registry_json(flags: RegistryFlags) -> String {
-    Json::Arr(effective_registry(flags).into_iter().cloned().collect()).stringify()
-}
-
-/// The settings page's tool list: the effective registry, each tool with its
-/// parameter summary (when the mirror has one) and `approvalGateable`.
-pub fn settings_list_json(flags: RegistryFlags) -> String {
-    Json::Arr(settings_list(flags)).stringify()
-}
-
 pub fn settings_list(flags: RegistryFlags) -> Vec<Json> {
     effective_registry(flags)
         .into_iter()
@@ -228,11 +217,6 @@ pub fn enabled_mask(tool_names: &[String], disabled: Option<&[String]>) -> Vec<b
 /// The mirrored input schema of a registered tool.
 pub fn parameter_schema(name: &str) -> Option<&'static Json> {
     tables().schemas.iter().find(|(k, _)| k == name).map(|(_, v)| v)
-}
-
-/// `JSON.stringify(LLM_TOOL_PARAMETER_SCHEMAS)`.
-pub fn parameter_schemas_json() -> String {
-    Json::Obj(tables().schemas.clone()).stringify()
 }
 
 /// Every registered tool name, in display order.
@@ -319,11 +303,4 @@ pub fn params_json(params: &[ToolParam]) -> Json {
             })
             .collect(),
     )
-}
-
-/// [`summarize_parameters`] over JSON text, answering JSON text (`None` for
-/// no summary or unparseable text).
-pub fn summarize_parameters_json(schema_json: &str) -> Option<String> {
-    let schema = Json::parse(schema_json)?;
-    summarize_parameters(&schema).map(|params| params_json(&params).stringify())
 }

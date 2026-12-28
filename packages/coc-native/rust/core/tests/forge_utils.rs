@@ -121,9 +121,6 @@ fn rewrite_large_prompt_saves_the_paste_and_references_it() {
         got.rewritten_prompt,
         build_paste_file_reference(&got.file_path, paste.len() as f64, Some("Why?"))
     );
-    remove_paste_file(&got.file_path);
-    remove_paste_file(&got.file_path);
-    assert!(!std::path::Path::new(&got.file_path).exists());
     std::fs::remove_dir_all(&data).unwrap();
 }
 

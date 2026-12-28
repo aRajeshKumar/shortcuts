@@ -1,9 +1,11 @@
 /* @vitest-environment jsdom */
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, renderHook, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import React, { createRef } from 'react';
 import { RichTextInput } from '../../src/react/shared/RichTextInput';
 import type { RichTextInputHandle } from '../../src/react/shared/RichTextInput';
+import { useFileAttachments } from '../../src/react/features/chat/hooks/useFileAttachments';
+import { useTextPaste } from '../../src/react/features/chat/hooks/useTextPaste';
 
 afterEach(() => {
     vi.restoreAllMocks();
@@ -57,6 +59,46 @@ describe('RichTextInput', () => {
         // Now always prevented to force plain-text insertion
         expect(wasCancelled).toBe(true);
         expect(document.execCommand).toHaveBeenCalledWith('insertText', false, 'plain text');
+    });
+
+    it.each(['html', 'html-only', 'file'])('pastes both text and an image from the %s clipboard flavor', async (flavor) => {
+        const { result } = renderHook(() => useFileAttachments());
+        document.execCommand = vi.fn().mockReturnValue(true);
+        render(<RichTextInput onPaste={result.current.addFromPaste} onChange={vi.fn()} data-testid="rich" />);
+        fireEvent.paste(screen.getByTestId('rich'), {
+            clipboardData: {
+                items: flavor === 'file'
+                    ? [{ kind: 'file', getAsFile: () => new File(['a'], 'image.png', { type: 'image/png' }) }]
+                    : [],
+                getData: (type: string) => type === 'text/plain' ? (flavor === 'html-only' ? '' : 'Caption')
+                    : flavor !== 'file' ? '<p><strong>Caption</strong></p><img src="data:image/png;base64,YQ==">' : '',
+            },
+        });
+
+        await waitFor(() => expect(result.current.images).toEqual(['data:image/png;base64,YQ==']));
+        expect(result.current.toPayload()[0]).toMatchObject({ mimeType: 'image/png', size: 1 });
+        expect(document.execCommand).toHaveBeenCalledWith('insertText', false, flavor !== 'file' ? '**Caption**' : 'Caption');
+    });
+
+    it('keeps an embedded image when accompanying text becomes a large-paste preview', async () => {
+        const { result } = renderHook(() => ({ files: useFileAttachments(), text: useTextPaste(5) }));
+        document.execCommand = vi.fn();
+        render(<RichTextInput onPaste={event => {
+            result.current.files.addFromPaste(event);
+            result.current.text.addFromPaste(event);
+        }} onChange={vi.fn()} data-testid="rich" />);
+
+        fireEvent.paste(screen.getByTestId('rich'), {
+            clipboardData: {
+                items: [],
+                getData: (type: string) => type === 'text/plain' ? 'Long caption'
+                    : '<p>Long caption</p><img src="data:image/png;base64,YQ==">',
+            },
+        });
+
+        await waitFor(() => expect(result.current.files.images).toEqual(['data:image/png;base64,YQ==']));
+        expect(result.current.text.pastedContent).toBe('Long caption');
+        expect(document.execCommand).not.toHaveBeenCalled();
     });
 
     it('imperative getValue and setValue', () => {

@@ -8,10 +8,14 @@ const OriginalFileReader = globalThis.FileReader;
 const OriginalImage = globalThis.Image;
 const originalCreateElement = document.createElement.bind(document);
 
-function createMockPasteEvent(items: Array<{ kind: string; type: string; getAsFile: () => File | null }>): React.ClipboardEvent {
+function createMockPasteEvent(
+    items: Array<{ kind: string; type: string; getAsFile: () => File | null }>,
+    data: Record<string, string> = {},
+): React.ClipboardEvent {
     const preventDefault = vi.fn();
     return {
         clipboardData: {
+            getData: (type: string) => data[type] ?? '',
             items: items.map(item => ({
                 kind: item.kind,
                 type: item.type,
@@ -137,6 +141,159 @@ describe('useFileAttachments', () => {
         expect(result.current.attachments).toHaveLength(1);
         expect(result.current.attachments[0].name).toBe('readme.md');
         expect(result.current.attachments[0].category).toBe('text');
+    });
+
+    it('extracts distinct embedded chat images from HTML without consuming the text paste', () => {
+        const { result } = renderHook(() => useFileAttachments());
+        const event = createMockPasteEvent([], {
+            'text/plain': 'Keep this text',
+            'text/html': '<p>Keep this text</p><img src="data:image/png;base64,YQ=="><img src="data:image/png;base64,Yg=="><img src="data:image/png;base64,YQ==">',
+        });
+
+        act(() => { result.current.addFromPaste(event); });
+
+        expect(result.current.attachments.map(({ name, mimeType, size }) => ({ name, mimeType, size }))).toEqual([
+            { name: expect.stringMatching(/^pasted-image-.+\.png$/), mimeType: 'image/png', size: 1 },
+            { name: expect.stringMatching(/^pasted-image-.+\.png$/), mimeType: 'image/png', size: 1 },
+        ]);
+        expect(result.current.toPayload()).toHaveLength(2);
+        expect(event.preventDefault).not.toHaveBeenCalled();
+    });
+
+    it('preserves text when the clipboard also includes a native image file', () => {
+        const { result } = renderHook(() => useFileAttachments());
+        const event = createMockPasteEvent([createFileItem(createImageFile())], { 'text/plain': 'Caption' });
+
+        act(() => { result.current.addFromPaste(event); });
+
+        expect(result.current.images).toHaveLength(1);
+        expect(event.preventDefault).not.toHaveBeenCalled();
+    });
+
+    it.each(['photo.png', '/pictures/photo.png', 'C:\\pictures\\photo.png', 'file:///pictures/photo.png'])(
+        'does not insert the copied file label %s as message text',
+        (label) => {
+            const { result } = renderHook(() => useFileAttachments());
+            const event = createMockPasteEvent([createFileItem(createImageFile('photo.png'))], {
+                'text/plain': `\n${label}\r\n`,
+            });
+
+            act(() => { result.current.addFromPaste(event); });
+
+            expect(result.current.attachments).toHaveLength(1);
+            expect(event.preventDefault).toHaveBeenCalled();
+        },
+    );
+
+    it('does not insert the labels of two copied files as message text', () => {
+        const { result } = renderHook(() => useFileAttachments());
+        const event = createMockPasteEvent([
+            createFileItem(createImageFile('photo one.png')),
+            createFileItem(createImageFile('photo-two.png')),
+        ], {
+            'text/plain': 'file:///pictures/photo%20one.png\r\n\r\n/pictures/photo-two.png\n',
+            'text/html': '<span>photo one.png</span>\n<span>photo-two.png</span>',
+        });
+
+        act(() => { result.current.addFromPaste(event); });
+
+        expect(result.current.attachments).toHaveLength(2);
+        expect(event.preventDefault).toHaveBeenCalled();
+    });
+
+    it.each([
+        { 'text/plain': 'photo.png\nPlease review this photo.' },
+        { 'text/plain': 'photo.png', 'text/html': '<p>Please review this photo.</p>' },
+    ])('keeps a real caption next to a copied file: %j', (data) => {
+        const { result } = renderHook(() => useFileAttachments());
+        const event = createMockPasteEvent([createFileItem(createImageFile('photo.png'))], data);
+
+        act(() => { result.current.addFromPaste(event); });
+
+        expect(result.current.images).toHaveLength(1);
+        expect(event.preventDefault).not.toHaveBeenCalled();
+    });
+
+    it('keeps different same-sized images across successive HTML pastes', () => {
+        const { result } = renderHook(() => useFileAttachments());
+        for (const data of ['YQ==', 'Yg==']) {
+            act(() => {
+                result.current.addFromPaste(createMockPasteEvent([], {
+                    'text/html': `<img src="data:image/png;base64,${data}">`,
+                }));
+            });
+        }
+        expect(result.current.images).toHaveLength(2);
+    });
+
+    it('accepts percent-encoded embedded image data', () => {
+        const { result } = renderHook(() => useFileAttachments());
+        act(() => {
+            result.current.addFromPaste(createMockPasteEvent([], {
+                'text/html': '<img src="data:image/svg+xml,%3Csvg%3E%3C%2Fsvg%3E">',
+            }));
+        });
+        expect(result.current.attachments[0]).toMatchObject({ mimeType: 'image/svg+xml', size: 11 });
+    });
+
+    it('rejects oversized embedded images through the file size gate', () => {
+        const { result } = renderHook(() => useFileAttachments());
+        act(() => {
+            result.current.addFromPaste(createMockPasteEvent([], {
+                'text/html': `<img src="data:image/png;base64,${'YWFh'.repeat(3_500_000)}">`,
+            }));
+        });
+        expect(result.current.images).toHaveLength(0);
+        expect(result.current.error).toContain('10 MB');
+    });
+
+    it('does not duplicate the native image flavor when HTML contains the same selection', () => {
+        const { result } = renderHook(() => useFileAttachments());
+        const event = createMockPasteEvent([createFileItem(createImageFile())], {
+            'text/html': '<img src="data:image/png;base64,YQ=="><img src="data:image/png;base64,Yg==">',
+        });
+
+        act(() => { result.current.addFromPaste(event); });
+
+        expect(result.current.images).toHaveLength(2);
+        expect(event.preventDefault).toHaveBeenCalled();
+    });
+
+    it('applies attachment limits to embedded images', () => {
+        const { result } = renderHook(() => useFileAttachments(1));
+        const event = createMockPasteEvent([], {
+            'text/html': '<img src="data:image/png;base64,YQ=="><img src="data:image/png;base64,Yg==">',
+        });
+
+        act(() => { result.current.addFromPaste(event); });
+
+        expect(result.current.images).toHaveLength(1);
+        expect(result.current.error).toMatch(/1.*skipped/i);
+    });
+
+    it('reports malformed embedded images and still attaches valid ones', () => {
+        const { result } = renderHook(() => useFileAttachments());
+        const event = createMockPasteEvent([], {
+            'text/html': '<img src="data:image/png;base64,!!!"><img src="data:image/png;base64,YQ==">',
+        });
+
+        act(() => { result.current.addFromPaste(event); });
+
+        expect(result.current.images).toHaveLength(1);
+        expect(result.current.error).toMatch(/not a valid image/i);
+    });
+
+    it('does not fetch external or local image sources from clipboard HTML', () => {
+        const fetchSpy = vi.spyOn(globalThis, 'fetch');
+        const { result } = renderHook(() => useFileAttachments());
+        const event = createMockPasteEvent([], {
+            'text/html': '<img src="https://example.com/image.png"><img src="file:///private/image.png"><img src="javascript:alert(1)">',
+        });
+
+        act(() => { result.current.addFromPaste(event); });
+
+        expect(result.current.attachments).toEqual([]);
+        expect(fetchSpy).not.toHaveBeenCalled();
     });
 
     it('addFromPaste handles binary files from clipboard', () => {

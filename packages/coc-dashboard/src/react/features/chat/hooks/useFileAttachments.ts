@@ -115,20 +115,65 @@ export function useFileAttachments(maxAttachments: number = MAX_ATTACHMENTS): Us
 
     const addFromPaste = useCallback((e: React.ClipboardEvent) => {
         const items = e.clipboardData?.items;
-        if (!items) return;
-
         const files: File[] = [];
-        for (let i = 0; i < items.length; i++) {
-            const item = items[i];
+        for (const item of Array.from(items ?? [])) {
             if (item.kind === 'file') {
                 const file = item.getAsFile();
                 if (file) files.push(file);
             }
         }
 
-        if (files.length > 0) {
-            e.preventDefault();
-            addFiles(files);
+        const pastedHtml = document.createElement('template');
+        pastedHtml.innerHTML = e.clipboardData?.getData?.('text/html') ?? '';
+        // A selected chat image lives in text/html, not necessarily in a clipboard file item.
+        // Prefer embedded images when available: a native image flavor can represent the same selection.
+        const embeddedFiles: File[] = [];
+        const seen = new Set<string>();
+        for (const image of pastedHtml.content.querySelectorAll('img[src]')) {
+            const src = image.getAttribute('src') ?? '';
+            if (!/^data:image\//i.test(src) || seen.has(src)) {
+                continue;
+            }
+            seen.add(src);
+            try {
+                const match = /^data:(image\/[\w.+-]+)(;base64)?,([\s\S]*)$/i.exec(src);
+                if (!match) {
+                    throw new Error('Invalid image data URL');
+                }
+                const bytes = match[2]
+                    ? Uint8Array.from(atob(match[3]), char => char.charCodeAt(0))
+                    : new TextEncoder().encode(decodeURIComponent(match[3]));
+                const extension = match[1].split('/')[1].split('+')[0];
+                embeddedFiles.push(new File([bytes], `pasted-image-${randomId()}.${extension}`, { type: match[1] }));
+            } catch {
+                setError(tr('chat.screenshotIsNotAValidImage'));
+            }
+        }
+        const pastedFiles = embeddedFiles.length > 0
+            ? [...files.filter(file => !file.type.startsWith('image/')), ...embeddedFiles]
+            : files;
+
+        if (pastedFiles.length > 0) {
+            const isFileLabel = (line: string): boolean => {
+                let path = line.replace(/\\/g, '/');
+                if (path.startsWith('file://')) {
+                    try {
+                        path = decodeURIComponent(new URL(path).pathname);
+                    } catch {
+                        return false;
+                    }
+                }
+                return files.some(file => path === file.name || path.endsWith(`/${file.name}`));
+            };
+            const hasAccompanyingText = (text: string): boolean =>
+                text.split(/\r?\n/).map(line => line.trim()).filter(Boolean).some(line => !isFileLabel(line));
+            // Let the editor insert accompanying text (or handle its large-paste preview).
+            // File managers also put file names/paths on the clipboard; those are not captions.
+            if (!hasAccompanyingText(e.clipboardData?.getData?.('text/plain') ?? '')
+                && !hasAccompanyingText(pastedHtml.content.textContent ?? '')) {
+                e.preventDefault();
+            }
+            addFiles(pastedFiles);
         }
     }, [addFiles]);
 

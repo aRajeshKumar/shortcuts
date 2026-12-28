@@ -67,6 +67,66 @@ describe('VoiceDictationButton', () => {
         expect(btn.getAttribute('data-state')).toBe('idle');
     });
 
+    it('Escape stops dictation without dismissing the composer or interrupting transcription', async () => {
+        applyRuntimeConfigPatch({ voiceDictationEnabled: true });
+        let finish!: (response: Response) => void;
+        vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('/TranscribeVoice')
+            ? new Promise<Response>(resolve => { finish = resolve; })
+            : Promise.resolve(new Response('{}', { headers: JSON_HEADERS }))));
+        const onTranscript = vi.fn();
+        const onDismiss = vi.fn();
+        stopTrack.mockClear();
+        render(
+            <div onKeyDown={onDismiss}>
+                <input aria-label="Draft" defaultValue="Keep this text" />
+                <VoiceDictationButton testIdPrefix="idle" onTranscript={() => {}} />
+                <VoiceDictationButton testIdPrefix="t" onTranscript={onTranscript} autoStart />
+            </div>,
+        );
+        const btn = screen.getByTestId('t-voice-btn');
+        const input = screen.getByRole('textbox', { name: 'Draft' });
+        await waitFor(() => expect(btn).toHaveAttribute('data-state', 'recording'));
+        act(() => {
+            processor.onaudioprocess!({ inputBuffer: { getChannelData: () => new Float32Array(4000).fill(0.1) } });
+            fireEvent.keyDown(input, { key: 'Escape' });
+        });
+        await waitFor(() => expect(btn).toHaveAttribute('data-state', 'transcribing'));
+        expect(stopTrack).toHaveBeenCalledTimes(1);
+        expect(input).toHaveValue('Keep this text');
+        expect(onDismiss).not.toHaveBeenCalled();
+        fireEvent.keyDown(input, { key: 'Escape' });
+        expect(onDismiss).not.toHaveBeenCalled();
+        await act(async () => {
+            finish(new Response(JSON.stringify({ text: 'final words' }), { headers: JSON_HEADERS }));
+        });
+        await waitFor(() => expect(btn).toHaveAttribute('data-state', 'idle'));
+        expect(onTranscript).toHaveBeenCalledWith('final words');
+        fireEvent.keyDown(input, { key: 'Escape' });
+        expect(onDismiss).toHaveBeenCalledTimes(1);
+    });
+
+    it('Escape cancels a pending microphone start without dismissing the composer', async () => {
+        applyRuntimeConfigPatch({ voiceDictationEnabled: true });
+        const stop = vi.fn();
+        let allowMicrophone!: () => void;
+        const getUserMedia = vi.fn(() => new Promise(resolve => {
+            allowMicrophone = () => resolve({ getTracks: () => [{ stop }] });
+        }));
+        Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } });
+        const onDismiss = vi.fn();
+        render(
+            <div onKeyDown={onDismiss}>
+                <VoiceDictationButton testIdPrefix="t" onTranscript={() => {}} autoStart />
+            </div>,
+        );
+        await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(1));
+        fireEvent.keyDown(screen.getByTestId('t-voice-btn'), { key: 'Escape' });
+        expect(onDismiss).not.toHaveBeenCalled();
+        await act(async () => { allowMicrophone(); });
+        expect(stop).toHaveBeenCalledTimes(1);
+        expect(screen.getByTestId('t-voice-btn')).toHaveAttribute('data-state', 'idle');
+    });
+
     it('shows the server error and does not insert text', async () => {
         applyRuntimeConfigPatch({ voiceDictationEnabled: true });
         vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.endsWith('/GetServer')

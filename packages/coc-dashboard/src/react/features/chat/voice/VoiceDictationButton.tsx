@@ -42,6 +42,18 @@ export function VoiceDictationButton({ onTranscript, onPartial, getContext, getC
         controlRef.current = { stop, isActive };
         return () => { if (controlRef.current?.stop === stop) controlRef.current = null; };
     }, [controlRef, stop, isActive]);
+    useEffect(() => {
+        if (!enabled) return;
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key !== 'Escape' || !isActive()) return;
+            event.preventDefault();
+            event.stopPropagation();
+            void stop();
+        };
+        // Stop before composer and popover handlers can dismiss the draft.
+        document.addEventListener('keydown', onKeyDown, true);
+        return () => document.removeEventListener('keydown', onKeyDown, true);
+    }, [enabled, isActive, stop]);
     const active = state !== 'idle';
     const onActiveChangeRef = useRef(onActiveChange);
     onActiveChangeRef.current = onActiveChange;

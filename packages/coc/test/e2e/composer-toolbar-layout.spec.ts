@@ -152,8 +152,10 @@ test('restored two-line draft has no placeholder', async ({ page }) => {
 });
 
 for (const scenario of [
-    { name: 'desktop', width: 1024, dark: false },
-    { name: 'phone', width: 390, dark: true },
+    { name: 'desktop', width: 1024, dark: false, escape: false },
+    { name: 'phone', width: 390, dark: true, escape: false },
+    { name: 'desktop stopped with Escape', width: 1024, dark: false, escape: true },
+    { name: 'phone stopped with Escape', width: 390, dark: true, escape: true },
 ]) {
     test(`dictated reply keeps the full text width: ${scenario.name}`, async ({ page }) => {
         await page.exposeFunction('captureComposerOverflow', async () => {});
@@ -238,15 +240,22 @@ for (const scenario of [
         await popover.screenshot({ path: test.info().outputPath('reply-recording.png') });
 
         stopping = true;
-        await mic.click();
+        if (scenario.escape) await input.press('Escape');
+        else await mic.click();
         await expect(mic).toHaveAttribute('data-state', 'transcribing');
         await expect(waveform).toHaveAttribute('data-frozen', 'true');
         await expectFullWidth();
+        if (scenario.escape) {
+            await input.press('Escape');
+            await expect(popover).toBeVisible();
+            await expect(input).toHaveValue(transcript);
+        }
         finishTranscribing();
         await expect(mic).toHaveAttribute('data-state', 'idle');
         await expect(waveform).toHaveCount(0);
         await expectFullWidth();
         await expect(input).toHaveValue(transcript);
+        if (scenario.escape) await popover.screenshot({ path: test.info().outputPath('reply-escape-stopped.png') });
         await input.press('Escape');
         await expect(popover).toHaveCount(0);
     });

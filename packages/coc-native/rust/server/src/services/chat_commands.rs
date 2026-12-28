@@ -47,7 +47,7 @@ impl ChatReads {
             let head = get_process_head_json(&store.database, &id, true)
                 .map_err(|error| failed("reading the chat", error))?;
             let head = head.as_deref().and_then(Js::parse);
-            // One still in the queue has no commands of its own in Node either.
+            // One still in the queue has no commands of its own.
             let head = head.ok_or_else(|| not_found(format!("chat {id} not found")))?;
             pick(&head)
         })

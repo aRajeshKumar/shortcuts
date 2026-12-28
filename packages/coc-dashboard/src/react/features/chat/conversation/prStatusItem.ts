@@ -8,8 +8,8 @@ export type PrStatusCardItemState = 'loading' | 'ready' | 'error';
 export type PrReviewerStatusState = 'loading' | 'ready' | 'error';
 
 /**
- * Provider-agnostic auto-merge / auto-complete status. A read-only, UI-side mirror of the canonical forge
- * `PullRequestAutoMerge` shape surfaced via the PR-detail endpoint.
+ * Provider-agnostic auto-merge / auto-complete status. The read-only `PullRequestAutoMerge` shape of the
+ * PR-detail endpoint.
  */
 export interface PrAutoMergeInfo {
     /** Whether auto-merge (GitHub) / auto-complete (ADO) is enabled. */

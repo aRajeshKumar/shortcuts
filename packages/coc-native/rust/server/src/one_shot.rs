@@ -52,9 +52,8 @@ const COPILOT_READS: [&str; 4] = ["view", "grep", "rg", "glob"];
 #[derive(Clone, Default)]
 pub struct Question {
     pub prompt: String,
-    /// In place of the agent's own system prompt. Copilot and Claude then have
-    /// no tools at all; Codex gets the text in front of the prompt and keeps
-    /// its own, as with Node.
+    /// In place of the agent's own system prompt. Copilot and Claude then have no tools
+    /// at all; Codex gets the text in front of the prompt and keeps its own.
     pub instructions: Option<String>,
     pub model: Option<String>,
     pub effort: Option<String>,
@@ -129,7 +128,7 @@ impl OneShots {
             Some(folder) => folder_mcp_servers(folder).await,
             None => global_mcp_servers().await,
         };
-        // The turn ends by the limit itself, in Node's words.
+        // The turn ends by the limit itself.
         let deadline = Instant::now() + question.limit + STUCK;
         let answer = self.ask_new_copilot(launch, question, servers, deadline).await;
         answer.unwrap_or_else(|| Err(late()))
@@ -235,10 +234,10 @@ impl OneShots {
         })
     }
 
-    /// The answer of a Codex process that starts with `spawn`, unless a
-    /// question before it still keeps one. Its requests go to `proxy`, if any.
-    /// A turn past the question's limit is interrupted, and the answer waits
-    /// for it to end, as Node's does: the model has been told to stop by then.
+    /// The answer of a Codex process that starts with `spawn`, unless a question before
+    /// it still keeps one. Its requests go to `proxy`, if any. A turn past the
+    /// question's limit is interrupted, and the answer waits for it to end: the model
+    /// has been told to stop by then.
     pub async fn ask_codex(
         &self,
         spawn: CodexAppServerSpawnOptions,

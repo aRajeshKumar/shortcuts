@@ -6,9 +6,9 @@
 //! project context, access request, chat context, extensions and remote repo
 //! mention files beside them.
 //!
-//! The workspace registry stays with the caller: operations that need it take
-//! a snapshot (`Registry`). Files cross as ordered JSON trees, so what the
-//! TypeScript wrote is what this writes, byte for byte.
+//! The workspace registry stays with the caller: operations that need it take a
+//! snapshot (`Registry`). Files cross as ordered JSON trees, so a file reads the
+//! same after a change, byte for byte.
 
 pub mod access;
 pub mod chat_context;

@@ -1,6 +1,6 @@
-//! Replays `fixtures/language_servers/golden.json` (what the TypeScript
-//! language-server definition code answered) against `language_servers`.
-//! Definitions and validation results compare as JSON text, byte for byte.
+//! Replays `fixtures/language_servers/golden.json` (what the definition code
+//! answered) against `language_servers`. Definitions and validation results compare
+//! as JSON text, byte for byte.
 
 use std::collections::HashMap;
 use std::fs;

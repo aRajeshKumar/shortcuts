@@ -104,10 +104,10 @@ pub fn remote_names(repo_root: &Path) -> Result<Vec<String>, GitError> {
 /// The repository's primary remote URL: `origin` when it is configured, the
 /// first remote by name otherwise.
 ///
-/// The fallback only runs when `origin` is *absent*. A configured `origin`
-/// whose URL is empty answers the question — the TypeScript this replaces read
-/// that as "no remote" and never went looking for a second one, because only a
-/// failed `get-url` reached its fallback branch.
+/// The fallback only runs when `origin` is *absent*. A configured `origin` whose
+/// URL is empty answers the question — older releases read that as "no remote" and
+/// never went looking for a second one, because only a failed `get-url` reached its
+/// fallback branch.
 pub fn detect_remote_url(repo_root: &Path) -> Result<Option<String>, GitError> {
     let args = ["remote", "get-url", DEFAULT_REMOTE];
     let repo = open(repo_root, &args)?;

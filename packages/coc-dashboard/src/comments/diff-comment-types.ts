@@ -1,6 +1,6 @@
 /** Core TypeScript types for diff comments in the web UI. */
 
-// Re-export diff selection/context types from forge
+// Re-export diff selection/context types
 export type { DiffCommentSelection, DiffCommentContext } from '@plusplusoneplusplus/coc-shared/editor/types';
 
 import type { CommentCategory } from './comment-constants';

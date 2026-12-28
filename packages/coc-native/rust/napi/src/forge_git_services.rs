@@ -1,7 +1,7 @@
-//! forge's `WorkingTreeService`, `GitRangeService` and local patch loaders
-//! (`coc_native_core::forge_git::services`). Each call resolves the
-//! repository's route (host or WSL distro) and `safe.directory` entry, then
-//! runs one operation on a blocking worker.
+//! `WorkingTreeService`, `GitRangeService` and local patch loaders
+//! (`coc_native_core::forge_git::services`). Each call resolves the repository's
+//! route (host or WSL distro) and `safe.directory` entry, then runs one operation
+//! on a blocking worker.
 
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;

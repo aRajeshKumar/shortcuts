@@ -293,7 +293,7 @@ fn rejects_every_invalid_completion() {
     ] {
         check(data, Api::Responses, &b, Code::InvalidResponse, invalid);
     }
-    // `null` items threw a TypeError in the TypeScript: a generic failure.
+    // `null` items threw a TypeError in older releases: a generic failure.
     check(
         mutate(&|d| d["output"][1] = json!(null)),
         Api::Responses,

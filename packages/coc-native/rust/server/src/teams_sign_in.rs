@@ -19,7 +19,7 @@ use tokio_util::sync::CancellationToken;
 
 pub mod browser;
 
-/// auth-sdk's `DEFAULT_MICROSOFT_CLIENT_ID`, which Node signs in with.
+/// The client id CoC signs in with, auth-sdk's default.
 const CLIENT_ID: &str = "aebc6443-996d-45c2-90f0-388ff96faa56";
 const IDENTITY_SCOPES: [&str; 3] = ["offline_access", "openid", "profile"];
 const GRAPH: &str = "https://graph.microsoft.com";
@@ -103,7 +103,7 @@ impl TeamsSignIn {
         let mut scopes: Vec<String> =
             IDENTITY_SCOPES.map(str::to_owned).into_iter().chain(scopes).collect();
         scopes.sort();
-        // Node hashes this very text, so the fields keep their order.
+        // This very text is hashed, so the fields keep their order.
         #[derive(Serialize)]
         #[serde(rename_all = "camelCase")]
         struct Identity<'a> {
@@ -193,8 +193,7 @@ impl TeamsSignIn {
 mod tests {
     use super::*;
 
-    /// The value is pinned on Node's side too (coc-native's
-    /// `test/auth.test.ts`), so a sign-in made there is found here.
+    /// With another value, a sign-in that an older release saved is not found.
     #[test]
     fn the_messaging_sign_in_has_the_same_name_as_in_node() {
         let tenant = "11111111-1111-4111-8111-111111111111";

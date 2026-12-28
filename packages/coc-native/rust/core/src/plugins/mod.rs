@@ -7,8 +7,8 @@
 //! GitHub downloads ([`github`]), and the store that installs, updates and
 //! removes plugins with all of these ([`store`]).
 //!
-//! Values cross as [`Json`] so object keys keep the order the TypeScript
-//! built them in; `state.json` is written as `JSON.stringify(state, null, 2)`.
+//! Values cross as [`Json`] so object keys keep the order older releases built them
+//! in; `state.json` is written as `JSON.stringify(state, null, 2)`.
 
 pub mod github;
 pub mod manifest;
@@ -97,7 +97,7 @@ pub fn result_json(result: Result<Json, PluginError>) -> String {
 // JavaScript value helpers
 // ---------------------------------------------------------------------------
 
-/// The TypeScript's `str(value)`: a string that is not blank, trimmed.
+/// Older releases' `str(value)`: a string that is not blank, trimmed.
 pub(crate) fn str_of(value: Option<&Json>) -> Option<String> {
     let text = js_trim(value?.as_str()?);
     (!text.is_empty()).then(|| text.to_owned())

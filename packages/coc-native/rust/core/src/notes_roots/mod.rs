@@ -35,8 +35,8 @@ const TASKS_SETTINGS_FILE: &str = "tasks-settings.json";
 
 // ── File system ─────────────────────────────────────────────────────────────
 
-/// The three file system reads root resolution makes. Every failure reads as
-/// "not there", as the TypeScript's `try { … } catch {}` did.
+/// The three file system reads root resolution makes. Every failure reads as "not
+/// there", as older releases' `try { … } catch {}` did.
 pub trait RootFs {
     /// `fs.statSync(p).isDirectory()` (follows symlinks); false on any error.
     fn is_dir(&self, path: &str) -> bool;

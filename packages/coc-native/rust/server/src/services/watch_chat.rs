@@ -33,7 +33,7 @@ use tokio::sync::mpsc;
 
 const STREAM: &str = "chat-activity";
 const HEARTBEAT: Duration = Duration::from_secs(15);
-/// Reads of a running chat whose reply was saved between Node's first line
+/// Reads of a running chat whose reply was saved between the stream's first line
 /// and the read.
 const READS: usize = 5;
 const PROVIDERS: [&str; 4] = ["codex", "claude", "copilot", "freehand"];
@@ -46,9 +46,9 @@ impl From<RpcError> for Stopped {
 
 /// Where a running turn's events come from.
 enum Events {
-    /// Node's stream.
+    /// The chat's activity from the rest of the server.
     Node(Lines),
-    /// A turn written here, with Node's warm-status stream beside it.
+    /// A turn written here, with the warm-status stream beside it.
     Written { turn: mpsc::UnboundedReceiver<Line>, warm: Lines },
 }
 
@@ -63,7 +63,7 @@ impl Events {
                         Ok(Some(event))
                     }
                     Some(_) => Ok(None),
-                    // Released without `complete`: Node's bus would stay quiet too.
+                    // Released without `complete`: nothing more comes.
                     None => std::future::pending().await,
                 },
                 event = warm.next_js() => Ok(Some(event?)),
@@ -93,7 +93,7 @@ impl WatchedChat {
         chats: Arc<ChatReads>,
         request: WatchChatRequest,
     ) -> Result<(Self, Sent), Stopped> {
-        // Nothing is asked of Node before the database is open.
+        // Nothing is asked before the database is open.
         chats.store()?;
         let heartbeat = Instant::now() + HEARTBEAT;
         let mut watched = Self {
@@ -209,8 +209,8 @@ impl WatchedChat {
         Ok(vec![activity("warm_status", &Js::obj(vec![("status", start.prop("warm"))])), heartbeat()])
     }
 
-    /// Opens Node's stream; its first line is how things stand, and every
-    /// event after that follows.
+    /// Opens the chat's stream; its first line is how things stand, and every event
+    /// after that follows.
     async fn follow(&mut self, chats: &ChatReads) -> Result<Js, Stopped> {
         let written = chats.chats.live_turns().get(&self.chat).filter(|_| !self.warm_only);
         let body = json!({

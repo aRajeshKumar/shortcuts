@@ -1,5 +1,5 @@
-//! The Codex app-server wire layer against the TypeScript connection it
-//! replaced, plus the shared JSON-RPC stdio framing it uses.
+//! The Codex app-server wire layer against recorded answers, plus the shared
+//! JSON-RPC stdio framing it uses.
 //!
 //! `fixtures/codex/golden.json` was recorded from the pre-port
 //! `CodexAppServerConnection` driving the scripted server

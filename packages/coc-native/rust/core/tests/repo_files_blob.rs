@@ -246,9 +246,9 @@ fn symlinks_inside_the_root_are_followed() {
     assert_eq!(read_blob(dir.path(), "link.md").unwrap().content, "# hi");
 }
 
-/// Windows spellings, checked against what the removed TypeScript guard
-/// (`path.resolve(root, stripped)` then `startsWith(root + sep)`) returned
-/// for the same root. Containment is lexical, so the roots need not exist.
+/// Windows spellings, checked against what a guard in JavaScript
+/// (`path.resolve(root, stripped)` then `startsWith(root + sep)`) returned for the
+/// same root. Containment is lexical, so the roots need not exist.
 #[cfg(windows)]
 mod windows_paths {
     use std::path::{Path, PathBuf};

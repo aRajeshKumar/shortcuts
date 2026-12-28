@@ -32,9 +32,9 @@ pub fn normalize_model(model: Option<&str>) -> Option<String> {
     Some(model.to_owned())
 }
 
-/// `codex debug models` output as `IModelInfo[]`. `None` when it is not
-/// JSON (TypeScript's `JSON.parse` threw). No `models` array is an empty
-/// list; a list with nothing CoC can show is the one `codex-default` entry.
+/// `codex debug models` output as `IModelInfo[]`. `None` when it is not JSON. No
+/// `models` array is an empty list; a list with nothing CoC can show is the one
+/// `codex-default` entry.
 pub fn catalog_models(stdout: &str) -> Option<Json> {
     let parsed = Json::parse(stdout)?;
     let Some(models) = parsed.get("models").and_then(Json::as_array) else {

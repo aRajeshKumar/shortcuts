@@ -431,13 +431,13 @@ fn lists_remote_branches_with_their_remote_name() {
 fn drops_remote_head_from_the_list() {
     let (_origin, clone) = repo_with_upstream();
     let work = clone.path().join("work");
-    // Worth pinning, because it is why the TypeScript's `HEAD` filter missed
-    // this ref: `%(refname:short)` does not leave `refs/remotes/origin/HEAD`
-    // under a name ending in `HEAD` — git 2.43 and later shorten it all the way
-    // to `origin`, older git stops at `origin/HEAD` — so the branch list
-    // carried a phantom row that the branch *count*, which read
-    // `git branch -r --list` where the line does say `HEAD`, always excluded.
-    // Both spellings make the point; which one shows up is the git version.
+    // Worth pinning, because it is why older releases' `HEAD` filter missed this ref:
+    // `%(refname:short)` does not leave `refs/remotes/origin/HEAD` under a name ending
+    // in `HEAD` — git 2.43 and later shorten it all the way to `origin`, older git
+    // stops at `origin/HEAD` — so the branch list carried a phantom row that the
+    // branch *count*, which read `git branch -r --list` where the line does say
+    // `HEAD`, always excluded. Both spellings make the point; which one shows up is
+    // the git version.
     let raw = git_stdout(&work, &["branch", "-r", "--format=%(refname:short)"]);
     assert!(
         raw.lines().any(|line| line == "origin" || line == "origin/HEAD"),

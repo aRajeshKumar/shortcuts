@@ -1,13 +1,12 @@
 //! The process-wide registry that lets a `notes_fs` write update the very
 //! snapshot a later search reads.
 //!
-//! Node owns one index handle per `(workspaceId, rootId)` and a filesystem
-//! watcher that refreshes it after external edits. That watcher is debounced,
-//! so a note saved through `PUT /notes/content` used to be unfindable for a
-//! moment right after saving. The write path now reaches the same in-memory
-//! snapshot directly, on the Rust side of the boundary — no second N-API
-//! crossing, and no change to the watcher, which still covers AI writes, sync,
-//! and manual edits.
+//! There is one index handle per `(workspaceId, rootId)` and a filesystem watcher
+//! that refreshes it after external edits. That watcher is debounced, so a note
+//! saved through `PUT /notes/content` used to be unfindable for a moment right
+//! after saving. The write path now reaches the same in-memory snapshot directly,
+//! on the Rust side of the boundary — no second N-API crossing, and no change to
+//! the watcher, which still covers AI writes, sync, and manual edits.
 //!
 //! Handles are held weakly: the registry never keeps an index alive, and the
 //! last dropped JavaScript handle removes the root. A write against a root with
@@ -73,10 +72,10 @@ fn registry() -> &'static Registry {
     REGISTRY.get_or_init(|| Mutex::new(Vec::new()))
 }
 
-/// The lookup key. Two roots that canonicalize to the same directory share
-/// their write-through, which is the point: Node may resolve the same notes
-/// directory through different symlinked or differently-cased spellings.
-/// An unresolvable root (it may not exist yet) keeps its literal path.
+/// The lookup key. Two roots that canonicalize to the same directory share their
+/// write-through, which is the point: callers may resolve the same notes directory
+/// through different symlinked or differently-cased spellings. An unresolvable root
+/// (it may not exist yet) keeps its literal path.
 fn registry_key(root: &Path) -> PathBuf {
     fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf())
 }

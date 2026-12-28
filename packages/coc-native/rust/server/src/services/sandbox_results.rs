@@ -44,8 +44,8 @@ struct Opening<'a> {
 }
 
 impl Opening<'_> {
-    /// A title the caller gave wins. An open pull request keeps its own (it is
-    /// only pushed to). Otherwise Node writes it from the branch.
+    /// A title the caller gave wins. An open pull request keeps its own (it is only
+    /// pushed to). Otherwise the model writes it from the branch.
     async fn text(&self) -> Result<Js, coc_native_core::llm_tools::ToolError> {
         let given = |title: Js| {
             let mut text = vec![("title", title)];
@@ -121,7 +121,7 @@ impl Reads {
                 });
                 opened.push((repo.prop("name"), done.prop("pullRequest")));
             }
-            // As it is now: opening takes a while, and Node also records on it.
+            // As it is now: opening takes a while, and others also record on it.
             let mut latest = self.record(id).await?;
             if latest == Js::Undef || status_is(&latest, "removed") {
                 latest = record;
@@ -174,7 +174,7 @@ impl Reads {
                 return Err(refusal(400, message));
             }
             let id = text(&link.prop("sandboxId"));
-            // Also refuses a server without sandboxes, as Node does.
+            // Also refuses a server without sandboxes.
             let (record, _) = self.known(&id).await?;
             if record == Js::Undef {
                 return Err(refusal(404, "The sandbox was removed"));

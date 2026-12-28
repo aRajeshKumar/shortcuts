@@ -56,7 +56,7 @@ const PADS: &str = "chat-pads";
 /// A thread in a sandbox: its chat's read state is kept elsewhere.
 const SANDBOX_THREAD: &str = "sandbox:";
 
-/// Node's `chat.resolvedThreadArchive` settings as they are now.
+/// The `chat.resolvedThreadArchive` settings as they are now.
 #[derive(Deserialize)]
 struct ArchiveSettings {
     enabled: bool,
@@ -76,7 +76,7 @@ impl ProjectUpkeep {
         Self { chats, node: Arc::default(), moving: Arc::default() }
     }
 
-    /// Starts the jobs; Node must be up.
+    /// Starts the jobs; the server must have started.
     pub fn start(&self, node: &Upstream) {
         if self.node.set(node.clone()).is_err() {
             return;
@@ -261,8 +261,8 @@ impl ProjectUpkeep {
         }
     }
 
-    /// Clears the reminders that are due, marks those threads' chats unread and
-    /// tells Node which threads came back.
+    /// Clears the reminders that are due, marks those threads' chats unread and tells
+    /// the rest of the server which threads came back.
     pub async fn wake_reminders(&self) -> Result<(), Answer> {
         let node = self.node()?;
         let due = with_database(&self.chats, |database, data_dir| {
@@ -287,7 +287,8 @@ impl ProjectUpkeep {
                     .map(|chat| (chat.clone(), None))
                     .collect();
                 if let Err(error) = mark_seen(database, &unread) {
-                    // The threads are back all the same, so Node still hears of them.
+                    // The threads are back all the same, so the rest of the server
+                    // still hears of them.
                     failed("marking threads unread", error);
                 }
                 due.push((project, threads));

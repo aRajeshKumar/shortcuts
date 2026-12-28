@@ -31,7 +31,7 @@ use crate::rpc::{self, RpcError, Upstream};
 use crate::startup_retry;
 use crate::stores::GitOps;
 
-/// Node's query for its repos and data directory (`server/git/front-registration.ts`).
+/// The query for its repos and data directory.
 const REPOS_QUERY: &str = "auto-pull-repos";
 
 #[derive(Clone)]
@@ -40,7 +40,7 @@ pub struct AutoPull(Arc<Shared>);
 struct Shared {
     git_ops: Arc<GitOps>,
     credentials: Credentials,
-    /// Set once Node is healthy; no timer runs before.
+    /// Set once the server has started; no timer runs before.
     node: OnceLock<Upstream>,
     timers: Mutex<Timers>,
 }
@@ -219,7 +219,7 @@ impl AutoPull {
         true
     }
 
-    /// Pull the repo; `None` when Node no longer has it, which ends its timer.
+    /// Pull the repo; `None` when it is no longer registered, which ends its timer.
     async fn pull(&self, repo_id: &str) -> Option<PullResult> {
         let node = self.0.node.get()?;
         let failed = |message| PullResult { outcome: "failed", message, updated: None };

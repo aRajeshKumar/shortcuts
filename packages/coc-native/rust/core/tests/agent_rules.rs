@@ -1,5 +1,6 @@
-//! Replays `fixtures/{agent_rules,agent_tools,agent_wsl,agent_sessions}/golden.json` (what coc's
-//! TypeScript agent provider rules answered) against `agent_rules`.
+//! Replays
+//! `fixtures/{agent_rules,agent_tools,agent_wsl,agent_sessions}/golden.json` (what
+//! the agent provider rules answered) against `agent_rules`.
 
 use coc_native_core::agent_rules::run;
 use coc_native_core::ralph::json::Js;

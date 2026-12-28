@@ -113,7 +113,7 @@ async fn a_plan_waits_for_its_pull_request_on_github() {
     let pace = Duration::from_millis(20);
     tokio::spawn(PlanPrWatches::with_pace(queues, chats, pace, pace).run(node));
 
-    // The next change of the queue that Node was asked for.
+    // The next change of the queue that the rest of the server was asked for.
     let next = || async {
         for _ in 0..500 {
             let got = std::mem::take(&mut *seen.lock().unwrap());
@@ -125,7 +125,7 @@ async fn a_plan_waits_for_its_pull_request_on_github() {
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
-        panic!("Node was not asked for a change");
+        panic!("the rest was not asked for a change");
     };
     let held = |why: &'static str| {
         let next = &next;
@@ -163,7 +163,7 @@ async fn a_plan_waits_for_its_pull_request_on_github() {
             break (op, args);
         }
     };
-    // This Node never sends the changes back, so both are asked for each time.
+    // This one never sends the changes back, so both are asked for each time.
     assert!(
         [
             ("releaseRepoGate".to_owned(), json!(["app", "chain-1"])),

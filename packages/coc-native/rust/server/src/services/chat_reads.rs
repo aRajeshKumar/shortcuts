@@ -44,12 +44,12 @@ use crate::rpc::{query_within, Upstream, SLOW_QUERY_TIMEOUT};
 use crate::transforms::Transforms;
 
 const CONTEXT_QUERY: &str = "chat-context";
-/// Chats asked for at once; Node takes 500, and a body of 64 KiB.
+/// Chats asked for at once.
 const CONTEXT_CHATS: usize = 250;
-/// Ids per read of the chat index, as Node splits them.
+/// Ids per read of the chat index.
 const SUMMARY_IDS: usize = 500;
 
-/// A chat Node is asked about.
+/// A chat asked about.
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Asked {
@@ -63,7 +63,7 @@ impl Asked {
     }
 }
 
-/// How much of a chat Node is asked for.
+/// How much of a chat is asked for.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Parts {
@@ -75,11 +75,11 @@ pub enum Parts {
     Whole,
 }
 
-/// What Node answers.
+/// What the rest of the server answers.
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Context {
-    /// The chat's streaming reply as JSON; its newest text is only in Node.
+    /// The chat's streaming reply as JSON; its newest text is not in the database.
     #[serde(default)]
     live: Option<String>,
     #[serde(default)]
@@ -97,7 +97,7 @@ pub struct Context {
 
 impl Context {
     pub async fn ask(node: &Upstream, chats: &[Asked], parts: Parts) -> Read<Self> {
-        // Give a busy Node time to answer, but end the read if it stays stuck.
+        // Give a busy server time to answer, but end the read if it stays stuck.
         Self::ask_within(node, chats, parts, SLOW_QUERY_TIMEOUT).await
     }
 
@@ -114,7 +114,7 @@ impl Context {
         serde_json::from_value(answer).map_err(|error| failed("reading the chat context", error))
     }
 
-    /// The asked chats, holding only Node's part.
+    /// The asked chats, holding only what the database does not have.
     fn parts(&self, asked: usize) -> Read<Vec<Chat>> {
         let bytes = BASE64_STANDARD
             .decode(&self.chats)
@@ -127,7 +127,8 @@ impl Context {
     }
 }
 
-/// Node's part of each asked chat, in order, and whether bot control shows.
+/// The part of each asked chat that the database does not have, in order, and
+/// whether bot control shows.
 pub async fn node_parts(node: &Upstream, asked: &[Asked], parts: Parts) -> Read<(Vec<Chat>, bool)> {
     let mut chats = Vec::with_capacity(asked.len());
     let mut bot_control = false;
@@ -139,7 +140,7 @@ pub async fn node_parts(node: &Upstream, asked: &[Asked], parts: Parts) -> Read<
     Ok((chats, bot_control))
 }
 
-/// Put Node's part into a stored chat.
+/// Put that part into a stored chat.
 pub fn complete(chat: &mut Chat, node: Chat) {
     chat.pull_requests = node.pull_requests;
     chat.run_location = node.run_location;
@@ -160,7 +161,7 @@ pub struct Light {
 pub struct ChatReads {
     pub chats: ChatDatabase,
     pub node: Upstream,
-    /// Asks the model for side notes; `None` when Node starts the agents' tools.
+    /// Asks the model for side notes.
     pub transforms: Option<Transforms>,
     /// Kept between lists: reading one takes a chat's last turns.
     pub previews: ReplyPreviews,
@@ -199,7 +200,7 @@ impl Store {
         Ok(ids.into_iter().filter(|id| is_group_id(id)).collect())
     }
 
-    /// The light view of a stored chat, with the part only Node knows.
+    /// The light view of a stored chat, with the part the database does not have.
     pub fn light_chat(&self, history: &History, node: Chat) -> Read<Chat> {
         let entry = Entry::whole(&history.process)?;
         let runs_commands = !node.background_commands.is_empty();
@@ -266,7 +267,7 @@ impl ChatReads {
         // Before the turns: a reply that is saved meanwhile is then whole.
         let context = Context::ask(&self.node, &asked, Parts::Whole).await?;
         let id = entry.id.to_owned();
-        // A reply this process writes (`crate::turn_writes`) is its own, not Node's.
+        // A reply written here (`crate::turn_writes`) is read from there.
         let written = match self.chats.live_turns().get(&id) {
             Some(turn) => {
                 let live = turn.stored_live(store.database.clone()).await;

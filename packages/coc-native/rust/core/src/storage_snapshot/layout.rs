@@ -89,7 +89,7 @@ pub fn preserved_files(data_dir: &str) -> Vec<String> {
         .collect()
 }
 
-/// forge's `getRepoDataPath`: `<dataDir>/repos/<repoId>/<filename>`.
+/// `getRepoDataPath`: `<dataDir>/repos/<repoId>/<filename>`.
 pub fn repo_data_path(data_dir: &str, repo_id: &str, filename: &str) -> String {
     join(&[data_dir, "repos", repo_id, filename])
 }

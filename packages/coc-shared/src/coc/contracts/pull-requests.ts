@@ -81,10 +81,7 @@ export interface PullRequestCommitsResponse {
 
 // ── PR checks / CI status (provider-agnostic) ──────────────────────
 
-/**
- * Status of a pull-request check. Mirrors the `CheckStatus` union from
- * `@plusplusoneplusplus/forge`'s provider abstraction.
- */
+/** Status of a pull-request check. */
 export type PullRequestCheckStatus =
   | 'pending'
   | 'running'

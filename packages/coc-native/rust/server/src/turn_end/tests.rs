@@ -939,14 +939,14 @@ async fn compaction_reaches_the_live_turn_and_what_node_handles_is_left_alone() 
     assert_eq!(compaction[0]["compaction"]["state"], "done");
     assert!(
         !ran.events.iter().any(|e| e["type"] == "background-tasks"),
-        "background tasks are the runner's to hand to Node"
+        "background tasks are the runner's to hand to the rest of the server"
     );
     let database = setup.chats.get().unwrap();
     let inventories = database
         .prepare("SELECT name FROM sqlite_master WHERE name LIKE '%tool_inventor%'")
         .all(&coc_native_core::sqlite::Parameters::None)
         .unwrap();
-    assert!(inventories.is_empty(), "the tool inventory is Node's");
+    assert!(inventories.is_empty(), "the tool inventory is the rest of the server's");
 }
 
 /// A reply that is done but for a command left running is stored at once: the
@@ -1005,7 +1005,7 @@ async fn the_style_is_recorded_once_the_model_answered() {
     let head = get_process_head_json(&setup.chats.get().unwrap(), "c", false).unwrap().unwrap();
     assert!(
         head.contains(r#""chatStyleContext":{"style":"concise","block":"<chat-style>"#),
-        "in Node's key order: {head}"
+        "in the rest of the server's key order: {head}"
     );
 
     // Recorded again for the default style, without a block; the message
@@ -1086,9 +1086,8 @@ async fn a_failed_write_fails_the_turn_naming_the_switch() {
     assert!(message.starts_with("coc-server could not "), "{message}");
 }
 
-/// The follow-up turns Node's executor writes for scripted providers
-/// (`packages/coc/test/server/executors/turn-end-golden.test.ts`), replayed
-/// here: the stored turn, the chat row and the performance row must match.
+/// The follow-up turns of scripted providers: the stored turn, the chat row and the
+/// performance row must match what is recorded.
 mod golden {
     use super::*;
 
@@ -1116,8 +1115,8 @@ mod golden {
         "wallMs",
     ];
 
-    /// As the Node side's `normalize`: run-to-run times and ids become
-    /// placeholders, and whole numbers compare as integers.
+    /// Run-to-run times and ids become placeholders, and whole numbers compare as
+    /// integers.
     fn normalize(value: &Value, key: &str) -> Value {
         match value {
             Value::Array(items) => Value::Array(items.iter().map(|v| normalize(v, "")).collect()),
@@ -1213,7 +1212,7 @@ mod golden {
             Arc::new(Checker(StdMutex::new(verdicts), StdMutex::default())) as Arc<dyn GoalChecker>
         });
         let message = scenario["message"].as_str().unwrap();
-        // Node's model metadata names no efforts, so the turn ran without one.
+        // The model metadata names no efforts, so the turn ran without one.
         let mut settings = settings(true);
         settings.reasoning_effort = None;
         let prompt = Prompt { prompt: message.to_owned(), ..Prompt::default() };

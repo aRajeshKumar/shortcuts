@@ -1,5 +1,5 @@
-//! forge's `scanForSkills`: the skills a GitHub location (through `gh` when it
-//! is installed, else the REST API) or a local folder holds.
+//! The skills a GitHub location (through `gh` when it is installed, else the REST
+//! API) or a local folder holds.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -23,12 +23,7 @@ pub struct DiscoveredSkill {
     pub already_exists: Option<bool>,
 }
 
-impl DiscoveredSkill {
-    /// A `DiscoveredSkill[]` from its JSON text.
-    pub fn list_from_json(json: &str) -> Result<Vec<Self>, String> {
-        serde_json::from_str(json).map_err(|e| format!("invalid skills: {e}"))
-    }
-}
+impl DiscoveredSkill {}
 
 /// `ScanResult`: the skills, or why there are none.
 pub type ScanResult = Result<Vec<DiscoveredSkill>, String>;

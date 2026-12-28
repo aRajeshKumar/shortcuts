@@ -11,8 +11,7 @@
 //! coc keeps the workspace, project member and sandbox lookups, the tree
 //! cache, change notices, the raw HTTP route, and every YAML parse.
 //!
-//! `rust/core/tests/fixtures/task_files/golden.json` pins the TypeScript this
-//! replaced.
+//! `rust/core/tests/fixtures/task_files/golden.json` pins the answers.
 
 mod ops;
 pub mod preview;

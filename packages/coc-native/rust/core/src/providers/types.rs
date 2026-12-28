@@ -1,10 +1,9 @@
 //! Provider-neutral shapes, the Rust form of `coc-git-providers`'
-//! `providers/types.ts`. Serialized as JSON with the TypeScript field names
-//! (camelCase); absent optionals are omitted, as `JSON.stringify` omits
-//! `undefined`.
+//! `providers/types.ts`. Serialized as JSON with camelCase field names; absent
+//! optionals are omitted, as `JSON.stringify` omits `undefined`.
 //!
-//! Timestamps are ISO-8601 strings with millisecond precision
-//! (`Date#toISOString`); the TypeScript wrapper revives them into `Date`.
+//! Timestamps are ISO-8601 strings with millisecond precision (`Date#toISOString`);
+//! the wrapper revives them into `Date`.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

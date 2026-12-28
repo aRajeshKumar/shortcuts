@@ -1,6 +1,6 @@
-//! Replays what coc's TypeScript dream runs did against `dreams::run`: whole
-//! runs from `fixtures/dream_run/golden.json`, and the chat selections and
-//! analyses of `fixtures/dreams/golden.json`.
+//! Replays what the dream runs did against `dreams::run`: whole runs from
+//! `fixtures/dream_run/golden.json`, and the chat selections and analyses of
+//! `fixtures/dreams/golden.json`.
 
 use std::collections::{HashMap, VecDeque};
 
@@ -208,8 +208,8 @@ fn selections_match_typescript() {
     let golden = Json::parse(include_str!("fixtures/dreams/golden.json")).unwrap();
     for case in list(&golden, "selection") {
         let what = text(case, "name").unwrap();
-        // The golden's `processes` mode built its entries in TypeScript for
-        // stores without an index.
+        // The golden's `processes` mode built its entries by hand for stores without
+        // an index.
         if text(case, "mode") == Some("processes") {
             continue;
         }

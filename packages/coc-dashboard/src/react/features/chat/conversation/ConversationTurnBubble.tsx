@@ -1263,7 +1263,7 @@ function AssistantStatsBadge({ tokenUsage, costTimeMs }: { tokenUsage?: ClientTo
     );
 }
 
-/** Reasons the server stores when the user stopped the turn (forge USER_STOP_INTERRUPTION_REASON, or a cancelled orphan). */
+/** Reasons the server stores when the user stopped the turn (or a cancelled orphan's). */
 const USER_STOP_REASONS = new Set(['Stopped by user', 'Process cancelled']);
 
 /** Reasons the server stores when a restart or shutdown cut the turn off (sweep, restart intent, killed provider). */

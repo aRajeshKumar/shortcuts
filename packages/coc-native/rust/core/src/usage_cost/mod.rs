@@ -1,11 +1,8 @@
-//! Token usage cost: the Copilot per-token price table, model id matching,
-//! per-turn and per-conversation cost estimates, and the usage totals the
-//! admin stats and project usage views show (layer 6 slice 1, was forge's
-//! `ai/copilot-*`, `displayed-usd-cost`, `conversation-cost-estimate` and
-//! `token-usage-stats`).
+//! Token usage cost: the Copilot per-token price table, model id matching, per-turn
+//! and per-conversation cost estimates, and the usage totals the admin stats and
+//! project usage views show.
 //!
-//! Sums run in the same order as the TypeScript did, so the `f64` results are
-//! the same to the last bit.
+//! Sums run in the same order, so the `f64` results are the same to the last bit.
 
 mod cost;
 mod model_id;

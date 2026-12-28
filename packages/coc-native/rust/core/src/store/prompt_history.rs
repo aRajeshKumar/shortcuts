@@ -2,8 +2,8 @@
 //! recent prompts behind up/down-arrow navigation.
 //!
 //! [`best_completion`] and [`autocomplete_context`] take the prefix as typed
-//! (ported from forge's `SqliteProcessStore`); the row reads under them take a
-//! ready `LIKE` pattern (escaped with `\`).
+//! (ported from `SqliteProcessStore`); the row reads under them take a ready `LIKE`
+//! pattern (escaped with `\`).
 
 use std::collections::HashSet;
 
@@ -303,7 +303,7 @@ pub struct AutocompleteContext {
 }
 
 impl AutocompleteContext {
-    /// forge's `PromptAutocompleteContext` JSON, keys in its order.
+    /// `PromptAutocompleteContext` JSON, keys in its order.
     pub fn to_json(&self) -> String {
         let mut out = String::from("{");
         for (index, (key, items)) in [

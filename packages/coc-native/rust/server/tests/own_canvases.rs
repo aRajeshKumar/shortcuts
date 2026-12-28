@@ -1,5 +1,4 @@
-//! What canvas extensions ask of the server when no Node server runs, and when
-//! they stop.
+//! What canvas extensions ask of the server, and when they stop.
 
 use std::path::Path;
 use std::sync::Arc;

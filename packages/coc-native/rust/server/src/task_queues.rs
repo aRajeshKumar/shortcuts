@@ -38,19 +38,19 @@ const TICK: Duration = Duration::from_millis(100);
 /// Refusals in a row, a tick apart each, that mean the two copies differ.
 const REFUSALS: u32 = 50;
 
-/// What the scheduler asks Node.
+/// What the scheduler asks the rest of the server.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ask {
     queue: u64,
     seen: u64,
-    /// The task to start or the pause marker to act on; `None` when only a
-    /// timed pause or freeze ended, for Node to see it too.
+    /// The task to start or the pause marker to act on; `None` when only a timed pause
+    /// or freeze ended.
     item: Option<String>,
     /// The attempt that begins when `item` is a task.
     run: Option<u64>,
 }
 
-/// Node's answer to `queue-start`.
+/// The answer to `queue-start`.
 #[derive(Default, Deserialize)]
 struct Started {
     started: bool,
@@ -140,7 +140,7 @@ struct Queue {
 }
 
 impl Queue {
-    /// Run an operation; answers what it does in Node's queue manager.
+    /// Run an operation; answers what it returns.
     fn run(&mut self, op: &str, args: &[Js], made: Option<&str>, now: f64) -> Result<Js, String> {
         let number = |at: usize| args.get(at).map(Js::to_number).filter(|n| n.is_finite());
         match op {
@@ -288,7 +288,8 @@ impl Queue {
         self.opens_at.is_some() && !self.tasks.state().is_paused() && self.tasks.peek(now).is_some()
     }
 
-    /// What to ask Node now, if anything. A queue that `is_held` starts nothing.
+    /// What to ask the rest of the server now, if anything. A queue that `is_held`
+    /// starts nothing.
     fn next(
         &mut self,
         id: u64,
@@ -397,7 +398,7 @@ impl TaskQueues {
         });
     }
 
-    /// Ask Node to start what `ask` names, and follow it to its end.
+    /// Ask the rest of the server to start what `ask` names, and follow it to its end.
     async fn begin(self, ask: Ask, node: Upstream, runners: Arc<Vec<Arc<dyn Runner>>>) {
         let body = json!({ "queue": ask.queue, "seen": ask.seen, "item": ask.item });
         let answer = rpc::query_and_wait(&node, "queue-start", &body).await;
@@ -495,9 +496,9 @@ impl TaskQueues {
         failed
     }
 
-    /// Read the queue `only`, or every repository's in the order they were
-    /// made. Nothing is changed: a timed pause that ended stays until the
-    /// next tick, so Node hears of it.
+    /// Read the queue `only`, or every repository's in the order they were made.
+    /// Nothing is changed: a timed pause that ended stays until the next tick, which
+    /// tells the pages.
     pub fn read<T>(&self, only: Option<u64>, mut read: impl FnMut(RepoQueue) -> T) -> Vec<T> {
         let state = self.lock();
         // Queue 0 only carries folder changes.
@@ -585,8 +586,7 @@ impl TaskQueues {
         Ok(())
     }
 
-    /// Make one change of a queue here and store it, where no Node server makes
-    /// it first. Answers what the operation does in Node's queue manager.
+    /// Make one change of a queue and store it. Answers what the operation returns.
     pub fn make(&self, queue: u64, op: &str, args: &[Js]) -> Result<Js, String> {
         self.own(queue, |queue| match args.first().map(|task| text(task, "id")) {
             // Sent again: it is queued already.
@@ -661,7 +661,7 @@ impl TaskQueues {
     fn asks(&self, now: f64) -> Vec<Ask> {
         let mut state = self.lock();
         let State { store, queues, .. } = &mut *state;
-        // Before Node opened the database there is no queue either.
+        // Before the database is open there is no queue either.
         let Ok(store) = self.store(store) else { return Vec::new() };
         // Its thread moves to another server. Not knowing is no leave to start.
         let is_held = |repo: &str| {
@@ -674,7 +674,7 @@ impl TaskQueues {
         asks
     }
 
-    /// Take Node's answer; whether to look at the queue again at once.
+    /// Take the answer; whether to look at the queue again at once.
     fn answered(&self, ask: &Ask, started: bool, failed: Option<String>) -> bool {
         let mut state = self.lock();
         let Some(queue) = state.queues.get_mut(&ask.queue) else { return false };
@@ -717,8 +717,7 @@ impl TaskQueues {
     }
 }
 
-/// Has Node make one change of a queue, which it then sends here; done once
-/// that is stored.
+/// Has the rest of the server make one change of a queue; done once that is stored.
 pub(crate) async fn change(
     node: &Upstream,
     queue: u64,
@@ -808,7 +807,7 @@ pub(crate) mod tests {
             asks.pop()
         }
 
-        /// What Node does with a question.
+        /// What the server does with a question.
         fn start(&mut self) -> String {
             let ask = self.next_ask(NOW).unwrap();
             assert_eq!(ask.seen, self.seen());
@@ -1024,7 +1023,7 @@ pub(crate) mod tests {
         assert_eq!(ask.item.as_deref(), Some("a"));
         assert_eq!(node.next_ask(NOW), None);
         node.send("cancelTask", json!(["a"]));
-        // Node refused, for that change.
+        // Refused, for that change.
         assert!(node.queues.answered(&ask, false, None));
         assert_eq!(node.start(), "b");
     }
@@ -1083,7 +1082,7 @@ pub(crate) mod tests {
         assert_eq!(node.next_ask(NOW + 999.0), None);
         let ended = node.next_ask(NOW + 1000.0).unwrap();
         assert_eq!(ended.item, None);
-        // Node ends the pause in its copy too, which changes nothing here.
+        // The pause ends there too, which changes nothing here.
         node.send("resume", json!([]));
         assert!(node.queues.answered(&ended, false, None));
         assert_eq!(node.next_ask(NOW + 1000.0).unwrap().item.as_deref(), Some("a"));
@@ -1141,7 +1140,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// Answers the queue's questions as Node does. Any runner of its own refuses.
+    /// Answers the queue's questions as the server does. Any runner of its own refuses.
     pub(crate) async fn serve(node: Arc<Mutex<Node>>) -> Upstream {
         use axum::http::{StatusCode, Uri};
         use axum::Router;

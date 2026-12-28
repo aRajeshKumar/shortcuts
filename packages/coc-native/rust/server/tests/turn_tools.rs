@@ -1,6 +1,5 @@
-//! CoC's tools and approval cards of a turn that runs here. That Node offers
-//! the tools of its own turns is tested in coc
-//! (`test/server/executors/front-turn-tools.test.ts`).
+//! CoC's tools and approval cards of a turn that runs here. What a turn is offered
+//! is tested in coc (`test/server/executors/front-turn-tools.test.ts`).
 
 use std::time::Duration;
 
@@ -29,7 +28,8 @@ struct Setup {
     seen: Seen,
 }
 
-/// Node, which answers `built` for a turn's tools and `decision` to an approval.
+/// The rest of the server, which answers `built` for a turn's tools and `decision`
+/// to an approval.
 async fn setup(built: Value, decision: Value) -> Setup {
     let result = json!({ "content": [{ "type": "text", "text": "ran" }], "isError": false });
     // A script's call.
@@ -115,8 +115,8 @@ impl Setup {
         turn_tools::open(&self.node, &self.agent, &ask(), settings, stop).await
     }
 
-    /// A turn that resolves the comments `context` names; its agent marks
-    /// `marks`. Answers what Node was told of comments.
+    /// A turn that resolves the comments `context` names; its agent marks `marks`.
+    /// Answers what the rest of the server was told of comments.
     async fn resolve(&self, context: &Value, marks: &[&str], answered: bool) -> Vec<Value> {
         let before = self.seen.lock().unwrap().len();
         let mut ask = ask();
@@ -153,7 +153,7 @@ impl Setup {
         seen.iter().filter(|(path, _)| path.rsplit('/').next() == Some(name)).count()
     }
 
-    /// The bodies Node got under `name`, once there are `count`.
+    /// The bodies the rest of the server got under `name`, once there are `count`.
     async fn got(&self, name: &str, count: usize) -> Vec<Value> {
         for _ in 0..500 {
             let seen = self.seen.lock().unwrap().clone();
@@ -165,7 +165,7 @@ impl Setup {
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
-        panic!("Node never got {count} {name}");
+        panic!("the rest never got {count} {name}");
     }
 }
 
@@ -339,7 +339,7 @@ async fn a_turns_script_runs_here_and_shows_its_calls_on_the_live_turn() {
         .collect();
     let of = |name: &str| rows.iter().filter(|row| row.0 == name).collect::<Vec<_>>();
     let (echo, fail, nested) = (of("echo"), of("fail"), of("run_tool_script"));
-    assert_eq!(asked[0]["id"], echo[0].2, "Node knows the call by its row's id");
+    assert_eq!(asked[0]["id"], echo[0].2, "the rest of the server knows the call by its row's id");
     assert_eq!((echo[0].3.as_str(), fail[1].1.as_str()), ("s", "failed"));
     assert_eq!((nested[0].3.as_str(), &echo[2].3), ("s", &nested[0].2));
 
@@ -473,7 +473,10 @@ async fn a_script_reaches_the_turns_mcp_servers_from_here() {
     let code = "return await tools.mcp_list_tools({ server: 's' });";
     let answer = call_tool(&tools, "run_tool_script", json!({ "code": code })).await.unwrap();
     assert!(answer.contains("MCP scope is closed"), "{answer}");
-    assert!(setup.got("agent-script-call", 0).await.is_empty(), "Node answers no MCP call");
+    assert!(
+        setup.got("agent-script-call", 0).await.is_empty(),
+        "the rest of the server answers no MCP call"
+    );
 }
 
 /// Two comments under each key, open, and what reads their states.

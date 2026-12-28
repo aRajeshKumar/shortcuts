@@ -1,6 +1,6 @@
-//! Replays `fixtures/ralph_run/golden.json` (what coc's pre-port TypeScript
-//! did after a Ralph task finished: every call on its host, in order, and the
-//! session files) against `core::ralph::{run, tasks}`.
+//! Replays `fixtures/ralph_run/golden.json` (what follows after a Ralph task
+//! finished: every call on its host, in order, and the session files) against
+//! `core::ralph::{run, tasks}`.
 
 use std::fs;
 use std::sync::LazyLock;
@@ -137,8 +137,8 @@ fn job(scenario: &Js, root: &str) -> Js {
     job
 }
 
-/// A call as JSON text in key order. The TypeScript built the `complete`
-/// event in several places, each with its own order; only its fields count.
+/// A call as JSON text in key order. Older releases built the `complete` event in
+/// several places, each with its own order; only its fields count.
 fn comparable(call: &Js) -> String {
     let text = call.to_json();
     if text.starts_with(r#"["complete""#) {

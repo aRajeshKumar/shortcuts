@@ -43,7 +43,7 @@ use viewers::{Settings, Viewers};
 
 const SOCKET_PATH: &str = "/ws/browser";
 const UPDATES_STREAM: &str = "browser-updates";
-/// Node's answer to whether a chat is of a workspace, and where it works.
+/// The answer to whether a chat is of a workspace, and where it works.
 const CHAT_QUERY: &str = "browser-chat";
 const RECONNECT_DELAY: Duration = Duration::from_secs(1);
 
@@ -142,7 +142,7 @@ fn slice(text: &str, from: usize, to: usize) -> String {
     String::from_utf16_lossy(&units)
 }
 
-/// Node's `process.platform`.
+/// The platform's name in the browser's commands, as `process.platform` has it.
 fn platform() -> &'static str {
     match std::env::consts::OS {
         "macos" => "darwin",
@@ -182,7 +182,7 @@ impl Default for ServerBrowser {
 }
 
 impl ServerBrowser {
-    /// Follow Node's settings for as long as this process runs.
+    /// Follow the settings for as long as this process runs.
     pub fn connect(&self, node: &Upstream) {
         self.apps.use_node(node.clone());
         self.viewers.start(node.clone());
@@ -218,7 +218,7 @@ impl ServerBrowser {
         }
     }
 
-    /// Whether agents use this browser; `None` while Node's settings are unknown.
+    /// Whether agents use this browser; `None` while the settings are unknown.
     pub fn enabled(&self) -> Option<bool> {
         self.viewers.settings().map(|settings| settings.enabled)
     }

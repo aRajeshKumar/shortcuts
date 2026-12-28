@@ -93,7 +93,7 @@ fn recorded(chat: &Js, turn: &str) -> String {
         Js::Undef | Js::Null => chat.prop("metadata").prop("provider"),
         session => session,
     };
-    // Node's default provider, for a turn that never got its settings.
+    // The default provider, for a turn that never got its settings.
     let turn = if turn.is_empty() { "copilot" } else { turn };
     chat_provider(&recorded).unwrap_or(turn).to_owned()
 }
@@ -116,8 +116,8 @@ fn plan(chat: &Js, turn_provider: &str) -> Plan {
 }
 
 impl TurnAfter {
-    /// Name the chat `chat` after its turn, unless it has a name or is being
-    /// named; on its own, as Node's `setTimeout` does.
+    /// Name the chat `chat` after its turn, unless it has a name or is being named; in a
+    /// task of its own.
     pub fn name_chat(&self, node: &Upstream, chat: &str, providers: Providers, naming: Naming) {
         let mut busy = self.0.naming.0.lock().unwrap_or_else(PoisonError::into_inner);
         if !busy.insert(chat.to_owned()) {

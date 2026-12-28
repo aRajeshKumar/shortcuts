@@ -1,11 +1,11 @@
 //! Reading remotes through `gix` instead of spawning `git remote get-url`.
 //!
-//! The risk this suite exists to cover is not the branching — that is a dozen
-//! lines — it is *round-trip fidelity*. `gix` parses a remote URL into a
-//! structured value and this module renders it back to a string, while the
-//! TypeScript it replaces handed back whatever bytes `git remote get-url`
-//! printed. Callers hash that string and persist the hash, so a URL that comes
-//! back even slightly reshaped silently splits one repository into two.
+//! The risk this suite exists to cover is not the branching — that is a dozen lines
+//! — it is *round-trip fidelity*. `gix` parses a remote URL into a structured value
+//! and this module renders it back to a string, while older releases handed back
+//! whatever bytes `git remote get-url` printed. Callers hash that string and
+//! persist the hash, so a URL that comes back even slightly reshaped silently
+//! splits one repository into two.
 //!
 //! So every URL form is asserted twice: against the literal that was
 //! configured, and differentially against what the real `git remote get-url`
@@ -29,9 +29,9 @@ fn git(repo: &Path, values: &[&str]) {
 
 /// Run git and hand back its trimmed stdout, or `None` when it exits non-zero.
 ///
-/// The `None` is the point: `git remote get-url` is how the TypeScript decided
-/// a remote was missing, so the differential assertions need the failure as a
-/// value rather than a panic.
+/// The `None` is the point: `git remote get-url` is how older releases decided a
+/// remote was missing, so the differential assertions need the failure as a value
+/// rather than a panic.
 fn git_stdout_opt(repo: &Path, values: &[&str]) -> Option<String> {
     let output = Command::new("git")
         .arg("-C")

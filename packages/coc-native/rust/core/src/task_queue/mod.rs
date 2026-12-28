@@ -1,12 +1,12 @@
 //! A repository's task queue with the tasks in it: queued tasks and pause
 //! markers, the running set and the history, as records.
 //!
-//! The rules (order, pauses, cooldowns, gates, limits) are
-//! [`TaskQueueState`]'s. This keeps each task's record in step with them and
-//! notes every change, in the order it happened, for the owner to store and
-//! announce ([`TaskQueue::take_changes`]). It is forge's `TaskQueueManager`
-//! for a queue one owner holds: nobody else has a reference to a task, so a
-//! caller changes one with [`TaskQueue::update`]. Pinned to that class by
+//! The rules (order, pauses, cooldowns, gates, limits) are [`TaskQueueState`]'s.
+//! This keeps each task's record in step with them and notes every change, in the
+//! order it happened, for the owner to store and announce
+//! ([`TaskQueue::take_changes`]). It is `TaskQueueManager` for a queue one owner
+//! holds: nobody else has a reference to a task, so a caller changes one with
+//! [`TaskQueue::update`]. Pinned to that class by
 //! `tests/fixtures/task_queue/golden.json`.
 //!
 //! Nothing here reads the clock, makes an id or does IO: `now` (epoch ms) and
@@ -54,7 +54,7 @@ impl Default for Options {
     }
 }
 
-/// One change of the queue, with forge's `QueueChangeType` name.
+/// One change of the queue, with its name.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Change {
     pub kind: &'static str,

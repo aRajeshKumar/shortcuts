@@ -1,8 +1,8 @@
-//! The whole queue, replayed against forge's `TaskQueueManager`: every
-//! operation of the other queue fixtures' scenarios, with the answer, the
-//! announced changes and the full tasks of the queue, the running set and the
-//! history after each (`fixtures/task_queue/golden.json`), and the same for
-//! what that class's own tests did (`cases.json`).
+//! The whole queue, replayed against `TaskQueueManager`: every operation of the
+//! other queue fixtures' scenarios, with the answer, the announced changes and the
+//! full tasks of the queue, the running set and the history after each
+//! (`fixtures/task_queue/golden.json`), and the same for what that class's own
+//! tests did (`cases.json`).
 
 use crate::chat_database;
 use coc_native_core::queue_scheduler::DelayScope;

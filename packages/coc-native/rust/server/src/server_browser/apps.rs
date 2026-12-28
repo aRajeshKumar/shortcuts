@@ -178,7 +178,7 @@ impl Seen {
     }
 }
 
-/// What Node says about a chat.
+/// What the rest of the server says about a chat.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Chat {

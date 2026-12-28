@@ -1,5 +1,5 @@
-//! Replays `fixtures/claude_query/golden.json` (what coc's TypeScript Claude
-//! CLI client did) against `agent_rules` and `claude::ClaudeRun`.
+//! Replays `fixtures/claude_query/golden.json` (what the Claude CLI client did)
+//! against `agent_rules` and `claude::ClaudeRun`.
 
 use coc_native_core::agent_rules::run;
 use coc_native_core::claude::{Ceiling, ClaudeRun};

@@ -1,16 +1,15 @@
-//! Language-server runtime adapters (layer 7, slice 3 of
-//! `packages/coc/src/server/language-servers`): which executable, arguments,
-//! TypeScript library, Python interpreter and project root each built-in
-//! preset starts with on this host, plus the one-click installer's commands.
-//! Was coc's `*-adapter.ts`, `adapters.ts` and the pure part of
-//! `installer.ts`; the answers and their texts are the same.
+//! Language-server runtime adapters: which executable, arguments, TypeScript
+//! library, Python interpreter and project root each built-in preset starts with on
+//! this host, plus the one-click installer's commands. Was coc's `*-adapter.ts`,
+//! `adapters.ts` and the pure part of `installer.ts`; the answers and their texts
+//! are the same.
 //!
-//! Every filesystem or process probe goes through [`RuntimeHost`], so a
-//! caller (or a test) can answer any probe itself, exactly where the
-//! TypeScript took an injected `deps` callback; [`NativeHost`] answers the
-//! rest the way the TypeScript defaults did. Paths follow Node's `path` for
-//! the flavour the TypeScript used at each step ([`npath::NodePath`]), so
-//! POSIX and Windows answers replay on any machine.
+//! Every filesystem or process probe goes through [`RuntimeHost`], so a caller (or
+//! a test) can answer any probe itself, exactly where older releases took an
+//! injected `deps` callback; [`NativeHost`] answers the rest the way older releases
+//! defaults did. Paths follow Node's `path` for the flavour older releases used at
+//! each step ([`npath::NodePath`]), so POSIX and Windows answers replay on any
+//! machine.
 
 mod adapters;
 mod clangd;
@@ -48,8 +47,8 @@ pub const BUNDLED_SPECIFIERS: [&str; 3] = [
     python::PYRIGHT_SERVER_SPECIFIER,
 ];
 
-/// A probe the caller's callback threw from. The TypeScript let the
-/// exception propagate unless it caught it at that step; so does `?`.
+/// A probe the caller's callback threw from. Older releases let the exception
+/// propagate unless they caught it at that step; so does `?`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Thrown;
 
@@ -199,8 +198,7 @@ pub(crate) fn truthy(value: Option<String>) -> Option<String> {
     value.filter(|text| !text.is_empty())
 }
 
-/// An optional field where `null` is a value, as `undefined` and `null`
-/// differ to the TypeScript.
+/// An optional field where `null` is a value, as `undefined` and `null` differ.
 pub(crate) fn present<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<Json>, D::Error> {

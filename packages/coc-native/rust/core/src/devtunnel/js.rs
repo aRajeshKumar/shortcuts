@@ -9,8 +9,8 @@ use crate::transcripts::json::{write_js_number, Json};
 
 pub use crate::transcripts::js_trim;
 
-/// Compile a pattern that is a literal in the TypeScript source; a typo is a
-/// programming error caught by the first test that touches it.
+/// Compile a pattern that is a literal here; a typo is a programming error caught
+/// by the first test that touches it.
 pub fn regex(pattern: &str, flags: &str) -> Regex {
     Regex::with_flags(pattern, flags).expect("devtunnel patterns are valid JavaScript regexes")
 }
@@ -144,8 +144,8 @@ pub fn utf16_prefix(text: &str, count: usize) -> String {
     String::from_utf16_lossy(&units)
 }
 
-/// Trim, then cap at `max` UTF-16 code units plus an ellipsis: the
-/// `boundedDetail` both TypeScript modules used for user-facing detail.
+/// Trim, then cap at `max` UTF-16 code units plus an ellipsis: for user-facing
+/// detail.
 pub fn bounded_detail(text: &str, max: usize) -> String {
     let trimmed = js_trim(text);
     if utf16_len(trimmed) > max {

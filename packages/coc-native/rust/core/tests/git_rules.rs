@@ -1,4 +1,4 @@
-//! Replays what coc's `server/git` TypeScript answered before it moved here
+//! Replays the recorded answers of the Git rules
 //! (`fixtures/git_rules/golden.json`).
 
 use std::cell::RefCell;

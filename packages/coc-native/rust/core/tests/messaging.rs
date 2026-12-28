@@ -1,6 +1,5 @@
-//! Message formatting and reply parsing of the Teams and WhatsApp relays,
-//! replayed against what the TypeScript they replaced produced
-//! (`fixtures/messaging/golden.json`).
+//! Message formatting and reply parsing of the Teams and WhatsApp relays, replayed
+//! against recorded answers (`fixtures/messaging/golden.json`).
 
 use std::fs;
 use std::path::Path;

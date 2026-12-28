@@ -1,5 +1,5 @@
-//! Replays `fixtures/repo_rules/golden.json` (what coc's pre-port TypeScript
-//! decided) against `core::repos::rules`.
+//! Replays `fixtures/repo_rules/golden.json` (recorded answers) against
+//! `core::repos::rules`.
 
 use coc_native_core::ralph::json::Js;
 use coc_native_core::repos::rules::run;

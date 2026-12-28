@@ -24,7 +24,7 @@ function escapeHtml(text: string): string {
         .replace(/'/g, '&#039;');
 }
 
-/** A `.mermaid-container` block exactly as forge `renderMermaidContainer` emits it. */
+/** A `.mermaid-container` block exactly as `renderMermaidContainer` emits it. */
 function container(code: string, id = 'chat-mermaid-1'): string {
     const lines = code.split('\n').length;
     return (

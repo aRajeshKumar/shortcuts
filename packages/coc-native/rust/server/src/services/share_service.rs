@@ -36,8 +36,8 @@ use crate::server_browser::pdf;
 use crate::storage_accounts::provider::{Connects, Field, Provider, StorageApp};
 use crate::storage_accounts::{self as accounts, SignInState, StorageAccounts};
 
-/// Registers nothing on a server where no storage can be connected; Node then
-/// answers that it has no such method.
+/// Registers nothing on a server where no storage can be connected: it then has no
+/// such method.
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let apps = context.stores.storage_apps.clone();
     if apps.is_empty() {

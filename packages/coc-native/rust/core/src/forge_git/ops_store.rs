@@ -1,6 +1,5 @@
-//! forge's `GitOpsStore`: per-workspace git operation jobs (pull, push, fetch,
-//! rebase, ...) in `<dataDir>/repos/<workspaceId>/git-ops.json` — was
-//! `git/git-ops-store.ts`.
+//! Per-workspace git operation jobs (pull, push, fetch, rebase, ...) in
+//! `<dataDir>/repos/<workspaceId>/git-ops.json`.
 //!
 //! Jobs are JSON objects kept as given (`transcripts::json::Json`, so key
 //! order survives) and written as `JSON.stringify(jobs, null, 2)` through a
@@ -145,8 +144,8 @@ impl GitOpsStore {
         Ok(job)
     }
 
-    /// `{ ...job, ...set }` minus the `unset` keys (the TypeScript's
-    /// `undefined` values, which `JSON.stringify` dropped).
+    /// `{ ...job, ...set }` minus the `unset` keys (older releases' `undefined` values,
+    /// which `JSON.stringify` dropped).
     pub fn update(
         &self,
         workspace_id: &str,
@@ -272,10 +271,6 @@ impl GitOpsStore {
         Ok(answer.stringify())
     }
 }
-
-/// The operations [`GitOpsStore::call`] runs.
-pub const OPERATIONS: [&str; 6] =
-    ["create", "update", "get_by_id", "get_latest", "get_running", "mark_stale_running_jobs"];
 
 #[cfg(test)]
 mod tests {

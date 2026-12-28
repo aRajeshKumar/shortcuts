@@ -1,5 +1,4 @@
-//! With `COC_STORE_OWNER_CHAT_SKILLS=server` the front picks the skills a
-//! chat's agent gets. That it picks what Node does is checked by coc's
+//! The front picks the skills a chat's agent gets. The picks are recorded in coc's
 //! `test/conformance/rust-front-chat-skills.conformance.test.ts`.
 
 use crate::common::Front;

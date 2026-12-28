@@ -1,9 +1,8 @@
 //! LSP base-protocol framing over a byte stream.
 //!
-//! The Node side of this transport already has an equivalent in
-//! `packages/coc/src/server/language-servers/jsonrpc.ts`; the rules here mirror
-//! it deliberately. Headers are ASCII and case-insensitive, `Content-Length` is
-//! a byte count rather than a character count, and any other header is ignored.
+//! The rules mirror those of the client in core (`jsonrpc_stdio`). Headers are
+//! ASCII and case-insensitive, `Content-Length` is a byte count rather than a
+//! character count, and any other header is ignored.
 
 use std::io::{self, BufRead, Write};
 

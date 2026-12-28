@@ -1,6 +1,6 @@
-//! Replays `fixtures/ralph_session_store/golden.json` (what coc's pre-port
-//! TypeScript Ralph session store and `recordRalphIteration` did, files on
-//! disk included) against `core::ralph::session_store`.
+//! Replays `fixtures/ralph_session_store/golden.json` (what the Ralph session store
+//! and `recordRalphIteration` did, files on disk included) against
+//! `core::ralph::session_store`.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -152,8 +152,8 @@ fn with(mut op: Js, entries: Vec<(&str, Js)>) -> Js {
     op
 }
 
-/// The TypeScript helpers the golden drove that stay host-side: the
-/// `updateSessionRecord` mutators and `recordRalphIteration`'s glue.
+/// The helpers the golden drove that the caller keeps: the `updateSessionRecord`
+/// mutators and `recordRalphIteration`'s glue.
 fn run_case(data_dir: &str, op: Js, now: &str, heads: &Value) -> Result<Js, Value> {
     let name = op.prop("op").js_string();
     let ws = op.prop("ws");
@@ -356,7 +356,7 @@ fn concurrent_updates_keep_every_change_and_leave_no_temp_files() {
     let record: Value =
         serde_json::from_str(&fs::read_to_string(dir.join("session.json")).unwrap()).unwrap();
     let survived = record["submits"].as_array().unwrap().len();
-    // The TypeScript could lose a concurrent update; the port keeps them all.
+    // Older releases could lose a concurrent update; this keeps them all.
     assert!(survived as u64 >= golden["concurrent"]["submitsSurvived"].as_u64().unwrap());
     assert_eq!(survived, count);
     let progress = fs::read_to_string(dir.join("progress.md")).unwrap();

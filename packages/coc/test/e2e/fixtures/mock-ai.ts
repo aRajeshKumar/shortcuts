@@ -4,7 +4,18 @@
  * helpers for streamed text and tool calls.
  */
 
-import type { ToolEvent } from '@plusplusoneplusplus/coc-native';
+
+/** What a provider reports about one tool call. */
+interface ToolEvent {
+    type: 'tool-start' | 'tool-complete' | 'tool-failed' | 'tool-progress';
+    toolCallId: string;
+    toolName?: string;
+    parentToolCallId?: string;
+    parameters?: Record<string, unknown>;
+    result?: string;
+    error?: string;
+    progressMessage?: string;
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type TurnScript = (...args: any[]) => unknown;

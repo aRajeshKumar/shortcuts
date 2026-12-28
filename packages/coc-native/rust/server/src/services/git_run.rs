@@ -421,7 +421,8 @@ impl Repo {
         .await
     }
 
-    /// Tell Node the repo changed; `trigger` is what the open pages see.
+    /// Tell the rest of the server the repo changed; `trigger` is what the open pages
+    /// see.
     async fn changed(&self, trigger: &str) {
         let body = serde_json::json!({ "repoId": self.id, "trigger": trigger });
         send_event(&self.node, "git-changed", &body).await;

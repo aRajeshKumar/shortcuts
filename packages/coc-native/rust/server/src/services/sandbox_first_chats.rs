@@ -58,7 +58,7 @@ pub fn read(mut request: Js) -> Result<Js, Answer> {
     request.remove("attachments");
     let args = vec![("request", request), ("autoCompact", auto_compact.unwrap_or(Js::Undef))];
     let mut chat = rule("host.firstChat", Js::obj(args)).map_err(|message| invalid(&message))?;
-    // As in Node, files that are no JSON list are left out.
+    // Files that are no JSON list are left out.
     if !items(&files).is_empty() {
         chat.set("attachments", files);
     }

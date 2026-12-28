@@ -1,10 +1,8 @@
-//! The repository gates, replayed against what forge's `TaskQueueManager` did
-//! with its gate records before they moved here.
+//! The repository gates, replayed against recorded answers.
 //! `fixtures/queue_gates/golden.json` comes from a run that instrumented the
 //! pre-port manager while it played `scenarios.json` and recorded every gate
-//! operation as the gates before, the operation, its answer and the gates
-//! after. A gate is its defined values plus `keys`, the object's own keys in
-//! order.
+//! operation as the gates before, the operation, its answer and the gates after. A
+//! gate is its defined values plus `keys`, the object's own keys in order.
 
 use std::collections::BTreeSet;
 use std::fs;

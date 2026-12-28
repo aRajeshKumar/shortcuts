@@ -13,10 +13,11 @@ use coc_native_core::store::chat_pads::ChatPads;
 use coc_native_core::store::process_ops::insert_process_json;
 use serde_json::{json, Value};
 
-/// Node, which runs any tool it is asked for, knows one other operation, and
-/// says of a call to approve what its `emoji` stands for.
+/// The rest of the server, which runs any tool it is asked for, knows one other
+/// operation, and says of a call to approve what its `emoji` stands for.
 fn node() -> Answers {
-    let result = json!({ "content": [{ "type": "text", "text": "from Node" }], "isError": false });
+    let result =
+        json!({ "content": [{ "type": "text", "text": "from the rest" }], "isError": false });
     let op = json!(json!({ "error": { "message": "the other server is off" } }).to_string());
     let approval = NodeAnswer::reply(|body| {
         let call: Value = serde_json::from_str(body).unwrap();
@@ -96,7 +97,7 @@ impl Server {
         Agent(self.front.store("agent_tools/offer", body).await["result"].clone())
     }
 
-    /// The queries and events Node got, by name.
+    /// The queries and events the rest of the server got, by name.
     fn node_got(&self) -> Vec<String> {
         let got = self.front.node_got().into_iter();
         got.map(|(path, _)| path.rsplit('/').next().unwrap().to_owned()).collect()
@@ -128,16 +129,17 @@ async fn each_tool_runs_where_its_turn_registered_it() {
     let id = posted["decision_id"].as_str().unwrap();
     assert_eq!(server.node_got(), ["chat-changed"], "the open pages hear of the card");
 
-    assert_eq!(agent.call("ask_user", json!({})).await, "from Node");
+    assert_eq!(agent.call("ask_user", json!({})).await, "from the rest");
     assert_eq!(server.node_got(), ["agent-tool-call"]);
 
-    // Another server's chats: only Node reaches those, and its failure is final.
+    // Another server's chats: only the rest of the server reaches those, and its
+    // failure is final.
     let there = json!({ "title": "T", "workspaceId": "remote:s:w" });
     let answer = agent.call("search_conversations", there).await;
     assert!(answer.contains("the other server is off"), "{answer}");
     assert_eq!(server.node_got(), ["agent-tool-op"]);
 
-    // The user's tap comes through Node and runs beside the tools.
+    // The user's tap comes through the rest of the server and runs beside the tools.
     let tap = |context: Value| json!({ "tool": "decisions.answer", "args": { "id": id, "chosen": 1 }, "context": context });
     let answered = server.front.store("agent_tools/run", tap(json!({ "processId": "chat" }))).await;
     assert!(answered["result"]["ok"].as_str().unwrap().contains("Which?"), "{answered}");
@@ -263,7 +265,11 @@ async fn the_web_is_searched_here_with_the_saved_key() {
     server.front.store("agent_tools/offer", gone).await;
     let answer = agent.call("tavily_web_search", query()).await;
     assert!(answer.contains("Tavily request error: fetch failed"), "{answer}");
-    assert_eq!(server.node_got(), [] as [&str; 0], "Node is never asked, nor told the key");
+    assert_eq!(
+        server.node_got(),
+        [] as [&str; 0],
+        "the rest of the server is never asked, nor told the key"
+    );
 }
 
 #[tokio::test]
@@ -302,9 +308,9 @@ async fn a_tool_to_approve_runs_here_only_after_a_clear_yes() {
     let unclear = "error: the CoC server did not say whether the call may run";
     assert_eq!(react("🎉").await, unclear);
 
-    // Node settles its own tools as it runs them.
+    // The rest of the server settles its own tools as it runs them.
     server.front.node_got();
-    assert_eq!(agent.call("ask_user", json!({})).await, "from Node");
+    assert_eq!(agent.call("ask_user", json!({})).await, "from the rest");
     assert_eq!(server.node_got(), ["agent-tool-call"]);
 
     server.front.set_node_down(true);

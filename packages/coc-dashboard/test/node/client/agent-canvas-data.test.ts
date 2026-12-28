@@ -114,7 +114,7 @@ describe('buildAgentRunTreeFromTurns', () => {
     });
 
     it('detects persisted Task calls that use `name` instead of `toolName`', () => {
-        // forge's persisted ToolCall read model carries `name`, not `toolName`,
+        // A persisted tool call carries `name`, not `toolName`,
         // so sub-agents must still be found after the chat completes + refreshes.
         const persisted = {
             id: 't1', name: 'Task', status: 'completed', result: 'done',

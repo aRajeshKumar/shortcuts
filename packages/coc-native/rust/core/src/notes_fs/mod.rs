@@ -1,9 +1,8 @@
 //! The filesystem core behind the Notes API: path containment, `.order.json`
 //! persistence, the tree scan, content read/write, and entry mutations.
 //!
-//! What stays in Node is deliberate and narrow: workspace lookup and route
-//! parsing. Everything that touches a file lives here so there is exactly one
-//! implementation of it.
+//! Workspace lookup and route parsing are the caller's. Everything that touches a
+//! file lives here so there is exactly one implementation of it.
 
 pub mod content;
 pub mod entry;

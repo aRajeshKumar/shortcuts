@@ -1,7 +1,6 @@
-//! With `COC_STORE_OWNER_GIT_OPS=server` the front pulls the repos whose
-//! `autoPull` preference is on. The (fake) Node server only lists the repos,
-//! says which account they use (none) and hears of the change. That coc hands
-//! the timers over is checked by its `test/server/auto-pull-service.test.ts`.
+//! The front pulls the repos whose `autoPull` preference is on. The stand-in for
+//! the rest of the server only lists the repos, says which account they use (none)
+//! and hears of the change.
 
 use std::path::Path;
 use std::process::Command;

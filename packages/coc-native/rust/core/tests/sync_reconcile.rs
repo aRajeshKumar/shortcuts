@@ -1,8 +1,7 @@
-//! The notes sync engine's reconcile, conflict and git kernels, replayed
-//! against what the TypeScript they replaced did.
-//! `fixtures/sync_reconcile/golden.json` was recorded from the pre-port
-//! `sync-reconcile.ts`, `sync-conflict.ts` and `sync-git.ts`: markers, tree
-//! reads and the merge write-back against real temp directories, and
+//! The notes sync engine's reconcile, conflict and git kernels, replayed against
+//! recorded answers. `fixtures/sync_reconcile/golden.json` was recorded from the
+//! pre-port `sync-reconcile.ts`, `sync-conflict.ts` and `sync-git.ts`: markers,
+//! tree reads and the merge write-back against real temp directories, and
 //! `SyncGitRepository` against a scripted `execGitAsync`.
 
 use std::collections::{HashMap, VecDeque};
@@ -476,7 +475,7 @@ fn request(op: &str, args: &[Value]) -> SyncGitRequest {
     }
 }
 
-/// What the TypeScript wrapper logs for a response, as the kernel did.
+/// What the wrapper logs for a response, as the kernel did.
 fn logs_for(op: &str, response: &SyncGitResponse) -> Vec<Value> {
     let line = |level: &str, msg: &str| serde_json::json!([level, msg]);
     match (op, response) {

@@ -105,7 +105,7 @@ pub trait TokenSource: Send + Sync {
     async fn token(&self, force_refresh: bool) -> Option<String>;
 }
 
-/// The Azure CLI's active account, as Node's Teams sign-in uses it.
+/// The Azure CLI's active account.
 struct AzureCli(MicrosoftTokenProvider);
 
 #[async_trait]

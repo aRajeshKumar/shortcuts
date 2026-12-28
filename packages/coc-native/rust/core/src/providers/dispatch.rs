@@ -1,9 +1,8 @@
-//! JSON dispatch for the N-API layer: calls named by string, arguments and
-//! results as `serde_json::Value`, so the binding stays one thin call
-//! surface and the TypeScript wrapper keeps the old API shape.
+//! JSON dispatch for the N-API layer: calls named by string, arguments and results
+//! as `serde_json::Value`, so the binding stays one thin call surface and the
+//! wrapper keeps the old API shape.
 //!
-//! Service methods take their arguments positionally, as the TypeScript
-//! methods did (`["repo", 42, {...}]`).
+//! Service methods take their arguments positionally, (`["repo", 42, {...}]`).
 
 use std::future::Future;
 use std::pin::Pin;
@@ -14,7 +13,7 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::{json, Value};
 
-use super::accounts::{self, AccountsFetch, AzRunner, FetchRequest, FetchResponse};
+use super::accounts::{AccountsFetch, AzRunner, FetchRequest, FetchResponse};
 use super::ado::{AdoCurrentUserId, AdoPullRequests, AdoWorkItems};
 use super::error::{ProviderError, ProviderResult};
 use super::github::{GitHubConfig, GitHubIssues, GitHubPullRequests};
@@ -304,142 +303,4 @@ pub fn az_runner_from_host(callback: HostCallback) -> AzRunner {
             }
         })
     })
-}
-
-/// Read `accounts.json` entry by entry: an entry that does not parse is
-/// skipped, so one bad entry cannot break credentials for every remote.
-fn lenient_accounts_file(value: &Value) -> accounts::AccountsFile {
-    fn list<T: DeserializeOwned>(value: &Value, key: &str) -> Vec<T> {
-        value
-            .get(key)
-            .and_then(Value::as_array)
-            .map(|items| {
-                items.iter().filter_map(|i| serde_json::from_value(i.clone()).ok()).collect()
-            })
-            .unwrap_or_default()
-    }
-    let mut file = accounts::empty_accounts_file();
-    file.accounts = list(value, "accounts");
-    file.rules = list(value, "rules");
-    file.bindings = list(value, "bindings");
-    if let Some(defaults) = value.get("defaults").and_then(Value::as_object) {
-        for (host, login) in defaults {
-            if let Some(login) = login.as_str() {
-                file.defaults.insert(host.clone(), login.to_string());
-            }
-        }
-    }
-    file
-}
-
-/// Stateless functions of the accounts layer, by name.
-pub async fn call_account_function(
-    name: &str,
-    args: &Value,
-    fetch: Option<HostCallback>,
-    az: Option<HostCallback>,
-) -> ProviderResult<Value> {
-    let fetch = fetch.map(fetch_from_host);
-    match name {
-        "parseAccountRemote" => {
-            let url: String = arg(args, 0)?;
-            to_json(accounts::parse_account_remote(&url))
-        }
-        "normalizeRulePattern" => {
-            let pattern: String = arg(args, 0)?;
-            to_json(accounts::normalize_rule_pattern(&pattern))
-        }
-        "resolveAccount" => {
-            let file = lenient_accounts_file(args.get(0).unwrap_or(&Value::Null));
-            to_json(accounts::resolve_account(&file, &arg(args, 1)?))
-        }
-        "emptyAccountsFile" => to_json(accounts::empty_accounts_file()),
-        "accountId" => {
-            let o: Value = arg(args, 0)?;
-            let provider = match str_field(&o, "provider").as_str() {
-                "ado" => accounts::AccountProvider::Ado,
-                _ => accounts::AccountProvider::Github,
-            };
-            let tenant = opt_str_field(&o, "tenant");
-            to_json(accounts::account_id(
-                provider,
-                &str_field(&o, "host"),
-                &str_field(&o, "login"),
-                tenant.as_deref(),
-            ))
-        }
-        "githubApiBase" => {
-            let host: String = arg(args, 0)?;
-            to_json(accounts::github_api_base(&host))
-        }
-        "fetchGitHubUser" => {
-            let o: Value = arg(args, 0)?;
-            let user = accounts::fetch_github_user(accounts::FetchUserOptions {
-                token: str_field(&o, "token"),
-                host: opt_str_field(&o, "host"),
-                fetch,
-            })
-            .await?;
-            to_json(user)
-        }
-        "listAzureCliAccounts" => {
-            let az = az.ok_or_else(|| ProviderError::other("no az runner"))?;
-            to_json(accounts::list_azure_cli_accounts(&az_runner_from_host(az)).await?)
-        }
-        "parseAzDeviceCodeMessage" => {
-            let text: String = arg(args, 0)?;
-            to_json(accounts::parse_az_device_code_message(&text))
-        }
-        "detectProviderType" => {
-            let url: String = arg(args, 0)?;
-            to_json(super::factory::detect_provider_type(&url))
-        }
-        "parseGitHubRemote" => {
-            let url: String = arg(args, 0)?;
-            to_json(
-                super::factory::parse_github_remote(&url)
-                    .map(|r| json!({"owner": r.owner, "repo": r.repo})),
-            )
-        }
-        "parseAdoRemote" => {
-            let url: String = arg(args, 0)?;
-            to_json(
-                super::factory::parse_ado_remote(&url)
-                    .map(|r| json!({"orgUrl": r.org_url, "project": r.project, "repo": r.repo})),
-            )
-        }
-        other => Err(ProviderError::other(format!("unknown provider function: {other}"))),
-    }
-}
-
-fn str_field(value: &Value, key: &str) -> String {
-    value.get(key).and_then(Value::as_str).unwrap_or_default().to_string()
-}
-
-fn opt_str_field(value: &Value, key: &str) -> Option<String> {
-    value.get(key).and_then(Value::as_str).map(str::to_string)
-}
-
-#[cfg(test)]
-mod lenient_tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn a_bad_entry_is_skipped() {
-        let file = lenient_accounts_file(&json!({
-            "accounts": [
-                {"id": "x"},
-                {"id": "github.com/me", "provider": "github", "host": "github.com",
-                 "login": "me", "source": "oauth", "addedAt": "2024-01-01T00:00:00Z"},
-            ],
-            "rules": [{"pattern": 5}, {"pattern": "org", "login": "me"}],
-            "bindings": "nope",
-            "defaults": {"github.com": "me", "bad": 3},
-        }));
-        assert_eq!(file.accounts.len(), 1);
-        assert_eq!(file.rules.len(), 1);
-        assert!(file.bindings.is_empty());
-        assert_eq!(file.defaults.len(), 1);
-    }
 }

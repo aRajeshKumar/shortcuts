@@ -1,9 +1,9 @@
-//! `store::schema` must build the database the TypeScript initializer it
-//! replaced built. `test/fixtures/store/schema-golden.json` holds that
-//! initializer's result for each scenario (fresh, idempotent, upgrades from
-//! the supported floor, the WhatsApp mirror archive and its rollback, refused
-//! old databases): the full `sqlite_master`, `user_version`, the migrated
-//! tables' rows, and each initialization's error. The same file drives
+//! `store::schema` must build the recorded database.
+//! `test/fixtures/store/schema-golden.json` holds that initializer's result for
+//! each scenario (fresh, idempotent, upgrades from the supported floor, the
+//! WhatsApp mirror archive and its rollback, refused old databases): the full
+//! `sqlite_master`, `user_version`, the migrated tables' rows, and each
+//! initialization's error. The same file drives
 //! `test/process-store-schema-parity.test.ts` through the addon.
 
 use std::path::Path;

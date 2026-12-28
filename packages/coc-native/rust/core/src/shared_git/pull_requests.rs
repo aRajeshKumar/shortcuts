@@ -212,43 +212,6 @@ fn parse_detected(url: &str, tool_id: &str) -> Option<DetectedPullRequest> {
     None
 }
 
-pub fn decode_tool_call(call: &mut Value) -> Result<(), &'static str> {
-    fn decode(wire: &Value) -> Result<Option<Value>, &'static str> {
-        match wire["kind"].as_str() {
-            Some("undefined") => Ok(None),
-            Some("value") => Ok(Some(wire["value"].clone())),
-            Some("array") => {
-                let items = wire["items"].as_array().ok_or("Invalid tool-call array")?;
-                let values = items
-                    .iter()
-                    .map(|item| decode(item).map(|value| value.unwrap_or(Value::Null)))
-                    .collect::<Result<Vec<_>, _>>()?;
-                Ok(Some(Value::Array(values)))
-            }
-            Some("object") => {
-                let entries = wire["entries"].as_array().ok_or("Invalid tool-call object")?;
-                let mut object = serde_json::Map::new();
-                for entry in entries {
-                    let key = entry[0].as_str().ok_or("Invalid tool-call property")?;
-                    let value = decode(&entry[1])?;
-                    // Provider validation ignores undefined, unlike identity fields
-                    // whose own-property presence is itself evidence to validate.
-                    if key == "provider" && value.is_none() {
-                        continue;
-                    }
-                    object.insert(key.into(), value.unwrap_or(Value::Null));
-                }
-                Ok(Some(Value::Object(object)))
-            }
-            _ => Err("Invalid tool-call value"),
-        }
-    }
-    for field in ["args", "result"] {
-        call[field] = decode(&call[field])?.unwrap_or(Value::Null);
-    }
-    Ok(())
-}
-
 fn unsuccessful(value: &Value) -> bool {
     value.as_str().is_some_and(|status| UNSUCCESSFUL.contains(&status.to_lowercase().as_str()))
 }

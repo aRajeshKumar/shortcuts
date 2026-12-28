@@ -25,7 +25,7 @@ use super::{chat_key, js, json_text, length, number, pins, text, ToJs, CHAT_QUER
 use crate::rpc::{self, Upstream};
 use crate::websocket::{self, closing, Socket, SocketHandler};
 
-/// How long a viewer waits for Node's first update, which has the settings.
+/// How long a viewer waits for the first update, which has the settings.
 const CONNECT_WAIT: Duration = Duration::from_secs(10);
 const HEARTBEAT: Duration = Duration::from_secs(30);
 /// Page events come in bursts; viewers get one tab list for each.
@@ -36,7 +36,7 @@ const MOST_COOKIES: usize = 500;
 const SHORTEST_KEY: usize = 32;
 const SHARING_OFF: &str = "Sharing sign-ins is turned off on this server (Admin > Browser)";
 
-/// What Node's settings say.
+/// What the settings say.
 #[derive(Clone, Copy, PartialEq)]
 pub struct Settings {
     pub enabled: bool,
@@ -119,7 +119,7 @@ pub struct Viewers {
     signed_in: Arc<CookieWindows>,
     outside_windows: Arc<CookieWindows>,
     open: Mutex<Vec<Arc<Viewer>>>,
-    /// Unknown until Node has said, and once its updates have ended.
+    /// Unknown until the first update, and once the updates have ended.
     settings: watch::Sender<Option<Settings>>,
     node: OnceLock<Upstream>,
     /// Until `start` follows them.

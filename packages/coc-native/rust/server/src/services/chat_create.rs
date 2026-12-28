@@ -59,7 +59,7 @@ struct NewChat {
     models: Value,
 }
 
-/// What Node's `queue-new-dream` answers: the task, or what is wrong with it.
+/// The answer to `queue-new-dream`: the task, or what is wrong with it.
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum Prepared {
@@ -67,7 +67,7 @@ enum Prepared {
     Refused(String),
 }
 
-/// What Node's `queue-add` answers: the task's id, or why its queue refused it.
+/// The answer to `queue-add`: the task's id, or why its queue refused it.
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Added {
@@ -83,14 +83,14 @@ fn from_node(value: &Value) -> Js {
     Js::parse(&value.to_string()).unwrap_or(Js::Undef)
 }
 
-/// Why Node did not tell what a new chat's settings depend on.
+/// Why it is not known what a new chat's settings depend on.
 pub(crate) enum NoSettings {
     Query(RpcError),
     Answer(serde_json::Error),
 }
 
-/// What Node knows that a task's provider, model and effort depend on
-/// (`queue-new-chat`), for core `prepare_chat`.
+/// What the rest of the server knows that a task's provider, model and effort
+/// depend on (`queue-new-chat`), for core `prepare_chat`.
 pub(crate) async fn new_chat_settings(node: &Upstream, task: &Js) -> Result<Settings, NoSettings> {
     let (payload, config) = (task.prop("payload"), task.prop("config"));
     let own = payload.prop("provider");

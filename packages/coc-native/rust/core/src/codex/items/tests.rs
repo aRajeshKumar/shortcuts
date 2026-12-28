@@ -22,8 +22,7 @@ fn as_golden(item: &ToolItem) -> Json {
     Json::Obj(entries)
 }
 
-/// Replays `tests/fixtures/codex_items/golden.json`, recorded from the
-/// TypeScript this module replaced.
+/// Replays `tests/fixtures/codex_items/golden.json`.
 #[test]
 fn replays_the_typescript_goldens() {
     let golden =

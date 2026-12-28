@@ -11,10 +11,9 @@
 //! - Nothing is dropped silently: omitted turns, truncated text and images
 //!   that were not transferred each get a marker.
 //!
-//! Lengths and slices count UTF-16 code units, like the TypeScript did. A
-//! truncation that would cut a surrogate pair in half leaves U+FFFD in its
-//! place (a Rust string cannot hold the lone half the TypeScript produced);
-//! the length is unchanged.
+//! Lengths and slices count UTF-16 code units. A truncation that would cut a
+//! surrogate pair in half leaves U+FFFD in its place (a Rust string cannot hold the
+//! lone half older releases produced); the length is unchanged.
 
 use coc_base::js_text::utf16_len;
 use serde_json::Value as Json;

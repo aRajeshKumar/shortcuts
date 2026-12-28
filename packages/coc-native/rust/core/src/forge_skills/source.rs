@@ -1,5 +1,5 @@
-//! forge's `detectSource` and `resolveClawHubToGitHub`: what a skills source
-//! string names (GitHub URL, ClawHub URL or local path), with the old messages.
+//! What a skills source string names (GitHub URL, ClawHub URL or local path), with
+//! the old messages.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};

@@ -6,16 +6,15 @@
 //! through here, so credential helpers, SSH agents and 2FA keep working exactly
 //! as they do when a human runs git.
 //!
-//! The runner is a faithful port of what `execGitAsync` did in TypeScript:
-//! `git -C <repo_root> <args>` with no shell, the same 30 s timeout and 50 MiB
-//! output cap, one trailing newline stripped, and failures rendered as
-//! `git <args> failed: <stderr>` — routes and the UI show that string to users
-//! verbatim, so the shape is part of the contract rather than an implementation
-//! detail.
+//! The runner is what every Git command of CoC goes through: `git -C <repo_root>
+//! <args>` with no shell, the same 30 s timeout and 50 MiB output cap, one trailing
+//! newline stripped, and failures rendered as `git <args> failed: <stderr>` —
+//! routes and the UI show that string to users verbatim, so the shape is part of
+//! the contract rather than an implementation detail.
 //!
-//! WSL is deliberately absent. When a repo lives inside a WSL distro the
-//! TypeScript caller routes through `wsl.exe` itself and never reaches this
-//! module; Rust only ever runs git on the native host.
+//! WSL is deliberately absent. When a repo lives inside a WSL distro the caller
+//! routes through `wsl.exe` itself and never reaches this module; Rust only ever
+//! runs git on the native host.
 
 pub mod blob;
 pub mod branch;

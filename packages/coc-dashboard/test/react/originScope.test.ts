@@ -3,12 +3,12 @@
  *
  * Origin IDs are persisted storage keys, so the SPA and the server must agree
  * byte-for-byte. These tests pin that agreement plus the two behaviours the SPA
- * keeps for itself: the empty-workspace `local_` placeholder (forge throws
- * instead), and the unknown/known-no-remote distinction in the workspace loader.
+ * keeps for itself: the empty-workspace `local_` placeholder (the shared function
+ * throws instead), and the unknown/known-no-remote distinction in the workspace loader.
  */
 import { describe, it, expect } from 'vitest';
 import {
-    resolveCanonicalOriginId as forgeResolveCanonicalOriginId,
+    resolveCanonicalOriginId as sharedResolveCanonicalOriginId,
 } from '@plusplusoneplusplus/coc-shared/git/origin-id';
 import {
     resolveCanonicalOriginId,
@@ -33,7 +33,7 @@ describe('resolveCanonicalOriginId (SPA)', () => {
             .toBe('local_ws-1');
     });
 
-    it('agrees with the forge resolver for every non-empty workspace', () => {
+    it('agrees with the shared resolver for every non-empty workspace', () => {
         for (const remoteUrl of [
             'git@github.com:owner/repo.git',
             'https://github.com/Owner/Repo/',
@@ -46,12 +46,12 @@ describe('resolveCanonicalOriginId (SPA)', () => {
             null,
         ]) {
             expect(resolveCanonicalOriginId({ workspaceId: 'ws-1', remoteUrl }))
-                .toBe(forgeResolveCanonicalOriginId({ workspaceId: 'ws-1', remoteUrl }));
+                .toBe(sharedResolveCanonicalOriginId({ workspaceId: 'ws-1', remoteUrl }));
         }
     });
 
-    it('keeps the local_ placeholder where forge throws, so a render cannot crash', () => {
-        expect(() => forgeResolveCanonicalOriginId({ workspaceId: '' })).toThrow();
+    it('keeps the local_ placeholder where the shared resolver throws, so a render cannot crash', () => {
+        expect(() => sharedResolveCanonicalOriginId({ workspaceId: '' })).toThrow();
         expect(resolveCanonicalOriginId({ workspaceId: '' })).toBe('local_');
         expect(resolveCanonicalOriginId({ workspaceId: '   ' })).toBe('local_');
         expect(resolveCanonicalOriginId({ workspaceId: '', remoteUrl: null })).toBe('local_');

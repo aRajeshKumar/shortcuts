@@ -1,8 +1,8 @@
-//! Dev Tunnels management, replayed against what the TypeScript it replaced
-//! produced. `fixtures/devtunnel/golden.json` was recorded from the pre-port
+//! Dev Tunnels management, replayed against recorded answers.
+//! `fixtures/devtunnel/golden.json` was recorded from the pre-port
 //! `packages/devtunnel` build: port-list / show / host output parsing, failure
-//! classification and the reconcile command sequence, CLI resolution, public
-//! URLs, timing knobs, default tunnel IDs and the config file's exact bytes.
+//! classification and the reconcile command sequence, CLI resolution, public URLs,
+//! timing knobs, default tunnel IDs and the config file's exact bytes.
 
 use std::fs;
 use std::path::Path;
@@ -167,8 +167,8 @@ fn single_http_port_matches_typescript() {
     }
 }
 
-// The TypeScript joined with the host's `path.join`; the golden was made on
-// Linux, so the expectations are POSIX joins.
+// Older releases joined with the host's `path.join`; the golden was made on Linux,
+// so the expectations are POSIX joins.
 #[cfg(unix)]
 #[test]
 fn cli_resolution_matches_typescript() {

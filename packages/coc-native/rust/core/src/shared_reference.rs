@@ -226,29 +226,6 @@ pub fn chat_link_units(
     }
     Ok(units(&link))
 }
-pub fn remote_base_units(
-    base: &[u16],
-    page_origin: Option<&[u16]>,
-) -> Result<Vec<u16>, &'static str> {
-    let end = base.iter().rposition(|unit| *unit != 47).map_or(0, |index| index + 1);
-    let base = &base[..end];
-    let Some(page_origin) = page_origin.filter(|value| !value.is_empty()) else {
-        return Ok(base.to_vec());
-    };
-    let page = Url::parse(&String::from_utf16_lossy(page_origin))
-        .map_err(|_| "Invalid page origin URL")?;
-    let origin = page.origin().ascii_serialization();
-    if ["localhost", "127.0.0.1", "[::1]"].contains(&page.host_str().unwrap_or(""))
-        || base == units(&origin)
-        || base.starts_with(&units(&format!("{origin}/remote/")))
-    {
-        return Ok(base.to_vec());
-    }
-    Ok(units(&format!(
-        "{origin}/remote/{}",
-        encode(&String::from_utf16(base).map_err(|_| "URI malformed")?)
-    )))
-}
 pub fn remote_path_units(value: &[u16]) -> Option<(Vec<u16>, Vec<u16>)> {
     let prefix = units("/remote/");
     if !value.starts_with(&prefix) {
@@ -363,9 +340,6 @@ pub fn normalize_chat_style_prompt_overrides(value: &Value) -> Value {
             })
             .collect(),
     )
-}
-pub fn is_pull_request_settled(state: &[u16]) -> bool {
-    state == units("merged") || state == units("closed")
 }
 pub fn grilling(prompt: &[u16], mut skills: Vec<Vec<u16>>) -> (Vec<u16>, Vec<Vec<u16>>) {
     skills.push(units("grill-me"));

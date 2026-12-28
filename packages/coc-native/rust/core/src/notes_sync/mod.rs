@@ -8,8 +8,7 @@
 //! - [`union_merge`] decides, for the one-time reconcile, what happens to
 //!   every path across two trees held as bytes.
 //!
-//! Both are pinned to the TypeScript they replaced by
-//! `tests/fixtures/sync_mirror/golden.json`.
+//! Both are pinned by `tests/fixtures/sync_mirror/golden.json`.
 //!
 //! Beside them, the rest of the engine's decisions, pinned by
 //! `tests/fixtures/sync_reconcile/golden.json`:
@@ -26,8 +25,7 @@
 //! - [`run`]: a whole sync in order, pinned by
 //!   `tests/fixtures/sync_run/golden.json`.
 //!
-//! The timer, the status object, the logger and the AI call stay in
-//! TypeScript.
+//! The timer, the status object, the logger and the AI call are up to the caller.
 
 pub mod conflict;
 pub mod copy_back;

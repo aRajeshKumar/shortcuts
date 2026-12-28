@@ -1,5 +1,5 @@
-//! The task tree scan behind the Tasks panel: forge's `getFullTaskHierarchy`
-//! and coc's archive folder node, with the same `readdir` / `stat` calls.
+//! The task tree scan behind the Tasks panel: `getFullTaskHierarchy` and coc's
+//! archive folder node, with the same `readdir` / `stat` calls.
 //!
 //! - Names come back in `readdir` order: libuv sorts them by bytes on Unix and
 //!   keeps the filesystem's order on Windows. A name that is not UTF-8 is read

@@ -443,7 +443,7 @@ pub(crate) fn signs_in(config: &Js) -> bool {
 }
 
 impl OwnMcpServers {
-    /// `None` when the settings or the repos are left to Node.
+    /// `None` without the settings or the repos.
     pub fn new(
         stores: &Stores,
         providers: Arc<OwnProviders>,

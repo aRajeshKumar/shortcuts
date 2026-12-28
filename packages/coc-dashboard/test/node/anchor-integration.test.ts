@@ -1,6 +1,5 @@
 /**
- * Verifies that forge's anchor module works correctly in the
- * CoC SPA context after replacing the inlined task-comment-anchor.ts.
+ * Verifies that coc-shared's anchor module works in the CoC SPA.
  *
  * Covers:
  *   - createAnchorData produces correct output for sample content

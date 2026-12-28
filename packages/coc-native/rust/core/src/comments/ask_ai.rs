@@ -1,6 +1,6 @@
 //! Ask AI prompts (coc's `task-comments-ai.ts` and `diff-comments-ai.ts`,
-//! forge's `ai/prompt-builder.ts` and default commands): the Clarify, Go
-//! Deeper and Custom commands, and a plain question about a comment.
+//! `ai/prompt-builder.ts` and default commands): the Clarify, Go Deeper and Custom
+//! commands, and a plain question about a comment.
 
 use std::collections::HashMap;
 

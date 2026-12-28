@@ -1,14 +1,13 @@
-//! Queue rows to and from the domain objects forge works with.
+//! Queue rows to and from the domain objects.
 //!
-//! Writes take `JSON.stringify` of forge's `QueuedTask` or `PauseMarker` and
-//! build the `queue_tasks` row: `payload`, `config`, `result` and
-//! `botControl` stored as their raw JSON text, flags as 0/1. Reads turn rows
-//! into the JSON of a `QueuedTask`, `PauseMarker` or `QueueRepoState`:
-//! camelCase keys in the order forge's mapping wrote them, JSON columns
-//! parsed, absent values left out. A JSON column that does not parse fails
-//! the read, as `JSON.parse` threw. Ported from forge's
+//! Writes take `JSON.stringify` of `QueuedTask` or `PauseMarker` and build the
+//! `queue_tasks` row: `payload`, `config`, `result` and `botControl` stored as
+//! their raw JSON text, flags as 0/1. Reads turn rows into the JSON of a
+//! `QueuedTask`, `PauseMarker` or `QueueRepoState`: camelCase keys in a fixed
+//! order, JSON columns parsed, absent values left out. A JSON column that does not
+//! parse fails the read, as `JSON.parse` threw. Ported from
 //! `sqlite-queue-store.ts`; `tests/fixtures/queue_domain/golden.json` pins the
-//! TypeScript it replaced.
+//! answers.
 
 use super::queue;
 use super::raw_json::{

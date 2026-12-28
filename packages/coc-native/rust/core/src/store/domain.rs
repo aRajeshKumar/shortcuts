@@ -1,12 +1,11 @@
-//! Process store rows to and from the domain objects forge works with.
+//! Process store rows to and from the domain objects.
 //!
-//! Reads turn process, turn and workspace rows into the JSON of forge's
-//! `AIProcess`, `ConversationTurn` and `WorkspaceInfo`: camelCase keys in the
-//! order forge's mapping wrote them, JSON columns parsed (an unparsable one is
-//! left out), 0/1 flags as `true` or absent, absent values left out. Date
-//! fields carry the stored value as is; the TypeScript wrapper turns them into
-//! `Date`s with JavaScript's own parsing (`reviveProcess` and friends), so
-//! what a date string means never depends on Rust.
+//! Reads turn process, turn and workspace rows into the JSON of `AIProcess`,
+//! `ConversationTurn` and `WorkspaceInfo`: camelCase keys in a fixed order, JSON
+//! columns parsed (an unparsable one is left out), 0/1 flags as `true` or absent,
+//! absent values left out. Date fields carry the stored value as is; the wrapper
+//! turns them into `Date`s with JavaScript's own parsing (`reviveProcess` and
+//! friends), so what a date string means never depends on Rust.
 //!
 //! Writes take `JSON.stringify` of a domain object (its `Date`s already ISO
 //! strings) and build the row: the metadata envelope that folds legacy and
@@ -14,9 +13,8 @@
 //! their stored fields, booleans as 0/1.
 //!
 //! Values are copied as raw JSON text, never re-encoded, like
-//! [`tool_output`](super::tool_output). Ported from forge's
-//! `sqlite-process-store.ts`; `tests/fixtures/process_mapping/golden.json`
-//! pins the TypeScript it replaced.
+//! [`tool_output`](super::tool_output). Ported from `sqlite-process-store.ts`;
+//! `tests/fixtures/process_mapping/golden.json` pins the answers.
 
 use std::borrow::Cow;
 
@@ -135,9 +133,8 @@ fn raw_has_length(raw: &str) -> bool {
     }
 }
 
-/// The string a raw JSON string holds; lone surrogates become U+FFFD, as
-/// they do when Node hands such a string to native code. `None` for any
-/// other JSON value.
+/// The string a raw JSON string holds; lone surrogates become U+FFFD, as everywhere
+/// here. `None` for any other JSON value.
 pub fn decode_string(raw: &str) -> Option<String> {
     let inner = raw.strip_prefix('"')?.strip_suffix('"')?;
     if !inner.contains('\\') {
@@ -198,8 +195,8 @@ fn not_date(field: &str) -> Error {
     Error::InvalidArgument(format!("process store: `{field}` must be a Date"))
 }
 
-/// `value.toISOString()` of a field that must hold a `Date` (an ISO string
-/// once stringified). A missing or invalid date throws, as it did in forge.
+/// `value.toISOString()` of a field that must hold a `Date` (an ISO string once
+/// stringified). A missing or invalid date throws.
 fn iso_required(object: &Object<'_>, key: &str, field: &str) -> Result<String> {
     object.get(key).and_then(decode_string).ok_or_else(|| not_date(field))
 }
@@ -289,8 +286,8 @@ fn put_json(writer: &mut Writer, key: &str, row: &Row, name: &str) {
     }
 }
 
-/// A tool call as forge's `deserializeToolCall` built it. `object` is `None`
-/// for a truthy value that is not an object (it has none of the fields).
+/// A tool call. `object` is `None` for a truthy value that is not an object (it has
+/// none of the fields).
 fn write_tool_call(out: &mut String, object: Option<&Object<'_>>) {
     let get = |key: &str| object.and_then(|o| o.get(key));
     let or = |key: &str, default: &'static str| {
@@ -329,9 +326,8 @@ fn write_tool_call(out: &mut String, object: Option<&Object<'_>>) {
     out.push_str(&writer.finish());
 }
 
-/// Raw array items that are objects or arrays, as forge kept them
-/// (`!raw || typeof raw !== 'object'` is skipped). Arrays have none of the
-/// fields, so they read as `None`.
+/// Raw array items that are objects or arrays (`!raw || typeof raw !== 'object'` is
+/// skipped). Arrays have none of the fields, so they read as `None`.
 fn object_items(raw: &str) -> Option<Vec<Option<Object<'_>>>> {
     let items = parse_array(raw)?;
     Some(
@@ -829,8 +825,7 @@ pub fn turn_insert_rows(turns_json: &str, process_id: &str) -> Result<Vec<Row>> 
     items.into_iter().map(|item| turn_insert_row(item, process_id)).collect()
 }
 
-/// Column assignments for a partial process update, as forge's
-/// `processUpdateAssignments` made them.
+/// Column assignments for a partial process update.
 pub struct ProcessUpdate {
     pub assignments: Vec<(String, Value)>,
     /// A bare `sdkSessionId` also moves the active binding's session id.

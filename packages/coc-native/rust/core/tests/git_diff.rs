@@ -117,8 +117,8 @@ fn empty_input_stays_empty() {
 
 #[test]
 fn drops_a_carriage_return_that_ended_a_line() {
-    // Ported quirk: the TypeScript split on `/\r?\n/` and rejoined with `\n`,
-    // so a CRLF file's content loses its `\r` in the rendered diff.
+    // Kept from older releases, which split on `/\r?\n/` and rejoined with `\n`, so a
+    // CRLF file's content loses its `\r` in the rendered diff.
     let rewritten = rewrite_no_index_headers("@@ -1 +1 @@\r\n-one\r\n+two\r\n", "a", "b");
     assert_eq!(rewritten, "@@ -1 +1 @@\n-one\n+two\n");
 }
@@ -313,11 +313,11 @@ fn a_removed_line_shaped_like_a_header_survives_the_round_trip() {
 #[test]
 fn binary_content_keeps_gits_own_sentence() {
     let _guard = TEMP_DIRS.read().unwrap();
-    // A NUL byte makes git call the input binary, and its one-line verdict
-    // names the two files it was handed — which here are the temp files. Ported
-    // as it was: only the `diff --git` header is a header, so only that line is
-    // rewritten. Recorded rather than fixed, because the TypeScript did this
-    // too and the result is display metadata.
+    // A NUL byte makes git call the input binary, and its one-line verdict names the
+    // two files it was handed — which here are the temp files. Ported as it was: only
+    // the `diff --git` header is a header, so only that line is rewritten. Recorded
+    // rather than fixed, because older releases did this too and the result is display
+    // metadata.
     let rendered =
         diff_no_index("a\0b\n", "a\0c\n", BEFORE_LABEL, AFTER_LABEL, &options()).expect("diff");
     assert!(rendered.starts_with(&format!("diff --git {BEFORE_LABEL} {AFTER_LABEL}\n")));

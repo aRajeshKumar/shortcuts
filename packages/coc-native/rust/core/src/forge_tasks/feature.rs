@@ -1,7 +1,6 @@
-//! What a feature folder offers a from-feature prompt (was forge's
-//! `gatherFeatureContext`): the description and files of `related.yaml`,
-//! `plan.md`, `spec.md` and the first `*.plan.md` / `*.spec.md` in `readdir`
-//! order.
+//! What a feature folder offers a from-feature prompt: the description and files of
+//! `related.yaml`, `plan.md`, `spec.md` and the first `*.plan.md` / `*.spec.md` in
+//! `readdir` order.
 
 use std::fs;
 use std::io;

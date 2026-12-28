@@ -1,11 +1,11 @@
 //! `coc-api-core`: the decision logic behind CoC's Connect API, proved with
 //! [Verus](https://github.com/verus-lang/verus).
 //!
-//! Every function here is pure: no IO, no async, no clock reads. Each one
-//! states what it guarantees in `ensures` clauses, and Verus proves the code
-//! meets them for every input. The N-API addon (`rust/napi/src/api_core.rs`)
-//! exposes the functions to the Node server, so the code that runs is the code
-//! that was proved.
+//! Every function here is pure: no IO, no async, no clock reads. Each one states
+//! what it guarantees in `ensures` clauses, and Verus proves the code meets them
+//! for every input. The N-API addon (`rust/napi/src/api_core.rs`) exposes the
+//! functions to JavaScript, and `coc-server` calls them directly, so the code that
+//! runs is the code that was proved.
 //!
 //! Verify with `verus src/lib.rs --crate-type=lib` (CI: `.github/workflows/verus.yml`).
 //! A plain `cargo build` erases the specs and proofs.

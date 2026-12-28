@@ -1,6 +1,6 @@
-//! What is looked at regularly while this process owns the sandboxes, once
-//! Node recovered them. What closing finished sandboxes and disk warnings do
-//! when Node asks is in `sandboxes.rs`.
+//! What is looked at regularly while this process owns the sandboxes, once the rest
+//! of the server recovered them. What closing finished sandboxes and disk warnings
+//! do when the rest of the server asks is in `sandboxes.rs`.
 
 #![cfg(unix)]
 
@@ -48,7 +48,7 @@ async fn github() -> (String, Calls) {
     (url, calls)
 }
 
-/// Node's side of the engine, with its sign-ins in `data`.
+/// The rest of the server's side of the engine, with its sign-ins in `data`.
 fn host(data: String) -> NodeAnswer {
     NodeAnswer::reply(move |body| {
         let body: Value = serde_json::from_str(body).unwrap();

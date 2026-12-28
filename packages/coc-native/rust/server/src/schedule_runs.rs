@@ -88,7 +88,7 @@ struct Shared {
     now: fn() -> f64,
     /// When this process started: older runs are an earlier one's.
     since: String,
-    /// Set once Node is healthy; nothing starts before.
+    /// Set once the server has started; nothing starts before.
     node: OnceLock<Upstream>,
     clocks: Clocks<Key>,
     /// Held while a workspace's schedules are read and their clocks set, so
@@ -1299,7 +1299,7 @@ fn continues(database: &Database, queues: &TaskQueues, chat: &str) -> bool {
     chat_can_continue(&head, status.as_deref())
 }
 
-/// The id of the task Node queued, or why it did not.
+/// The id of the task the rest of the server queued, or why it did not.
 fn taken(answer: Value) -> Result<String, String> {
     match (answer["id"].as_str(), answer["error"].as_str()) {
         (Some(id), _) => Ok(id.to_owned()),

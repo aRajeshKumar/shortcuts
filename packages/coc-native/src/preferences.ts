@@ -203,7 +203,7 @@ function globalFilePath(dataDir: string): string {
     return path.join(dataDir, PREFERENCES_FILE_NAME);
 }
 
-/** `<dataDir>/repos/<workspaceId>/preferences.json`, as forge's `getRepoDataPath` builds it. */
+/** `<dataDir>/repos/<workspaceId>/preferences.json`. */
 function repoFilePath(dataDir: string, workspaceId: string): string {
     return path.join(dataDir, 'repos', workspaceId, PREFERENCES_FILE_NAME);
 }

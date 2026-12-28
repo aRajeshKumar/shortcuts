@@ -45,7 +45,7 @@ impl ThreadResults {
         Self(Arc::new(Inner { chats, delivery, reporter, node }))
     }
 
-    /// Node is up.
+    /// The server has started.
     pub fn start(&self, node: Upstream) {
         let _ = self.0.node.set(node);
     }

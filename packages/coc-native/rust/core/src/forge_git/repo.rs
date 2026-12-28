@@ -1,7 +1,6 @@
-//! forge's repository git runner and the reads that had a host and a WSL
-//! twin — was `git/exec.ts`, `git/remote.ts`, `git/git-history.ts` and the
-//! routing halves of `WorkingTreeService` and `GitRangeService` (whose logic
-//! is [`super::services`]).
+//! Repository git runner and the reads that had a host and a WSL twin and the
+//! routing halves of `WorkingTreeService` and `GitRangeService` (whose logic is
+//! [`super::services`]).
 //!
 //! [`RepoGit`] is one repository on one [`Route`]. Host repositories run
 //! `git -C <repo>` (or a `gix` read) here; a repository inside a WSL distro
@@ -37,7 +36,7 @@ use crate::git::{
 /// explicit cap always had.
 const NODE_DEFAULT_MAX_BUFFER: usize = 1024 * 1024;
 
-/// What the TypeScript threw for a cancellable command on the host.
+/// What older releases threw for a cancellable command on the host.
 pub const HOST_SIGNAL_UNSUPPORTED: &str = "AbortSignal is supported only for WSL Git transport";
 
 /// One git command's options.
@@ -209,8 +208,8 @@ impl<'a> RepoGit<'a> {
                 }));
                 let inner: Vec<&str> = inner.iter().map(String::as_str).collect();
                 Invocation {
-                    // An unknown `wsl.exe` fails to spawn, which is the
-                    // `git <args> failed: ` the TypeScript threw for it.
+                    // An unknown `wsl.exe` fails to spawn, which is the `git <args>
+                    // failed: ` older releases threw for it.
                     program: executable.clone().unwrap_or_default(),
                     argv: coc_base::workspace::build_wsl_command_args(
                         linux_working_directory,
@@ -458,9 +457,8 @@ impl<'a> RepoGit<'a> {
         Ok(f64::from(count_commits_ahead(Path::new(&self.repo_root), base_ref, head_ref)?))
     }
 
-    /// The ref a range is measured against. On WSL a missing upstream or
-    /// default branch reads as absent, as the TypeScript's swallowing
-    /// helpers made it.
+    /// The ref a range is measured against. On WSL a missing upstream or default branch
+    /// reads as absent, as older releases' swallowing helpers made it.
     pub fn resolve_base_ref(&self, base_mode: BaseMode) -> RepoResult<BaseRefResolution> {
         if !self.is_wsl() {
             return Ok(resolve_base_ref(Path::new(&self.repo_root), base_mode)?);

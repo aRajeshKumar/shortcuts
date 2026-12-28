@@ -75,7 +75,7 @@ impl Sends {
     }
 }
 
-/// What Node says of the message's defaults.
+/// The message's defaults.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Known {

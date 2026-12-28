@@ -200,8 +200,8 @@ pub struct PatchStore {
     state: Mutex<State>,
 }
 
-/// Captured before external I/O, consumed once when its bytes arrive. It holds
-/// no worker or cache capacity while TypeScript performs authenticated/WSL I/O.
+/// Captured before external I/O, consumed once when its bytes arrive. It holds no
+/// worker or cache capacity while the caller performs authenticated/WSL I/O.
 pub struct PatchTransport {
     identity: Arc<()>,
     generation: u64,

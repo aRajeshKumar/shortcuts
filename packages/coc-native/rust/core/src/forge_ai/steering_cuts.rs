@@ -1,5 +1,4 @@
-//! Where a steered message shows inside the reply it was steered into (was
-//! forge `ai/steering-cuts.ts`).
+//! Where a steered message shows inside the reply it was steered into.
 //!
 //! A steering marker is stored where the message arrived, often mid-sentence
 //! in text the model is still streaming. Each marker that landed mid-text

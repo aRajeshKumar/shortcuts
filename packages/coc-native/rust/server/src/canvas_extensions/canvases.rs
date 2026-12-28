@@ -410,8 +410,8 @@ impl CanvasExtensions {
         ]))
     }
 
-    /// Where a chat's agent may take the files of a canvas from; Node knows
-    /// the project's folders.
+    /// Where a chat's agent may take the files of a canvas from, which the project's
+    /// folders decide.
     async fn source_context(&self, owner: &Owner) -> Done<SourceContext> {
         let query = json!({ "workspaceId": owner.workspace_id, "chatId": owner.process_id });
         let context = parsed_answer(self.ask("canvas-extension-source", &query).await?);
@@ -419,7 +419,7 @@ impl CanvasExtensions {
         Ok(SourceContext { cwd: context.prop("cwd").js_string(), roots })
     }
 
-    /// Node's check mode reads the file without running it.
+    /// `node --check` reads the file without running it.
     async fn check_syntax(&self, path: &str, signal: &CancellationToken) -> Done<()> {
         let runtime = self.state().runtime.clone();
         runtime.check_node()?;

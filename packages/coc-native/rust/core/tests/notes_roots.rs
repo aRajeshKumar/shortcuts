@@ -1,7 +1,6 @@
-//! Replays `fixtures/notes_roots/golden.json`, recorded from the TypeScript
-//! notes root and task root resolvers before the port: path-only functions and
-//! in-memory file system scenarios in both `path` flavours, then real temp
-//! directory scenarios with this host's rules.
+//! Replays `fixtures/notes_roots/golden.json`: path-only functions and in-memory
+//! file system scenarios in both `path` flavours, then real temp directory
+//! scenarios with this host's rules.
 
 use std::cell::RefCell;
 use std::collections::HashMap;

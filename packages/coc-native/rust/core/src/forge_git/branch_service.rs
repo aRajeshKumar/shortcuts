@@ -1,15 +1,14 @@
-//! forge's `BranchService`: branch listing, switching, creating, deleting,
-//! merging, push/pull/fetch, stash, cherry-pick, patch export and apply,
-//! history rewording and repository state — was `git/branch-service.ts`.
+//! Branch listing, switching, creating, deleting, merging, push/pull/fetch, stash,
+//! cherry-pick, patch export and apply, history rewording and repository state.
 //!
 //! The read half on the host is `gix` (`crate::git::branch`); every write, and
-//! every command of a repository inside a WSL distro, runs the `git` CLI
-//! through [`super::transport`], so credential helpers, SSH agents and 2FA
-//! keep working. Each operation answers the JSON the TypeScript method
-//! resolved with, key order included ([`Json`]), plus the log lines it wrote
-//! (`getLogger().error('Git', ...)`), which the wrapper forwards.
+//! every command of a repository inside a WSL distro, runs the `git` CLI through
+//! [`super::transport`], so credential helpers, SSH agents and 2FA keep working.
+//! Each operation answers the JSON of its result, key order included ([`Json`]),
+//! plus the log lines to write (`getLogger().error('Git', ...)`), which the wrapper
+//! forwards.
 //!
-//! Pinned to the TypeScript by `tests/fixtures/branch_service/golden.json`.
+//! Pinned by `tests/fixtures/branch_service/golden.json`.
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};

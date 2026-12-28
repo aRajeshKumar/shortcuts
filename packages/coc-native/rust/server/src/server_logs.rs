@@ -61,7 +61,7 @@ impl ServerLogs {
             let recent = self.recent.lock().unwrap_or_else(PoisonError::into_inner);
             let found = recent.iter().rev().filter(|entry| matches(&request, entry));
             let mut found: Vec<_> = found.take(HISTORY).map(|entry| (**entry).clone()).collect();
-            // Node's lines come a little later than this process's own.
+            // Lines can come in a little out of order.
             found.reverse();
             found.sort_by_key(|entry| entry.time.as_ref().map(|at| (at.seconds, at.nanos)));
             // Under the lock, so no line is missed or sent twice.

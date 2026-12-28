@@ -1,7 +1,7 @@
-//! DDL for the process database, copied byte for byte from the TypeScript
-//! `sqlite-schema.ts` it replaced. SQLite stores each `CREATE` statement's
-//! text in `sqlite_master`, so the whitespace inside these literals is part of
-//! the schema: do not reformat them. `tests/store_schema.rs` pins the result.
+//! DDL for the process database, byte for byte as older releases wrote it. SQLite
+//! stores each `CREATE` statement's text in `sqlite_master`, so the whitespace
+//! inside these literals is part of the schema: do not reformat them.
+//! `tests/store_schema.rs` pins the result.
 
 pub(super) const PROCESSES: &str = r#"
             CREATE TABLE IF NOT EXISTS processes (
@@ -513,8 +513,8 @@ pub(super) const RELAY_AND_MIRROR_SCHEMA: &str = r#"
         );
     "#;
 
-/// `{streaming}`, `{fields}` and `{visibility}` are filled from the turn
-/// table's columns, as the TypeScript template did.
+/// `{streaming}`, `{fields}` and `{visibility}` are filled from the turn table's
+/// columns.
 pub(super) const HISTORY_REVISION_TRIGGERS: &str = r#"
         DROP TRIGGER IF EXISTS history_turn_update;
         CREATE TRIGGER history_turn_update AFTER UPDATE ON conversation_turns

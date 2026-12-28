@@ -46,13 +46,7 @@ The plan file should include:
 - Subtasks broken into actionable items
 - Notes or open questions (if any)"#;
 
-const SKILL_WRAPPER: &str = r#"[Skill Guidance: ${skillName}]
-${skillContent}
-
-[Task]
-${mainPrompt}"#;
-
-pub fn built_in_prompts() -> [BuiltInPrompt; 5] {
+pub fn built_in_prompts() -> [BuiltInPrompt; 4] {
     let follow_ups = definition("suggest_follow_ups", &Js::Undef)
         .and_then(|tool| tool.get("description").map(Js::js_string))
         .unwrap_or_default();
@@ -61,7 +55,7 @@ pub fn built_in_prompts() -> [BuiltInPrompt; 5] {
             id: "read-only-mode",
             title: "Read-only Mode",
             group: "Pipeline",
-            source: "coc/src/agents/types.ts",
+            source: "coc-native/rust/core/src/executors/chat_mode.rs",
             description: "Directive prepended to Ask-mode user turns blocking file edits",
             text: READ_ONLY_SYSTEM_MESSAGE.into(),
         },
@@ -69,7 +63,7 @@ pub fn built_in_prompts() -> [BuiltInPrompt; 5] {
             id: "task-creation",
             title: "Task Creation",
             group: "Pipeline",
-            source: "forge/tasks/task-prompt-builder.ts",
+            source: "coc-native/rust/core/src/forge_tasks/mod.rs",
             description: "Instructions for creating .plan.md files — naming, structure",
             text: TASK_CREATION.into(),
         },
@@ -77,23 +71,15 @@ pub fn built_in_prompts() -> [BuiltInPrompt; 5] {
             id: "plan-generation",
             title: "Plan Generation",
             group: "Pipeline",
-            source: "forge/tasks/task-prompt-builder.ts",
+            source: "coc-native/rust/core/src/forge_tasks/mod.rs",
             description: "System message governing plan document structure and output location",
             text: PLAN_GENERATION.into(),
-        },
-        BuiltInPrompt {
-            id: "skill-prompt-wrapper",
-            title: "Skill Prompt Wrapper",
-            group: "Pipeline",
-            source: "forge/pipeline/phases/prompt-resolution.ts",
-            description: "Section headers [Skill Guidance] / [Task] wrapping skill + main prompt",
-            text: SKILL_WRAPPER.into(),
         },
         BuiltInPrompt {
             id: "follow-up-suggestions",
             title: "Follow-up Suggestions",
             group: "UI",
-            source: "coc/server/suggest-follow-ups-tool.ts",
+            source: "coc-native/rust/core/src/llm_tools/definitions.json",
             description: "Tool description controlling when/how AI calls suggest_follow_ups",
             text: follow_ups.into(),
         },

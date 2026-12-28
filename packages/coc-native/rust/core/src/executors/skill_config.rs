@@ -5,11 +5,10 @@
 //! folder of the winning skills every provider reads, and the diagnostic list
 //! of the agent's skill search order.
 //!
-//! coc keeps what reads its stores (workspaces, preferences, repo groups) and
-//! the existence checks that call back into the caller; it hands the folders
-//! it found here. Paths follow Node's `path` for this host, and listings
-//! Node's `readdir` order, so staged folder keys and answers read as the
-//! TypeScript's did.
+//! coc keeps what reads its stores (workspaces, preferences, repo groups) and the
+//! existence checks that call back into the caller; it hands the folders it found
+//! here. Paths follow Node's `path` for this host, and listings Node's `readdir`
+//! order.
 
 use std::cmp::Ordering;
 use std::collections::HashSet;
@@ -494,7 +493,7 @@ fn stage_effective_skills(
     Ok(staged)
 }
 
-/// The marker's JSON in the TypeScript's key order.
+/// The marker's JSON in a fixed key order.
 fn marker_text(marker: &Map<String, Json>) -> String {
     let mut out = String::from("{");
     for (i, key) in ["version", "claudePlugin", "shadowedPluginSkills"].iter().enumerate() {

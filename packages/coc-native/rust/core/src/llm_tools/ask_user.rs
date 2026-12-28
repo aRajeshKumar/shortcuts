@@ -4,9 +4,8 @@
 //! settle, in the server's in-memory map: approval prompts, and
 //! `sensitive-input` questions, whose receipt the model needs to go on.
 //!
-//! Pure decisions over JSON: the server keeps the map, the event stream and
-//! the process store. `ask_user` run by `coc-server` calls it ([`call`]); the
-//! Node server carries out the plan of `askUser.plan` itself:
+//! Pure decisions over JSON: the server keeps the map, the event stream and the
+//! process store. `ask_user` run by `coc-server` calls it ([`call`]):
 //! - `{ close }`: close these posted questions;
 //! - `{ result }`: nobody can answer, return this;
 //! - `{ payloads, result }`: post the card, then return the result;

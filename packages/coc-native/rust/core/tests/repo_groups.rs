@@ -1,7 +1,7 @@
-//! Replays `fixtures/repo_groups/golden.json` (what coc's pre-port TypeScript
-//! did to `group.json` and `project-order.json`, files on disk included) and
-//! `context-golden.json` (project context, access requests, chat context,
-//! extensions and remote repo mentions) against `core::repo_groups`.
+//! Replays `fixtures/repo_groups/golden.json` (changes of `group.json` and
+//! `project-order.json`, files on disk included) and `context-golden.json` (project
+//! context, access requests, chat context, extensions and remote repo mentions)
+//! against `core::repo_groups`.
 
 use std::collections::BTreeMap;
 use std::fs;

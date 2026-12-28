@@ -1,6 +1,5 @@
-//! Replays `fixtures/codex_service/golden.json` (what coc's TypeScript Codex
-//! service did) against `codex::{file_diffs, options, compaction_watch}` and
-//! `agent_rules`.
+//! Replays `fixtures/codex_service/golden.json` (what the Codex service did)
+//! against `codex::{file_diffs, options, compaction_watch}` and `agent_rules`.
 
 use std::fs;
 use std::io::Write;

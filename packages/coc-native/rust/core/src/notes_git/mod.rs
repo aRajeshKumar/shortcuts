@@ -4,12 +4,12 @@
 //!
 //! Replaces `NotesGitService` (`packages/coc/src/server/notes/git/
 //! notes-git-service.ts`) and the request checks of `notesGitOps`
-//! (`notes-git-ops.ts`): paths must stay inside the notes folder, revisions
-//! are 4–40 lowercase hex characters, a missing revision is a 404, and an
-//! uninitialized repo is a 409. Every git command is the one the TypeScript
-//! ran, through a [`NotesGitRunner`] ([`with_notes_git`]'s is `execGitAsync`'s
-//! route: the repository's `safe.directory` entry, 30 s and 50 MiB per
-//! command, 120 s for `fetch`/`push`, no deadline for `clone`).
+//! (`notes-git-ops.ts`): paths must stay inside the notes folder, revisions are
+//! 4–40 lowercase hex characters, a missing revision is a 404, and an uninitialized
+//! repo is a 409. Every git command is the one older releases ran, through a
+//! [`NotesGitRunner`] ([`with_notes_git`]'s is `execGitAsync`'s route: the
+//! repository's `safe.directory` entry, 30 s and 50 MiB per command, 120 s for
+//! `fetch`/`push`, no deadline for `clone`).
 //!
 //! What touches preferences and timers is its callers' (`server/src/notes_sync.rs`
 //! and coc's `server/notes/git/`): the configured origin, pausing the

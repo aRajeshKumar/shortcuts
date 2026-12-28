@@ -13,8 +13,8 @@ use coc_native_core::sqlite::{Database, Error};
 use coc_native_core::store::schema;
 use serde_json::{json, Value};
 
-/// `{"address": "postgres://…"}`. The address holds a password, so only this
-/// user can read the file. Node looks for it too (coc's `config.ts`).
+/// `{"address": "postgres://…"}`. The address holds a password, so only this user
+/// can read the file.
 const SETTING: &str = "chat-database.json";
 
 /// The address of the Postgres database, when the chats are in one.

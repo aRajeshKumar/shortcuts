@@ -32,7 +32,7 @@ pub enum DownloadFailure {
 }
 
 impl DownloadFailure {
-    /// What Node's `ImageDownloadError` calls it.
+    /// The error's code.
     pub fn code(self) -> &'static str {
         match self {
             DownloadFailure::Unsupported => "unsupported",

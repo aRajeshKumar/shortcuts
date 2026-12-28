@@ -55,7 +55,7 @@ pub fn parse_auto_compact_settings(
     }
 }
 
-/// `{ enabled, thresholdTokens }` as the TypeScript returned it.
+/// `{ enabled, thresholdTokens }`.
 pub fn settings_json(settings: AutoCompactSettings) -> Json {
     obj(vec![
         ("enabled", Json::Bool(settings.enabled)),

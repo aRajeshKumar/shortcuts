@@ -114,8 +114,8 @@ impl FuzzyMatcher {
 
     /// Score every path and return the best `limit` matches, best first.
     ///
-    /// Ties break on scored-target length, then path length, then index order,
-    /// matching the comparator the TypeScript `rankFuzzyMatches` sorts on.
+    /// Ties break on scored-target length, then path length, then index order, as
+    /// `rankFuzzyMatches` sorts in the dashboard.
     pub fn search(&self, query: &str, limit: usize) -> Vec<Hit> {
         self.search_under(query, "", limit)
     }

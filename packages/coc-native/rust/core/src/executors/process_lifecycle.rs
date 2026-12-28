@@ -79,11 +79,10 @@ fn sum(prev: Option<&Json>, usage: Option<&Json>, key: &str) -> Json {
     number(prev + num(get(usage, key)))
 }
 
-/// The session and cumulative token fields a finished turn writes, from the
-/// process as stored (`current`) and the turn's usage. Keys that the
-/// TypeScript left out (`undefined`) are absent; `null` is kept. Inside
-/// `cumulativeTokenUsage` an absent key is a key the TypeScript set to
-/// `undefined`.
+/// The session and cumulative token fields a finished turn writes, from the process
+/// as stored (`current`) and the turn's usage. Keys that older releases left out
+/// (`undefined`) are absent; `null` is kept. Inside `cumulativeTokenUsage` an
+/// absent key is a key older releases set to `undefined`.
 pub fn token_updates(current: Option<&Json>, usage: Option<&Json>) -> Map<String, Json> {
     let usage = usage.filter(|u| truthy(Some(u)));
     let mut out = Map::new();

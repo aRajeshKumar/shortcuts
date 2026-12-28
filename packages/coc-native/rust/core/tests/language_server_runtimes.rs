@@ -1,8 +1,8 @@
-//! Replays `fixtures/language_server_runtimes/golden.json` (what coc's
-//! TypeScript adapters answered, POSIX and Windows flavours) through
-//! `language_servers::runtimes::dispatch` on a fake host built from each
-//! case's `fake`, on every machine. The answer and every probe the adapter
-//! made, in order, must match.
+//! Replays `fixtures/language_server_runtimes/golden.json` (what the adapters
+//! answered, POSIX and Windows flavours) through
+//! `language_servers::runtimes::dispatch` on a fake host built from each case's
+//! `fake`, on every machine. The answer and every probe the adapter made, in order,
+//! must match.
 
 use std::cell::RefCell;
 
@@ -181,7 +181,7 @@ fn opt(value: Option<&Json>) -> Json {
     value.cloned().unwrap_or(Json::Null)
 }
 
-/// The adapter context the TypeScript saw: the flavour's host, then `deps`.
+/// The adapter context: the flavour's host, then `deps`.
 fn context(flavour: &Json, deps: &Json) -> Json {
     let env = deps.get("env");
     let var = |key: &str| opt(env.and_then(|e| e.get(key)));

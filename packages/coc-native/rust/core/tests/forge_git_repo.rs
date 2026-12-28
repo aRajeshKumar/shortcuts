@@ -1,11 +1,10 @@
-//! Replays `fixtures/forge_git_repo/golden.json` — what forge's TypeScript
-//! `execGitAsync`, `readGitBlob`, remote lookups, `loadGitHistory`, worktree
-//! helpers, `pullRequestGit` and `GitOpsStore` answered over a scripted
-//! sequence of real repositories — against `forge_git::{repo, pull_request,
-//! ops_store}` on the host route, plus recording-spawner tests for the WSL
-//! route. Git's own error words are compared exactly only when this machine
-//! runs the git version the golden was recorded with; otherwise up to
-//! `failed:`.
+//! Replays `fixtures/forge_git_repo/golden.json` — what `execGitAsync`,
+//! `readGitBlob`, remote lookups, `loadGitHistory`, worktree helpers,
+//! `pullRequestGit` and `GitOpsStore` answered over a scripted sequence of real
+//! repositories — against `forge_git::{repo, pull_request, ops_store}` on the host
+//! route, plus recording-spawner tests for the WSL route. Git's own error words are
+//! compared exactly only when this machine runs the git version the golden was
+//! recorded with; otherwise up to `failed:`.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

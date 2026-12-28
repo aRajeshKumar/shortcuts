@@ -34,9 +34,9 @@ use crate::services::sandbox_reads::Reads;
 /// The `documents` collection and workspace of the sandbox records.
 pub const COLLECTION: &str = "sandboxes";
 pub const RECORDS_KEY: &str = "_server";
-/// Node's side of what the engine asks.
+/// What the engine asks the rest of the server.
 const HOST_QUERY: &str = "sandbox-host";
-/// The longest Node's side may take: a repo's setup command has 30 minutes or more.
+/// The longest that may take: a repo's setup command has 30 minutes or more.
 pub const HOST_LIMIT: Duration = Duration::from_secs(2 * 60 * 60);
 
 /// The engine, what it asks and the data folder it is for.
@@ -49,8 +49,7 @@ struct Opened {
 /// The engine of this process.
 pub type SandboxEngine = Engine<EngineHost>;
 
-/// The one engine of this process, opened by Node's first call or, without
-/// Node, by [`Sandboxes::recover`].
+/// The one engine of this process, opened by [`Sandboxes::recover`].
 #[derive(Clone)]
 pub struct Sandboxes {
     chats: ChatDatabase,
@@ -70,12 +69,13 @@ impl Sandboxes {
         Self { chats, credentials, node, open: Arc::default(), disk: DiskState::default() }
     }
 
-    /// Where Node answers. A call that comes before this waits for it.
+    /// Who answers what the engine asks. A call that comes before this waits for it.
     pub fn connect(&self, node: Upstream) {
         self.node.send_replace(Some(node));
     }
 
-    /// Look at the sandboxes now and then ([`crate::sandbox_checks`]), once Node answers.
+    /// Look at the sandboxes now and then ([`crate::sandbox_checks`]), once the server
+    /// has started.
     pub async fn check_regularly(self, stop: tokio_util::sync::CancellationToken) {
         match self.reads().await {
             Ok(reads) => sandbox_checks::start(reads, stop).await,
@@ -94,8 +94,7 @@ impl Sandboxes {
         Ok(Reads::new(self.chats.clone(), node, self.clone()))
     }
 
-    /// Opens the engine and recovers the sandboxes, as Node's first call does
-    /// when there is a Node server.
+    /// Opens the engine and recovers the sandboxes.
     pub async fn recover(&self, data_dir: &str) -> Result<(), String> {
         let engine = self.engine(data_dir).map_err(|error| error.message)?;
         let recovered = engine.call("recover", Js::obj(vec![])).await;
@@ -145,21 +144,22 @@ impl Sandboxes {
         Ok(engine)
     }
 
-    /// The engine for this process's own handlers, and what it asks, once Node
-    /// opened it (it recovers the sandboxes when it starts).
+    /// The engine for this process's own handlers, and what it asks, once it is open
+    /// (it recovers the sandboxes when it starts).
     pub fn opened(&self) -> Option<(SandboxEngine, EngineHost)> {
         let open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
         open.as_ref().map(|opened| (opened.engine.clone(), opened.host.clone()))
     }
 }
 
-/// Node, once it is there.
+/// The rest of the server, once it is there.
 async fn connected(node: &watch::Receiver<Option<Upstream>>) -> Result<Upstream, ToolError> {
     let node = node.clone().wait_for(Option::is_some).await.ok().and_then(|n| n.clone());
     node.ok_or_else(|| ToolError::new("coc-server is stopping"))
 }
 
-/// What the engine needs: records, Git and sign-ins here, the rest from Node.
+/// What the engine needs: records, Git and sign-ins here, the rest from the rest of
+/// the server.
 #[derive(Clone)]
 pub struct EngineHost {
     records: Arc<Documents>,
@@ -194,8 +194,7 @@ impl Host for EngineHost {
 }
 
 impl EngineHost {
-    /// Stores a record, then has Node signal the pages and the server the
-    /// sandbox is for, as after a save of its own.
+    /// Stores a record, then has the pages and the server the sandbox is for told.
     async fn put(&self, args: Vec<Js>) -> ToolResult {
         let workspace = args.first().map(|record| record.prop("workspaceId").js_string());
         let stored = self.stored("putRecord", args).await?;

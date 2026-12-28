@@ -1,6 +1,6 @@
-//! Large pasted prompt content: the heuristics, and moving it to a file
-//! under `<dataDir>/repos/<workspaceId>/paste-context/` that the prompt then
-//! references (forge's `paste-context-manager`).
+//! Large pasted prompt content: the heuristics, and moving it to a file under
+//! `<dataDir>/repos/<workspaceId>/paste-context/` that the prompt then references
+//! (`paste-context-manager`).
 
 use std::fs;
 use std::io;

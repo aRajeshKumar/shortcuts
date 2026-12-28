@@ -45,7 +45,7 @@ impl Decision {
 /// Asks the user, on an `ask_user` card of the chat.
 #[async_trait]
 pub trait Approver: Send + Sync {
-    /// `request` is Node's `AskUserDangerousCommandApproval`.
+    /// `request` is the card's `AskUserDangerousCommandApproval`.
     async fn ask(&self, request: &Value) -> Result<Decision, String>;
 }
 
@@ -103,9 +103,8 @@ impl Guard {
     }
 
     /// [`Self::check`] for a command that may be a shell wrapper (`bash -lc
-    /// '<script>'`, PowerShell, `cmd /c`), as Codex reports them: every
-    /// layer is matched, and the user is asked about the whole command.
-    /// Node's `layeredMatcher`.
+    /// '<script>'`, PowerShell, `cmd /c`), as Codex reports them: every layer is
+    /// matched, and the user is asked about the whole command.
     pub async fn check_wrapped(&self, command: &str) -> Result<(), String> {
         self.screen(command, match_layers).await
     }

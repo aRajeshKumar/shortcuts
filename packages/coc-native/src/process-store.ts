@@ -5,7 +5,7 @@
  * Every call is synchronous and runs on the database's writer connection, so
  * it joins an enclosing `NativeDatabase.transaction` (`…Async` reads run on a
  * native worker). The row methods return plain SQLite rows; the domain
- * methods take and return forge's `AIProcess`, `ConversationTurn` and
+ * methods take and return `AIProcess`, `ConversationTurn` and
  * `WorkspaceInfo` shapes, mapped in Rust (`rust/core/src/store/domain.rs`):
  * only turning stored date strings into `Date`s happens here. There is no
  * JavaScript fallback.
@@ -60,7 +60,7 @@ export interface NativePromptAutocompleteContext {
     historyFingerprint: string;
 }
 
-/** A process, turn or workspace in forge's domain shape, `Date` fields revived. */
+/** A process, turn or workspace in its domain shape, `Date` fields revived. */
 export type NativeDomainObject = Record<string, any>;
 
 /** A history page: `process.conversationTurns` is `turns`. */

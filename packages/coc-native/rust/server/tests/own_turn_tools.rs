@@ -1,7 +1,6 @@
-//! The tools coc-server offers a turn when no Node server runs, compared with
-//! what Node offers (`fixtures/own_turn_tools.json`, written by coc's
-//! `test/server/executors/front-turn-tools-golden.test.ts`), and what becomes of
-//! the calls that ask first.
+//! The tools coc-server offers a turn (`fixtures/own_turn_tools.json`, written by
+//! coc's `test/server/executors/front-turn-tools-golden.test.ts`), and what becomes
+//! of the calls that ask first.
 
 use std::convert::Infallible;
 use std::path::Path;
@@ -959,7 +958,7 @@ async fn every_end_of_a_secret_question_answers_the_call_once() {
                     (&said["deferred"], &said["reason"]),
                     (&json!(true), &json!("needs-context"))
                 );
-                // The note is for the agent, as with Node.
+                // The note is for the agent.
                 let note = (name == "deferred with a note").then(|| json!("made-up note 1"));
                 assert_eq!(said.get("note").cloned(), note, "{said}");
             }

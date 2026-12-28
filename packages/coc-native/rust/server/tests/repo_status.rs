@@ -1,6 +1,5 @@
-//! The kept git status with `COC_STORE_OWNER_GIT_STATUS=server`: real
-//! checkouts and a fake Node server. When it is read again is tested in
-//! `services/repo_status.rs`.
+//! The kept git status: real checkouts and a stand-in for the rest of the server.
+//! When it is read again is tested in `services/repo_status.rs`.
 
 use std::path::Path;
 use std::process::Command;

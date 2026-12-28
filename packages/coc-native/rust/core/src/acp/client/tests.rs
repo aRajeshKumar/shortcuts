@@ -1,7 +1,7 @@
 //! [`AcpTurn`] and [`probe`] against the mock agent in
-//! `tests/fixtures/acp_turn/mock-agent.mjs` (run with `node`; the tests skip
-//! when `node` is missing). coc's agent `acp-sdk-service.test.ts` runs
-//! the same agent through the TypeScript service.
+//! `tests/fixtures/acp_turn/mock-agent.mjs` (run with `node`; the tests skip when
+//! `node` is missing). coc's agent `acp-sdk-service.test.ts` runs the same agent
+//! through the service.
 
 use std::cell::Cell;
 use std::path::PathBuf;

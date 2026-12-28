@@ -80,11 +80,11 @@ const KEEP_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 /// How long to wait after a message could not get its task; doubled each time.
 const FIRST_RETRY: Duration = Duration::from_secs(1);
 const LAST_RETRY: Duration = Duration::from_secs(60);
-/// Why a message without a turn failed, as Node's `executeFollowUp` says it.
+/// Why a message without a turn failed.
 pub(crate) const CANCELLED: &str = "Follow-up cancelled";
-/// Why a chat gets no fix or reply, as Node's `deliverOnce` says it.
+/// Why a chat gets no fix or reply.
 pub(crate) const STOPPED: &str = "Review parent has been stopped";
-/// Why a chat has no canvas extensions, as Node's `conversation-callbacks.ts` says it.
+/// Why a chat has no canvas extensions.
 pub(crate) const NO_CANVASES: &str =
     "Canvas conversation is missing, archived or owned by another workspace";
 
@@ -169,7 +169,7 @@ pub struct ChatDelivery {
     chats: ChatDatabase,
     queues: TaskQueues,
     locks: ChatLocks,
-    /// Set once Node is up.
+    /// Set once the server has started.
     node: Arc<OnceLock<Upstream>>,
     /// The turns this process runs, if it runs any.
     turns: Arc<OnceLock<steer::Turns>>,
@@ -189,7 +189,7 @@ impl ChatDelivery {
         }
     }
 
-    /// The chats' locks, which Node's changes of a chat take too.
+    /// The chats' locks, which every change of a chat takes.
     pub fn locks(&self) -> ChatLocks {
         self.locks.clone()
     }
@@ -508,8 +508,7 @@ impl ChatDelivery {
         Ok(there)
     }
 
-    /// Node's number for the queue of `repo`, once every change of the queues
-    /// is stored.
+    /// The number of the queue of `repo`, once every change of the queues is stored.
     async fn queue_of(&self, node: &Upstream, repo: &str) -> Result<Option<u64>, String> {
         let body = json!({ "repoId": repo, "create": true });
         let answer = rpc::query_as::<Context>(node, "queue-context", &body).await;
@@ -608,12 +607,12 @@ impl ChatDelivery {
         place(message.note.receipt).await
     }
 
-    /// Give the message `last` of `chat` its task in `queue`, and those that
-    /// wait before it theirs first. `own` is its task, if not the usual one.
-    /// A stopped chat goes on with `last` alone: what waited in it, such as
-    /// what a project's pause kept, follows that turn (as Node has it). A
-    /// message whose task such a stop cancelled waits for the drain after the
-    /// chat's next turn, and so do those after it, to keep their order.
+    /// Give the message `last` of `chat` its task in `queue`, and those that wait
+    /// before it theirs first. `own` is its task, if not the usual one. A stopped chat
+    /// goes on with `last` alone: what waited in it, such as what a project's pause
+    /// kept, follows that turn. A message whose task such a stop cancelled waits for
+    /// the drain after the chat's next turn, and so do those after it, to keep their
+    /// order.
     async fn queue_waiting(
         &self,
         node: &Upstream,
@@ -682,7 +681,7 @@ fn is_busy(database: &Database, chat: &Js) -> Result<bool, Error> {
         || has_open_task(database, &chat.prop("id").js_string())?)
 }
 
-/// What Node says of a chat that is not there.
+/// The error for a chat that is not there.
 fn no_chat(chat: &str) -> String {
     format!("Process not found: {chat}")
 }
@@ -715,7 +714,7 @@ fn workspace(chat: &Js) -> String {
 /// Whether `chat` was given the message with `receipt` before.
 fn is_known(database: &Database, chat: &Js, receipt: &str) -> Result<bool, Error> {
     let receipts = Documents::new(database.clone(), COLLECTION)?;
-    // Without a receipt here, Node may have sent it before this front did.
+    // Without a receipt here, an older release may have sent it.
     Ok(receipts.get(&workspace(chat), receipt)?.is_some()
         || !matches!(
             place(database, &chat.prop("id").js_string(), receipt)?,

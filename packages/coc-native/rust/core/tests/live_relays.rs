@@ -1,6 +1,6 @@
-//! Replays the scripts recorded from the TypeScript relays
-//! (`fixtures/live_relays/golden.json`), playing the caller's part:
-//! sockets, abort signals and saved site approvals.
+//! Replays the scripts recorded from the relays
+//! (`fixtures/live_relays/golden.json`), playing the caller's part: sockets, abort
+//! signals and saved site approvals.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 

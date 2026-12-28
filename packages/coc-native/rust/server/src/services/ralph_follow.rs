@@ -120,7 +120,8 @@ impl RalphFollow {
             gap_loops,
         };
         let outcome = outcome.clone();
-        // The steps ask Node in between and touch files: on a thread of its own.
+        // The steps ask the rest of the server in between and touch files: on a
+        // thread of its own.
         let done = tokio::task::spawn_blocking(move || work.run(&outcome, stopped)).await;
         done.unwrap_or_else(|error| Err(error.to_string()))
     }
@@ -393,8 +394,8 @@ fn repair_task(task: &Js, chat: &str, prompt: &Js) -> Js {
     ])
 }
 
-/// What a session's steps need of this process and of Node. It blocks its
-/// thread while Node answers.
+/// What a session's steps need of this process. It blocks its thread while the rest
+/// of the server answers.
 struct Host {
     node: Upstream,
     on: Handle,
@@ -423,7 +424,7 @@ impl Host {
     }
 }
 
-/// `event` for Node, as JSON.
+/// `event` as JSON.
 fn plain(event: &Js) -> serde_json::Value {
     let text = event.stringify().unwrap_or_default();
     serde_json::from_str(&text).unwrap_or_default()

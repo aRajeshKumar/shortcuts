@@ -42,7 +42,7 @@ pub(super) struct State {
     pub(super) stoppable: bool,
     /// The abort a cancel started; the session is detached after it.
     pub(super) abort: Option<tokio::task::JoinHandle<()>>,
-    /// Report `mcp.oauth_required` to Node.
+    /// Report `mcp.oauth_required`.
     pub(super) notify_oauth: bool,
     pub(super) next_ask: u64,
     pub(super) records: ToolRecords,
@@ -393,8 +393,8 @@ impl Run {
         }
     }
 
-    /// A tool event; `result` is the raw result of a call that succeeded, for
-    /// the tools Node wants to see results of.
+    /// A tool event; `result` is the raw result of a call that succeeded, for the tools
+    /// whose results are read.
     fn emit_tool(self: &Arc<Self>, event: &Json, result: Option<&Json>) {
         self.write(|live| live.tool(&Js::parse(&event.stringify()).unwrap_or(Js::Null)));
         let mut line = json!({ "kind": "tool", "event": event.stringify() });

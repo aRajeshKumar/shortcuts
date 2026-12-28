@@ -66,7 +66,7 @@ async fn start() -> Server {
             json!({ "queue": 1, "global": {}, "commands": [], "botControl": false }).into(),
         ),
         ("queue-change", json!({ "results": ["id"] }).into()),
-        ("agent-tool-op", json!(json!({ "ok": "from Node" }).to_string()).into()),
+        ("agent-tool-op", json!(json!({ "ok": "from the rest" }).to_string()).into()),
     ]);
     let front = Front::start_with("ChatService", stores, answers, None).await;
     let limit = Duration::from_secs(10);
@@ -100,7 +100,7 @@ impl Server {
         serde_json::from_str(text).unwrap_or_else(|_| json!(text))
     }
 
-    /// What Node was asked and told since the last call.
+    /// What the rest of the server was asked and told since the last call.
     fn node_got(&self) -> Vec<String> {
         let words = |(path, body): (String, String)| {
             let body: Value = serde_json::from_str(&body).unwrap_or_default();
@@ -120,7 +120,7 @@ async fn an_agents_cron_is_kept_here_from_create_to_cancel() {
     let made = server.call("queue_a", "cron", create.clone()).await;
     assert_eq!((&made["created"], &made["intervalMs"]), (&json!(true), &json!(300_000)));
     let id = made["cronId"].as_str().unwrap();
-    assert_eq!(server.node_got(), ["cron-created"], "Node is only told");
+    assert_eq!(server.node_got(), ["cron-created"], "the rest of the server is only told");
     let row = cron::get_cron(&server.database, id).unwrap().unwrap();
     assert_eq!(
         (row.process_id.as_str(), row.workspace_id.as_deref(), row.prompt.as_str()),

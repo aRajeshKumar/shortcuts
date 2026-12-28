@@ -1,6 +1,6 @@
-//! The front reads, writes and searches files itself; Node only names the repo
-//! folder and the data folder. The whole server's answers are in coc's
-//! `test/conformance/rust-front-files.conformance.test.ts`.
+//! The front reads, writes and searches files itself; the rest of the server only
+//! names the repo folder and the data folder. The whole server's answers are in
+//! coc's `test/conformance/rust-front-files.conformance.test.ts`.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -182,7 +182,7 @@ async fn creates_updates_and_deletes_repo_files() {
     );
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "two");
 
-    // A move is refused after the content is written, as in Node.
+    // A move is refused after the content is written.
     let both = json!({ "root": root, "path": "new/c.md", "updateMask": "content,path", "content": "3", "file": { "path": "d.md" } });
     let refusal = refused(&registry, "UpdateFile", both).await;
     assert_eq!(
@@ -312,7 +312,7 @@ async fn refuses_writes_in_nodes_words() {
             json!({ "root": root, "path": "src" }),
             (Code::AlreadyExists, "src already exists".to_owned()),
         ),
-        // Node's `exists` takes a refused path for a taken one.
+        // A refused path for a taken one.
         (
             "CreateFile",
             json!({ "root": root, "path": "../x" }),
@@ -847,11 +847,11 @@ async fn keeps_the_notes_roots() {
         json!([default])
     );
 
-    // A damaged preferences file reads as none, as in Node.
+    // A damaged preferences file reads as none.
     std::fs::write(&preferences, "{ not json").unwrap();
     assert_eq!(call(&registry, "ListRoots", list).await.unwrap()["roots"], json!([default]));
 
-    // While Node owns the settings files, it adds and removes roots.
+    // Without the settings files here, the rest of the server adds and removes roots.
     let (registry, _) = front(dirs.data.path(), dirs.repo.path(), false, false).await;
     let methods = registry.methods();
     assert!(methods.contains(&"coc.v1.FileService/ListRoots"));

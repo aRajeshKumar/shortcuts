@@ -280,7 +280,7 @@ fn reason(answer: Answer) -> String {
     }
 }
 
-/// The message, as the turn's executor in Node gets it.
+/// The message, as the turn gets it.
 enum Message {
     First(First),
     Later { text: String },
@@ -344,7 +344,7 @@ impl Message {
     }
 }
 
-// ── What Node knows ─────────────────────────────────────────────────────────
+// ── What the rest of the server knows ────────────────────────────────────────
 
 /// The texts of the settings that go to the model.
 struct Texts {

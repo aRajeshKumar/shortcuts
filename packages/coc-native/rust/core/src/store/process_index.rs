@@ -1,6 +1,6 @@
-//! The chat lists: process rows as forge's `ProcessIndexEntry` JSON
-//! (summaries with reply previews, pinned chats, recent chats), and the
-//! lean per-chat heads a group list reads.
+//! The chat lists: process rows as `ProcessIndexEntry` JSON (summaries with reply
+//! previews, pinned chats, recent chats), and the lean per-chat heads a group list
+//! reads.
 //!
 //! A row's reply preview is what the chat last said: a finished chat's final
 //! answer, a running chat's newest finished note. Reading it needs the chat's
@@ -162,7 +162,7 @@ fn copy_json(out: &mut Writer, key: &str, row: &Row, column: &str) {
     }
 }
 
-/// The fields every list entry shares, in forge's key order.
+/// The fields every list entry shares, in a fixed key order.
 fn entry(row: &Row, with_activity: bool) -> Writer {
     let column = |name| text_column(row, name);
     let non_empty = |name| column(name).filter(|value: &&str| !value.is_empty());

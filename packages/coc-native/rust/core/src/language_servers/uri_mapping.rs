@@ -62,7 +62,7 @@ pub enum UriMappingFailure {
 }
 
 impl UriMappingFailure {
-    /// The TypeScript `UriMappingFailure` string.
+    /// The outcome's name.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::EmptyPath => "empty-path",

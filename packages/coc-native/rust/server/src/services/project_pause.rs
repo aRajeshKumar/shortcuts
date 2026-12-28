@@ -76,13 +76,13 @@ pub(super) async fn forget_paused_chat(chats: &ChatDatabase, chat: &str) -> Read
     .await
 }
 
-/// How Node did what it was asked: `failed` says why it could not.
+/// How it went: `failed` says why it could not be done.
 #[derive(Deserialize)]
 struct Done {
     failed: Option<String>,
 }
 
-/// What Node knows of a chat it holds.
+/// What the rest of the server knows of a chat it holds.
 #[derive(Deserialize)]
 struct Held {
     /// A turn of it is queued or running.
@@ -98,10 +98,9 @@ fn cannot_reset(error: RpcError) -> Answer {
 }
 
 impl Changes {
-    /// Holds the queues of the project and of its sandboxes here, then stops
-    /// their running chats and remembers them. What waits in a chat stays
-    /// there (Node's stop for `project-chat` keeps it) and runs after the turn
-    /// that the resume starts.
+    /// Holds the queues of the project and of its sandboxes here, then stops their
+    /// running chats and remembers them. What waits in a chat stays there and runs
+    /// after the turn that the resume starts.
     pub(super) async fn pause(&self, project: &str) -> Result<(), Answer> {
         let workspaces = self.workspaces(project).await?;
         // New turns are held first, so none starts between the stop and the hold.
@@ -215,7 +214,8 @@ impl Changes {
         if !reset.await? {
             return Err(precondition("the project chat is unavailable"));
         }
-        // Node hears of it before the chat's next message is let in.
+        // The rest of the server hears of it before the chat's next message is let
+        // in.
         let changed = json!({ "chatId": chat, "change": "updated" });
         send_event(&self.node, "chat-changed", &changed).await;
         drop(hold);
@@ -290,8 +290,8 @@ impl Changes {
         self.ask("project-chat", ask).await
     }
 
-    /// Has Node do something: why it could not, or `None` once it is done. Only
-    /// a Node that does not answer is an error.
+    /// Has the rest of the server do something: why it could not, or `None` once it is
+    /// done. Only no answer at all is an error.
     async fn ask(&self, name: &str, ask: Value) -> Read<Option<String>> {
         let what = "pausing or resuming the project";
         let done = query_and_wait(&self.node, name, &ask).await;

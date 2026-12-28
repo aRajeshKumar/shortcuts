@@ -87,7 +87,7 @@ pub enum ContentError {
     BadRequest(String),
     /// A 404 for this resource (`<resource> not found`).
     NotFound(String),
-    /// Anything else, with the message the TypeScript threw.
+    /// Anything else, with its message.
     Failed(String),
 }
 

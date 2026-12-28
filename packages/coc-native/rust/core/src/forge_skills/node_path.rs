@@ -1,7 +1,7 @@
 //! Node's `path` functions for this host's flavour (`path.posix` on Unix,
-//! `path.win32` on Windows), so joined and resolved paths, and the messages
-//! that quote them, read as they did in TypeScript. The working directory is
-//! passed in rather than read, so callers can pass Node's `process.cwd()`.
+//! `path.win32` on Windows), for joined and resolved paths and the messages
+//! that quote them. The working directory is passed in rather than read, so
+//! callers can pass Node's `process.cwd()`.
 
 use coc_base::workspace::{win32_normalize, win32_resolve_in, win32_split_root};
 

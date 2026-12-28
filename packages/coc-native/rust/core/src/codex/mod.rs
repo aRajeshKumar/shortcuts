@@ -3,8 +3,8 @@
 //!
 //! Ported from coc's agent `codex-app-server-client.ts` (its
 //! `CodexAppServerConnection` and `CodexAppServerClient`); `coc-native`'s
-//! `CodexAppServerClient` wraps [`client`]. The connection is pinned to that
-//! TypeScript by `tests/fixtures/codex/golden.json`.
+//! `CodexAppServerClient` wraps [`client`]. The connection is pinned by
+//! `tests/fixtures/codex/golden.json`.
 //!
 //! - [`wire`]: message classification with `readline` + `JSON.parse`
 //!   semantics, sans IO.

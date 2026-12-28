@@ -1,5 +1,6 @@
-//! The chat apps answered by this process: what somebody writes in the group,
-//! what Node is asked, and what goes back. WhatsApp, Teams and Node are made up.
+//! The chat apps answered by this process: what somebody writes in the group, what
+//! the rest of the server is asked, and what goes back. WhatsApp, Teams and the
+//! rest of the server are made up.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -59,7 +60,8 @@ fn request(body: &str) -> Value {
     })
 }
 
-/// Node, which queues each request at once; `admitting` may answer instead.
+/// The rest of the server, which queues each request at once; `admitting` may
+/// answer instead.
 fn node(queue: &Queue, admitting: Option<Value>) -> Answers {
     let mut answers = queue.answers(move |_| admitting.clone());
     answers.insert("messaging-answers", json!(true).into());
@@ -197,7 +199,8 @@ impl Server {
         asked.map(|(_, input)| input.clone()).collect()
     }
 
-    /// What Node was asked with this query, once it was asked `count` times.
+    /// What the rest of the server was asked with this query, once it was asked `count`
+    /// times.
     async fn asked(&self, name: &str, count: usize) -> Vec<Value> {
         for _ in 0..500 {
             let asked = self.asked_so_far(name);
@@ -206,7 +209,7 @@ impl Server {
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
-        panic!("Node was not asked {name} {count} times: {:?}", self.got);
+        panic!("the rest was not asked {name} {count} times: {:?}", self.got);
     }
 
     /// The chat of a request, with its turns.

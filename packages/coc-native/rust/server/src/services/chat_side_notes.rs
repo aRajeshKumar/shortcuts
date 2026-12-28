@@ -50,7 +50,7 @@ const UNSUPPORTED_MODEL: &str = "DIRECT_UNSUPPORTED_MODEL";
 const READING: &str = "Failed to read side-notes";
 const SAVING: &str = "Failed to persist side-note";
 
-/// Node's `side-note-ask` answer.
+/// The `side-note-ask` answer.
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum Asked {
@@ -324,7 +324,7 @@ impl ChatReads {
         })
     }
 
-    /// The repo's model for quick questions; `None` leaves it to Node.
+    /// The repo's model for quick questions; `None` when none is set.
     async fn note_model(&self, workspace: &str) -> Read<Option<String>> {
         quick_model(&self.notes_dir(workspace)?.to_string_lossy(), workspace).await
     }

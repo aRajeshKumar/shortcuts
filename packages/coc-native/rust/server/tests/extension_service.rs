@@ -1,6 +1,6 @@
-//! The front answers LLM tool settings and reads the plugin store itself;
-//! Node only says which data directory and settings apply. Real servers are
-//! asked by coc's `test/conformance/rust-front-services.conformance.test.ts`.
+//! The front answers LLM tool settings and reads the plugin store itself; the rest
+//! of the server only says which data directory and settings apply. Real servers
+//! are asked by coc's `test/conformance/rust-front-services.conformance.test.ts`.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};

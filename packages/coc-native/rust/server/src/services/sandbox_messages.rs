@@ -12,7 +12,7 @@ use coc_native_core::repo_groups::values::date_parse;
 use coc_native_core::shared_git::pull_requests::parse_url;
 use prost_types::Timestamp;
 
-/// `sandboxMessage` of a full record; `Err` names what is not as Node wrote it.
+/// The message of a full record; `Err` names what is not as a record has it.
 pub fn sandbox_message(record: &Js) -> Result<Sandbox, String> {
     sandbox_message_with_origin_instructions(record, true)
 }
@@ -155,7 +155,7 @@ pub fn close_check_message(check: &Js) -> SandboxCloseCheck {
     }
 }
 
-/// `capacityMessage` of the engine's status and Node's disk warnings.
+/// The capacity, from the engine's status and the disk warnings.
 pub fn capacity_message(
     status: &Js,
     warnings: &Js,
@@ -407,8 +407,7 @@ fn artifacts(owner: &Js) -> Vec<SandboxArtifact> {
         .collect()
 }
 
-/// `startupMessage`: none without timings; `Err` names a time that is not a
-/// number, which Node fails on too.
+/// None without timings; `Err` names a time that is not a number.
 pub fn startup(value: &Js) -> Result<Option<SandboxStartup>, String> {
     if !value.truthy() {
         return Ok(None);

@@ -9,7 +9,7 @@
 import type { DiffLine } from '../features/git/diff/UnifiedDiffViewer';
 import type { LineDiffComment } from '../../comments/diff-comment-types';
 
-/** djb2 hash — mirrors forge's hashText implementation. */
+/** djb2 hash — the same as `hashText` in coc-shared's editor/anchor. */
 function hashText(text: string): string {
     let hash = 5381;
     for (let i = 0; i < text.length; i++) {

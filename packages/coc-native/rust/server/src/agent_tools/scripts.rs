@@ -25,8 +25,8 @@ use crate::turn_writes;
 pub struct Scripts {
     /// The chat whose live turn shows the calls.
     chat: String,
-    /// The Node executable, and what it needs on top of this process's
-    /// environment. None named: `script_engine`.
+    /// The Node.js program, and what it needs on top of this process's environment.
+    /// None named: `script_engine`.
     node: Option<String>,
     env: std::collections::HashMap<String, String>,
     /// The tools a script may call.
@@ -62,7 +62,7 @@ impl AgentTools {
         text_result(outcome.payload().stringify(), outcome.result.is_err())
     }
 
-    /// One call of a script that Node answers.
+    /// One call of a script that the rest of the server answers.
     async fn script_call(&self, turn: &str, id: &str, name: &str, arguments: &Value) -> Value {
         let call = json!({ "turn": turn, "id": id, "name": name, "arguments": arguments });
         let failed =
@@ -93,7 +93,7 @@ fn named(args: &Json, key: &str, unknown: &str) -> Result<String, String> {
 }
 
 impl AgentTools {
-    /// `mcp_list_tools` or `mcp_call`, over the scope Node opened for the turn.
+    /// `mcp_list_tools` or `mcp_call`, over the scope opened for the turn.
     async fn mcp(&self, turn: &str, tool: &str, args: &Json) -> Result<String, String> {
         let host = ServerHost { tools: self, node_turn: Some((turn, tool)) };
         let scope = host.node("mcp.scope", Vec::new()).await.map_err(|error| error.message)?;

@@ -1,5 +1,5 @@
-//! Replays `fixtures/skill_lists/golden.json`: what coc's TypeScript skills
-//! folder answered before `skills::lists` and `skills::mirror` replaced it.
+//! Replays `fixtures/skill_lists/golden.json`: what the skills folder answered
+//! before `skills::lists` and `skills::mirror` replaced it.
 //!
 //! - `mirror`: one startup sync into a provider's folder: which skills were
 //!   copied, updated or failed, and the target folder afterwards.

@@ -79,7 +79,7 @@ struct Shared {
     feeds: Mutex<Option<Feeds>>,
     /// Set once what an earlier run left is settled, or that failed.
     past: watch::Sender<Option<Result<Past, String>>>,
-    /// Set once Node is up too.
+    /// Set once the server has started.
     started: watch::Sender<Option<Parts>>,
     /// How reading the user's own Teams commands goes.
     own_commands: OwnCommandsStatus,
@@ -197,7 +197,7 @@ impl Messaging {
         Ok(data_dir.to_string_lossy().into_owned())
     }
 
-    /// Follows the chat apps and the tasks. Node must be up.
+    /// Follows the chat apps and the tasks. The server must have started.
     pub async fn start(self, node: Upstream) {
         let Some(feeds) = lock(&self.0.feeds).take() else { return };
         let parts = match self.past().await.and_then(|past| self.connect(past, node)) {

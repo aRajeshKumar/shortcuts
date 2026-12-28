@@ -1,5 +1,5 @@
-//! Replays `fixtures/llm_tool_registry/golden.json` (what coc's TypeScript
-//! LLM tool registry answered) against `llm_tool_registry`.
+//! Replays `fixtures/llm_tool_registry/golden.json` (what the LLM tool registry
+//! answered) against `llm_tool_registry`.
 
 use coc_native_core::llm_tool_registry::{
     compact_param_type, default_disabled, effective_registry, effective_registry_json,

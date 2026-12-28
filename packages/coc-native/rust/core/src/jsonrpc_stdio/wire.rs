@@ -165,8 +165,7 @@ impl ContentLengthSplitter {
     }
 }
 
-/// Splits a byte stream into LSP bodies (see [`Framing::Lsp`]), as coc's
-/// TypeScript `LspMessageReader` did.
+/// Splits a byte stream into LSP bodies (see [`Framing::Lsp`]).
 #[derive(Debug, Default)]
 pub struct LspSplitter {
     pending: Vec<u8>,

@@ -714,7 +714,7 @@ pub fn clean_failed_clone(data_dir: &str, dest: &str) -> Outcome {
 mod tests {
     use super::*;
 
-    /// The TypeScript took `vs-ssh` for an organization and refused the URL.
+    /// Older releases took `vs-ssh` for an organization and refused the URL.
     #[test]
     fn old_azure_ssh_urls_name_the_same_repo() {
         let ssh = parse_url("contoso@vs-ssh.visualstudio.com:v3/contoso/Platform/api").unwrap();

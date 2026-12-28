@@ -6,8 +6,7 @@
  * Every call is synchronous and runs on the database's writer connection, so
  * it joins an enclosing `NativeDatabase.transaction`. Tasks, pause markers
  * and repo states cross as JSON; mapping them to and from rows happens in
- * Rust (`rust/core/src/store/queue_domain.rs`). forge's `SqliteQueueStore`
- * types them. There is no JavaScript fallback.
+ * Rust (`rust/core/src/store/queue_domain.rs`). There is no JavaScript fallback.
  *
  * These shapes alias `native-bindings.ts`, generated from the `#[napi]` items
  * in `rust/napi/src/queue_store.rs`.
@@ -41,16 +40,16 @@ export function loadNativeQueueStore(): NativeQueueStoreAddon {
     );
 }
 
-/** A queued task or pause marker in forge's shape (`QueuedTask`, `PauseMarker`). */
+/** A queued task or pause marker (`QueuedTask`, `PauseMarker`). */
 export type NativeQueueItemObject = Record<string, any>;
 
-/** A repo's persisted queue state in forge's `QueueRepoState` shape. */
+/** A repo's persisted queue state. */
 export type NativeQueueRepoStateObject = Record<string, any>;
 
 const REPO_STATE_KEYS = ['isPaused', 'pauseReason', 'queuePaused', 'queuePausedUntil', 'autopilotPaused',
     'autopilotPausedUntil', 'taskDelayMinutes', 'autopilotTaskDelayMinutes', 'prGate'] as const;
 
-/** Every repo-state key present, unset ones as `undefined`, as forge's mapping returned them. */
+/** Every repo-state key present, unset ones as `undefined`. */
 function repoState(parsed: NativeQueueRepoStateObject): NativeQueueRepoStateObject {
     const state: NativeQueueRepoStateObject = {};
     for (const key of REPO_STATE_KEYS) state[key] = parsed[key];

@@ -1,9 +1,8 @@
 //! N-API binding for the preference files and rules (`core::preferences`).
 //!
-//! Values cross as JSON text: the wrapper sends `JSON.stringify` of what the
-//! caller passed and `JSON.parse`s what comes back, so `undefined` slots and
-//! V8's key order behave as they did in TypeScript. File paths are built by
-//! the wrapper.
+//! Values cross as JSON text: the wrapper sends `JSON.stringify` of what the caller
+//! passed and `JSON.parse`s what comes back, so `undefined` slots and V8's key
+//! order survive. File paths are built by the wrapper.
 
 use coc_native_core::preferences::{self, ToolPolicy, Val};
 use napi::{Error, Result};

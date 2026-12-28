@@ -1,5 +1,4 @@
-//! What the settings, pull request, terminal and editor pages get when no Node
-//! server runs: each asks this process, which answers in Node's place.
+//! What the settings, pull request, terminal and editor pages get.
 
 use std::path::Path;
 use std::sync::Arc;

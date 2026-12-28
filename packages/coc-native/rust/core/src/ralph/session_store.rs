@@ -9,14 +9,13 @@
 //! - `session.json`: the session record, written as
 //!   `JSON.stringify(record, null, 2)` through a temp file and a rename.
 //!
-//! Records are kept as [`Js`] trees so unknown fields, key order and the odd
-//! values old files hold survive a rewrite byte for byte, and the record
-//! updates follow the JavaScript the TypeScript ran (`{ ...rec }`, `+`,
-//! `Math.max`, truthiness). Every operation runs through [`run`], one op per
-//! call, with the clock passed in. Operations on one session hold a
-//! per-session lock, so concurrent updates in this process never lose one; the
-//! ones that write also hold the repo's `ralph-sessions.lock`, because Node and
-//! `coc-server` are two processes.
+//! Records are kept as [`Js`] trees so unknown fields, key order and the odd values
+//! old files hold survive a rewrite byte for byte, and the record updates follow
+//! the JavaScript older releases ran (`{ ...rec }`, `+`, `Math.max`, truthiness).
+//! Every operation runs through [`run`], one op per call, with the clock passed in.
+//! Operations on one session hold a per-session lock, so concurrent updates in this
+//! process never lose one; the ones that write also hold the repo's
+//! `ralph-sessions.lock`, because Node and `coc-server` are two processes.
 
 use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
@@ -45,13 +44,13 @@ pub const PROGRESS_TRUNCATE_KEEP_BYTES: u64 = 500 * 1024;
 /// How much of the journal's tail the idempotent markers look at.
 const MARKER_TAIL_BYTES: u64 = 1024;
 
-/// How a store operation failed; the binding tags the message with it so
-/// the wrapper rethrows the error the TypeScript threw.
+/// How a store operation failed; the binding tags the message with it so the
+/// wrapper rethrows its error.
 #[derive(Clone, Debug, PartialEq)]
 pub enum StoreErrorKind {
     /// A plain `Error`.
     Plain,
-    /// A `TypeError` the TypeScript hit on an odd record.
+    /// A `TypeError` older releases hit on an odd record.
     Type,
     /// An `Error` with `statusCode` (404 / 409).
     Status(u16),
@@ -293,9 +292,9 @@ fn single_line(text: &str) -> String {
 // Records
 // ============================================================================
 
-/// The read-time migration: iterations without `loopIndex` belong to loop 1.
-/// `None` where the TypeScript threw (a `null` iteration), which reads as a
-/// missing record.
+/// The read-time migration: iterations without `loopIndex` belong to loop 1. `None`
+/// where older releases threw (a `null` iteration), which reads as a missing
+/// record.
 pub fn normalise_session_record(value: Js) -> Option<Js> {
     let Js::Obj(mut entries) = value else {
         return Some(value);
@@ -392,10 +391,10 @@ fn patch(target: &mut Js, entries: &[(String, Js)]) {
 // Operations
 // ============================================================================
 
-/// One store operation, in the TypeScript method's name, with its arguments
-/// as an object (`ws`, `sid` and the method's named parameters). `now` is the
-/// caller's `new Date().toISOString()` for arguments left out. Returns the
-/// method's result (`undefined` for the void ones).
+/// One store operation, in the method's name, with its arguments as an object
+/// (`ws`, `sid` and the method's named parameters). `now` is the caller's `new
+/// Date().toISOString()` for arguments left out. Returns the method's result
+/// (`undefined` for the void ones).
 pub fn run(data_dir: &str, op: &Js, now: &str) -> Result<Js> {
     let name = op.prop("op").js_string();
     let ws_value = op.prop("ws");

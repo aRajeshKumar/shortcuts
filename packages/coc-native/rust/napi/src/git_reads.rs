@@ -1,6 +1,6 @@
-//! The Git tab's reads (`coc_native_core::server_git::git_reads`) and the one
-//! cache they share in this process. Git runs on the repository's own route,
-//! off the Node thread.
+//! The Git tab's reads (`coc_native_core::server_git::git_reads`) and the one cache
+//! they share in this process. Git runs on the repository's own route, off the
+//! JavaScript thread.
 
 use std::sync::LazyLock;
 

@@ -26,7 +26,8 @@ fn refused(error: GroupError) -> ToolError {
 }
 
 impl AgentTools {
-    /// Tells Node of a change; `changed` is nothing when the project is gone.
+    /// Tells the rest of the server of a change; `changed` is nothing when the project
+    /// is gone.
     async fn announce_project(&self, project: String, changed: Js) -> ToolResult {
         if changed == Js::Undef {
             return Err(ToolError::new("Project not found"));
@@ -265,7 +266,7 @@ impl BoundHost<'_> {
         Ok(Js::obj(vec![("orchestratorProcessId", orchestrator)]))
     }
 
-    /// The project's own chat. One that has no record yet may wait in Node's queue.
+    /// The project's own chat. One that has no record yet may wait in the queue.
     async fn orchestrator(&self, id: String) -> ToolResult {
         if !is_group_id(&id) {
             return Ok(Js::Undef);

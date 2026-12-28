@@ -1,6 +1,6 @@
-//! Replays `fixtures/preferences/golden.json` (what coc's TypeScript
-//! preferences code answered) against `preferences`. Expected values are
-//! `JSON.stringify` text, so key order is compared exactly.
+//! Replays `fixtures/preferences/golden.json` (what the preferences code answered)
+//! against `preferences`. Expected values are `JSON.stringify` text, so key order
+//! is compared exactly.
 
 use std::fs;
 

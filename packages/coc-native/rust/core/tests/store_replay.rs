@@ -1,5 +1,5 @@
-//! Replays `fixtures/store_replay/golden.json`: every database call the tests
-//! of the former TypeScript chat and queue store made, with its answer.
+//! Replays `fixtures/store_replay/golden.json`: every database call the tests of
+//! older releases' chat and queue store made, with its answer.
 //!
 //! Each file of those tests is one sequence of steps `[call, handle, args,
 //! answer?]`, grouped by test. A handle is a number per open database or store.

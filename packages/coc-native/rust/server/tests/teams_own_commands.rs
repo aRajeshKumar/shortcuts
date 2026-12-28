@@ -1,5 +1,6 @@
-//! `@coc` commands in the user's own Teams chats, on messaging-sdk's mock
-//! Teams server: nothing here reaches Teams. Node and its queue are made up.
+//! `@coc` commands in the user's own Teams chats, on messaging-sdk's mock Teams
+//! server: nothing here reaches Teams. The rest of the server and its queue are
+//! made up.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;

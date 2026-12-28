@@ -1,4 +1,4 @@
-//! Shapes the TypeScript packages share; `native-bindings.ts` declares them.
+//! Shapes the packages share; `native-bindings.ts` declares them.
 
 use napi_derive::napi;
 use serde_json::Value;

@@ -1,7 +1,7 @@
 //! The connectors' command grammar and WhatsApp text layout, replayed against
-//! what the TypeScript they replaced produced. `fixtures/connector/golden.json`
-//! was recorded from `coc-connector`'s `shared/commands.ts` and
-//! `whatsapp/message-utils.ts` as they were before the port.
+//! recorded answers. `fixtures/connector/golden.json` was recorded from
+//! `coc-connector`'s `shared/commands.ts` and `whatsapp/message-utils.ts` as they
+//! were before the port.
 
 use std::fs;
 use std::path::Path;

@@ -1,15 +1,13 @@
-//! The sandbox manager's decisions and filesystem work, moved from the
-//! TypeScript `SandboxManager` (formerly `packages/coc-sandboxes`).
+//! The sandbox manager's decisions and filesystem work.
 //!
-//! What stays in TypeScript is the async orchestration around the host's
-//! ports (record store, activity source, Git and setup runners, credential
-//! source, hooks), the per-clone and per-sandbox locks, the preparation
-//! semaphore's waiters and background tasks. Everything that decides
-//! something, or reads and writes the sandbox location's own files, is here:
-//! where the location and shared clones are, quotas and their messages, disk
-//! reservations, status summaries, idle and parked expiry, which clones and
-//! spare checkouts to drop, spare state files, setup outcomes, which ignored
-//! files to copy, the clone sign-in header, and which worktrees belong to a
+//! The caller does the async orchestration around the host's ports (record store,
+//! activity source, Git and setup runners, credential source, hooks), the per-clone
+//! and per-sandbox locks, the preparation semaphore's waiters and background tasks.
+//! Everything that decides something, or reads and writes the sandbox location's
+//! own files, is here: where the location and shared clones are, quotas and their
+//! messages, disk reservations, status summaries, idle and parked expiry, which
+//! clones and spare checkouts to drop, spare state files, setup outcomes, which
+//! ignored files to copy, the clone sign-in header, and which worktrees belong to a
 //! sandbox.
 //!
 //! JavaScript semantics are kept where they show: UTF-16 slicing of setup
@@ -608,7 +606,7 @@ pub(crate) fn free_space(path: &Path) -> io::Result<f64> {
     if unsafe { libc::statvfs(c.as_ptr(), &mut stats) } != 0 {
         return Err(io::Error::last_os_error());
     }
-    // Blocks available to unprivileged users, as Node's `statfs` `bavail * bsize`.
+    // Blocks available to unprivileged users `bavail * bsize`.
     Ok(stats.f_bavail as f64 * stats.f_frsize as f64)
 }
 

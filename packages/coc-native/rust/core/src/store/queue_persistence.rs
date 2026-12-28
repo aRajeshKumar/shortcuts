@@ -4,16 +4,13 @@
 //! states, queued items with their compaction metadata, interrupted running
 //! tasks under the restart policy, and terminal-row cleanup).
 //!
-//! Ported from coc's `server/queue/sqlite-queue-persistence.ts`. coc keeps
-//! the glue: subscribing to the router's events, reading the queue managers'
-//! state into a [`ChangeSnapshot`], and applying restore plans to the queue
-//! managers (pause, restore items, re-enqueue). Tasks cross as the
-//! `JSON.stringify` text forge writes and are mapped to rows by
-//! [`super::queue_domain`]; values are copied as raw JSON text so nested key
-//! order and number spellings survive.
+//! coc keeps the glue: subscribing to the router's events, reading the queue
+//! managers' state into a [`ChangeSnapshot`], and applying restore plans to the
+//! queue managers (pause, restore items, re-enqueue). Tasks cross as the
+//! `JSON.stringify` text and are mapped to rows by [`super::queue_domain`]; values
+//! are copied as raw JSON text so nested key order and number spellings survive.
 //!
-//! `tests/fixtures/queue_persistence/golden.json` pins the TypeScript this
-//! replaced.
+//! `tests/fixtures/queue_persistence/golden.json` pins the answers.
 
 use std::collections::{HashMap, HashSet};
 

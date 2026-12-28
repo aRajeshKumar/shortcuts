@@ -427,7 +427,8 @@ pub fn parse_completion(data: &Value, api: Api, binding: &Binding) -> Result<Par
             let output =
                 data.get("output").and_then(Value::as_array).filter(|_| ok).ok_or_else(bad)?;
             for item in output {
-                // `null.type` throws in the TypeScript, which surfaced as a generic failure.
+                // `null.type` throws in older releases, which surfaced as a generic
+                // failure.
                 if item.is_null() {
                     return Err(DirectError::upstream());
                 }

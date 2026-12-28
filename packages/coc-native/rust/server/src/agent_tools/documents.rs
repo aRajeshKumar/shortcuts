@@ -150,7 +150,7 @@ impl BoundHost<'_> {
                 None => return None,
             },
             "diffComments.add" => self.add_diff_comment(arg(0), arg(1)).await,
-            // Node keeps this list for its tests alone.
+            // Nothing keeps this list.
             "diffComments.added" => Ok(Js::Undef),
             _ => return None,
         })

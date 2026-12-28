@@ -12,8 +12,8 @@
 //! temp file and a rename.
 //!
 //! The tool names a repo may list and the notes-root limit arrive as a
-//! [`ToolPolicy`]. `rust/core/tests/fixtures/preferences/golden.json`
-//! pins the TypeScript this replaced.
+//! [`ToolPolicy`]. `rust/core/tests/fixtures/preferences/golden.json` pins the
+//! answers.
 
 mod merge;
 mod schema;

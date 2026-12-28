@@ -1,9 +1,9 @@
-//! coc's plugin store logic, replayed against what the TypeScript it replaced
-//! did. `fixtures/plugins/golden.json` was recorded over the pre-port
+//! coc's plugin store logic, replayed against recorded answers.
+//! `fixtures/plugins/golden.json` was recorded over the pre-port
 //! `packages/coc/src/server/plugins` build: pure parsing cases, state files,
 //! enablement sequences, catalog browsing, records, and folder cases (plugin
-//! manifests, marketplaces, tarballs, preview outlines) that each build their
-//! tree in a fresh temp folder (`<ROOT>`).
+//! manifests, marketplaces, tarballs, preview outlines) that each build their tree
+//! in a fresh temp folder (`<ROOT>`).
 //!
 //! Path-shaped cases and folder cases run on Unix only: the golden's paths
 //! use `/`, and the trees hold symlinks.
@@ -410,8 +410,8 @@ fn preview_outlines() {
     }
 }
 
-/// Not in the golden (the TypeScript decided inline in `updateOne`); the
-/// coc `plugin-service.test.ts` update scenarios cover it end to end.
+/// Not in the golden (older releases decided inline in `updateOne`); the coc
+/// `plugin-service.test.ts` update scenarios cover it end to end.
 #[test]
 fn update_plans() {
     let manifest = |extra: &str| {

@@ -8,11 +8,11 @@
 //! way coc's `atomicWriteJson` wrote them.
 //!
 //! Import payloads are arbitrary JSON, so values keep JavaScript semantics
-//! ([`json::JsJson`]): truthiness decides what is skipped, template literals
-//! name a value in messages, and the `TypeError`s the TypeScript threw for a
-//! `null` entry or a non-string repo id are thrown again with the same text.
-//! Where the TypeScript reported `JSON.parse`'s own `SyntaxError` message, the
-//! result carries the bad text and the wrapper asks `JSON.parse` for it.
+//! ([`json::JsJson`]): truthiness decides what is skipped, template literals name a
+//! value in messages, and the `TypeError`s older releases threw for a `null` entry
+//! or a non-string repo id are thrown again with the same text. Where older
+//! releases reported `JSON.parse`'s own `SyntaxError` message, the result carries
+//! the bad text and the wrapper asks `JSON.parse` for it.
 
 pub mod export;
 pub mod fs;
@@ -45,7 +45,7 @@ impl Message {
     }
 }
 
-/// An exception the TypeScript let escape, with its constructor and message.
+/// An exception older releases let escape, with its constructor and message.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Thrown {
     pub type_error: bool,

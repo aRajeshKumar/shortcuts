@@ -1,6 +1,6 @@
-//! Replays `fixtures/terminal_sessions/golden.json` (what coc's pre-port
-//! TypeScript terminal session manager and persistence answered) against
-//! `terminal_sessions`, plus the destroyed-session exit fix.
+//! Replays `fixtures/terminal_sessions/golden.json` (what the terminal session
+//! manager and persistence answered) against `terminal_sessions`, plus the
+//! destroyed-session exit fix.
 
 use std::collections::HashMap;
 use std::fs;
@@ -200,8 +200,8 @@ fn load_matches() {
 
 // ── Manager scenarios ────────────────────────────────────────────────────────
 
-/// Drives the registry the way coc-native's TypeScript manager does, with
-/// the generator's fixed clock and labels.
+/// Drives the registry the way a caller does, with the generator's fixed clock and
+/// labels.
 struct Driver {
     root: String,
     data_dir: String,

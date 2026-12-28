@@ -124,15 +124,6 @@ impl ConfigureResult {
             detail: Some(bounded_detail(&result.combined(), MAX_DETAIL_CHARS)),
         }
     }
-
-    /// The `cli-missing` result for a CLI that could not be found at all.
-    pub fn cli_missing() -> Self {
-        Self::Failed {
-            category: ErrorCategory::CliMissing,
-            message: ErrorCategory::CliMissing.default_message().to_owned(),
-            detail: None,
-        }
-    }
 }
 
 struct Patterns {

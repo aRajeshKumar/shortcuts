@@ -1,6 +1,5 @@
-//! N-API binding for forge's pure AI helpers (`core::forge_ai`): turn
-//! performance aggregation and steering cut placement. `src/forge-ai.ts`
-//! wraps it.
+//! N-API binding for the pure AI helpers (`core::forge_ai`): turn performance
+//! aggregation and steering cut placement. `src/forge-ai.ts` wraps it.
 
 use coc_native_core::forge_ai::turn_performance::{
     self, Distribution, GroupBy, KeyValue, PerfEvent,

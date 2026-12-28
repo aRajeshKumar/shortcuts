@@ -1,5 +1,5 @@
-//! Replays `fixtures/usage_cost/golden.json` (what forge's TypeScript usage
-//! cost code answered) against `usage_cost`.
+//! Replays `fixtures/usage_cost/golden.json` (what the usage cost code answered)
+//! against `usage_cost`.
 
 use coc_native_core::agent_contract::{PartialTokenUsage, TokenUsage};
 use coc_native_core::transcripts::json::Json;

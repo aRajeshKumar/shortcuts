@@ -1,6 +1,6 @@
-//! The settings that once kept parts of CoC in its Node server, which is gone.
-//! One that still asks for Node stops the start: running without what the user
-//! chose would hide that it does nothing.
+//! The settings that once chose CoC's Node server, which is gone. One that still
+//! asks for it stops the start: running without what the user chose would hide that
+//! it does nothing.
 
 use std::ffi::OsString;
 

@@ -19,7 +19,7 @@ impl Runs {
         asker: &Asker<'_>,
         question: &Question,
     ) -> Result<Reply, String> {
-        // Once more when the CLI never took the prompt, as Node does.
+        // Once more when the CLI never took the prompt.
         match self.ask_once(asker, question).await {
             Err((_, true)) => self.ask_once(asker, question).await,
             answer => answer,

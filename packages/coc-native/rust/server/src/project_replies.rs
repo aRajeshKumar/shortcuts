@@ -97,7 +97,7 @@ impl ProjectReplies {
         self.changed.notify_one();
     }
 
-    /// Follow the ledgers; Node must be up.
+    /// Follow the ledgers; the server must have started.
     pub async fn start(self, node: Upstream) {
         let mut ended = self.queues.listen();
         // The last error of each workspace, to say each once.
@@ -418,13 +418,13 @@ impl Ledger<'_> {
         Ok(task.as_deref().and_then(Js::parse))
     }
 
-    /// Store what is known now, and answer what Node has to do.
+    /// Store what is known now, and answer what is to be done.
     fn step(&self, id: &Js, since: &Since) -> Result<Option<(Js, Step)>, Error> {
         let Some(mut job) = self.job(id)? else { return Ok(None) };
         let child = job.prop("child");
         let remote = job.prop("remote").truthy();
         if !job.prop("terminal").truthy() {
-            // Another server's result comes through Node.
+            // Another server's result comes from that server.
             if remote || child.prop("serverId").truthy() {
                 return Ok(None);
             }

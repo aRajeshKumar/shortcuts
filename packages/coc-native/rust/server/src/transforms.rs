@@ -27,7 +27,7 @@ use crate::agent_catalog::Launch;
 use crate::one_shot::{OneShots, Question, COPILOT_BACKSTOP};
 use crate::rpc::{self, Upstream};
 
-/// Node's `copilot-transform` query (coc's `front-agent-providers.ts`).
+/// The `copilot-transform` query.
 const QUERY: &str = "copilot-transform";
 /// Settings of a CLI that has another model server than Copilot's.
 const OTHER_SERVER: [&str; 4] = [

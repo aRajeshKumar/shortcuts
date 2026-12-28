@@ -1,8 +1,8 @@
-//! forge's `src/git` logic: parsing of git command output, push failure
-//! cleanup and commit hash checks, plus the branch service
-//! ([`branch_service`]), its host/WSL command routing ([`transport`]) and the
-//! `safe.directory` entry ([`safe_directory`]), the working-tree and range
-//! services ([`services`]) and the local patch loaders ([`local_patch`]).
+//! `src/git` logic: parsing of git command output, push failure cleanup and commit
+//! hash checks, plus the branch service ([`branch_service`]), its host/WSL command
+//! routing ([`transport`]) and the `safe.directory` entry ([`safe_directory`]), the
+//! working-tree and range services ([`services`]) and the local patch loaders
+//! ([`local_patch`]).
 
 pub mod branch_service;
 pub mod local_patch;

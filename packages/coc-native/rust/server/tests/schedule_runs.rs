@@ -1,5 +1,6 @@
-//! Schedules started by this process: what Node is asked to queue, what the
-//! pages hear, and what the run rows and files say when the work ended.
+//! Schedules started by this process: what the rest of the server is asked to
+//! queue, what the pages hear, and what the run rows and files say when the work
+//! ended.
 
 mod common;
 
@@ -30,7 +31,7 @@ struct Server {
     schedules: ScheduleRuns,
     /// The names of the fires that are over, in their order.
     over: Arc<Mutex<Vec<String>>>,
-    /// What Node got so far.
+    /// What the rest of the server got so far.
     got: Mutex<Vec<(String, String)>>,
     /// The changes sent to the task queue.
     changes: Mutex<u64>,
@@ -171,7 +172,7 @@ impl Server {
         });
     }
 
-    /// A change of the task queue, as Node sends it.
+    /// A change of the task queue.
     async fn queue(&self, op: &str, args: Value) {
         let seq = {
             let mut changes = self.changes.lock().unwrap();
@@ -192,7 +193,7 @@ impl Server {
         self.queue(end, args).await;
     }
 
-    /// The bodies Node got for one query or event.
+    /// The bodies the rest of the server got for one query or event.
     fn asked(&self, what: &str) -> Vec<Value> {
         let mut got = self.got.lock().unwrap();
         got.extend(self.front.node_got());
@@ -216,7 +217,7 @@ impl Server {
             format!("{kind} {} {error}", run["status"].as_str().unwrap()).trim().to_owned()
         };
         let told = self.asked("event/schedule-run").into_iter().map(words);
-        // Node only takes down the task then.
+        // The rest of the server only takes down the task then.
         told.filter(|told| told != "schedule-run-queued running").collect()
     }
 
@@ -252,7 +253,7 @@ impl Server {
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
-        panic!("never happened: {what}; Node got {:?}", self.got.lock().unwrap());
+        panic!("never happened: {what}; the rest got {:?}", self.got.lock().unwrap());
     }
 }
 
@@ -318,7 +319,7 @@ async fn a_clock_that_comes_due_during_a_run_is_missed() {
     let id = server.schedule(json!({ "cron": "* * * * *" })).await;
     MINUTES_START.set(Instant::now()).unwrap();
     server.until("a run", || !server.tasks().is_empty()).await;
-    // Any change sets the clock again, as in Node.
+    // Any change sets the clock again.
     skip_to_next_minute();
     server.changed().await;
     server.until("a missed one", || server.runs(&id).len() == 2).await;

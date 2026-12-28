@@ -44,11 +44,11 @@ pub enum Start {
 #[derive(Clone, Debug)]
 pub struct Ask {
     pub turn: Turn,
-    /// Node's `ChatPayload` and task config, as queued.
+    /// The chat's payload and the task's config, as queued.
     pub payload: Value,
     pub config: Value,
-    /// The chat as stored when the turn starts (Node's `AIProcess`), without
-    /// anything the turn itself writes.
+    /// The chat as stored when the turn starts, without anything the turn itself
+    /// writes.
     pub chat: Value,
     pub start: Start,
 }
@@ -79,8 +79,7 @@ impl Ask {
     }
 }
 
-/// Where and on what a turn runs. Serialized, the fields are those of Node's
-/// `SendMessageOptions`.
+/// Where and on what a turn runs, serialized with the fields of [`send_options`].
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
@@ -227,9 +226,8 @@ pub struct Prepared {
     pub tools: Option<CocTools>,
 }
 
-/// The turn as the providers' `run` operations take it: Node's
-/// `SendMessageOptions`, without its callbacks. `writesTurn` and `processId`
-/// have the provider write the reply into the chat's live turn itself.
+/// The turn as the providers' `run` operations take it. `writesTurn` and
+/// `processId` have the provider write the reply into the chat's live turn itself.
 pub fn send_options(ask: &Ask, settings: &Settings, prompt: &Prompt) -> Map<String, Value> {
     let fields = |part: serde_json::Result<Value>| match part {
         Ok(Value::Object(fields)) => fields,
@@ -272,15 +270,15 @@ pub fn send_options(ask: &Ask, settings: &Settings, prompt: &Prompt) -> Map<Stri
 pub enum Event {
     /// The provider's session exists; from here the chat can be resumed.
     Session(String),
-    /// Node's `TokenUsage`, so far.
+    /// The turn's token usage, so far.
     Usage(Value),
-    /// Node's `BackgroundTasksInfo`, whenever it changes.
+    /// The agent's background work, whenever it changes.
     BackgroundTasks(Value),
-    /// Node's `CompactionEvent`.
+    /// The session's history is being shortened, or was.
     Compaction(Value),
-    /// The tools the session has, as Node's `RuntimeToolInventory`.
+    /// The tools the session has.
     Tools(Value),
-    /// Node's `McpOAuthRequiredEvent`: a server wants the user to sign in.
+    /// An MCP server wants the user to sign in.
     SignIn(Value),
     /// How the guard settled a dangerous command: `{ruleId, decision,
     /// fromSessionApproval, timestamp}`, for the chat's audit trail.
@@ -313,7 +311,8 @@ pub struct Links {
 /// Signs in to the MCP servers whose account CoC keeps (Microsoft Teams).
 #[async_trait]
 pub trait McpTokens: Send + Sync {
-    /// `request` and the answer are those of Node's `onMcpAuthRequest`.
+    /// `request` is the sign-in the server asks for; the answer is what the provider
+    /// passes on to it.
     async fn answer(&self, request: &Value) -> Result<Value, String>;
 }
 
@@ -327,7 +326,7 @@ pub struct Reply {
     pub session_id: Option<String>,
     /// The model that ran it, if the provider says.
     pub model: Option<String>,
-    /// Node's `TokenUsage`.
+    /// The turn's token usage.
     pub usage: Option<Value>,
     /// Copilot's id of the user's message, which a rewind goes back to.
     pub user_message_event_id: Option<String>,
@@ -390,8 +389,8 @@ pub trait Provider: Send + Sync {
     /// before it.
     async fn work_ended(&self, _chat: &str) {}
 
-    /// Shorten the history of a chat's session in place. Answers Node's
-    /// `CompactResult`; one without `success` found nothing to shorten.
+    /// Shorten the history of a chat's session in place. An answer without `success`
+    /// found nothing to shorten.
     async fn compact(&self, _compaction: &Compaction) -> Result<Js, CompactError> {
         Err(CompactError::Unsupported)
     }
@@ -403,10 +402,10 @@ pub trait Provider: Send + Sync {
         Err(CompactError::Unsupported)
     }
 
-    /// The answer to a question outside any chat, asked in a new session
-    /// without CoC's tools. Copilot and Claude may do nothing there; Codex keeps
-    /// its own tools, as with Node, and sends its requests to
-    /// `codex_base_url`, if any. Dropping the call stops the model.
+    /// The answer to a question outside any chat, asked in a new session without CoC's
+    /// tools. Copilot and Claude may do nothing there; Codex keeps its own tools, and
+    /// sends its requests to `codex_base_url`, if any. Dropping the call stops the
+    /// model.
     async fn answer(&self, _question: Question, _codex_base_url: &str) -> Result<Answer, String> {
         Err("This provider answers no questions outside a chat.".to_owned())
     }

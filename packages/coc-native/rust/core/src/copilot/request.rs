@@ -86,7 +86,7 @@ pub struct SessionPlan {
     pub load_mcp: bool,
 }
 
-/// Every writable and read-only root once, in order (the TypeScript `Set`).
+/// Every writable and read-only root once, in order.
 fn accessible_directories(facts: &RequestFacts) -> Vec<String> {
     let mut seen = HashSet::new();
     facts

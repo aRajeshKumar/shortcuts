@@ -20,7 +20,7 @@
 //!   a work tree.
 //!
 //! WSL is absent here as everywhere in this module: a repo inside a distro is
-//! routed through `wsl.exe` by the TypeScript caller and never reaches Rust.
+//! routed through `wsl.exe` by the caller and never reaches Rust.
 
 use std::path::Path;
 

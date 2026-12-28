@@ -1,7 +1,7 @@
-//! Comments served by the front: the `comments` store over the internal
-//! channel, and `CommentService` calls through the proxy with a fake
-//! Node server that records the events it gets. The answers' bytes are
-//! compared with Node's in coc's `rust-front-comments.conformance.test.ts`.
+//! Comments served by the front: the `comments` store over the internal channel,
+//! and `CommentService` calls through the proxy with a stand-in for the rest of the
+//! server that records the events it gets. The answers' bytes are recorded in coc's
+//! `rust-front-comments.conformance.test.ts`.
 
 use base64::Engine;
 use serde_json::{json, Value};
@@ -23,7 +23,7 @@ fn draft(comment: &str) -> Value {
     })
 }
 
-/// What a call answers before Node says where the comments are.
+/// What a call answers before the rest of the server says where the comments are.
 fn not_open() -> Value {
     json!({ "code": "unavailable", "message": "the comments are not open yet" })
 }
@@ -208,12 +208,12 @@ async fn a_damaged_comments_file_is_an_error_here_never_left_to_node() {
         assert_eq!(answer["code"], "internal", "{method}: {answer}");
         let message = answer["message"].as_str().unwrap();
         assert!(message.starts_with("reading the comments failed: "), "{method}: {message}");
-        assert!(front.node_got().is_empty(), "{method} reached Node");
+        assert!(front.node_got().is_empty(), "{method} reached the rest of the server");
     }
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "{ not json");
 }
 
-/// The `query` requests among what Node got, as JSON.
+/// The `query` requests among what the rest of the server got, as JSON.
 fn queries(front: &Front, name: &str) -> Vec<Value> {
     let path = format!("/query/{name}");
     let got = front.node_got().into_iter().filter(|(at, _)| *at == path);
@@ -297,7 +297,8 @@ async fn the_ai_answers_a_comment_and_takes_open_ones_to_a_chat() {
     let started = front.rpc("CommentService/ResolveComments", body).await;
     assert_eq!(started, json!({ "result": { "taskId": "t1" } }));
     let asked = queries(&front, "comments-resolve-chat");
-    // Node picks the folder for a workspace the database does not have.
+    // The rest of the server picks the folder for a workspace the database does not
+    // have.
     assert_eq!((&asked[0]["workspaceId"], &asked[0]["rootPath"]), (&json!("ws"), &Value::Null));
     let run: Value = serde_json::from_str(asked[0]["run"].as_str().unwrap()).unwrap();
     assert_eq!(run["displayName"], "Resolve comments: a.md");

@@ -349,7 +349,7 @@ impl OwnCanvases {
             let offered = names.into_iter();
             let script = Script {
                 code,
-                // Extensions need Node themselves.
+                // Extensions need Node.js themselves.
                 engine: Engine::Node(Node {
                     command,
                     // The desktop app's own program is Node.js then.

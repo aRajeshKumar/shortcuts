@@ -13,7 +13,7 @@
 //!   outbox, and this server keeps `PeerService.Stream` open to it, handles
 //!   each event and acks it;
 //! - events for a peer this server cannot reach wait in the outbox until that
-//!   peer opens a stream here (served by the Node handler through
+//!   peer opens a stream here (served by the caller through
 //!   [`PeerChannel::pending`] and [`PeerChannel::ack`]).
 //!
 //! When both servers can dial each other, each delivers its own events and the
@@ -34,10 +34,9 @@
 //!
 //! Data over 256 KB goes with [`PeerChannel::share`] (see [`data`]).
 //!
-//! [`PeerChannel::request`] asks a peer and waits for its answer: directly
-//! when this server can dial it, otherwise on the stream that peer holds open
-//! here (the Node side puts it there, and the dialer answers with
-//! `PeerService.Answer`).
+//! [`PeerChannel::request`] asks a peer and waits for its answer: directly when
+//! this server can dial it, otherwise on the stream that peer holds open here (the
+//! caller puts it there, and the dialer answers with `PeerService.Answer`).
 
 pub mod client;
 pub mod data;

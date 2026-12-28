@@ -1,5 +1,5 @@
-//! `GetServer` answered here: what comes from this process and what Node is
-//! asked for.
+//! `GetServer` answered here: what comes from this process and what the rest of the
+//! server is asked for.
 
 use std::path::Path;
 
@@ -13,7 +13,8 @@ use serde_json::{json, Value};
 
 const GET: &str = "ServerService/GetServer";
 
-/// A front with the chat database, which Node opens with `sqlite/open`.
+/// A front with the chat database, which the rest of the server opens with
+/// `sqlite/open`.
 async fn front(live: LiveConfig) -> Front {
     let stores = Stores { settings: Some(live), ..Stores::default() };
     let known = json!({ "version": "1.2.3", "methods": ["a/B"], "name": "x" });

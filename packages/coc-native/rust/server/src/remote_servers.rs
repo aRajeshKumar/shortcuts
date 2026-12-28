@@ -131,7 +131,7 @@ async fn ended(done: Option<watch::Receiver<()>>) {
     }
 }
 
-/// Why an operation was refused or failed, as Node's side names it.
+/// Why an operation was refused or failed.
 #[derive(Debug)]
 pub enum Refusal {
     Invalid(String),
@@ -187,9 +187,9 @@ struct Inner {
     runtime: Mutex<RemoteServerRuntime>,
     ssh: Mutex<ssh::State>,
     tunnels: Mutex<devtunnel::State>,
-    /// Held while the list is read and sent, so that Node gets them in order.
+    /// Held while the list is read and sent, so that the lists arrive in order.
     sending: tokio::sync::Mutex<()>,
-    /// A connection changed in a way only Node's copy needs.
+    /// A connection changed in a way only the rest of the server needs.
     moved: Notify,
 }
 
@@ -201,8 +201,8 @@ pub struct RemoteServers {
 
 impl RemoteServers {
     pub fn new(chats: ChatDatabase, options: Options) -> Self {
-        // Remotes are reached through this computer's own ports, or at an
-        // address the user typed; Node's fetch uses no proxy either.
+        // Remotes are reached through this computer's own ports, or at an address
+        // the user typed: never by a proxy.
         let http = reqwest::Client::builder().no_proxy().build().expect("a plain HTTP client");
         Self {
             inner: Arc::new(Inner {
@@ -222,7 +222,7 @@ impl RemoteServers {
         }
     }
 
-    /// The Node server that keeps a copy of the list.
+    /// The part of the server that keeps a copy of the list.
     pub fn connect(&self, node: &Upstream) {
         if self.inner.node.set(node.clone()).is_ok() {
             self.inner.moved.notify_one();
@@ -282,13 +282,13 @@ impl RemoteServers {
         done.unwrap_or_else(|error| Err(Refusal::Failed(error.to_string())))
     }
 
-    /// [`Self::open`] at a start without Node (`own_peers`).
+    /// [`Self::open`] at the start (`own_peers`).
     pub async fn open_here(&self) -> Result<(), String> {
         self.open().await.map_err(|refusal| refusal.describe().2)
     }
 
-    /// Reads the records, once Node has had the chat database opened, and
-    /// starts the connections. Again does nothing.
+    /// Reads the records, once the chat database is open, and starts the connections.
+    /// Again does nothing.
     async fn open(&self) -> Result<(), Refusal> {
         if self.inner.store.get().is_some() {
             return Ok(());
@@ -327,18 +327,20 @@ impl RemoteServers {
         Ok(())
     }
 
-    /// Only Node's copy needs to know.
+    /// Only the rest of the server needs to know.
     fn moved(&self) {
         self.inner.moved.notify_one();
     }
 
-    /// The pages need to know too. Returns once Node has the new list.
+    /// The pages need to know too. Returns once the rest of the server has the new
+    /// list.
     async fn changed(&self, id: &str, action: &str) {
         self.send(Some((id, action))).await;
     }
 
     async fn send(&self, change: Option<(&str, &str)>) {
-        // Before Node is connected it has asked for the list itself, or will.
+        // Before the rest of the server is connected it has asked for the list
+        // itself, or will.
         let Some(node) = self.inner.node.get() else { return };
         let _sending = self.inner.sending.lock().await;
         let servers = self.listed().to_string();
@@ -351,7 +353,7 @@ impl RemoteServers {
         rpc::send_event(node, event, &body).await;
     }
 
-    /// Every server with its connection, as Node's `RemoteServerWithRuntime`.
+    /// Every server with its connection.
     fn listed(&self) -> Value {
         let servers = self.records().clone();
         servers.iter().map(|server| to_value(&self.decorate(server))).collect()
@@ -545,7 +547,7 @@ impl RemoteServers {
         Ok(self.saved(updated, "updated").await)
     }
 
-    /// Connects a new or changed server and tells Node about it.
+    /// Connects a new or changed server and tells the rest of the server about it.
     async fn saved(&self, server: Js, action: &str) -> Js {
         self.connect_managed(&server).await;
         if text(&server, "kind") == "url" {

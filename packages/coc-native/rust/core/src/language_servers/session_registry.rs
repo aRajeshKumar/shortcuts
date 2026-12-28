@@ -121,12 +121,9 @@ struct Entry {
     workspace_id: String,
     /// Insertion-ordered set.
     editing_session_ids: Vec<String>,
-    /// Editing session -> its live handles, both in insertion order.
-    releases_by_editing_session: Vec<(String, Vec<u32>)>,
     /// Document key -> editing session -> references, in insertion order.
     document_owners: Vec<(String, Vec<(String, u32)>)>,
     definition_id: String,
-    workspace_scope: bool,
     root_label: String,
     references: u32,
     last_used_at: u64,
@@ -169,11 +166,6 @@ impl SessionRegistry {
 
     fn index_of_key(&self, key: &str) -> Option<usize> {
         self.entries.iter().position(|entry| entry.key == key)
-    }
-
-    /// The live session under `key`.
-    pub fn serial_for_key(&self, key: &str) -> Option<u32> {
-        self.index_of_key(key).map(|i| self.entries[i].serial)
     }
 
     /// The live session a user-facing id names, within its workspace.
@@ -285,10 +277,8 @@ impl SessionRegistry {
             public_id: uuid::Uuid::new_v4().to_string(),
             workspace_id: request.workspace_id.to_owned(),
             editing_session_ids: Vec::new(),
-            releases_by_editing_session: Vec::new(),
             document_owners: Vec::new(),
             definition_id: definition.id.clone(),
-            workspace_scope: definition.workspace_scope,
             root_label,
             references: 0,
             last_used_at: self.clock,
@@ -319,10 +309,6 @@ impl SessionRegistry {
             Some(owner) => owner.1 += 1,
             None => owners.push((editing.to_owned(), 1)),
         }
-        match entry.releases_by_editing_session.iter_mut().find(|(id, _)| id == editing) {
-            Some(releases) => releases.1.push(handle),
-            None => entry.releases_by_editing_session.push((editing.to_owned(), vec![handle])),
-        }
         self.handles.insert(
             handle,
             Handle { serial: entry.serial, editing_session_id: editing.to_owned(), document_key },
@@ -333,25 +319,14 @@ impl SessionRegistry {
     /// Detaches one document. Releasing twice, or after the session closed,
     /// changes nothing here.
     pub fn release(&mut self, handle: u32) {
-        let Some(handle) = self.handles.remove(&handle).map(|h| (handle, h)) else {
+        let Some(handle) = self.handles.remove(&handle) else {
             return;
         };
-        let (id, handle) = handle;
         let Some(entry) = self.entries.iter_mut().find(|entry| entry.serial == handle.serial)
         else {
             return;
         };
         entry.references = entry.references.saturating_sub(1);
-        if let Some(i) = entry
-            .releases_by_editing_session
-            .iter()
-            .position(|(es, _)| *es == handle.editing_session_id)
-        {
-            entry.releases_by_editing_session[i].1.retain(|h| *h != id);
-            if entry.releases_by_editing_session[i].1.is_empty() {
-                entry.releases_by_editing_session.remove(i);
-            }
-        }
         if let Some(i) = entry.document_owners.iter().position(|(k, _)| *k == handle.document_key) {
             let owners = &mut entry.document_owners[i].1;
             let current = owners
@@ -473,36 +448,6 @@ impl SessionRegistry {
             .map(|e| e.serial)
             .collect();
         doomed.into_iter().filter_map(|serial| self.close(serial, reason)).collect()
-    }
-
-    /// One browser editing session went away: the handles it still holds (to
-    /// release, in order) and the sessions only it used (to close, in order).
-    /// Workspace-scoped sessions forget it and stay.
-    pub fn editing_session_ended(
-        &mut self,
-        workspace_id: &str,
-        editing: &str,
-    ) -> (Vec<u32>, Vec<u32>) {
-        let mut releases = Vec::new();
-        let mut doomed = Vec::new();
-        for entry in &mut self.entries {
-            if entry.workspace_id != workspace_id
-                || !entry.editing_session_ids.iter().any(|id| id == editing)
-            {
-                continue;
-            }
-            if let Some((_, handles)) =
-                entry.releases_by_editing_session.iter().find(|(id, _)| id == editing)
-            {
-                releases.extend(handles.iter().copied());
-            }
-            if entry.workspace_scope {
-                entry.editing_session_ids.retain(|id| id != editing);
-            } else {
-                doomed.push(entry.serial);
-            }
-        }
-        (releases, doomed)
     }
 
     /// The sessions of a workspace whose definition disappeared or changed.

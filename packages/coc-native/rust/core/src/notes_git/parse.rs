@@ -1,5 +1,4 @@
-//! Reading git's answers for the notes repository, with the JavaScript
-//! string rules the TypeScript parsers had.
+//! Reading git's answers for the notes repository, with JavaScript's string rules.
 
 use super::{DiffFile, FileVersion, LogEntry};
 use crate::git::status::{parse_name_status_z, parse_porcelain, ChangeStage};

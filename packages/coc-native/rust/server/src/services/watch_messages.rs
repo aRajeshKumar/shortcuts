@@ -33,7 +33,7 @@ const STREAM: &str = "chat-reply";
 const READ_INTERVAL: Duration = Duration::from_secs(1);
 /// Turns of each read after the first.
 const NEWEST: i64 = 4;
-/// Between two growths of a reply written here, as Node's `chat-reply`.
+/// Between two growths of a reply written here.
 const REPLY_INTERVAL: Duration = Duration::from_millis(100);
 
 pub struct WatchedMessages {
@@ -60,8 +60,8 @@ struct Following {
     reply: Reply,
 }
 
-/// The streaming reply, each time it has grown: Node's, or that of a turn
-/// this process writes.
+/// The streaming reply, each time it has grown: of a turn written here, or as the
+/// rest of the server has it.
 struct Reply {
     chat: String,
     node: Lines,
@@ -105,7 +105,7 @@ impl Reply {
         loop {
             let Some(written) = &mut self.written else {
                 let reply = self.node.next_js().await?;
-                // Node's copy of a turn written here, before it is followed.
+                // The stream's copy of a turn written here, before it is followed.
                 let turns = chats.chats.live_turns();
                 if turns.get(&self.chat).is_some_and(|turn| !turn.finalized()) {
                     continue;
@@ -125,7 +125,7 @@ impl Reply {
                 continue;
             }
             tokio::select! {
-                // Node's copy of the turn: left out.
+                // The stream's copy of the turn: left out.
                 reply = self.node.next_js() => {
                     reply?;
                 }
@@ -146,7 +146,7 @@ impl WatchedMessages {
         request: WatchChatRequest,
     ) -> Result<(Self, Vec<Event>), Stopped> {
         let chats = Arc::clone(&queue.reads);
-        // Nothing is asked of Node before the database is open.
+        // Nothing is asked before the database is open.
         chats.store()?;
         let state = State::Waiting(None);
         let mut watched = Self { chats, queue, request, state, read_at: Instant::now() };
@@ -281,7 +281,7 @@ impl Following {
     }
 }
 
-/// The chat and a page of its turns, the streaming reply as Node has it.
+/// The chat and a page of its turns, the streaming reply.
 pub(super) async fn read(chats: &Arc<ChatReads>, id: &str, turns: i64) -> Read<Option<(Chat, History)>> {
     let light = chats.light(id.to_owned()).await;
     let Some(Light { mut chat, live }) = light? else { return Ok(None) };

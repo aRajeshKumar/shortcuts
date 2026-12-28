@@ -1,6 +1,5 @@
-//! The Teams answer relay's records and sends, and the Messages settings,
-//! replayed against what the TypeScript they replaced did
-//! (`fixtures/teams_relay/golden.json`).
+//! The Teams answer relay's records and sends, and the Messages settings, replayed
+//! against recorded answers (`fixtures/teams_relay/golden.json`).
 
 use std::collections::BTreeMap;
 use std::fs;

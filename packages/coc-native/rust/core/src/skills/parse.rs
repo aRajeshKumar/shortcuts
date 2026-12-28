@@ -1,13 +1,13 @@
 //! `SKILL.md` parsing, ported from `parseSkillMd` in
 //! `packages/coc/src/server/skills/skill-handler.ts`.
 //!
-//! CoC never used a YAML parser here: the TypeScript read four frontmatter
-//! fields with regular expressions and a hand-rolled block-scalar reader. The
-//! same patterns run here through `regress` over UTF-16 code units, which is
-//! JavaScript `RegExp` in non-unicode mode, so `\s`, `.`, `^`/`$` line
-//! terminators and every capture offset mean what they meant in Node. Text is
-//! UTF-16 throughout because the TypeScript cut the description fallback at
-//! 97 code units, which can leave half a surrogate pair.
+//! CoC never used a YAML parser here: older releases read four frontmatter fields
+//! with regular expressions and a hand-rolled block-scalar reader. The same
+//! patterns run here through `regress` over UTF-16 code units, which is JavaScript
+//! `RegExp` in non-unicode mode, so `\s`, `.`, `^`/`$` line terminators and every
+//! capture offset mean what they mean in JavaScript. Text is UTF-16 throughout
+//! because older releases cut the description fallback at 97 code units, which can
+//! leave half a surrogate pair.
 
 use std::sync::LazyLock;
 
@@ -175,7 +175,7 @@ pub fn extract_description_from_markdown(content: &[u16]) -> Option<JsText> {
     Some(line.to_vec())
 }
 
-/// `[a, "b", 'c']` → `a`, `b`, `c`, as the TypeScript split them.
+/// `[a, "b", 'c']` → `a`, `b`, `c`.
 fn parse_list(text: &[u16]) -> Vec<JsText> {
     text.split(|&u| u == u16::from(b','))
         .map(|item| {

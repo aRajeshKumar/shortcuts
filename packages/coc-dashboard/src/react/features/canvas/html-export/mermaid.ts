@@ -37,7 +37,7 @@ export interface InlineMermaidResult {
 }
 
 /**
- * Matches either mermaid block format. Alternative 1 captures the escaped source of a forge `.mermaid-container`
+ * Matches either mermaid block format. Alternative 1 captures the escaped source of a `.mermaid-container`
  * (group 1); alternative 2 captures a plain `language-mermaid` code block (group 2). The container's fixed,
  * non-nested markup (`renderMermaidContainer`) ends in `</code></div></div></div>`, so the lazy body match cannot
  * over-run into a following container.

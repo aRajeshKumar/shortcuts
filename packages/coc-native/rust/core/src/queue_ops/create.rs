@@ -2,10 +2,7 @@
 //! its checks and defaults ([`parse_task`]), then the provider, model and
 //! effort of a new chat ([`prepare_chat`]) and its files ([`save_attachments`]).
 //!
-//! Same rules as coc's `validateAndParseTask` (`routes/queue-shared.ts`),
-//! `prepareTaskForEnqueue` and `decodeChatPayloadAttachments`
-//! (`routes/queue-enqueue.ts`), which Node still uses
-//! for the tasks it makes itself: change both. What a rule needs of the server
+//! The same rules for every task, whoever makes it. What a rule needs of the server
 //! (settings, a provider's models) comes in [`Settings`].
 
 use std::path::Path;
@@ -346,12 +343,6 @@ pub fn may_pick_agent(payload: &Js, on: bool) -> Result<(), String> {
         return Err(AUTO_IS_OFF.into());
     }
     Ok(())
-}
-
-/// The provider whose tiers and models [`prepare_chat`] reads: the task's own
-/// one, or none for the server's default.
-pub fn tier_provider(input: &Js) -> Option<String> {
-    provider(&input.prop("payload").prop("provider")).map(str::to_owned)
 }
 
 /// Settle a checked task's provider, model and effort, and the parts of a new

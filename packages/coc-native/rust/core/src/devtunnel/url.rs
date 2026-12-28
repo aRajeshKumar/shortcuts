@@ -138,7 +138,7 @@ pub fn url_matches_port(url: &str, port: f64) -> bool {
     if !explicit.is_empty() && explicit.parse::<f64>().ok() == Some(port) {
         return true;
     }
-    // The port is spliced into the pattern unescaped, as the TypeScript did.
+    // The port is spliced into the pattern unescaped.
     let Ok(label) = Regex::new(&format!("(^|[-.]){}([-.]|$)", number_string(port))) else {
         return false;
     };

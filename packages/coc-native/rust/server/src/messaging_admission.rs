@@ -75,7 +75,7 @@ type Admitted = Result<(), Failed>;
 pub struct Admission {
     pub chats: ChatDatabase,
     pub queues: TaskQueues,
-    /// Those Node's changes of a chat take too.
+    /// Those every change of a chat takes.
     pub locks: ChatLocks,
     pub settings: LiveConfig,
     pub node: Upstream,
@@ -402,7 +402,7 @@ impl Admission {
         }
     }
 
-    /// Whether a queue has the task, once every change Node made is here.
+    /// Whether a queue has the task, once every change of the queues is stored.
     pub(crate) async fn is_queued(&self, task: &str) -> bool {
         let body = json!({ "repoId": "", "create": false });
         if rpc::query(&self.node, "queue-context", &body).await.is_err() {

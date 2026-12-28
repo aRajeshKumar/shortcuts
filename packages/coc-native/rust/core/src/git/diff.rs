@@ -15,11 +15,9 @@
 //! [`super::GitCommandOptions::success_exit_codes`] exists for.
 //!
 //! The whole dance crosses the boundary once. The two contents are already in
-//! Node's memory, and the TypeScript this replaces spent an `fs.mkdtemp`, two
-//! `fs.writeFile`s, a `spawn` and an `fs.rm` — five round trips — to get them
-//! in front of git. Here the temp directory is a RAII guard, so the cleanup the
-//! TypeScript wrote as a `finally` happens on every path out including an early
-//! `?`, and the header rewrite comes along rather than making a sixth trip.
+//! memory. Here the temp directory is a RAII guard, so the cleanup happens on every
+//! path out including an early `?`, and the header rewrite comes along rather than
+//! making a sixth trip.
 
 use std::path::Path;
 use std::process::Command;
@@ -93,8 +91,7 @@ fn render_no_index_with_context(
     context_lines: Option<u32>,
     options: &GitCommandOptions,
 ) -> Result<String, GitError> {
-    // Dropped at every exit from this function, `?` included — the RAII form of
-    // the `finally { fs.rm(...) }` the TypeScript needed.
+    // Dropped at every exit from this function, `?` included.
     let dir = tempfile::Builder::new().prefix("codex-file-diff-").tempdir().map_err(setup_error)?;
     let before_path = dir.path().join("before");
     let after_path = dir.path().join("after");
@@ -128,11 +125,10 @@ fn render_no_index_with_context(
 /// removed from the file, not a header, and rewriting it would corrupt the
 /// hunk.
 ///
-/// Lines are split on `\r?\n` and rejoined with `\n`, which is what the
-/// TypeScript did — so a `\r` that git printed as part of a CRLF file's content
-/// is dropped from every line but the last. Ported rather than fixed: the
-/// result is display metadata, and the alternative changes what the one caller
-/// has always shown.
+/// Lines are split on `\r?\n` and rejoined with `\n`, which is what older releases
+/// did — so a `\r` that git printed as part of a CRLF file's content is dropped
+/// from every line but the last. Ported rather than fixed: the result is display
+/// metadata, and the alternative changes what the one caller has always shown.
 pub fn rewrite_no_index_headers(diff: &str, before_label: &str, after_label: &str) -> String {
     let mut rewrote_diff_header = false;
     let mut rewrote_before_header = false;

@@ -1,10 +1,9 @@
 //! Conversation appends and truncation: the turn-index claim an append makes,
 //! the activity stamp it leaves on the process, and the destructive rewind.
 //!
-//! An append runs as several calls inside one TypeScript `db.transaction`,
-//! because the turn itself is built by a JavaScript callback from the index
-//! claimed here. Each call runs on the writer connection, so the whole
-//! sequence commits or rolls back together.
+//! An append runs as several calls inside one transaction, because the turn itself
+//! is built by a JavaScript callback from the index claimed here. Each call runs on
+//! the writer connection, so the whole sequence commits or rolls back together.
 
 use super::sql::{integer, optional_text, positional, text};
 use crate::sqlite::{Database, Result, Row, Value};

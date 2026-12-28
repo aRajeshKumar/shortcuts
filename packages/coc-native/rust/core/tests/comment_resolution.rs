@@ -1,5 +1,5 @@
-//! Replays `fixtures/comment_resolution/golden.json` (what coc's TypeScript
-//! resolve-prompt renderers answered) against `comment_resolution`.
+//! Replays `fixtures/comment_resolution/golden.json` (what the resolve-prompt
+//! renderers answered) against `comment_resolution`.
 
 use coc_native_core::comment_resolution::{
     build_diff_resolve_prompt, build_document_resolve_prompt, ResolveCommentItem, ResolveFile,

@@ -55,7 +55,7 @@ pub fn decode_named(full_name: &str, body: &[u8]) -> Read<Vec<u8>> {
     let body = String::from_utf8_lossy(body.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(body));
     // Refuses the half of a surrogate pair, which `Js` would replace.
     serde_json::from_str::<serde_json::Value>(&body).map_err(|error| {
-        // Node's words for an empty body and most that are cut off.
+        // The words for an empty body and most that are cut off.
         let cut_off = error.is_eof().then(|| "Unexpected end of JSON input".to_owned());
         refused(cut_off.unwrap_or_else(|| error.to_string()))
     })?;

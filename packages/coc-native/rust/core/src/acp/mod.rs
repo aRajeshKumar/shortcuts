@@ -23,7 +23,7 @@
 //! - [`freehand`]: the usage and compactions Freehand records outside ACP,
 //!   read from its session journal.
 //!
-//! The idle and wall-clock timers and CoC's tool bridge stay in TypeScript.
+//! The idle and wall-clock timers and CoC's tool bridge are up to the caller.
 
 pub mod client;
 pub mod connection;

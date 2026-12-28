@@ -1,7 +1,6 @@
 //! The preference files (`repository.ts`). Callers pass the file path:
-//! `path.join(dataDir, 'preferences.json')` and
-//! `getRepoDataPath(dataDir, workspaceId, 'preferences.json')` stay in
-//! TypeScript so the paths are built exactly as before.
+//! `path.join(dataDir, 'preferences.json')` and `getRepoDataPath(dataDir,
+//! workspaceId, 'preferences.json')` are up to the caller.
 
 use super::schema::{
     normalize_global_preferences_for_read, validate_global_preferences,
@@ -109,8 +108,8 @@ pub fn update_repo_preferences(
     .map(|changed| changed.unwrap_or_else(|never| match never {}))
 }
 
-/// [`update_repo_preferences`] for an edit that may refuse (the inner `Err`):
-/// then nothing is written, like a change that throws in Node.
+/// [`update_repo_preferences`] for an edit that may refuse (the inner `Err`): then
+/// nothing is written.
 pub fn try_update_repo_preferences<E>(
     file_path: &str,
     policy: &ToolPolicy,

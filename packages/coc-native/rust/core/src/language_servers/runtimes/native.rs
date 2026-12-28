@@ -1,5 +1,5 @@
-//! The probes' defaults: what the TypeScript's `default*` helpers did with
-//! Node's `fs` and `child_process`.
+//! The probes' defaults: what older releases' `default*` helpers did with Node's
+//! `fs` and `child_process`.
 
 use std::path::Path;
 use std::time::Duration;
@@ -9,9 +9,8 @@ use super::npath::NodePath;
 use super::{Probe, RuntimeContext, RuntimeHost};
 use crate::transcripts::json::Json;
 
-/// Answers every probe from this machine. Node-only answers (the packages
-/// CoC bundles, the bundled symbol server) are the caller's to give; here
-/// they are absent.
+/// Answers every probe from this machine. Answers only the caller has (the packages
+/// CoC bundles, the bundled symbol server) are absent here.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NativeHost;
 

@@ -41,14 +41,14 @@ use crate::pr_watches::workspace_of_chat;
 use crate::rpc;
 
 const IDLE: Duration = Duration::from_secs(600);
-/// The longest idle time `COC_CANVAS_EXT_IDLE_TTL_MS` may set, a timer's in Node.
+/// The longest idle time `COC_CANVAS_EXT_IDLE_TTL_MS` may set: the largest `i32`.
 const MAX_IDLE_MS: f64 = 2_147_483_647.0;
 
 const DISABLED: &str = "Canvas extensions are disabled";
 const REMOVING: &str = "Canvas workspace is being removed";
 const NO_CHAT: &str = "Canvas conversation is missing, archived or owned by another workspace";
 
-/// What the host's calls that Node answers are.
+/// The host's calls that the rest of the server answers.
 const CALLBACKS: [&str; 9] = [
     "send",
     "ephemeralQuery",
@@ -69,11 +69,11 @@ pub fn idle_time() -> Duration {
         .map_or(IDLE, |ms| Duration::from_secs_f64(ms / 1000.0))
 }
 
-/// How Node starts an extension; Node says so with whether extensions are on.
+/// How to start an extension, and whether extensions are on.
 #[derive(Clone, Debug, Default, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Runtime {
-    /// The Node command line.
+    /// The Node.js command line.
     pub command: String,
     /// Its arguments before the extension's file.
     pub args: Vec<String>,
@@ -458,7 +458,8 @@ impl CanvasExtensions {
         let runtime = self.state().runtime.clone();
         runtime.check_node()?;
         let id = uuid::Uuid::new_v4().to_string();
-        // Node knows the host by its stream, which also reports what the chat does.
+        // The rest of the server knows the host by its stream, which also reports
+        // what the chat does.
         let opening = json!({
             "host": id, "workspaceId": entry.owner.workspace_id,
             "chatId": entry.owner.process_id, "extensionKey": extension.key,
@@ -507,8 +508,8 @@ impl CanvasExtensions {
         Ok(host)
     }
 
-    /// Answers what an extension asks: about the chat's canvases here, the
-    /// rest by Node.
+    /// Answers what an extension asks: about the chat's canvases here, the rest by the
+    /// rest of the server.
     fn answers(&self, entry: &Arc<Entry>, host: String) -> Answers {
         let (extensions, entry) = (self.clone(), Arc::downgrade(entry));
         Arc::new(move |method, params| {

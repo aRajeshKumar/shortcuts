@@ -174,9 +174,8 @@ fn drain(options: &Parsed) -> Result<Option<Duration>, String> {
     }))
 }
 
-/// Open what this process owns in `home`. `entry` is the script that would
-/// have started Node, `host` and `port` where this server listens, `served` the
-/// calls it answers.
+/// Open what this process owns in `home`. `entry` is the script that started it,
+/// `host` and `port` where this server listens, `served` the calls it answers.
 pub async fn open(
     stores: Stores,
     home: Home,

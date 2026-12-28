@@ -435,8 +435,8 @@ impl Reads {
         Ok(DeleteSandboxResponse { sandbox: Some(removed) })
     }
 
-    /// The sandbox's record (`Undef` when there is none) and what Node knows,
-    /// asked before anything changes.
+    /// The sandbox's record (`Undef` when there is none) and its context, asked before
+    /// anything changes.
     pub async fn known(&self, id: &str) -> Result<(Js, Context), Answer> {
         let record = self.record(id).await?;
         let servers = servers_of(std::slice::from_ref(&record));

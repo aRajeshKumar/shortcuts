@@ -1,6 +1,5 @@
 //! The global `safe.directory` entry Git for Windows needs before it opens a
-//! repository reached through the WSL UNC share — was forge's
-//! `git/safe-directory.ts`.
+//! repository reached through the WSL UNC share.
 //!
 //! Resolving the entry is pure; the default distro (the one input that needs a
 //! `wsl.exe` spawn) is resolved by the caller first. Ensuring it reads the

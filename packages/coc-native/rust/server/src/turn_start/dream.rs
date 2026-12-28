@@ -97,7 +97,7 @@ impl Inner {
             })
         })
         .await?;
-        // What the run is given is on the task, as Node puts it there.
+        // What the run is given is on the task.
         let (payload, asked) = (started.task.prop("payload"), started.task.prop("config"));
         let mut known = vec![("provider", Js::str(&*provider))];
         if model != Js::Undef {

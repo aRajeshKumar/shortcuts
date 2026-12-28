@@ -1,5 +1,5 @@
-//! TTFT / TPS distributions over raw turn performance events, grouped by one
-//! or more dimensions (was forge `ai/turn-performance-stats.ts`).
+//! TTFT / TPS distributions over raw turn performance events, grouped by one or
+//! more dimensions.
 //!
 //! Errored and cancelled turns are left out of every group; a completed turn
 //! without a first output adds no TTFT value, one without token usage no

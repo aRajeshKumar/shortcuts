@@ -41,7 +41,7 @@ pub struct OwnPages {
 }
 
 impl OwnPages {
-    /// `None` when the settings or the repos are left to Node.
+    /// `None` without the settings or the repos.
     pub fn new(
         stores: &Stores,
         (data_dir, config_file): (String, String),
@@ -58,7 +58,7 @@ impl OwnPages {
         })
     }
 
-    /// The Node program that runs JavaScript language servers.
+    /// The Node.js program that runs JavaScript language servers.
     pub fn runs_with(&self, node: &OsStr) {
         let _ = self.node.set(node.to_string_lossy().into_owned());
     }

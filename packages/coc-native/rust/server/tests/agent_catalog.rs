@@ -1,8 +1,7 @@
 //! What coc-server keeps of the agents' command line tools (`agent_catalog.rs`):
-//! how often a tool starts, and with which environment. A script plays the
-//! tool, run with `node`; skipped when `node` is missing. That the answers equal
-//! Node's is checked by coc's
-//! `test/conformance/rust-front-agent-catalog.conformance.test.ts`.
+//! how often a tool starts, and with which environment. A script plays the tool,
+//! run with `node`; skipped when `node` is missing. The answers are recorded in
+//! coc's `test/conformance/rust-front-agent-catalog.conformance.test.ts`.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

@@ -39,7 +39,6 @@ import { buildWkWebView } from './build-wkwebview.mjs';
 import { ensureSubmodule } from './submodules.mjs';
 import { writeSharedGitTypes } from './shared-git-types.mjs';
 import { writeSharedModelTypes } from './shared-model-types.mjs';
-import { writeAgentContractTypes } from './agent-contract-types.mjs';
 import { writeSharedEditorTypes } from './shared-editor-types.mjs';
 import { writeSharedChatTypes } from './shared-chat-types.mjs';
 import { writeRuntimeConstants } from './shared-runtime-constants.mjs';
@@ -326,7 +325,7 @@ export function runBuildNative({ env = process.env, root = packageRoot, build = 
     if (env.COC_NATIVE_STAGE_DIR) return;
     const name = nativeBinaryName();
     for (const generate of generators ?? [
-        writeBaseTypes, writeSharedGitTypes, writeSharedModelTypes, writeAgentContractTypes, writeSharedEditorTypes,
+        writeBaseTypes, writeSharedGitTypes, writeSharedModelTypes, writeSharedEditorTypes,
         writeSharedChatTypes, writeRuntimeConstants, writeSharedHelperTypes, writeReferenceTypes,
     ]) generate(root, name);
 }

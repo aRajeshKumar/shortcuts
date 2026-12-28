@@ -46,8 +46,7 @@ pub const CREATE_REPO: &str = "coc.v1.ProjectService/CreateRepo";
 pub const LIST_REPOS: &str = "coc.v1.ProjectService/ListRepos";
 pub const LIST_CONTEXT_ITEMS: &str = "coc.v1.ProjectService/ListContextItems";
 
-/// Node's query for this computer's name and the clones it runs
-/// (`server/front-events.ts`).
+/// The query for this computer's name and the clones it runs.
 const CLONES_QUERY: &str = "project-clones";
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {

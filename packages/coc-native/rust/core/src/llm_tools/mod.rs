@@ -5,7 +5,7 @@
 //! - [`run`] runs one tool call, or one of the internal operations other
 //!   server code shares with a tool (dotted names such as `decisions.answer`).
 //! - Everything a call reads or changes outside itself (stores, services)
-//!   goes through [`Host`] operations, which coc still answers in TypeScript.
+//!   goes through [`Host`] operations, which the caller answers.
 //!   The operation names and their positional arguments are listed where each
 //!   tool calls them.
 //!

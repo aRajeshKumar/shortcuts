@@ -1,7 +1,7 @@
-//! Replays `fixtures/executor_helpers/golden.json` (what coc's pre-port
-//! TypeScript skill folder resolution, chat-style decision and title text
-//! answered) against `core::executors`. Title prompts and cleanup deliberately
-//! differ to preserve punctuation inside generated titles.
+//! Replays `fixtures/executor_helpers/golden.json` (what the skill folder
+//! resolution, chat-style decision and title text answered) against
+//! `core::executors`. Title prompts and cleanup deliberately differ to preserve
+//! punctuation inside generated titles.
 
 use std::fs;
 use std::path::{Path, PathBuf};

@@ -154,11 +154,6 @@ impl McpScope {
         Self { options, excluded, state: Mutex::default(), stop: CancellationToken::new() }
     }
 
-    /// The servers scripts may use. Starts nothing.
-    pub fn server_names(&self) -> Vec<String> {
-        self.options.servers.iter().map(|server| server.name.clone()).collect()
-    }
-
     pub async fn list_tools(
         &self,
         server: &str,

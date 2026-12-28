@@ -100,9 +100,9 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     });
 }
 
-// ── What Node knows ─────────────────────────────────────────────────────────
+// ── What the rest of the server knows ────────────────────────────────────────
 
-/// Node's `extension-context` answer (coc's `server/rpc/extension-context.ts`).
+/// The `extension-context` answer.
 struct Context {
     answer: Value,
     data_dir: String,
@@ -319,10 +319,8 @@ async fn list_store(
     })
 }
 
-/// A folder that can hold canvas extensions: a row of Node's
-/// `canvas-extension-folders` answer (coc's
-/// `server/canvas-extensions/front-registration.ts`), which has none while
-/// they are turned off.
+/// A folder that can hold canvas extensions: a row of the
+/// `canvas-extension-folders` answer, which has none while they are turned off.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct CanvasFolder {

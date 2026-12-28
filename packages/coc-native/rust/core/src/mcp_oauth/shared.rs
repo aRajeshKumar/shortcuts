@@ -279,7 +279,8 @@ pub(crate) fn js_truthy(value: &Json) -> bool {
     }
 }
 
-/// `ToNumber`, for the relational comparisons the TypeScript made on stored expiries.
+/// `ToNumber`, for the relational comparisons older releases made on stored
+/// expiries.
 pub(crate) fn js_to_number(value: &Json) -> f64 {
     match value {
         Json::Null => 0.0,

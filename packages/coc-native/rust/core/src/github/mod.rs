@@ -1,9 +1,8 @@
 //! GitHub REST client for CoC's git hosting providers.
 //!
-//! This replaces the `@octokit/rest` client `coc-git-providers` used. The
-//! TypeScript adapters keep the mapping into provider-neutral shapes, paging
-//! loops and cancellation checks; everything that touches the wire lives
-//! here:
+//! This replaces the `@octokit/rest` client `coc-git-providers` used. Older
+//! releases adapters keep the mapping into provider-neutral shapes, paging loops
+//! and cancellation checks; everything that touches the wire lives here:
 //!
 //! - [`endpoints`]: the Octokit method names the adapters call
 //!   (`pulls.list`, `checks.listForRef`, ...) and their routes.
@@ -17,7 +16,7 @@
 //! - [`graphql`]: `@octokit/graphql`'s request options, `errors` handling
 //!   and `GraphqlResponseError` message on top of the same transport.
 //! - [`client`]: the async `reqwest` transport (rustls, no OpenSSL). Tokens
-//!   come from the caller; account resolution stays in TypeScript.
+//!   come from the caller; it picks the account.
 //!
 //! Parameters are a [`Json`] object so key order survives: Octokit puts query
 //! parameters and body fields in the order the caller wrote them.

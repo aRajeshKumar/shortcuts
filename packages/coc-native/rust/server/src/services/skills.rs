@@ -103,7 +103,7 @@ pub(super) fn is_update(req: &UpdateExtensionRequest) -> bool {
     changes_auto_detect(req) || req.extension.as_ref().is_some_and(|named| is_id(&named.id))
 }
 
-// ── What Node knows ─────────────────────────────────────────────────────────
+// ── What the rest of the server knows ────────────────────────────────────────
 
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -120,7 +120,7 @@ struct Context {
     repo: Option<Repo>,
     /// For a chat in a sandbox that another server started: what it brought.
     sandbox_plugins: Option<SandboxPlugins>,
-    /// Why Node could not get those ready.
+    /// Why those could not be got ready.
     sandbox_plugins_error: Option<String>,
 }
 
@@ -989,8 +989,8 @@ pub(super) struct Skills {
     chats: ChatDatabase,
 }
 
-/// Runs a change on its own task: a client that goes away must not leave it
-/// half done, or Node without word of it.
+/// Runs a change on its own task: a client that goes away must not leave it half
+/// done, or the rest of the server without word of it.
 async fn to_the_end<T: Send + 'static>(
     change: impl Future<Output = Result<T, Answer>> + Send + 'static,
 ) -> Result<T, Answer> {

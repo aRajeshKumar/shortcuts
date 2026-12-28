@@ -40,9 +40,9 @@ pub fn invalid(message: impl Into<String>) -> Answer {
     ConnectError::new(Code::InvalidArgument, message).into()
 }
 
-// ── What Node knows ─────────────────────────────────────────────────────────
+// ── What the rest of the server knows ────────────────────────────────────────
 
-/// Node's `settings-context` answer (coc's `server/preferences/front-registration.ts`).
+/// The `settings-context` answer.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Context {
@@ -51,7 +51,7 @@ pub struct Context {
     revision: i64,
     /// The bound address, until the config is next saved.
     address: Option<Address>,
-    /// The folder of the repo asked for; `None` for one Node doesn't have.
+    /// The folder of the repo asked for; `None` for one that is not registered.
     pub repo_root: Option<String>,
     /// Folders outside a repo that may be read.
     pub trusted_dirs: Vec<String>,
@@ -121,7 +121,8 @@ impl Context {
             .ok_or_else(|| ConnectError::new(Code::NotFound, "Workspace not found").into())
     }
 
-    /// The task folders of repo `id`, the one asked for; `None` for one Node doesn't have.
+    /// The task folders of repo `id`, the one asked for; `None` for one that is not
+    /// registered.
     pub fn tasks_of(&self, id: &str) -> Option<TaskRepo> {
         let (data_dir, trusted) = (self.data_dir.clone(), self.trusted_dirs.clone());
         Some(TaskRepo::new(data_dir, id.to_owned(), self.repo_root.clone()?, trusted))
@@ -289,7 +290,8 @@ pub fn unchanged(answer: GetSettingsResponse) -> UpdateSettingsResponse {
     UpdateSettingsResponse { values, defaults, sources, revision, restart_required: false }
 }
 
-/// UpdateSettings on the config file or a preferences file, and Node told.
+/// UpdateSettings on the config file or a preferences file, and the rest of the
+/// server told.
 pub async fn update(
     node: &Upstream,
     context: &Context,

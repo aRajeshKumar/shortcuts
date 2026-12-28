@@ -42,7 +42,7 @@ struct Script {
     /// Columns of the terminal; `None` when the stream is not one.
     stdout_columns: Option<usize>,
     stderr_columns: Option<usize>,
-    /// The Node that runs the script, and the script: what `coc serve` starts.
+    /// The Node.js that runs the script, and the script: what `coc serve` starts with.
     node: Option<String>,
     entry: Option<String>,
     /// Made once `coc serve` answers, for the script.

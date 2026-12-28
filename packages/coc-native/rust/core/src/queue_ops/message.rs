@@ -1,9 +1,7 @@
 //! A message to a chat that is there already: its checks and defaults, and its
 //! files. Gives what coc's `ProcessMessageDeliveryService` delivers.
 //!
-//! Same rules as `sendMessage` in coc's `processes/chat-message-ops.ts` and
-//! `normalizeFollowUpInput`, which Node still uses for the messages it sends
-//! itself: change both.
+//!
 
 use std::fs;
 use std::path::Path;

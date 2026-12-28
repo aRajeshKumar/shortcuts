@@ -18,8 +18,7 @@
 //! lengths and number text match what V8 did.
 //!
 //! `rust/core/tests/fixtures/comments/golden.json` and
-//! `rust/core/tests/fixtures/task_comments/golden.json` pin the TypeScript
-//! this replaced.
+//! `rust/core/tests/fixtures/task_comments/golden.json` pins the answers.
 
 pub mod ask_ai;
 pub mod items;

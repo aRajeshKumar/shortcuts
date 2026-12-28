@@ -40,7 +40,7 @@ const NOTE_MODEL: &str = "claude-sonnet-4.6";
 /// `default`.
 const CLAUDE_WINDOWS_FILE: &str = "claude-context-windows.json";
 
-/// Node's answer to `turn-context` (coc's `server/executors/front-turns.ts`).
+/// The answer to `turn-context`.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Context {
@@ -110,7 +110,7 @@ fn message(answer: Answer) -> String {
 }
 
 async fn ask_node(node: &Upstream, name: &str, body: &Value) -> Result<Value, String> {
-    // Cloning a project's repos has no limit of its own in Node either.
+    // Cloning a project's repos has no limit of its own.
     let answer = rpc::query_and_wait(node, name, body).await;
     answer.map_err(|error| format!("The turn was not prepared: {error}"))
 }
@@ -583,7 +583,7 @@ async fn settings(
     };
     let timeout = ask.config["timeoutMs"].as_f64().filter(|_| first);
     Ok(Settings {
-        // The runner's: Node says it with the turn.
+        // The runner's: it comes with the turn.
         sign_ins: false,
         provider: provider.to_owned(),
         chat_mode: chat_mode.to_owned(),

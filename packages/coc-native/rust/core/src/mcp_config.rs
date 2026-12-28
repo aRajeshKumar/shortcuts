@@ -9,9 +9,9 @@
 //! server off. Values keep JavaScript `JSON.parse` semantics
 //! ([`crate::transcripts::json::Json`]): key order, duplicate keys, numbers.
 //!
-//! [`McpConfigCache`] keeps one result per file path, as the TypeScript did,
-//! until it is invalidated or a reload is forced. The caller picks the paths
-//! (home directory, working directory) and does the logging.
+//! [`McpConfigCache`] keeps one result per file path, until it is invalidated or a
+//! reload is forced. The caller picks the paths (home directory, working directory)
+//! and does the logging.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -99,10 +99,9 @@ fn all_tools() -> Json {
     Json::Arr(vec![Json::Str("*".to_owned())])
 }
 
-/// Global servers pass through; a missing or empty `tools` becomes `["*"]`
-/// (in place when the key exists, appended otherwise, like `{ ...server, tools }`).
-/// A server that is not an object failed the TypeScript load (`'command' in
-/// server` throws), so it fails here too.
+/// Global servers pass through; a missing or empty `tools` becomes `["*"]` (in
+/// place when the key exists, appended otherwise, like `{ ...server, tools }`). A
+/// server that is not an object fails to load (`'command' in server` throws).
 fn select_global(config: &Json) -> Result<McpServers, String> {
     let Some(servers) = entries(config.get("mcpServers")) else {
         return Ok(Vec::new());

@@ -52,7 +52,7 @@ struct Shared {
     read: Read,
     state: Mutex<State>,
     open: OpenRepos,
-    /// Set once Node is healthy.
+    /// Set once the server has started.
     node: OnceLock<Upstream>,
 }
 

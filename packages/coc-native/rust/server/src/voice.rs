@@ -33,9 +33,9 @@ use crate::rpc::{self, Upstream};
 use crate::services::{failed, query_failed, Answer, Code, ConnectError, Registry};
 use crate::transforms::{Transform, Transforms};
 
-/// Node's `voice-context` query: the live configuration and the data folder.
+/// The `voice-context` query: the live configuration and the data folder.
 const CONTEXT_QUERY: &str = "voice-context";
-/// Node's `dictation-ai` query: a small AI model's reply to a prompt.
+/// The `dictation-ai` query: a small AI model's reply to a prompt.
 const AI_QUERY: &str = "dictation-ai";
 /// The model asked here (coc's `ONE_SHOT_DEFAULT_MODEL`).
 const AI_MODEL: &str = "gpt-6-luna";
@@ -70,7 +70,7 @@ impl From<Config> for VoiceConfig {
     }
 }
 
-/// Why an operation failed, as Node's `VoiceOpError` names it.
+/// Why an operation failed.
 #[derive(Clone, Copy)]
 enum Kind {
     Disabled,
@@ -331,7 +331,7 @@ pub fn register(
 struct Service {
     node: Upstream,
     voice: Voice,
-    /// `None` when Node starts the agents' tools, and asks the AI model.
+    /// Asks the AI model.
     transforms: Option<Transforms>,
 }
 

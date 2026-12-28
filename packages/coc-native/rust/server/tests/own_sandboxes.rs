@@ -1,8 +1,8 @@
-//! What the sandboxes ask when no Node server runs (`own_sandboxes.rs`). That
-//! a server without Node makes, closes, restores and purges them as Node does
-//! is coc's `test/conformance/rust-front-sandbox-owner.conformance.test.ts`;
-//! here is what keeps a sandbox that is in use from closing, and what an ended
-//! turn leaves on its record.
+//! What the sandboxes ask (`own_sandboxes.rs`). Making, closing, restoring and
+//! purging them is in coc's
+//! `test/conformance/rust-front-sandbox-owner.conformance.test.ts`; here is what
+//! keeps a sandbox that is in use from closing, and what an ended turn leaves on
+//! its record.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -98,7 +98,7 @@ impl Setup {
     }
 
     async fn ask(&self, name: &str, body: Value) -> Result<Value, String> {
-        self.own.answer(name, &body).await.expect("answered without Node")
+        self.own.answer(name, &body).await.expect("answered")
     }
 
     /// One operation of the engine: `{ok?}` or `{error}`.

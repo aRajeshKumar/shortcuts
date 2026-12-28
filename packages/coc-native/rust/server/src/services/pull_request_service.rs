@@ -51,7 +51,7 @@ const THREAD_STATUSES: [&str; 6] =
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let actions = Actions::new(context.node.clone());
-    // Node asks for new lists of the repos that open pages show.
+    // New lists are asked for of the repos that open pages show.
     let _ = context.stores.pull_requests.set(actions.clone());
     method(registry, &actions, "ListPullRequests", list);
     method(registry, &actions, "GetPullRequest", get);

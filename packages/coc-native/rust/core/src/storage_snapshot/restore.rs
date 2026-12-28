@@ -101,9 +101,9 @@ pub(super) fn repo_path(
     }
 }
 
-/// Collect `queues.json` of every repo directory as queue snapshots
-/// `{ repoRootPath, repoId, pending, history, isPaused? }`. A parsed `null`
-/// file throws the `TypeError` the TypeScript threw.
+/// Collect `queues.json` of every repo directory as queue snapshots `{
+/// repoRootPath, repoId, pending, history, isPaused? }`. A parsed `null` file
+/// throws the `TypeError` older releases threw.
 pub fn collect_queues(data_dir: &str) -> Result<Collected, Thrown> {
     let mut collected = Collected::default();
     for repo in list_repo_dirs(data_dir).map_err(Thrown::error)? {

@@ -1,4 +1,4 @@
-//! Replays what the TypeScript decision and worktree request rules answered
+//! Replays what the decision and worktree request rules answered
 //! (`fixtures/decisions/golden.json`).
 
 use coc_native_core::ralph::json::Js;

@@ -70,10 +70,10 @@ struct LiveRequest {
     max: usize,
 }
 
-/// Node's answer to a question, or its handler's error.
+/// The answer to a question, or its handler's error.
 type Answer = Result<Value, String>;
 
-/// Why a question to Node has no answer.
+/// Why a question to the rest of the server has no answer.
 enum AskError {
     /// The handler failed with this message.
     Failed(String),
@@ -81,7 +81,7 @@ enum AskError {
     Over,
 }
 
-/// The way out of a run: its lines, and the questions waiting for Node.
+/// The way out of a run: its lines, and the questions waiting for an answer.
 struct Out {
     lines: mpsc::UnboundedSender<Value>,
     /// `None` once the run is over.
@@ -98,8 +98,8 @@ impl Out {
         self.emit(json!({ "kind": "log", "level": level, "message": message, "fields": fields }));
     }
 
-    /// Ask Node; the answer comes on the receiver, which closes when the
-    /// question is dropped.
+    /// Ask the rest of the server; the answer comes on the receiver, which closes when
+    /// the question is dropped.
     fn ask(&self, kind: &str, payload: &Value) -> (u64, oneshot::Receiver<Answer>) {
         let (tx, rx) = oneshot::channel();
         let id = {

@@ -3,11 +3,11 @@
 //! definition schema, file-pattern matching, server selection, project-root
 //! discovery, workspace search paths and workspace language detection.
 //!
-//! Everything here is language-neutral: a definition says which files it
-//! claims and how its server starts, and nothing knows about a particular
-//! language. Strings follow JavaScript semantics where the TypeScript relied
-//! on them (UTF-16 lengths and ordering, `trim`, `RegExp`), and definitions
-//! keep their key order so the JSON written back reads as it did.
+//! Everything here is language-neutral: a definition says which files it claims and
+//! how its server starts, and nothing knows about a particular language. Strings
+//! follow JavaScript semantics where older releases relied on them (UTF-16 lengths
+//! and ordering, `trim`, `RegExp`), and definitions keep their key order so the
+//! JSON written back reads as it did.
 
 pub mod archive_install;
 pub mod client_requests;

@@ -1,5 +1,5 @@
-//! Replays what the TypeScript chat guards and changes answered before they
-//! moved here (`fixtures/chat_rules/golden.json`).
+//! Replays what the chat guards and changes answered
+//! (`fixtures/chat_rules/golden.json`).
 
 use crate::chat_database;
 use coc_native_core::processes::chat_rules;

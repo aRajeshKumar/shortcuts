@@ -1,6 +1,6 @@
-//! The `dreams` documents collection: each workspace's `cards` and `runs`
-//! lists, one JSON record each in the shared `documents` table, and every
-//! card and run transition (`DreamStore` in TypeScript).
+//! The `dreams` documents collection: each workspace's `cards` and `runs` lists,
+//! one JSON record each in the shared `documents` table, and every card and run
+//! transition.
 //!
 //! Each operation reads, changes and writes its list in one transaction on
 //! the writer connection, so calls join an enclosing

@@ -18,7 +18,7 @@ use crate::chat_database::ChatDatabase;
 
 const SANDBOX_PREFIX: &str = "sandbox-";
 
-/// The chat's place, as Node prepared it.
+/// The chat's place, once prepared.
 #[derive(Clone, Debug, Default)]
 pub struct Asked {
     pub repo_id: String,
@@ -116,7 +116,7 @@ fn read(database: &Database, known: &Known, asked: &Asked) -> Result<Found, Answ
 }
 
 /// The environment's variables. A turn runs without those of an environment that
-/// was deleted or can't be read, as it does in Node.
+/// was deleted or can't be read.
 fn environment_of(data_dir: &str, id: &str) -> Option<Js> {
     let env = saved_environments::process_env(data_dir, id).unwrap_or_else(|error| {
         eprintln!("[coc-server] could not read environment {id}: {}", error.message);

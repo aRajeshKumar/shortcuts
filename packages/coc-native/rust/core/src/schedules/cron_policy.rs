@@ -1,9 +1,8 @@
 //! What a cron tick does, and how ticks and user actions change a cron.
 //!
 //! Ported from coc's `CronExecutor` and cron ops. Instants arrive as epoch
-//! milliseconds the caller parsed with `Date` rules (`NaN` for an invalid
-//! date) and leave as `toISOString` text. Timers, the queue and events stay
-//! in TypeScript.
+//! milliseconds the caller parsed with `Date` rules (`NaN` for an invalid date) and
+//! leave as `toISOString` text. Timers, the queue and events are up to the caller.
 
 use super::iso_from_ms;
 use crate::store::cron::CronRecord;

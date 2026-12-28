@@ -1,6 +1,5 @@
 //! The sandbox manager: turns repo URLs into a folder of worktrees made from a
-//! shared clone cache, and closes, restores and cleans them up (was coc's
-//! `SandboxManager`, which Node keeps for when it owns the sandboxes).
+//! shared clone cache, and closes, restores and cleans them up.
 //!
 //! Under a location (`sandboxes.location`): `repos/` holds one bare clone per
 //! URL, `<id>/<repo>/` one worktree per repo, `warm/` the state of spare

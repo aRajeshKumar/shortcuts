@@ -114,7 +114,7 @@ pub fn resolve_instruction_mode(value: Option<&Json>) -> &'static str {
     }
 }
 
-/// Every text constant the TypeScript exported, keyed by its old name.
+/// Every text constant, by name.
 pub fn constants() -> Json {
     serde_json::json!({
         "CHAT_MODE_DIRECTIVE_TAG": chat_mode::CHAT_MODE_DIRECTIVE_TAG,
@@ -132,9 +132,8 @@ pub fn constants() -> Json {
     })
 }
 
-/// Runs one synchronous operation by its TypeScript name on JSON arguments
-/// (an array), answering JSON; `undefined` answers JSON `null`'s absence as
-/// `None`.
+/// Runs one synchronous operation by its name on JSON arguments (an array),
+/// answering JSON; `undefined` answers JSON `null`'s absence as `None`.
 pub fn call(op: &str, args: &Json) -> Result<Option<Json>, String> {
     let empty = Vec::new();
     let args = args.as_array().unwrap_or(&empty);

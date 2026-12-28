@@ -63,7 +63,7 @@ pub trait Runner: Send + Sync {
     async fn run(&self, turn: Turn, cancel: CancellationToken) -> Outcome;
 }
 
-/// A line of `run-task`: Node has done what comes before the turn, or the task is over.
+/// A line of `run-task`: what comes before the turn is done, or the task is over.
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum Line<T> {
@@ -71,8 +71,8 @@ enum Line<T> {
     Ended(Ended),
 }
 
-/// Has Node run the task, which sends the turn of one of `providers` back for
-/// `run_turn` to run. That answers Node's `ServerTurnEnd`.
+/// Runs the task: `run-task` sends the turn of one of `providers` back for
+/// `run_turn` to run, whose answer it takes as the task's end.
 pub(crate) async fn run_task<T, F>(
     node: &Upstream,
     turn: &Turn,

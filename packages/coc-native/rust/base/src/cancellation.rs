@@ -2,9 +2,9 @@
 //!
 //! The token is tokio-util's [`CancellationToken`] (tokio is already in the
 //! workspace through napi's `tokio_rt`): cloneable, hierarchical via
-//! `child_token()`, checkable synchronously with `is_cancelled()` and
-//! awaitable with `cancelled()`. The helpers here add the TypeScript
-//! `throwIfCancelled` contract on top, returning a `CANCELLED` [`CocError`].
+//! `child_token()`, checkable synchronously with `is_cancelled()` and awaitable
+//! with `cancelled()`. The helpers here add a check that returns a `CANCELLED`
+//! [`CocError`].
 
 pub use tokio_util::sync::{CancellationToken, DropGuard, WaitForCancellationFuture};
 

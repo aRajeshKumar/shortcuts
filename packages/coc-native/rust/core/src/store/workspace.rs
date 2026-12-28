@@ -127,9 +127,8 @@ pub fn rename_workspace_id(database: &Database, old_id: &str, new_id: &str) -> R
         {
             return Ok(false);
         }
-        // A metadata envelope that is not a JSON object is replaced by one
-        // holding only the workspace id, as the TypeScript `{ ...parsed }` did
-        // for unparseable metadata.
+        // A metadata envelope that is not a JSON object is replaced by one holding
+        // only the workspace id.
         database
             .prepare(
                 "UPDATE processes SET metadata = CASE \

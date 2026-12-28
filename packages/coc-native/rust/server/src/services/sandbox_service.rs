@@ -65,7 +65,7 @@ const RESTART_THREAD: &str = "coc.v1.SandboxService/RestartSandboxThread";
 const LIST_SANDBOX_THREADS: &str = "coc.v1.SandboxService/ListSandboxThreads";
 pub const DELETE_SANDBOX_THREAD: &str = "coc.v1.SandboxService/DeleteSandboxThread";
 
-/// Node's query for what only it knows (`server/front-events.ts`).
+/// The query for what only it knows.
 const CONTEXT_QUERY: &str = "sandbox-context";
 pub const NO_HOST: &str = "This server does not host sandboxes";
 
@@ -149,12 +149,12 @@ pub fn invalid(message: &str) -> Answer {
     ConnectError::new(Code::InvalidArgument, message).into()
 }
 
-/// `/^[A-Za-z0-9]+$/`, Node's `sandboxId`.
+/// `/^[A-Za-z0-9]+$/`.
 pub fn is_sandbox_id(id: &str) -> bool {
     !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric())
 }
 
-/// What Node answers to `sandbox-context`.
+/// The answer to `sandbox-context`.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Context {
@@ -200,7 +200,7 @@ impl Context {
         })
     }
 
-    /// Refused, as in Node, on a server without a sandbox host.
+    /// Refused on a server without a sandbox host.
     pub async fn ask(node: &Upstream, servers: &BTreeSet<String>) -> Result<Self, Answer> {
         let answer = query(node, CONTEXT_QUERY, &json!({ "servers": servers }))
             .await
@@ -220,7 +220,7 @@ pub async fn list_sandboxes(reads: Reads) -> Result<ListSandboxesResponse, Answe
     let read = database.clone();
     let records = blocking(move || read_records(&read)).await;
     let servers = records.as_ref().map(|records| servers_of(records)).unwrap_or_default();
-    // Node refuses before it reads anything when it has no sandbox host.
+    // Refused before anything is read when there is no sandbox host.
     let mut context = Context::ask(&reads.node, &servers).await?;
     context.measurements = reads.sandboxes.disk().measurements();
     let records = records.map_err(|error| failed("reading the sandboxes", error))?;
@@ -320,9 +320,9 @@ impl Host for NoHost {
 pub fn chat_facts(database: &Database, workspace: &Js) -> Result<Js, String> {
     let workspace_id = match workspace {
         Js::Str(id) => Some(id.clone()),
-        // `workspaceId: undefined` reads every chat, as in Node.
+        // `workspaceId: undefined` reads every chat.
         Js::Undef | Js::Null => None,
-        // The addon refuses it, and Node reads that as no chats.
+        // An address nothing can be read for has no chats.
         _ => return Ok(Js::Arr(vec![])),
     };
     let filter = ProcessFilter { workspace_id, exclude_conversation: true, ..Default::default() };

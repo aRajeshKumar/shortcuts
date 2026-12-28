@@ -8,7 +8,7 @@ fn win32_drive_paths_resolve_as_given() {
     assert_eq!(node_path_resolve(true, r"\\srv\share\x"), r"\\srv\share\x");
 }
 
-/// `\x` takes the working directory's drive, as Node does.
+/// `\x` takes the working directory's drive.
 #[cfg(windows)]
 #[test]
 fn win32_rooted_path_takes_the_working_directory_drive() {

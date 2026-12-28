@@ -263,9 +263,8 @@ impl ThreadReports {
         Documents::new(database, THREADS).map_err(|error| error.to_string())
     }
 
-    /// The channel's, or the data folder's when no Node server opened the
-    /// channel. A wrong one would find no sandbox, and every thread would look
-    /// lost.
+    /// The channel's, or the data folder's when the channel is not open. A wrong one
+    /// would find no sandbox, and every thread would look lost.
     fn own_identity(&self) -> Result<String, String> {
         if let Some(identity) = self.0.parts.links.identity() {
             return Ok(identity);
@@ -289,8 +288,8 @@ impl ThreadReports {
         PeerClient::new(&self.0.parts.links, server, REQUEST_TIMEOUT).map_err(|error| error.message)
     }
 
-    /// The link of a thread changed here or in Node, or it was forgotten: a
-    /// listing read before now does not know it.
+    /// The link of a thread changed, or it was forgotten: a listing read before now
+    /// does not know it.
     pub fn changed(&self, id: &str, gone: bool) {
         let mut state = self.state();
         if gone {
@@ -315,7 +314,8 @@ impl ThreadReports {
         }
     }
 
-    /// Node hears of a link changed here, as of one `sandbox_thread_asks` changed.
+    /// The rest of the server hears of a link changed here, as of one
+    /// `sandbox_thread_asks` changed.
     async fn tell(&self, project: &str, id: &str) {
         if let Ok(reads) = self.reads() {
             let body = json!({ "projectId": project, "id": id });
@@ -442,8 +442,8 @@ impl ThreadReports {
         }
     }
 
-    /// What `ListSandboxThreads` needs of the other servers: Node's
-    /// `FrontThreadListing`, with the links as stored before any host was read.
+    /// What `ListSandboxThreads` needs of the other servers, with the links as stored
+    /// before any host was read.
     pub async fn front_listing(&self, project: &str) -> Result<Js, String> {
         let (threads, of) = (self.threads()?, project.to_owned());
         let links = blocking(move || {
@@ -1046,8 +1046,7 @@ impl ThreadReports {
         Ok(())
     }
 
-    /// Offers a report to the chat that started the thread, through Node's
-    /// reporter: `ThreadRunReportOutcome`.
+    /// Offers a report to the chat that started the thread: `ThreadRunReportOutcome`.
     async fn offer(&self, report: &Js) -> Js {
         let reads = match self.reads() {
             Ok(reads) => reads,

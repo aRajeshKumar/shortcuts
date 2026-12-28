@@ -1,5 +1,5 @@
-//! ExtensionService's MCP servers with a fake Node server. Real ones are
-//! asked by coc's
+//! ExtensionService's MCP servers with a stand-in for the rest of the server. Real
+//! ones are asked by coc's
 //! `test/conformance/rust-front-mcp-servers.conformance.test.ts`.
 
 use crate::common::Front;
@@ -36,7 +36,7 @@ async fn keeps_the_definitions_here_and_asks_node_for_their_state() {
     let status =
         |i: usize| (&listed["extensions"][i]["id"], &listed["extensions"][i]["mcp"]["status"]);
     assert_eq!(status(0), (&json!("mcp:docs"), &json!("ok")));
-    // Added after Node read the file.
+    // Added after the rest of the server read the file.
     assert_eq!(status(1), (&json!("mcp:new"), &json!("unknown")));
 
     front.node_got();
@@ -47,7 +47,7 @@ async fn keeps_the_definitions_here_and_asks_node_for_their_state() {
     let read = |file| -> Value { serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap() };
     assert_eq!(read(&global), json!({ "mcpServers": { "docs": { "command": "docs" } } }));
     assert_eq!(read(&config), json!({ "servers": { "new": { "command": "n" } } }));
-    // Node caches both files, so it hears of both.
+    // The rest of the server caches both files, so it hears of both.
     let got = front.node_got();
     let told = got.iter().filter(|(path, _)| path.ends_with("/event/mcp-config-changed"));
     let told: Vec<Value> = told.map(|(_, body)| serde_json::from_str(body).unwrap()).collect();

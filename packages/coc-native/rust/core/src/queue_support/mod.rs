@@ -8,8 +8,7 @@
 //! coc keeps the queue/executor wiring, the PR gate orchestration over the
 //! queue manager, and the SQLite persistence glue over queue events.
 //!
-//! `rust/core/tests/fixtures/queue_support/golden.json` pins the TypeScript
-//! this replaced.
+//! `rust/core/tests/fixtures/queue_support/golden.json` pins the answers.
 
 pub(crate) use coc_base::js_text::js_trim;
 

@@ -15,16 +15,16 @@
 //!   crosses the end (`5-1`, `SAT-MON`, `22-6`) is refused with the two-part way to
 //!   write it.
 //! - [`parse_cron`] and [`next_cron_time`] read what is already stored, and
-//!   stay pinned to the TypeScript they replaced
+//!   stay pinned
 //!   (`tests/fixtures/cron/golden.json`, from `generate-golden.cjs`: DST gaps
 //!   and folds, `parseInt` rules, JavaScript `Date` local-time arithmetic), so
 //!   a schedule saved before the check existed still loads. [`inspect_cron`]
 //!   reports on any expression without failing; one that never runs shows its
 //!   reason and can be corrected.
 //!
-//! The only differences from the TypeScript are expressions it never finished
-//! parsing: a zero step over a non-empty range is [`CronError::ZeroStep`], and
-//! a range whose bounds are past `Number.MAX_VALUE` matches nothing. Ranges are
+//! The only differences from older releases are expressions they never finished
+//! parsing: a zero step over a non-empty range is [`CronError::ZeroStep`], and a
+//! range whose bounds are past `Number.MAX_VALUE` matches nothing. Ranges are
 //! expanded only over the values a `Date` getter can produce.
 //!
 //! Time zones come from the tz database bundled into the binary, on every
@@ -50,8 +50,7 @@ use jiff::tz::{TimeZone, TimeZoneDatabase};
 pub enum CronError {
     /// Not exactly five whitespace-separated fields.
     FieldCount(usize),
-    /// A zero step over a non-empty range, which never terminates in the
-    /// TypeScript parser.
+    /// A zero step over a non-empty range, which never terminates in the parser.
     ZeroStep,
     /// The expression would never run; the reason is plain words for the person
     /// who wrote it.
@@ -180,7 +179,7 @@ pub fn resolve_time_zone(name: &str) -> TimeZone {
 
 /// The first minute after `after_ms` (ms since the epoch) that `expr` matches
 /// in `tz`, as ms since the epoch, or `None` when nothing matches within 366
-/// days. The TypeScript `nextCronTime(expr, after)` with the process in `tz`.
+/// days.
 pub fn next_cron_time(expr: &str, after_ms: i64, tz: &TimeZone) -> Result<Option<i64>, CronError> {
     let fields = parse_cron(expr)?;
     date::next_after(&fields, after_ms, tz)

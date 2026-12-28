@@ -1,6 +1,5 @@
-//! Robot reactions, own `@coc` commands and the chat history sent along with
-//! them, replayed against what the TypeScript they replaced answered
-//! (`fixtures/teams_requests/golden.json`).
+//! Robot reactions, own `@coc` commands and the chat history sent along with them,
+//! replayed against recorded answers (`fixtures/teams_requests/golden.json`).
 
 use coc_native_core::messaging::teams::AnswerError;
 use coc_native_core::messaging::teams_history::{CommandHistory, ReactionHistory};

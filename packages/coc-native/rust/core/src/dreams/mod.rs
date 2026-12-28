@@ -13,11 +13,10 @@
 //! - [`idle`]: whether a workspace is idle enough for an idle run, and the
 //!   scheduling limits.
 //!
-//! The chats, the AI steps and the queue stay in TypeScript. Ported from
-//! `packages/coc/src/server/dreams/*.ts`; `tests/fixtures/dreams/golden.json`
-//! pins the TypeScript it replaced. Records are [`Json`] values so key order,
-//! number spelling and unknown fields survive as `JSON.parse` /
-//! `JSON.stringify` kept them.
+//! The chats, the AI steps and the queue are up to the caller. Ported from
+//! `packages/coc/src/server/dreams/*.ts`; `tests/fixtures/dreams/golden.json` pins
+//! the answers. Records are [`Json`] values so key order, number spelling and
+//! unknown fields survive as `JSON.parse` / `JSON.stringify` kept them.
 
 pub mod analysis;
 pub mod candidate;

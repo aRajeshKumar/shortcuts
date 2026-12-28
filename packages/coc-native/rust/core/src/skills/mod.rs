@@ -2,14 +2,10 @@
 //! read each `SKILL.md`, parse its frontmatter, and list its `references/` and
 //! `scripts/` files.
 //!
-//! Pinned to the TypeScript it replaced (`readInstalledSkills`,
-//! `getSkillDetail` and `parseSkillMd` from
-//! `packages/coc/src/server/skills/skill-handler.ts`) by
-//! `tests/fixtures/skills/golden.json`. `lists` merges the folders a workspace
-//! reads and `mirror` copies bundled skills to a provider's folder, both pinned
-//! by `tests/fixtures/skill_lists/golden.json`. `retired` deletes the copies of
-//! skills CoC no longer ships. The per-workspace cache stays in
-//! TypeScript.
+//! Pinned by `tests/fixtures/skills/golden.json`. `lists` merges the folders a
+//! workspace reads and `mirror` copies bundled skills to a provider's folder, both
+//! pinned by `tests/fixtures/skill_lists/golden.json`. `retired` deletes the copies
+//! of skills CoC no longer ships. The per-workspace cache is up to the caller.
 
 pub mod effective;
 pub mod folder;

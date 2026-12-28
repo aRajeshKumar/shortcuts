@@ -5,12 +5,12 @@
 //! merge, the status changes of the PR watch operations and the action
 //! executor's route.
 //!
-//! Every function is pure. A state change is an ordered [`Patch`]: the
-//! caller assigns each value to the path on its own JavaScript object, in
-//! order, so the persisted key order is the one the old TypeScript wrote
-//! (an assignment keeps an existing key's slot, a new key goes last, and
-//! `None` assigns `undefined`, which `JSON.stringify` drops). Timers,
-//! store writes, change events and provider calls stay in coc.
+//! Every function is pure. A state change is an ordered [`Patch`]: the caller
+//! assigns each value to the path on its own JavaScript object, in order, so the
+//! persisted key order is the one older releases wrote (an assignment keeps an
+//! existing key's slot, a new key goes last, and `None` assigns `undefined`, which
+//! `JSON.stringify` drops). Timers, store writes, change events and provider calls
+//! stay in coc.
 
 use std::collections::BTreeMap;
 

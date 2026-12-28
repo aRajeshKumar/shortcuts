@@ -1,7 +1,7 @@
-//! The language-server connection: LSP framing and classification sans IO,
-//! and the client against the scripted server the TypeScript boundary test
-//! also drives (`packages/coc-native/test/fixtures/lsp/scripted-server.cjs`).
-//! Without `node` on `PATH` the process tests are skipped.
+//! The language-server connection: LSP framing and classification sans IO, and the
+//! client against the scripted server
+//! (`packages/coc-native/test/fixtures/lsp/scripted-server.cjs`). Without `node` on
+//! `PATH` the process tests are skipped.
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};

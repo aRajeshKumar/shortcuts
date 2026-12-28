@@ -1,6 +1,5 @@
-//! Replays `fixtures/notes_files/golden.json`: what coc's TypeScript notes
-//! folder answered before `notes_files`, `notes_fs::sorted` and
-//! `store::note_chat` replaced it.
+//! Replays `fixtures/notes_files/golden.json`: what the notes folder answered
+//! before `notes_files`, `notes_fs::sorted` and `store::note_chat` replaced it.
 //!
 //! - `tree`: scans and the order the sidebar got.
 //! - `paths`: note path normalization and section folders.

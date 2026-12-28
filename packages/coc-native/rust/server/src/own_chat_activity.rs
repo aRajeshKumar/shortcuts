@@ -64,7 +64,8 @@ pub fn activity(chats: &ChatDatabase, body: &Value) -> Option<mpsc::UnboundedRec
     Some(lines)
 }
 
-/// The replies that Node streams: none. It stays open until its reader leaves.
+/// The replies of turns that run outside this process: none. It stays open until
+/// its reader leaves.
 pub fn replies() -> mpsc::UnboundedReceiver<Value> {
     let (to, lines) = mpsc::unbounded_channel();
     tokio::spawn(async move { to.closed().await });

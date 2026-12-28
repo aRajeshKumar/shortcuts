@@ -1,6 +1,6 @@
-//! Replays `fixtures/schedules/golden.json`, recorded from coc's pre-port
-//! TypeScript: the cron, wakeup and schedule-run stores, repo schedule
-//! overrides, the `on:` block parser and the repo schedule loader.
+//! Replays `fixtures/schedules/golden.json`: the cron, wakeup and schedule-run
+//! stores, repo schedule overrides, the `on:` block parser and the repo schedule
+//! loader.
 
 use std::path::Path;
 

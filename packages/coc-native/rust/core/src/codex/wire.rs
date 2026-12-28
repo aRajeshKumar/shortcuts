@@ -1,8 +1,7 @@
 //! Codex app-server's inbound classification, sans IO.
 //!
-//! Lines come from [`crate::jsonrpc_stdio::Framing::Readline`] and are
-//! classified the way the TypeScript client's `JSON.parse` + property checks
-//! did:
+//! Lines come from [`crate::jsonrpc_stdio::Framing::Readline`] and are classified
+//! the way the client's `JSON.parse` + property checks did:
 //!
 //! - a truthy `method` with any `id` (even `null`) is a server→client request,
 //!   refused with `-32601 CoC does not handle <String(method)>`; its event
@@ -13,8 +12,8 @@
 //!   `error.message ?? 'Codex app-server error'` and `error.code` as sent,
 //!   else `result` as sent (absent stays absent).
 //!
-//! Everything else is ignored, including top-level `null`, which made the
-//! TypeScript throw from its `readline` handler.
+//! Everything else is ignored, including top-level `null`, which made older
+//! releases throw from its `readline` handler.
 
 use serde_json::value::RawValue;
 

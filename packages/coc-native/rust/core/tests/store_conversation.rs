@@ -1,5 +1,4 @@
-//! Conversation appends and truncation of `store::conversation`. forge's
-//! append and truncate suites cover the full flow through the addon.
+//! Conversation appends and truncation of `store::conversation`.
 
 use crate::chat_database;
 use coc_native_core::sqlite::{Database, Parameters, Row, Value};

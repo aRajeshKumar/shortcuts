@@ -51,7 +51,7 @@ enum Looked {
     Error(String),
 }
 
-/// Looks at a repo's pull request. Fails when Node could not be asked.
+/// Looks at a repo's pull request. Fails when the server could not be asked.
 type Look = Arc<dyn Fn(String, f64) -> BoxFuture<'static, Result<Looked, String>> + Send + Sync>;
 
 impl PlanPrWatches {
@@ -132,7 +132,7 @@ impl PlanPrWatches {
         waiting.into_iter().flatten().collect()
     }
 
-    /// Fails when Node could not be asked; the next look tries again.
+    /// Fails when the server could not be asked; the next look tries again.
     async fn look(
         &self,
         node: &Upstream,
@@ -199,7 +199,7 @@ impl PlanPrWatches {
     }
 }
 
-/// The pull request as it is now. Fails when Node could not be asked.
+/// The pull request as it is now. Fails when the server could not be asked.
 async fn read(pull_requests: &Actions, repo: &str, number: f64) -> Result<Looked, String> {
     match pull_requests.checks_of(repo, &Js::Num(number).js_string()).await {
         Ok(snapshot) => Ok(Looked::Snapshot(snapshot)),
@@ -293,7 +293,7 @@ mod tests {
         gate
     }
 
-    /// Node with the implementing chat.
+    /// A server with the implementing chat.
     fn node() -> Arc<Mutex<Node>> {
         let node = Node::new();
         let chat = json!({ "id": "queue_implement-1", "type": "chat", "status": "completed",
@@ -303,8 +303,8 @@ mod tests {
         Arc::new(Mutex::new(node))
     }
 
-    /// Watches with these answers about the pull request; the last one stays.
-    /// Each look is noted beside what Node is asked.
+    /// Watches with these answers about the pull request; the last one stays. Each look
+    /// is noted beside what the server is asked.
     async fn watch(node: &Arc<Mutex<Node>>, answers: Vec<Looked>) {
         let (queues, chats) = {
             let node = node.lock().unwrap();
@@ -332,7 +332,7 @@ mod tests {
         serde_json::from_str::<Value>(&head).unwrap()["metadata"].take()
     }
 
-    /// The names of what Node was asked and told, and how often in a row.
+    /// The names of what the server was asked and told, and how often in a row.
     fn asked(node: &Arc<Mutex<Node>>) -> Vec<String> {
         node.lock().unwrap().asked.iter().map(|(name, _)| name.clone()).collect()
     }

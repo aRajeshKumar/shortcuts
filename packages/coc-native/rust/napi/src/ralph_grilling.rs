@@ -2,12 +2,11 @@
 //! `src/ralph-grilling.ts` wraps it.
 //!
 //! One operation crosses per call as JSON text (a key set to `undefined` as
-//! `{"$undefined":true}`), runs off the Node thread and answers JSON text
-//! the same way. A failure's reason is tagged so the wrapper rethrows the
-//! error the TypeScript threw: `[ralph-store:<kind>] ` as the session store
-//! tags it, `[ralph-grilling:json] <file text>` (the wrapper lets
-//! `JSON.parse` throw its own `SyntaxError`) or `[ralph-grilling:zod] <zod's
-//! message>`.
+//! `{"$undefined":true}`), runs off the JavaScript thread and answers JSON text the
+//! same way. A failure's reason is tagged so the wrapper rethrows its error:
+//! `[ralph-store:<kind>] ` as the session store tags it, `[ralph-grilling:json]
+//! <file text>` (the wrapper lets `JSON.parse` throw its own `SyntaxError`) or
+//! `[ralph-grilling:zod] <zod's message>`.
 
 use coc_native_core::ralph::grilling::{self, GrillingError};
 use coc_native_core::ralph::json::Js;

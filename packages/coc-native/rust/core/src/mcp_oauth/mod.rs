@@ -6,12 +6,12 @@
 //! deletes a server's credentials to force a fresh sign-in. It never starts a
 //! sign-in. Copilot cache maintenance and pending OAuth state are also native.
 //!
-//! Everything here is pinned to the TypeScript it replaced, byte for byte on
-//! the files it rewrites: JSON is handled as [`Json`](crate::transcripts::json::Json)
-//! so key order and number printing match `JSON.parse` / `JSON.stringify`,
-//! and field reads follow JavaScript truthiness and coercion where the
-//! TypeScript relied on them. A non-string access token is the one deliberate
-//! tightening: it reads as absent rather than being handed to the caller.
+//! Everything here is pinned to what older releases did, byte for byte on the files
+//! it rewrites: JSON is handled as [`Json`](crate::transcripts::json::Json) so key
+//! order and number printing match `JSON.parse` / `JSON.stringify`, and field reads
+//! follow JavaScript truthiness and coercion where older releases relied on them. A
+//! non-string access token is the one deliberate tightening: it reads as absent
+//! rather than being handed to the caller.
 //!
 //! Secret lookups go through a caller-supplied reader so tests and hosts can
 //! inject one; [`read_os_secret`] is the real one.

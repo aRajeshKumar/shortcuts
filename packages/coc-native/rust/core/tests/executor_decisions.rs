@@ -1,6 +1,6 @@
-//! Replays `fixtures/executor_decisions/golden.json` (what coc's pre-port
-//! TypeScript conversation handoff, prompt-builder tool preferences and
-//! skill-config resolver answered) against `core::executors`.
+//! Replays `fixtures/executor_decisions/golden.json` (what the conversation
+//! handoff, prompt-builder tool preferences and skill-config resolver answered)
+//! against `core::executors`.
 
 use coc_native_core::executors::{
     conversation_handoff as handoff, skill_sources, tool_preferences,
@@ -156,7 +156,7 @@ fn skill_disabled_lists_match_the_typescript() {
                     "{case}"
                 );
             }
-            // JSON.parse's own message stays in TypeScript.
+            // JSON.parse's own message is up to the caller.
             Err(_) => assert!(case["error"].is_string(), "{case}"),
         }
     }
@@ -195,9 +195,8 @@ fn unified_layers_match_the_typescript() {
 }
 
 // ----------------------------------------------------------------------------
-// `fixtures/executor_decisions/turn-golden.json`: the pre-port TypeScript of
-// coc's chat-turn-context-builder, process-lifecycle-runner and
-// title-generator.
+// `fixtures/executor_decisions/turn-golden.json`: coc's chat-turn-context-builder,
+// process-lifecycle-runner and title-generator.
 // ----------------------------------------------------------------------------
 
 mod turn {

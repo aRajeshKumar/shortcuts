@@ -19,9 +19,8 @@ pub const POLICY_AREA_ID: &str = "fb13a388-40dd-4a04-b530-013a739c72ef";
 /// `CoreApi.RESOURCE_AREA_ID`: projects and teams.
 pub const CORE_AREA_ID: &str = "79134c72-4a58-4b42-976c-04e7115f32bf";
 
-/// Why a service call failed. Converted to a [`ProviderError`] at the API
-/// boundary; the variants keep what the TypeScript errors carried (`cause`,
-/// `statusCode`, `result`) so the adapters can inspect them.
+/// Why a service call failed. Converted to a [`ProviderError`] at the API boundary;
+/// the variants keep what the callers need (`cause`, `statusCode`, `result`).
 #[derive(Clone, Debug)]
 pub enum Fail {
     /// typed-rest-client's rejection.

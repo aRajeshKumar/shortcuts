@@ -104,13 +104,11 @@ pub struct Stores {
     pub kusto: Kusto,
     pub chats: Option<ChatDatabase>,
     pub sandboxes: Option<Sandboxes>,
-    /// The writes of `config.yaml` and the `preferences.json` files
-    /// (`settings_files`), which need no opening: each call names its file.
-    /// Any process reads them directly, since a write replaces a file in one
-    /// step and nothing is cached. Node changes one with `changeSettingsFile`
-    /// (coc-native `src/settings-files.ts`): the file is swapped only if it
-    /// still holds the text the change was computed from. The settings
-    /// themselves are changed through the [`LiveConfig`].
+    /// The writes of `config.yaml` and the `preferences.json` files (`settings_files`),
+    /// which need no opening: each call names its file. Any process reads them
+    /// directly, since a write replaces a file in one step and nothing is cached: the
+    /// file is swapped only if it still holds the text the change was computed from.
+    /// The settings themselves are changed through the [`LiveConfig`].
     pub settings: Option<LiveConfig>,
     pub queue: Option<TaskQueues>,
     /// Those of the queue's tasks.

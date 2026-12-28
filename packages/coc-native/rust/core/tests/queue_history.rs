@@ -1,11 +1,10 @@
-//! The queue history and pause reasons, replayed against what forge's
-//! `TaskQueueManager` did before they moved here.
+//! The queue history and pause reasons, replayed against recorded answers.
 //! `fixtures/queue_history/golden.json` comes from a run that instrumented the
 //! pre-port manager (whose history array and pause-reason `Map` lived in
 //! JavaScript) and recorded every change to them: the entries or reasons before,
 //! the operation, and after. Loaded into a `TaskQueueState`, the same operation
-//! must leave the same entries, reachable statuses and status counts, or the
-//! same reasons.
+//! must leave the same entries, reachable statuses and status counts, or the same
+//! reasons.
 
 use std::fs;
 use std::path::Path;

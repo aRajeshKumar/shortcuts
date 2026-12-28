@@ -1,5 +1,4 @@
-//! forge's `src/discovery`: repo instructions (`.github/coc/instructions*.md`)
-//! and `.prompt.md` files.
+//! Repo instructions (`.github/coc/instructions*.md`) and `.prompt.md` files.
 
 use serde::Serialize;
 

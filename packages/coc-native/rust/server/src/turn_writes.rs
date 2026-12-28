@@ -40,7 +40,7 @@ use tokio::time::Instant;
 use crate::chat_database::ChatDatabase;
 use crate::internal::{ChannelError, ErrorCode};
 
-/// forge's `USER_STOP_INTERRUPTION_REASON`.
+/// What the chat says of a turn the user stopped.
 pub(crate) const STOPPED: &str = "Stopped by user";
 /// coc's `BaseExecutor` throttle: the reply's row is stored on its first
 /// chunk, then every 400 chunks or 5 s. Unlike coc's, what is left when no more
@@ -48,9 +48,9 @@ pub(crate) const STOPPED: &str = "Stopped by user";
 /// a crash during a long command does not lose the text before it.
 const THROTTLE_CHUNKS: u32 = 400;
 const THROTTLE_TIME: Duration = Duration::from_secs(5);
-/// Its completion is a `suggestions` event Node makes, not a tool row.
 /// Runs a script whose own tool calls are rows under it.
 const SCRIPT_TOOL: &str = "run_tool_script";
+/// Its completion is a `suggestions` event, not a tool row.
 const SUGGESTIONS_TOOL: &str = "suggest_follow_ups";
 
 /// What a reader of a live turn gets after its first line.
@@ -157,8 +157,8 @@ impl LiveTurns {
         self.forget(turn);
     }
 
-    /// When each running turn last had output, by chat, as ISO times: now while
-    /// a tool call is open (coc's `lastOutputTimes` in forge's `process-event-bus.ts`).
+    /// When each running turn last had output, by chat, as ISO times: now while a tool
+    /// call is open.
     pub fn last_output_times(&self) -> HashMap<String, String> {
         let turns = self.lock();
         let time = |(chat, turn): (&String, &Arc<LiveTurn>)| {
@@ -211,8 +211,8 @@ struct State {
     /// The follow-ups `suggest_follow_ups` offered, as coc's
     /// `getPendingSuggestions`.
     suggestions: Option<Js>,
-    /// The turn index the `suggestions` event names, when this process
-    /// publishes it (a turn that runs here); `None` leaves it to Node.
+    /// The turn index the `suggestions` event names, when it is published here (a turn
+    /// that runs here); `None` leaves it to the rest of the server.
     suggestion_turn: Option<f64>,
     /// Steering markers whose message the provider has not taken yet: not
     /// part of the reply until it does.
@@ -353,13 +353,11 @@ pub struct Place {
 }
 
 impl Place {
-    /// The provider's answer: the message's boundary (coc's
-    /// `SteeringBoundary`: `{steeringId, contentOffset, timelineIndex,
-    /// eventOffset, timestamp}`) when it took it, for Node's `steerProcess`
-    /// to answer with; `None`, and no marker left, when it did not, and the
-    /// message waits for its own turn. Node flushes the reply's row after a
-    /// taken message so a reader that loads the chat sees the marker; the
-    /// caller does the same with [`LiveTurn::flush`].
+    /// The provider's answer: the message's boundary (`{steeringId, contentOffset,
+    /// timelineIndex, eventOffset, timestamp}`) when it took it; `None`, and no marker
+    /// left, when it did not, and the message waits for its own turn. After a taken
+    /// message the caller flushes the reply's row with [`LiveTurn::flush`], so a reader
+    /// that loads the chat sees the marker.
     pub fn settle(mut self, taken: bool) -> Option<Value> {
         let turn = self.turn.take()?;
         turn.settle_steering(&self.id, taken).map(|boundary| to_json(&boundary))
@@ -378,7 +376,7 @@ fn to_json(value: &Js) -> Value {
     value.stringify().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or(Value::Null)
 }
 
-/// forge's `mergeConsecutiveContentItems`.
+/// Joins neighbouring content items.
 pub fn merge_content(timeline: Vec<Js>) -> Vec<Js> {
     let mut merged: Vec<Js> = Vec::with_capacity(timeline.len());
     let mut open: Option<(Js, String)> = None;
@@ -708,8 +706,8 @@ impl LiveTurn {
         }
     }
 
-    /// An event Node made for the chat. `true` for `complete`: the turn's
-    /// events are over.
+    /// An event the rest of the server made for the chat. `true` for `complete`: the
+    /// turn's events are over.
     pub fn publish(&self, event: Js) -> bool {
         let complete = text(&event, "type") == "complete";
         let mut state = self.lock();
@@ -896,9 +894,8 @@ impl LiveTurn {
         Ok(self.follow())
     }
 
-    /// [`LiveTurn::follow`] right after the reply's row is stored as it stands
-    /// (as Node's `chat-activity`, which flushes the turn before it reads,
-    /// even one with no output yet, but not one whose turn has not begun).
+    /// [`LiveTurn::follow`] right after the reply's row is stored as it stands (one
+    /// with no output yet too, but not one whose turn has not begun).
     pub async fn flushed_follow(
         &self,
         database: Database,
@@ -1013,12 +1010,10 @@ impl LiveTurn {
         Err(failed)
     }
 
-    /// Store the final turn with the process updates, as forge's
-    /// `appendConversationTurn`. With `head`, the updates were made from that
-    /// head (forge's `additionalUpdates(current)`): they are stored only if
-    /// it is still the chat's head, read in the same transaction. The reply
-    /// is no longer live from here on, even when the write fails, unless the
-    /// head changed.
+    /// Store the final turn with the process updates. With `head`, the updates were
+    /// made from that head: they are stored only if it is still the chat's head, read
+    /// in the same transaction. The reply is no longer live from here on, even when the
+    /// write fails, unless the head changed.
     pub async fn finish(
         &self,
         database: Database,

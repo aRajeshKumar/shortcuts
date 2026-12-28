@@ -116,7 +116,7 @@ impl OwnSkills {
         if project && id.starts_with(SANDBOX_PREFIX) {
             let (data_dir, of, repos) = (self.data_dir.clone(), id.clone(), all.clone());
             let project = blocking(move || Ok(project_of(&database, &data_dir, &of, &repos)));
-            // As in Node, a project that can't be read has none.
+            // A project that can't be read has none.
             let project = project.await?.unwrap_or(Js::Undef);
             if let Js::Str(folder) = project.prop("skillsDir") {
                 answer["projectSkillsDir"] = json!(folder);
@@ -247,7 +247,7 @@ mod en_dev {
     static XDPU: LazyLock<Regex> =
         LazyLock::new(|| Regex::new("(^|[^a-z0-9])x-?dpu([^a-z0-9]|$)").expect("a valid pattern"));
 
-    /// Whether EnDev works for `repo`, as Node keeps it in `eligibility.json`.
+    /// Whether EnDev works for `repo`, as `eligibility.json` keeps it.
     pub async fn status(data_dir: &str, repo: &Js) -> Result<Value, String> {
         let id = repo.prop("id").js_string();
         let kept_in = repo_data_path(data_dir, &id, "endev/eligibility.json");

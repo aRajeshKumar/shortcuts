@@ -1,7 +1,7 @@
-//! With `COC_STORE_OWNER_PEER_CHANNEL=server` this process keeps the event
-//! channel to other CoC servers and answers `PeerService`; Node's handlers
-//! run each received event (`peer-event`). The other server here is the
-//! channel itself, dialing this front as a real peer would.
+//! This process keeps the event channel to other CoC servers and answers
+//! `PeerService`; the rest of the server's handlers run each received event
+//! (`peer-event`). The other server here is the channel itself, dialing this front
+//! as a real peer would.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -24,8 +24,8 @@ impl Inbound for Got {
     }
 }
 
-/// Node's handler answers `{"ran": <payload>}`, and fails for `"fail"`
-/// (`{result}` or `{failed}`, as `peer-event` answers).
+/// The rest of the server's handler answers `{"ran": <payload>}`, and fails for
+/// `"fail"` (`{result}` or `{failed}`, as `peer-event` answers).
 fn node_handlers() -> Answers {
     Answers::from([(
         "peer-event",

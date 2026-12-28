@@ -27,8 +27,8 @@ use coc_native_core::canvas_extensions::{Failure, Owner};
 use coc_native_core::transcripts::json::Json;
 use regex::Regex;
 
-/// Lone surrogates cannot cross into Rust; the TypeScript wrapper rejects
-/// them before the call, so their cases are skipped here.
+/// Lone surrogates cannot cross into Rust; the wrapper rejects them before the
+/// call, so their cases are skipped here.
 const LONE: &str = "<lone-surrogate>";
 
 fn golden() -> Json {
@@ -534,7 +534,8 @@ fn generated_scenarios_match() {
                 && st(step, "op") == "assert"
             {
                 // Windows reports a path below a file as not found (Node: ENOENT),
-                // and the guard stops at a missing segment, so the old TS passed too.
+                // and the guard stops at a missing segment, so older releases passed
+                // too.
                 Json::Obj(vec![("ok".to_owned(), Json::Null)])
             } else {
                 expected.clone()

@@ -6,11 +6,11 @@
 import { describe, it, expect } from 'vitest';
 import {
     createSubAgentToolEvents,
+    type ToolEvent,
     formatBackgroundStartedResult,
     formatAgentCompletedResult,
     type SubAgentSpec,
 } from '../../helpers/sub-agent-events';
-import type { ToolEvent } from '@plusplusoneplusplus/coc-native';
 import {
     buildAgentCompletionByTaskId,
     collectToolCalls,

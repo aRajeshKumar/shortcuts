@@ -1,6 +1,6 @@
-//! Claude as a provider of the turns the queue runs here: prepared turns
-//! against coc's scripted Claude CLI, with a fake Node that says where it is.
-//! The CLI is a script started directly, which Windows can't do.
+//! Claude as a provider of the turns the queue runs here: prepared turns against
+//! coc's scripted Claude CLI, with a stand-in for the rest of the server that says
+//! where it is. The CLI is a script started directly, which Windows can't do.
 #![cfg(unix)]
 
 use std::path::PathBuf;

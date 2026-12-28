@@ -1,10 +1,10 @@
 //! One writer at a time for every project's files in a data directory.
 //!
-//! The Node server and `coc-server` both change `group.json` and the project
-//! order, each by reading, changing and writing a whole file. The system locks
+//! Several processes may change `group.json` and the project order, each by
+//! reading, changing and writing a whole file. The system locks
 //! `<dataDir>/project-files.lock` for whoever holds it and frees it when that
-//! process ends, so a crash leaves nothing behind. The file itself is empty
-//! and stays.
+//! process ends, so a crash leaves nothing behind. The file itself is empty and
+//! stays.
 
 use std::fs::{self, File};
 

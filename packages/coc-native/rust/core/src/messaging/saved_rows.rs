@@ -62,7 +62,7 @@ impl<R: Row> SavedRows<R> {
         let rows = of.into_iter().flat_map(|workspace| &workspace.rows);
         let rows = Js::Arr(rows.map(|(_, row)| row.saved().clone()).collect());
         let file = repo_data_path(&self.data_dir, workspace_id, self.file_name);
-        // A field that was taken away keeps its place, as it does in Node.
+        // A field that was taken away keeps its place.
         replace_file(&file, &rows.stringify().unwrap_or_default())
     }
 

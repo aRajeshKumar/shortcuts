@@ -1,7 +1,7 @@
-//! Pure text logic behind forge's `src/connectors`: `devtunnel port list` and
-//! `devtunnel connect` output parsing, the devtunnel command error summary and
-//! the ssh connector's stderr rules and delay text. Process spawning, health
-//! polling, timers and connection state stay in TypeScript.
+//! Pure text logic behind `src/connectors`: `devtunnel port list` and `devtunnel
+//! connect` output parsing, the devtunnel command error summary and the ssh
+//! connector's stderr rules and delay text. Process spawning, health polling,
+//! timers and connection state are up to the caller.
 
 use std::sync::LazyLock;
 
@@ -196,7 +196,7 @@ fn parse_text_rows(output: &str) -> Vec<PortRow> {
     rows
 }
 
-/// `Ok((port, publicUrl))`, or `Err((code, message))` with the forge error code.
+/// `Ok((port, publicUrl))`, or `Err((code, message))` with the error code.
 pub fn parse_http_port_info(
     output: &str,
 ) -> Result<(f64, Option<String>), (&'static str, &'static str)> {

@@ -3,10 +3,10 @@
 //! result parsing, the progress journal grammar, the stagnation classifier,
 //! every Ralph prompt, and the iteration / final-check decisions.
 //!
-//! Results are built as [`json::Js`] trees and rendered the way
-//! `JSON.stringify` renders the TypeScript objects, keys in the same order. A
-//! key the TypeScript set to `undefined` renders as `{"$undefined":true}` so
-//! the wrapper can restore it (it matters where records are spread).
+//! Results are built as [`json::Js`] trees and rendered the way `JSON.stringify`
+//! renders the objects, keys in a fixed order. A key older releases set to
+//! `undefined` renders as `{"$undefined":true}` so the wrapper can restore it (it
+//! matters where records are spread).
 //!
 //! Malformed agent JSON is reported with the JavaScript engine's own
 //! `JSON.parse` message, which the caller supplies through a

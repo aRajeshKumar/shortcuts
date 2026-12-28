@@ -23,7 +23,7 @@ const fixtures = join(__dirname, '..', 'rust', 'core', 'tests', 'fixtures');
 const stores: any[] = JSON.parse(readFileSync(join(fixtures, 'queue_domain', 'golden.json'), 'utf8'));
 const workspaceIds: any = JSON.parse(readFileSync(join(fixtures, 'workspace_id', 'golden.json'), 'utf8'));
 
-/** forge's `SqliteQueueStore` returned nothing from these; the native store returns counts. */
+/** The golden has no answer for these; the store returns counts. */
 const VOID_QUEUE_METHODS = new Set(['removeQueueTask', 'clearQueueTasks', 'removeQueueRepoState']);
 
 function encode(value: unknown): string {

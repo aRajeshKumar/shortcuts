@@ -38,7 +38,7 @@ export interface MarkdownFlavor {
     /** Single newlines break lines (chat) instead of joining a paragraph (GitHub). */
     breaks: boolean;
     /**
-     * `document`: forge code block with highlight.js, line numbers, copy and collapse. `plain`: `<pre><code>` only.
+     * `document`: code block with highlight.js, line numbers, copy and collapse. `plain`: `<pre><code>` only.
      * Mermaid fences become diagram containers unless `plain` or `inert`.
      */
     code: 'document' | 'compact' | 'plain';

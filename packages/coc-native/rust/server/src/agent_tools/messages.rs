@@ -33,14 +33,15 @@ use crate::services::sandbox_thread_asks::chat_images;
 use crate::services::{Answer, Code};
 use crate::task_queues::TaskQueues;
 
-/// What this process owns of the way to a chat; Node has the rest.
+/// The way to a chat, as far as it is known here; the rest of the server has the
+/// rest.
 #[derive(Clone, Default)]
 pub struct Messages {
     pub delivery: Option<ChatDelivery>,
     pub queues: Option<TaskQueues>,
 }
 
-/// Node's `message-prepare`: why the chat's folder can't be used.
+/// The answer to `message-prepare`: why the chat's folder can't be used.
 #[derive(Deserialize)]
 struct Prepared {
     refused: Option<String>,
@@ -54,7 +55,7 @@ pub(super) struct Images {
 }
 
 impl BoundHost<'_> {
-    /// `None`: Node answers it.
+    /// `None`: the rest of the server answers it.
     pub(super) async fn message_answer(&self, op: &str, args: &[Js]) -> Option<ToolResult> {
         let first = args.first().cloned().unwrap_or(Js::Undef);
         let messages = self.host.tools.0.messages.get();
@@ -141,7 +142,7 @@ impl BoundHost<'_> {
         })
     }
 
-    /// Their ids: Node finds them again.
+    /// Their ids: the rest of the server finds them again.
     fn images(&self) -> Js {
         lock(&self.images).ids.clone()
     }
@@ -275,7 +276,7 @@ impl BoundHost<'_> {
                 text: &content,
                 from: from.clone(),
             };
-            // If Node went away the message is stored below, unless its turn took it.
+            // If the turn went away the message is stored below, unless it took it.
             if delivery.join_with(node, &joining, &files).await == Ok(true) {
                 let index = move |database: &_| relay_turn_index(database, &id, &receipt);
                 // It is in the chat, wherever that is.

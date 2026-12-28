@@ -31,8 +31,7 @@ const BREW_CANDIDATES: [&str; 2] = ["/opt/homebrew/bin/brew", "/usr/local/bin/br
 const INSTALL_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 const OUTPUT_TAIL_CHARS: usize = 2000;
 
-/// How a one-click install runs on `platform` (Node's `process.platform`):
-/// `zip`, `brew` or `none`.
+/// How a one-click install runs on `platform`: `zip`, `brew` or `none`.
 pub fn whisper_installer(platform: &str) -> &'static str {
     match platform {
         "win32" => "zip",

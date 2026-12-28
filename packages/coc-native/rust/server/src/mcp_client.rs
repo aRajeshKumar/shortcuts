@@ -84,7 +84,7 @@ pub(crate) fn servers_of(settings: &Js) -> Vec<Server> {
     .collect()
 }
 
-/// The open scopes, by Node's scope id.
+/// The open scopes, by scope id.
 #[derive(Clone, Default)]
 pub struct McpClients(Arc<Mutex<HashMap<String, Arc<McpScope>>>>);
 

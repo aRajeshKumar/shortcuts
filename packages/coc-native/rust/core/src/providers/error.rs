@@ -1,7 +1,7 @@
-//! The one error type every provider operation fails with. The N-API layer
-//! sends it to JavaScript as JSON and the TypeScript wrapper rebuilds the
-//! class callers match on (`PullRequestPreconditionError`,
-//! `AutoMergeRefusedError`, an HTTP error with `status`, ...).
+//! The one error type every provider operation fails with. The N-API layer sends it
+//! to JavaScript as JSON and the wrapper rebuilds the class callers match on
+//! (`PullRequestPreconditionError`, `AutoMergeRefusedError`, an HTTP error with
+//! `status`, ...).
 
 use std::fmt;
 

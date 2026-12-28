@@ -1,8 +1,7 @@
-//! The task queue's scheduling decisions, replayed against what forge's
-//! `TaskQueueManager` decided before they moved here.
-//! `fixtures/queue_scheduler/golden.json` comes from a run that instrumented
-//! the pre-port manager while it played `scenarios.json` and recorded each
-//! decision with the queue projection the new manager passes to Rust.
+//! The task queue's scheduling decisions, replayed against recorded answers.
+//! `fixtures/queue_scheduler/golden.json` comes from a run that instrumented the
+//! pre-port manager while it played `scenarios.json` and recorded each decision
+//! with the queue projection the new manager passes to Rust.
 
 use std::fs;
 use std::path::Path;

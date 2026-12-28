@@ -1,8 +1,7 @@
 //! Every host operation that a turn's tools may ask for (`llm_tools`, and what
-//! `agent_tools` passes on to the Node server) is answered when no Node server
-//! runs, or is a known gap. Without an answer the agent is told that the
-//! server "runs without Node", although the work may be done (an artifact that
-//! was saved twice).
+//! `agent_tools` passes on to the rest of the server) is answered, or is a known
+//! gap. Without an answer the agent is told that the server "runs without Node",
+//! although the work may be done (an artifact that was saved twice).
 //!
 //! The operations are read from the source, so a new tool can't be forgotten.
 
@@ -34,9 +33,9 @@ const GAPS: [(&str, &str); 4] = [
 /// Dotted texts in `llm_tools` that are no operation.
 const NOT_OPERATIONS: [&str; 2] = ["browser.cookies", "definitions.json"];
 
-/// The files whose `match` answers operations without Node: the agents' own
-/// tools ([`coc_server::agent_tools`]), and what Node would answer for them
-/// (`own_turn_tools`, `own_pull_requests`, `own_projects`).
+/// The files whose `match` answers operations without the rest of the server: the
+/// agents' own tools ([`coc_server::agent_tools`]), and what the rest of the server
+/// would answer for them (`own_turn_tools`, `own_pull_requests`, `own_projects`).
 fn answering(server: &Path) -> Vec<PathBuf> {
     let src = server.join("src");
     let mut files = rust_files(&src.join("agent_tools"));
@@ -131,7 +130,7 @@ fn every_operation_of_a_turns_tools_is_answered_without_node_or_a_known_gap() {
             )),
         }
     }
-    assert!(missing.is_empty(), "no answer without Node: {missing:#?}");
+    assert!(missing.is_empty(), "no answer: {missing:#?}");
     for (gap, _) in GAPS {
         assert!(asked.contains_key(gap), "{gap} is no longer asked: take it off the known gaps");
     }

@@ -235,9 +235,9 @@ fn patch_content(raw: String, max_lines: Option<i64>) -> PatchContent {
     PatchContent { raw, truncated, total_lines }
 }
 
-/// One shared command plan for host execution and the TypeScript WSL transport.
-/// Three-dot comparison preserves branch-range semantics. Literal pathspecs
-/// prevent file names containing Git glob/magic syntax selecting other files.
+/// One shared command plan for host execution and the WSL transport. Three-dot
+/// comparison preserves branch-range semantics. Literal pathspecs prevent file
+/// names containing Git glob/magic syntax selecting other files.
 pub fn range_patch_args(
     base: &str,
     head: &str,
@@ -413,22 +413,6 @@ pub fn process_working_tree_patch(
         deletions: files.iter().map(|file| file.deletions).sum(),
     };
     PatchResult { files, content, summary }
-}
-
-pub fn working_tree_patch_outputs(
-    root: &Path,
-    scope: &str,
-    path: Option<&str>,
-    context: Option<u32>,
-    options: &GitCommandOptions,
-) -> Result<Vec<String>, GitError> {
-    working_tree_patch_outputs_for_paths(
-        root,
-        scope,
-        &path.into_iter().collect::<Vec<_>>(),
-        context,
-        options,
-    )
 }
 
 pub fn working_tree_patch_outputs_for_paths(

@@ -1,9 +1,7 @@
-//! The task queue's scheduling state, replayed against what forge's
-//! `TaskQueueManager` did with the same state before it moved here.
+//! The task queue's scheduling state, replayed against recorded answers.
 //! `fixtures/queue_state/golden.json` comes from a run that instrumented the
 //! pre-port manager while it played `scenarios.json` and recorded every state
-//! operation as the state before, the operation, its answer and the state
-//! after.
+//! operation as the state before, the operation, its answer and the state after.
 
 use std::collections::BTreeSet;
 use std::fs;

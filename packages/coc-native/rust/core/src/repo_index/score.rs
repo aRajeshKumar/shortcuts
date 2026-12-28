@@ -1,8 +1,8 @@
 //! Fuzzy path scorer, ported line-for-line from
 //! `packages/coc/test/support/fuzzy-file-score.ts`.
 //!
-//! Only tests rank with the TypeScript scorer, which is the readable statement of
-//! what this is supposed to do; `tests/repo_index_score.rs` pins its scores.
+//! Only tests rank with the scorer in TypeScript, which is the readable statement
+//! of what this is supposed to do; `tests/repo_index_score.rs` pins its scores.
 //!
 //! Two deliberate deviations from JavaScript semantics, both pinned by tests:
 //!

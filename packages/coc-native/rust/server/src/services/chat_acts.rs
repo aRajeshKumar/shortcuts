@@ -201,7 +201,7 @@ fn to_waiting(waiting: &[Js], given: &[Given]) -> Read<(String, Vec<Value>)> {
 }
 
 impl ChatQueue {
-    /// Have Node do `act`, and wait until it has.
+    /// Have the rest of the server do `act`, and wait until it has.
     pub(super) async fn act(&self, chat: &str, act: &str, args: Value) -> Result<Value, Answer> {
         self.act_or(chat, act, args, |status, message, code| refused(status, message, code).into())
             .await

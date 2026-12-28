@@ -1,5 +1,6 @@
-//! `ExportProject` and `ImportProject` through the proxy, with the projects
-//! here and the accounts, plugins and remote servers in a fake Node server.
+//! `ExportProject` and `ImportProject` through the proxy, with the projects here
+//! and the accounts, plugins and remote servers in a stand-in for the rest of the
+//! server.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -13,7 +14,7 @@ const IMPORT: &str = "ProjectService/ImportProject";
 const APP: &str = "https://github.com/acme/app";
 const LIB: &str = "https://github.com/acme/lib";
 
-/// What the fake Node server keeps for each project.
+/// What the stand-in for the rest of the server keeps for each project.
 #[derive(Default)]
 struct Kept {
     logins: BTreeMap<String, String>,

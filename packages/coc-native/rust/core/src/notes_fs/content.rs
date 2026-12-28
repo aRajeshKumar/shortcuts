@@ -31,7 +31,7 @@ pub struct ContentOptions<'a> {
     /// The managed default root, with the absolute-path escape hatch.
     pub is_default_root: bool,
     /// Directories an absolute (or root-relative) path may live under when
-    /// `is_default_root`. Computed in Node — it knows the data dir, the home
+    /// `is_default_root`. The caller computes them: it knows the data dir, the home
     /// directory and the workspace root. Ignored for a selected root.
     pub allowed_prefixes: &'a [PathBuf],
 }

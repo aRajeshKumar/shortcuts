@@ -8,10 +8,10 @@
 //! (started/completed sets, tool-call map, todo snapshots);
 //! [`super::file_diffs`] adds the diffs of a file change.
 //!
-//! Deviations from the TypeScript, all for input it would have thrown on or
-//! misread: an item whose `type` or `id` is not a non-empty string is not a
-//! tool call (TypeScript accepted a numeric id and threw on a numeric type),
-//! and a `null` entry in `changes` or `content` counts as an empty object.
+//! Differences from older releases, all for input they would have thrown on or
+//! misread: an item whose `type` or `id` is not a non-empty string is not a tool
+//! call (they accepted a numeric id and threw on a numeric type), and a `null`
+//! entry in `changes` or `content` counts as an empty object.
 
 use coc_base::js_text::{is_js_space, js_trim};
 

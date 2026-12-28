@@ -1,8 +1,8 @@
 //! `nextCronTime`'s walk, replayed with ECMAScript `Date` local-time rules.
 //!
-//! Each TypeScript setter call is one [`JsDate`] method below, in the same
-//! order, because every setter round-trips through local time and the
-//! round-trip itself moves the instant in a DST gap or fold.
+//! Each `Date` setter call is one [`JsDate`] method below, in the same order,
+//! because every setter round-trips through local time and the round-trip itself
+//! moves the instant in a DST gap or fold.
 
 use jiff::civil::DateTime;
 use jiff::tz::{AmbiguousOffset, TimeZone};

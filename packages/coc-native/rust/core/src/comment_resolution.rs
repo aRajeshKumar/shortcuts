@@ -5,8 +5,7 @@
 //! code changes across files. `comments::items` builds the items and the
 //! resolve chat's task input.
 //!
-//! `rust/core/tests/fixtures/comment_resolution/golden.json` pins the
-//! TypeScript this replaced.
+//! `rust/core/tests/fixtures/comment_resolution/golden.json` pins the answers.
 
 use std::cmp::Ordering;
 

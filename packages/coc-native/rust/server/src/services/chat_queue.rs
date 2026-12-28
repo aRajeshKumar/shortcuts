@@ -53,7 +53,7 @@ const HISTORY_ROWS: i64 = 200;
 const CLEAR_PAUSE: Duration = Duration::from_millis(5);
 const NOT_QUEUED: &str = "Task not found in queue";
 
-/// What only Node knows of the queues.
+/// What is known of the queues beside their tasks.
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Context {
@@ -89,7 +89,7 @@ pub struct ChatQueue {
     pub reads: Arc<ChatReads>,
     pub queues: TaskQueues,
     pub sends: Sends,
-    /// Gives chats what people send; `None` when Node does, and where nothing is sent.
+    /// Gives chats what people send; `None` where nothing is sent.
     pub delivery: Option<ChatDelivery>,
 }
 
@@ -669,7 +669,7 @@ impl ChatQueue {
             answer.cleared += count(cleared as usize);
         }
         if req.fail_running {
-            // Of every queue: the turns to end are Node's.
+            // Of every queue: the rest of the server ends the turns.
             let reason = Some(&req.fail_reason).filter(|reason| !reason.is_empty());
             let failed = self.act("", "force-fail-running", json!({ "reason": reason })).await?;
             answer.failed = count(failed.as_u64().unwrap_or(0) as usize);

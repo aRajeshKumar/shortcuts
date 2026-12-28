@@ -1,8 +1,8 @@
-//! Whole Codex chat turns through the chat runner (`chat_runner.rs`): Node's
-//! `run-task` stream hands the turn over, the runner resolves its settings,
-//! tools and prompt, `CodexProvider` runs it on the core's fake `codex
-//! app-server` (run with `node`; skipped when `node` is missing), and
-//! `turn_end` stores it. Node is a fake that answers the runner's queries.
+//! Whole Codex chat turns through the chat runner (`chat_runner.rs`): the
+//! `run-task` stream hands the turn over, the runner resolves its settings, tools
+//! and prompt, `CodexProvider` runs it on the core's fake `codex app-server` (run
+//! with `node`; skipped when `node` is missing), and `turn_end` stores it. The rest
+//! of the server is a fake that answers the runner's queries.
 
 use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
@@ -48,10 +48,10 @@ fn node() -> Option<String> {
     Command::new(&node).arg("--version").output().ok().filter(|o| o.status.success()).map(|_| node)
 }
 
-/// What the fake Node was sent, by query name.
+/// What the stand-in for the rest of the server was sent, by query name.
 type Seen = Arc<Mutex<Vec<(String, Value)>>>;
 
-/// The fake Node's state.
+/// The stand-in for the rest of the server's state.
 struct Node {
     seen: Seen,
     /// The `turn` line of `run-task`.
@@ -120,7 +120,7 @@ async fn serve(State(node): State<Arc<Node>>, uri: Uri, body: Bytes) -> Response
             node.ended.notified().await;
             let ended = json!({ "outcome": "done", "result": null }).to_string() + "\n";
             let _ = send.send_data(Bytes::from(ended)).await;
-            // Node keeps the stream until the front lets go.
+            // The rest of the server keeps the stream until the front lets go.
             tokio::time::sleep(WAIT).await;
         });
         return Body::new(answer).into_response();
@@ -128,7 +128,7 @@ async fn serve(State(node): State<Arc<Node>>, uri: Uri, body: Bytes) -> Response
     json!({ "result": node.answer(&name, &body) }).to_string().into_response()
 }
 
-/// Node's `ChatPayload` for the chat's message `prompt`.
+/// The payload of the chat's message `prompt`.
 fn payload(prompt: &str) -> Value {
     json!({
         "kind": "chat", "prompt": prompt, "mode": "ask", "workspaceId": "r",
@@ -369,7 +369,7 @@ impl Setup {
         outcome
     }
 
-    /// The `end` Node was told, Node's `ServerTurnEnd`.
+    /// The end the rest of the server was told.
     fn end(&self) -> Value {
         self.asked("turn-ended").pop().expect("a turn-ended")["end"].clone()
     }

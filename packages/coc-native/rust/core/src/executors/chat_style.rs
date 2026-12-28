@@ -2,12 +2,11 @@
 //! (`shouldInjectChatStyle`): whether a chat's `<chat-style>` block must be
 //! sent again with this message.
 //!
-//! The block, the stored copy of it and each turn's opening text cross as
-//! UTF-16 code units, because admin style prompts and user text may hold
-//! lone surrogates. The rest arrives slimmed by the wrapper
-//! (`src/executor-prompts.ts`): the stored context's fields when they have
-//! the type the TypeScript checked (else `null`), and turns as `turnIndex`,
-//! `role`, `displayOnly` and their compaction items.
+//! The block, the stored copy of it and each turn's opening text cross as UTF-16
+//! code units, because admin style prompts and user text may hold lone surrogates.
+//! The rest arrives slimmed by the wrapper (`src/executor-prompts.ts`): the stored
+//! context's fields when they have the type older releases checked (else `null`),
+//! and turns as `turnIndex`, `role`, `displayOnly` and their compaction items.
 
 use serde_json::Value as Json;
 

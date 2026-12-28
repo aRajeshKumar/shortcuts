@@ -1,8 +1,7 @@
-//! Process store operations that answer in domain JSON ([`domain`]): reads
-//! that map rows for forge, writes from `JSON.stringify` of domain objects,
-//! and the fork, reset and prompt-preview repair forge ran as SQL plus
-//! JavaScript. Every call runs on the writer connection unless it says
-//! otherwise, so it joins an enclosing TypeScript transaction.
+//! Process store operations that answer in domain JSON ([`domain`]): reads that map
+//! rows, writes from `JSON.stringify` of domain objects, and the fork, reset and
+//! prompt-preview repair. Every call runs on the writer connection unless it says
+//! otherwise, so it joins an enclosing transaction.
 
 use std::borrow::Cow;
 
@@ -234,9 +233,8 @@ pub fn insert_turn_json(database: &Database, process_id: &str, turn_json: &str) 
     process::insert_turns(database, &[domain::turn_insert_row(turn_json, process_id)?])
 }
 
-/// Append `turn` to a process as its next one, as forge's
-/// `appendConversationTurn`; a user's turn also becomes the preview. Returns
-/// false when the process is gone.
+/// Append `turn` to a process as its next one; a user's turn also becomes the
+/// preview. Returns false when the process is gone.
 pub fn append_turn(database: &Database, process_id: &str, turn: Js, now: &str) -> Result<bool> {
     Ok(append_turn_at(database, process_id, turn, now)?.is_some())
 }
@@ -282,7 +280,7 @@ pub fn update_process_json(
 
 /// [`update_process_json`] with metadata made from `made_from` (JSON), which was
 /// read before: only the fields that differ between the two are written, so what
-/// coc-server or Node changed in others since then stays.
+/// others changed in others since then stays.
 pub fn change_process_json(
     database: &Database,
     id: &str,

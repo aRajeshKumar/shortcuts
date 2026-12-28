@@ -97,7 +97,7 @@ pub fn read_roots(data_dir: &Path) -> Option<Vec<GitRoot>> {
     serde_json::from_slice(&text).ok()
 }
 
-/// Writes which repo each folder is, when no Node server does.
+/// Writes which repo each folder is.
 #[derive(Clone)]
 pub struct GitRoots {
     chats: ChatDatabase,

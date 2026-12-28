@@ -247,7 +247,7 @@ fn resolved(file: ResolvedFile) -> FilePreview {
     }
 }
 
-/// Node's `previewCall`: the code of each status a preview refuses with.
+/// The code of each status a preview refuses with.
 fn refused(failure: Failure) -> Answer {
     let refusal = match failure {
         Failure::Refused(refusal) => refusal,

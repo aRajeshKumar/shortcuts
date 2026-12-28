@@ -1,6 +1,5 @@
 //! The saved and remembered state of the Teams and WhatsApp bridges, replayed
-//! against what the TypeScript it replaced produced
-//! (`fixtures/messaging_state/golden.json`).
+//! against recorded answers (`fixtures/messaging_state/golden.json`).
 
 use std::collections::HashMap;
 use std::fs;

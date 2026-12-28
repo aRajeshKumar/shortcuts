@@ -114,7 +114,7 @@ impl Opener {
         origin: &Origin,
     ) -> Result<Arc<Service>, Stopped> {
         let remote_url = &origin.remote_url;
-        // The remote alone picks the account, as in Node.
+        // The remote alone picks the account.
         let context =
             AccountContext { remote_url: remote_url.clone(), ..AccountContext::default() };
         let service = if origin.provider == "ado" {

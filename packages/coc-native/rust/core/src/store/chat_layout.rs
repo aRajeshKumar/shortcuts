@@ -7,8 +7,7 @@
 //! `documents` records keyed by the group: a chat added to it later is filed
 //! with it.
 //!
-//! Every call runs on the writer connection, so it joins an enclosing
-//! TypeScript `db.transaction`.
+//! Every call runs on the writer connection, so it joins an enclosing transaction.
 
 use serde_json::json;
 

@@ -80,7 +80,7 @@ impl Setup {
         std::fs::read_to_string(self.dir.path().join(name)).unwrap_or_default()
     }
 
-    /// The events with an action Node got since the last call.
+    /// The events with an action the rest of the server got since the last call.
     fn announced(&self) -> Vec<String> {
         let changed = self.front.node_got().into_iter();
         let changed = changed.filter(|(path, _)| path.ends_with("/event/remote-servers-changed"));

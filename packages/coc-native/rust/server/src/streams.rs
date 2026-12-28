@@ -55,7 +55,7 @@ pub fn end_with(error: &ConnectError) -> Bytes {
     format!("{{\"error\":{}}}", error.json()).into()
 }
 
-/// The end of a stream whose Node part went away.
+/// The end of a stream whose source went away.
 pub fn unreachable() -> Bytes {
     end(Code::Unavailable, "the CoC server is not reachable")
 }
@@ -113,7 +113,7 @@ pub fn respond(mut items: Items, codec: Codec, request: &HeaderMap) -> Response<
             let item = tokio::select! {
                 item = items.recv() => item,
                 () = out.closed() => return,
-                // Node's streams end as if they were done.
+                // The streams end as if they were done.
                 () = passed(until) => Some(Item::End(Bytes::from_static(b"{}"))),
             };
             match item {

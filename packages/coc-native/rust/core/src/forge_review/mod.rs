@@ -1,6 +1,6 @@
-//! Pure logic behind forge's `src/review`: review statistics, the overall
-//! assessment, AI findings parsing and the review prompt. The session state
-//! machine, SDK call, ids and timestamps stay in TypeScript.
+//! Pure logic behind `src/review`: review statistics, the overall assessment, AI
+//! findings parsing and the review prompt. The session state machine, SDK call, ids
+//! and timestamps are up to the caller.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -185,7 +185,8 @@ fn normalize_category(raw: Option<&Value>) -> Result<&'static str, String> {
     })
 }
 
-/// One finding as the comment fields TypeScript still has to stamp with an id and times.
+/// One finding as the comment fields the caller still has to stamp with an id and
+/// times.
 fn finding_input(raw: &Value) -> Result<Option<Value>, String> {
     let object = match raw {
         Value::Null => {
@@ -224,8 +225,8 @@ fn finding_input(raw: &Value) -> Result<Option<Value>, String> {
     Ok(Some(Value::Object(input)))
 }
 
-/// Comment inputs for every usable finding in an AI reply, as JSON text.
-/// Errors where the TypeScript parser would have thrown on odd value types.
+/// Comment inputs for every usable finding in an AI reply, as JSON text. Errors
+/// where the parser would have thrown on odd value types.
 pub fn parse_findings(response: &str) -> Result<String, String> {
     let findings: Vec<Value> = match extract_json(response) {
         Some(parsed) if truthy(&parsed) => match parsed {

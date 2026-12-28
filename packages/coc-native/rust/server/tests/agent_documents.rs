@@ -1,6 +1,6 @@
 //! What agents change with their own tools outside the chat database's chats: a
-//! review comment on a commit, and what they learn of a project whose chat only
-//! Node knows. That both owners answer an agent the same is coc's
+//! review comment on a commit, and what they learn of a project whose chat only the
+//! rest of the server knows. What an agent reads is recorded in coc's
 //! `test/conformance/rust-front-agent-tools.conformance.test.ts`.
 
 use std::path::Path;
@@ -32,7 +32,7 @@ async fn start() -> Server {
     );
     let stores =
         Stores { chats: Some(chats.clone()), agent_tools: Some(tools), ..Stores::default() };
-    let node = json!(json!({ "ok": "from Node" }).to_string());
+    let node = json!(json!({ "ok": "from the rest" }).to_string());
     let answers = Answers::from([("agent-tool-op", node.into())]);
     let front = Front::start_with("ChatService", stores, answers, None).await;
     front.node_got();
@@ -60,7 +60,8 @@ impl Server {
         serde_json::from_str(text).unwrap_or_else(|_| json!(text))
     }
 
-    /// The bodies of what Node was asked and told since the last call.
+    /// The bodies of what the rest of the server was asked and told since the last
+    /// call.
     fn node_got(&self) -> Vec<Value> {
         let bodies = self.front.node_got().into_iter();
         bodies.map(|(_, body)| serde_json::from_str(&body).unwrap_or_default()).collect()

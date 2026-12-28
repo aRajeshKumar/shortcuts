@@ -1,5 +1,5 @@
-//! forge's `resolveSkillWithDetails`: `<skills dir>/<name>/SKILL.md` read,
-//! frontmatter stripped and parsed, with the old error messages.
+//! `resolveSkillWithDetails`: `<skills dir>/<name>/SKILL.md` read, frontmatter
+//! stripped and parsed, with the old error messages.
 
 use std::fs::File;
 use std::io::Read;

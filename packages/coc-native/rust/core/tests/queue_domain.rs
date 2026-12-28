@@ -1,6 +1,5 @@
-//! Replays `fixtures/queue_domain/golden.json`: what forge's pre-port
-//! TypeScript queue and task-group stores answered, and the rows they left,
-//! for each scenario.
+//! Replays `fixtures/queue_domain/golden.json`: what the queue and task-group
+//! stores answered, and the rows they left, for each scenario.
 
 use crate::chat_database;
 use coc_native_core::sqlite::{Database, Parameters, Result, Value};
@@ -218,7 +217,7 @@ fn run_groups(database: &Database, method: &str, args: &[Box<RawValue>]) -> Resu
             type_option(optional(args, 2)).as_deref(),
         )?)),
         "listMembershipsByProcess" => {
-            // forge built a Map, the last link of a process winning in place.
+            // The last link of a process winning in place.
             let pairs = task_group::list_memberships(
                 database,
                 &text(0),

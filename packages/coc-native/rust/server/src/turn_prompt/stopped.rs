@@ -8,11 +8,11 @@
 //! text, so the next message tells the agent what it was.
 //!
 //! The note is read from the stored chat alone: the reply just before the new
-//! message. So it goes with one message only, be it the person's or the one
-//! that continues a chat after a restart, and the same after a restart, in a
-//! fork (which copies the turns) and wherever the turn runs. A restart leaves
-//! the reply as `restart_recovery` (or Node's `finalize-orphaned-turn.ts`)
-//! settled it, also when the server was killed or does not continue chats.
+//! message. So it goes with one message only, be it the person's or the one that
+//! continues a chat after a restart, and the same after a restart, in a fork (which
+//! copies the turns) and wherever the turn runs. A restart leaves the reply as
+//! `restart_recovery` settled it, also when the server was killed or does not
+//! continue chats.
 
 use coc_native_core::executors::{as_str, get, truthy};
 use coc_native_core::processes::restart_intent::is_restart_error;
@@ -153,9 +153,8 @@ mod tests {
         assert_eq!(note(&chat(stopped("  \n", json!([text("  \n")])))), None);
     }
 
-    /// `reply` as a restart left it: the reply that was being written ended
-    /// for `reason`, the way `running_work::end_reply` (and Node's
-    /// `finalizeOrphanedProcess`) store it.
+    /// `reply` as a restart left it: the reply that was being written ended for
+    /// `reason`, the way `running_work::end_reply` stores it.
     fn ended(reply: &Value, reason: &str) -> Value {
         let mut ended = reply.clone();
         ended["interruptionReason"] = json!(reason);

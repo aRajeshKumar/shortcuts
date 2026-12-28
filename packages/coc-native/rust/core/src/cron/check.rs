@@ -2,13 +2,12 @@
 //! form, the API, an agent's tool and a schedule file all end here, so they
 //! give the same answer and the same reason.
 //!
-//! Unlike [`super::parse_cron`], which reads what is already stored as the
-//! TypeScript did, this refuses what would never run: values out of range,
-//! unknown words, backwards ranges, a zero step, and days that do not exist
-//! (31 February). A new expression also needs a next run within 366 days, found
-//! the way the scheduler finds it ([`check_cron_at`]), so 29 February passes
-//! only while it is still ahead and inside that year. `MON`-`SUN` and
-//! `JAN`-`DEC` are names, in any case.
+//! Unlike [`super::parse_cron`], which reads what is already stored, this refuses
+//! what would never run: values out of range, unknown words, backwards ranges, a
+//! zero step, and days that do not exist (31 February). A new expression also needs
+//! a next run within 366 days, found the way the scheduler finds it
+//! ([`check_cron_at`]), so 29 February passes only while it is still ahead and
+//! inside that year. `MON`-`SUN` and `JAN`-`DEC` are names, in any case.
 
 use super::parse::{is_digits, split_fields, CronFields};
 use super::{next_cron_time, CronError};

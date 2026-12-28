@@ -1,5 +1,5 @@
-//! Replays `fixtures/llm_tools/golden.json` (what coc's TypeScript LLM tools
-//! answered, and which host operations they called) against `llm_tools`.
+//! Replays `fixtures/llm_tools/golden.json` (what the LLM tools answered, and which
+//! host operations they called) against `llm_tools`.
 
 use std::sync::{LazyLock, Mutex};
 

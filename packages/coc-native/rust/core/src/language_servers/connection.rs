@@ -5,12 +5,12 @@
 //! that pause while the server reports background work, cancellation with
 //! `$/cancelRequest`, and a close that keeps reporting the process exit.
 //!
-//! Frames are `Content-Length` framed ([`Framing::Lsp`]). Classification
-//! follows the TypeScript's property checks: no `method` but an `id` is a
-//! response, `method` and `id` a server→client request (one whose `method`
-//! is not a string is refused `-32601 Unhandled request: <String(method)>`),
-//! `method` alone a notification. Anything else, and every framing problem,
-//! is a [`LspEvent::Report`] for the host's log.
+//! Frames are `Content-Length` framed ([`Framing::Lsp`]). Classification follows
+//! older releases' property checks: no `method` but an `id` is a response, `method`
+//! and `id` a server→client request (one whose `method` is not a string is refused
+//! `-32601 Unhandled request: <String(method)>`), `method` alone a notification.
+//! Anything else, and every framing problem, is a [`LspEvent::Report`] for the
+//! host's log.
 
 use std::collections::HashMap;
 use std::io;

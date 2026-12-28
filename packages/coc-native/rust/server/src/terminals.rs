@@ -40,7 +40,7 @@ use crate::websocket::{self, Socket, SocketHandler, HEARTBEAT};
 
 /// The path of a terminal's live connection.
 const SOCKET_PATH: &str = "/ws/terminal";
-/// Node's `terminal-context` query.
+/// The `terminal-context` query.
 const CONTEXT_QUERY: &str = "terminal-context";
 /// How long output has to settle before the scrollback is saved.
 const SAVE_AFTER: Duration = Duration::from_secs(5);
@@ -48,7 +48,7 @@ const SAVE_AFTER: Duration = Duration::from_secs(5);
 const INHERITED_VARS: [&str; 8] =
     ["TMUX", "TMUX_PANE", "STY", "WINDOW", "WINDOWID", "TERMCAP", "COLUMNS", "LINES"];
 
-/// Node's answer to `terminal-context`.
+/// The answer to `terminal-context`.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Context {
@@ -58,7 +58,7 @@ struct Context {
     root_path: Option<String>,
 }
 
-/// A session as Node and the page know it (coc-native's `TerminalSessionInfo`).
+/// A session as the page knows it.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Info {
@@ -104,7 +104,7 @@ impl From<Info> for Terminal {
     }
 }
 
-/// Why an operation was refused or failed, as Node's `TerminalOpError` names it.
+/// Why an operation was refused or failed.
 enum Refusal {
     NotFound(String),
     Running(String),
@@ -137,7 +137,7 @@ struct Client {
 
 #[derive(Default)]
 struct State {
-    /// Opened with the data folder Node names first.
+    /// Opened with the first data folder named.
     registry: Option<TerminalRegistry>,
     /// The running shells. Used only without the state's lock: closing or
     /// resizing one can wait for its reader, which takes that lock.
@@ -193,7 +193,7 @@ pub struct Terminals {
 }
 
 impl Terminals {
-    /// The Node server to ask about repos.
+    /// The rest of the server, to ask about repos.
     pub fn connect(&self, node: &Upstream) {
         let _ = self.node.set(node.clone());
     }

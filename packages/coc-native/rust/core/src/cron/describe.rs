@@ -1,5 +1,5 @@
-//! The TypeScript `describeCron`: a short English summary for the common
-//! shapes, the expression itself for everything else.
+//! A short English summary for the common shapes, the expression itself for
+//! everything else.
 
 use super::check::{check_fields, with_names};
 use super::parse::{is_digits, split_fields};

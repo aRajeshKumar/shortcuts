@@ -36,7 +36,7 @@ pub struct CanvasExtensionHostStart {
     pub callbacks: Vec<String>,
 }
 
-/// One thing the host tells Node, in order:
+/// One thing the host tells the rest of the server, in order:
 ///
 /// - `log`: `text`, a line for the server log.
 /// - `joined`: `text`, JSON `{ declarations, tools, commands }`.

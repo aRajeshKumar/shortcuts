@@ -70,7 +70,7 @@ const RUN_LIMIT: Duration = Duration::from_secs(30);
 /// How long another server may take to answer.
 const OTHER_SERVER_LIMIT: Duration = Duration::from_secs(10);
 
-/// Node's answer about a run (coc's `server/kusto/front-registration.ts`).
+/// The answer about a run.
 #[derive(Deserialize)]
 struct MayRun {
     #[serde(flatten)]
@@ -182,7 +182,7 @@ impl Artifacts {
         }))
     }
 
-    /// Tells Node of a record saved here.
+    /// Tells the rest of the server of a record saved here.
     async fn saved(&self, saved: Found) -> File {
         let body = json!({ "repoId": saved.workspace, "artifactId": saved.id });
         rpc::send_event(&self.roots.node, "artifact-saved", &body).await;

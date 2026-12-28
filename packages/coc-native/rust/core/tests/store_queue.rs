@@ -1,5 +1,4 @@
-//! Queue rows and repo state of `store::queue`. forge's `SqliteQueueStore`
-//! suite covers the task mapping end to end through the addon.
+//! Queue rows and repo state of `store::queue`.
 
 use crate::chat_database;
 use coc_native_core::sqlite::{Database, Row, Value};

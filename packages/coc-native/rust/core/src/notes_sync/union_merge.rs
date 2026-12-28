@@ -21,7 +21,7 @@ pub enum MergeOutcome {
 }
 
 impl MergeOutcome {
-    /// Every outcome, in the order the TypeScript count record lists them.
+    /// Every outcome, in a fixed order.
     pub const ALL: [MergeOutcome; 5] = [
         MergeOutcome::Identical,
         MergeOutcome::AddedFromLocal,
@@ -30,7 +30,7 @@ impl MergeOutcome {
         MergeOutcome::KeptBothBinary,
     ];
 
-    /// The TypeScript `MergeOutcome` string.
+    /// The outcome's name.
     pub fn as_str(self) -> &'static str {
         match self {
             MergeOutcome::Identical => "identical",

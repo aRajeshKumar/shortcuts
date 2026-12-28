@@ -244,8 +244,7 @@ impl Reads {
         }
     }
 
-    /// The disk warnings of `GetSandboxCapacity`, as Node's
-    /// `SandboxManagerStatus.diskWarnings`, given the free space just read.
+    /// The disk warnings of `GetSandboxCapacity`, given the free space just read.
     pub async fn disk_warnings(&self, context: &Context, free: &Js) -> Result<Js, Answer> {
         let limits = context.checks()?;
         self.note_free(limits, free);

@@ -1,11 +1,10 @@
 //! Process store row queries: process CRUD, history paging, pin/archive,
 //! per-turn actions and seen state.
 //!
-//! Ported from forge's `SqliteProcessStore`; each function is the SQL one
-//! TypeScript method ran. Everything runs on the writer connection, like the
-//! prepared statements it replaces, so it sees uncommitted writes of an
-//! enclosing TypeScript transaction and keeps that transaction atomic.
-//! Rows cross back as raw SQLite rows; TypeScript maps them to domain objects.
+//! Each function is the SQL of one method. Everything runs on the writer
+//! connection, like the prepared statements it replaces, so it sees uncommitted
+//! writes of an enclosing transaction and keeps that transaction atomic. Rows cross
+//! back as raw SQLite rows; the caller maps them to domain objects.
 
 use super::sql::{
     assignments as checked_assignments, insert_sql, integer, named, placeholders, positional, text,
@@ -20,7 +19,7 @@ use crate::sqlite::{Database, Error, Parameters, Result, Row, Value};
 use coc_api_core::chat_status::{self, Status};
 use std::time::{Duration, Instant};
 
-/// Columns `insert_process` writes, in the TypeScript statement's order.
+/// Columns `insert_process` writes, in the statement's order.
 pub const PROCESS_INSERT_COLUMNS: [&str; 34] = [
     "id",
     "workspace_id",

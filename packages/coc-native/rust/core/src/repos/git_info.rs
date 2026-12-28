@@ -16,9 +16,6 @@ use crate::transcripts::json::Json;
 /// How long a repo's head sha and origin URL from git are reused.
 pub const REPO_GIT_INFO_TTL_MS: f64 = 15_000.0;
 
-/// Timeout of each git read.
-pub const REPO_GIT_INFO_TIMEOUT_MS: u64 = 5_000;
-
 /// `git rev-parse --short HEAD`.
 pub const HEAD_SHA_ARGS: [&str; 3] = ["rev-parse", "--short", "HEAD"];
 
@@ -95,12 +92,6 @@ impl RepoGitInfoCache {
     }
 }
 
-/// The process-wide cache the server uses.
-pub fn shared_cache() -> &'static RepoGitInfoCache {
-    static CACHE: OnceLock<RepoGitInfoCache> = OnceLock::new();
-    CACHE.get_or_init(RepoGitInfoCache::new)
-}
-
 /// The workspace fields a `RepoInfo` is built from.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RepoWorkspace {
@@ -140,7 +131,7 @@ pub fn repo_info(workspace: &RepoWorkspace, git: &RepoGitInfo, now_ms: f64) -> R
 }
 
 impl RepoInfo {
-    /// `JSON.stringify` of the TypeScript object.
+    /// `JSON.stringify` of the object.
     pub fn to_json(&self) -> Json {
         let mut entries = vec![("id".to_owned(), Json::Str(self.id.clone()))];
         if let Some(name) = &self.name {

@@ -109,20 +109,9 @@ impl Log {
 
 static LOG: OnceLock<Log> = OnceLock::new();
 
-/// Keep the lines from now on. Only for a process without a Node server, which
-/// writes the same file otherwise.
+/// Keep the lines from now on, in the log file and among the recent ones.
 pub fn open(place: &LogPlace, recent: Option<ServerLogs>) -> Result<(), String> {
-    keep_in(Log::open(place, recent)?)
-}
-
-/// Show the lines from now on among the recent ones, beside those of the Node
-/// server, which writes the file.
-pub fn show(recent: ServerLogs) -> Result<(), String> {
-    keep_in(Log { file: None, recent: Some(recent) })
-}
-
-fn keep_in(log: Log) -> Result<(), String> {
-    LOG.set(log).map_err(|_| "the log is open already")?;
+    LOG.set(Log::open(place, recent)?).map_err(|_| "the log is open already")?;
     coc_base::lines::keep_with(|line| {
         if let Some(log) = LOG.get() {
             log.keep(line);

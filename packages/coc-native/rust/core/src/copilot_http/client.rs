@@ -50,7 +50,7 @@ pub struct Prepared {
     pub dispatched: AtomicBool,
 }
 
-/// A completed answer; `to_json` is the shape TypeScript returns.
+/// A completed answer; `to_json` is its JSON.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Completion {
     pub text: String,
@@ -189,8 +189,8 @@ impl Client {
         Ok(())
     }
 
-    /// Every check that needs no credential and no network, in the order the
-    /// TypeScript ran them: endpoint, binding, protocol, body.
+    /// Every check that needs no credential and no network, in a fixed order: endpoint,
+    /// binding, protocol, body.
     pub fn prepare(&self, input: &str, keys: &[String]) -> Result<Prepared, DirectError> {
         let origin = self.endpoint_origin()?;
         // Raw fields: message text may hold lone surrogates, which a `Value` cannot.

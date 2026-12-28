@@ -10,8 +10,8 @@ pub struct CopilotParser {
     current_assistant: Option<usize>,
     current_turn_id: Option<String>,
     valid_events: usize,
-    /// A `null` line: the TypeScript parser threw on `null.type` and the whole
-    /// log read as unusable.
+    /// A `null` line: the parser threw on `null.type` and the whole log read as
+    /// unusable.
     poisoned: bool,
 }
 

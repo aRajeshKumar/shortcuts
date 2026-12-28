@@ -51,8 +51,8 @@ const WORKING: [&str; 4] = ["created", "queued", "running", "cancelling"];
 pub enum Delivered {
     /// The chat has it: `{processId, turnIndex, delivery, …}`.
     Taken(Js),
-    /// Node runs a turn of the chat, so nothing was done with it: Node gives it
-    /// to the chat, under this name.
+    /// A turn of the chat runs elsewhere in the server, so nothing was done with it:
+    /// the caller gives it to the chat, under this name.
     Runs(String),
     /// The chat does not take it: the status and code apps know, and why.
     Refused(u16, &'static str, String),
@@ -413,7 +413,7 @@ fn answer(chat: &str, turn: Option<i64>, input: &Js) -> Js {
     answer
 }
 
-/// Tell the pages, through Node's `emitDeliveryEvents`.
+/// Tell the pages that the chat has the message.
 async fn tell_delivered(node: &Upstream, chat: &str, turn: Option<i64>, message: &Js, input: &Js) {
     let mut events = Vec::new();
     if turn.is_none() {

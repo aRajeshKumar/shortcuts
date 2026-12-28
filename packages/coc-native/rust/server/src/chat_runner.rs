@@ -49,7 +49,7 @@ struct Inner {
     chats: ChatDatabase,
     agent_tools: AgentTools,
     prompt: TurnPrompt,
-    /// Once the Node server is there ([`ChatTurns::runner`]).
+    /// Set once the server has started ([`ChatTurns::runner`]).
     node: OnceLock<(Upstream, Providers)>,
     approvals: Approvals,
     scripts: ShellScripts,
@@ -191,7 +191,7 @@ struct Begun {
     metadata: Option<Value>,
     /// When the task was queued, in epoch milliseconds.
     enqueued_at: Option<f64>,
-    /// Whether Node can show a sign-in an MCP server wants.
+    /// Whether the pages can show a sign-in an MCP server wants.
     sign_ins: bool,
     /// The task's, as they are now.
     payload: String,
@@ -234,7 +234,8 @@ impl ChatTurns {
         }
     }
 
-    /// Do what follows each turn here, before Node hears that it ended.
+    /// Do what follows each turn here, before the rest of the server hears that it
+    /// ended.
     pub fn after_turns(&self, after: TurnAfter) {
         let _ = self.0.after.set(after);
     }
@@ -407,7 +408,8 @@ impl Runner for ChatRunner {
     }
 
     async fn run(&self, turn: Turn, cancel: CancellationToken) -> Outcome {
-        // Before Node knows of the turn, so that a stop always finds it.
+        // Before the rest of the server knows of the turn, so that a stop always
+        // finds it.
         let stop = cancel.child_token();
         let _held = self.turns.hold(&turn.process_id, stop.clone());
         let nobody = Providers::new();
@@ -436,12 +438,13 @@ impl Runner for ChatRunner {
 }
 
 impl ChatRunner {
-    /// Run a turn. The answer is Node's `ServerTurnEnd`.
+    /// Run a turn. The answer is what the queue takes as its end: `outcome`, and
+    /// `message` or `response`.
     async fn turn(&self, task: &Turn, begun: Begun, stop: &CancellationToken) -> Value {
         let (sign_ins, enqueued_at) = (begun.sign_ins, begun.enqueued_at);
         let ask = match self.ask(task, begun).await {
             Ok(ask) => ask,
-            // Node says so in the chat.
+            // The chat says so.
             Err(message) => return json!({ "outcome": "failed", "message": message }),
         };
         let mut end = TurnEnd::begin(&self.turns.chats, &self.node, &ask, enqueued_at).await;
@@ -639,7 +642,7 @@ impl ChatRunner {
         self.tell(&turn.ask.turn, json!({ "kind": kind, "value": value })).await;
     }
 
-    /// Tell Node something it keeps. A turn does not fail over it.
+    /// Tell the rest of the server something it keeps. A turn does not fail over it.
     async fn tell(&self, task: &Turn, event: Value) {
         let body = json!({ "task": task.task_id, "event": event });
         if let Err(error) = rpc::query(&self.node, "turn-event", &body).await {

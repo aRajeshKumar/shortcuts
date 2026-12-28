@@ -119,8 +119,8 @@ fn default_branch_reads_symbolic_origin_head() {
 #[test]
 fn default_branch_ignores_a_non_symbolic_origin_head() {
     let (dir, first) = repo_with_history();
-    // `git symbolic-ref` exits non-zero on a ref pointing straight at an object,
-    // so the TypeScript fell through to the local branches here.
+    // `git symbolic-ref` exits non-zero on a ref pointing straight at an object, so
+    // older releases fell through to the local branches here.
     set_remote_ref(dir.path(), "origin/HEAD", &first);
 
     let found = default_remote_branch(dir.path()).expect("resolves").expect("has a default");
@@ -134,8 +134,8 @@ fn default_branch_falls_back_to_local_main() {
 
     let found = default_remote_branch(dir.path()).expect("resolves").expect("has a default");
     assert_eq!(found.name, "main");
-    // The TypeScript cached the three remote answers and deliberately did not
-    // cache this one; `from_remote` is how the caller still tells them apart.
+    // Older releases cached the three remote answers and deliberately did not cache
+    // this one; `from_remote` is how the caller still tells them apart.
     assert!(!found.from_remote);
 }
 

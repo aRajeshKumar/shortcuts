@@ -3,10 +3,9 @@
 //! when a cooldown between tasks elapses, which gated chain is promoted when a
 //! repository gate is released, and which timed pauses and freezes expired.
 //!
-//! Pure functions over the fields of each queue item. forge's
-//! `TaskQueueManager` reaches them through [`TaskQueueState`]'s stored queue
-//! order, which it keeps in sync with the task objects it owns, and applies
-//! the answer. Pinned to the TypeScript it replaced by
+//! Pure functions over the fields of each queue item. `TaskQueueManager` reaches
+//! them through [`TaskQueueState`]'s stored queue order, which it keeps in sync
+//! with the task objects it owns, and applies the answer. Pinned by
 //! `tests/fixtures/queue_scheduler/golden.json`.
 //!
 //! [`TaskQueueState`]: crate::queue_state::TaskQueueState
@@ -197,10 +196,10 @@ pub fn task_delay_until(
         .map(|t| t as f64)
 }
 
-/// A JavaScript time or duration as whole milliseconds for the proved clock
-/// rules: `None` unless it is a finite, non-negative safe integer range number
-/// (a fraction rounds up). `None` holds nothing back and never expires, as a
-/// `NaN` did in the TypeScript.
+/// A JavaScript time or duration as whole milliseconds for the proved clock rules:
+/// `None` unless it is a finite, non-negative safe integer range number (a fraction
+/// rounds up). `None` holds nothing back and never expires, as a `NaN` did in older
+/// releases.
 fn whole_ms(t: f64) -> Option<u64> {
     (t.is_finite() && (0.0..=9_007_199_254_740_992.0).contains(&t)).then(|| t.ceil() as u64)
 }

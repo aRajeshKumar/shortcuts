@@ -55,7 +55,7 @@ macro_rules! string_enum {
 pub struct UnknownCode(pub String);
 
 string_enum! {
-    /// Well-known CoC error codes; the TypeScript constants are generated from this enum.
+    /// Well-known CoC error codes; the TypeScript constants come from this enum.
     ErrorCode {
         /// Operation was cancelled by user or system.
         Cancelled = "CANCELLED",
@@ -139,7 +139,7 @@ string_enum! {
 }
 
 /// `mapSystemErrorCode`: map a Node `errno` code string (`ENOENT`, ...) to an
-/// [`ErrorCode`]. Same table and the same `E*` fallback as the TypeScript.
+/// [`ErrorCode`]. Same table and the same `E*` fallback as older releases.
 pub fn map_system_error_code(node_code: &str) -> ErrorCode {
     match node_code {
         "ENOENT" => ErrorCode::FileNotFound,
@@ -166,8 +166,8 @@ pub fn map_io_error_kind(kind: io::ErrorKind) -> ErrorCode {
 
 type BoxError = Box<dyn StdError + Send + Sync + 'static>;
 
-/// Rust counterpart of `PipelineCoreError`: a message, a well-known
-/// [`ErrorCode`], optional metadata, and an optional source (the TS `cause`).
+/// Rust counterpart of `PipelineCoreError`: a message, a well-known [`ErrorCode`],
+/// optional metadata, and an optional source.
 ///
 /// Metadata keeps insertion order so [`CocError::to_detailed_string`] and
 /// [`CocError::meta_json`] match `JSON.stringify(meta)` key for key.
@@ -229,11 +229,6 @@ impl CocError {
     /// The well-known code.
     pub fn error_code(&self) -> ErrorCode {
         self.code
-    }
-
-    /// Metadata entries in insertion order.
-    pub fn meta_entries(&self) -> &[(String, Value)] {
-        &self.meta
     }
 
     /// True when the code is [`ErrorCode::Cancelled`] (`isCancellationError`).

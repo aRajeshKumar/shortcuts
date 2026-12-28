@@ -1,9 +1,9 @@
 //! Path normalization and glob matching for definition file patterns.
 //!
-//! Patterns are matched against the workspace-relative path in POSIX form so
-//! one definition behaves the same on Linux, macOS and Windows. A pattern is
-//! translated into JavaScript `RegExp` source and run with JavaScript regex
-//! semantics over UTF-16 code units, as the TypeScript did.
+//! Patterns are matched against the workspace-relative path in POSIX form so one
+//! definition behaves the same on Linux, macOS and Windows. A pattern is translated
+//! into JavaScript `RegExp` source and run with JavaScript regex semantics over
+//! UTF-16 code units.
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};

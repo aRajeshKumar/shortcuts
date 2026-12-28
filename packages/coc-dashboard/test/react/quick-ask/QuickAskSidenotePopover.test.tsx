@@ -253,7 +253,7 @@ describe('QuickAskSidenotePopover answer rendering', () => {
         expect(pre).not.toBeNull();
         expect(pre!.textContent).toContain('\n');
         expect(pre!.textContent).toContain('x = torch.arange(12).reshape(3, 4)');
-        // No forge gutter chrome: the chat renderer emits plain code blocks, so
+        // No gutter chrome: the chat renderer emits plain code blocks, so
         // line numbers are never inlined into the code text.
         expect(answer.querySelector('.line-number')).toBeNull();
     });

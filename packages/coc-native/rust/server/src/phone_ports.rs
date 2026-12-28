@@ -162,7 +162,7 @@ impl PhoneUse {
     }
 }
 
-/// The credential as Node reads it: several headers are one, joined.
+/// The credential: several headers are one, joined.
 fn credential(headers: &HeaderMap) -> Option<String> {
     let given: Option<Vec<_>> =
         headers.get_all(DEVICE_HEADER).iter().map(|value| value.to_str().ok()).collect();
@@ -181,9 +181,8 @@ fn names_device_call(path: &str) -> bool {
     })
 }
 
-/// What `decodeURIComponent` makes of `path`; `None` for one that it can't
-/// read or that holds a NUL. Node answers such a request itself, before it
-/// looks at who asks.
+/// What `decodeURIComponent` makes of `path`; `None` for one that it can't read or
+/// that holds a NUL. Such a request is answered before anyone looks at who asks.
 pub(crate) fn decoded_path(path: &str) -> Option<String> {
     let hex = |byte: Option<&u8>| byte.and_then(|byte| char::from(*byte).to_digit(16));
     let mut decoded = Vec::with_capacity(path.len());

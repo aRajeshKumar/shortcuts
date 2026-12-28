@@ -100,8 +100,8 @@ impl AgentTools {
         lock(&self.0.resolving).remove(turn)
     }
 
-    /// Mark the comments the agent addressed resolved, and tell Node for the
-    /// open pages. One that is gone is left out.
+    /// Mark the comments the agent addressed resolved, and tell the rest of the server
+    /// for the open pages. One that is gone is left out.
     pub(crate) async fn save_resolved(&self, given: Resolving) {
         let Resolving { kind, ref workspace, .. } = given;
         if workspace.is_empty() {

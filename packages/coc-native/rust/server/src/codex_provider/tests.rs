@@ -594,8 +594,8 @@ fn a_native_codex_is_found_above_the_entry() {
     panic!("found {missing:?} in an empty folder");
 }
 
-/// An installed `coc` is a link in a `bin` folder: the search starts where the
-/// link leads, as Node's does.
+/// An installed `coc` is a link in a `bin` folder: the search starts where the link
+/// leads.
 #[cfg(unix)]
 #[test]
 fn the_search_starts_in_the_real_folder_of_a_linked_entry() {

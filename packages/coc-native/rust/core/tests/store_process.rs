@@ -1,6 +1,4 @@
 //! Row queries of `store::process` over a database built by `store::schema`.
-//! forge's `SqliteProcessStore` suites cover the same behavior end to end
-//! through the addon.
 
 use crate::chat_database;
 use coc_native_core::sqlite::process_reads::ProcessFilter;

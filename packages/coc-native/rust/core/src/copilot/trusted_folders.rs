@@ -21,7 +21,7 @@ use crate::transcripts::json::Json;
 
 const KEY: &str = "trusted_folders";
 
-/// Drop full-line `//` comments, like the TypeScript's
+/// Drop full-line `//` comments, like older releases'
 /// `text.replace(/^\s*\/\/[^\n]*/gm, '')` (leading whitespace may span lines).
 pub fn strip_jsonc_comments(text: &str) -> String {
     static COMMENT: OnceLock<Regex> = OnceLock::new();

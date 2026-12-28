@@ -66,12 +66,12 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
-/// The (path, body) of each request the fake Node server got.
+/// The (path, body) of each request the stand-in for the rest of the server got.
 pub type Seen = Arc<Mutex<Vec<(String, String)>>>;
 
-/// How the fake Node server answers one query or stream. A test passes the answers it
-/// needs (`Front::start_answering`), so a new query's fake answer lives in the
-/// test file, or a file of its own here, never in this one.
+/// How the stand-in for the rest of the server answers one query or stream. A test
+/// passes the answers it needs (`Front::start_answering`), so a new query's fake
+/// answer lives in the test file, or a file of its own here, never in this one.
 #[derive(Clone)]
 pub enum NodeAnswer {
     /// `{"result": <value>}`, whatever the body.
@@ -100,8 +100,8 @@ impl From<Value> for NodeAnswer {
     }
 }
 
-/// Node's answer to `copilot-transform`: the scripted Copilot CLI, which says
-/// `reply` to any prompt.
+/// The answer to `copilot-transform`: the scripted Copilot CLI, which says `reply`
+/// to any prompt.
 pub fn copilot_saying(reply: &str) -> NodeAnswer {
     let cli = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../core/tests/fixtures/copilot/fake-cli.cjs");
@@ -109,8 +109,8 @@ pub fn copilot_saying(reply: &str) -> NodeAnswer {
     json!({ "transport": "sdk", "launch": launch }).into()
 }
 
-/// Node's answers by query or stream name, or by method (`ChatService/GetChat`); any other
-/// query gets `"node"`.
+/// The answer by query or stream name, or by method (`ChatService/GetChat`); any
+/// other query gets `"node"`.
 pub type Answers = HashMap<&'static str, NodeAnswer>;
 
 /// Serves `app` on a free port of this computer until the test ends.
@@ -283,13 +283,14 @@ pub struct Front {
 }
 
 impl Front {
-    /// A front that owns the stores of files and the chat database and answers the service `env`
-    /// names (`COMMENT_SERVICE`). Node answers every query `"node"`.
+    /// A front that owns the stores of files and the chat database and answers the
+    /// service `env` names (`COMMENT_SERVICE`). The rest of the server answers every
+    /// query `"node"`.
     pub async fn start(env: &str) -> Front {
         Self::start_answering(env, []).await
     }
 
-    /// [`Self::start`] with Node's `answers` to queries.
+    /// [`Self::start`] with the rest of the server's `answers` to queries.
     pub async fn start_answering(
         env: &str,
         answers: impl IntoIterator<Item = (&'static str, NodeAnswer)>,
@@ -297,7 +298,8 @@ impl Front {
         Self::start_with(env, Stores::default(), answers.into_iter().collect(), None).await
     }
 
-    /// The account methods with these `providers`, and Node's `answers` to queries.
+    /// The account methods with these `providers`, and the rest of the server's
+    /// `answers` to queries.
     pub async fn with_accounts(
         providers: Providers,
         answers: HashMap<&'static str, Value>,
@@ -328,7 +330,8 @@ impl Front {
         Self::start_with("ServerService", stores, Answers::new(), None).await
     }
 
-    /// The voice methods, with Node's `context` and its AI model's `reply`.
+    /// The voice methods, with the rest of the server's `context` and its AI model's
+    /// `reply`.
     pub async fn with_voice(voice: Voice, context: Value, reply: &str) -> Front {
         let stores = Stores { voice: Some(voice), ..Stores::default() };
         let reply = json!({ "reply": reply });
@@ -346,7 +349,7 @@ impl Front {
         Self::start_with("ServerService", stores, answers.into(), None).await
     }
 
-    /// The setting methods, with Node's `settings-context`.
+    /// The setting methods, with the rest of the server's `settings-context`.
     pub async fn with_settings(context: Value) -> Front {
         let live = LiveConfig::default();
         live.open(context["configPath"].as_str().unwrap(), None).unwrap();
@@ -355,14 +358,14 @@ impl Front {
         Self::start_with("SettingService", stores, answers, None).await
     }
 
-    /// The terminals, with Node's answer to `terminal-context`.
+    /// The terminals, with the answer to `terminal-context`.
     pub async fn with_terminals(terminals: Terminals, context: Value) -> Front {
         let stores = Stores { terminals: Some(terminals), ..Stores::default() };
         let answers = Answers::from([("terminal-context", context.into())]);
         Self::start_with("ServerService", stores, answers, None).await
     }
 
-    /// The language servers, with Node's answer to `language-server-context`.
+    /// The language servers, with the answer to `language-server-context`.
     pub async fn with_language_servers(
         servers: LanguageServers,
         context: impl Fn(&str) -> String + Send + Sync + 'static,
@@ -372,7 +375,7 @@ impl Front {
         Self::start_with("ExtensionService", stores, answers, None).await
     }
 
-    /// What picks a chat's skills, with Node's answer to `skill-context`.
+    /// What picks a chat's skills, with the answer to `skill-context`.
     pub async fn with_chat_skills(
         context: impl Fn(&str) -> String + Send + Sync + 'static,
     ) -> Front {
@@ -381,20 +384,20 @@ impl Front {
         Self::start_with("ExtensionService", stores, answers, None).await
     }
 
-    /// The remote servers, with every change going to Node.
+    /// The remote servers, with every change going to the rest of the server.
     pub async fn with_remote_servers(servers: RemoteServers) -> Front {
         let stores = Stores { remote_servers: Some(servers), ..Stores::default() };
         Self::start_with("ServerService", stores, Answers::new(), None).await
     }
 
-    /// The event channel to other servers, with Node's `answers` (its
+    /// The event channel to other servers, with the rest of the server's `answers` (its
     /// handlers answer `peer-event`).
     pub async fn with_peer_links(links: PeerLinks, answers: Answers) -> Front {
         let stores = Stores { peer_channel: Some(links), ..Stores::default() };
         Self::start_with("ServerService", stores, answers, None).await
     }
 
-    /// The agents' tools, with Node's `answers`.
+    /// The agents' tools, with the rest of the server's `answers`.
     pub async fn with_agent_tools(
         answers: impl IntoIterator<Item = (&'static str, NodeAnswer)>,
     ) -> Front {

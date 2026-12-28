@@ -1,9 +1,8 @@
-//! The queue order and running set, replayed against the decisions forge's
-//! `TaskQueueManager` made before they moved here.
+//! The queue order and running set, replayed against recorded decisions.
 //! `fixtures/queue_order/golden.json` comes from a run that instrumented the
-//! pre-port manager (whose order lived in JavaScript and was projected for
-//! every decision) and recorded each decision as the order it would have stored,
-//! the scheduling state and gates, the arguments and its answer. Loaded into a
+//! pre-port manager (whose order lived in JavaScript and was projected for every
+//! decision) and recorded each decision as the order it would have stored, the
+//! scheduling state and gates, the arguments and its answer. Loaded into a
 //! `TaskQueueState`, the stored order must reach the same answers; predecessor
 //! statuses are derived from it rather than looked up per call.
 

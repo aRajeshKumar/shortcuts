@@ -14,7 +14,7 @@ use super::dispatch::Service;
 use super::error::ProviderResult;
 use super::github::GitHubConfig;
 use super::identity::AdoIdentityResolver;
-use super::token::{AdoCliAccount, AdoTokenResolver, ResolveAdoAccessTokenOptions};
+use super::token::{AdoCliAccount, AdoTokenResolver};
 use super::types::ProviderType;
 
 fn re(cell: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
@@ -305,44 +305,6 @@ impl ProviderServices {
 
     pub fn reset(&self) {
         self.remotes.reset();
-    }
-
-    pub async fn create_pull_requests_service(
-        &self,
-        remote_url: &str,
-        credentials: &Credentials,
-        options: &ServiceOptions,
-    ) -> ProviderResult<CreateOutcome> {
-        match detect_provider_type(remote_url) {
-            Some(ProviderType::GitHub) => {
-                let Some(token) = options
-                    .github_token
-                    .clone()
-                    .filter(|t| !t.is_empty())
-                    .or_else(|| credentials.github_token.clone().filter(|t| !t.is_empty()))
-                else {
-                    return Ok(CreateOutcome::None);
-                };
-                let service = self.remotes.github(remote_url, token)?;
-                Ok(service.map_or(CreateOutcome::None, CreateOutcome::Service))
-            }
-            Some(ProviderType::Ado) => {
-                let org_url = credentials.ado_org_url.clone();
-                if org_url.is_none() && parse_ado_remote(remote_url).is_none() {
-                    return Ok(CreateOutcome::NoAdoCredentials);
-                }
-                let bearer = self
-                    .tokens
-                    .resolve_value(&ResolveAdoAccessTokenOptions {
-                        data_dir: options.data_dir.clone(),
-                        account: options.ado_account.clone(),
-                    })
-                    .await?;
-                let service = self.remotes.ado(remote_url, org_url, bearer)?;
-                Ok(service.map_or(CreateOutcome::NoAdoCredentials, CreateOutcome::Service))
-            }
-            None => Ok(CreateOutcome::None),
-        }
     }
 }
 

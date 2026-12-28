@@ -373,7 +373,7 @@ impl Entry<'_> {
             ("cacheWriteUsd", Js::Num(parts.cache_write_usd)),
             ("outputUsd", Js::Num(parts.output_usd)),
         ]);
-        // Node's order: its native addon sets the optional fields last.
+        // The optional fields come last.
         Some(Js::obj(vec![
             ("estimatedUsdCost", Js::Num(cost.estimated_usd_cost)),
             ("costBreakdown", parts),

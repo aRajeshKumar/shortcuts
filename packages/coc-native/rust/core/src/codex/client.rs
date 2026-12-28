@@ -86,7 +86,7 @@ pub enum TurnOutput {
     Approval(String),
     /// The turn ended after its last event.
     Done,
-    /// The turn failed: the message the TypeScript client threw.
+    /// The turn failed: its error.
     Error(String),
 }
 

@@ -14,7 +14,7 @@
 //! file role, bare file name, error class and code; never content or paths)
 //! for the caller to log.
 //!
-//! Records cross as JSON values with the TypeScript store's key order.
+//! Records cross as JSON values in a fixed key order.
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -67,7 +67,7 @@ pub enum UpdateResult {
 }
 
 impl UpdateResult {
-    /// `{ ok, ... }` as the TypeScript returned it.
+    /// `{ ok, ... }`.
     pub fn to_json(&self) -> Json {
         let s = |v: &str| Json::Str(v.to_owned());
         match self {
@@ -390,7 +390,7 @@ impl CanvasStore {
                 ))
             }
         };
-        // A staging failure leaves its temps behind, inert, as the TypeScript did.
+        // A staging failure leaves its temps behind, inert.
         let mut staged = StagedCommit::default();
         let versions = self.versions_dir(shelf, at, id);
         staged.stage(
@@ -622,8 +622,8 @@ impl CanvasStore {
         });
     }
 
-    /// `createCanvas`: the new record, or the error the TypeScript threw.
-    /// `now` is the caller's `new Date().toISOString()`.
+    /// `createCanvas`: the new record, or its error. `now` is the caller's `new
+    /// Date().toISOString()`.
     pub fn create_canvas(&self, input: &Json, now: &str) -> Result<Json, Failure> {
         let id = match js::get(input, "id") {
             None | Some(Json::Null) => match js::get(input, "title") {

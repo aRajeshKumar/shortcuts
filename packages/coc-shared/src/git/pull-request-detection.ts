@@ -429,8 +429,7 @@ export function syntheticRemoteUrlForDetectedPr(pr: DetectedPullRequest): string
 
 /**
  * Structural shape of a conversation turn the flattener reads. Satisfied by
- * both the SPA's `ClientConversationTurn` and forge's `ConversationTurn`, so
- * the client and the server flatten turns with the same code.
+ * the SPA's `ClientConversationTurn`.
  */
 export interface ToolCallBearingTurn<T extends ToolCallLike = ToolCallLike> {
     timeline?: ReadonlyArray<{ toolCall?: T }>;

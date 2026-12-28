@@ -345,7 +345,7 @@ impl Query {
     }
 }
 
-/// The Claude queries and turns this process runs for Node.
+/// The Claude queries and turns this process runs.
 #[derive(Clone, Default)]
 pub struct ClaudeTurns {
     runs: Runs,

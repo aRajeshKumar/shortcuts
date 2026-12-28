@@ -1,6 +1,6 @@
-//! The queue tasks of a Ralph loop: an iteration, a final check and a PR
-//! submit (was coc `server/ralph/enqueue-{iteration,final-check,submit}.ts`).
-//! Inputs and tasks are [`Js`] trees in the TypeScript's key order.
+//! The queue tasks of a Ralph loop: an iteration, a final check and a PR submit
+//! (was coc `server/ralph/enqueue-{iteration,final-check,submit}.ts`). Inputs and
+//! tasks are [`Js`] trees in a fixed key order.
 
 use super::json::Js;
 use super::prompts;

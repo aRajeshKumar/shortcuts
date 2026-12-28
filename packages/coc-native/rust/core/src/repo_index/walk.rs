@@ -2,7 +2,7 @@
 //!
 //! Uses `ignore::WalkBuilder` — ripgrep's own walker — so the resulting list
 //! matches `rg --files --hidden` without the subprocess, the stdout pipe, the
-//! string split, or the 50 MB `maxBuffer` cliff that the Node path hits.
+//! string split, or a limit on its output.
 
 use std::io;
 use std::path::Path;

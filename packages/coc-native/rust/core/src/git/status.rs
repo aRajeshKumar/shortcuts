@@ -1,17 +1,16 @@
 //! Parsing `git status --porcelain` into the working tree's change list.
 //!
-//! This is a port of the `parsePorcelain` that used to live in
-//! `forge/src/git/working-tree-service.ts`, kept deliberately literal: the same
-//! short-line skip, the same ` -> ` split for renames and copies, the same rule
-//! that a single line can yield two changes when both columns are dirty, and
-//! the same silent drop of ignored entries. The Git tab renders whatever comes
-//! out of here, so a "cleaner" parse would be a visible behaviour change.
+//! Reads `git status --porcelain`: the same short-line skip, the same ` -> ` split
+//! for renames and copies, the same rule that a single line can yield two changes
+//! when both columns are dirty, and the same silent drop of ignored entries. The
+//! Git tab renders whatever comes out of here, so a "cleaner" parse would be a
+//! visible behaviour change.
 //!
-//! Entries carry the repository-relative path. The status is read with `-z`,
-//! so names with spaces or non-ASCII bytes come back raw, not C-quoted. Turning that into an absolute path is
-//! left to the TypeScript caller, because `path.join` and `path.basename` are
-//! what shaped every path the UI has ever shown, and their Windows separator
-//! handling is not worth re-deriving here.
+//! Entries carry the repository-relative path. The status is read with `-z`, so
+//! names with spaces or non-ASCII bytes come back raw, not C-quoted. Turning that
+//! into an absolute path is left to the caller, because `path.join` and
+//! `path.basename` are what shaped every path the UI has ever shown, and their
+//! Windows separator handling is not worth re-deriving here.
 
 use std::path::Path;
 
@@ -46,7 +45,7 @@ impl napi::bindgen_prelude::ToNapiValue for ChangeStatus {
 }
 
 impl ChangeStatus {
-    /// The `GitChangeStatus` string union member this maps to in TypeScript.
+    /// The `GitChangeStatus` string this maps to.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Modified => "modified",
@@ -106,7 +105,7 @@ pub enum ChangeStage {
 }
 
 impl ChangeStage {
-    /// The `GitChangeStage` string union member this maps to in TypeScript.
+    /// The `GitChangeStage` string this maps to.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Staged => "staged",

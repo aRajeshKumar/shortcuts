@@ -40,7 +40,7 @@ const ENABLED_MODELS: &str = "agent_provider.enabled_models";
 const MODEL_EFFORTS: &str = "agent_provider.model_efforts";
 const EFFORT_TIERS: &str = "agent_provider.effort_tiers";
 
-/// Node's `agent-providers` answer (coc's `server/agent-providers/front-agent-providers.ts`).
+/// The `agent-providers` answer.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Context {
@@ -270,8 +270,8 @@ pub async fn warm_up(node: Upstream, catalog: AgentCatalog) {
     }
 }
 
-/// The usage read last, or with `refresh` what the providers say now. Node,
-/// which pauses the queue by it, hears of a read made here.
+/// The usage read last, or with `refresh` what the providers say now. The queue,
+/// which pauses by it, hears of a read made here.
 async fn quota(providers: &Providers, refresh: bool) -> Result<agent_catalog::Quota, Answer> {
     const READING: &str = "reading the plan usage";
     if let Some(quota) = providers.catalog.known_quota().filter(|_| !refresh) {
@@ -447,7 +447,7 @@ impl Installs {
     }
 }
 
-/// Node's `provider-install` answer: what installs a provider's tool, and where.
+/// The `provider-install` answer: what installs a provider's tool, and where.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct InstallPlan {
@@ -457,7 +457,7 @@ struct InstallPlan {
     status: String,
 }
 
-/// Tell Node, which reads the tool again once it is there.
+/// Tell the rest of the server, which reads the tool again once it is there.
 async fn report(node: &Upstream, id: &str, state: Value) -> bool {
     let body = json!({ "provider": id, "state": state.to_string() });
     rpc::send_event(node, "provider-install", &body).await
@@ -512,7 +512,7 @@ pub async fn install(
     }
     let mut status = "installed";
     if plan.status != "installed" {
-        // Node may run one too, for a request it answered.
+        // One may run already, for another request.
         if plan.status == "installing" || !installs.begin(id) {
             let message = "Install already in progress";
             return Err(ConnectError::new(Code::AlreadyExists, message).into());

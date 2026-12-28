@@ -55,7 +55,7 @@ struct Previews {
     finals: ReplyPreviews,
 }
 
-/// A refusal of the engine as Node answers it (`CODE` in `rpc/sandbox-service.ts`).
+/// The code of a refusal of the engine.
 pub fn refused(refusal: Refusal) -> Answer {
     let code = match refusal.status {
         Some(400) => Code::InvalidArgument,
@@ -172,7 +172,7 @@ fn hosting(enabled: bool) -> Result<(), Answer> {
     }
 }
 
-/// What the rules ask (`rulesHost` in Node): the chats here, the rest as the engine.
+/// What the rules ask: the chats here, the rest as the engine.
 pub struct Rules {
     pub engine: EngineHost,
     pub database: Database,
@@ -282,7 +282,7 @@ impl Store {
         let workspace = record.prop("workspaceId");
         let rows =
             rule("chats.rows", Js::obj(vec![("chats", chat_facts(&self.database, &workspace)?)]))?;
-        // As in Node, a record without a workspace is read as having every chat.
+        // A record without a workspace is read as having every chat.
         let workspace = match &workspace {
             Js::Str(id) => Some(id.as_str()),
             _ => None,

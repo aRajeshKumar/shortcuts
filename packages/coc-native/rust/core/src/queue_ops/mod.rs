@@ -12,8 +12,7 @@
 //! the store reads and the row serializers. Rows never cross: the merge
 //! reads each row's keys and answers indices.
 //!
-//! `rust/core/tests/fixtures/queue_ops/golden.json` pins the TypeScript this
-//! replaced.
+//! `rust/core/tests/fixtures/queue_ops/golden.json` pins the answers.
 
 pub mod create;
 pub mod history;

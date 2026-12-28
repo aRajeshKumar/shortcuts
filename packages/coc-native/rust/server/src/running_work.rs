@@ -48,7 +48,7 @@ const GRACE_MS: f64 = 5.0 * 60_000.0;
 const STOP_WAIT: Duration = Duration::from_secs(10);
 const STILL_RUNNING: &str = "Its work could not be stopped and may still be changing files. The next task in this repository starts when it ends.";
 
-/// A command as its provider and Node name it.
+/// A command as its provider names it.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 struct Named {
     id: String,
@@ -94,7 +94,7 @@ pub struct RunningWork(Arc<Inner>);
 struct Inner {
     chats: ChatDatabase,
     queues: TaskQueues,
-    /// Once the Node server is there.
+    /// Set once the server has started.
     node: OnceLock<Upstream>,
     /// By chat; a chat without any has no entry.
     commands: Mutex<Commands>,
@@ -233,14 +233,13 @@ impl RunningWork {
         }
     }
 
-    /// Bring an idle chat's status line and Node up to its commands.
+    /// Bring an idle chat's status line and the pages up to its commands.
     async fn show(&self, chat: &str) {
         self.show_with(chat, false).await;
     }
 
-    /// The turn of `chat` has ended: its line names what the turn left
-    /// running, in place of the turn's own line (coc's chat executor at the end
-    /// of a turn). Node does this while it runs.
+    /// The turn of `chat` has ended: its line names what the turn left running, in
+    /// place of the turn's own line.
     pub(crate) async fn turn_ended(&self, chat: &str) {
         self.show_with(chat, true).await;
     }
@@ -376,7 +375,7 @@ impl RunningWork {
             tokio::spawn(async move { work.stop(&chat).await })
         });
         if work.stoppable {
-            // What is around the turn is Node's, and ends the turn with it.
+            // The rest of the server ends the turn with it.
             if let Some(node) = self.0.node.get() {
                 let body = json!({ "task": task });
                 if let Err(error) = rpc::query_and_wait(node, "queue-stop-work", &body).await {

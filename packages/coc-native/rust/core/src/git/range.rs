@@ -14,7 +14,7 @@ pub enum BaseMode {
 }
 
 impl BaseMode {
-    /// The `GitRangeBaseMode` string union member this maps to in TypeScript.
+    /// The `GitRangeBaseMode` string this maps to.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::DefaultBranch => "default-branch",
@@ -34,10 +34,9 @@ impl BaseMode {
 
 /// The repository's default branch, and where it was found.
 ///
-/// `from_remote` exists for the caller's cache: the TypeScript memoised the
-/// three remote-derived answers for a minute and deliberately did not memoise
-/// the local `main`/`master` fallbacks, and that difference is only visible
-/// from here.
+/// `from_remote` exists for the caller's cache: older releases memoised the three
+/// remote-derived answers for a minute and deliberately did not memoise the local
+/// `main`/`master` fallbacks, and that difference is only visible from here.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DefaultBranch {
     pub name: String,
@@ -103,10 +102,10 @@ fn has_ref(repo: &gix::Repository, full_name: &str) -> bool {
 
 /// Find the repository's default branch in an already-open repository.
 ///
-/// The order is the TypeScript's, unchanged: `origin/main`, then
-/// `origin/master`, then whatever `refs/remotes/origin/HEAD` points at, then
-/// local `main`, then local `master`. Each step used to be a `rev-parse
-/// --verify` child process; they are ref lookups now.
+/// The order is older releases', unchanged: `origin/main`, then `origin/master`,
+/// then whatever `refs/remotes/origin/HEAD` points at, then local `main`, then
+/// local `master`. Each step used to be a `rev-parse --verify` child process; they
+/// are ref lookups now.
 fn find_default_branch(repo: &gix::Repository) -> Option<DefaultBranch> {
     for candidate in ["main", "master"] {
         if has_ref(repo, &format!("refs/remotes/origin/{candidate}")) {
@@ -208,8 +207,8 @@ pub fn merge_base(repo_root: &Path, one: &str, two: &str) -> Result<Option<Strin
 
 /// How many commits `head_ref` has that `base_ref` does not.
 ///
-/// Mirrors `git rev-list --count <base>..<head>`. An unresolvable ref counts
-/// zero, matching the TypeScript's `parseInt(...) || 0` on a failed command.
+/// Mirrors `git rev-list --count <base>..<head>`. An unresolvable ref counts zero,
+/// matching older releases' `parseInt(...) || 0` on a failed command.
 pub fn count_commits_ahead(
     repo_root: &Path,
     base_ref: &str,

@@ -1,7 +1,7 @@
-//! forge's local patch loaders (`diff/local-patch.ts`, `diff/diff-utils.ts`):
-//! commit, show, range, comparison and working-tree patches of one
-//! repository, on the host or inside a WSL distro, and the conversion to the
-//! `{ files, contentByPath, content, summary }` shape callers read.
+//! Local patch loaders (`diff/local-patch.ts`, `diff/diff-utils.ts`): commit, show,
+//! range, comparison and working-tree patches of one repository, on the host or
+//! inside a WSL distro, and the conversion to the `{ files, contentByPath, content,
+//! summary }` shape callers read.
 //!
 //! Host repositories run through a scoped [`PatchStore`] (snapshots keyed by
 //! object IDs or by the bytes git printed). A WSL repository runs the same
@@ -10,7 +10,7 @@
 //! it never shares snapshots with a distro that could change underneath it.
 //! Stores are kept per (workspace, distro, Linux root), the 16 most recent.
 //!
-//! Pinned to the TypeScript by `tests/fixtures/forge_git_services/golden.json`.
+//! Pinned by `tests/fixtures/forge_git_services/golden.json`.
 
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
@@ -50,7 +50,7 @@ pub enum LocalPatchSource {
     WorkingTree { scope: String, headings: bool, old_path: Option<String> },
 }
 
-/// `GetFileDiffOptions` after the TypeScript's coercion.
+/// The options, coerced.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct LocalPatchOptions {
     pub context_lines: Option<u32>,
@@ -237,7 +237,7 @@ pub fn load_local_patch(
     }
 }
 
-/// Run every command of a batch at once (the TypeScript's `Promise.all`).
+/// Run every command of a batch at once.
 fn run_batch(
     repo: &RepoGit,
     batch: &[Vec<String>],

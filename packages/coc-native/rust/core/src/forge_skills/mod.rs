@@ -1,12 +1,11 @@
-//! forge's `src/skills` and `src/discovery`, ported: SKILL.md version and
-//! metadata parsing, `## Section:` extraction, frontmatter stripping,
-//! GitHub/ClawHub URL parsing and the first-line description (this file); the
-//! skill resolver (`resolver`), source detection (`source`), scanning
+//! SKILL.md version and metadata parsing, `## Section:` extraction, frontmatter
+//! stripping, GitHub/ClawHub URL parsing and the first-line description (this
+//! file); the skill resolver (`resolver`), source detection (`source`), scanning
 //! (`scanner`), installs from local folders and GitHub (`installer`, through
 //! `remote`), the bundled and My Work skills with their auto-install and
-//! auto-update (`bundled`), and repo instructions and prompt files
-//! (`discovery`). Paths and errors follow Node (`node_path`, `node_fs`).
-//! Pinned to the TypeScript by `tests/fixtures/forge_skills_io/golden.json`.
+//! auto-update (`bundled`), and repo instructions and prompt files (`discovery`).
+//! Paths and errors follow Node (`node_path`, `node_fs`). Pinned by
+//! `tests/fixtures/forge_skills_io/golden.json`.
 
 use std::sync::LazyLock;
 

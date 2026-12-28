@@ -56,8 +56,8 @@ impl ShellScripts {
         Self(Arc::new(Inner { chats, ..Default::default() }))
     }
 
-    /// Runs `script` in `folder` until it ends, `limit` is over or `stop`
-    /// fires. An error when it could not be started, in Node's words.
+    /// Runs `script` in `folder` until it ends, `limit` is over or `stop` fires. An
+    /// error when it could not be started.
     pub async fn run(
         &self,
         script: &str,
@@ -134,7 +134,7 @@ impl ShellScripts {
     }
 }
 
-/// Node's `shell: true`: the shell, and the command that has it run `script`.
+/// The shell, and the command that has it run `script`.
 pub(crate) fn shell(script: &str) -> (String, Command) {
     #[cfg(windows)]
     {

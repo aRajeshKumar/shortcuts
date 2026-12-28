@@ -7,11 +7,11 @@
 //! Ported from `CodexSDKService.runTurn`'s stream loop, `handleCodexToolItem`,
 //! `emitCodexTodoList` and `addCodexUsage` (`codex-sdk-service.ts`).
 //!
-//! Deviations from the TypeScript, all for input the app-server never sends:
+//! Differences from older releases, all for input the app-server never sends:
 //! - a non-string, non-number `error.message` / `message` reads as absent
-//!   (TypeScript would show `[object Object]`);
+//!   (they would show `[object Object]`);
 //! - an `agent_message` whose `text` is an object or array is not reply text;
-//! - checklist snapshots are kept per turn. TypeScript kept them for the
+//! - checklist snapshots are kept per turn. Older releases kept them for the
 //!   service's lifetime, so an unchanged list under a reused item id was
 //!   never shown again in a later turn.
 

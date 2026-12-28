@@ -1,12 +1,12 @@
 //! The network side of skill installs: `gh` through the shell and plain HTTP
 //! GET, behind [`Remote`] so tests can answer from a table.
 //!
-//! [`NodeRemote`] keeps the old TypeScript behaviour: `gh --version` checked
-//! once per process, commands run through the shell like Node's `exec` (30 s,
-//! `Command failed: <cmd>\n<stderr>`), HTTP with `User-Agent: Pipeline-Core`
-//! and `Accept: application/json`, no proxy (Node's `https` used none), a 30 s
-//! timeout, redirects followed (up to 5) only by downloads, and non-2xx
-//! answers failing as `HTTP <status>: <first 200 units of the body>`.
+//! [`NodeRemote`] behaves as Node.js would: `gh --version` checked once per
+//! process, commands run through the shell like Node's `exec` (30 s, `Command
+//! failed: <cmd>\n<stderr>`), HTTP with `User-Agent: Pipeline-Core` and `Accept:
+//! application/json`, no proxy (Node's `https` used none), a 30 s timeout,
+//! redirects followed (up to 5) only by downloads, and non-2xx answers failing as
+//! `HTTP <status>: <first 200 units of the body>`.
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -26,11 +26,6 @@ pub trait Remote: Sync {
 }
 
 static GH_AVAILABLE: Mutex<Option<bool>> = Mutex::new(None);
-
-/// Forget the cached `gh --version` answer.
-pub fn reset_gh_cache() {
-    *GH_AVAILABLE.lock().unwrap_or_else(|e| e.into_inner()) = None;
-}
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_REDIRECTS: usize = 5;

@@ -1,6 +1,5 @@
-//! Replays `fixtures/comments/golden.json` (what coc's TypeScript comment code
-//! answered before the port) against `comments`, plus page store scenarios
-//! on a temp dir.
+//! Replays `fixtures/comments/golden.json` (what the comment code answered before
+//! the port) against `comments`, plus page store scenarios on a temp dir.
 
 use coc_native_core::comment_resolution::ResolveCommentItem;
 use coc_native_core::comments::items::{

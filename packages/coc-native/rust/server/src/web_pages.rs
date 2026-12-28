@@ -77,7 +77,7 @@ pub fn is_page(method: &Method, uri: &Uri) -> bool {
         && !decoded_path(&path).is_some_and(|path| of_an_api(&path))
 }
 
-/// Node's `open`.
+/// What the web pages are opened with.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 struct Options {

@@ -2,10 +2,9 @@
 //!
 //! - macOS: `/usr/bin/security find-generic-password -s <service> -a <account> -w`.
 //!   Claude Code writes its Keychain item with `security`, whose ACL trusts the
-//!   `apple-tool:` partition. Reading through the Security framework from the
-//!   Node process would show an access prompt for every item, so the lookup
-//!   stays a `security` child, as it was in TypeScript and as auth-sdk's
-//!   Claude reader does.
+//!   `apple-tool:` partition. Reading through the Security framework from this
+//!   process would show an access prompt for every item, so the lookup is a
+//!   `security` child, as in auth-sdk's Claude reader.
 //! - Linux: the Secret Service over D-Bus (`dbus-secret-service`, auth-sdk's
 //!   choice), searching the attributes `service` and `username` exactly as
 //!   `secret-tool lookup service <service> username <account>` did. That is
@@ -13,9 +12,9 @@
 //!   items are skipped rather than prompting.
 //! - Windows and anything else: no secret, as before.
 //!
-//! Any failure — no tool, no session bus, no Secret Service, nothing stored,
-//! a timeout — reads as "no secret". Values are trimmed and decoded with
-//! [`decode_keychain_value`], as the TypeScript did on both platforms.
+//! Any failure — no tool, no session bus, no Secret Service, nothing stored, a
+//! timeout — reads as "no secret". Values are trimmed and decoded with
+//! [`decode_keychain_value`], as older releases did on both platforms.
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use std::time::Duration;

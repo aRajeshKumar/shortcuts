@@ -11,7 +11,6 @@ use std::collections::{HashMap, HashSet};
 
 use super::documents;
 use crate::postgres::snippet::{snippet, Marks};
-use crate::ralph::json::Js;
 use crate::sqlite::process_search::sanitize_fts_query;
 use crate::sqlite::{Database, Parameters, Result, Row, Value};
 
@@ -256,14 +255,4 @@ impl ProjectChats {
         )?;
         Ok(true)
     }
-}
-
-/// A move as the caller reads it.
-pub fn move_js(change: &Move) -> Js {
-    Js::obj(vec![
-        ("id", Js::str(&change.id)),
-        ("from", Js::str(&change.from)),
-        ("to", Js::str(&change.to)),
-        ("restored", Js::Bool(change.origin.is_none())),
-    ])
 }

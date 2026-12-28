@@ -287,7 +287,7 @@ async fn replies_are_those_of_node() {
     }
 }
 
-/// One server with a real chat database, and Node beside it.
+/// One server with a real chat database, and the rest of the server beside it.
 struct Server {
     commands: Commands,
     chosen: Chosen,

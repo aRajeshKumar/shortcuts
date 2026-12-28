@@ -1,7 +1,7 @@
-//! The front answers the Admin sandbox overview (`ListSandboxes` without an
-//! origin) and full sandboxes from the chat database, asking Node
-//! (`sandbox-context`) for what only it knows. The answers themselves are kept
-//! by coc's `test/conformance/rust-front-sandboxes.conformance.test.ts`.
+//! The front answers the Admin sandbox overview (`ListSandboxes` without an origin)
+//! and full sandboxes from the chat database, asking the rest of the server
+//! (`sandbox-context`) for what only it knows. The answers themselves are kept by
+//! coc's `test/conformance/rust-front-sandboxes.conformance.test.ts`.
 
 use std::path::Path;
 
@@ -18,7 +18,8 @@ fn at(second: u32) -> String {
     format!("2026-01-01T00:00:{second:02}.000Z")
 }
 
-/// A front with the chat database open, and Node's own connection to it.
+/// A front with the chat database open, and the rest of the server's own connection
+/// to it.
 async fn open() -> (Front, tempfile::TempDir, Database) {
     open_on(sandbox_front().await).await
 }
@@ -66,7 +67,8 @@ fn group(data: &Path, id: &str, name: &str) {
         .unwrap();
 }
 
-/// Node's `sandbox-context` answer: `broken` gets a damaged one, `no-host` a server without sandboxes.
+/// The `sandbox-context` answer: `broken` gets a damaged one, `no-host` a server
+/// without sandboxes.
 fn sandbox_context(body: &str) -> String {
     let body: Value = serde_json::from_str(body).unwrap();
     let asked = |name: &str| body["servers"].as_array().unwrap().iter().any(|s| s == name);
@@ -162,7 +164,7 @@ async fn lists_the_overview_from_the_chat_database() {
     // The label saved here comes first.
     assert_eq!(remote["serverLabel"], "Laptop");
     assert_eq!(remote["projectId"], "p1");
-    // This process owns the sandboxes and has not measured them: not Node's numbers.
+    // This process owns the sandboxes and has not measured them: no numbers.
     assert_eq!(remote.get("measuredSizeBytes"), None);
     assert_eq!(remote["activityAt"], "2026-01-01T00:00:30Z");
     assert_eq!(remote["availableRepos"], json!(["lib"]));
@@ -357,7 +359,8 @@ async fn engine(front: &Front, data: &Path, op: &str, args: Value) -> Value {
     }
 }
 
-/// Node's side of the engine: ten sandboxes at most, nothing running.
+/// The rest of the server's side of the engine: ten sandboxes at most, nothing
+/// running.
 fn sandbox_host(body: &str) -> String {
     let body: Value = serde_json::from_str(body).unwrap();
     let request: Value = serde_json::from_str(body["request"].as_str().unwrap()).unwrap();
@@ -384,7 +387,8 @@ async fn runs_the_sandbox_engine_on_the_records_of_the_chat_database() {
     let refusal = json!({ "error": { "message": "Sandbox \"sb1\" not found", "status": 404 } });
     assert_eq!(missing, refusal);
 
-    // A record Node wrote later is seen, and a failure on Node's side is an error.
+    // A record the rest of the server wrote later is seen, and a failure on the rest
+    // of the server's side is an error.
     let root = data.path().join("sandboxes").join("sb1");
     std::fs::create_dir_all(root.join("app")).unwrap();
     let repos = json!([{ "name": "app", "url": "https://github.com/o/app", "path": root.join("app"), "readOnly": false }]);
@@ -423,7 +427,7 @@ async fn writing_front_of(service: &str, enabled: bool) -> (Front, tempfile::Tem
     (front, data, db)
 }
 
-/// Node's side of an engine whose one slot is taken.
+/// The rest of the server's side of an engine whose one slot is taken.
 fn full_host(body: &str) -> String {
     let body: Value = serde_json::from_str(body).unwrap();
     let request: Value = serde_json::from_str(body["request"].as_str().unwrap()).unwrap();
@@ -453,7 +457,7 @@ fn full_host(body: &str) -> String {
     json!({ "result": answer.to_string() }).to_string()
 }
 
-/// The queries Node got, without the engine's own.
+/// The queries the rest of the server got, without the engine's own.
 fn asked(front: &Front) -> Vec<(String, String)> {
     let asked = front.node_got().into_iter();
     let name = |path: String| path.rsplit('/').next().unwrap_or_default().to_owned();
@@ -506,7 +510,8 @@ async fn a_purge_deletes_the_chats_of_a_deleted_sandbox_only() {
 
     let deleted = front.rpc(DELETE, json!({ "id": "sb1", "force": true })).await;
     assert_eq!(deleted["sandbox"]["id"], "sb1", "{deleted}");
-    // Node hears of the saved record, for the server the sandbox is for.
+    // The rest of the server hears of the saved record, for the server the sandbox is
+    // for.
     let saved =
         front.node_got().into_iter().find(|(path, _)| path.ends_with("event/sandbox-saved"));
     assert_eq!(saved.unwrap().1, r#"{"workspaceId":"sandbox-sb1"}"#);
@@ -751,7 +756,8 @@ async fn opens_a_pull_request_with_the_text_and_account_of_node() {
     let stored: Value = serde_json::from_str(&stored.unwrap()).unwrap();
     assert_eq!(stored["repos"][0]["pullRequest"]["id"], 7);
 
-    // The caller's own words win, and Node's refusal is the repo's result.
+    // The caller's own words win, and the rest of the server's refusal is the repo's
+    // result.
     put(&db, "sb1", &on_disk(data.path(), "sb1", fields.clone()));
     let own = json!({ "id": "sb1", "title": " Mine ", "body": "Words" });
     assert_eq!(front.rpc(OPEN, own).await["results"], created);
@@ -904,7 +910,8 @@ async fn removing_the_last_thread_of_a_sandbox_purges_its_chats() {
 const START: &str = "SandboxService/CreateSandboxThread";
 const AGAIN: &str = "SandboxService/RestartSandboxThread";
 
-/// A front whose project `group-p1` runs on the server `far`, as Node tells of it.
+/// A front whose project `group-p1` runs on the server `far`, as the rest of the
+/// server tells of it.
 async fn starting_front(known: Value, extras: Value) -> (Front, tempfile::TempDir, Database) {
     let answers = [
         ("sandbox-context", NodeAnswer::from(json!({ "host": true, "enabled": false }))),

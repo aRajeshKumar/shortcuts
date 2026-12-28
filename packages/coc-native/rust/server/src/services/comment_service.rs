@@ -148,7 +148,7 @@ fn from_artifact(comment: &Json) -> Read<JsJson> {
     JsJson::parse(&comment.stringify()).map_err(|_| internal())
 }
 
-/// Say which damaged files the store read past, as Node does.
+/// Say which damaged files the store read past.
 pub(crate) fn log_skipped(store: &CanvasStore) {
     for report in store.take_reports() {
         eprintln!("[coc-server] skipped a damaged artifact file: {report:?}");
@@ -227,8 +227,7 @@ impl Store {
                 (created.map_err(|r| refused(r.status, r.message))?, place(key.unwrap_or_default()))
             }
             Store::Stored(store, ..) => {
-                // What this front could not answer goes to Node before it is
-                // stored: declining later would store it twice.
+                // What can't be answered is refused before it is stored.
                 let mut probe = body.clone();
                 for (field, value) in [("id", id), ("createdAt", &now), ("updatedAt", &now)] {
                     probe.assign(&utf16(field), JsJson::string(value));
@@ -380,7 +379,8 @@ impl Service {
         Ok(Store::Stored(store, database, data_dir.to_string_lossy().into_owned()))
     }
 
-    /// Tell Node about a stored change: `added`, `updated` or `deleted`.
+    /// Tell the rest of the server about a stored change: `added`, `updated` or
+    /// `deleted`.
     pub(super) async fn changed(&self, place: &Place, action: &str, comment_id: &str) {
         let Place { ws, kind, key, .. } = place;
         let (event, body) = match kind {
@@ -503,7 +503,7 @@ impl Service {
         let target = Target::of(req.target)?;
         target.check()?;
         if target.kind == Kind::Note {
-            // Node checks these before it looks for the note.
+            // These are checked before the note is looked for.
             target.place()?;
             new_comment(&data, &id, "").map_err(invalid)?;
         }

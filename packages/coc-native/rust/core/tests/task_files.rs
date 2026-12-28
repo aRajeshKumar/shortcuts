@@ -1,5 +1,5 @@
-//! Replays `fixtures/task_files/golden.json`: what coc's TypeScript tasks
-//! folder answered before `task_files` replaced it.
+//! Replays `fixtures/task_files/golden.json`: what the tasks folder answered before
+//! `task_files` replaced it.
 //!
 //! - `files`, `links`: the folder every case starts from; `links` are made for
 //!   `unix` cases only.
@@ -308,7 +308,7 @@ fn task_file_operations_answer_and_change_the_same_files() {
         for key in ["op", "args", "unix", "extra"] {
             expected.remove(key);
         }
-        // The TypeScript read from any folder a caller named as the root.
+        // Older releases read from any folder a caller named as the root.
         if case["args"] == json!(["ws-a", "secret.md", "<base>/outside"]) {
             expected.remove("value");
             expected.insert("error".into(), json!("Access denied: path is outside tasks folder"));

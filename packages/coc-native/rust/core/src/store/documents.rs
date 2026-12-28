@@ -2,8 +2,7 @@
 //! `storage/document-collection.ts`): key lookups and per-workspace listing
 //! for stores that are "a list of JSON records per workspace".
 //!
-//! Every call runs on the writer connection, so it joins an enclosing
-//! TypeScript `db.transaction`.
+//! Every call runs on the writer connection, so it joins an enclosing transaction.
 //!
 //! [`Documents::list_cached`] answers from memory until something in this
 //! process writes the table, or another process writes the database. [`note_written`] is for code that writes it with

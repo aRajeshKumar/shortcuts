@@ -1,6 +1,5 @@
-//! Replays `fixtures/delegation/golden.json` (what coc's pre-port TypeScript
-//! answered) against `core::delegation`. The fixture's generator describes the
-//! case format.
+//! Replays `fixtures/delegation/golden.json` (recorded answers) against
+//! `core::delegation`. The fixture's generator describes the case format.
 
 use coc_native_core::delegation::run;
 use coc_native_core::ralph::json::Js;

@@ -1,6 +1,6 @@
 //! Pull request watches with their timers in this process: every look at a pull
-//! request in `fixtures/pr-watch-ticks.json`, recorded from the TypeScript
-//! manager this replaced, leaves the same rows, and the calls Node makes.
+//! request in `fixtures/pr-watch-ticks.json`, leaves the recorded rows and makes
+//! the recorded calls.
 
 mod common;
 
@@ -98,7 +98,7 @@ fn rows(database: &Database) -> Vec<Value> {
     rows
 }
 
-/// What happens to the watch while Node reads the pull request.
+/// What happens to the watch while the pull request is read.
 fn mutate(database: &Database, mutation: &str) {
     let mut watch = trigger::get_by_id(database, "trigger_1").unwrap().unwrap();
     match mutation {
@@ -289,7 +289,8 @@ impl Server {
         Self { front, database, got: Mutex::default(), _data: data }
     }
 
-    /// The ids of the watches whose repo Node was asked for, to look at them.
+    /// The ids of the watches whose repo the rest of the server was asked for, to look
+    /// at them.
     fn looked_at(&self) -> Vec<String> {
         let mut got = self.got.lock().unwrap();
         got.extend(self.front.node_got());
@@ -547,7 +548,7 @@ async fn reads_the_pull_request_here_and_runs_jobs_the_network_broke_again() {
     assert!(event.contains("Re-ran 1 job"), "{event}");
     let rerun = "POST /repos/acme/app/actions/runs/7/rerun-failed-jobs".to_owned();
     assert!(calls.lock().unwrap().contains(&rerun));
-    // Node only names the repo, never reads the pull request.
+    // The rest of the server only names the repo, never reads the pull request.
     server.looked_at();
     let asked: Vec<Value> = (server.got.lock().unwrap().iter())
         .filter(|(path, _)| path.contains("/query/"))

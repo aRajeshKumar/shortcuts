@@ -6,15 +6,14 @@
 //! Git CLI plan from `git::patch`; metadata uses NUL-delimited name-status and
 //! numstat output so literal paths survive transport and joins.
 //!
-//! One thing here is deliberately *not* a port. The TypeScript read file
-//! content with `git show <rev>:<path>` and handed back the child's stdout, so
-//! the content arrived with its trailing newline intact. Every command that now
-//! crosses the boundary loses one, which for a diff is invisible and for a
-//! file's bytes is not — so [`file_bytes_at_commit`] reads the blob out of the
-//! object database instead and returns exactly the bytes git stored.
-//! [`file_content_at_commit`] is the lossy-UTF-8 view of the same read, for the
-//! callers that want a string; a caller writing the result back to disk takes
-//! the bytes.
+//! One thing here is deliberately *not* a port. Older releases read file content
+//! with `git show <rev>:<path>` and handed back the child's stdout, so the content
+//! arrived with its trailing newline intact. Every command that now crosses the
+//! boundary loses one, which for a diff is invisible and for a file's bytes is not
+//! — so [`file_bytes_at_commit`] reads the blob out of the object database instead
+//! and returns exactly the bytes git stored. [`file_content_at_commit`] is the
+//! lossy-UTF-8 view of the same read, for the callers that want a string; a caller
+//! writing the result back to disk takes the bytes.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -91,10 +90,10 @@ fn open(repo_root: &Path, args: &[&str]) -> Result<gix::Repository, GitError> {
 
 /// Resolve `<rev>~1`, falling back to the empty tree.
 ///
-/// Never fails, because the TypeScript it replaces never did: `git rev-parse
-/// <rev>~1` exits non-zero for a root commit, for a revision that names
-/// nothing and for a path that is not a repository, and all three answered with
-/// the empty tree so the diff still had a left-hand side.
+/// Never fails, because older releases never did: `git rev-parse <rev>~1` exits
+/// non-zero for a root commit, for a revision that names nothing and for a path
+/// that is not a repository, and all three answered with the empty tree so the diff
+/// still had a left-hand side.
 pub fn parent_hash(repo_root: &Path, rev: &str) -> String {
     let Ok(repo) = gix::discover(repo_root) else {
         return EMPTY_TREE_HASH.to_string();
@@ -264,11 +263,11 @@ pub fn file_bytes_at_commit(
 
 /// Read a file's content as it stood at a commit.
 ///
-/// Returns the blob's bytes verbatim — trailing newline included — which is
-/// what `git show <rev>:<path>` printed and what the TypeScript handed back.
-/// Invalid UTF-8 is replaced rather than rejected, matching what Node did when
-/// it decoded the child's stdout as UTF-8. A caller that cannot afford that
-/// replacement wants [`file_bytes_at_commit`] instead.
+/// Returns the blob's bytes verbatim — trailing newline included — which is what
+/// `git show <rev>:<path>` printed and what older releases handed back. Invalid
+/// UTF-8 is replaced rather than rejected, matching what Node did when it decoded
+/// the child's stdout as UTF-8. A caller that cannot afford that replacement wants
+/// [`file_bytes_at_commit`] instead.
 pub fn file_content_at_commit(
     repo_root: &Path,
     rev: &str,

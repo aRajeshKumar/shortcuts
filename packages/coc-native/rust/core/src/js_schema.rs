@@ -84,7 +84,6 @@ enum TextCheck {
 enum NumberCheck {
     Int,
     Positive,
-    NonNegative,
     Above(f64),
     Min(f64),
     Max(f64),
@@ -256,10 +255,6 @@ impl Schema {
 
     pub fn positive(self) -> Schema {
         self.number_check(NumberCheck::Positive)
-    }
-
-    pub fn non_negative(self) -> Schema {
-        self.number_check(NumberCheck::NonNegative)
     }
 
     pub fn above(self, limit: f64) -> Schema {
@@ -501,7 +496,6 @@ fn check_number(checks: &[NumberCheck], value: &Js, issues: &mut Vec<Issue>) {
                 issues.push(Issue::soft(facts, format!("{words}{limit}")));
             }
             NumberCheck::Positive if n <= 0.0 => issues.push(too_small(0.0, false)),
-            NumberCheck::NonNegative if n < 0.0 => issues.push(too_small(0.0, true)),
             NumberCheck::Above(limit) if n <= *limit => issues.push(too_small(*limit, false)),
             NumberCheck::Min(limit) if n < *limit => issues.push(too_small(*limit, true)),
             NumberCheck::Max(limit) if n > *limit => {

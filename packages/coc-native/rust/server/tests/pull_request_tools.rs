@@ -1,6 +1,6 @@
 //! The pull request tools with `COC_STORE_OWNER_AGENT_TOOLS=server`: a real
-//! checkout, a fake GitHub and a fake Node server. What Git and the provider
-//! are asked in each case is tested in core.
+//! checkout, a fake GitHub and a stand-in for the rest of the server. What Git and
+//! the provider are asked in each case is tested in core.
 
 mod common;
 
@@ -92,7 +92,7 @@ fn checkout(dir: &Path) {
     git(&app, &["commit", "-q", "--allow-empty", "-m", "Topic"]);
 }
 
-/// The answers of Node, whose chat is in `app`.
+/// The answers of the rest of the server, whose chat is in `app`.
 fn node(dir: &Path) -> [(&'static str, NodeAnswer); 4] {
     let app = dir.join("app").to_string_lossy().into_owned();
     let data = dir.join("data").to_string_lossy().into_owned();
@@ -129,7 +129,7 @@ fn node(dir: &Path) -> [(&'static str, NodeAnswer); 4] {
     ]
 }
 
-/// The operations Node was asked for.
+/// The operations the rest of the server was asked for.
 fn asked(front: &Front) -> Vec<String> {
     let got = front.node_got().into_iter().filter(|(path, _)| path.ends_with("agent-tool-op"));
     got.map(|(_, body)| {
@@ -184,10 +184,18 @@ async fn an_agent_opens_and_looks_up_pull_requests() {
     let refused = query("github", "acme/app").await;
     assert_eq!(refused["code"], "credentials-missing", "{refused}");
     assert_eq!(query("github", "acme").await["code"], "invalid-input");
-    assert_eq!(asked(&front), Vec::<String>::new(), "and Node is not asked to look instead");
+    assert_eq!(
+        asked(&front),
+        Vec::<String>::new(),
+        "and the rest of the server is not asked to look instead"
+    );
     let refused = create(json!({ "title": "T" })).await;
     assert_eq!(refused["code"], "not-logged-in", "{refused}");
-    assert_eq!(asked(&front), ["workspaces.list"], "and Node is not asked to open it instead");
+    assert_eq!(
+        asked(&front),
+        ["workspaces.list"],
+        "and the rest of the server is not asked to open it instead"
+    );
     assert_eq!(taken(), Vec::<String>::new());
     assert_eq!(git(&app, &["ls-remote", "origin", "topic"]), "", "nothing was pushed");
 

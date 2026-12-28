@@ -1,5 +1,5 @@
-//! Threads that move between two servers: real sandboxes, Git and connection,
-//! with a stand-in for each one's Node.
+//! Threads that move between two servers: real sandboxes, Git and connection, with
+//! a stand-in for the rest of each.
 
 #![cfg(unix)]
 
@@ -62,7 +62,7 @@ fn git(cwd: &Path, args: &[&str]) -> String {
     String::from_utf8(output.stdout).unwrap().trim().to_owned()
 }
 
-/// Node's side of the engine, with its sign-ins in `data`.
+/// The rest of the server's side of the engine, with its sign-ins in `data`.
 fn host(data: String) -> NodeAnswer {
     NodeAnswer::reply(move |body| {
         let body: Value = serde_json::from_str(body).unwrap();
@@ -101,7 +101,8 @@ fn sessions(homes: &Homes) -> NodeAnswer {
     })
 }
 
-/// Node's side of the queues: it makes each change and sends it on.
+/// The rest of the server's side of the queues: it makes each change and sends it
+/// on.
 #[derive(Default)]
 struct Queues {
     front: OnceLock<Weak<Front>>,
@@ -333,7 +334,7 @@ impl Server {
         tokio::spawn(running_work.watch(front.node.clone()));
         let server = Self { front, queues: node, told, data, database, moves, settings, homes };
         server.switch(true);
-        // Node opens the engine.
+        // The rest of the server opens the engine.
         server.engine("recover", json!({})).await;
         server
     }

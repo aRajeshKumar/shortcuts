@@ -1,9 +1,8 @@
-//! Replays `fixtures/storage_snapshot/golden.json`, recorded from coc's
-//! pre-port storage snapshot TypeScript: each scenario builds its tree in a
-//! temp dir, runs its steps through `core::storage_snapshot`, and must answer
-//! and leave the tree exactly as the TypeScript did. Messages that quoted
-//! `JSON.parse`'s own error are checked up to that message (the wrapper asks
-//! V8 for it; the boundary test compares it in full).
+//! Replays `fixtures/storage_snapshot/golden.json`, recorded from older releases:
+//! each scenario builds its tree in a temp dir, runs its steps through
+//! `core::storage_snapshot`, and must answer and leave the tree as recorded.
+//! Messages that quoted `JSON.parse`'s own error are checked up to that message
+//! (the wrapper asks V8 for it; the boundary test compares it in full).
 
 use std::fs;
 use std::path::Path;

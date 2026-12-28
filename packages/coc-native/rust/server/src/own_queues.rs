@@ -174,10 +174,9 @@ impl OwnQueues {
         self.blocking(move |inner| inner.add(task, place)).await
     }
 
-    /// `schedule-task` `{task}`: queue the task of a schedule's run as
-    /// coc's `schedule-task` query does, answering `{id}` or `{error}`,
-    /// which the run records. It goes to the queue of its repo; without one, to
-    /// that of its folder or of this process's, as Node's router puts it.
+    /// `schedule-task` `{task}`: queue the task of a schedule's run, answering `{id}`
+    /// or `{error}`, which the run records. It goes to the queue of its repo; without
+    /// one, to that of its folder or of this process's.
     async fn schedule_task(&self, body: &Value) -> Answer {
         let task = body["task"].as_str().and_then(Js::parse);
         let Some(task @ Js::Obj(_)) = task else { return Ok(None) };
@@ -533,8 +532,7 @@ impl Inner {
         Ok(Ok(()))
     }
 
-    /// `queue-cancel` `{task}`. The message a waiting task carries goes with
-    /// it, as in Node (`multi-repo-queue-router.ts`).
+    /// `queue-cancel` `{task}`. The message a waiting task carries goes with it.
     fn cancel(&self, body: &Value) -> Answer {
         let Some(task) = body["task"].as_str() else { return Ok(None) };
         let mut carried = None;

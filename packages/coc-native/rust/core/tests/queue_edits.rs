@@ -1,9 +1,8 @@
-//! forge's `TaskQueueManager` queue edits, replayed against what the manager
-//! did before they moved here: the admission checks (drain mode and the queue
-//! cap), the freeze and task-delay limits with a timed freeze's deadline, and
-//! the index rules of moving a task up, down, to the top or to a position and
-//! of inserting a pause marker. `fixtures/queue_edits/golden.json` was recorded
-//! from the pre-port manager.
+//! `TaskQueueManager` queue edits, replayed against recorded answers: the admission
+//! checks (drain mode and the queue cap), the freeze and task-delay limits with a
+//! timed freeze's deadline, and the index rules of moving a task up, down, to the
+//! top or to a position and of inserting a pause marker.
+//! `fixtures/queue_edits/golden.json` was recorded from the pre-port manager.
 
 use std::fs;
 use std::path::Path;
@@ -66,8 +65,8 @@ fn edits_match_the_pre_port_manager() {
     assert!(edits.len() > 40);
     for edit in edits {
         let args = &edit["args"];
-        // An index that is not a number is the manager's to read (as
-        // `Math.min` does); forge's parity test replays those end to end.
+        // An index that is not a number is the manager's to read (as `Math.min`
+        // does).
         let index_arg = match edit["op"].as_str().unwrap() {
             "moveToPosition" => Some(&args[1]),
             "insertPauseMarker" => Some(&args[0]),

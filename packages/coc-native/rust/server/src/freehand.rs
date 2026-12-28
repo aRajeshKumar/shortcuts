@@ -209,7 +209,7 @@ impl Journal {
         Some(Self { start: journal_size(&file), file, window })
     }
 
-    /// Node's `TokenUsage`, and its `CompactionEvent`s, so far.
+    /// The token usage and the compactions, so far.
     fn read(&self) -> (Option<Value>, Vec<Value>) {
         let Some(text) = read_since(&self.file, self.start) else { return (None, Vec::new()) };
         let number = |value: Option<f64>| value.map_or(Js::Undef, Js::Num);

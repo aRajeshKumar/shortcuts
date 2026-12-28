@@ -1,8 +1,8 @@
 //! Async process helpers, the counterpart of `coc-core/platform/exec-utils.ts`.
 //!
-//! Same defaults as the TypeScript versions: a 30 s timeout and a 50 MiB
-//! output cap. When a command fails, its trimmed stderr is appended to the
-//! error message unless the message already contains it.
+//! The defaults: a 30 s timeout and a 50 MiB output cap. When a command fails, its
+//! trimmed stderr is appended to the error message unless the message already
+//! contains it.
 
 use std::collections::HashMap;
 use std::process::Stdio;
@@ -40,8 +40,8 @@ impl Default for ExecOptions {
     }
 }
 
-/// Why a process did not finish cleanly. `message` carries stderr when there
-/// was any, like the augmented `Error.message` in TypeScript.
+/// Why a process did not finish cleanly. `message` carries stderr when there was
+/// any.
 #[derive(Debug, Clone, thiserror::Error)]
 #[error("{message}")]
 pub struct ExecError {

@@ -1,6 +1,5 @@
-//! Replays what the TypeScript side notes, prompt autocomplete, chat image,
-//! thread resolve and chat list code answered before it moved here
-//! (`fixtures/chat_tools/golden.json`).
+//! Replays what the side notes, prompt autocomplete, chat image, thread resolve and
+//! chat list code answered (`fixtures/chat_tools/golden.json`).
 
 use std::sync::LazyLock;
 
@@ -224,7 +223,7 @@ fn answers_match_the_typescript() {
             }
             "autocompleteSettings" => {
                 let answer = chat_tools::run(&op).unwrap();
-                // With AI off the TypeScript showed no other setting.
+                // With AI off older releases showed no other setting.
                 if answer.prop("enabled").truthy() {
                     answer
                 } else {

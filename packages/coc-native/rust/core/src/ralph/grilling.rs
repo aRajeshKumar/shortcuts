@@ -3,8 +3,8 @@
 //! `## Goal` artifact under the workspace's managed `notes/Plans`, and the
 //! decisions around them:
 //!
-//! - `read` / `write` validate the state with the zod 4 schema the TypeScript
-//!   used (unknown keys dropped, keys in schema order, zod's issue list as
+//! - `read` / `write` validate the state with the rules of a zod 4 schema
+//!   (unknown keys dropped, keys in schema order, zod's issue list as
 //!   the error text);
 //! - `validatedGoal` answers the goal text only while the file still holds
 //!   the recorded revision (sha256 of the trimmed text);

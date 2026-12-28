@@ -1,7 +1,6 @@
-//! Run one `devtunnel` management command (`create`, `port list`, `show`, …)
-//! and capture its result, never failing: a missing binary, a timeout, a
-//! signal or a non-zero exit all come back as [`CliResult`] data, as Node's
-//! `execFile` callback reported them.
+//! Run one `devtunnel` management command (`create`, `port list`, `show`, …) and
+//! capture its result, never failing: a missing binary, a timeout, a signal or a
+//! non-zero exit all come back as [`CliResult`] data callback reported them.
 //!
 //! - Output decodes as UTF-8 (lossily), each stream capped at 1 MiB; past the
 //!   cap the child is killed and the result is Node's `maxBuffer` error.

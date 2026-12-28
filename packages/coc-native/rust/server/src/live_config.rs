@@ -48,7 +48,7 @@ impl Snapshot {
         }
     }
 
-    /// The JSON text Node reads.
+    /// The settings as JSON text.
     pub fn text(&self) -> String {
         self.with_effects(Vec::new())
     }
@@ -71,7 +71,7 @@ pub enum NotSaved {
     /// The values don't fit, or the file is not one this server can read.
     Refused(String),
     Failed(String),
-    /// Node hasn't opened the config yet.
+    /// The config isn't open yet.
     NotOpen,
 }
 
@@ -89,7 +89,7 @@ pub struct LiveConfig {
 }
 
 impl LiveConfig {
-    /// `None` until Node opened it.
+    /// `None` until the config is open.
     pub fn snapshot(&self) -> Option<Snapshot> {
         self.lock().as_ref().map(|open| open.snapshot.clone())
     }

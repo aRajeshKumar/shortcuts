@@ -100,8 +100,8 @@ async fn create(files: Files, req: CreateFileRequest) -> Result<CreateFileRespon
     Ok(CreateFileResponse { file: Some(made) })
 }
 
-/// Node's `exists`: a read that finds the file, or a folder (`Not a file`)
-/// or a `..` path, both refused as invalid.
+/// A read that finds the file, or a folder (`Not a file`) or a `..` path, both
+/// refused as invalid.
 async fn exists(node: &Upstream, id: &str, path: &str) -> Result<bool, Answer> {
     if traverses(path) {
         return Ok(true);
@@ -117,7 +117,7 @@ async fn exists(node: &Upstream, id: &str, path: &str) -> Result<bool, Answer> {
     }
 }
 
-/// Node's `write`: text into the repo's file, then its indexes walked again.
+/// Text into the repo's file, then its indexes walked again.
 async fn write(
     files: Files,
     id: String,
@@ -265,7 +265,7 @@ async fn delete(files: Files, req: DeleteFileRequest) -> Result<DeleteFileRespon
         }
         _ => {}
     }
-    // Node's `resolveDeletionRoot`: a registered folder, never a virtual one.
+    // A registered folder, never a virtual one.
     let repo = rpc::registered_repo(&files.node, &id, true)
         .await
         .map_err(|error| query_failed("looking up the repo folder", error))?;
@@ -284,7 +284,7 @@ async fn delete(files: Files, req: DeleteFileRequest) -> Result<DeleteFileRespon
             files.changed(&id).await;
         }
         deleted.map(|_| DeleteFileResponse {}).map_err(|error| {
-            // Node's `deleteCall`, by the code the addon gives the error.
+            // By the code of the error.
             let code = match &error.cause {
                 RepoFilesError::InvalidArg(message)
                     if message.contains("changed during deletion") =>
@@ -304,7 +304,7 @@ async fn delete(files: Files, req: DeleteFileRequest) -> Result<DeleteFileRespon
 }
 
 /// Shows a repo file in the file manager of this machine (Linux: its folder).
-/// Node's `revealRepoFile`: whether a file manager opened is not told.
+/// Whether a file manager opened is not told.
 async fn reveal(node: Upstream, req: RevealFileRequest) -> Result<RevealFileResponse, Answer> {
     let root = req.root.unwrap_or_default();
     if root.kind != RootKind::Repo as i32 {
@@ -442,8 +442,7 @@ fn replace_problem(query: &str, files: &[ReplaceFile]) -> Option<String> {
     }
 }
 
-/// `replaceRepoText`'s `replaceErrorKind`; anything else is no caller's
-/// mistake, and Node answers it as `unknown`.
+/// The code of an error; one that is no caller's mistake is `unknown`.
 fn replace_error(error: RepoFilesError) -> Answer {
     let message = error.to_string();
     let lower = message.to_ascii_lowercase();
@@ -462,8 +461,8 @@ fn replace_error(error: RepoFilesError) -> Answer {
     ConnectError::new(code, message).into()
 }
 
-/// Runs a write on a task of its own: a client that goes away mid-request
-/// must not stop it between the write and telling Node.
+/// Runs a write on a task of its own: a client that goes away mid-request must not
+/// stop it between the write and telling the rest of the server.
 async fn detached<T: Send + 'static>(
     work: impl std::future::Future<Output = Result<T, Answer>> + Send + 'static,
 ) -> Result<T, Answer> {

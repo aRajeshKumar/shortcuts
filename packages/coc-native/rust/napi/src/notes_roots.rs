@@ -1,10 +1,10 @@
 //! N-API bindings for `coc_native_core::notes_roots`: task roots, Notes root
 //! resolution and the checks behind the Notes root list operations.
 //!
-//! Every function is synchronous (a few `stat`/`realpath` calls at most, as
-//! the TypeScript did). Path rules follow this host (`path.win32` on Windows)
-//! unless `win32` names a flavour, which only tests pass; `path.resolve`
-//! falls back to the process working directory, as Node's did.
+//! Every function is synchronous (a few `stat`/`realpath` calls at most). Path
+//! rules follow this host (`path.win32` on Windows) unless `win32` names a flavour,
+//! which only tests pass; `path.resolve` falls back to the process working
+//! directory, as Node's did.
 
 use coc_native_core::language_servers::runtimes::npath::NodePath;
 use coc_native_core::notes_roots::{

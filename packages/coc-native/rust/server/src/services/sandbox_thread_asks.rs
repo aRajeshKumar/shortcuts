@@ -355,8 +355,8 @@ impl ThreadStarts {
         self.0.parts.servers.with_connection(server).map(Place::There)
     }
 
-    /// `change` of the link as it is stored now, in one step; nothing when the
-    /// thread is gone or was moved on. Node hears of it.
+    /// `change` of the link as it is stored now, in one step; nothing when the thread
+    /// is gone or was moved on. The rest of the server hears of it.
     async fn update(
         &self,
         project: &str,
@@ -470,7 +470,7 @@ impl ThreadStarts {
                 let asked = asked(&body, Some(ask.prop("copy"))).map_err(reason)?;
                 match self.ready()?.reads.make(asked).await {
                     Ok(record) => record,
-                    // Asked before Node opened the sandboxes, or while it is away.
+                    // Asked before the sandboxes were open.
                     Err(NotMade { answer: Answer::Error(error), status: None })
                         if error.code == Code::Unavailable =>
                     {
@@ -690,8 +690,8 @@ impl ThreadStarts {
         }
     }
 
-    /// Queues the first message of a thread in a ready sandbox of this server.
-    /// While Node can't take it, the thread waits for the next pass.
+    /// Queues the first message of a thread in a ready sandbox of this server. While
+    /// the queue can't take it, the thread waits for the next pass.
     async fn send(&self, project: &str, link: &Js, sandbox: &Js) -> Result<(), String> {
         let ready = self.ready()?;
         let database = ready.reads.store().map_err(reason)?.database;

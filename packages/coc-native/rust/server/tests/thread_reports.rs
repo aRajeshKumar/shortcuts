@@ -296,7 +296,7 @@ impl Server {
     }
 }
 
-/// The results Node was offered.
+/// The results the rest of the server was offered.
 fn reports_in(got: &[(String, String)]) -> Vec<Value> {
     got.iter()
         .filter(|(path, _)| path.ends_with("/query/sandbox-thread-report"))
@@ -323,7 +323,7 @@ async fn the_threads_on_another_server_are_listed_over_the_channel_and_removed_t
     let got = server.front.node_got();
     assert!(
         !got.iter().any(|(path, _)| path.ends_with("/query/sandbox-threads")),
-        "read here, not by Node"
+        "read here, not by the rest of the server"
     );
 
     let removed = json!({ "projectId": "group-p", "id": "rt1" });
@@ -333,7 +333,7 @@ async fn the_threads_on_another_server_are_listed_over_the_channel_and_removed_t
     let got = server.front.node_got();
     assert!(
         got.iter().any(|(path, _)| path.ends_with("/event/sandbox-thread-changed")),
-        "Node forgets it"
+        "the rest of the server forgets it"
     );
 }
 
@@ -379,8 +379,8 @@ async fn a_run_that_ended_on_another_server_goes_back_to_its_chat_once() {
     assert_eq!(link["reportKey"], report["key"], "{link}");
 }
 
-/// `thread.run` without Node: the run goes into its thread's ledger, only from
-/// the server that runs the thread, and the report pass hands it back.
+/// `thread.run`: the run goes into its thread's ledger, only from the server that
+/// runs the thread, and the report pass hands it back.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_run_told_by_its_server_is_kept_and_handed_back() {
     let server = start().await;
@@ -602,9 +602,10 @@ async fn an_event_after_the_listing_reported_the_run_cannot_report_it_again() {
         .all(|(path, _)| !path.ends_with("/query/sandbox-thread-report")));
 }
 
-/// Node still observes an end with no reply turn, then sees the next run start.
-/// Use its actual runSeen rule to make that delayed duplicate, whose reply is
-/// empty. It must neither overwrite Rust's reply nor enter the ledger again.
+/// The rest of the server still observes an end with no reply turn, then sees the
+/// next run start. Use its actual runSeen rule to make that delayed duplicate,
+/// whose reply is empty. It must neither overwrite Rust's reply nor enter the
+/// ledger again.
 #[tokio::test]
 async fn rust_results_and_nodes_late_duplicates_are_reported_once_in_order() {
     use coc_native_core::ralph::json::Js;
@@ -617,7 +618,7 @@ async fn rust_results_and_nodes_late_duplicates_are_reported_once_in_order() {
         let ended =
             rule("threads.runSeen", Js::obj(vec![("chat", chat.clone()), ("process", process)]))
                 .unwrap();
-        assert!(!ended.prop("send").truthy(), "Node waits without a reply turn");
+        assert!(!ended.prop("send").truthy(), "the rest of the server waits without a reply turn");
         let running = Js::from_value(&json!({ "processId": "c1", "status": "running" }));
         let next = rule(
             "threads.runSeen",

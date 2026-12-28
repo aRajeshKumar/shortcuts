@@ -1,8 +1,8 @@
-//! Replays `fixtures/schedule_requests/golden.json` (what coc's TypeScript
-//! schedule request parser and repo-event store answered) against
-//! `schedules::request` and `schedules::repo_event_store`: every create and
-//! update body, the mode and provider coercions, and the store scenarios with
-//! the `documents` rows after every write.
+//! Replays `fixtures/schedule_requests/golden.json` (what the schedule request
+//! parser and repo-event store answered) against `schedules::request` and
+//! `schedules::repo_event_store`: every create and update body, the mode and
+//! provider coercions, and the store scenarios with the `documents` rows after
+//! every write.
 
 use crate::chat_database;
 use coc_native_core::schedules::repo_event_store::{

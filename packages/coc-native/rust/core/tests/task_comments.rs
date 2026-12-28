@@ -1,6 +1,5 @@
-//! Replays `fixtures/task_comments/golden.json` (what coc's TypeScript task
-//! and diff comment code answered before the port) against
-//! `comments::{stored, ask_ai, relocate}`.
+//! Replays `fixtures/task_comments/golden.json` (what the task and diff comment
+//! code answered before the port) against `comments::{stored, ask_ai, relocate}`.
 
 use crate::chat_database;
 use coc_native_core::comments::ask_ai::{ask_ai_prompt, AskAiSubject};

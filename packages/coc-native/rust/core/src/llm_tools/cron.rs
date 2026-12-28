@@ -45,7 +45,7 @@ pub fn parse_duration(input: &Js) -> Result<f64, ToolError> {
     };
     let value = string_to_number(&parts[1]);
     let unit = &parts[2];
-    // Multiplied step by step, as the TypeScript did, so fractions round alike.
+    // Multiplied step by step, so fractions round alike.
     let ms = if unit == "ms" || unit.starts_with("milli") {
         value
     } else if unit.starts_with('s') {

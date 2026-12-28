@@ -1,12 +1,11 @@
 //! A task's moves between the queue, the running set and the history, cancel
-//! relinking, admission rollback and the stats, replayed against what forge's
-//! `TaskQueueManager` did before they moved here.
-//! `fixtures/queue_taskstore/golden.json` comes from a run that instrumented
-//! the pre-port manager (which did this bookkeeping in JavaScript, one native
-//! call at a time) and recorded the native state before and after each move, the
-//! successors each cancellation relinked, each `getStats()` answer with the
-//! state it read, and each failed admission. Loaded into a `TaskQueueState`,
-//! the same move must leave the same state.
+//! relinking, admission rollback and the stats, replayed against recorded answers.
+//! `fixtures/queue_taskstore/golden.json` comes from a run that instrumented the
+//! pre-port manager (which did this bookkeeping in JavaScript, one native call at a
+//! time) and recorded the native state before and after each move, the successors
+//! each cancellation relinked, each `getStats()` answer with the state it read, and
+//! each failed admission. Loaded into a `TaskQueueState`, the same move must leave
+//! the same state.
 
 use std::collections::BTreeSet;
 use std::fs;

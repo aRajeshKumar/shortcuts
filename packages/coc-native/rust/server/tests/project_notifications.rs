@@ -1,6 +1,5 @@
-//! Project notifications made from a fake Node server's `project-chat-changes`.
-//! That they equal Node's own is checked by coc's
-//! `test/conformance/rust-front-notifications` test.
+//! Project notifications made from a stand-in's `project-chat-changes`. Those of a
+//! whole server are in coc's `test/conformance/rust-front-notifications` test.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -49,7 +48,7 @@ fn add_chat(database: &Database, workspace: &str, id: &str, more: Value) {
     insert_process_json(database, &chat.to_string(), "[]").unwrap();
 }
 
-/// Follows a Node server whose stream says `lines`, then ends; again a second later.
+/// Follows a server whose stream says `lines`, then ends; again a second later.
 async fn follow(chats: ChatDatabase, lines: &[Value]) -> (Subscription, Arc<Mutex<Vec<Value>>>) {
     let lines = Arc::new(Mutex::new(lines.to_vec()));
     let sent = Arc::clone(&lines);
@@ -60,7 +59,8 @@ async fn follow(chats: ChatDatabase, lines: &[Value]) -> (Subscription, Arc<Mute
     (ProjectNotifications::follow(chats, node).subscribe(), lines)
 }
 
-/// The notifications up to the end of Node's next stream that said something.
+/// The notifications up to the end of the rest of the server's next stream that
+/// said something.
 async fn heard(from: &mut Subscription) -> Vec<ProjectNotification> {
     let mut heard = Vec::new();
     loop {
@@ -142,7 +142,7 @@ async fn tells_of_threads_on_other_servers_and_of_reminders_after_a_lost_stream(
     let (mut from, lines) = follow(chats, &[remote("running")]).await;
     assert!(from.next().await.is_none(), "the first listing is only the baseline");
 
-    // What was seen before Node's stream broke still counts.
+    // What was seen before the rest of the server's stream broke still counts.
     let threads = json!(["mine", "sandbox:L", "other", "gone"]);
     let due = json!({ "kind": "reminders", "projectId": "group-a", "threadIds": threads });
     *lines.lock().unwrap() = vec![remote("completed"), due];

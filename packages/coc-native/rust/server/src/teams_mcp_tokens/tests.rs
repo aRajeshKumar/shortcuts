@@ -27,7 +27,7 @@ impl CredentialStore for Store {
         Ok(())
     }
     fn delete(&self, _key: &str) -> auth::Result<()> {
-        unreachable!("only Node signs out")
+        unreachable!("only the rest of the server signs out")
     }
 }
 
@@ -89,7 +89,7 @@ fn setup() -> Setup {
 }
 
 impl Setup {
-    /// What Node saves when the user has signed in.
+    /// What is saved when the user has signed in.
     fn sign_in(&self, tenant: &str) -> PathBuf {
         let options = TeamsSignIn::mcp(&self.tokens.data_dir, URL).unwrap().options;
         let folder = options.coordination_dir;
@@ -115,8 +115,7 @@ impl Setup {
     }
 }
 
-/// The value is pinned on Node's side too (coc-native's `test/auth.test.ts`):
-/// with another one, a sign-in made there is not found here.
+/// With another value, a sign-in that an older release saved is not found.
 #[cfg(unix)]
 #[test]
 fn a_sign_in_has_the_same_name_as_in_node() {

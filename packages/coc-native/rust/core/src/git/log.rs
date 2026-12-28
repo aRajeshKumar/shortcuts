@@ -84,8 +84,8 @@ pub fn parse_history(output: &str) -> Vec<Commit> {
 /// One commit, field-for-field the `GitCommit` the Git tab renders.
 ///
 /// `repositoryRoot` and `repositoryName` are deliberately absent: they are
-/// `repoRoot` and `path.basename(repoRoot)`, and building paths stays in Node
-/// for the same reason it does in [`super::status`].
+/// `repoRoot` and `path.basename(repoRoot)`, and building paths is the caller's, as
+/// in [`super::status`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Commit {
     pub hash: String,
@@ -404,10 +404,9 @@ fn describe_all(
 
 /// The commits on `HEAD` that its upstream does not have.
 ///
-/// Mirrors `git log <upstream>..HEAD --pretty=%H`. A missing upstream, an
-/// unborn branch or a detached HEAD all mean "nothing is unpushed" rather than
-/// an error, exactly as the TypeScript did by swallowing the `rev-parse
-/// @{upstream}` failure.
+/// Mirrors `git log <upstream>..HEAD --pretty=%H`. A missing upstream, an unborn
+/// branch or a detached HEAD all mean "nothing is unpushed" rather than an error,
+/// exactly as older releases did by swallowing the `rev-parse @{upstream}` failure.
 fn ahead_of_upstream(repo: &gix::Repository) -> HashSet<gix::ObjectId> {
     let empty = HashSet::new();
 
@@ -436,20 +435,20 @@ fn ahead_of_upstream(repo: &gix::Repository) -> HashSet<gix::ObjectId> {
 
 /// Whether a commit's message matches `--grep=<needle> --regexp-ignore-case`.
 ///
-/// The TypeScript passed the needle through `JSON.stringify`, so a user's input
+/// Older releases passed the needle through `JSON.stringify`, so a user's input
 /// reached git as a quoted literal and any regex metacharacter in it was still
-/// live. Matching case-insensitive substrings instead is the behaviour a search
-/// box implies and the behaviour it had for every input without a
-/// metacharacter; a stray `(` now finds nothing instead of failing the page.
+/// live. Matching case-insensitive substrings instead is the behaviour a search box
+/// implies and the behaviour it had for every input without a metacharacter; a
+/// stray `(` now finds nothing instead of failing the page.
 fn matches_search(message: &str, needle_lowercase: &str) -> bool {
     message.to_lowercase().contains(needle_lowercase)
 }
 
 /// Read a page of history, newest first.
 ///
-/// `max_count` and `skip` page exactly as `git log -n <count> --skip <skip>`
-/// does; `has_more` comes from reading one commit past the page, which is what
-/// the TypeScript's `requestCount = maxCount + 1` was for.
+/// `max_count` and `skip` page exactly as `git log -n <count> --skip <skip>` does;
+/// `has_more` comes from reading one commit past the page, which is what older
+/// releases' `requestCount = maxCount + 1` was for.
 pub fn get_commits(
     repo_root: &Path,
     max_count: usize,

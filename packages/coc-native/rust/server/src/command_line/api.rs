@@ -47,7 +47,7 @@ pub struct Api {
 impl Api {
     pub fn new(server_url: &str) -> Result<Self, String> {
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
-        // Like Node's `fetch`: no proxy from the environment.
+        // No proxy from the environment.
         let client = reqwest::Client::builder()
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())

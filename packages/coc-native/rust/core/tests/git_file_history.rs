@@ -1,10 +1,10 @@
-//! Replays `fixtures/git_file_history/golden.json` — what coc's TypeScript
-//! file history, file blame and working-tree path helpers answered — against
-//! `git_file_history`. Path cases run in both `path.posix` and `path.win32`
-//! flavours on every host; the IO scenarios rebuild the recorded repositories
-//! (fixed author, committer and dates, so every hash matches) and read them
-//! through `execGitAsync`'s host route. Git's own error words are compared
-//! only up to ` failed: `, since they differ between git versions.
+//! Replays `fixtures/git_file_history/golden.json` — what the file history, file
+//! blame and working-tree path helpers answered — against `git_file_history`. Path
+//! cases run in both `path.posix` and `path.win32` flavours on every host; the IO
+//! scenarios rebuild the recorded repositories (fixed author, committer and dates,
+//! so every hash matches) and read them through `execGitAsync`'s host route. Git's
+//! own error words are compared only up to ` failed: `, since they differ between
+//! git versions.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

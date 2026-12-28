@@ -93,8 +93,7 @@ pub(super) fn invalid(message: impl Into<String>) -> Answer {
     ConnectError::new(Code::InvalidArgument, message).into()
 }
 
-/// What Node answers before a change, and before a list of who writes which
-/// repo.
+/// The answer before a change, and before a list of who writes which repo.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Rules {
@@ -178,7 +177,8 @@ impl Changes {
             Ok(id)
         };
         let id = self.alone(create).await?;
-        // Node must know the project before it can hold chats and schedules.
+        // The rest of the server must know the project before it can hold chats and
+        // schedules.
         let body = json!({ "projectId": id, "action": "added" });
         if !rpc::send_event(&self.node, "project-changed", &body).await {
             return Err(failed("announcing the project", "nobody took it"));

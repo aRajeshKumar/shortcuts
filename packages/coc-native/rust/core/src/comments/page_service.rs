@@ -1,7 +1,5 @@
-//! The operations of the page comment store, by name with JSON arguments, for
-//! whichever process owns the store: the Node server through the addon, or
-//! `coc-server` over its internal channel. Each runs to its end on the calling
-//! thread, so a change is one step for its owner.
+//! The operations of the page comment store, by name with JSON arguments. Each runs
+//! to its end on the calling thread, so a change is one step for its owner.
 //!
 //! Arguments: `ws` and `chat` (the process id) name the target, plus the
 //! fields each arm of [`call`] reads. A client error is an answer,

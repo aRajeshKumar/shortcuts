@@ -60,7 +60,7 @@ pub(crate) struct Shared {
     paused: Arc<Mutex<HashSet<String>>>,
 }
 
-/// Why a question to Node has no answer.
+/// Why a question to the rest of the server has no answer.
 enum AskError {
     /// The handler failed with this message.
     Failed(String),
@@ -90,7 +90,7 @@ pub(crate) struct Run {
     /// The timers' clock.
     clock: Instant,
     state: Mutex<State>,
-    /// Questions waiting for Node, by id; `None` once the run is over.
+    /// Questions waiting for an answer, by id; `None` once the run is over.
     asks: Mutex<Option<HashMap<u64, oneshot::Sender<Answer>>>>,
     auth: Option<AuthRouter>,
     /// Wakes the turn's timer loop when an earlier deadline was set.
@@ -166,7 +166,7 @@ impl Run {
         })
     }
 
-    /// Tell Node something: the one way out of a run.
+    /// Tell the rest of the server something: the one way out of a run.
     fn emit(&self, line: Value) {
         let _ = self.lines.send(vec![line]);
     }
@@ -184,7 +184,7 @@ impl Run {
         lock(&self.flushes).spawn_on(flush, &self.tokio);
     }
 
-    /// Reply text, for Node and for the chat's live turn.
+    /// Reply text, for the run's reader and for the chat's live turn.
     fn emit_chunk(self: &Arc<Self>, text: &str) {
         self.write(|live| live.chunk(text));
         self.emit(json!({ "kind": "chunk", "text": text }));
@@ -206,7 +206,7 @@ impl Run {
         lock(&self.state).session_id.clone()
     }
 
-    /// Ask Node a question; `payload` is what its handler gets.
+    /// Ask the rest of the server a question; `payload` is what its handler gets.
     async fn ask(&self, kind: &str, payload: &Js) -> Result<Js, AskError> {
         let (tx, rx) = oneshot::channel();
         let id = {
@@ -222,7 +222,7 @@ impl Run {
         rx.await.map_err(|_| AskError::Over)?.map_err(AskError::Failed)
     }
 
-    /// Node's answer to question `id`.
+    /// The answer to question `id`.
     pub(crate) fn answer(&self, id: u64, answer: Answer) {
         let waiting = lock(&self.asks).as_mut().and_then(|asks| asks.remove(&id));
         if let Some(waiting) = waiting {
@@ -276,7 +276,7 @@ impl Run {
         Ok(())
     }
 
-    // ── What Node may do to a run ───────────────────────────────────────────
+    // ── What others may do to a run ─────────────────────────────────────────────
 
     /// The caller's signal aborted: set-up stops at its next checkpoint; a
     /// session that is set up is aborted with its shells, then detached.
@@ -634,7 +634,8 @@ impl Run {
 
     // ── Questions from the CLI ──────────────────────────────────────────────
 
-    /// `permission.requested`: decide, or ask Node, and answer the CLI.
+    /// `permission.requested`: decide, or ask the rest of the server, and answer the
+    /// CLI.
     fn on_permission(self: &Arc<Self>, data: Js) {
         let run = Arc::clone(self);
         self.tokio.spawn(async move {
@@ -698,7 +699,7 @@ impl Run {
         .await
     }
 
-    /// `userInput.request` (ask_user): Node's handler answers it.
+    /// `userInput.request` (ask_user): the rest of the server answers it.
     pub(crate) fn on_user_input(self: &Arc<Self>, rpc_id: String, params: Js) {
         let run = Arc::clone(self);
         self.tokio.spawn(async move {

@@ -1,5 +1,4 @@
-//! forge's `pullRequestGit`: the typed git operations PR submission runs —
-//! was `git/pull-request-git.ts`.
+//! The typed git operations PR submission runs.
 //!
 //! Every command goes through [`RepoGit::exec`] with `safe.directory` first,
 //! a 10 MiB output cap and a 30 s deadline unless the operation says
@@ -327,8 +326,8 @@ impl<'a> PullRequestGit<'a> {
         Ok(())
     }
 
-    /// Run one operation by its TypeScript method name, `input` holding its
-    /// arguments by name; the answer is the method's resolved value.
+    /// Run one operation by its name, `input` holding its arguments by name; the answer
+    /// is the method's resolved value.
     pub fn call(&self, op: &str, input: &Json) -> RepoResult<Json> {
         let arg = |key: &str| -> String {
             input.get(key).and_then(Json::as_str).unwrap_or_default().to_owned()

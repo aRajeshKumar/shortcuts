@@ -1,5 +1,5 @@
-//! Bookkeeping for the CoC web terminal's sessions (the PTYs themselves live
-//! in [`crate::pty`] and are driven from TypeScript).
+//! Bookkeeping for the CoC web terminal's sessions (the PTYs themselves live in
+//! [`crate::pty`] and are driven by the caller).
 //!
 //! - [`scrollback`] holds the per-session output buffer, capped at
 //!   [`SCROLLBACK_MAX_BYTES`] by dropping whole chunks from the front.
@@ -8,11 +8,10 @@
 //!   scrollback), written atomically with 0700/0600 modes.
 //! - [`registry`] keeps the session map in insertion order: create, output, exit,
 //!   restart carry-over, closed-tombstone eviction and lazy per-workspace
-//!   hydration from disk. Timestamps are passed in (`Date.now()` on the
-//!   TypeScript side) so callers keep control of the clock.
+//!   hydration from disk. Timestamps are passed in so callers keep control of the clock.
 //!
-//! Numbers are `f64` throughout because the TypeScript stored JS numbers and
-//! the on-disk JSON must read back the same.
+//! Numbers are `f64` throughout because older releases stored JS numbers and the
+//! on-disk JSON must read back the same.
 
 pub mod persistence;
 pub mod registry;

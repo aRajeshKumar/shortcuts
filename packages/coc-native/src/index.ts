@@ -32,7 +32,6 @@ export * from './forge-ai';
 export * from './forge-git-repo';
 export * from './forge-git-services';
 export * from './forge-utils';
-export * from './generated-agent-contract';
 export * from './generated-base';
 export * from './generated-chat-types';
 export * from './git-file-content';

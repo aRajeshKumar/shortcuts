@@ -1,6 +1,6 @@
-//! `PullRequestService` in this process, with a fake Node server and a fake
-//! GitHub: which calls each request makes to either. The answers are checked
-//! in coc's `test/conformance`.
+//! `PullRequestService` in this process, with a stand-in for the rest of the server
+//! and a fake GitHub: which calls each request makes to either. The answers are
+//! checked in coc's `test/conformance`.
 
 mod common;
 
@@ -18,8 +18,8 @@ const SCOPE: &str = "/query/pull-request-scope";
 
 type Calls = Arc<Mutex<Vec<String>>>;
 
-/// Node's `pull-request-scope`: the repo `github` or `ado`; no other id is
-/// registered.
+/// The rest of the server's `pull-request-scope`: the repo `github` or `ado`; no
+/// other id is registered.
 fn pull_request_scope(body: &str, data_dir: &str) -> Value {
     let id = serde_json::from_str::<Value>(body).unwrap()["repoId"].as_str().unwrap().to_owned();
     let remote = match id.as_str() {
@@ -40,7 +40,7 @@ fn pull_request_scope(body: &str, data_dir: &str) -> Value {
     } })
 }
 
-/// A front whose Node server keeps its data in `data_dir`.
+/// A front that keeps its data in `data_dir`.
 async fn front(data_dir: &str) -> Front {
     let owned = data_dir.to_owned();
     let scope = NodeAnswer::reply(move |body| pull_request_scope(body, &owned).to_string());
@@ -97,7 +97,7 @@ fn taken(calls: &Calls) -> Vec<String> {
     calls
 }
 
-/// What the front asked Node, by path.
+/// What the front asked the rest of the server, by path.
 fn asked(front: &Front) -> Vec<String> {
     front.node_got().into_iter().map(|(path, _)| path).collect()
 }
@@ -182,8 +182,9 @@ async fn reads_and_writes_go_to_the_provider_and_only_the_repo_is_nodes() {
     front.store("pull_requests/read-ahead", json!({ "repoIds": [] })).await;
     front.node_got();
 
-    // What waits for the checks gets them past the caches, with the pull request
-    // read before and after them. Node names the repo, asked for nothing more.
+    // What waits for the checks gets them past the caches, with the pull request read
+    // before and after them. The rest of the server names the repo, asked for nothing
+    // more.
     let ask = |id: &str| {
         let scope = pull_request_scope(
             &json!({ "repoId": id }).to_string(),
@@ -225,7 +226,7 @@ async fn reads_and_writes_go_to_the_provider_and_only_the_repo_is_nodes() {
     assert_eq!(asked(&front), Vec::<String>::new());
     let gone = rpc("GetPullRequest", json!({ "repoId": "gone", "number": 1 })).await;
     assert_eq!(gone["message"], "Repo gone not found");
-    // A failed query is an error, not a call for Node to answer.
+    // A failed query is an error, not a call for the rest of the server to answer.
     front.node_got();
     let broken = rpc("GetPullRequest", json!({ "repoId": "broken", "number": 1 })).await;
     assert_eq!(broken["code"], "internal");
@@ -300,7 +301,7 @@ async fn keeps_chats_progress_and_recents_by_origin() {
         (&gone["code"], &gone["message"]),
         (&json!("not_found"), &json!("Repo gone not found"))
     );
-    assert_eq!(asked(&front), Vec::<String>::new(), "Node was asked nothing");
+    assert_eq!(asked(&front), Vec::<String>::new(), "the rest of the server was asked nothing");
 
     // Starting over archives the chat, which is stored with its queue prefix.
     let fresh = json!({ "repoId": "clone", "number": 7, "archiveBoundChat": true });

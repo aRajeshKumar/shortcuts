@@ -30,11 +30,11 @@ use crate::services::pull_request_actions::{Actions, PullRequestScope};
 pub enum NotRead {
     /// The provider or the repo's sign-in said no; the watch shows it.
     Provider(String),
-    /// Node did not answer.
+    /// There was no answer.
     Failed(String),
 }
 
-/// Node's answer to `pr-watch-repo`.
+/// The answer to `pr-watch-repo`.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", untagged)]
 enum WatchedRepo {

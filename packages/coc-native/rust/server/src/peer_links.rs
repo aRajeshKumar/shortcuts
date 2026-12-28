@@ -31,9 +31,9 @@ use crate::services::thread_moves::{ThreadMoves, THREAD_MOVE, THREAD_MOVE_PARCEL
 use crate::services::{encode, Answer, Code, ConnectError, Registry};
 use crate::streams::{self, Item};
 
-/// The channel's file in the data folder, as Node names it.
+/// The channel's file in the data folder.
 const DATABASE: &str = "peer-channel.db";
-/// How often a stream with nothing to send beats (Node's `PEER_STREAM_HEARTBEAT_MS`).
+/// How often a stream with nothing to send beats.
 const HEARTBEAT: Duration = Duration::from_secs(15);
 const STREAM_BATCH: u32 = 100;
 /// A handler that never answers is treated as failed after this long.
@@ -58,8 +58,8 @@ struct Waiting {
 struct Inner {
     channel: OnceLock<Arc<PeerChannel>>,
     node: OnceLock<Upstream>,
-    /// Where Node's handlers are asked from: the main runtime, not the
-    /// channel's own thread.
+    /// Where the handlers are asked from: the main runtime, not the channel's own
+    /// thread.
     runtime: OnceLock<tokio::runtime::Handle>,
     /// Events being handled for `Deliver` (`sender\0id`).
     dialed_in: Mutex<HashSet<String>>,
@@ -102,7 +102,7 @@ fn dialed_key(sender: &str, id: &str) -> String {
     format!("{sender}\0{id}")
 }
 
-/// The handler error Node gave, without the channel's framing.
+/// The error a handler gave, without the channel's framing.
 fn node_error(error: RpcError) -> String {
     if let RpcError::Status(_, body) = &error {
         let body: Value = serde_json::from_str(body).unwrap_or_default();
@@ -133,8 +133,8 @@ fn serve_call(inner: &Inner, sender: &str, dialed_in: bool, payload: String) -> 
     })
 }
 
-/// Runs received events with Node's handlers: `peer-event` answers
-/// `{result}` (the JSON text, or null) or `{failed}` with the handler's error.
+/// Runs received events: `peer-event` answers `{result}` (the JSON text, or null)
+/// or `{failed}` with the handler's error.
 struct ToNode(Weak<Inner>);
 
 impl Inbound for ToNode {
@@ -319,12 +319,12 @@ impl PeerLinks {
         self.inner.channel.get().map(|channel| channel.identity().to_owned())
     }
 
-    /// The Node server whose handlers run the received events.
+    /// The part of the server whose handlers run the received events.
     pub fn connect(&self, node: &Upstream) {
         let _ = self.inner.node.set(node.clone());
     }
 
-    /// The Node server, or what stands in for it, once connected.
+    /// The rest of the server, once connected.
     pub fn node(&self) -> Option<Upstream> {
         self.inner.node.get().cloned()
     }
@@ -340,7 +340,7 @@ impl PeerLinks {
         let _ = self.inner.calls.set(registry.clone());
     }
 
-    /// Has `thread.start` answered here instead of by Node.
+    /// Has `thread.start` answered by `starts`.
     pub fn start_threads(&self, starts: &ThreadStarts) {
         let _ = self.inner.starts.set(starts.clone());
     }
@@ -462,7 +462,7 @@ impl PeerLinks {
         Ok(id)
     }
 
-    /// The links to dialed peers, as Node's `status()` lists them.
+    /// The links to dialed peers.
     pub fn status_json(&self) -> Value {
         let links = self.channel().map(|channel| channel.status()).unwrap_or_default();
         Value::Array(links.iter().map(link_json).collect())

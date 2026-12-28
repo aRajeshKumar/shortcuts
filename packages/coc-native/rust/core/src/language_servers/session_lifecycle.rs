@@ -170,11 +170,6 @@ impl SessionLifecycle {
         )
     }
 
-    /// Every key of the state in order, `None` for one set to `undefined`.
-    pub fn state_entries(&self) -> &[(String, Option<Json>)] {
-        &self.state
-    }
-
     pub fn references(&self) -> u32 {
         self.references
     }

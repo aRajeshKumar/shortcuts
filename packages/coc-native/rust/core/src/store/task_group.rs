@@ -1,8 +1,7 @@
 //! Task groups: workspace-scoped parent records (`task_groups`) and their
 //! child links (`task_group_members`).
 //!
-//! Ported from forge's `SqliteTaskGroupStore`; forge keeps mapping rows to
-//! records and merging partial updates.
+//! Forge keeps mapping rows to records and merging partial updates.
 
 use super::sql::{
     insert_sql, integer, named, optional_text, placeholders, positional, text, text_column,

@@ -36,7 +36,7 @@ pub enum FileReadError {
     /// The request was bad: a path outside the workspace, or a git failure
     /// the route reports as a 400 (`Failed to load file history: …`).
     BadRequest(String),
-    /// Anything else, with the message the TypeScript threw.
+    /// Anything else, with its message.
     Failed(String),
 }
 
@@ -120,7 +120,7 @@ pub struct FileHistoryCommit {
 }
 
 impl FileHistoryCommit {
-    /// The TypeScript object, keys in its order (`oldPath` was added last).
+    /// The object, keys in its order (`oldPath` was added last).
     pub fn to_json(&self) -> Json {
         let mut entries = vec![
             ("hash".to_owned(), Json::Str(self.hash.clone())),

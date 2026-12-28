@@ -2,11 +2,11 @@
 //! (`coc_native_core::canvas_extensions`).
 //!
 //! Package records cross as JSON text so the stored key order survives.
-//! Generated-package calls are synchronous like their TypeScript callers;
-//! the folder scans that were asynchronous (discovery, session owners) run on
-//! a worker. Thrown errors carry their JavaScript class and Node `code` in a
-//! `[canvasext:<Class>:<code>] ` prefix that `src/canvas-extensions.ts` turns
-//! back into the error the TypeScript threw.
+//! Generated-package calls are synchronous like their callers; the folder scans
+//! that were asynchronous (discovery, session owners) run on a worker. Thrown
+//! errors carry their JavaScript class and Node `code` in a
+//! `[canvasext:<Class>:<code>] ` prefix that `src/canvas-extensions.ts` turns back
+//! into its error.
 
 use coc_native_core::canvas_extensions::generated::{self};
 use coc_native_core::canvas_extensions::paths::{process_cwd, Flavor};

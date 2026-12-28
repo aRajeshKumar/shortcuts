@@ -251,14 +251,13 @@ impl ChatAutomations {
     }
 }
 
-/// How long a read waits after a start for Node to say whether chat timers
-/// are on, and for the pull request watches to start.
+/// How long a read waits after a start to know whether chat timers are on, and for
+/// the pull request watches to start.
 const KNOWN_WITHIN: std::time::Duration = std::time::Duration::from_secs(20);
 
 impl ChatAutomations {
-    /// Whether crons and wake-ups are on. Right after a start Node may not have
-    /// said yet: that waits, and is an error past [`KNOWN_WITHIN`], never an
-    /// empty list.
+    /// Whether crons and wake-ups are on. Right after a start that may not be known
+    /// yet: that waits, and is an error past [`KNOWN_WITHIN`], never an empty list.
     async fn timers_on(&self) -> Result<bool, Answer> {
         self.timers.known_on(KNOWN_WITHIN).await.ok_or_else(|| {
             not_ready("it is not known yet whether chat crons and wake-ups are on")

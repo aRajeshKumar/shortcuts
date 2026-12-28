@@ -60,7 +60,7 @@ pub struct Dreams {
     queues: TaskQueues,
 }
 
-/// Node's answer to `dreams-idle`.
+/// The answer to `dreams-idle`.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Settings {
@@ -196,7 +196,7 @@ struct DreamRunner {
     providers: Providers,
 }
 
-/// A dream Node sends back to run here.
+/// A dream to run here.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Begun {
@@ -218,7 +218,7 @@ impl Runner for DreamRunner {
 }
 
 impl DreamRunner {
-    /// The answer is Node's `ServerTurnEnd`, with the run's result as the response.
+    /// The answer is the task's end, with the run's result as the response.
     async fn dream(&self, begun: Begun, cancel: &CancellationToken) -> Value {
         match self.result(begun, cancel).await {
             Ok(result) => json!({ "outcome": "done", "response": result }),
@@ -432,7 +432,7 @@ impl Host {
         Ok(())
     }
 
-    /// Node's pages read the chat again.
+    /// The open pages read the chat again.
     async fn changed(&self, id: &str, change: &str) {
         let body = json!({ "chatId": id, "change": change });
         rpc::send_event(&self.node, "chat-changed", &body).await;

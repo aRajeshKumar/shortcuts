@@ -68,7 +68,7 @@ impl Query {
     }
 }
 
-/// Node's Kusto settings, as they are now.
+/// The Kusto settings, as they are now.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {

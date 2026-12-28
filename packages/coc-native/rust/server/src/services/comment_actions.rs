@@ -38,7 +38,7 @@ async fn finish<T: Send + 'static>(
     tokio::spawn(work).await.unwrap_or_else(|error| Err(failed(what, error)))
 }
 
-/// Node's answer, or its `{ error, status }`.
+/// The answer, or its `{ error, status }`.
 fn answered(answer: Value) -> Read<Value> {
     let Some(error) = answer["error"].as_str() else { return Ok(answer) };
     let status = answer["status"].as_u64().and_then(|status| u16::try_from(status).ok());

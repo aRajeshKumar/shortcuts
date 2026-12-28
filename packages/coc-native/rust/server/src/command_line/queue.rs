@@ -249,7 +249,7 @@ impl<'a> Queue<'a> {
         if let Some(reason) = given(self.parsed, "reason") {
             ask.set("reason", Js::str(reason));
         }
-        // After `reason`, in proto order, as Node's command writes it.
+        // After `reason`, in proto order.
         ask.set("keepQueued", Js::Bool(true));
         self.api.call(CHAT, "StopChat", &ask)?;
         Ok(format!("Cancelled: {id}"))

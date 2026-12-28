@@ -43,7 +43,7 @@ const KEPT: usize = 100;
 const SANDBOX_THREAD: &str = "sandbox:";
 const WHAT: &str = "making a project notification";
 
-/// One line of Node's stream.
+/// One line of the stream.
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 enum Line {
@@ -59,7 +59,7 @@ enum Line {
 #[derive(Clone)]
 pub struct ProjectNotifications {
     chats: ChatDatabase,
-    /// `None` when Node's stream broke: changes may have been missed.
+    /// `None` when the stream broke: changes may have been missed.
     sent: broadcast::Sender<Option<Arc<ProjectNotification>>>,
 }
 
@@ -79,7 +79,7 @@ impl Subscription {
 }
 
 impl ProjectNotifications {
-    /// Follows Node's chats for as long as this process runs.
+    /// Follows the chats for as long as this process runs.
     pub fn follow(chats: ChatDatabase, node: Upstream) -> Self {
         let notifications = Self { chats, sent: broadcast::Sender::new(KEPT) };
         let following = notifications.clone();

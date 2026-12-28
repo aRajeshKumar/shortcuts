@@ -13,9 +13,8 @@
 //!   bounded JSON request with the status to error mapping.
 //! - [`client`]: [`Client`], which owns the shared catalog cache.
 //!
-//! Credentials are read by the caller (TypeScript, where the Copilot CLI and
-//! custom resolvers live) and passed in per completion; nothing here stores a
-//! token beyond one request, and errors never carry upstream text.
+//! Credentials are read by the caller and passed in per completion; nothing here
+//! stores a token beyond one request, and errors never carry upstream text.
 //!
 //! JSON from the caller is kept as raw text where it is passed through
 //! (messages, the JSON schema), so the body has the caller's key order,

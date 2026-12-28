@@ -1,7 +1,7 @@
-//! The Node `fs` calls forge's skills code made, with Node's semantics where
-//! they show: `existsSync` follows links, `readdirSync` lists names in libuv's
-//! byte order (Unix), `readFileSync(.., 'utf-8')` decodes lossily, and errors
-//! read like Node's (`ENOENT: no such file or directory, open '<path>'`).
+//! The file calls of the skills code, with Node's semantics where they show:
+//! `existsSync` follows links, `readdirSync` lists names in libuv's byte order
+//! (Unix), `readFileSync(.., 'utf-8')` decodes lossily, and errors read like Node's
+//! (`ENOENT: no such file or directory, open '<path>'`).
 
 use std::fs;
 use std::io::{self, ErrorKind};
@@ -124,8 +124,8 @@ pub fn read_text(path: &str) -> io::Result<String> {
     fs::read(path).map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
 }
 
-/// forge's `ensureDirectoryExists`: `mkdir -p` unless the path exists; the
-/// result is the error message, which callers mostly ignored.
+/// `ensureDirectoryExists`: `mkdir -p` unless the path exists; the result is the
+/// error message, which callers mostly ignored.
 pub fn ensure_directory(dir: &str) -> Result<(), String> {
     if exists(dir) {
         return Ok(());
@@ -162,8 +162,7 @@ pub fn copy_file(src: &str, dest: &str) -> Result<(), String> {
     fs::copy(src, dest).map(|_| ()).map_err(|e| node_error(&e, "copyfile", Some(src), Some(dest)))
 }
 
-/// forge's `safeWriteFile(path, text)`: parent created, failure ignored by
-/// every caller here.
+/// Parent created, failure ignored by every caller here.
 pub fn write_text(path: &str, text: &str) {
     let parent = super::node_path::dirname(path);
     if ensure_directory(&parent).is_ok() {
@@ -171,9 +170,9 @@ pub fn write_text(path: &str, text: &str) {
     }
 }
 
-/// forge's `copySkillDirectory` / the installer's `installFromLocal`: links
-/// followed (`statSync`), entries that cannot be stat'ed skipped, anything
-/// neither file nor directory skipped.
+/// `copySkillDirectory` / the installer's `installFromLocal`: links followed
+/// (`statSync`), entries that cannot be stat'ed skipped, anything neither file nor
+/// directory skipped.
 pub fn copy_skill_directory(source: &str, target: &str) -> Result<(), String> {
     let _ = ensure_directory(target);
     let Ok(entries) = read_dir(source) else {

@@ -12,15 +12,14 @@
 //! between them, cancel relinking, admission rollback and the stats are in
 //! [`tasks`].
 //!
-//! forge's `TaskQueueManager` holds one [`TaskQueueState`] per queue. The
-//! manager keeps the task objects (callers hold and mutate them by
-//! reference) keyed by the order's and history's keys, and the change
-//! events; it re-syncs an item here whenever it changes a field the
-//! scheduler reads, and asks this state whether a call changed anything
-//! before emitting. The decisions ([`pick_next`], [`task_delay_until`],
-//! [`sweep_expiries`], admission links, insertion and gate promotion) read
-//! the stored order and their context from here. Pinned to the TypeScript
-//! it replaced by `tests/fixtures/queue_state/golden.json`,
+//! `TaskQueueManager` holds one [`TaskQueueState`] per queue. The manager keeps the
+//! task objects (callers hold and mutate them by reference) keyed by the order's
+//! and history's keys, and the change events; it re-syncs an item here whenever it
+//! changes a field the scheduler reads, and asks this state whether a call changed
+//! anything before emitting. The decisions ([`pick_next`], [`task_delay_until`],
+//! [`sweep_expiries`], admission links, insertion and gate promotion) read the
+//! stored order and their context from here. Pinned by
+//! `tests/fixtures/queue_state/golden.json`,
 //! `tests/fixtures/queue_gates/golden.json`,
 //! `tests/fixtures/queue_order/golden.json` and
 //! `tests/fixtures/queue_history/golden.json` and

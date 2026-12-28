@@ -26,10 +26,10 @@ use crate::services::Registry;
 use crate::websocket::{self, closing, Socket, SocketHandler, HEARTBEAT};
 
 const SOCKET_PATH: &str = "/ws";
-/// Node's stream of what the pages and the relays must hear.
+/// The stream of what the pages and the relays must hear.
 const UPDATES_STREAM: &str = "page-updates";
 const RECONNECT_DELAY: Duration = Duration::from_secs(1);
-/// How long a page waits for Node's first update, which has the settings.
+/// How long a page waits for the first update, which has the settings.
 const CONNECT_WAIT: Duration = Duration::from_secs(10);
 /// How long a window has for a browser command, not counting the user's time.
 const COMMAND_LIMIT: Duration = Duration::from_secs(60);
@@ -49,7 +49,7 @@ enum Outcome {
 }
 
 impl Outcome {
-    /// The line Node gets.
+    /// The line of the stream.
     fn line(self) -> Value {
         match self {
             Outcome::Answer(answer) => json!({ "answer": answer }),
@@ -156,7 +156,7 @@ impl State {
             || matches!(browser_sites::list(&args), Js::Arr(sites) if sites.contains(&Js::Str(site)))
     }
 
-    /// One update of Node's `page-updates`.
+    /// One update of `page-updates`.
     fn update(&mut self, update: &Js) {
         if let Some(policy) = update.get("policy") {
             self.policy = policy.clone();
@@ -252,7 +252,7 @@ impl State {
 
 struct Inner {
     state: Mutex<State>,
-    /// Whether Node's updates come in.
+    /// Whether the updates come in.
     connected: watch::Sender<bool>,
 }
 
@@ -281,7 +281,7 @@ impl PageSockets {
         self.0.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Follow Node's updates for as long as this process runs.
+    /// Follow the updates for as long as this process runs.
     pub fn connect(&self, node: &Upstream) {
         let (pages, node) = (self.clone(), node.clone());
         tokio::spawn(async move {
@@ -380,7 +380,7 @@ impl PageSockets {
         }
     }
 
-    /// Whether agents may use the browser; `None` while Node's settings are unknown.
+    /// Whether agents may use the browser; `None` while the settings are unknown.
     pub fn enabled(&self) -> Option<bool> {
         let connected = *self.0.connected.borrow();
         connected.then(|| self.state().policy.prop("enabled").truthy())

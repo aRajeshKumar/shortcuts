@@ -46,7 +46,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext, roots: Roots)
 #[derive(Clone)]
 pub struct Roots {
     pub(super) node: Upstream,
-    /// Kept once Node has said it: it can't change while Node runs.
+    /// Kept once read: it can't change while the server runs.
     data_dir: Arc<OnceLock<String>>,
 }
 
@@ -156,8 +156,7 @@ impl Roots {
         Ok(DeleteRootResponse {})
     }
 
-    /// Node's `workspace`: the registered workspace `id`, else `Workspace not
-    /// found`; and the data folder.
+    /// The registered workspace `id`, else `Workspace not found`; and the data folder.
     pub(super) async fn workspace(&self, id: &str) -> Result<Workspace, Answer> {
         let repo = rpc::registered_repo(&self.node, id, false)
             .await
@@ -181,9 +180,9 @@ impl Roots {
         Ok(self.data_dir.get_or_init(|| data_dir.to_owned()).clone())
     }
 
-    /// `updateRepoPreferences` of the added roots: `edit` answers the new list
-    /// (and what to answer), or refuses and nothing is written. Runs on a task
-    /// of its own, so a saved change is always told to Node.
+    /// `updateRepoPreferences` of the added roots: `edit` answers the new list (and
+    /// what to answer), or refuses and nothing is written. Runs on a task of its own,
+    /// so the rest of the server always hears of a saved change.
     async fn change<T: Send + 'static>(
         &self,
         workspace: Workspace,

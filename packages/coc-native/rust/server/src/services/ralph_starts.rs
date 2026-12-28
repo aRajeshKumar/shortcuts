@@ -51,7 +51,7 @@ const HEAD_TIMEOUT_MS: u64 = 10_000;
 const NO_START: &str = "Ralph session is not awaiting Start approval";
 const OFF: &str = "Ralph is disabled (ralph.enabled)";
 
-/// Node's answer to `ralph-capabilities`.
+/// The answer to `ralph-capabilities`.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Capabilities {

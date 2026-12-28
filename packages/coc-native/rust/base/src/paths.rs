@@ -173,11 +173,6 @@ pub fn coc_data_dir(explicit: Option<&str>) -> std::io::Result<PathBuf> {
     data_dir_from_env(explicit, COC_DATA_DIR_ENV)
 }
 
-/// The data dir of a desktop app's server: `COC_DESKTOP_DATA_DIR || ~/.coc`.
-pub fn desktop_data_dir() -> std::io::Result<PathBuf> {
-    data_dir_from_env(None, COC_DESKTOP_DATA_DIR_ENV)
-}
-
 fn data_dir_from_env(explicit: Option<&str>, env_var: &str) -> std::io::Result<PathBuf> {
     let home = home_dir().ok_or_else(|| {
         std::io::Error::new(std::io::ErrorKind::NotFound, "home directory not found")
@@ -400,7 +395,7 @@ mod tests {
         let cwd = Path::new("/work/repo");
         assert_eq!(resolve_data_dir("~/.coc", home, cwd), p("/home/u/.coc"));
         assert_eq!(resolve_data_dir("~", home, cwd), p("/home/u"));
-        // path.join(home, 'foo') — the TS slices one character, not `~/`.
+        // path.join(home, 'foo') — this slices one character, not `~/`.
         assert_eq!(resolve_data_dir("~foo", home, cwd), p("/home/u/foo"));
         assert_eq!(resolve_data_dir("data", home, cwd), p("/work/repo/data"));
         assert_eq!(resolve_data_dir("../d/./x", home, cwd), p("/work/d/x"));

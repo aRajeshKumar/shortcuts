@@ -3,11 +3,10 @@
 //!
 //! The same repository at the same path on two machines gets two IDs, so the
 //! dashboard can aggregate clones from several CoC servers. The root path is
-//! resolved as Node's `path.resolve` does on the given platform, with
-//! trailing separators stripped; the hostname is trimmed as JavaScript's
-//! `trim` does, with `unknown-host` for an empty one. Ported from forge's
-//! `workspace-id.ts`; `tests/fixtures/workspace_id/golden.json` pins it for
-//! POSIX and Windows paths.
+//! resolved as Node's `path.resolve` does on the given platform, with trailing
+//! separators stripped; the hostname is trimmed as JavaScript's `trim` does, with
+//! `unknown-host` for an empty one. Ported from `workspace-id.ts`;
+//! `tests/fixtures/workspace_id/golden.json` pins it for POSIX and Windows paths.
 
 use coc_base::js_text::is_js_space;
 use coc_base::workspace::node_path_resolve;

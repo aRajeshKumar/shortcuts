@@ -65,7 +65,7 @@ use crate::turn_goal::{self, GoalChecker, Verdict};
 use crate::turn_writes::{self, write_failed, Finish, Finished, LiveTurn, LiveTurns};
 use crate::turns::Outcome;
 
-/// forge's `USER_STOP_INTERRUPTION_REASON`.
+/// What the chat says of a turn the user stopped.
 pub const STOPPED: &str = "Stopped by user";
 /// What a first turn answers when the model only called tools.
 const TOOLS_ONLY: &str = "(Task completed via tool execution — no text response produced)";
@@ -76,8 +76,7 @@ const STRICT_RESUME_FAILED_REASON: &str = "strict-resume-failed";
 const STRICT_RESUME_FAILED_MESSAGE: &str = "This stopped chat cannot be continued because the saved SDK session could not be resumed. Start a new chat manually.";
 /// Guard decisions a chat keeps (`DANGEROUS_COMMAND_AUDIT_LIMIT`).
 const GUARD_DECISIONS: usize = 100;
-/// The process fields a store update sends, in forge's order
-/// (`PROCESS_FIELDS` of coc-native's `process-store.ts`).
+/// The process fields a store update sends, in order.
 const PROCESS_FIELDS: [&str; 40] = [
     "id",
     "type",
@@ -120,7 +119,7 @@ const PROCESS_FIELDS: [&str; 40] = [
     "pinnedAt",
     "archived",
 ];
-/// `cumulativeTokenUsage` in the order Node builds it.
+/// The order of `cumulativeTokenUsage`'s fields.
 const CUMULATIVE_KEYS: [&str; 14] = [
     "inputTokens",
     "outputTokens",
@@ -293,8 +292,8 @@ pub(crate) async fn blocking<T: Send + 'static>(
     }
 }
 
-/// A process update as forge's store sends it: its fields in
-/// [`PROCESS_FIELDS`] order, and the keys, `undefined` ones too.
+/// A process update as the store takes it: its fields in [`PROCESS_FIELDS`] order,
+/// and the keys, `undefined` ones too.
 pub(crate) fn ordered(mut fields: Vec<(&'static str, Js)>) -> (String, Vec<String>) {
     fields.sort_by_key(|(key, _)| PROCESS_FIELDS.iter().position(|known| known == key));
     let keys = fields.iter().map(|(key, _)| (*key).to_owned()).collect();
@@ -309,9 +308,7 @@ pub(crate) fn spread(metadata: &Js, patch: Vec<(&str, Js)>) -> Js {
     }
 }
 
-/// The session and cumulative token fields a finished turn writes
-/// (`finishedTurnTokenUpdates`, `buildSessionTokenUpdates` with
-/// `buildCumulativeTokenUsage`), the totals in Node's key order.
+/// The session and cumulative token fields a finished turn writes.
 pub(crate) fn token_updates(current: &Js, usage: Option<&Value>) -> Vec<(&'static str, Js)> {
     let current = to_value(current);
     let made = process_lifecycle::token_updates(Some(&current), usage);
@@ -464,7 +461,7 @@ fn merge_round(total: Option<Reply>, round: Reply) -> Reply {
         session_id: round.session_id.or(total.session_id),
         model: round.model.or(total.model),
         user_message_event_id: total.user_message_event_id,
-        // A list even when no round has any, as in Node.
+        // A list even when no round has any.
         tool_calls: Some(
             [total.tool_calls, round.tool_calls].into_iter().flatten().flatten().collect(),
         ),
@@ -497,8 +494,8 @@ struct GoalState {
     ended: bool,
 }
 
-/// Removes a file or folder the turn made for itself, as Node's cleanups do:
-/// one that is gone already, or will not go, is left be.
+/// Removes a file or folder the turn made for itself: one that is gone already, or
+/// will not go, is left be.
 fn remove(path: &str) {
     let path = std::path::Path::new(path);
     let _ = if path.is_dir() { std::fs::remove_dir_all(path) } else { std::fs::remove_file(path) };
@@ -560,14 +557,12 @@ impl TurnEnd {
         &self.live
     }
 
-    /// What the provider reported, as Node's callbacks take it, in the order
-    /// it came: [`Event::Session`] (`onSessionCreated`), [`Event::Usage`]
-    /// (`buildMidTurnTokenUsageHandler`), [`Event::Compaction`]
-    /// (`buildCompactionHandler`), [`Event::Guarded`]
-    /// (`recordDangerousCommandDecision`) and [`Event::BackgroundTasks`],
-    /// which stores the reply once only its tasks go on. The runner hands
-    /// that one and the other events to Node; the others are ignored here. A
-    /// failed write fails the turn at its end, but for the streaming reply's.
+    /// What the provider reported, in the order it came: [`Event::Session`],
+    /// [`Event::Usage`], [`Event::Compaction`], [`Event::Guarded`] and
+    /// [`Event::BackgroundTasks`], which stores the reply once only its tasks go on.
+    /// The runner hands that one and the other events to the rest of the server; the
+    /// others are ignored here. A failed write fails the turn at its end, but for the
+    /// streaming reply's.
     pub async fn event(&self, turn: &Prepared, event: Event) {
         let Ok(ending) = &self.ending else { return };
         let done = match event {
@@ -597,14 +592,13 @@ impl TurnEnd {
         ending.note_failure(done);
     }
 
-    /// Node's `runGoalRounds` for a `/goal` message
-    /// (`turn_goal::parse_command` of [`Ask::text`] gives `condition`):
-    /// `round` runs the provider once on the turn it is given, as for any
-    /// other turn (its events to [`TurnEnd::event`], steering served), and
-    /// answers its reply. Rounds go on until the checker says met or
-    /// impossible, a round fails, two checks in a row fail, or `cancel`
-    /// fires. Each check is a `goal-check` item in the reply. Answers the
-    /// rounds' reply merged, for [`TurnEnd::end`].
+    /// The rounds of a `/goal` message (`turn_goal::parse_command` of [`Ask::text`]
+    /// gives `condition`): `round` runs the provider once on the turn it is given, as
+    /// for any other turn (its events to [`TurnEnd::event`], steering served), and
+    /// answers its reply. Rounds go on until the checker says met or impossible, a
+    /// round fails, two checks in a row fail, or `cancel` fires. Each check is a
+    /// `goal-check` item in the reply. Answers the rounds' reply merged, for
+    /// [`TurnEnd::end`].
     pub async fn goal<F, Fut>(
         &self,
         turn: &Prepared,
@@ -732,14 +726,13 @@ impl TurnEnd {
         ended
     }
 
-    /// The turn is over: called once, also when its settings or prompt could
-    /// not be made (`settings` / `prompt` then `None`, and `reply` has only
-    /// the error). Settle every steered message's [`crate::turn_writes::Place`]
-    /// before. Writes what Node writes when a turn ends: the final turn, the
-    /// chat's status, result, session, token totals and metadata (the chat's
-    /// style once the model answered), the `turn_performance` row, and the
-    /// live `token-usage` and `complete` events; removes the turn's saved
-    /// attachments and pasted message; and answers the queue's [`Outcome`].
+    /// The turn is over: called once, also when its settings or prompt could not be
+    /// made (`settings` / `prompt` then `None`, and `reply` has only the error). Settle
+    /// every steered message's [`crate::turn_writes::Place`] before. Writes the final
+    /// turn, the chat's status, result, session, token totals and metadata (the chat's
+    /// style once the model answered), the `turn_performance` row, and the live
+    /// `token-usage` and `complete` events; removes the turn's saved attachments and
+    /// pasted message; and answers the queue's [`Outcome`].
     pub async fn end(
         self,
         settings: Option<&Settings>,
@@ -771,7 +764,7 @@ impl TurnEnd {
                         .then(|| text_of(&ending.binding.prop("segmentId")))
                         .flatten()
                 });
-                // Node keeps no goal of a first turn that failed.
+                // A first turn that failed leaves no goal.
                 let keeps_goal = ending.start != Start::First || reply.error.is_none();
                 let mut outcome = match (settings, prompt) {
                     (Some(_), Some(prompt)) => {
@@ -910,7 +903,7 @@ impl Ending {
         }
     }
 
-    /// Node's store announces each write of the chat: its pages read it again.
+    /// Each write of the chat is announced: the pages read it again.
     async fn changed(&self) {
         let body = json!({ "chatId": self.process, "change": "updated" });
         send_event(&self.node, "chat-changed", &body).await;
@@ -932,8 +925,8 @@ impl Ending {
         Ok(())
     }
 
-    /// Stores what differs between `next` and the `metadata` it was made from:
-    /// Node writes to it during a turn too.
+    /// Stores what differs between `next` and the `metadata` it was made from: others
+    /// write to it during a turn too.
     async fn change_metadata(&self, metadata: &Js, next: Js) -> Result<(), String> {
         let (json, keys) = ordered(vec![("metadata", next)]);
         let id = self.process.clone();
@@ -957,8 +950,8 @@ impl Ending {
         self.live.store_if(true, self.database.clone()).await;
     }
 
-    /// The goal an interview's reply wrote is kept with its session, and one
-    /// that no longer holds is dropped (Node's `reconcileRalphGoal`).
+    /// The goal an interview's reply wrote is kept with its session, and one that no
+    /// longer holds is dropped.
     async fn keep_goal(&self) -> Result<(), String> {
         let Some(interview) = &self.interview else { return Ok(()) };
         let id = self.process.clone();
@@ -1107,11 +1100,10 @@ impl Ending {
         }
     }
 
-    /// coc's `recordChatStyle` (`persistChatStyleOnUserTurn`): the style's
-    /// block goes before the user's message as stored, and the chat's
-    /// `chatStyleContext` says what was applied. As in Node, a failure is
-    /// logged and does not fail a turn that has its reply: the block is only
-    /// sent again with the next message.
+    /// coc's `recordChatStyle` (`persistChatStyleOnUserTurn`): the style's block goes
+    /// before the user's message as stored, and the chat's `chatStyleContext` says what
+    /// was applied. A failure is logged and does not fail a turn that has its reply:
+    /// the block is only sent again with the next message.
     async fn record_style(&self, style: &Style) {
         if let Err(error) = self.write_style(style).await {
             eprintln!(

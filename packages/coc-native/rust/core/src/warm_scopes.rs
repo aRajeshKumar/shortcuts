@@ -105,8 +105,8 @@ pub struct WarmScopes {
 }
 
 impl WarmScopes {
-    /// `ttl_ms` above zero turns warming on; `max_pinned` at or below zero
-    /// turns pinning off (a NaN cap pins without a cap, as the TypeScript did).
+    /// `ttl_ms` above zero turns warming on; `max_pinned` at or below zero turns
+    /// pinning off (a NaN cap pins without a cap).
     pub fn new(ttl_ms: f64, max_pinned: f64) -> Self {
         Self {
             ttl_ms,

@@ -1,7 +1,7 @@
-//! `JSON.stringify` of the shapes the TypeScript built, so skills cross the
-//! N-API boundary as text that parses back to the very same objects: keys in
-//! the order the TypeScript assigned them, `undefined` fields left out, and a
-//! lone surrogate (a description cut at 97 code units) escaped as `\udXXX`.
+//! `JSON.stringify` of the shapes older releases built, so skills cross the N-API
+//! boundary as text that parses back to the very same objects: keys in the order
+//! older releases assigned them, `undefined` fields left out, and a lone surrogate
+//! (a description cut at 97 code units) escaped as `\udXXX`.
 
 use super::folder::SkillEntry;
 use super::parse::ParsedSkillMd;
@@ -100,7 +100,7 @@ fn write_skill(out: &mut String, skill: &SkillEntry, more: &[(&str, &str)]) {
     out.push('}');
 }
 
-/// `JSON.stringify` of one skill as the TypeScript built it.
+/// `JSON.stringify` of one skill.
 pub fn skill_to_json(skill: &SkillEntry) -> String {
     skill_to_json_with(skill, &[])
 }

@@ -146,7 +146,7 @@ async fn list(files: Files, req: ListFilesRequest) -> Result<ListFilesResponse, 
         }
         Ok(RootKind::Repo) => {
             let path = clean(&req.path).to_owned();
-            // Node strips these before it asks whether this is the whole repo.
+            // Stripped before it is asked whether this is the whole repo.
             let below = path.trim_start_matches(['/', '\\']).to_owned();
             let folder = repo_folder(node, &root.id, &path).await?;
             let show_ignored = req.show_ignored;
@@ -245,8 +245,7 @@ pub(crate) fn repo_revision(content: &str, binary: bool) -> Result<String, Answe
     Ok(format!("{:x}", hash.finalize()))
 }
 
-/// The folder of repo `id`, after Node's `known`: a `..` segment is refused
-/// before the repo is looked up.
+/// The folder of repo `id`: a `..` segment is refused before the repo is looked up.
 async fn repo_folder(node: &Upstream, id: &str, path: &str) -> Result<String, Answer> {
     required(id, "root.id")?;
     if traverses(path) {
@@ -266,10 +265,10 @@ pub(super) fn chat_database(chats: Option<&ChatDatabase>) -> Result<Database, An
     open.ok_or_else(|| failed("reading the chats", "the chat database is not open"))
 }
 
-/// Node's refusal of a path with a `..` segment.
+/// The refusal of a path with a `..` segment.
 pub(crate) const TRAVERSAL: &str = "Invalid path: directory traversal not allowed";
 
-/// Whether `path` has a `..` segment (Node's `known`).
+/// Whether `path` has a `..` segment.
 pub(crate) fn traverses(path: &str) -> bool {
     path.split(['/', '\\']).any(|segment| segment == "..")
 }
@@ -290,8 +289,8 @@ pub(crate) fn required<'a>(value: &'a str, name: &str) -> Result<&'a str, Answer
     Ok(value)
 }
 
-/// The folder of registered repo `id` as Node's `resolveRepoRoot` finds it
-/// now, or `None` when Node's workspace list has no such repo.
+/// The folder of registered repo `id` as it is now, or `None` when there is no such
+/// repo.
 pub(crate) async fn repo_root(node: &Upstream, id: &str) -> Result<Option<String>, Answer> {
     rpc::registered_repo_root(node, id)
         .await
@@ -308,8 +307,8 @@ pub(crate) fn of_artifacts(root: Option<&Root>) -> bool {
     root.is_some_and(|root| root.kind == RootKind::Artifacts as i32)
 }
 
-/// What `opsFor` makes of a root in the calls on its files: its kind and id,
-/// Node's refusal of a root no such call takes.
+/// The kind and id of a root in the calls on its files, or the refusal of a root no
+/// such call takes.
 pub(crate) fn root_of(root: Option<&Root>) -> Result<(RootKind, String), Answer> {
     let root = root.cloned().unwrap_or_default();
     match RootKind::try_from(root.kind) {
@@ -331,8 +330,7 @@ pub(crate) fn root_of(root: Option<&Root>) -> Result<(RootKind, String), Answer>
     }
 }
 
-/// Node's `pathIn` for notes: an absolute path (a plan or skill file outside
-/// the notes folder) stays as it is.
+/// An absolute path (a plan or skill file outside the notes folder) stays as it is.
 pub(crate) fn note_path(path: &str) -> &str {
     let bytes = path.as_bytes();
     let drive = bytes.len() > 2
@@ -410,8 +408,8 @@ pub(super) fn content_options(req: SearchFilesRequest, limit: i32) -> ContentSea
     }
 }
 
-/// One result per line with every hit on it; a piece of a multi-line match
-/// stays its own. In the order each line first appears, as Node's `Map`.
+/// One result per line with every hit on it; a piece of a multi-line match stays
+/// its own. In the order each line first appears.
 pub(super) fn by_line(matches: Vec<ContentMatch>) -> Vec<FileSearchResult> {
     let mut results: Vec<FileSearchResult> = Vec::new();
     let mut at: std::collections::HashMap<(String, u32, Option<u32>), usize> =
@@ -453,7 +451,7 @@ pub(super) fn code_point_range(text: &str, start: u32, end: u32) -> TextRange {
     TextRange { start: from, length: before(end) - from }
 }
 
-/// The folder picker: Node's `browseServerFolder`.
+/// The folder picker.
 async fn browse(path: String, show_hidden: bool) -> Result<ListFilesResponse, Answer> {
     let home =
         coc_base::paths::home_dir().and_then(|home| home.into_os_string().into_string().ok());
@@ -528,7 +526,7 @@ pub(crate) async fn blocking<T: Send + 'static>(
     })
 }
 
-/// Node's `repoCall`: it picks the code from the message.
+/// The code comes from the message.
 pub(crate) fn repo_error(error: RepoFilesError) -> Answer {
     // The addon marks it, and `searchContent` strips the mark again.
     let tracked = matches!(error, RepoFilesError::TrackedUnavailable(_));

@@ -214,7 +214,7 @@ pub struct PageCommentDraft {
     pub png: Option<Vec<u8>>,
 }
 
-/// Check a create request body, in the order the TypeScript did.
+/// Check a create request body, in a fixed order.
 pub fn parse_create(body: &JsJson) -> Result<PageCommentDraft, &'static str> {
     let comment = str_of(body.get("comment")).map(trim_units).unwrap_or(&[]);
     if comment.is_empty() {

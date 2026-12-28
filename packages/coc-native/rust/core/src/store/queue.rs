@@ -1,14 +1,13 @@
 //! Queue persistence: `queue_tasks` rows (tasks and pause markers) and
 //! per-repo `queue_repo_state`.
 //!
-//! Ported from forge's `SqliteQueueStore`; forge keeps serializing tasks to
-//! rows and back.
+//! Forge keeps serializing tasks to rows and back.
 
 use super::queue_persistence::INTERRUPTED_BY_RESTART;
 use super::sql::{named, optional_text, placeholders, positional, text, upsert_sql};
 use crate::sqlite::{Database, Result, Row, Value};
 
-/// Columns `upsert_queue_task` writes, in the TypeScript statement's order.
+/// Columns `upsert_queue_task` writes, in the statement's order.
 pub const QUEUE_TASK_COLUMNS: [&str; 25] = [
     "id",
     "repo_id",

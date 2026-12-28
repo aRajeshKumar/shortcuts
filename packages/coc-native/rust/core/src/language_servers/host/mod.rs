@@ -56,7 +56,7 @@ fn flavor() -> PathFlavor<'static> {
     PathFlavor { win32: cfg!(windows), cwd: &CWD }
 }
 
-/// What only the Node process knows about this machine.
+/// What only the caller knows about this machine.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct HostFacts {

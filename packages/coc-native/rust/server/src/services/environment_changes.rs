@@ -193,8 +193,8 @@ async fn delete(
     changes: Changes,
     req: DeleteSavedEnvironmentRequest,
 ) -> Result<DeleteSavedEnvironmentResponse, Answer> {
-    // The projects are detached, and Node hears of them, also when a later
-    // step fails.
+    // The projects are detached, and the rest of the server hears of them, also when a
+    // later step fails.
     let detach = move |known: &Known| {
         let mut detached = Vec::new();
         for project in projects_of(known, &req.id) {

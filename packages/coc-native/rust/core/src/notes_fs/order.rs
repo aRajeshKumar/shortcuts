@@ -28,10 +28,10 @@ pub fn order_file_path(dir: &Path) -> PathBuf {
 
 /// Read a directory's ordered name list.
 ///
-/// A missing, unreadable, or malformed file is not an error — it means "no
-/// custom order", the same as the TypeScript's bare `catch`. Non-string entries
-/// in the array are dropped; they can never match a directory entry name, and
-/// skipping them preserves the relative order of the names that can.
+/// A missing, unreadable, or malformed file is not an error — it means "no custom
+/// order", the same as older releases' bare `catch`. Non-string entries in the
+/// array are dropped; they can never match a directory entry name, and skipping
+/// them preserves the relative order of the names that can.
 pub fn read_order_file(dir: &Path) -> Vec<String> {
     let Ok(raw) = fs::read_to_string(order_file_path(dir)) else {
         return Vec::new();

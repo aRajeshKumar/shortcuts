@@ -41,7 +41,7 @@ pub const NO_THREADS: &str = "Sandbox threads are unavailable on this server";
 /// What storing a project's rows gave.
 struct Listed {
     rows: Vec<Js>,
-    /// Per thread, what Node does next (`FrontThreadListed`).
+    /// Per thread, what is to be done next.
     next: Vec<Js>,
 }
 
@@ -150,7 +150,7 @@ impl Reads {
             reports.removed(&project, &id, &server, &sandbox, elsewhere).await;
             if purge && server == LOCAL {
                 // Refused while the sandbox still exists: a live or closed one keeps
-                // its chats. The thread is gone either way, as in Node.
+                // its chats. The thread is gone either way.
                 let request =
                     DeleteSandboxRequest { id: sandbox, purge: true, ..Default::default() };
                 let _ = self.delete(request).await;
@@ -181,9 +181,9 @@ fn made_for(
     records.iter().map(|record| store.with_chats(record, last_output)).collect()
 }
 
-/// The project's threads when no Node server runs, newest first, and whether
-/// one of them moved on. Nobody is notified of what is listed here, and the
-/// state of a pull request that a sandbox no longer tracks is not read.
+/// The project's threads, newest first, and whether one of them moved on. Nobody is
+/// notified of what is listed here, and the state of a pull request that a sandbox
+/// no longer tracks is not read.
 pub async fn own_threads(
     chats: &ChatDatabase,
     starts: &ThreadStarts,
@@ -417,7 +417,7 @@ fn thread(
 ) -> Result<Js, Failure> {
     let id = text(&before.prop("id"));
     let current = threads.get(project, &id)?.map(|json| parse_link(&id, &json)).transpose()?;
-    // Changed since Node said how old its listing may be: read again next time.
+    // Changed since the listing was read: read again next time.
     let changed = current.as_ref().is_some_and(|current| current != before);
     let floor = if changed { Js::Num(f64::MAX) } else { asked.prop("floors").prop(&id) };
     let sandbox = sandboxes.and_then(|sandboxes| {
@@ -440,7 +440,7 @@ fn rows(args: &Js, now: i64) -> Result<Js, String> {
     rows.ok_or("the thread rows had to wait")?.map_err(|error| error.message)
 }
 
-/// What Node does after this row; `None` when nothing is left to do.
+/// What is to be done after this row; `None` when nothing is left to do.
 fn follow_up(thread: &Js, row: &Js, read: &Js) -> Option<Js> {
     let (used, unread) = (row.prop("used").truthy(), row.prop("unread"));
     let changed = row.prop("changed").truthy();
@@ -537,7 +537,7 @@ mod tests {
         assert_eq!((&old["id"], &old["branch"]), (&json!("rc3"), &json!("coc/kept")));
         assert_eq!((&far["id"], &far["baseUrl"]), (&json!("rc2"), &json!("http://far")));
 
-        // It is kept on the link, and Node hears which one it used.
+        // It is kept on the link, and the caller hears which one it used.
         let kept: Value = serde_json::from_str(&threads.get("p", "rc2").unwrap().unwrap()).unwrap();
         assert_eq!(kept["chatStatus"], "running");
         let next: Vec<Value> = next.iter().map(json_of).collect();

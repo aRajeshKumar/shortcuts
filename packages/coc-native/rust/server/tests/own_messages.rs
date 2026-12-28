@@ -1,5 +1,5 @@
-//! What a chat starts and sends when no Node server runs, with another CoC
-//! server at the other end of the event channel.
+//! What a chat starts and sends, with another CoC server at the other end of the
+//! event channel.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};

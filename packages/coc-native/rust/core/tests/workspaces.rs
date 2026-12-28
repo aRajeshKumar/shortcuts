@@ -1,6 +1,5 @@
-//! Replays `fixtures/workspaces/golden.json` (what coc's pre-port TypeScript
-//! did with project files, the My Work notes and the server's own folders)
-//! against `core::workspaces`.
+//! Replays `fixtures/workspaces/golden.json` (answers about project files,
+//! the My Work notes and the server's own folders) against `core::workspaces`.
 
 use std::collections::BTreeMap;
 use std::fs;

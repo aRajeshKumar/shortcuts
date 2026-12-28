@@ -1,5 +1,6 @@
-//! Replies to messages between projects, brought back by this process: what is
-//! in the ledger, what Node is asked to deliver, and what a restart changes.
+//! Replies to messages between projects, brought back by this process: what is in
+//! the ledger, what the rest of the server is asked to deliver, and what a restart
+//! changes.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -34,7 +35,7 @@ struct Server {
     data: tempfile::TempDir,
 }
 
-/// What Node answers to a server that queues tasks.
+/// The answer to a server that queues tasks.
 fn node() -> Answers {
     let context = json!({ "queue": 1, "global": {}, "commands": [], "botControl": false });
     Answers::from([
@@ -89,7 +90,7 @@ impl Server {
         self.rows().into_iter().find(|row| row["id"] == id).unwrap()
     }
 
-    /// Add a message from `alpha`'s chat `asks` to `beta`'s chat `answers`, as Node does.
+    /// Add a message from `alpha`'s chat `asks` to `beta`'s chat `answers`.
     fn sent(&self, id: &str, at: &str, over: Value) {
         let mut job = json!({
             "id": id, "kind": "project-message", "title": "Beta",
@@ -131,7 +132,7 @@ impl Server {
         insert_process_json(&self.database, &chat.to_string(), &json!(turns).to_string()).unwrap();
     }
 
-    /// A change of the task queue, as Node sends it.
+    /// A change of the task queue.
     async fn queue(&self, op: &str, args: Value) {
         let seq = self.changes.fetch_add(1, Ordering::Relaxed) + 1;
         let op = json!({
@@ -156,7 +157,7 @@ impl Server {
         self.front.stores.project_replies.as_ref().unwrap().changed();
     }
 
-    /// The bodies Node got for one query.
+    /// The bodies the rest of the server got for one query.
     fn asked(&self, what: &str) -> Vec<Value> {
         let mut got = self.got.lock().unwrap();
         got.extend(self.front.node_got());
@@ -179,7 +180,7 @@ impl Server {
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
-        panic!("{id} never got {state}: {:#}; Node got {:?}", self.row(id), self.got);
+        panic!("{id} never got {state}: {:#}; the rest got {:?}", self.row(id), self.got);
     }
 }
 
@@ -334,7 +335,7 @@ async fn results_go_to_and_come_from_another_server() {
     let reply_to = json!({ "serverIdentity": OTHER, "workspaceId": "theirs", "jobId": "j" });
     server.sent("got", NOW, json!({ "replyTo": reply_to }));
     server.chat("answers", "beta", "completed", &[("user", "?", "got"), ("assistant", "!", "")]);
-    // One it sent, whose result Node wrote.
+    // One it sent, whose result the rest of the server wrote.
     server.sent(
         "sent",
         NOW,
@@ -491,8 +492,8 @@ async fn this_process_puts_replies_into_chats_that_still_take_them() {
 
     server.until("m4", "delivered").await;
     server.changed().await;
-    // The pass that the delivery makes once at its start may ask for the task
-    // too, since this Node stores none; the task's id makes them one.
+    // The pass that the delivery makes once at its start may ask for the task too,
+    // since this server stores none; the task's id makes them one.
     let tasks = || {
         let asked = server.asked("query/queue-change");
         assert!(!asked.is_empty() && asked.iter().all(|asked| asked["op"] == "enqueue"));
@@ -514,9 +515,9 @@ async fn this_process_puts_replies_into_chats_that_still_take_them() {
 }
 
 /// Every state that a stop can leave between the steps of a reply's way: this
-/// process stores it in the chat, queues its task and notes that; the task
-/// starts, turns it into a turn and ends. Node's start removes the tasks that
-/// ran, so what is left of one is its turn, or the message that still waits.
+/// process stores it in the chat, queues its task and notes that; the task starts,
+/// turns it into a turn and ends. The rest of the server's start removes the tasks
+/// that ran, so what is left of one is its turn, or the message that still waits.
 #[tokio::test]
 async fn a_reply_is_finished_wherever_the_last_run_was_cut_off() {
     for noted in [false, true] {

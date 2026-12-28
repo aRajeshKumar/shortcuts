@@ -1,8 +1,8 @@
 //! Service traits, the Rust form of `providers/interfaces.ts`.
 //!
-//! Required methods have no default. The optional ones of the TypeScript
-//! interface default to an "unsupported" error here, so the N-API layer can
-//! tell a provider lacking a capability from one that failed.
+//! Required methods have no default. The optional ones of the interface default to
+//! an "unsupported" error here, so the N-API layer can tell a provider lacking a
+//! capability from one that failed.
 
 use serde::{Deserialize, Serialize};
 
@@ -17,7 +17,7 @@ fn unsupported<T>() -> ProviderResult<T> {
 }
 
 /// Which optional capabilities a service has (what `typeof svc.getDiff ===
-/// 'function'` told TypeScript callers).
+/// 'function'` told callers).
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Capabilities {

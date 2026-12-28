@@ -1,5 +1,5 @@
-//! Replays `fixtures/forge_ai/golden.json` (what forge's TypeScript turn
-//! performance aggregation and steering cuts answered) against `forge_ai`.
+//! Replays `fixtures/forge_ai/golden.json` (what the turn performance aggregation
+//! and steering cuts answered) against `forge_ai`.
 
 use coc_native_core::forge_ai::steering_cuts::{defer_steering_cuts, CutItem, CutOut};
 use coc_native_core::forge_ai::turn_performance::{

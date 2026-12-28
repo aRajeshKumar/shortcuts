@@ -1,10 +1,10 @@
 //! Reading commit history without spawning git.
 //!
-//! Half of this file is a differential suite: it builds a temp repository, asks
-//! the real `git log` for the same page with the `--pretty=format:` string the
-//! TypeScript service used, and requires the two to agree field for field. That
-//! is the only test that can catch the failure this port actually risks — a
-//! `%h`, `%aI`, `%ar` or `%D` that is *nearly* right.
+//! Half of this file is a differential suite: it builds a temp repository, asks the
+//! real `git log` for the same page with the `--pretty=format:` string the service
+//! used, and requires the two to agree field for field. That is the only test that
+//! can catch the failure this port actually risks — a `%h`, `%aI`, `%ar` or `%D`
+//! that is *nearly* right.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -202,7 +202,7 @@ fn cli_history_and_supplied_output_share_body_parents_and_search_semantics() {
     assert!(parse_history("incomplete\0").is_empty());
 }
 
-/// Ask the real git for a page, parsed exactly as the TypeScript parsed it.
+/// Ask the real git for a page, parsed exactly as older releases parsed it.
 fn git_rows(repo: &Path, max_count: usize, skip: usize) -> Vec<Row> {
     let output = git_stdout(
         repo,

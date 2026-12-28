@@ -1,15 +1,14 @@
-//! forge's `WorkingTreeService` and `GitRangeService` (was
-//! `git/working-tree-service.ts` and `git/git-range-service.ts`), and the
-//! local patch loaders' entry points, as one operation dispatcher.
+//! `WorkingTreeService` and `GitRangeService`, and the local patch loaders' entry
+//! points, as one operation dispatcher.
 //!
-//! Operation names are `wt.<method>`, `range.<method>` and `patch.<loader>`.
-//! Each answers the JSON the TypeScript resolved with (key order included)
-//! plus the error lines it logged (`getLogger().error('Git', ...)`), which
-//! the wrapper forwards. Git runs through [`RepoGit`], so a repository inside
-//! a WSL distro works the same way as one on the host. The default-branch
-//! cache stays in the wrapper: it belongs to one service instance.
+//! Operation names are `wt.<method>`, `range.<method>` and `patch.<loader>`. Each
+//! answers the JSON of its result (key order included) plus the error lines to log
+//! (`getLogger().error('Git', ...)`), which the wrapper forwards. Git runs through
+//! [`RepoGit`], so a repository inside a WSL distro works the same way as one on
+//! the host. The default-branch cache stays in the wrapper: it belongs to one
+//! service instance.
 //!
-//! Pinned to the TypeScript by `tests/fixtures/forge_git_services/golden.json`.
+//! Pinned by `tests/fixtures/forge_git_services/golden.json`.
 
 use std::cell::RefCell;
 use std::path::Path;
@@ -49,7 +48,7 @@ pub const WORKING_TREE_REVERT_STALE: &str =
     "This file changed since the list was loaded. Refresh and try again.";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// JSON and Node path helpers
+// JSON and path helpers
 // ─────────────────────────────────────────────────────────────────────────────
 
 fn obj(entries: Vec<(&str, Json)>) -> Json {

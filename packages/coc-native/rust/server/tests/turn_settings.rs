@@ -1,4 +1,5 @@
-//! What a chat turn runs on, from the chat's records on disk and what Node says.
+//! What a chat turn runs on, from the chat's records on disk and what the rest of
+//! the server says.
 
 use crate::common;
 use crate::common::{node_answering, NodeAnswer};
@@ -18,9 +19,9 @@ struct Setup {
     seen: common::Seen,
 }
 
-/// A server with the repo `r`, in a folder of its own. `context` is laid over
-/// what Node answers to `turn-context`; `models` are every provider's, or why
-/// they could not be read.
+/// A server with the repo `r`, in a folder of its own. `context` is laid over what
+/// the rest of the server answers to `turn-context`; `models` are every provider's,
+/// or why they could not be read.
 async fn setup(context: Value, models: Value) -> Setup {
     let dir = tempfile::tempdir().unwrap();
     let data = dir.path().join("data");
@@ -101,7 +102,7 @@ impl Setup {
         turn_settings::resolve(&self.node, &self.chats, &ask).await
     }
 
-    /// The bodies Node was asked `query` with.
+    /// The bodies the rest of the server was asked `query` with.
     fn asked(&self, query: &str) -> Vec<Value> {
         let seen = self.seen.lock().unwrap();
         let of = seen.iter().filter(|(path, _)| path.ends_with(&format!("/query/{query}")));

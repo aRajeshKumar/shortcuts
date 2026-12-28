@@ -36,8 +36,7 @@ impl TreeEntryKind {
 }
 
 /// One node. `children`/`explicit_order` are present exactly for directories,
-/// `last_modified_at` exactly for pages — the same optionality the TypeScript
-/// object had.
+/// `last_modified_at` exactly for pages.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TreeEntry {
     pub name: String,
@@ -67,11 +66,11 @@ pub struct TreeOptions {
 
 /// Scan `notes_root` recursively.
 ///
-/// A directory that cannot be read yields no children rather than an error —
-/// the scan is a read of whatever is there right now, and a permission-denied
-/// subfolder should not blank the whole tree. A `.md` file that vanishes
-/// between `readdir` and `stat` does surface, matching the TypeScript, where
-/// that `stat` rejection propagated out of the handler.
+/// A directory that cannot be read yields no children rather than an error — the
+/// scan is a read of whatever is there right now, and a permission-denied subfolder
+/// should not blank the whole tree. A `.md` file that vanishes between `readdir`
+/// and `stat` does surface, matching older releases, where that `stat` rejection
+/// propagated out of the handler.
 pub fn scan_notes_tree(notes_root: &Path, options: TreeOptions) -> io::Result<NotesTree> {
     Ok(NotesTree {
         entries: scan_directory(notes_root, "", notes_root, options)?,
@@ -94,9 +93,9 @@ fn scan_directory(
         let Ok(dir_entry) = dir_entry else {
             continue;
         };
-        // `Dirent` in Node never follows the link either, so a symlink is
-        // neither a directory nor, for the default root, anything but a plain
-        // name that has to end in `.md` to survive the filter.
+        // The directory entry never follows the link, so a symlink is neither a
+        // directory nor, for the default root, anything but a plain name that has to
+        // end in `.md` to survive the filter.
         let Ok(file_type) = dir_entry.file_type() else {
             continue;
         };

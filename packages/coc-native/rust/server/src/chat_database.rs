@@ -1,7 +1,7 @@
 //! The chat database (`processes.db`): opened, its schema upgraded and its WAL
-//! checkpoints made here. The first time, the database moves here from what the
-//! Node server of older releases left; that and every later upgrade makes a
-//! checked backup first (`taking_over`).
+//! checkpoints made here. The first time, the database moves here from what an
+//! older release left; that and every later upgrade makes a checked backup first
+//! (`taking_over`).
 //!
 //! The chats can also be on a Postgres server (`hosted`).
 
@@ -25,7 +25,7 @@ pub(crate) use taking_over::{moved, open as open_backed_up};
 const FILE: &str = "processes.db";
 const WATCH: Duration = Duration::from_secs(5 * 60);
 
-/// The open database and its path, once Node has asked for it.
+/// The open database and its path, once it is open.
 #[derive(Clone, Default)]
 pub struct ChatDatabase {
     open: Arc<Mutex<Option<(PathBuf, Database)>>>,
@@ -60,7 +60,7 @@ impl ChatDatabase {
         self.opening.failure.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
-    /// `None` until the Node server called `open`.
+    /// `None` until the database is open.
     pub fn get(&self) -> Option<Database> {
         self.lock().as_ref().map(|(_, database)| database.clone())
     }
@@ -124,7 +124,7 @@ impl ChatDatabase {
         Ok(())
     }
 
-    /// `work` in one transaction, which Node's writes can't come between.
+    /// `work` in one transaction, which other writes can't come between.
     pub async fn transaction<T: Send + 'static>(
         &self,
         work: impl FnOnce(&Database) -> Result<T, Error> + Send + 'static,
@@ -148,7 +148,7 @@ pub(crate) fn open_and_upgrade(path: &Path) -> Result<Database, Error> {
     Ok(database)
 }
 
-/// Let Node join the upgraded database.
+/// Let the rest of the process use the upgraded database.
 fn share(database: &Database) {
     database.share();
     // A WAL left large by the last run makes every read slower.

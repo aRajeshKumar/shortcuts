@@ -1,6 +1,5 @@
-//! Replays `fixtures/server_browser/golden.json` (what coc's pre-port
-//! TypeScript answered) against `core::server_browser` and
-//! `core::peer_channel::routing`.
+//! Replays `fixtures/server_browser/golden.json` (recorded answers) against
+//! `core::server_browser` and `core::peer_channel::routing`.
 
 use std::path::{Path, PathBuf};
 

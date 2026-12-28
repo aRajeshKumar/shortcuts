@@ -1,5 +1,5 @@
-//! What coc's repo-event poller keeps across restarts, in the shared
-//! `documents` table (`RepoEventStore` in TypeScript before the port):
+//! What coc's repo-event poller keeps across restarts, in the shared `documents`
+//! table:
 //!
 //! - `repo-event-cursors`: per workspace and `owner/repo:kind`, the list's
 //!   ETag, when watching started, when it was last read, and item snapshots.

@@ -20,7 +20,7 @@ use crate::chat_turns::{CompactError, Compaction, Provider};
 use crate::rpc::{send_event, Upstream};
 use crate::turn_end::{active_session, blocking, now_iso, ordered, spread, text_of, to_value};
 
-/// The compaction Node asks for.
+/// The compaction asked for.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Request {
@@ -29,12 +29,13 @@ pub struct Request {
     /// when the compaction waited in the queue.
     pub prior_status: String,
     pub instructions: Option<String>,
-    /// The proxy Codex uses, if any. Node compacts Codex chats itself.
+    /// The proxy Codex uses, if any.
     #[serde(default)]
     pub codex_base_url: String,
 }
 
-/// The chat's database, and Node, whose pages hear of every change.
+/// The chat's database, and the rest of the server, whose pages hear of every
+/// change.
 struct Chat<'a> {
     database: &'a Database,
     node: &'a Upstream,
@@ -126,9 +127,8 @@ fn message(session: &Js, messages: &Js, tokens: &Js, summary: &Js) -> Js {
 }
 
 /// Compact the chat with the provider of its session, one of `find`. Answers
-/// `{result, usage}` (Node's `CompactResult`, and the chat's new context
-/// usage), or `{error, unsupported}` when the provider could not; the chat
-/// then says so too.
+/// `{result, usage}` (what the provider said, and the chat's new context usage), or
+/// `{error, unsupported}` when the provider could not; the chat then says so too.
 pub async fn run(
     database: &Database,
     node: &Upstream,
@@ -150,7 +150,7 @@ pub async fn run(
         ("priorStatus", Js::str(&request.prior_status)),
         ("startedAt", now_iso()),
     ];
-    // The fields of a compaction, in the order Node stores them.
+    // The fields of a compaction, in the order they are stored.
     let state = |state: &str, rest: Vec<(&str, Js)>| {
         let mut fields = began.clone();
         fields[1].1 = Js::str(state);

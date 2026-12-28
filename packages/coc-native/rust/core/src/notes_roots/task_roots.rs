@@ -107,8 +107,8 @@ pub fn resolve_all_task_roots(
 }
 
 /// The comparison key of a canonical path: `path.normalize` in this flavour,
-/// lowercased (JavaScript `toLocaleLowerCase('en-US')`) when `lowercase`, as
-/// the TypeScript did for `platform === 'win32'`.
+/// lowercased (JavaScript `toLocaleLowerCase('en-US')`) when `lowercase`, as older
+/// releases did for `platform === 'win32'`.
 pub fn task_root_path_comparison_key(
     np: NodePath,
     lowercase: bool,

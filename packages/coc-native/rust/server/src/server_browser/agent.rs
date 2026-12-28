@@ -15,8 +15,8 @@ use super::{chat_key, js, number, text};
 
 const SETTLE_TRIES: u32 = 3;
 
-/// Runs `{ workspaceId, processId, command, selectedTab? }`; stopped when
-/// `caller` is closed. Node has checked that the command is allowed.
+/// Runs `{ workspaceId, processId, command, selectedTab? }`; stopped when `caller`
+/// is closed. The caller has checked that the command is allowed.
 pub async fn execute(
     browser: &Arc<Browser>,
     request: &Js,

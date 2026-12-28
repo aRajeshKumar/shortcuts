@@ -26,7 +26,7 @@ pub enum NeedsInput {
 }
 
 impl NeedsInput {
-    /// `{ status, request? , error? }` as the TypeScript returned it.
+    /// `{ status, request?, error? }`.
     pub fn to_js(&self) -> Js {
         match self {
             NeedsInput::Absent => Js::obj(vec![("status", Js::str("absent"))]),

@@ -515,7 +515,7 @@ async fn a_message_of_another_channel_goes_nowhere() {
     assert!(world.world().did.is_empty());
 }
 
-/// Node never leaves this open, so the script has no such step.
+/// The server never leaves this open, so the script has no such step.
 #[tokio::test]
 async fn a_request_that_may_be_queued_is_not_sent_again() {
     let directory = tempfile::tempdir().unwrap();

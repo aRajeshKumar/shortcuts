@@ -19,9 +19,9 @@ use tokio::time::Instant;
 use crate::warmth::Warmth;
 use crate::wsl_agent::WslAgent;
 
-/// Node's default idle lifetime of a warm client.
+/// The default idle lifetime of a warm client.
 pub const DEFAULT_TTL_MS: f64 = 300_000.0;
-/// Node's default number of pinned warm clients.
+/// The default number of pinned warm clients.
 pub const DEFAULT_PINNED_MAX: f64 = 8.0;
 
 /// A client, and what runs its process in WSL when that is not on this computer.

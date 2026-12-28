@@ -1,8 +1,8 @@
-//! What follows a chat turn that ran here (`turn_after.rs`): the compaction,
-//! the messages that waited, the plan file and the pull request watch
-//! that sent the message, the chat's title and binding the pull requests it
-//! opened, against a real chat database and queue and a fake
-//! Node that records the queue changes it is asked for.
+//! What follows a chat turn that ran here (`turn_after.rs`): the compaction, the
+//! messages that waited, the plan file and the pull request watch that sent the
+//! message, the chat's title and binding the pull requests it opened, against a
+//! real chat database and queue and a stand-in for the rest of the server that
+//! records the queue changes it is asked for.
 
 use crate::common::queue::Queue;
 use crate::common::{node_answering, NodeAnswer, Seen};
@@ -83,8 +83,8 @@ fn task(payload: &Value) -> Turn {
     }
 }
 
-/// Node's queue: it applies each change, which reaches the queue here before
-/// Node answers.
+/// The rest of the server's queue: it applies each change, which reaches the queue
+/// here before the rest of the server answers.
 fn taking(queue: &Queue) -> NodeAnswer {
     let queue = queue.clone();
     NodeAnswer::reply(move |body| {
@@ -168,7 +168,7 @@ impl Setup {
         self.chat()["pendingMessages"].as_array().cloned().unwrap_or_default()
     }
 
-    /// The queue changes Node was asked for: `(op, args)`.
+    /// The queue changes the rest of the server was asked for: `(op, args)`.
     fn asked(&self) -> Vec<(String, Value)> {
         let seen = self.seen.lock().unwrap();
         let changes = seen.iter().filter(|(path, _)| path.ends_with("/query/queue-change"));
@@ -182,7 +182,7 @@ impl Setup {
             .collect()
     }
 
-    /// The `args` text of each queue change, as Node got it.
+    /// The `args` text of each queue change, as the rest of the server got it.
     fn asked_raw(&self) -> Vec<String> {
         let seen = self.seen.lock().unwrap();
         let changes = seen.iter().filter(|(path, _)| path.ends_with("/query/queue-change"));
@@ -242,7 +242,7 @@ async fn a_completed_first_turn_gives_the_next_waiting_message_its_turn() {
         "Look at the failing test in the parser module and fix it,..."
     );
     assert_eq!(input["priority"], "normal");
-    // Node's key order, which the queue keeps.
+    // The queue keeps this key order.
     let raw = setup.asked_raw().remove(0);
     let start = r#"[{"processId":"queue_a","type":"chat","priority":"normal","payload":{"kind":"chat","processId":"queue_a","workspaceId":"w1","prompt":"#;
     assert!(raw.starts_with(start), "{raw}");

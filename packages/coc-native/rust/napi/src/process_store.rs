@@ -1,10 +1,10 @@
 //! N-API bindings for the process database schema and the process store's
 //! row queries.
 //!
-//! Every method is synchronous and runs on the shared database's writer
-//! connection, exactly like the prepared statements it replaces, so it joins
-//! an enclosing `NativeDatabase.transaction`. Rows cross as plain SQLite rows;
-//! forge maps them to domain objects.
+//! Every method is synchronous and runs on the shared database's writer connection,
+//! exactly like the prepared statements it replaces, so it joins an enclosing
+//! `NativeDatabase.transaction`. Rows cross as plain SQLite rows; the caller maps
+//! them to domain objects.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -748,8 +748,8 @@ impl NativeProcessStoreHandle {
             .map_err(to_napi_error)
     }
 
-    // -- Domain JSON (`store::domain`): forge's AIProcess, ConversationTurn and
-    // WorkspaceInfo shapes with date fields as stored; the wrapper revives Dates.
+    // -- Domain JSON (`store::domain`): AIProcess, ConversationTurn and WorkspaceInfo
+    // shapes with date fields as stored; the wrapper revives Dates.
 
     /** The process and every turn, as `AIProcess` JSON, on a libuv worker. */
     #[napi(ts_return_type = "Promise<string | null>")]
@@ -855,7 +855,7 @@ impl NativeProcessStoreHandle {
         process_ops::edit_pending_messages(&self.database, &process_id, edit).map_err(to_napi_error)
     }
 
-    // -- Chat lists (`store::process_index`): forge's `ProcessIndexEntry` shape.
+    // -- Chat lists (`store::process_index`): `ProcessIndexEntry` shape.
 
     /// `{ entries, total }`, reply previews included. `lastOutput` holds the
     /// ISO time each streaming chat last produced output.

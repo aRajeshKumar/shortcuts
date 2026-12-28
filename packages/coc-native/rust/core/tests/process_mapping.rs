@@ -1,11 +1,10 @@
-//! Replays `fixtures/process_mapping/golden.json`, recorded from forge's
-//! pre-port `SqliteProcessStore`, against `store::domain` and
+//! Replays `fixtures/process_mapping/golden.json`, against `store::domain` and
 //! `store::process_ops`.
 //!
-//! Outputs are compared key by key, in order. The golden holds dates as
-//! `{ "$date": ... }` after JavaScript parsed them; Rust leaves date fields as
-//! stored (the TypeScript wrapper parses them), so any value is accepted
-//! there, and a date key JavaScript dropped as invalid may be present. forge's
+//! Outputs are compared key by key, in order. The golden holds dates as `{
+//! "$date":... }` after JavaScript parsed them; Rust leaves date fields as stored
+//! (the wrapper parses them), so any value is accepted there, and a date key
+//! JavaScript dropped as invalid may be present.
 //! `sqlite-process-store-golden.test.ts` replays the same golden through the
 //! wrapper, `Date`s included.
 
@@ -527,7 +526,7 @@ fn forks_copy_as_forge_did() {
             working_directory: text("workingDirectory"),
             keep_title: options.get("keepTitle") == Some(&J::Bool(true)),
         };
-        // forge passed only a numeric bound on.
+        // Only a numeric bound is passed on.
         let up_to = match case.at("upTo") {
             J::Num(n) => Some(*n as i64),
             _ => None,

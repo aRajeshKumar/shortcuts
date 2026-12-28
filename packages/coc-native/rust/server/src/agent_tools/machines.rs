@@ -49,7 +49,7 @@ const ACTION_EVERY_MS: f64 = 30_000.0;
 
 const LOCAL: &str = "local";
 
-/// The machines that this process owns; Node has the others.
+/// The machines whose tools run here; the rest of the server has the others.
 #[derive(Clone, Default)]
 pub struct Machines {
     pub sandboxes: Option<Sandboxes>,
@@ -75,7 +75,7 @@ impl Machines {
     }
 }
 
-/// One of the rules Node uses too.
+/// One of the shared rules of core `llm_tools`.
 fn rule(op: &str, mut args: Vec<(&str, Js)>) -> ToolResult {
     args.push(("op", Js::str(op)));
     remote_servers::run(&Js::obj(args)).map_err(ToolError::new)
@@ -312,7 +312,7 @@ impl Host {
 // ---------------------------------------------------------------- the operations
 
 impl BoundHost<'_> {
-    /// `None`: Node answers it.
+    /// `None`: the rest of the server answers it.
     pub(super) async fn machine_answer(&self, op: &str, args: &[Js]) -> Option<ToolResult> {
         let machines = self.host.tools.0.machines.get()?;
         let first = args.first().cloned().unwrap_or(Js::Undef);

@@ -43,7 +43,7 @@ use crate::services::Codec;
 
 const TOKEN_USAGE: &str = "reading the token usage";
 const TURN_PERFORMANCE: &str = "reading the turn performance";
-/// The longest time zone name Node passes on, in UTF-16 units.
+/// The longest time zone name taken, in UTF-16 units.
 const MAX_TIME_ZONE: usize = 64;
 
 // ── Token usage ─────────────────────────────────────────────────────────────
@@ -193,7 +193,7 @@ fn js_round(value: f64) -> f64 {
     }
 }
 
-/// `BigInt(Math.round(value))` as an `int64`; Node throws for anything else.
+/// `BigInt(Math.round(value))` as an `int64`, or an error where that throws.
 fn int64(value: f64, what: &str) -> Result<i64, Answer> {
     let rounded = js_round(value);
     // 2^63, the first value out of range.
@@ -292,7 +292,7 @@ pub struct TurnQuery<'a> {
 }
 
 /// The dimensions asked for, split at commas and trimmed, without repeats;
-/// Node's `InvalidArgument` for an unknown one. Checked before any read.
+/// `InvalidArgument` for an unknown one. Checked before any read.
 pub fn group_by(asked: &[String]) -> Result<Vec<GroupBy>, Answer> {
     let mut dims: Vec<GroupBy> = Vec::new();
     let names = asked.iter().flat_map(|value| value.split(',')).map(js_trim);
@@ -396,7 +396,7 @@ fn now() -> Timestamp {
     Timestamp { seconds: ms.div_euclid(1000), nanos: (ms.rem_euclid(1000) * 1_000_000) as i32 }
 }
 
-// ── Encoding in Node's order ────────────────────────────────────────────────
+// ── Encoding with the maps in order ──────────────────────────────────────────
 
 pub struct Day {
     date: String,
@@ -410,7 +410,7 @@ pub struct Group {
     rest: TurnPerformanceGroup,
 }
 
-/// An answer whose maps keep Node's order.
+/// An answer whose maps keep their order.
 pub enum Answered {
     /// `rest` is the answer without its days.
     TokenUsage { days: Vec<Day>, rest: ListTokenUsageResponse },

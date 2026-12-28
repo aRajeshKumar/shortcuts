@@ -209,7 +209,7 @@ mod tests {
         assert_eq!(shell_command_layers(&command), [command.clone(), inner, "ls;".into()]);
     }
 
-    /// The layers coc's TypeScript found.
+    /// The recorded layers.
     #[test]
     fn layers_match_the_typescript() {
         let golden = include_str!("../../tests/fixtures/dangerous_command_layers/golden.json");

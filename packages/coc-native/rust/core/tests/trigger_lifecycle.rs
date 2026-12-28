@@ -1,9 +1,8 @@
-//! Replays `fixtures/trigger_lifecycle/golden.json` (what coc's TypeScript
-//! trigger manager, PR watch operations, trigger creation and action
-//! executor did) against `triggers::lifecycle` and `triggers::create`.
-//! Patches are applied with JavaScript assignment semantics to an
-//! order-keeping JSON value, so every persisted trigger is compared as the
-//! exact text the old code wrote.
+//! Replays `fixtures/trigger_lifecycle/golden.json` (what the trigger manager, PR
+//! watch operations, trigger creation and action executor did) against
+//! `triggers::lifecycle` and `triggers::create`. Patches are applied with
+//! JavaScript assignment semantics to an order-keeping JSON value, so every
+//! persisted trigger is compared as the exact text the old code wrote.
 
 use coc_native_core::transcripts::json::Json;
 use coc_native_core::triggers::create::{

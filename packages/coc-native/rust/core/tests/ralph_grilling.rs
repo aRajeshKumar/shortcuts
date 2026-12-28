@@ -1,6 +1,5 @@
-//! Replays `fixtures/ralph_grilling/golden.json` (what coc's pre-port
-//! TypeScript `grilling-state.ts` did, files on disk included) against
-//! `core::ralph::grilling`.
+//! Replays `fixtures/ralph_grilling/golden.json` (what `grilling-state.ts` did,
+//! files on disk included) against `core::ralph::grilling`.
 
 use std::collections::BTreeMap;
 use std::fs;

@@ -1,5 +1,5 @@
-//! Chats' crons and wake-ups with their timers in this process: what fires,
-//! what Node is asked and told, and what the rows say afterwards.
+//! Chats' crons and wake-ups with their timers in this process: what fires, what
+//! the rest of the server is asked and told, and what the rows say afterwards.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -27,7 +27,7 @@ const MINUTE: f64 = 60_000.0;
 struct Server {
     front: Front,
     database: Database,
-    /// What Node got so far.
+    /// What the rest of the server got so far.
     got: Mutex<Vec<(String, String)>>,
     _data: tempfile::TempDir,
 }
@@ -82,18 +82,18 @@ fn chat(database: &Database, id: &str, status: &str, metadata: Value) {
         .unwrap();
 }
 
-/// A front on a database that holds what `rows` put there, with a finished chat
-/// for each timer but those named `bad`. Its Node has timers `on`, and every
-/// message it queues gets a turn that ends well, but for the chat `chat-both`,
-/// whose turn goes on.
+/// A front on a database that holds what `rows` put there, with a finished chat for
+/// each timer but those named `bad`. Its server has timers `on`, and every message
+/// it queues gets a turn that ends well, but for the chat `chat-both`, whose turn
+/// goes on.
 async fn start_with(on: bool, rows: impl FnOnce(&Database)) -> Server {
     let context = json!({ "queue": 1, "global": {}, "commands": [], "botControl": false });
     start_timers(on, HANDOVER_LIMIT, context.into(), Arc::default(), rows).await
 }
 
-/// [`start_with`], with due timers keeping their order while each hand-over
-/// takes up to `limit`, Node answering `queue-context` with `context`, and
-/// `queued` counting the messages Node queued.
+/// [`start_with`], with due timers keeping their order while each hand-over takes
+/// up to `limit`, the rest of the server answering `queue-context` with `context`,
+/// and `queued` counting the messages the rest of the server queued.
 async fn start_timers(
     on: bool,
     limit: Duration,
@@ -155,7 +155,7 @@ async fn start(rows: impl FnOnce(&Database)) -> Server {
 }
 
 impl Server {
-    /// The bodies Node got for one query or event.
+    /// The bodies the rest of the server got for one query or event.
     fn asked(&self, what: &str) -> Vec<Value> {
         let mut got = self.got.lock().unwrap();
         got.extend(self.front.node_got());
@@ -200,7 +200,7 @@ impl Server {
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
-        panic!("never happened: {what}; Node got {:?}", self.got.lock().unwrap());
+        panic!("never happened: {what}; the rest got {:?}", self.got.lock().unwrap());
     }
 
     fn cron(&self, id: &str) -> CronRecord {
@@ -268,8 +268,8 @@ async fn timers_due_at_the_start_send_their_messages_earliest_due_first() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_hand_over_past_the_limit_lets_the_next_timers_go() {
-    // Node is slow to answer the first hand-over, c1's, until it has queued
-    // the four others: they get there only once c1 gives up its turn.
+    // The rest of the server is slow to answer the first hand-over, c1's, until it has
+    // queued the four others: they get there only once c1 gives up its turn.
     let queued = Arc::new(AtomicUsize::new(0));
     let (calls, others) = (AtomicUsize::new(0), queued.clone());
     let context = NodeAnswer::reply(move |_| {

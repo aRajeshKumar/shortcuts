@@ -1,11 +1,10 @@
-//! Replays `fixtures/git_file_content/golden.json` — what coc's TypeScript
-//! working-tree, commit, branch-range and pull-request file content answered —
-//! against `git_file_content`. Its scripted repositories
-//! are rebuilt the same way (fixed author, committer and dates, so every hash
-//! matches) and read through `execGitAsync`'s host route. Git's own error
-//! words are compared only up to ` failed: `, since they differ between git
-//! versions. Pull requests answered by the provider replay the provider result
-//! builder with the recorded bytes.
+//! Replays `fixtures/git_file_content/golden.json` — what the working-tree, commit,
+//! branch-range and pull-request file content answered — against
+//! `git_file_content`. Its scripted repositories are rebuilt the same way (fixed
+//! author, committer and dates, so every hash matches) and read through
+//! `execGitAsync`'s host route. Git's own error words are compared only up to `
+//! failed: `, since they differ between git versions. Pull requests answered by the
+//! provider replay the provider result builder with the recorded bytes.
 
 use std::path::Path;
 use std::process::Command;

@@ -20,7 +20,7 @@ fn shell(script: &str) -> Command {
     command("/bin/sh", &["-c".to_owned(), script.to_owned()], Stdio::null())
 }
 
-/// As Node's `spawn` with `shell: true`: cmd.exe gets the command unchanged.
+/// cmd.exe gets the command unchanged.
 #[cfg(windows)]
 fn shell(script: &str) -> Command {
     use std::os::windows::process::CommandExt;
@@ -128,7 +128,7 @@ fn load() -> f64 {
     }
 }
 
-/// Windows has no load average; Node says 0 too.
+/// Windows has no load average: 0.
 #[cfg(not(unix))]
 fn load() -> f64 {
     0.0

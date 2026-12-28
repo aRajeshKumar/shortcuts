@@ -1,5 +1,16 @@
 /** The tool events of a turn whose agent started sub-agents, with the result texts of the Copilot CLI. */
-import type { ToolEvent } from '@plusplusoneplusplus/coc-native';
+
+/** What a provider reports about one tool call. */
+export interface ToolEvent {
+    type: 'tool-start' | 'tool-complete' | 'tool-failed' | 'tool-progress';
+    toolCallId: string;
+    toolName?: string;
+    parentToolCallId?: string;
+    parameters?: Record<string, unknown>;
+    result?: string;
+    error?: string;
+    progressMessage?: string;
+}
 
 export type SubAgentKind = 'sync' | 'background';
 

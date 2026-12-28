@@ -1,6 +1,6 @@
-//! The queue order and the running set: what forge's `TaskQueueManager`
-//! queued, in order, and what it is running, each as the scheduling fields
-//! the decisions read ([`QueueEntry`]) plus the task's status.
+//! The queue order and the running set: what `TaskQueueManager` queued, in order,
+//! and what it is running, each as the scheduling fields the decisions read
+//! ([`QueueEntry`]) plus the task's status.
 //!
 //! The manager keeps the task objects (callers hold and mutate them by
 //! reference) in a map from the key each queued item gets here, and re-syncs
@@ -11,11 +11,10 @@
 //! array it replaced did. The running set is keyed by task id, like the
 //! manager's `Map`: setting an id that runs already replaces it in place.
 //!
-//! A pick reads the status of the task a queued item waits for
-//! (`predecessor_id`) from here: the first queued task with that id, else
-//! the running one, else the newest history entry with that id (only a
-//! `queued` or `running` one can hold anything back; see [`QueueHistory`]).
-//! Pinned to the TypeScript it replaced by
+//! A pick reads the status of the task a queued item waits for (`predecessor_id`)
+//! from here: the first queued task with that id, else the running one, else the
+//! newest history entry with that id (only a `queued` or `running` one can hold
+//! anything back; see [`QueueHistory`]). Pinned by
 //! `tests/fixtures/queue_order/golden.json`.
 //!
 //! The manager's edits by id (move a task up, down, to the top or to a

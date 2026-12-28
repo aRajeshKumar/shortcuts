@@ -1,5 +1,5 @@
-//! Host lifecycle decisions. The Node bridge executes effects and returns I/O
-//! results tagged with the generation that requested them.
+//! Host lifecycle decisions. The caller executes effects and returns I/O results
+//! tagged with the generation that requested them.
 
 use super::cli::ErrorCategory;
 use super::js::{bounded_detail, number_string, round};

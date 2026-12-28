@@ -1,5 +1,5 @@
 /**
- * extractTablesFromHtml — scrapes rendered `<table>` elements produced by forge's `renderTable()` and extracts
+ * extractTablesFromHtml — scrapes rendered `<table>` elements produced by `renderTable()` and extracts
  * structured data for interactive table upgrade via TanStack Table.
  *
  * Eligibility heuristic: ≥ MIN_ROWS data rows, ≥ 2 columns, not inside a code block.
@@ -76,7 +76,7 @@ function extractFromTable(
         rows.push(row);
     });
 
-    // Recover original markdown from copy button (forge renderTable path)
+    // Recover original markdown from copy button (`renderTable` path)
     const copyBtn = wrapperEl.querySelector<HTMLElement>('.md-table-copy-btn');
     const rawMarkdown = copyBtn?.getAttribute('data-table-markdown') ?? '';
     const originalMarkdown = rawMarkdown ? decodeAttr(rawMarkdown) : '';
@@ -89,7 +89,7 @@ function extractFromTable(
 
 /**
  * Reconstruct markdown from extracted table data when no copy button is present (e.g. tables rendered by `marked`
- * rather than forge's `renderTable`).
+ * rather than `renderTable`).
  */
 function reconstructMarkdown(headers: string[], alignments: ColumnAlignment[], rows: string[][]): string {
     const stripTags = (html: string): string => {
@@ -119,7 +119,7 @@ export function extractTablesFromHtml(container: HTMLElement): ExtractedTable[] 
     const results: ExtractedTable[] = [];
     const seen = new Set<HTMLTableElement>();
 
-    // Pass 1: forge-wrapped tables (`.md-table-container`)
+    // Pass 1: wrapped tables (`.md-table-container`)
     const tableContainers = container.querySelectorAll<HTMLElement>('.md-table-container');
     for (const wrapperEl of tableContainers) {
         if (wrapperEl.closest('.code-block-container')) continue;

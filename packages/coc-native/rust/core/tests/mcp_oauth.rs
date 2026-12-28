@@ -1,8 +1,8 @@
-//! MCP OAuth token stores, replayed against what the TypeScript they replaced
-//! produced. `fixtures/mcp_oauth/golden.json` was recorded from the pre-port
-//! `packages/coc-mcp-oauth` build: entry keys, Keychain service names, status
-//! and token answers for every query, the secret lookups made, and the exact
-//! bytes `clear` left in each credentials file.
+//! MCP OAuth token stores, replayed against recorded answers.
+//! `fixtures/mcp_oauth/golden.json` was recorded from the pre-port
+//! `packages/coc-mcp-oauth` build: entry keys, Keychain service names, status and
+//! token answers for every query, the secret lookups made, and the exact bytes
+//! `clear` left in each credentials file.
 
 use std::cell::RefCell;
 use std::convert::Infallible;
@@ -123,7 +123,7 @@ fn claude_answers_match_typescript() {
             }
         }
         assert_eq!(*reads.borrow() > 0, case["reads"].as_bool().unwrap(), "{file}");
-        // One cached lookup serves every query, as the TypeScript cache did.
+        // One cached lookup serves every query.
         assert!(*reads.borrow() <= 1);
     }
 }

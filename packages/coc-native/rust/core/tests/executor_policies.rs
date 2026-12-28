@@ -1,6 +1,6 @@
-//! Replays `fixtures/executor_policies/golden.json` (what coc's pre-port
-//! TypeScript tool-call ledger, chat image policy, turn reasoning policy and
-//! LLM tool approval gate answered) against `core::executors`.
+//! Replays `fixtures/executor_policies/golden.json` (what the tool-call ledger,
+//! chat image policy, turn reasoning policy and LLM tool approval gate answered)
+//! against `core::executors`.
 
 use std::collections::HashSet;
 use std::fs;

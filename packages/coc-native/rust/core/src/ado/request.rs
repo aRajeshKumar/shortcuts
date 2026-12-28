@@ -201,7 +201,7 @@ fn strip_trailing_dot(prefix: &str) -> &str {
 }
 
 /// `queryParamsToStringHelper(queryParams, prefix)`. Dates arrive as their
-/// `toUTCString()` text, which the TypeScript side substitutes.
+/// `toUTCString()` text, which the caller substitutes.
 fn query_helper(value: &Json, prefix: &str, out: &mut String) {
     match value {
         Json::Null => {}

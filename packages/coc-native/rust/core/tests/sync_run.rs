@@ -1,9 +1,8 @@
-//! Whole notes syncs over real git repositories, replayed against what the
-//! TypeScript `SyncEngine` did. `fixtures/sync_run/golden.json` holds a list of
-//! steps per scenario. Each `sync` step records the log, the AI prompts, the
-//! status, the notes folder, the remote's tree, history and tags, and both
-//! markers. Commit ids, times, folders and git's own error texts are replaced
-//! by the same rules on both sides.
+//! Whole notes syncs over real git repositories, replayed against recorded syncs.
+//! `fixtures/sync_run/golden.json` holds a list of steps per scenario. Each `sync`
+//! step records the log, the AI prompts, the status, the notes folder, the remote's
+//! tree, history and tags, and both markers. Commit ids, times, folders and git's
+//! own error texts are replaced by the same rules on both sides.
 #![cfg(unix)]
 
 use std::fs;
@@ -731,9 +730,9 @@ fn notes_saved_during_a_reconcile_are_kept(home: &Path) {
     assert_eq!(world.remote_notes(), expected);
 }
 
-/// Git prints `"My not\303\251.md"` for such a name. The TypeScript took the
-/// quoted text for the path, could not resolve it, and every later sync
-/// failed on the unfinished merge.
+/// Git prints `"My not\303\251.md"` for such a name. Older releases took the quoted
+/// text for the path, could not resolve it, and every later sync failed on the
+/// unfinished merge.
 fn conflicts_in_names_git_quotes_are_resolved(home: &Path) {
     let steps = json!([
         { "local": { "My noté.md": "one\n" } }, { "sync": true },

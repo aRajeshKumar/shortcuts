@@ -1,11 +1,11 @@
 //! Finding a working-tree root through `gix::discover` instead of spawning
 //! `git rev-parse --show-toplevel`.
 //!
-//! The interesting cases are all the ones that answer *nothing*. Discovery
-//! walks upward by design, so the failures the TypeScript reported by throwing
-//! — a missing path, a bare repository, a directory outside any repository —
-//! have to be turned back into `None` deliberately, and each of them is a path
-//! where answering the repository above would be actively wrong.
+//! The interesting cases are all the ones that answer *nothing*. Discovery walks
+//! upward by design, so the failures older releases reported by throwing — a
+//! missing path, a bare repository, a directory outside any repository — have to be
+//! turned back into `None` deliberately, and each of them is a path where answering
+//! the repository above would be actively wrong.
 //!
 //! The positive cases are asserted differentially against the real `git
 //! rev-parse --show-toplevel`, canonicalised on both sides: git prints the
@@ -204,10 +204,9 @@ fn a_nested_repository_reports_the_inner_root() {
 // ============================================================================
 // resolved_git_dir
 // ============================================================================
-// Differential against `git rev-parse --git-dir`, absolutised the way the
-// TypeScript caller used to do with `path.isAbsolute`/`path.join` — git prints
-// a bare `.git` from the work tree root, and the answer this returns is already
-// resolved.
+// Differential against `git rev-parse --git-dir`, absolutised the way the caller
+// used to do with `path.isAbsolute`/`path.join` — git prints a bare `.git` from
+// the work tree root, and the answer this returns is already resolved.
 
 /// What the real `git rev-parse --git-dir` says, made absolute against `cwd`
 /// exactly as the caller this replaces did.

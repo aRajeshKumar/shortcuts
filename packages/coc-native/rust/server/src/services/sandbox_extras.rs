@@ -68,7 +68,7 @@ impl Extras {
     }
 
     /// Keeps both for the sandbox's workspace. The sandbox is made without the
-    /// extensions when they can't be saved, as in Node; not without its plugins.
+    /// extensions when they can't be saved; not without its plugins.
     pub async fn save(self, data_dir: String, workspace_id: String) -> Result<(), Answer> {
         let saved = blocking(move || {
             if let Some(extensions) = &self.extensions {

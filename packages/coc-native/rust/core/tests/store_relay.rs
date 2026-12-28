@@ -1,5 +1,4 @@
-//! Relay projections of `store::relay`. forge's relay projection suite covers
-//! the mapping to `RelayRequestProjection`.
+//! Relay projections of `store::relay`.
 
 use crate::chat_database;
 use coc_native_core::sqlite::{Database, Row, Value};

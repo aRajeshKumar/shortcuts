@@ -317,9 +317,9 @@ impl History {
         }
     }
 
-    /// Puts the reply as Node has it (`live`) into the stored one, which lags
-    /// it. `false` when the two are not of one moment: the reply was saved, or
-    /// its first text stored, after Node answered.
+    /// Puts the running reply (`live`) into the stored one, which lags it. `false` when the two
+    /// are not of one moment: the reply was saved, or its first text stored, after `live`
+    /// was read.
     pub fn with_live(&mut self, live: Option<&Js>) -> bool {
         let streaming =
             |turn: &&mut Js| text(turn, "role") == "assistant" && is_true(turn, "streaming");
@@ -534,9 +534,9 @@ mod tests {
             history.turns[0].to_json(),
             r#"{"role":"assistant","content":"old new","streaming":true,"timeline":[{"type":"content"}],"turnIndex":1}"#
         );
-        // Text stored after Node said that there was none.
+        // Text stored after `live` was read as none.
         assert!(!history.with_live(None));
-        // The reply was saved after Node sent it.
+        // The reply was saved after `live` was read.
         history.turns[0] = js(r#"{"role":"assistant","content":"old new"}"#);
         assert!(!history.with_live(Some(&live)));
         assert!(history.with_live(None));

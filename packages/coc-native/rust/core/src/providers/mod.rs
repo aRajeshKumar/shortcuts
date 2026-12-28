@@ -4,8 +4,7 @@
 //! Azure DevOps behind it, the connected-accounts model, and the factory that
 //! picks a service from a git remote URL.
 //!
-//! - [`types`]: the canonical shapes (JSON-compatible with the old
-//!   TypeScript, camelCase, ISO timestamps).
+//! - [`types`]: the canonical shapes (camelCase JSON, ISO timestamps).
 //! - [`error`]: [`ProviderError`], the one failure type.
 //! - `github`, `ado`: the adapters, over the REST clients in
 //!   [`crate::github`] and [`crate::ado`].

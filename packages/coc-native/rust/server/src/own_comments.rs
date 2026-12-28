@@ -18,8 +18,7 @@ use crate::services::chat_side_notes::ask_copilot;
 use crate::services::{Answer, Codec, Registry};
 use crate::transforms::Transforms;
 
-/// `comments-ask-ai` `{prompt}`: `{response}`, or `{error, status}`. `node` is
-/// where this process answers for the Node server.
+/// `comments-ask-ai` `{prompt}`: `{response}`, or `{error, status}`.
 pub async fn ask_ai(transforms: &Transforms, node: &Upstream, prompt: &str) -> Value {
     match ask_copilot(transforms, node, prompt, None, None).await {
         Ok(response) => json!({ "response": response }),

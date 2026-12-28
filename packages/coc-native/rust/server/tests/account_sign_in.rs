@@ -1,6 +1,6 @@
 //! Connecting, checking and removing accounts in the front, with stand-ins for
-//! GitHub, the Azure CLI and the Node server. Tokens go to the file store in a
-//! temporary folder; no answer may hold one.
+//! GitHub, the Azure CLI and the rest of the server. Tokens go to the file store in
+//! a temporary folder; no answer may hold one.
 
 mod common;
 

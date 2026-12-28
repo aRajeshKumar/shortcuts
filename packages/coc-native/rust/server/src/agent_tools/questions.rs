@@ -131,7 +131,7 @@ fn write(
 }
 
 impl BoundHost<'_> {
-    /// `None`: Node answers it.
+    /// `None`: the rest of the server answers it.
     pub(super) async fn question_answer(&self, op: &str, args: &[Js]) -> Option<ToolResult> {
         let first = args.first().cloned().unwrap_or(Js::Undef);
         Some(match op {

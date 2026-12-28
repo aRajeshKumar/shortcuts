@@ -28,9 +28,9 @@ pub const MAX_CHECK_FAILURES: u32 = 2;
 
 const DIRECTIVE: &str = "Goal mode: keep working until the condition below holds. After each of your replies a separate check reads this conversation and decides whether it holds, so show the evidence (command output, test results, file contents) in your replies rather than only claiming success. Condition:";
 
-/// Asks whether the goal holds: one tool-less question to the chat's own
-/// provider and model, in a fresh session, within [`CHECK_TIMEOUT_MS`]
-/// (Node's `checkGoalWithChatModel`). The answer's text, or why there is none.
+/// Asks whether the goal holds: one tool-less question to the chat's own provider
+/// and model, in a fresh session, within [`CHECK_TIMEOUT_MS`]. The answer's text,
+/// or why there is none.
 #[async_trait]
 pub trait GoalChecker: Send + Sync {
     async fn check(&self, prompt: &str) -> Result<String, String>;

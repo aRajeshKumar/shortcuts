@@ -1,5 +1,5 @@
 //! Chat lists of `store::process_index`. `store_replay.rs` replays the recorded
-//! answers of the former TypeScript store.
+//! answers of older releases' store.
 
 use std::collections::HashMap;
 

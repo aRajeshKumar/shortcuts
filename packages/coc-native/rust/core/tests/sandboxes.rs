@@ -1,6 +1,6 @@
-//! Replays `fixtures/sandboxes/golden.json` (what coc's TypeScript sandbox
-//! code answered, and which host operations it called) against `sandboxes`,
-//! and covers what works on the file system.
+//! Replays `fixtures/sandboxes/golden.json` (what the sandbox code answered, and
+//! which host operations it called) against `sandboxes`, and covers what works on
+//! the file system.
 
 use std::fs;
 use std::path::Path;
@@ -261,7 +261,7 @@ async fn an_unknown_operation_is_refused() {
 
 #[test]
 fn a_marker_whose_owner_cannot_be_named_stays_as_written() {
-    // The TypeScript failed the whole report on it.
+    // Older releases failed the whole report on it.
     let report = Js::parse(
         r#"{"serverIdentity":"s","summary":"See canvas://plan.","link":{"workspaceId":"","processId":"p"}}"#,
     )

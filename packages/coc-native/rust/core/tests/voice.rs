@@ -1,8 +1,8 @@
-//! Voice rules, replayed against what the TypeScript they replaced did.
-//! `fixtures/voice/golden.json` was recorded from the pre-port dictation fixes,
-//! the AI pass's prompt and edit checks, whisper's output cleanup, the voice
-//! prompt trim and the Foundry Local helpers, plus a learned-fix store scenario
-//! on a temp dir (its file bytes included).
+//! Voice rules, replayed against recorded answers. `fixtures/voice/golden.json` was
+//! recorded from the pre-port dictation fixes, the AI pass's prompt and edit
+//! checks, whisper's output cleanup, the voice prompt trim and the Foundry Local
+//! helpers, plus a learned-fix store scenario on a temp dir (its file bytes
+//! included).
 
 use std::fs;
 use std::path::Path;

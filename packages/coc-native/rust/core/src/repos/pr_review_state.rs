@@ -181,7 +181,7 @@ fn optional(value: Option<&str>) -> Json {
     value.map_or(Json::Null, |text| Json::Str(text.to_owned()))
 }
 
-/// `{ ok: true, record }` or `{ ok: false, error }`, as the TypeScript answered.
+/// `{ ok: true, record }` or `{ ok: false, error }`.
 pub fn review_progress_validation_json(input: &Json) -> Json {
     match validate_review_progress_input(input) {
         Ok(record) => {
@@ -438,7 +438,7 @@ fn parse_iso(b: &[u8]) -> Option<f64> {
 
 // ── the documents table ─────────────────────────────────────────────────────
 
-/// A failure: SQLite's own, or a message the TypeScript threw.
+/// A failure: SQLite's own, or a message older releases threw.
 #[derive(Debug)]
 pub enum StateError {
     Sqlite(sqlite::Error),

@@ -1,10 +1,9 @@
 //! Azure DevOps REST client for CoC's git hosting providers.
 //!
 //! This replaces the `azure-devops-node-api` client `coc-git-providers` used
-//! (`WebApi`, `GitApi`, `WorkItemTrackingApi`). The TypeScript facade keeps
-//! the SDK's method signatures, contract deserialization (dates and enum
-//! names) and the services' paging and error wrapping; everything that
-//! touches the wire lives here:
+//! (`WebApi`, `GitApi`, `WorkItemTrackingApi`). The facade keeps the SDK's method
+//! signatures, contract deserialization (dates and enum names) and the services'
+//! paging and error wrapping; everything that touches the wire lives here:
 //!
 //! - [`endpoints`]: the SDK methods CoC calls (`git.getPullRequests`,
 //!   `wit.updateWorkItem`, ...), with their location ids, requested API

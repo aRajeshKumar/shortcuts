@@ -1,6 +1,6 @@
-//! The real [`NodeRemote`] against a local HTTP server and the shell: the
-//! headers it sends, redirects (downloads only), the `HTTP <status>: <body>`
-//! errors forge's `http-utils` threw, and Node `exec`'s failure text.
+//! The real [`NodeRemote`] against a local HTTP server and the shell: the headers
+//! it sends, redirects (downloads only), the `HTTP <status>: <body>` errors
+//! `http-utils` threw, and Node `exec`'s failure text.
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;

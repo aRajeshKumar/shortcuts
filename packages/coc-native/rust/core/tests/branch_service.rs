@@ -1,6 +1,6 @@
-//! Replays `fixtures/branch_service/golden.json` — what forge's TypeScript
-//! `BranchService` answered over a scripted sequence of real repositories —
-//! against `forge_git::branch_service` on the host route.
+//! Replays `fixtures/branch_service/golden.json` — what `BranchService`
+//! answered over a scripted sequence of real repositories — against
+//! `forge_git::branch_service` on the host route.
 //!
 //! The steps run in one test, in order, because each depends on the
 //! repository state the previous ones left. Error text from git itself is
@@ -513,7 +513,7 @@ mod wsl {
         );
     }
 
-    /// The host runner contract the old TypeScript tests asserted on `execGit`.
+    /// The host runner's contract.
     #[test]
     fn host_commands_carry_the_prompt_guard_timeouts_and_network_credentials() {
         let temp = tempfile::tempdir().unwrap();

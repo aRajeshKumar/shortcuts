@@ -1,7 +1,6 @@
-//! With `COC_SERVICE_OWNER_CHAT_SERVICE=server` the front reads chats and
-//! their messages from the chat database it owns, and leaves to Node what is not
-//! there. That the answers equal Node's is checked by coc's
-//! `test/conformance/rust-front-chat*.conformance.test.ts`.
+//! The front reads chats and their messages from the chat database it owns, and
+//! asks the rest of the server for what is not there. The answers are recorded in
+//! coc's `test/conformance/rust-front-chat*.conformance.test.ts`.
 
 use std::path::Path;
 
@@ -25,8 +24,8 @@ const LIST: &str = "coc.v1.ChatService/ListMessages";
 /// The workspace of chats with no project.
 const GLOBAL: &str = "global-workspace-00";
 
-/// Node's `chat-context`, its part of the asked chats: `busy` runs a command,
-/// the reply of `live` is streaming.
+/// The rest of the server's `chat-context`, its part of the asked chats: `busy`
+/// runs a command, the reply of `live` is streaming.
 fn chat_context(body: &str) -> String {
     let body: Value = serde_json::from_str(body).unwrap();
     let ids = body["chats"].as_array().unwrap().iter().map(|chat| chat["id"].as_str().unwrap());
@@ -45,7 +44,8 @@ fn chat_context(body: &str) -> String {
         .to_string()
 }
 
-/// A front that answers `ChatService`, with Node's [`chat_context`].
+/// A front that answers `ChatService`, with the rest of the server's
+/// [`chat_context`].
 async fn chat_front() -> Front {
     Front::start_answering("ChatService", [("chat-context", NodeAnswer::reply(chat_context))]).await
 }
@@ -134,7 +134,7 @@ async fn reads_messages_once_the_chat_database_is_open() {
     let Answer::Error(refusal) = token else { panic!("{token:?}") };
     assert_eq!(refusal.message, "bad page_token");
 
-    // A value that can't be read is an error, never left to Node.
+    // A value that can't be read is an error, never left to the rest of the server.
     chat["id"] = json!("odd");
     chat["metadata"] = json!({ "workspaceId": "w" });
     chat["pendingAskUser"] = json!([{ "questionId": 5, "turnIndex": 1, "question": "?" }]);
@@ -202,7 +202,8 @@ async fn cuts_tool_output_in_turns_and_parts_when_asked() {
     assert_eq!(reply["turn"]["toolCalls"][0]["args"]["command"], "cat big.log");
 
     let whole = read(json!({ "pageSize": 1, "pageToken": "2" })).await;
-    // A page that starts with a reply also holds the prompt before it, as in Node; the caller picks by turn index.
+    // A page that starts with a reply also holds the prompt before it; the caller
+    // picks by turn index.
     let messages = whole["messages"].as_array().unwrap();
     assert_eq!(messages.len(), 2);
     let reply = messages.iter().find(|m| m["turn"]["turnIndex"] == 1).unwrap();
@@ -372,13 +373,14 @@ async fn changes_a_chat_and_tells_node() {
     assert_eq!(chat["chat"]["title"], "New");
     assert_eq!(events(&front), []);
 
-    // Also while the chat's reply streams in Node.
+    // Also while the chat's reply streams in the rest of the server.
     let live = update("live", "title", json!({ "title": "Live" })).await;
     assert_eq!(live["chat"]["title"], "Live");
     let renamed = json!({ "chatId": "live", "change": "renamed" });
     assert_eq!(events(&front), [("chat-changed".to_owned(), renamed)]);
 
-    // Node makes this change, and this one has no answer: nothing may be written here.
+    // The rest of the server makes this change, and this one has no answer: nothing
+    // may be written here.
     let failed = update("idle", "title,metadata", json!({ "title": "x" })).await;
     assert_eq!(failed["code"], "internal", "{failed}");
     let written = database.prepare("SELECT id FROM processes WHERE custom_title = 'x'");
@@ -598,8 +600,8 @@ async fn a_search_finds_old_chats_by_title_in_repos_projects_and_outside_any() {
     assert!(search("archived", "").await.is_empty());
 }
 
-/// A chat as Node stores it, started `second` seconds into 2026; `over`
-/// replaces its fields.
+/// A chat as the rest of the server stores it, started `second` seconds into 2026;
+/// `over` replaces its fields.
 fn store_chat(database: &Database, id: &str, workspace: &str, second: u32, over: Value) {
     let mut chat = json!({
         "id": id, "type": "chat", "promptPreview": id, "fullPrompt": id, "status": "completed",
@@ -619,7 +621,7 @@ fn project_file(data: &std::path::Path, id: &str, file: Value) {
     std::fs::write(folder.join("group.json"), file.to_string()).unwrap();
 }
 
-/// Registers a repo, or a project (`virtual`), as Node does.
+/// Registers a repo, or a project (`virtual`).
 fn register(data: &std::path::Path, database: &Database, id: &str, is_virtual: bool) {
     let root = data.join(id);
     std::fs::create_dir_all(&root).unwrap();

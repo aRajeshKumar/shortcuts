@@ -157,9 +157,8 @@ impl NativeDreamStoreHandle {
         })
     }
 
-    /// The JSON of one operation's arguments, answered as an envelope.
-    /// `op` is the TypeScript method name; `args` its arguments as a JSON
-    /// array.
+    /// The JSON of one operation's arguments, answered as an envelope. `op` is the
+    /// operation; `args` its arguments as a JSON array.
     #[napi]
     pub fn call_json(&self, op: String, args_json: String) -> Result<String> {
         let args = parse(&args_json)?;

@@ -1,5 +1,5 @@
-//! Replays `fixtures/forge_tasks/golden.json` (what forge's TypeScript task
-//! scan and feature-context reads answered over temp-dir scenarios) against
+//! Replays `fixtures/forge_tasks/golden.json` (what the task scan and
+//! feature-context reads answered over temp-dir scenarios) against
 //! `forge_tasks::{scan_task_hierarchy, scan_archive_folder, read_feature_folder}`.
 //!
 //! The golden was recorded on Linux. Status comes from the caller's YAML

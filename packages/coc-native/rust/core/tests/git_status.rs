@@ -1,7 +1,7 @@
 //! The porcelain status parser and the working-tree read path.
 //!
-//! The parse cases mirror what the TypeScript `parsePorcelain` tests asserted,
-//! so a divergence shows up here rather than as a wrong row in the Git tab.
+//! The parse cases pin the rules, so a divergence shows up here rather than as a
+//! wrong row in the Git tab.
 
 use std::path::Path;
 use std::process::Command;
@@ -155,12 +155,11 @@ fn parses_conflicts_from_every_column_carrying_a_u() {
 
 #[test]
 fn an_untracked_name_containing_an_arrow_splits_the_way_it_always_has() {
-    // The ` -> ` split runs before the untracked branch, so a literal arrow in
-    // an untracked filename is read as a rename separator. Faithful to the
-    // TypeScript parser this replaces; git quotes such names when
-    // `core.quotePath` is on, which is the default, so it is close to
-    // unreachable in practice. Pinned so a future rewrite is a deliberate
-    // change rather than an accident.
+    // The ` -> ` split runs before the untracked branch, so a literal arrow in an
+    // untracked filename is read as a rename separator. Faithful to the parser this
+    // replaces; git quotes such names when `core.quotePath` is on, which is the
+    // default, so it is close to unreachable in practice. Pinned so a future rewrite
+    // is a deliberate change rather than an accident.
     let entries = parse_porcelain("?? a -> b.txt");
     let entry = only(&entries);
     assert_eq!(entry.path, "b.txt");
@@ -189,10 +188,10 @@ fn keeps_paths_with_spaces_and_non_ascii_bytes_intact() {
 
 #[test]
 fn a_quoted_path_stays_quoted() {
-    // Porcelain v1 C-quotes any path holding a space or a non-ASCII byte, and
-    // the TypeScript parser this replaces never unquoted it. Pinned so the
-    // move keeps the Git tab rendering exactly what it rendered before;
-    // unquoting is a UI-visible change no slice of this work covers.
+    // Porcelain v1 C-quotes any path holding a space or a non-ASCII byte, and the
+    // parser this replaces never unquoted it. Pinned so the move keeps the Git tab
+    // rendering exactly what it rendered before; unquoting is a UI-visible change no
+    // slice of this work covers.
     let entries = parse_porcelain("?? \"a file with spaces.md\"");
     assert_eq!(only(&entries).path, "\"a file with spaces.md\"");
 }

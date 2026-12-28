@@ -88,10 +88,9 @@ use crate::wsl_agent::{host_folder, host_images, WslAgent, WslAgents};
 
 use clients::{CodexClients, Lease};
 
-/// How often the rollout is read during a turn (Node's
-/// `MID_TURN_TOKEN_USAGE_INTERVAL_MS`).
+/// How often the rollout is read during a turn.
 pub const USAGE_POLL: Duration = Duration::from_millis(3000);
-/// How long a call of a CoC tool may take (Node's `CODEX_LLM_TOOLS_TIMEOUT_SEC`).
+/// How long a call of a CoC tool may take.
 const TOOL_TIMEOUT_SEC: u64 = 31_536_000;
 /// What a turn that only waits is told when a message of the server's own
 /// waits for it. The message itself comes after the turn, as always.
@@ -108,15 +107,15 @@ pub const NOTHING_TO_WAIT_FOR: &str =
 const IDLE_WAIT_MS: f64 = 30_000.0;
 /// How long the look for running sub-agents may take.
 const CHILDREN_TIMEOUT: Duration = Duration::from_secs(10);
-/// Variables a provider's process never gets: the owner switches are this
-/// server's and Node's alone.
+/// Variables a provider's process never gets: the owner switches are for this
+/// server alone.
 const SWITCH_PREFIXES: [&str; 3] = ["COC_STORE_OWNER_", "COC_SERVICE_OWNER_", "COC_TURN_OWNER_"];
 
 /// What Codex processes start with.
 #[derive(Clone, Debug)]
 pub struct CodexLaunch {
-    /// Where the search for `node_modules/@openai` starts and walks up from:
-    /// the real folder of CoC's Node entry.
+    /// Where the search for `node_modules/@openai` starts and walks up from: the real
+    /// folder of CoC's script.
     pub start_dir: PathBuf,
     /// A program to start instead of the installed Codex (tests).
     pub program: Option<(String, Vec<String>)>,
@@ -126,7 +125,7 @@ pub struct CodexLaunch {
 }
 
 impl CodexLaunch {
-    /// For this process, with CoC's Node entry at `entry`.
+    /// For this process, with CoC's script at `entry`.
     pub fn for_process(entry: &Path) -> Option<Self> {
         let env = std::env::vars_os()
             .filter_map(|(key, value)| Some((key.into_string().ok()?, value.into_string().ok()?)))
@@ -245,7 +244,7 @@ pub struct CodexProvider {
     idle_wait: Duration,
 }
 
-/// The thread config of CoC's tools (Node's `threadConfig`).
+/// The thread config of CoC's tools.
 fn tools_config(tools: &CocTools) -> Value {
     let mut names = tools.names.clone();
     names.sort();
@@ -278,7 +277,7 @@ fn thread_config(
     Ok((!config.is_empty()).then(|| Value::Object(config).to_string()))
 }
 
-/// Node's `buildCodexInput`: text, or text and images.
+/// The input of a turn: text, or text and images.
 fn input(
     prompt: &str,
     system_message: Option<&str>,
@@ -313,7 +312,7 @@ fn number(value: f64) -> Value {
     }
 }
 
-/// Node's `ProviderCompactionEvent` for a compaction in the rollout.
+/// The event for a compaction in the rollout.
 fn compaction_event(found: &WatchedCompaction) -> Value {
     let mut event = json!({
         "id": format!("codex-compaction-{}", found.offset),
@@ -355,7 +354,7 @@ impl Rollout {
         found.iter().map(|found| Event::Compaction(compaction_event(found))).collect()
     }
 
-    /// The context meter now (Node's `readMidTurnCodexContextUsage`).
+    /// The context meter now.
     fn usage(&mut self) -> Option<(f64, Option<f64>)> {
         let thread = self.thread.clone()?;
         let (usage, path) = rollout::read_context_usage(&thread, &self.root, self.path.as_deref())?;
@@ -560,7 +559,7 @@ impl Turn<'_> {
                     let (guard, answers) = (self.guard.clone(), answers.clone());
                     tasks.spawn(async move {
                         // Without the guard nobody answers: every command is
-                        // declined, as Node's client does without a handler.
+                        // declined.
                         let allow = guard.enabled && guard.check_wrapped(&command).await.is_ok();
                         let _ = answers.send((approval, allow));
                     });
@@ -889,7 +888,7 @@ impl CodexProvider {
     }
 }
 
-/// Node's `codexTurnUsage`: the rollout's occupancy and window in the usage.
+/// The usage with the rollout's occupancy and window in it.
 fn turn_usage(usage: Value, current: f64, limit: Option<f64>) -> Value {
     let mut context = json!({ "currentTokens": number(current) });
     if let Some(limit) = limit {

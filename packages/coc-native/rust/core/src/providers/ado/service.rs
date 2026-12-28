@@ -1,7 +1,6 @@
-//! `pull-requests-service.ts`: the Azure DevOps REST calls behind the pull
-//! request adapter, with the TypeScript service's error wrapping and
-//! null-handling. Everything is `serde_json::Value`: the adapter reads only
-//! the fields it maps.
+//! `pull-requests-service.ts`: the Azure DevOps REST calls behind the pull request
+//! adapter, with its error wrapping and null-handling. Everything is
+//! `serde_json::Value`: the adapter reads only the fields it maps.
 
 use std::sync::Arc;
 

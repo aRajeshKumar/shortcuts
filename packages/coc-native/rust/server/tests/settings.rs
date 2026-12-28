@@ -1,5 +1,5 @@
-//! `GetSettings` and `UpdateSettings` answered here, and what Node is told.
-//! The answers and files are kept in the snapshots of coc's
+//! `GetSettings` and `UpdateSettings` answered here, and what the rest of the
+//! server is told. The answers and files are kept in the snapshots of coc's
 //! `test/conformance/rust-front-settings.conformance.test.ts`.
 
 use crate::common::Front;
@@ -15,7 +15,8 @@ fn context(dir: &std::path::Path) -> Value {
     })
 }
 
-/// What Node was asked and told, by name, with the body of the events.
+/// What the rest of the server was asked and told, by name, with the body of the
+/// events.
 fn node_got(front: &Front) -> Vec<String> {
     let named = |(path, body): (String, String)| {
         let name = path.rsplit('/').next().unwrap_or_default().to_owned();

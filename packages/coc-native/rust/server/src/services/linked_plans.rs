@@ -134,7 +134,7 @@ fn message(plan: Plan) -> LinkedPlan {
 }
 
 impl LinkedPlans {
-    /// Looks at the plans now and then. Node must be up.
+    /// Looks at the plans now and then. The server must have started.
     pub async fn start(self, node: Upstream) {
         let mut reads = Reads::new(self.chats.clone(), node, self.sandboxes.clone());
         reads.prepared = Some(self.starts.prepared());
@@ -143,7 +143,7 @@ impl LinkedPlans {
         // What went wrong last time, so that it is logged once.
         let mut known = Vec::new();
         loop {
-            // Node opens the sandboxes when it starts.
+            // The sandboxes open while the server starts.
             if self.settings.feature(SWITCH) && self.sandboxes.opened().is_some() {
                 let errors = self.look(&reads, &passed).await;
                 for error in errors.iter().filter(|error| !known.contains(*error)) {

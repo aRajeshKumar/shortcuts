@@ -1,6 +1,6 @@
-//! Signing in to the Microsoft Teams MCP server, with a made-up Microsoft and
-//! a fake Node server: nothing here reaches Microsoft or a credential store.
-//! The other sign-ins are compared with Node's by coc's
+//! Signing in to the Microsoft Teams MCP server, with a made-up Microsoft and a
+//! stand-in for the rest of the server: nothing here reaches Microsoft or a
+//! credential store. The other sign-ins are in coc's
 //! `test/conformance/rust-front-mcp-sign-ins.conformance.test.ts`.
 
 use std::sync::Arc;
@@ -133,7 +133,7 @@ async fn signs_in_to_teams_here() {
     assert_eq!(json!([entry["status"], entry["error"]]), failed);
     let sign_in = TeamsSignIn::mcp(setup.dir.path(), &url()).unwrap();
     assert_eq!((sign_in.account().unwrap().id, setup.stored()), (ME.into(), 1));
-    // Node had no part in it.
+    // The rest of the server had no part in it.
     let asked = setup.front.node_got();
     assert!(!asked.iter().any(|(path, _)| path.contains("teams")), "{asked:?}");
 }

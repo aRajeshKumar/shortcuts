@@ -1,7 +1,7 @@
-//! Replays `fixtures/triggers/golden.json` (what coc's TypeScript trigger
-//! decisions answered) against `triggers`: the CI infrastructure classifier,
-//! the failure-log helpers and excerpt, the prompt texts and the
-//! `ci-failure` evaluator, including the order its next event's keys take.
+//! Replays `fixtures/triggers/golden.json` (what the trigger decisions answered)
+//! against `triggers`: the CI infrastructure classifier, the failure-log helpers
+//! and excerpt, the prompt texts and the `ci-failure` evaluator, including the
+//! order its next event's keys take.
 
 use coc_native_core::transcripts::json::Json;
 use coc_native_core::triggers::evaluator::{
@@ -145,8 +145,8 @@ fn js_trim(text: &str) -> &str {
     text.trim_matches(|ch: char| (ch.is_whitespace() && ch != '\u{85}') || ch == '\u{feff}')
 }
 
-/// The fetcher scenarios: the jobs and logs the fake GitHub API served, and
-/// the excerpt and classified jobs the TypeScript fetcher made of them.
+/// The fetcher scenarios: the jobs and logs the fake GitHub API served, and the
+/// excerpt and classified jobs the fetcher made of them.
 #[test]
 fn failure_excerpt_matches_golden() {
     for case in golden()["fetch"].as_array().unwrap() {

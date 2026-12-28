@@ -10,8 +10,8 @@
 //!   stateful UI control (`browser`), questions (`ask_user`), job starts
 //!   (`send_message`, `cancel_thread`), outward side effects
 //!   (`create_pull_request`), `pad_set` and `extension_canvas` are not
-//!   scriptable. The table keeps the old TypeScript key order, so its
-//!   JSON is byte for byte what the settings page received.
+//!   scriptable. The table's key order is fixed, and so is its JSON for
+//!   the settings page.
 //! - The settings page's compact parameter summary comes from what the model
 //!   reads about each tool (`llm_tools::definitions`).
 //! - Feature groups hide tools whose feature is off; the removed names are

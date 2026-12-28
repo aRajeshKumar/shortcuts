@@ -202,7 +202,7 @@ async fn adds_up_token_usage_per_day_and_model_in_node_s_order() {
     let at = |key: &[u8]| proto.windows(key.len()).position(|w| w == key).unwrap();
     assert!(at(b"\x0a\x012") < at(b"\x0a\x0210") && at(b"\x0a\x0210") < at(b"\x0a\x04zeta"));
 
-    // A zone, and one Node ignores for its length.
+    // A zone, and one ignored for its length.
     let zoned = text(ask(&registry, USAGE, json!({ "timeZone": "Asia/Tokyo" })).await);
     assert!(zoned.contains(r#""timeZone":"Asia/Tokyo""#), "{zoned}");
     assert!(zoned.contains(r#""date":"2026-01-02""#), "{zoned}");

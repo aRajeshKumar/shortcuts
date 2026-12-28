@@ -28,7 +28,7 @@ export function asString(v: unknown): string {
     return typeof v === 'string' ? v.trim() : '';
 }
 
-// Live (SSE) tool calls carry `toolName` + `args`; persisted ones (forge's ToolCall read model) carry `name` +
+// Live (SSE) tool calls carry `toolName` + `args`; persisted ones carry `name` +
 // `args`/`parameters`. Read both so a sub-agent is detected the same way mid-run and after the chat completes.
 export function rawToolName(tc: ClientToolCall): string | undefined {
     return tc.toolName ?? (tc as { name?: string }).name;

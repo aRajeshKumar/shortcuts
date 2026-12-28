@@ -3,9 +3,8 @@
 //! rows of the chat database, and the files of every repo.
 //!
 //! The files are listed before anything is deleted. What can't be deleted is
-//! reported and the rest carried on. Whatever writes these files or rows must
-//! have stopped: Node's queue is reset and its canvas extensions are closed
-//! first (coc's `server/admin/admin-front.ts`).
+//! reported and the rest carried on. Whatever writes these files or rows must have
+//! stopped: Node's queue is reset and its canvas extensions are closed first.
 
 use std::thread::sleep;
 use std::time::Duration;

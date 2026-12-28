@@ -23,7 +23,7 @@ pub fn has_provider_compaction(turn: Option<&Json>) -> bool {
     })
 }
 
-/// The timestamp as epoch milliseconds, as the TypeScript read it.
+/// The timestamp as epoch milliseconds.
 pub fn timestamp_ms(timestamp: Option<&Json>) -> f64 {
     match timestamp {
         Some(Json::Number(n)) => n.as_f64().unwrap_or(f64::NAN),

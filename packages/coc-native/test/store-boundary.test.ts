@@ -1,9 +1,9 @@
 /**
  * The queue and task-group stores, and the process store's later
  * capabilities, at the addon boundary (their domain mapping is replayed
- * against forge's pre-port golden in queue-domain-boundary.test.ts): calls join an enclosing
+ * against a golden in queue-domain-boundary.test.ts): calls join an enclosing
  * `NativeDatabase.transaction`, and a binary that predates a store is refused
- * on its own terms. forge's store suites cover behavior end to end.
+ * on its own terms.
  */
 
 import * as fs from 'fs';

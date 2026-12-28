@@ -1,5 +1,5 @@
-//! Replays `fixtures/remote_servers/golden.json` (what coc's pre-port
-//! TypeScript answered) against `core::remote_servers`.
+//! Replays `fixtures/remote_servers/golden.json` (recorded answers) against
+//! `core::remote_servers`.
 
 use std::path::Path;
 

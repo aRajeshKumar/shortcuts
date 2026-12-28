@@ -30,9 +30,9 @@
 //! - [`pending_images`]: images waiting for their instructions.
 //! - `markdown`: the marked 12 lexer the first two render from.
 //!
-//! Synchronous; only the saved state touches files or the database. Lengths and split points are UTF-16 code units or
-//! UTF-8 bytes exactly where the TypeScript this replaced counted them;
-//! `tests/messaging*.rs` and `tests/teams_*.rs` replay its answers.
+//! Synchronous; only the saved state touches files or the database. Lengths and
+//! split points are UTF-16 code units or UTF-8 bytes exactly where older releases
+//! counted them; `tests/messaging*.rs` and `tests/teams_*.rs` replay its answers.
 
 pub mod attempts;
 pub mod control;

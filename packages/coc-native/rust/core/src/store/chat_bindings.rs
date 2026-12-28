@@ -2,8 +2,7 @@
 //! A scope is a workspace id for commits and an origin id for pull requests;
 //! the column keeps its old name `workspace_id`.
 //!
-//! Every call runs on the writer connection, so it joins an enclosing
-//! TypeScript `db.transaction`.
+//! Every call runs on the writer connection, so it joins an enclosing transaction.
 
 use std::collections::HashSet;
 

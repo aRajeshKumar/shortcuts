@@ -51,7 +51,7 @@ const PROVIDERS: [&str; 4] = ["copilot", "codex", "claude", "freehand"];
 /// In what a server that does not take a call fails it with.
 const OLDER: &str = "runs an older CoC that cannot take calls from this server";
 
-/// One of the rules Node uses too (`remoteServersRun`).
+/// One of the shared rules of core `remote_servers`.
 pub fn rule(op: &str, mut args: Vec<(&str, Js)>) -> Result<Js, String> {
     args.push(("op", Js::str(op)));
     remote_servers::run(&Js::obj(args))

@@ -54,7 +54,8 @@ fn started_from(database: &Database, root: &str) -> Read<Vec<Js>> {
     }
 }
 
-/// What Node needs to know of a deleted chat to drop the rest of it.
+/// What the rest of the server needs to know of a deleted chat to drop the rest of
+/// it.
 fn remains(chat: &Js) -> Value {
     let orchestrator = chat.prop("metadata").get("orchestrator") == Some(&Js::Bool(true));
     json!({

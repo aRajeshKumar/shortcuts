@@ -35,9 +35,8 @@ pub struct EntryOptions<'a> {
     /// resolves paths with plain `path.resolve` + a containment check instead of
     /// the strict safe-path resolver.
     pub is_default_root: bool,
-    /// Folder names the default root refuses to rename or delete. Passed in
-    /// rather than hardcoded so `SYSTEM_FOLDER_NAMES` stays a single list in
-    /// TypeScript.
+    /// Folder names the default root refuses to rename or delete. Passed in rather than
+    /// hardcoded so there is a single list of system folders.
     pub system_folder_names: &'a [String],
 }
 
@@ -175,9 +174,9 @@ pub struct CreatedEntry {
 /// Everything the rename route needs after the filesystem work is done.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RenameOutcome {
-    /// `None` when the renamed entry could not be stat'd afterwards (a race
-    /// with an external delete). The route then skips the binding cascade,
-    /// exactly as the TypeScript's swallowed `catch` did.
+    /// `None` when the renamed entry could not be stat'd afterwards (a race with an
+    /// external delete). The route then skips the binding cascade, exactly as older
+    /// releases' swallowed `catch` did.
     pub kind: Option<EntryKind>,
     pub old_rel: String,
     pub new_rel: String,

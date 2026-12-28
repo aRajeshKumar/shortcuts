@@ -102,10 +102,6 @@ impl TerminalRegistry {
         }
     }
 
-    pub fn persistence_enabled(&self) -> bool {
-        self.persistence.is_some()
-    }
-
     pub fn persistence(&self) -> Option<&TerminalPersistence> {
         self.persistence.as_ref()
     }

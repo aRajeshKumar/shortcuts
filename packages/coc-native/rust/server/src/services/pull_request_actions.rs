@@ -92,7 +92,7 @@ pub enum Failure {
         message: String,
         access: Option<Box<PullRequestAccessError>>,
     },
-    /// The Node server could not be asked; its answer.
+    /// The rest of the server could not be asked; its answer.
     Query(ConnectError),
     Provider(ProviderError),
     Other(String),
@@ -1317,7 +1317,7 @@ async fn patch(repo: &Repo, number: &str, raw: Arc<String>) -> Outcome<PatchResu
     if !repo.scope.local_path.is_empty() {
         let data_dir = repo.scope.accounts.data_dir.clone();
         let (remote_url, number) = (repo.remote_url.clone(), number.to_owned());
-        // Refuses a repo whose patches Node could not name.
+        // Refuses a repo whose patches could not be named.
         blocking(move || {
             let org = configured_ado_org(&data_dir);
             Ok(rules::run(&Js::obj(vec![

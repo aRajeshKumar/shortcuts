@@ -1,4 +1,4 @@
-//! Pooled process and conversation reads; TypeScript owns JSON/date conversion.
+//! Pooled process and conversation reads; The caller converts JSON and dates.
 
 use std::collections::HashMap;
 

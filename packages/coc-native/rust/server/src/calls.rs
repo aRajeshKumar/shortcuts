@@ -66,7 +66,8 @@ impl Encodings {
     }
 }
 
-/// A header as Node joins it when it was sent more than once.
+/// A header sent more than once, as one: joined with commas, but some keep only the
+/// first.
 fn joined(headers: &HeaderMap, name: &str) -> Option<String> {
     let values: Vec<_> = headers
         .get_all(name)
@@ -215,8 +216,7 @@ enum Broken {
     TooLarge,
 }
 
-/// The gzip members in `data`, as Node's `gunzip` reads them: up to a zero
-/// byte after one of them.
+/// The gzip members in `data`: up to a zero byte after one of them.
 fn gunzip(data: &[u8], limit: usize) -> Result<Vec<u8>, Broken> {
     let mut out = Vec::new();
     let mut buffer = vec![0u8; 32 * 1024];
@@ -286,7 +286,7 @@ mod tests {
         headers
     }
 
-    // What Node's zlib made of the same bytes.
+    // What zlib makes of the same bytes.
     #[test]
     fn reads_gzip_as_node_does() {
         let one = gzip(b"{}").unwrap();

@@ -1,5 +1,5 @@
-//! Replays `fixtures/workspace_id/golden.json`: forge's pre-port
-//! `computeWorkspaceId` with Node's POSIX and Windows `path.resolve`.
+//! Replays `fixtures/workspace_id/golden.json`: the ids with Node's POSIX and
+//! Windows `path.resolve`.
 
 use coc_native_core::workspace_id::{compute_workspace_id, compute_workspace_id_for};
 use serde::Deserialize;

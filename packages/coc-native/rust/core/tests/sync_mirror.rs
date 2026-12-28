@@ -1,13 +1,13 @@
-//! Notes sync planners, replayed against what the TypeScript they replaced did.
+//! Notes sync planners, replayed against recorded answers.
 //! `fixtures/sync_mirror/golden.json` was recorded from the pre-port
 //! `copyDirContents` over an in-memory filesystem with Linux, Windows and macOS
-//! name semantics (and the case-sensitive cases again on the real disk) and
-//! holds every mutating call, plus `planUnionMerge`, `localVariantPath` and
+//! name semantics (and the case-sensitive cases again on the real disk) and holds
+//! every mutating call, plus `planUnionMerge`, `localVariantPath` and
 //! `isDecodableText` over byte trees.
 //!
-//! A mirror plan is expanded into the calls the TypeScript apply step makes
-//! (`mkdir`, `rm`/`unlink`, `copyFile` + `utimes`, or `utimes` alone for a
-//! byte-identical compare) and must equal the logged calls exactly.
+//! A mirror plan is expanded into the calls that apply it (`mkdir`, `rm`/`unlink`,
+//! `copyFile` + `utimes`, or `utimes` alone for a byte-identical compare) and must
+//! equal the logged calls exactly.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;

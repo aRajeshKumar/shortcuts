@@ -584,7 +584,7 @@ impl RalphRuns {
         send_event(&self.node, "ralph-session-changed", &body).await;
     }
 
-    /// Puts `task` in the queue; answers its id, or why Node refused it.
+    /// Puts `task` in the queue; answers its id, or why the queue refused it.
     pub(super) async fn queue_task(&self, task: &Js) -> Read<Result<String, String>> {
         let body = json!({ "task": task.stringify() });
         let queued = query_and_wait(&self.node, "ralph-enqueue", &body).await;

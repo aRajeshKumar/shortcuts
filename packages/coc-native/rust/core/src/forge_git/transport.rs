@@ -1,6 +1,5 @@
-//! Where one repository's git commands run: on the host (`git -C <repo>`) or
-//! inside a WSL distro through `wsl.exe` — the two paths forge's
-//! `BranchService.runGit` chose between in TypeScript.
+//! Where one repository's git commands run: on the host (`git -C <repo>`) or inside
+//! a WSL distro through `wsl.exe`.
 //!
 //! Both paths take an argv array (no shell), layer the caller's environment on
 //! the inherited one, strip one trailing line ending (only LF for patches) and fail as

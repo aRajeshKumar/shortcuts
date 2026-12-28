@@ -29,13 +29,13 @@ use crate::websocket::{self, closing, Socket, SocketHandler, HEARTBEAT};
 
 /// The path of an editor's live connection.
 const SOCKET_PATH: &str = "/ws/language-server";
-/// Node's `language-server-context` query.
+/// The `language-server-context` query.
 const CONTEXT_QUERY: &str = "language-server-context";
 /// How long the servers get to end when this process stops: longer than the
 /// host waits before and after it kills one.
 const STOP_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// Node's answer to `language-server-context`.
+/// The answer to `language-server-context`.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Context {
@@ -66,7 +66,7 @@ struct State {
 #[derive(Default)]
 struct Inner {
     node: OnceLock<Upstream>,
-    /// Started with the first editor, by what Node then says of this machine.
+    /// Started with the first editor, by what this machine then has.
     host: OnceLock<LanguageServerHost>,
     state: Mutex<State>,
 }
@@ -99,12 +99,12 @@ impl Inner {
 pub struct LanguageServers(Arc<Inner>);
 
 impl LanguageServers {
-    /// The Node server to ask about repos.
+    /// The rest of the server, to ask about repos.
     pub fn connect(&self, node: &Upstream) {
         let _ = self.0.node.set(node.clone());
     }
 
-    /// What Node says of this machine and the repo.
+    /// What this machine has, and the repo's folder.
     pub async fn context(&self, repo: &str) -> Result<Context, RpcError> {
         let starting = || RpcError::Transport("the CoC server is still starting".into());
         let node = self.0.node.get().ok_or_else(starting)?;

@@ -23,14 +23,13 @@
 //! - In a Teams channel bound to a fixed repo and chat, repo and topic
 //!   selection and `[chatid]` targets are `invalid`.
 //!
-//! The patterns are the TypeScript's `RegExp` sources, run by `regress` in
-//! JavaScript's non-unicode mode over UTF-16 code units, so `\s`, `\b` and `.`
-//! match exactly what the connectors matched before. The `i` flag is not
-//! handed to `regress`, whose folding maps U+017F and U+212A onto ASCII `s`
-//! and `k`; non-unicode JavaScript never folds a non-ASCII character onto
-//! ASCII, so for these all-ASCII patterns `i` is ASCII case-insensitivity:
-//! the subject is matched ASCII-lowercased and groups are read from the
-//! original text.
+//! The patterns are JavaScript `RegExp` sources, run by `regress` in JavaScript's
+//! non-unicode mode over UTF-16 code units, so `\s`, `\b` and `.` match exactly
+//! what the connectors matched before. The `i` flag is not handed to `regress`,
+//! whose folding maps U+017F and U+212A onto ASCII `s` and `k`; non-unicode
+//! JavaScript never folds a non-ASCII character onto ASCII, so for these all-ASCII
+//! patterns `i` is ASCII case-insensitivity: the subject is matched
+//! ASCII-lowercased and groups are read from the original text.
 
 use std::sync::OnceLock;
 
@@ -534,8 +533,8 @@ pub fn help_segments(platform: Option<Platform>, fixed_teams_channel: bool) -> V
     out.0
 }
 
-/// Apply formatters to segments, as the TypeScript wrapper does with the
-/// caller's `strong`/`code`/`escape` functions. `None` is an absent formatter.
+/// Apply formatters to segments, as the wrapper does with the caller's
+/// `strong`/`code`/`escape` functions. `None` is an absent formatter.
 pub fn render_help(
     segments: &[HelpSegment],
     strong: Option<&dyn Fn(&str) -> String>,

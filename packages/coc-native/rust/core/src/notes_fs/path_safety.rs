@@ -20,7 +20,7 @@ use coc_base::paths::push_name;
 /// The status code every containment failure carries. There is only one.
 pub const PATH_SAFETY_STATUS_CODE: u16 = 403;
 
-/// Options mirroring the TypeScript helper's second argument.
+/// The options of a check.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct SafePathOptions {
     /// Permit the empty path, meaning the root directory itself.
@@ -132,8 +132,7 @@ pub fn resolve_lexically(path: &Path) -> PathBuf {
 }
 
 /// One path component as the comparison sees it. Windows path comparison is
-/// case-insensitive, matching the `toLocaleLowerCase('en-US')` the TypeScript
-/// applies before comparing.
+/// case-insensitive, matching the `toLocaleLowerCase('en-US')` of older releases.
 fn comparison_segment(segment: &std::ffi::OsStr) -> String {
     let rendered = segment.to_string_lossy().into_owned();
     if cfg!(windows) {

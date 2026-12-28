@@ -1,13 +1,13 @@
 //! How a task moves between the queue, the running set and the history, and
 //! what the queue reports about itself.
 //!
-//! forge's `TaskQueueManager` keeps the task objects and sets their fields
-//! (status, timestamps, result, error); each transition here does the
-//! bookkeeping that goes with the move in one call: the order, the running
-//! set, the busy conversations, the history and the cooldown clocks. It also
-//! picks the queued successors a cancelled task's dependants are relinked
-//! from, rolls a failed admission back, and assembles `getStats()`. Pinned
-//! to the TypeScript it replaced by `tests/fixtures/queue_taskstore/golden.json`.
+//! `TaskQueueManager` keeps the task objects and sets their fields (status,
+//! timestamps, result, error); each transition here does the bookkeeping that goes
+//! with the move in one call: the order, the running set, the busy conversations,
+//! the history and the cooldown clocks. It also picks the queued successors a
+//! cancelled task's dependants are relinked from, rolls a failed admission back,
+//! and assembles `getStats()`. Pinned by
+//! `tests/fixtures/queue_taskstore/golden.json`.
 
 use super::history::HistoryAdd;
 use super::TaskQueueState;

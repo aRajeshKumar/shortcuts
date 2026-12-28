@@ -42,8 +42,8 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     });
     registry.register_unary(UPDATE_SETTINGS, move |request| {
         let service = service.clone();
-        // Its own task: a client that goes away must not leave a saved
-        // change that Node never hears of.
+        // Its own task: a client that goes away must not leave a saved change that
+        // the rest of the server never hears of.
         let work = tokio::spawn(async move { service.update(request).await });
         async move { work.await.unwrap_or_else(|e| Err(failed("saving the settings", e))) }
     });
@@ -96,7 +96,8 @@ impl Settings {
         Ok(answer)
     }
 
-    /// What Node knows, with the folder of the repo named when a key needs it.
+    /// What the rest of the server knows, with the folder of the repo named when a key
+    /// needs it.
     async fn context<'a>(
         &self,
         scope: Option<&coc_api::v1::SettingScope>,

@@ -1,5 +1,5 @@
-//! What open pages and the server's browser hear when no Node server runs, and
-//! what goes with a deleted chat.
+//! What open pages and the server's browser hear, and what goes with a deleted
+//! chat.
 
 use std::sync::Arc;
 

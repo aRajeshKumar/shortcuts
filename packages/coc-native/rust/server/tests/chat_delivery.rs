@@ -41,7 +41,7 @@ fn iso(ms: f64) -> String {
     iso_from_ms(ms).unwrap()
 }
 
-/// The answers of a Node that takes every task, or whose queue is broken.
+/// The answers of a server that takes every task, or whose queue is broken.
 fn answers(takes: bool) -> Answers {
     let broken = |_: &str| {
         json!({ "error": { "code": "internal", "message": "the queue is broken" } }).to_string()
@@ -136,7 +136,7 @@ fn due_cron() -> CronRecord {
 }
 
 impl Server {
-    /// A change of the queue, as Node sends it.
+    /// A change of the queue.
     async fn queue(&self, op: &str, args: Value) {
         let seq = self.changes.fetch_add(1, Ordering::Relaxed) + 1;
         let op = json!({
@@ -147,8 +147,8 @@ impl Server {
         assert_eq!(answer, json!({ "result": null }));
     }
 
-    /// The tasks Node was asked to queue. This Node stores none, so the sender
-    /// and the server's start may both ask for the same one.
+    /// The tasks the rest of the server was asked to queue. This one stores none, so
+    /// the sender and the server's start may both ask for the same one.
     fn asked(&self) -> Vec<Value> {
         let mut got = self.got.lock().unwrap();
         got.extend(self.front.node_got());
@@ -181,10 +181,10 @@ impl Server {
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
-        panic!("never happened: {what}; Node got {:?}", self.got.lock().unwrap());
+        panic!("never happened: {what}; the rest got {:?}", self.got.lock().unwrap());
     }
 
-    /// The task Node was asked for.
+    /// The task the rest of the server was asked for.
     async fn asked_for_one(&self) -> Value {
         self.until("a task", || !self.asked().is_empty()).await;
         self.settle().await;
@@ -396,7 +396,8 @@ async fn a_line_of_the_servers_own_is_added_once_to_a_quiet_chat() {
     assert_eq!(gone, Err("Process not found: gone".to_owned()));
 }
 
-/// A finished run of the thread `id`, as Node offers it to the chat; what became of it.
+/// A finished run of the thread `id`, as the rest of the server offers it to the
+/// chat; what became of it.
 async fn offer(server: &Server, id: &str, batching: bool) -> Value {
     let report = json!({
         "projectId": "ws", "parentProcessId": CHAT, "key": "run:completed:1", "outcome": "completed",
@@ -529,8 +530,8 @@ async fn a_message_whose_task_was_cut_off_gets_it_again() {
         if stopped {
             first.set("status", "cancelled");
         }
-        // Their tasks had started, so Node's start removed them, or kept them
-        // as failed for a request that is still open.
+        // Their tasks had started, so the rest of the server's start removed them,
+        // or kept them as failed for a request that is still open.
         if kept {
             for task in first.asked() {
                 first.queue("enqueue", json!([task])).await;
@@ -553,7 +554,8 @@ async fn a_message_whose_task_was_cut_off_gets_it_again() {
     }
 }
 
-/// A message of a project on another server, as Node takes it from the channel.
+/// A message of a project on another server, as the rest of the server takes it
+/// from the channel.
 async fn receive(server: &Server, workspace: &str, receipt: &str) -> Value {
     let body = json!({
         "workspaceId": workspace, "chatId": CHAT, "receipt": receipt, "content": "Is it green?",
@@ -575,7 +577,8 @@ fn steers(taken: bool, takes: bool) -> Answers {
 #[tokio::test]
 async fn a_message_of_another_server_arrives_once_whatever_a_restart_cuts_off() {
     let data = folder(|_| {});
-    // It is in the chat, but Node goes away before its task and before the answer.
+    // It is in the chat, but the rest of the server goes away before its task and
+    // before the answer.
     let first = start(&data, steers(false, false)).await;
     assert_eq!(receive(&first, "ws", "peer:a:1").await, received());
     assert_eq!(first.waiting().len(), 1);

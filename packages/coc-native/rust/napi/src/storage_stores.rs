@@ -1,8 +1,7 @@
-//! N-API bindings for the generic `documents` records, the per-turn timings
-//! and each chat's latest tool inventory. Stores are synchronous on the
-//! shared database's writer connection, so an enclosing TypeScript
-//! `db.transaction` keeps its atomicity. Records and snapshots cross as JSON
-//! text.
+//! N-API bindings for the generic `documents` records, the per-turn timings and
+//! each chat's latest tool inventory. Stores are synchronous on the shared
+//! database's writer connection, so an enclosing transaction keeps its atomicity.
+//! Records and snapshots cross as JSON text.
 
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::documents::{self, Documents};

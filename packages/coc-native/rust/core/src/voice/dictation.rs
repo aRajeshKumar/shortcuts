@@ -176,7 +176,7 @@ pub struct LearnedFix {
     pub meant: String,
 }
 
-/// `[.*+?^${}()|[\]\\]` escaped, as the TypeScript `escapeRegExp` did.
+/// `[.*+?^${}()|[\]\\]` escaped.
 fn escape_reg_exp(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
@@ -461,7 +461,7 @@ impl DictationFixStore {
             }
         });
         fixes.truncate(MAX_LEARNED_FIXES);
-        // `JSON.stringify({ fixes }, null, 2)`, keys in the order the TypeScript wrote them.
+        // `JSON.stringify({ fixes }, null, 2)`, keys in a fixed order.
         let str_json = |v: &str| serde_json::to_string(v).expect("string encodes");
         let items: Vec<String> = fixes
             .iter()

@@ -1,8 +1,8 @@
 //! WhatsApp text layout: outbound turns, questions, chunking and the container
 //! bridge's `[global]` prefix.
 //!
-//! Lengths and split points are UTF-16 code units, as WhatsApp's 4096 limit
-//! was measured in the TypeScript this replaced.
+//! Lengths and split points are UTF-16 code units, as WhatsApp's 4096 limit is
+//! measured.
 
 use super::js;
 

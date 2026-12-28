@@ -1,14 +1,12 @@
 //! Reading and writing git's *global* configuration.
 //!
-//! Only one caller needs this today: Git for Windows refuses to open a
-//! repository reached over the WSL UNC share unless the path is listed in the
-//! global `safe.directory`, so forge checks the list and appends to it before
-//! the first command against such a repo. Both of those were `execFile` calls
-//! that bypassed the git runner entirely — the sync one blocking Node's event
-//! loop while git started, parsed a config file and exited.
+//! Only one caller needs this today: Git for Windows refuses to open a repository
+//! reached over the WSL UNC share unless the path is listed in the global
+//! `safe.directory`, so CoC checks the list and appends to it before the first
+//! command against such a repo.
 //!
-//! Deciding *what* the entry should say stays in TypeScript: it is built out of
-//! WSL UNC path parsing, which is the one thing this crate is deliberately kept
+//! Deciding *what* the entry should say is up to the caller: it is built out of WSL
+//! UNC path parsing, which is the one thing this crate is deliberately kept
 //! ignorant of. What moves here is the two child processes.
 //!
 //! These go through `run_git_global` rather than `run_git`, because `--global`
@@ -54,11 +52,10 @@ pub fn global_config_add(
 
 /// Split `git config --get-all` output into one value per line.
 ///
-/// Blank lines are dropped and each value is trimmed, matching the TypeScript
-/// this replaces. That trimming is not cosmetic: the caller decides whether an
-/// entry is already present by exact string equality, so a stray `\r` from a
-/// Windows-written config file would answer "not configured" forever and append
-/// a duplicate on every start.
+/// Blank lines are dropped and each value is trimmed, as in older releases. That
+/// trimming is not cosmetic: the caller decides whether an entry is already present
+/// by exact string equality, so a stray `\r` from a Windows-written config file
+/// would answer "not configured" forever and append a duplicate on every start.
 fn parse_config_values(text: &str) -> Vec<String> {
     text.lines().map(str::trim).filter(|line| !line.is_empty()).map(str::to_string).collect()
 }

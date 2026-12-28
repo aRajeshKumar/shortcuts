@@ -1,6 +1,5 @@
-//! The chat apps when no Node server runs: how they start, sign in and follow
-//! the settings, and the questions of a chat. WhatsApp, Teams, Graph and Microsoft are
-//! made up.
+//! The chat apps: how they start, sign in and follow the settings, and the
+//! questions of a chat. WhatsApp, Teams, Graph and Microsoft are made up.
 
 use crate::common;
 use std::path::PathBuf;
@@ -154,7 +153,7 @@ async fn start_with(on: bool, config: &str, teams: Option<MockTeamsServer>) -> S
 }
 
 impl Server {
-    /// As `lib.rs` does once this process stands in for Node.
+    /// As `lib.rs` does once this process stands in for the rest of the server.
     async fn begin(&self) {
         let node = answered_by(self.own.clone());
         tokio::spawn(self.stores.messaging.clone().unwrap().start(node));

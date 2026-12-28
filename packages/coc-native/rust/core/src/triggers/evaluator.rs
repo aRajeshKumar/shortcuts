@@ -1,17 +1,16 @@
 //! The decisions of the `ci-failure` condition monitor: one owner-routed
 //! monitor for CI transitions and explicitly authorized merge conflicts.
 //!
-//! [`evaluate_ci_failure`] is pure. It either decides the tick's outcome or
-//! asks for one more fact first — the failing jobs' logs, or the results of
-//! re-running infra-failed runs — and the caller (TypeScript, which owns the
-//! provider calls) answers and evaluates again with the same input plus the
-//! answer. Every answer only adds facts, so a repeat evaluation retraces the
-//! same path up to the new decision.
+//! [`evaluate_ci_failure`] is pure. It either decides the tick's outcome or asks
+//! for one more fact first — the failing jobs' logs, or the results of re-running
+//! infra-failed runs — and the caller (which owns the provider calls) answers and
+//! evaluates again with the same input plus the answer. Every answer only adds
+//! facts, so a repeat evaluation retraces the same path up to the new decision.
 //!
 //! The next monitor state is returned as an ordered patch: the fields the
-//! evaluation assigned, in the order the TypeScript evaluator first
-//! assigned them, so `Object.assign({ ...event }, patch)` rebuilds its exact
-//! object (key order included).
+//! evaluation assigned, in the order the evaluator first assigned them, so
+//! `Object.assign({ ...event }, patch)` rebuilds its exact object (key order
+//! included).
 
 use serde_json::{json, Value};
 
@@ -160,7 +159,7 @@ pub enum CiStateField {
 }
 
 impl CiStateField {
-    /// The TypeScript event key.
+    /// The event's key.
     pub fn key(&self) -> &'static str {
         match self {
             Self::LastSeenChecks => "lastSeenChecks",

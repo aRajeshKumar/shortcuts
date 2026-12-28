@@ -1,5 +1,5 @@
-//! `ProjectService` through the proxy with a fake Node server. That the answers
-//! equal Node's is checked by coc's `test/conformance/rust-front-projects`,
+//! `ProjectService` through the proxy with a stand-in for the rest of the server.
+//! The answers are recorded in coc's `test/conformance/rust-front-projects`,
 //! `rust-front-project-changes`, `rust-front-repo-changes` and
 //! `rust-front-saved-environments` tests.
 
@@ -39,7 +39,7 @@ async fn reads_projects_and_repos_once_the_chat_database_is_open() {
     assert_eq!(front.rpc(GET, project.clone()).await["code"], "not_found");
     assert_eq!(front.rpc(LIST, json!({})).await, json!({}));
 
-    // As Node does: another connection to the file registers a repo and a project.
+    // Another connection to the file registers a repo and a project.
     let node_side = Database::open(data.path().join("processes.db"), false).unwrap();
     let repo = data.path().join("checkout");
     let folder = data.path().join("repos").join("group-a");
@@ -83,8 +83,8 @@ async fn node_answers_what_only_it_knows() {
         assert_eq!(front.rpc(method, body).await["code"], "not_found");
     }
     assert_eq!(front.node_got(), [], "nothing was proxied");
-    // The fake Node server does not say which clones run: an error, not Node's
-    // answer in its place.
+    // The stand-in for the rest of the server does not say which clones run: an error,
+    // not the answer in its place.
     let failed = front.rpc(CONTEXT, json!({ "projectId": "group-a" })).await;
     assert_eq!(failed["code"], "internal");
     let paths: Vec<_> = front.node_got().into_iter().map(|(path, _)| path).collect();

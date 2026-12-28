@@ -1,9 +1,9 @@
 //! The repository-file backend behind the Explorer: path containment and blob
 //! I/O for one registered repository root.
 //!
-//! Workspace resolution stays in Node; everything here takes an already
-//! resolved root. Error messages are part of the REST contract — the routes
-//! branch on `Path traversal` and `not found` — so they must not be reworded.
+//! Workspaces are resolved by the caller; everything here takes an already resolved
+//! root. Error messages are part of the REST contract — the routes branch on `Path
+//! traversal` and `not found` — so they must not be reworded.
 
 mod blob;
 mod candidates;

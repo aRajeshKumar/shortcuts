@@ -2,8 +2,8 @@
 //! need no process, timer or session: model rules, the runtime tool
 //! inventory, and what a Claude turn reads from or reports about the CLI.
 //!
-//! [`run`] answers one operation. Arguments and answers cross as JSON
-//! ([`Js`]), in the key order the TypeScript produced.
+//! [`run`] answers one operation. Arguments and answers cross as JSON ([`Js`]), in
+//! a fixed key order.
 
 mod acp;
 pub mod claude;

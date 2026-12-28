@@ -40,7 +40,7 @@ const WARM_UP_TIMEOUT_MS: f64 = 30_000.0;
 /// Asked once at the start, so the first real one is quick.
 const WARM_UP: &str = r#"Reply with JSON only: {"completion":null}"#;
 
-/// Node's `prompt-completion` answer (coc's `server/processes/prompt-completion-front.ts`).
+/// The `prompt-completion` answer.
 #[derive(Deserialize)]
 struct Agent {
     /// The agent the server runs on; `None` for Freehand, which completes nothing.
@@ -51,7 +51,7 @@ struct Agent {
 
 async fn ask_node(node: &Upstream, launch: bool) -> Result<Agent, Answer> {
     const ASKING: &str = "finding out how prompts are completed";
-    // Looking for the tool can take Node a while.
+    // Looking for the tool can take a while.
     let answer = rpc::slow_query(node, "prompt-completion", &json!({ "launch": launch })).await;
     let answer = answer.map_err(|error| query_failed(ASKING, error))?;
     serde_json::from_value(answer).map_err(|error| failed(ASKING, error))

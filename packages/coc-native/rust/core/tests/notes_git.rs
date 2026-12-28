@@ -1,6 +1,6 @@
-//! Replays `fixtures/notes_git/golden.json` (what the TypeScript
-//! `NotesGitService` and `notesGitOps` answered against real repositories)
-//! against `notes_git`, with git run on `execGitAsync`'s route.
+//! Replays `fixtures/notes_git/golden.json` (what `NotesGitService` and
+//! `notesGitOps` answered against real repositories) against `notes_git`, with git
+//! run on `execGitAsync`'s route.
 
 use std::path::Path;
 use std::process::Command;

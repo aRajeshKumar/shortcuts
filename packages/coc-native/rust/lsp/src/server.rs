@@ -27,9 +27,9 @@ use crate::watcher::FileWatcher;
 /// covers a hand-run binary.
 const DEFAULT_DATABASE_RELATIVE: &str = ".coc-symbols/symbol-index.sqlite";
 
-/// The `$/progress` token for the index build. One token, reused across syncs:
-/// the session on the Node side counts begin/end pairs, and a fresh token per
-/// sync would only make it harder to see that they balance.
+/// The `$/progress` token for the index build. One token, reused across syncs: the
+/// session on the client side counts begin/end pairs, and a fresh token per sync
+/// would only make it harder to see that they balance.
 const INDEX_PROGRESS_TOKEN: &str = "coc-symbols/index";
 
 /// How many stored symbols one lookup may answer with. The index is fuzzy by
@@ -464,9 +464,9 @@ impl Server {
                 ),
                 Err(error) => format!("Indexing failed: {error}"),
             };
-            // The end notification is what returns the Node session from
-            // `indexing` to `ready`, so it has to be sent on the failure path
-            // too — otherwise a broken index leaves the status stuck forever.
+            // The end notification is what returns the client's session from
+            // `indexing` to `ready`, so it has to be sent on the failure path too —
+            // otherwise a broken index leaves the status stuck forever.
             transport.notify(
                 "$/progress",
                 json!({

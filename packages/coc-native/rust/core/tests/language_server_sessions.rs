@@ -1,9 +1,9 @@
-//! Replays `fixtures/language_server_sessions/golden.json` (what coc's
-//! TypeScript session, manager, client requests, prime document and file
-//! identity answered) through the Rust core: the client-request answers, the
-//! session lifecycle's decisions and texts, the registry's keys and labels,
-//! priming and file identity over temp trees, and file identity over the
-//! recorded fake filesystems in both path flavours.
+//! Replays `fixtures/language_server_sessions/golden.json` (what the session,
+//! manager, client requests, prime document and file identity answered) through the
+//! Rust core: the client-request answers, the session lifecycle's decisions and
+//! texts, the registry's keys and labels, priming and file identity over temp
+//! trees, and file identity over the recorded fake filesystems in both path
+//! flavours.
 
 use std::collections::HashMap;
 

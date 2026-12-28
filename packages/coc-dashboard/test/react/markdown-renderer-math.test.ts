@@ -1,9 +1,8 @@
 /**
- * Tests for math rendering in the forge line-renderer seam
- * (the shared renderMarkdown).
+ * Tests for math rendering in the line renderer
+ * (TaskPreview / FilePreview / MarkdownView).
  *
- * This is the Forge renderer family (TaskPreview / FilePreview / MarkdownView).
- * Math is protected with placeholders around the per-line forge call so that
+ * Math is protected with placeholders around the per-line call so that
  * Markdown-significant TeX characters reach KaTeX unchanged, without disturbing
  * 1-based line counts or comment anchors. Runs in Node (no JSDOM).
  */

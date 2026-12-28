@@ -22,8 +22,8 @@ struct Front {
 }
 
 impl Front {
-    /// `flags` are the program's own options, `extra` those of `coc serve`. The
-    /// Node program it is given does not exist: a start never needs one.
+    /// `flags` are the program's own options, `extra` those of `coc serve`. The Node.js
+    /// program it is given does not exist: a start never needs one.
     fn start(extra: &[&str], flags: &[&str], env: &[(&str, &str)]) -> Self {
         // The user's own files stay out of it.
         let home = concat!(env!("CARGO_TARGET_TMPDIR"), "/home");
@@ -213,7 +213,7 @@ fn answers_on_every_address_it_binds() {
     }
 }
 
-/// A setting of a Node server stops the start before anything listens.
+/// A setting of a server stops the start before anything listens.
 #[test]
 fn a_part_left_to_node_stops_the_start() {
     for switch in ["COC_STORE_OWNER_QUEUE", "COC_TURN_OWNER_CLAUDE"] {
@@ -440,7 +440,7 @@ fn opens_its_data_folder() {
     assert!(outputs.join("kept.md").exists());
     assert!(!outputs.join("gone.md").exists(), "its chat is gone");
 
-    // The log is where Node's is.
+    // The log is in its usual place.
     let log = std::fs::read_to_string(data.join("logs").join("coc-service.ndjson")).unwrap();
     assert!(log.contains(r#""component":"coc-server","msg":"data folder: "#), "{log}");
 
@@ -583,9 +583,9 @@ fn a_chat_database_it_cannot_move_stops_the_start_with_the_reason_last() {
     assert!(!folder.path().join("processes.db.before-rust").exists());
 }
 
-/// The chat database that the desktop app 3.5.91, the last release that kept it
-/// in Node, wrote: chats and queued tasks made through its API, and 40 older
-/// chats with tool calls put into its tables.
+/// The chat database that the desktop app 3.5.91, the last release with a Node
+/// server, wrote: chats and queued tasks made through its API, and 40 older chats
+/// with tool calls put into its tables.
 fn release_database() -> tempfile::TempDir {
     let folder = tempfile::tempdir().unwrap();
     let chats = gunzip(include_bytes!("fixtures/release-3.5.91.db.gz")).unwrap();

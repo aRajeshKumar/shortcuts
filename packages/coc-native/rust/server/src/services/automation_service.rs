@@ -496,7 +496,7 @@ fn check_mask(paths: &[String]) -> Result<(), Answer> {
     Ok(())
 }
 
-/// One schedule, where it is and what Node knows about it.
+/// One schedule, where it is and what the rest of the server knows about it.
 struct Found {
     schedules: RepoSchedules,
     workspace: WorkspaceContext,

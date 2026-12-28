@@ -1,6 +1,6 @@
-//! What follows a chat's turn (`PrWatches::turn_ended`): the pull requests the
-//! chat opened are bound to it, and a project's thread gets a watch on each,
-//! once. That Node's owner does the same is coc's
+//! What follows a chat's turn (`PrWatches::turn_ended`): the pull requests the chat
+//! opened are bound to it, and a project's thread gets a watch on each, once. The
+//! same with a real server is coc's
 //! `test/conformance/rust-front-opened-pull-requests.conformance.test.ts`.
 
 use crate::common;

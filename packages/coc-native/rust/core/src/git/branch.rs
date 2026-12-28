@@ -41,7 +41,7 @@ pub struct RepositoryStatus {
 /// a spawn nobody needs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BranchStatus {
-    /// Empty when HEAD is detached, matching what the TypeScript returned.
+    /// Empty when HEAD is detached, matching what older releases returned.
     pub name: String,
     pub is_detached: bool,
     /// The commit HEAD points at; only set when detached.
@@ -53,9 +53,9 @@ pub struct BranchStatus {
 
 /// The raw `branch.<name>.remote` / `branch.<name>.merge` entries for HEAD.
 ///
-/// Facts, not a verdict. Whether one remote and one `refs/heads/` ref add up to
-/// a usable upstream — and which of the four messages the user sees when they
-/// do not — stays in TypeScript, the way it does for `safe.directory`.
+/// Facts, not a verdict. Whether one remote and one `refs/heads/` ref add up to a
+/// usable upstream — and which of the four messages the user sees when they do not
+/// — is up to the caller, as for `safe.directory`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UpstreamConfig {
     /// The short name of the branch HEAD points at, born or not.
@@ -129,7 +129,7 @@ const OBJECT_CACHE_BYTES: usize = 8 * 1024 * 1024;
 
 /// Read `# branch.ab +<ahead> -<behind>`.
 ///
-/// Mirrors the TypeScript's `/^\+(\d+)\s+-(\d+)$/` against the trimmed value:
+/// Mirrors older releases' `/^\+(\d+)\s+-(\d+)$/` against the trimmed value:
 /// anything else leaves both counts at zero rather than half-reading the line.
 fn parse_ahead_behind(value: &str) -> Option<(u32, u32)> {
     let mut parts = value.split_whitespace();
@@ -255,9 +255,9 @@ fn count_ahead(repo: &gix::Repository, base: gix::ObjectId, head: gix::ObjectId)
 
 /// Read the checked-out branch, its upstream, and how far the two have drifted.
 ///
-/// `None` means HEAD resolves to nothing — an unborn branch, or a path that is
-/// not a repository at all. That is the same `null` the TypeScript returned
-/// when `rev-parse HEAD` came back empty.
+/// `None` means HEAD resolves to nothing — an unborn branch, or a path that is not
+/// a repository at all. That is the same `null` older releases returned when
+/// `rev-parse HEAD` came back empty.
 pub fn branch_status(repo_root: &Path) -> Result<Option<BranchStatus>, GitError> {
     let args = ["rev-parse", "HEAD"];
     let repo = open(repo_root, &args)?;
@@ -398,11 +398,10 @@ pub fn upstream_config(repo_root: &Path) -> Result<Option<UpstreamConfig>, GitEr
 
 /// Describe the commit a branch points at.
 ///
-/// A ref that cannot be peeled or decoded yields empty strings rather than
-/// dropping the branch: the TypeScript read `%(subject)` and
-/// `%(committerdate:relative)` out of split parts and fell back to `''` for a
-/// missing field, and a branch missing from the list is worse than a blank
-/// column.
+/// A ref that cannot be peeled or decoded yields empty strings rather than dropping
+/// the branch: older releases read `%(subject)` and `%(committerdate:relative)` out
+/// of split parts and fell back to `''` for a missing field, and a branch missing
+/// from the list is worse than a blank column.
 fn describe_tip(
     repo: &gix::Repository,
     reference: gix::Reference<'_>,
@@ -449,10 +448,10 @@ fn collect_branches(
         if name.is_empty() {
             continue;
         }
-        // `origin/HEAD` is a symbolic ref, not a branch anyone can check out.
-        // The TypeScript dropped any line holding `HEAD` anywhere; matching on
-        // the name keeps that, including its willingness to drop a branch
-        // genuinely called `HEADer`.
+        // `origin/HEAD` is a symbolic ref, not a branch anyone can check out. Older
+        // releases dropped any line holding `HEAD` anywhere; matching on the name
+        // keeps that, including its willingness to drop a branch genuinely called
+        // `HEADer`.
         if remote && name.contains("HEAD") {
             continue;
         }

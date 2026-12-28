@@ -1,4 +1,4 @@
-//! The TypeScript `parseCron`, with JavaScript's string and number rules.
+//! The parser, with JavaScript's string and number rules.
 
 pub(super) use coc_base::js_text::is_js_space;
 
@@ -65,10 +65,9 @@ fn add(mask: &mut u64, value: f64) {
     }
 }
 
-/// Every value of `start, start + step, …` up to `end` (both from digits, so
-/// never NaN), as the TypeScript
-/// `for` loop adds them. Values past the 0..64 window are skipped arithmetically,
-/// so a huge range costs nothing.
+/// Every value of `start, start + step, …` up to `end` (both from digits, so never
+/// NaN). Values past the 0..64 window are skipped arithmetically, so a huge range
+/// costs nothing.
 fn add_range(mask: &mut u64, start: f64, end: f64, step: f64) -> Result<(), CronError> {
     if start > end {
         return Ok(());
@@ -117,7 +116,7 @@ fn sunday_as_seven(mask: u64) -> u64 {
     }
 }
 
-/// The TypeScript `parseCron`: five fields or an error.
+/// Five fields or an error.
 pub fn parse_cron(expr: &str) -> Result<CronFields, CronError> {
     let parts = split_fields(expr);
     if parts.len() != 5 {

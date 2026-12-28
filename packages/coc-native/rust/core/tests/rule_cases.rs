@@ -1,8 +1,7 @@
-//! Single cases of rules that take text and answer text, from what CoC's
-//! TypeScript answered (`fixtures/rule_cases/golden.json`: per function its
-//! `args`, and the `result` or `err`). In a long input `{"repeat": [...]}`
-//! holds `[text, times]` pieces, where `{i}` counts from 0; a long answer is
-//! its SHA-256 and byte length.
+//! Single cases of rules that take text and answer text, from recorded answers
+//! (`fixtures/rule_cases/golden.json`: per function its `args`, and the `result` or
+//! `err`). In a long input `{"repeat": [...]}` holds `[text, times]` pieces, where
+//! `{i}` counts from 0; a long answer is its SHA-256 and byte length.
 
 use coc_native_core::comments::items::{self, PathFlavour};
 use coc_native_core::comments::JsJson;

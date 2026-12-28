@@ -1,5 +1,5 @@
-//! Replays `fixtures/attachments/golden.json` (how coc's pre-port TypeScript
-//! checked, saved and described a message's files) against `core::attachments`.
+//! Replays `fixtures/attachments/golden.json` (how older releases checked, saved
+//! and described a message's files) against `core::attachments`.
 
 use std::fs;
 use std::path::{Path, MAIN_SEPARATOR};

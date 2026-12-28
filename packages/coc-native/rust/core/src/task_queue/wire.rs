@@ -1,5 +1,4 @@
-//! The queue's operations by the names and arguments of forge's
-//! `TaskQueueManager` methods, as the Node server sends them to `coc-server`.
+//! The queue's operations by name, with JSON arguments.
 
 use super::{Outcome, TaskQueue};
 use crate::queue_scheduler::DelayScope;

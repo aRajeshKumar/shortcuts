@@ -3,7 +3,7 @@
  * manual demo ("Definition of Done 1").
  *
  * The jsdom suites already cover the menu shape and the badge arithmetic, and
- * the forge suites cover lazy expiry. What only a real browser plus a real
+ * the queue's own tests cover lazy expiry. What only a real browser plus a real
  * server can show is the whole path agreeing end to end: right-click a queued
  * row, pick a preset out of the submenu, and have the SPA → REST → queue
  * manager → SQLite round trip come back as a badge, a skipped dispatch, and a

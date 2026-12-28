@@ -6,7 +6,7 @@
  * drives the REAL orchestrator (Layer E) over the REAL lower layers:
  *   - `chatMarkdownToHtml` (the production markdown renderer) as `renderMarkdown`,
  *   - real Layer B (`collectImageRefs` + `resolveAssets`),
- *   - real Layer C (`inlineMermaid`, over forge's genuine `.mermaid-container`
+ *   - real Layer C (`inlineMermaid`, over the genuine `.mermaid-container`
  *     markup — the format the on-screen preview actually emits),
  *   - real Layer E code-baking (`highlightMarkdownCodeBlocks`),
  *   - real Layer A (`buildCanvasHtmlDocument`).

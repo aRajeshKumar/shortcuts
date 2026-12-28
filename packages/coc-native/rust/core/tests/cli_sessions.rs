@@ -1,5 +1,5 @@
-//! Replays `fixtures/cli_sessions/golden.json` (how coc's pre-port TypeScript
-//! listed and imported Copilot CLI sessions) against `core::cli_sessions`.
+//! Replays `fixtures/cli_sessions/golden.json` (how older releases listed and
+//! imported Copilot CLI sessions) against `core::cli_sessions`.
 
 use std::fs::{self, File};
 use std::path::Path;

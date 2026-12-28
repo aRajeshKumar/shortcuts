@@ -2,8 +2,7 @@
 //! per section when the path is a folder. Paths are relative to the notes
 //! root with forward slashes; callers normalize them first.
 //!
-//! Every call runs on the writer connection, so it joins an enclosing
-//! TypeScript `db.transaction`.
+//! Every call runs on the writer connection, so it joins an enclosing transaction.
 
 use super::sql::{positional, text, text_column};
 use crate::sqlite::{Database, Result, Row, Value};

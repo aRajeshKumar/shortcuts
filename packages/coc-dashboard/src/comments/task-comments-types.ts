@@ -1,6 +1,6 @@
 /** Core TypeScript types for task comments in the web UI. */
 
-// Re-export anchor/selection types from forge
+// Re-export anchor/selection types
 export type { CommentSelection, CommentAnchor } from '@plusplusoneplusplus/coc-shared/editor/types';
 
 import type { CommentCategory } from './comment-constants';

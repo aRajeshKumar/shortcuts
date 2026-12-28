@@ -1,5 +1,5 @@
-//! forge's `installSkills`: copy scanned skills into an install folder, from a
-//! local folder or a GitHub location (REST API first, `gh` when that fails).
+//! Copy scanned skills into an install folder, from a local folder or a GitHub
+//! location (REST API first, `gh` when that fails).
 
 use serde::Serialize;
 use serde_json::{json, Value};

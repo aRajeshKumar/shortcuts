@@ -12,9 +12,9 @@ use crate::transcripts::json::Json;
 /// What a parsed schedule file yields.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RepoScheduleFile {
-    /// The schedule entry, keys in the order the TypeScript loader wrote them.
-    /// `cron`, `targetType`'s default and the other optional fields are
-    /// omitted when absent; the caller adds the API trigger.
+    /// The schedule entry, keys in a fixed order. `cron`, `targetType`'s default and
+    /// the other optional fields are omitted when absent; the caller adds the API
+    /// trigger.
     Entry(Json),
     /// Not a schedule (not a map, or no name): skipped silently.
     Ignored,

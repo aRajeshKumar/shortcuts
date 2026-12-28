@@ -3,13 +3,12 @@
 //! `workspace/configuration` from the definition's own `settings`, and the
 //! dynamic registrations a server adds and removes after initialization.
 //!
-//! Everything here is language-neutral. Values keep their key order
-//! ([`Json`]), so an answer reads exactly as the TypeScript's did.
+//! Everything here is language-neutral. Values keep their key order ([`Json`]).
 
 use crate::transcripts::json::Json;
 
-/// Client capabilities sent when a caller does not supply its own, as the
-/// JSON text `JSON.stringify` wrote for the TypeScript constant.
+/// Client capabilities sent when a caller does not supply its own, as the JSON text
+/// `JSON.stringify` writes it.
 ///
 /// They advertise exactly what the runtime can honor: the built-in request
 /// answers, the document synchronization the document layer performs, and

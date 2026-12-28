@@ -116,7 +116,7 @@ fn message(of: PendingMcpOAuth) -> McpAuthRequest {
     }
 }
 
-/// Node's `mcp-sign-in` answer (coc's `server/mcp-oauth/front-mcp-sign-ins.ts`).
+/// The `mcp-sign-in` answer.
 #[derive(Deserialize)]
 struct Setup {
     /// The home folder, with the global MCP config and Copilot's tokens.
@@ -164,7 +164,7 @@ impl Calls {
 
     async fn setup(&self, launch: bool) -> Result<Setup, Answer> {
         const ASKING: &str = "finding out how MCP servers are signed in to";
-        // Looking for the CLI can take Node a while.
+        // Looking for the CLI can take a while.
         let answer = rpc::slow_query(&self.node, "mcp-sign-in", &json!({ "launch": launch })).await;
         let answer = answer.map_err(|error| query_failed(ASKING, error))?;
         serde_json::from_value(answer).map_err(|error| failed(ASKING, error))
@@ -347,7 +347,7 @@ impl Calls {
         let done = self.all.resolve(&req.id, PendingMcpOAuthStatus::Completed, None);
         let entry = done.ok_or_else(not_found)?;
         let retry_enqueued = match entry.process_id {
-            // Node answers once the message was sent, which can take a while.
+            // The answer comes once the message was sent, which can take a while.
             Some(_) => {
                 rpc::query_and_wait(&self.node, "mcp-sign-in-completed", &json!(entry))
                     .await

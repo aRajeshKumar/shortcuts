@@ -1,16 +1,15 @@
-//! The repository gates: for each repository, the implement-plan chain whose
-//! tasks may run there, with the chain's PR progress (baseline and end
-//! commits, the commit range, submission status, PR link). forge's
-//! `TaskQueueManager` reads and records them through [`TaskQueueState`]; a
-//! pick lets only the gated chain's tasks through.
+//! The repository gates: for each repository, the implement-plan chain whose tasks
+//! may run there, with the chain's PR progress (baseline and end commits, the
+//! commit range, submission status, PR link). `TaskQueueManager` reads and records
+//! them through [`TaskQueueState`]; a pick lets only the gated chain's tasks
+//! through.
 //!
-//! The records keep JavaScript object semantics, because the manager hands
-//! them out and persists them as JSON: [`RepoGate::keys`] is the object's own
-//! keys in order. An update names its keys and merges like `Object.assign`: a
-//! named key is set (appended to `keys` when new), a named key without a
-//! value is kept but cleared, as assigning `undefined` does. The collection
-//! keeps `Map` order: a restored repository keeps its place, a re-activated
-//! one goes last. Pinned to the TypeScript it replaced by
+//! The records keep JavaScript object semantics, because the manager hands them out
+//! and persists them as JSON: [`RepoGate::keys`] is the object's own keys in order.
+//! An update names its keys and merges like `Object.assign`: a named key is set
+//! (appended to `keys` when new), a named key without a value is kept but cleared,
+//! as assigning `undefined` does. The collection keeps `Map` order: a restored
+//! repository keeps its place, a re-activated one goes last. Pinned by
 //! `tests/fixtures/queue_gates/golden.json`.
 //!
 //! [`TaskQueueState`]: super::TaskQueueState
@@ -72,9 +71,9 @@ impl GateField {
     }
 }
 
-/// forge's `PrGateChainMetadata` without the chain id: what the chain has
-/// recorded so far. The string-valued fields stay strings (`taskKind`
-/// `pr-submit`, `outcome` `commits-recorded`/`no-commits`, `submissionStatus`
+/// `PrGateChainMetadata` without the chain id: what the chain has recorded so far.
+/// The string-valued fields stay strings (`taskKind` `pr-submit`, `outcome`
+/// `commits-recorded`/`no-commits`, `submissionStatus`
 /// `pending`/`submitted`/`failed`): persisted records are restored as stored.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PrGateProgress {
@@ -128,7 +127,7 @@ impl PrGateProgress {
     }
 }
 
-/// forge's `RepoGateState`: the chain allowed through a repository's queue.
+/// The chain allowed through a repository's queue.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RepoGate {
     pub chain_id: String,
@@ -150,8 +149,7 @@ impl RepoGate {
         }
     }
 
-    /// The gate as forge's `RepoGateState` record; a key without a value is
-    /// left out.
+    /// The gate as a record; a key without a value is left out.
     pub fn to_record(&self) -> Js {
         let mut record = Js::obj(vec![]);
         for key in &self.keys {

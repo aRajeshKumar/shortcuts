@@ -43,8 +43,7 @@ impl DurationSetting {
         }
     }
 
-    /// `value * unit` in the TypeScript's evaluation order, so huge values
-    /// round the same way.
+    /// `value * unit` in this evaluation order, so huge values round the same way.
     fn scale(self, value: f64) -> f64 {
         match self {
             Self::RestartInterval => value * 60.0 * 60.0 * 1000.0,

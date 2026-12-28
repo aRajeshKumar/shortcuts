@@ -22,7 +22,7 @@ pub const EVENT: &str = "rpc.call";
 /// answer with these words as "update CoC on that server", so they stay.
 pub const REFUSED: &str = "cannot be called from another server";
 
-/// Longest a call may run here (Node's `PEER_RPC_TIMEOUT_MS * 4`).
+/// Longest a call may run here.
 const CALL_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// One call as the other server sent it.

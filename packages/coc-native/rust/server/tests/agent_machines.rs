@@ -1,6 +1,6 @@
-//! The tools for the machines of a project, and what else they change here:
-//! other servers are asked over the event channel, and Node is asked nothing.
-//! That both owners answer an agent the same is coc's
+//! The tools for the machines of a project, and what else they change here: other
+//! servers are asked over the event channel, and the rest of the server is asked
+//! nothing. What an agent reads is recorded in coc's
 //! `test/conformance/rust-front-agent-machines.conformance.test.ts`.
 
 use std::sync::Arc;
@@ -138,7 +138,7 @@ impl Server {
         serde_json::from_str(text).unwrap_or_else(|_| json!(text))
     }
 
-    /// The operations Node was asked for by the tools.
+    /// The operations the rest of the server was asked for by the tools.
     fn asked_node(&self) -> usize {
         let got = self.front.node_got();
         got.iter().filter(|(path, _)| path.ends_with("/query/agent-tool-op")).count()
@@ -251,7 +251,7 @@ async fn a_registered_repo_joins_the_project_and_only_a_new_one_needs_the_card()
     assert_eq!(server.asked_node(), 0);
 
     add(json!({ "url": "https://github.com/o/new" })).await;
-    assert_eq!(server.asked_node(), 1, "the card is Node's to post");
+    assert_eq!(server.asked_node(), 1, "the card is the rest of the server's to post");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -722,5 +722,5 @@ async fn messaging_lists_the_other_servers_and_their_chats_over_the_channel() {
     assert_eq!(ids, ["c1", "c2"]);
     assert_eq!(topics[0].title.as_deref(), Some("Fix it"));
     assert_eq!(topics[1].prompt_preview.as_deref(), Some("p"));
-    assert!(seen.lock().unwrap().is_empty(), "Node was asked");
+    assert!(seen.lock().unwrap().is_empty(), "the rest of the server was asked");
 }

@@ -1,8 +1,8 @@
-//! Replays `fixtures/forge_git_services/golden.json` — what forge's TypeScript
-//! `WorkingTreeService`, `GitRangeService` and local patch loaders answered
-//! (and logged) over a scripted sequence of real repositories — against
-//! `forge_git::services` on the host route, then checks the WSL route
-//! against a recording spawner.
+//! Replays `fixtures/forge_git_services/golden.json` — what
+//! `WorkingTreeService`, `GitRangeService` and local patch loaders answered (and
+//! logged) over a scripted sequence of real repositories — against
+//! `forge_git::services` on the host route, then checks the WSL route against a
+//! recording spawner.
 //!
 //! The steps run in one test, in order, because each depends on the state
 //! the previous ones left. Error text from git itself is compared exactly

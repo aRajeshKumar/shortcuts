@@ -1,7 +1,7 @@
-//! Schedules served by the front: the `schedules` store over the internal
-//! channel, and `AutomationService` calls through the proxy with a fake Node
-//! server that records what it is asked and told. The answers' bytes are
-//! compared with Node's in coc's `rust-front-automations.conformance.test.ts`.
+//! Schedules served by the front: the `schedules` store over the internal channel,
+//! and `AutomationService` calls through the proxy with a stand-in for the rest of
+//! the server that records what it is asked and told. The answers' bytes are
+//! recorded in coc's `rust-front-automations.conformance.test.ts`.
 
 use crate::common;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -31,7 +31,7 @@ async fn open(front: &Front, dir: &tempfile::TempDir) {
     front.open(dir.path()).await;
 }
 
-/// The events and calls that Node got since the last time.
+/// The events and calls that the rest of the server got since the last time.
 fn told(front: &Front) -> Vec<String> {
     let paths = front.node_got().into_iter().map(|(path, _)| path);
     paths.filter(|path| !path.contains("/query/")).collect()
@@ -56,7 +56,7 @@ async fn schedules_are_answered_here_once_the_store_is_open() {
     open(&front, &dir).await;
     assert_eq!(front.rpc("AutomationService/ListAutomations", list.clone()).await, json!({}));
 
-    // The same refusal, with the same reason, as the Node server gives.
+    // The same refusal, with the same reason, as the rest of the server gives.
     for (cron, reason) in [("0 25 * * *", "Hour must be 0 to 23"), ("0 9 31 2 *", "never exists")] {
         let mut bad = wanted();
         bad["triggers"] = json!([{ "cron": { "expression": cron } }]);
@@ -262,7 +262,7 @@ async fn dream_cards_are_answered_here_while_node_says_they_are_on() {
     let ran = on.rpc("AutomationService/RunAutomation", json!({ "id": run })).await;
     assert_eq!(ran["run"]["taskId"], "dream-task", "{ran}");
 
-    // Without a clear answer from Node it is an error, not a guess.
+    // Without a clear answer from the rest of the server it is an error, not a guess.
     let silent = front().await;
     silent.open(dir.path()).await;
     let refused = silent.rpc("AutomationService/ListDreamCards", list).await;
@@ -361,7 +361,8 @@ async fn a_chats_own_automations_are_answered_here_with_their_timers() {
         let automations = listed["automations"].as_array().unwrap_or_else(|| panic!("{listed}"));
         automations.iter().map(|one| one["name"].as_str().unwrap().to_owned()).collect()
     };
-    // Right after the start: the list waits until Node said crons are on.
+    // Right after the start: the list waits until the rest of the server said crons
+    // are on.
     let all = json!({ "repoId": "ws", "includeChats": true });
     let listed = names(call("ListAutomations", all).await);
     assert_eq!(listed, ["Look", "Go on", "Fix CI on pull request 7"]);
@@ -423,9 +424,8 @@ async fn a_chats_own_automations_are_answered_here_with_their_timers() {
     assert_eq!(call("GetAutomation", old).await["automation"]["chatId"], "queue_x");
 }
 
-/// A chat, bound to pull request `pr` of origin `o` when there is one.
-/// A front over one cron and one watch, whose Node answers `chat-timers-on`
-/// with `on`.
+/// A chat, bound to pull request `pr` of origin `o` when there is one. A front over
+/// one cron and one watch, whose server answers `chat-timers-on` with `on`.
 async fn timers_answering(on: NodeAnswer) -> (Front, tempfile::TempDir) {
     let data = tempfile::tempdir().unwrap();
     let chats = ChatDatabase::default();
@@ -454,7 +454,8 @@ fn names_of(listed: &Value) -> Vec<&str> {
 
 #[tokio::test]
 async fn a_list_before_node_said_whether_crons_are_on_waits_for_it() {
-    // Node's first answer is unreadable: coc-server asks again 5 s later.
+    // The rest of the server's first answer is unreadable: coc-server asks again 5 s
+    // later.
     let asked = std::sync::atomic::AtomicUsize::new(0);
     let on = NodeAnswer::reply(move |_| {
         let first = asked.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 0;

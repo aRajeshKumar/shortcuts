@@ -134,7 +134,7 @@ async fn ask_node(node: &Upstream, query: &str, ask: &Value) -> Read<Js> {
     Js::parse(&answer.to_string()).ok_or_else(|| failed(WHAT, "not JSON"))
 }
 
-/// The usage of the chats, with the state of their pull requests from Node.
+/// The usage of the chats, with the state of their pull requests.
 async fn summed(node: &Upstream, mut chats: Vec<Js>) -> Read<Js> {
     let ids: Vec<String> = chats.iter().map(|chat| text(chat, "id")).collect();
     let states = ask_node(node, "chat-pull-request-states", &json!({ "chatIds": ids })).await?;

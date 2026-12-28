@@ -154,8 +154,8 @@ impl Sessions {
         if !is_safe_session_id(&req.session_id) {
             return Err(error(Code::InvalidArgument, "invalid session id"));
         }
-        // On its own task: a client that goes away must not leave a stored
-        // chat that Node never hears of.
+        // On its own task: a client that goes away must not leave a stored chat that
+        // the open pages never hear of.
         let import = tokio::spawn(async move {
             let (node, chats) = (self.node.clone(), self.chats.clone());
             let work = move |database: &Database, data_dir| {

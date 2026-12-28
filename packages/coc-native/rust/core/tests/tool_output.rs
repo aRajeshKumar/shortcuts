@@ -1,6 +1,6 @@
-//! Replays `fixtures/tool_output/golden.json` (what forge's TypeScript
-//! `tool-output-dedupe` answered) against `store::tool_output`, then checks
-//! that the store packs on insert and unpacks on every read.
+//! Replays `fixtures/tool_output/golden.json` (what `tool-output-dedupe`
+//! answered) against `store::tool_output`, then checks that the store packs on
+//! insert and unpacks on every read.
 
 use coc_native_core::sqlite::{Database, Parameters, Row, Value};
 use coc_native_core::store::tool_output::{
@@ -156,7 +156,7 @@ fn store_packs_on_insert_and_unpacks_on_read() {
         process::get_process(&database, "p1").unwrap().unwrap().turns,
         process::get_process_history(&database, "p1", None, 10, None, true).unwrap().unwrap().turns,
     ] {
-        // Restored fields land last, as the TypeScript restore put them.
+        // Restored fields land last.
         assert_eq!(parsed(rows[1].get("tool_calls")), parsed(Some(&text(plain_calls))));
         assert_eq!(parsed(rows[1].get("timeline")), parsed(Some(&text(plain_timeline))));
     }

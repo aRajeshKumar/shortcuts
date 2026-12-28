@@ -1,10 +1,9 @@
 //! N-API binding for the My Work notes (`core::workspaces`).
 //! `src/my-work.ts` wraps it.
 //!
-//! Operations cross as JSON text and answer `{"value": …}` or
-//! `{"error": {kind, message, code?, status?}}`, from which the wrapper
-//! rebuilds the error the TypeScript threw. What the TypeScript did with
-//! promises runs on the blocking pool.
+//! Operations cross as JSON text and answer `{"value": …}` or `{"error": {kind,
+//! message, code?, status?}}`, from which the wrapper rebuilds its error. What
+//! takes long runs on the blocking pool.
 
 use coc_native_core::ralph::json::Js;
 use coc_native_core::workspaces::Outcome;

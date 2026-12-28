@@ -1,7 +1,7 @@
 //! [`CodexClient`] against the fake app-server in
-//! `tests/fixtures/codex_client/fake-app-server.mjs` (run with `node`; the
-//! tests skip when `node` is missing). Same cases as the TypeScript client's
-//! tests, plus the error paths.
+//! `tests/fixtures/codex_client/fake-app-server.mjs` (run with `node`; the tests
+//! skip when `node` is missing). Same cases as the client's tests, plus the error
+//! paths.
 
 use std::cell::RefCell;
 use std::collections::VecDeque;

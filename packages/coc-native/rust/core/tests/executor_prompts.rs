@@ -1,5 +1,5 @@
-//! Replays `fixtures/executor_prompts/golden.json` (what coc's pre-port
-//! TypeScript executor prompt helpers answered) against `core::executors`.
+//! Replays `fixtures/executor_prompts/golden.json` (what the executor prompt
+//! helpers answered) against `core::executors`.
 
 use std::fs;
 use std::path::PathBuf;

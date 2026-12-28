@@ -15,15 +15,13 @@
 //!   - a `tool_calls` entry's `result` equal to the last timeline result for
 //!     its id → `resultFrom: "timeline"`.
 //!
-//! On read ([`unpack_turn_tool_data`]) the markers are replaced by the values
-//! they point to, so callers see exactly what was written. The store packs
-//! every turn it inserts and unpacks every turn row it returns, so neither
-//! TypeScript nor any other reader sees a marker.
+//! On read ([`unpack_turn_tool_data`]) the markers are replaced by the values they
+//! point to, so callers see exactly what was written. The store packs every turn it
+//! inserts and unpacks every turn row it returns, so no reader sees a marker.
 //!
-//! Columns are `JSON.stringify` output. Values are compared and copied as
-//! their raw JSON text and never re-encoded, so lone surrogates, number
-//! spellings and key order survive exactly; only objects that change are
-//! rewritten. Ported from forge's `tool-output-dedupe.ts`.
+//! Columns are `JSON.stringify` output. Values are compared and copied as their raw
+//! JSON text and never re-encoded, so lone surrogates, number spellings and key
+//! order survive exactly; only objects that change are rewritten.
 
 use std::borrow::Cow;
 use std::collections::HashMap;

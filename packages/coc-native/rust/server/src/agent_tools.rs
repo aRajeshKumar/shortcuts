@@ -91,10 +91,10 @@ pub struct Tool {
     pub description: String,
     pub input_schema: Value,
     /// Set for a tool answered here: the ids the model may not choose, such as
-    /// `processId`. Without it Node runs the tool.
+    /// `processId`. Without it the rest of the server runs the tool.
     pub context: Option<Value>,
-    /// The user has to approve each call. Node asks: a tool that runs there
-    /// does it itself.
+    /// The user has to approve each call. The rest of the server asks: a tool that runs
+    /// there does it itself.
     #[serde(default)]
     pub approval: bool,
     /// Set for a `run_tool_script` whose scripts run here.
@@ -115,7 +115,7 @@ impl Tool {
 /// agent's process stays.
 #[derive(Default)]
 struct Offered {
-    /// Names the turn to Node. `None` between turns.
+    /// Names the turn to the rest of the server. `None` between turns.
     turn: Option<String>,
     tools: Vec<Tool>,
     /// Ends the turn's scripts and the calls that end with it.
@@ -205,8 +205,8 @@ pub(crate) fn tool_result(value: &Js) -> Value {
 }
 
 impl AgentTools {
-    /// `mcp` holds the MCP connections of the scripts that run here. With
-    /// `transforms` the model of `system_one` is asked here, else by Node.
+    /// `mcp` holds the MCP connections of the scripts that run here. With `transforms`
+    /// the model of `system_one` is asked here, else by the rest of the server.
     pub fn new(
         chats: ChatDatabase,
         mcp: McpClients,
@@ -235,15 +235,15 @@ impl AgentTools {
         }))
     }
 
-    /// The sandboxes and servers whose tools run here; without them Node answers
-    /// for those.
+    /// The sandboxes and servers whose tools run here; without them the rest of the
+    /// server answers for those.
     pub fn with_machines(self, machines: Machines) -> Self {
         let _ = self.0.machines.set(machines);
         self
     }
 
-    /// The canvas extensions whose tools run here; without them Node runs
-    /// those.
+    /// The canvas extensions whose tools run here; without them the rest of the server
+    /// runs those.
     pub fn with_canvas_extensions(self, extensions: Option<CanvasExtensions>) -> Self {
         if let Some(extensions) = extensions {
             let _ = self.0.canvas_extensions.set(extensions);
@@ -273,7 +273,7 @@ impl AgentTools {
         self
     }
 
-    /// The browsers of the `browser` tool; without them Node runs it.
+    /// The browsers of the `browser` tool; without them the rest of the server runs it.
     pub fn with_browsers(self, browsers: Option<Browsers>) -> Self {
         if let Some(browsers) = browsers {
             let _ = self.0.browsers.set(browsers);
@@ -281,7 +281,7 @@ impl AgentTools {
         self
     }
 
-    /// The Node server that runs the other tools.
+    /// The part of the server that runs the other tools.
     pub fn connect(&self, node: &Upstream) {
         let _ = self.0.node.set(node.clone());
     }
@@ -495,7 +495,8 @@ impl AgentTools {
 /// What one call reads and changes outside itself.
 struct ServerHost<'a> {
     tools: &'a AgentTools,
-    /// The turn and tool Node knows the call by; `None` when Node made the call.
+    /// The turn and tool the rest of the server knows the call by; `None` when the call
+    /// came from there.
     node_turn: Option<(&'a str, &'a str)>,
 }
 
@@ -682,7 +683,7 @@ pub(crate) fn summaries(database: &Database, filter: &Js) -> Result<Js, SqliteEr
         archived: flag(filter, "archived"),
         ..Default::default()
     };
-    // When a running chat last wrote is only known in Node, and no tool shows it.
+    // When a running chat last wrote is not in the database, and no tool shows it.
     summaries_json(database, &ReplyPreviews::default(), &filter, &HashMap::new())
         .map(|json| parsed(&json))
 }

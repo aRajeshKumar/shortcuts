@@ -1,9 +1,8 @@
-//! Skill folder reads and `SKILL.md` parsing, replayed against what the
-//! TypeScript they replaced produced. `fixtures/skills/golden.json` was
-//! recorded from the pre-port `packages/coc` build: `JSON.stringify` of
-//! `parseSkillMd` for edge cases and every `SKILL.md` in the repository, and of
-//! `readInstalledSkills` and `getSkillDetail` over folder trees with links, odd
-//! names and broken entries.
+//! Skill folder reads and `SKILL.md` parsing, replayed against recorded answers.
+//! `fixtures/skills/golden.json` was recorded from the pre-port `packages/coc`
+//! build: `JSON.stringify` of `parseSkillMd` for edge cases and every `SKILL.md` in
+//! the repository, and of `readInstalledSkills` and `getSkillDetail` over folder
+//! trees with links, odd names and broken entries.
 
 use std::fs;
 use std::path::Path;

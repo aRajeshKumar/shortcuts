@@ -132,7 +132,7 @@ impl ClaudeProvider {
         Self { runs, node, wsl, endings: Arc::default() }
     }
 
-    /// The CLI to run in `folder`, as Node says, and what runs it in WSL.
+    /// The CLI to run in `folder`, and what runs it in WSL.
     pub(super) async fn cli(&self, folder: &str) -> Result<(Cli, Option<Arc<WslAgent>>), String> {
         let cli = rpc::query_and_wait(&self.node, "claude-cli", &json!({}))
             .await

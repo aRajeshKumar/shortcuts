@@ -1,5 +1,5 @@
-//! Replays `fixtures/repos/golden.json` (what coc's TypeScript review progress
-//! and "Recently opened" stores answered) against `repos::pr_review_state`.
+//! Replays `fixtures/repos/golden.json` (what the review progress and "Recently
+//! opened" stores answered) against `repos::pr_review_state`.
 
 use crate::chat_database;
 use coc_native_core::repos::pr_review_state::{

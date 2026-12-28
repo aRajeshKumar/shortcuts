@@ -1,8 +1,7 @@
-//! forge's repository git runner, routed reads, PR git operations, worktree
-//! argument plans and the git ops store (`coc_native_core::forge_git::{repo,
-//! pull_request, ops_store}`). Each call resolves the repository's route
-//! (host or WSL distro) and `safe.directory` entry, then runs on a blocking
-//! worker.
+//! Repository git runner, routed reads, PR git operations, worktree argument plans
+//! and the git ops store (`coc_native_core::forge_git::{repo, pull_request,
+//! ops_store}`). Each call resolves the repository's route (host or WSL distro) and
+//! `safe.directory` entry, then runs on a blocking worker.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;

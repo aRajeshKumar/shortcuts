@@ -1,6 +1,6 @@
-//! whisper.cpp model files: one shared download per file, its progress and
-//! last error, and deletion. Process-wide state, like the module-level maps
-//! the TypeScript kept. A partial file is never left at the final path.
+//! whisper.cpp model files: one shared download per file, its progress and last
+//! error, and deletion. Process-wide state. A partial file is never left at the
+//! final path.
 
 use std::collections::HashMap;
 use std::fs;

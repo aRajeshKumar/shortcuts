@@ -1,7 +1,6 @@
 use super::*;
 
-/// Replays `tests/fixtures/codex_turn/golden.json`, recorded from the
-/// TypeScript turn loop this module replaced.
+/// Replays `tests/fixtures/codex_turn/golden.json`.
 #[test]
 fn replays_the_typescript_goldens() {
     let text = include_str!("../../../tests/fixtures/codex_turn/golden.json");
@@ -22,7 +21,7 @@ fn replays_the_typescript_goldens() {
             events.extend(step.events);
             end = step.end;
         }
-        // How the TypeScript loop ended the stream.
+        // How the stream ended.
         let outcome = match end {
             Some(TurnEnd::Completed { event }) | Some(TurnEnd::Failed { event }) => {
                 events.push(event);

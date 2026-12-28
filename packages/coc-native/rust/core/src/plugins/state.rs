@@ -1,7 +1,7 @@
-//! `plugins/state.json`: marketplaces, installed-plugin records, where each
-//! plugin is on, and settings. Read tolerantly (anything unreadable is the
-//! empty state), written as `JSON.stringify(state, null, 2)` through a temp
-//! file and a rename. Records keep the key order the TypeScript built.
+//! `plugins/state.json`: marketplaces, installed-plugin records, where each plugin
+//! is on, and settings. Read tolerantly (anything unreadable is the empty state),
+//! written as `JSON.stringify(state, null, 2)` through a temp file and a rename.
+//! Records keep the key order older releases built.
 
 use std::fs;
 

@@ -1,5 +1,5 @@
-//! A plan of linked pull requests carried forward by this server: real
-//! sandboxes and Git, with a stand-in for GitHub and for Node.
+//! A plan of linked pull requests carried forward by this server: real sandboxes
+//! and Git, with a stand-in for GitHub and for the rest of the server.
 
 #![cfg(unix)]
 
@@ -147,7 +147,7 @@ async fn serve(github: Arc<Mutex<GitHub>>) -> String {
     url
 }
 
-/// Node's side of the engine, with its sign-ins in `data`.
+/// The rest of the server's side of the engine, with its sign-ins in `data`.
 fn host(data: String) -> NodeAnswer {
     NodeAnswer::reply(move |body| {
         let body: Value = serde_json::from_str(body).unwrap();

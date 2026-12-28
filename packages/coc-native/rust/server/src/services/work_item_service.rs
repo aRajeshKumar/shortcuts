@@ -31,7 +31,7 @@ pub(crate) const MY_WORK: &str = "my_work";
 const UPDATABLE: [&str; 4] = ["title", "status", "due", "archived"];
 /// The default page size, and the largest.
 const PAGE_SIZE: u64 = 200;
-/// Node's query for its data directory (`server/front-events.ts`).
+/// The query for its data directory.
 const DATA_DIR_QUERY: &str = "data-dir";
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
@@ -58,8 +58,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
 #[derive(Clone)]
 struct Service {
     node: Upstream,
-    /// Kept once Node has said it: it can't change while Node runs, and this
-    /// process ends with Node.
+    /// Kept once read: it can't change while the server runs.
     data_dir: Arc<OnceLock<String>>,
 }
 
@@ -164,7 +163,7 @@ fn list(
 }
 
 fn get(items: Vec<WorkItem>, id: &str) -> Result<GetWorkItemResponse, Answer> {
-    // Node looks at the id only once there is an item to compare it with.
+    // The id is looked at only once there is an item to compare it with.
     if id.is_empty() && !items.is_empty() {
         return Err(invalid("id is required"));
     }

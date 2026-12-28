@@ -1,6 +1,6 @@
-//! Node's `path` module for one flavour (`path.posix` or `path.win32`), so
-//! the adapters answer as the TypeScript did on either host and a golden
-//! recorded on one machine replays on every other.
+//! Node's `path` module for one flavour (`path.posix` or `path.win32`), so the
+//! adapters answer as older releases did on either host and a golden recorded on
+//! one machine replays on every other.
 
 use coc_base::workspace::{node_path_join, win32_normalize};
 

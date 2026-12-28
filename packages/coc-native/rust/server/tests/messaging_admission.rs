@@ -1,5 +1,5 @@
 //! What somebody asks for in a chat app, queued by this process
-//! (`messaging_admission`), with a made-up Node that keeps the queue. And the
+//! (`messaging_admission`), with a made-up server that keeps the queue. And the
 //! bridges use it.
 
 use std::path::Path;
@@ -34,7 +34,7 @@ const NOW: &str = "2100-01-01T00:00:00.000Z";
 const WHATSAPP_CLAIM: &str = r#"{"state":"active","source":"whatsapp","controllerKey":"whatsapp-bridge","controllerLabel":"WhatsApp bridge"}"#;
 const TEAMS_CLAIM: &str = r#"{"state":"active","source":"teams","controllerKey":"teams-bridge","controllerLabel":"Teams bridge"}"#;
 
-/// How Node's queue takes the next task.
+/// How the rest of the server's queue takes the next task.
 #[derive(Clone, Copy, PartialEq)]
 enum Taking {
     Yes,
@@ -89,7 +89,7 @@ async fn setup(controlled: bool) -> Setup {
     setup_with(controlled, |_| Answers::new()).await
 }
 
-/// [`setup`] with more of Node's answers, given the data folder.
+/// [`setup`] with more of the rest of the server's answers, given the data folder.
 async fn setup_with(controlled: bool, more: impl FnOnce(&Path) -> Answers) -> Setup {
     let data = tempfile::tempdir().unwrap();
     let chats = ChatDatabase::default();
@@ -148,7 +148,7 @@ impl Setup {
         found.into_iter().flatten().next()
     }
 
-    /// What Node was asked, by query name, in order.
+    /// What the rest of the server was asked, by query name, in order.
     fn asked(&self) -> Vec<(String, Value)> {
         let seen = self.seen.lock().unwrap();
         let named = seen.iter().filter_map(|(path, body)| {
@@ -188,7 +188,8 @@ async fn a_new_whatsapp_chat_is_the_task_node_makes() {
     assert_eq!(task.prop("config").prop("afterEffortTier"), Js::str("medium"));
     assert_eq!(task.prop("config").get("effortTier"), None);
     let asked: Vec<_> = setup.asked().into_iter().map(|(name, _)| name).collect();
-    // Its workspace has a folder, so Node is not asked where it goes.
+    // Its workspace has a folder, so the rest of the server is not asked where it
+    // goes.
     assert_eq!(asked, ["queue-new-chat", "queue-add"]);
     assert_eq!(setup.asked()[1].1["root"], json!(setup._data.path()));
     assert_eq!(setup.task("r1").unwrap().prop("processId"), Js::str("queue_r1"));
@@ -517,7 +518,7 @@ async fn a_request_goes_where_the_router_puts_it_and_its_sandbox_is_ready_first(
     assert_eq!(refused, Err(NotAdded::Refused("This thread's sandbox was closed.".into())));
     assert_eq!(setup.added().len(), 1);
 
-    // Any other workspace: its folder, and Node is not asked.
+    // Any other workspace: its folder, and the rest of the server is not asked.
     asked.id = "r3".into();
     asked.chat_id = "queue_r3".into();
     asked.workspace_id = "w1".into();

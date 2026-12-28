@@ -37,7 +37,8 @@ pub fn register(registry: &mut Registry, node: &Upstream, chats: &ChatDatabase) 
     });
 }
 
-/// Runs `change` on the project, tells Node and answers the project's items.
+/// Runs `change` on the project, tells the rest of the server and answers the
+/// project's items.
 async fn changed(
     changes: Changes,
     project: String,

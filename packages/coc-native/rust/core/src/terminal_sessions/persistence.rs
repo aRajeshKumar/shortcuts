@@ -35,8 +35,8 @@ pub struct PersistedTerminalMeta {
 }
 
 impl PersistedTerminalMeta {
-    /// `JSON.stringify(meta, null, 2)` with the TypeScript's key order;
-    /// absent optional fields are left out as `undefined` was.
+    /// `JSON.stringify(meta, null, 2)` in a fixed key order; absent optional fields are
+    /// left out as `undefined` was.
     pub fn to_json(&self) -> String {
         let string = |value: &str| {
             let mut out = String::new();

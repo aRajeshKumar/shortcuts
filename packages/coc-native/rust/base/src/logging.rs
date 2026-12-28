@@ -1,8 +1,8 @@
 //! Pino-compatible JSON logging on top of `tracing`.
 //!
 //! The CoC server logs through pino (`packages/coc/src/pino-setup.ts`), and
-//! coc-core's `Logger` is adapted onto it by forge's `createPinoAdapter`, which
-//! logs `logger.info({ category }, message)`. [`PinoLayer`] writes the same
+//! coc-core's `Logger` is adapted onto it by `createPinoAdapter`, which logs
+//! `logger.info({ category }, message)`. [`PinoLayer`] writes the same
 //! newline-delimited JSON, byte for byte where Rust can know the values:
 //!
 //! ```text
@@ -64,7 +64,7 @@ pub enum LogCategory {
 }
 
 impl LogCategory {
-    /// The string the TypeScript enum uses.
+    /// The level's name.
     pub const fn as_str(self) -> &'static str {
         match self {
             LogCategory::Ai => "AI Service",

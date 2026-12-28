@@ -78,9 +78,9 @@ use crate::usage_limits::UsageLimits;
 /// `API_VERSION` of coc-api's `src/api-version.ts`.
 const API_VERSION: i32 = 55;
 
-/// Notices for what only Node keeps in memory. Here it is read each time, or
-/// kept by the part that sends the notice.
-const IN_NODES_MEMORY: [&str; 5] = [
+/// Notices that nobody has to act on: what they tell is read each time, or kept by
+/// the part that sends the notice.
+const NOT_ACTED_ON: [&str; 5] = [
     "remote-servers-listed",
     "mcp-config-changed",
     "agent-quota-read",
@@ -112,7 +112,7 @@ pub struct OwnAnswers {
     pub(crate) turn_tools: Arc<OwnTurnTools>,
     /// Usage, upkeep and notifications of the projects.
     pub(crate) care: ProjectCare,
-    /// What Node knows of chats besides their records.
+    /// What the rest of the server knows of chats besides their records.
     chat_context: Option<ChatContext>,
     providers: Arc<OwnProviders>,
     /// What the pages' services ask.
@@ -375,7 +375,7 @@ impl OwnAnswers {
         tokio::time::sleep(FLUSH).await;
     }
 
-    /// The answer to the query `name`; `None` for one that only Node knows.
+    /// The answer to the query `name`; `None` for an unknown one.
     pub async fn answer(&self, name: &str, body: &Value) -> Option<Result<Value, String>> {
         Some(match name {
             "data-dir" => Ok(json!({ "dataDir": self.data_dir })),
@@ -829,13 +829,13 @@ impl OwnAnswers {
         }
     }
 
-    /// Hear the event `name`; false when only Node can do all it asks for.
+    /// Hear the event `name`; false for an unknown one.
     pub async fn hear(&self, name: &str, body: &Value) -> bool {
         if let ("peer-given-up", Some(peers)) = (name, &self.peers) {
             peers.given_up(body).await;
             return true;
         }
-        if IN_NODES_MEMORY.contains(&name) || self.care.hear(name, body) {
+        if NOT_ACTED_ON.contains(&name) || self.care.hear(name, body) {
             return true;
         }
         if name == "provider-install" {
@@ -1112,7 +1112,7 @@ impl OwnAnswers {
             Some(chats) => Some(chats.transaction(count).await?),
             None => None,
         };
-        // What was a file to load for Node is part of this program.
+        // The symbol reader is part of this program.
         let here = json!({ "loaded": true, "binaryPath": self.program });
         Ok(json!({
             "status": "ok",
@@ -1257,8 +1257,7 @@ pub(crate) fn temp_dir() -> String {
     }
 }
 
-/// The zone this computer is in, `TZ` first, named as Node's
-/// `serverTimeZone()` names it.
+/// The zone this computer is in, `TZ` first, by its IANA name.
 pub(crate) fn time_zone() -> String {
     let named = std::env::var("TZ")
         .ok()
@@ -1274,7 +1273,7 @@ fn node_zone_name(zone: &str) -> &str {
     ICU_NAMES.iter().find(|(iana, _)| *iana == zone).map_or(zone, |(_, icu)| icu)
 }
 
-/// The zones of tzdata 2025 that Node 24's `Intl` names otherwise.
+/// The zones of tzdata 2025 that browsers (ICU) name otherwise.
 const ICU_NAMES: &[(&str, &str)] = &[
     ("Africa/Asmara", "Africa/Asmera"),
     ("Africa/Timbuktu", "Africa/Bamako"),

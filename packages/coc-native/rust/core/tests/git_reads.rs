@@ -1,6 +1,6 @@
-//! The Git tab's reads against what the TypeScript they replaced answered:
-//! every operation asked for, in order, and the answer or refusal. Workspaces
-//! share one cache through a sequence.
+//! The Git tab's reads against what older releases answered: every operation asked
+//! for, in order, and the answer or refusal. Workspaces share one cache through a
+//! sequence.
 
 use std::cell::{Cell, RefCell};
 use std::sync::atomic::{AtomicBool, Ordering};

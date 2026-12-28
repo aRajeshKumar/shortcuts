@@ -30,11 +30,10 @@ use crate::turn_guard::Guard;
 use crate::turn_writes;
 use crate::wsl_agent::{copilot_files, host_images, WslAgent, WslAgents};
 
-/// The server of Microsoft Teams, which CoC signs in to itself (Node's
-/// `TEAMS_NATIVE_MCP_NAME`).
+/// The server of Microsoft Teams, which CoC signs in to itself.
 const TEAMS_SERVER: &str = "Microsoft Teams";
-/// How long a call of a CoC tool may take: the longest a Node timer runs. One
-/// that asks the user waits for the answer.
+/// How long a call of a CoC tool may take: the CLI's longest timer. One that asks
+/// the user waits for the answer.
 const TOOL_CALL_TIMEOUT_MS: u32 = i32::MAX as u32;
 
 /// Runs chat turns on Copilot.
@@ -72,8 +71,8 @@ fn managed_servers(servers: &Js) -> Js {
     Js::obj(if managed { vec![(TEAMS_SERVER, url)] } else { Vec::new() })
 }
 
-/// Node's `BackgroundTasksInfo`. Without `shells` the turn waits for the
-/// agent's own background work; with them it has ended and they still run.
+/// The agent's background work. Without `shells` the turn waits for it; with them
+/// the turn has ended and they still run.
 fn background_tasks(shells: Option<&Value>) -> Value {
     let mut info = json!({
         "backgroundAgents": [],
@@ -456,7 +455,7 @@ impl Provider for CopilotProvider {
         let (mut told, asked) = oneshot::channel();
         // On its own, so that the CLI is released also when nobody waits any more.
         tokio::spawn(async move {
-            // The turn ends by the limit itself, in Node's words.
+            // The turn ends by the limit itself.
             let deadline = Instant::now() + limit + STUCK;
             let answer = tokio::select! {
                 answer = questions.ask_copilot(cli.conn(), &question, Js::Undef, deadline) => answer,

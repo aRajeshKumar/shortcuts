@@ -1,7 +1,7 @@
-//! The few JavaScript value rules the canvas store's TypeScript leaned on:
-//! `JSON.parse` key order (array-index keys first, ascending), object spread
-//! (an existing key keeps its place), `JSON.stringify(v, null, 2)`, strict
-//! equality, `+ 1` and the `Number()` / `String()` conversions of a field.
+//! The few JavaScript value rules the canvas store leans on: `JSON.parse` key order
+//! (array-index keys first, ascending), object spread (an existing key keeps its
+//! place), `JSON.stringify(v, null, 2)`, strict equality, `+ 1` and the `Number()`
+//! / `String()` conversions of a field.
 
 pub use crate::transcripts::json::truthy;
 pub use coc_base::js_text::utf16_len;

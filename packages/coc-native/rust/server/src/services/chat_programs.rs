@@ -24,7 +24,7 @@ use super::chat_reads::{blocking, ChatReads};
 use super::{failed, query_failed, Answer, Code};
 use crate::rpc::{slow_query, stream_and_wait};
 
-/// The last line of Node's `canvas-command` stream.
+/// The last line of the `canvas-command` stream.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 enum Ran {
@@ -33,7 +33,7 @@ enum Ran {
     Error(String),
 }
 
-/// Node's `terminal-launch` answer.
+/// The `terminal-launch` answer.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 enum Agent {

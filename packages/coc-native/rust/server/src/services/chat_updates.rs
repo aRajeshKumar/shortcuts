@@ -51,7 +51,7 @@ fn write_failed(error: SqliteError) -> Answer {
     failed("saving the chat", error)
 }
 
-/// What Node has to hear about a stored change.
+/// What the rest of the server has to hear about a stored change.
 #[derive(Clone, Copy)]
 enum Change {
     Updated,
@@ -195,8 +195,9 @@ pub(super) fn save(database: &Database, id: &str, updates: Js) -> Read<()> {
     Ok(())
 }
 
-/// Write the fields `paths` names; answers what Node has to hear of the chat.
-/// A pin, a folder and a return from the archive only change the lists.
+/// Write the fields `paths` names; answers what the rest of the server has to hear
+/// of the chat. A pin, a folder and a return from the archive only change the
+/// lists.
 fn write_chat(database: &Database, chat: &Chat, paths: &[String]) -> Read<Option<Change>> {
     let has = |path: &str| paths.iter().any(|p| p == path);
     let id = &chat.id;

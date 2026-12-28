@@ -90,7 +90,7 @@ async fn import_all(
 struct DataTransfer {
     node: Upstream,
     chats: ChatDatabase,
-    /// `None` while Node runs them.
+    /// The canvas extensions, which stop for an import.
     canvases: Option<CanvasExtensions>,
     /// Held by an import and a wipe.
     changing: Arc<Mutex<()>>,
@@ -184,7 +184,7 @@ impl DataTransfer {
     /// Delete everything; answers what could not be deleted.
     async fn wipe(&self, database: Database, data_dir: String) -> Result<Vec<String>, String> {
         let errors = blocking(move || Ok(WipePlan::read(&data_dir)?.execute(&database))).await?;
-        // The import goes on without Node: the data is deleted.
+        // The import goes on all the same: the data is deleted.
         if let Err(error) = self.tell("import-wiped", &json!({})).await {
             eprintln!("[coc-server] {error}");
         }
@@ -272,7 +272,7 @@ fn answer(status: StatusCode, body: String) -> Response<Body> {
 
 fn refused(status: StatusCode, message: &str, code: &str) -> Response<Body> {
     let body = json!({ "error": message, "code": code });
-    // serde_json sorts the keys; Node's error comes first.
+    // serde_json sorts the keys; the error comes first.
     let body = format!("{{\"error\":{},\"code\":{}}}", body["error"], body["code"]);
     answer(status, body)
 }

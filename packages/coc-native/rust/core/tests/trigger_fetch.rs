@@ -1,8 +1,8 @@
-//! Replays `fixtures/trigger_fetch/golden.json` (what coc's TypeScript CI
-//! log fetcher, infra rerunner, PR settled wake-up and PR status snapshot
-//! answered) against `triggers::{fetch, settled_wake, pr_status}`. The
-//! fetcher cases run on a mock transport that answers from the recorded
-//! responses and must see the same requests, in the same order.
+//! Replays `fixtures/trigger_fetch/golden.json` (what the CI log fetcher, infra
+//! rerunner, PR settled wake-up and PR status snapshot answered) against
+//! `triggers::{fetch, settled_wake, pr_status}`. The fetcher cases run on a mock
+//! transport that answers from the recorded responses and must see the same
+//! requests, in the same order.
 
 use std::sync::{Arc, Mutex};
 

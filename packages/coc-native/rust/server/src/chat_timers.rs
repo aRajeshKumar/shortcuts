@@ -54,11 +54,11 @@ pub struct ChatTimers(Arc<Shared>);
 
 struct Shared {
     chats: ChatDatabase,
-    /// Sends the messages; Node does when `None`.
+    /// Sends the messages.
     delivery: ChatDelivery,
-    /// Set once Node is healthy and has chat timers on; no clock runs before.
+    /// Set once the server has started and has chat timers on; no clock runs before.
     node: OnceLock<Upstream>,
-    /// Whether chat timers are on: `None` until Node said.
+    /// Whether chat timers are on: `None` until the server has started.
     known: tokio::sync::watch::Sender<Option<bool>>,
     clocks: Clocks<Timer>,
     /// Due timers hand their messages over earliest due first.
@@ -145,7 +145,7 @@ impl ChatTimers {
                 self.0.known.send_replace(Some(false));
                 return;
             }
-            // Stopped before Node said.
+            // Stopped before the server had started.
             None => return,
         }
         // Before the rows are read: a change from now on sets its own clock.
@@ -217,8 +217,8 @@ impl ChatTimers {
     // What a person or an agent changes
     // ------------------------------------------------------------------
 
-    /// Whether crons and wake-ups are on, once Node said; waits up to `limit`
-    /// for that after a start. `None`: Node has not said within it.
+    /// Whether crons and wake-ups are on; waits up to `limit` for the server to have
+    /// started. `None`: it has not within it.
     pub async fn known_on(&self, limit: std::time::Duration) -> Option<bool> {
         let mut known = self.0.known.subscribe();
         let said = known.wait_for(Option::is_some);
@@ -451,7 +451,7 @@ impl ChatTimers {
     // Crons
     // ------------------------------------------------------------------
 
-    /// `handover` is let go once Node or the chat has the message.
+    /// `handover` is let go once the chat has the message.
     async fn tick(self, id: String, handover: Handover) {
         let Some(node) = self.0.node.get() else { return };
         let (timers, cron_id) = (self.clone(), id.clone());
@@ -571,10 +571,9 @@ impl ChatTimers {
     // Wake-ups
     // ------------------------------------------------------------------
 
-    /// Send a wake-up's message, after `note` when it comes early, and record
-    /// how its turn ended.
-    /// `handover`, of a wake-up that came due, is let go once Node or the chat
-    /// has the message.
+    /// Send a wake-up's message, after `note` when it comes early, and record how its
+    /// turn ended. `handover`, of a wake-up that came due, is let go once the chat has
+    /// the message.
     async fn fire(self, id: String, note: Option<String>, handover: Option<Handover>) {
         let Some(node) = self.0.node.get() else { return };
         {
@@ -596,9 +595,9 @@ impl ChatTimers {
         }
     }
 
-    /// The event that says what became of the wake-up; `None` when it was not
-    /// waiting any more, or Node went away during its turn, which leaves it
-    /// for the next start.
+    /// The event that says what became of the wake-up; `None` when it was not waiting
+    /// any more, or the server stopped during its turn, which leaves it for the next
+    /// start.
     async fn fire_once(
         &self,
         node: &Upstream,

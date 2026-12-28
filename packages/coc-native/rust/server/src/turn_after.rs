@@ -79,11 +79,11 @@ struct Inner {
     naming: title::Busy,
 }
 
-/// A turn's end as Node hears it (`ServerTurnEnd`).
+/// How a turn ended.
 pub struct Ended<'a> {
-    /// The task's payload as Node had it when the turn began (`Begun.payload`).
+    /// The task's payload when the turn began (`Begun.payload`).
     pub payload: &'a str,
-    /// The user stopped the turn (Node's `cancelledTasks`).
+    /// The user stopped the turn.
     pub stopped: bool,
     /// `{outcome, message?, response?, sessionId?}`.
     pub end: &'a Value,
@@ -101,20 +101,19 @@ impl TurnAfter {
         Self(Arc::new(Inner { chats, queues, locks, watches, checks, naming }))
     }
 
-    /// Do what follows the turn of `task` that ended as `ended`, in Node's order.
+    /// Do what follows the turn of `task` that ended as `ended`, in this order.
     pub async fn after_turn(&self, node: &Upstream, task: &Turn, ended: Ended<'_>) {
         let payload = Js::parse(ended.payload).unwrap_or(Js::Undef);
         let outcome = ended.end["outcome"].as_str().unwrap_or("failed");
         let after = After { this: &self.0, node, queue: task.queue, chat: &task.process_id };
-        // Node's `isChatFollowUp`.
+        // A follow-up in a chat that is there.
         if payload.prop("kind") == Js::str("chat") && payload.prop("processId").truthy() {
             after.later_turn(&payload, outcome, ended.stopped).await;
         } else if outcome != "failed" {
             after.first_turn().await;
         }
-        // Node's backstop at the end of every turn, also a failed one: the pull
-        // requests the chat opened are bound to it, and a project thread's are
-        // watched.
+        // At the end of every turn, also a failed one: the pull requests the chat
+        // opened are bound to it, and a project thread's are watched.
         let (chat, fix) = (task.process_id.clone(), auto_repair_project_threads(&self.0.chats));
         if let Err(error) = self.0.watches.turn_ended(chat, fix).await {
             eprintln!(

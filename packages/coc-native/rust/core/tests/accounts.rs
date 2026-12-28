@@ -1,4 +1,4 @@
-//! Replays what the TypeScript account and Kusto sign-in rules answered
+//! Replays what the account and Kusto sign-in rules answered
 //! (`fixtures/accounts/golden.json`).
 
 use coc_native_core::accounts;
@@ -29,8 +29,8 @@ fn a_damaged_account_stops_the_lookup() {
     assert_eq!(accounts::run(&op).err().as_deref(), Some("an account has no login"));
 }
 
-/// `gh-hosts.json` holds what the TypeScript reader answered for each file, and
-/// the logins with an underscore, which it left out.
+/// `gh-hosts.json` holds what older releases answered for each file, and the logins
+/// with an underscore, which they left out.
 #[test]
 fn the_github_cli_accounts_match_the_typescript() {
     let cases = Js::parse(include_str!("fixtures/accounts/gh-hosts.json")).expect("golden");

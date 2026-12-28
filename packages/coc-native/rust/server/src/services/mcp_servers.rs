@@ -516,7 +516,7 @@ fn source_message(scope: &str, load: &McpConfigLoad, servers: Vec<Extension>) ->
     }
 }
 
-/// Node's `mcp-server-state` answer (coc's `server/routes/mcp-front-registration.ts`).
+/// The `mcp-server-state` answer.
 #[derive(Deserialize)]
 struct Live {
     servers: HashMap<String, State>,
@@ -704,7 +704,7 @@ impl McpServers {
         .await
     }
 
-    /// Changes config files, then tells Node, which caches them.
+    /// Changes config files, then tells the rest of the server, which caches them.
     async fn edit(
         &self,
         repo_id: &str,

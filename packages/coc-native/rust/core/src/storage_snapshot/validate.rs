@@ -40,9 +40,9 @@ fn is_array(value: Option<&JsJson>) -> bool {
     matches!(value, Some(JsJson::Arr(_)))
 }
 
-/// `None` when `raw` (the payload as `JSON.parse` would give it) is a valid
-/// export payload, else the first problem in the order the TypeScript
-/// checked. Unknown extra fields are allowed for forward compatibility.
+/// `None` when `raw` (the payload as `JSON.parse` would give it) is a valid export
+/// payload, else the first problem in a fixed order. Unknown extra fields are
+/// allowed for forward compatibility.
 pub fn validate_export_payload(raw: &JsJson) -> Option<String> {
     if !raw.is_js_object() {
         return Some("Payload must be a non-null object".to_owned());

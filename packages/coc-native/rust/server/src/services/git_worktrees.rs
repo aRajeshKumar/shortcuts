@@ -26,7 +26,7 @@ pub fn register(registry: &mut Registry, repos: &Repos, node: &Upstream) {
     });
 }
 
-/// Node's answer to `git-worktrees`.
+/// The answer to `git-worktrees`.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Setting {

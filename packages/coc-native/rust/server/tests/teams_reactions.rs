@@ -1,6 +1,7 @@
-//! Robot reactions in the user's own Teams chats, on messaging-sdk's mock
-//! Teams server: nothing here reaches Teams. Node and its queue are made up,
-//! and so are the notifications about reactions, which the mock doesn't send.
+//! Robot reactions in the user's own Teams chats, on messaging-sdk's mock Teams
+//! server: nothing here reaches Teams. The rest of the server and its queue are
+//! made up, and so are the notifications about reactions, which the mock doesn't
+//! send.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;

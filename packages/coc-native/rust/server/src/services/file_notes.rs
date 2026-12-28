@@ -344,7 +344,7 @@ impl Notes {
         let database = self.database()?;
         blocking(move || {
             let mut bound = note_chat::list(&database, &id).map_err(chats_error)?;
-            // Node keys them in an object, which lists whole numbers first.
+            // In the order of a JavaScript object's keys: whole numbers first.
             bound.sort_by_key(|chat| array_index(&chat.note_path).map_or(u64::MAX, u64::from));
             let files = bound.into_iter().map(bound_file).collect();
             Ok(ListFilesResponse { files, ..Default::default() })

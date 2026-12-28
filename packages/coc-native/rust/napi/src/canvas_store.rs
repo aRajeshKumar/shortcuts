@@ -1,14 +1,13 @@
 //! N-API bindings for the canvas and artifact record store
 //! (`coc_native_core::canvas`).
 //!
-//! Records, inputs and comments cross as JSON text so the TypeScript key
-//! order survives. The store is synchronous, as its TypeScript callers are
-//! (each call is a handful of small file operations under a per-record
-//! lock); only the hot artifact listing runs on a libuv worker. Thrown
-//! errors carry their JavaScript class and Node `code` in a
-//! `[canvas:<Class>:<code>] ` prefix that `src/canvas-store.ts` turns back
-//! into the error the TypeScript threw. Corruption reports are drained with
-//! `takeCorruptionReports` for coc to log.
+//! Records, inputs and comments cross as JSON text so the key order survives. The
+//! store is synchronous, as its callers are (each call is a handful of small file
+//! operations under a per-record lock); only the hot artifact listing runs on a
+//! libuv worker. Thrown errors carry their JavaScript class and Node `code` in a
+//! `[canvas:<Class>:<code>] ` prefix that `src/canvas-store.ts` turns back into its
+//! error. Corruption reports are drained with `takeCorruptionReports` for coc to
+//! log.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -187,7 +186,7 @@ impl NativeCanvasStore {
         found.map(array_text).map_err(thrown)
     }
 
-    /// Artifact descriptors off the Node thread, without the legacy repairs.
+    /// Artifact descriptors off the JavaScript thread, without the legacy repairs.
     #[napi(ts_return_type = "Promise<string>")]
     pub fn list_artifacts_async(
         &self,

@@ -43,7 +43,7 @@ mod sign_ins;
 
 pub use connect::Providers;
 
-/// Node's `accounts-changed` event (`server/front-events.ts`).
+/// The `accounts-changed` event.
 const CHANGED_EVENT: &str = "accounts-changed";
 const GITHUB: &str = "github.com";
 
@@ -383,8 +383,8 @@ impl Service {
     }
 }
 
-/// `ListAccounts`' answer from the files, or the error of a damaged file.
-/// `None`: it holds a value of a type no version wrote, which Node answers.
+/// `ListAccounts`' answer from the files, or the error of a damaged file. `None`:
+/// it holds a value of a type no version wrote.
 fn listed(data_dir: &Path) -> Result<ListAccountsResponse, String> {
     let file = accounts::load(data_dir)?;
     let op = Js::obj(vec![("op", Js::str("list")), ("file", file.clone())]);

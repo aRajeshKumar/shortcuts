@@ -517,8 +517,8 @@ mod tests {
 
     #[test]
     fn a_status_change_keeps_dollar_signs_in_the_frontmatter() {
-        // The TypeScript used the frontmatter as a replacement pattern, so
-        // `$1` in it inserted the frontmatter again.
+        // Older releases used the frontmatter as a replacement pattern, so `$1` in
+        // it inserted the frontmatter again.
         assert_eq!(
             with_status("---\nstatus: pending\ncost: $100 $& $$\n---\nbody", "done"),
             "---\nstatus: done\ncost: $100 $& $$\n---\nbody"

@@ -12,8 +12,7 @@
 //! when the script returns or throws, or when the caller cancels it, which
 //! kills the process and cancels its calls and nested scripts.
 //!
-//! coc's `agents/llm-tools/tool-script-runner.ts` does the same in Node with
-//! the same worker, and one test suite runs against both.
+//!
 
 use std::collections::VecDeque;
 use std::future::Future;

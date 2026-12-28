@@ -1,9 +1,8 @@
 /**
  * N-API boundary tests for tool output stored once per turn.
  *
- * `rust/core/tests/tool_output.rs` pins `store::tool_output` against the
- * TypeScript it replaced (forge's `tool-output-dedupe`). This replays the
- * same golden through the process store as forge uses it: turn inserts pack
+ * `rust/core/tests/tool_output.rs` pins `store::tool_output` against a
+ * golden. This replays it through the process store: turn inserts pack
  * the columns, every turn read (sync rows, pooled JSON reads, history pages)
  * resolves them, and the compaction batches rewrite old rows.
  */

@@ -1,5 +1,4 @@
-//! Task groups and child links of `store::task_group`. forge's
-//! `SqliteTaskGroupStore` suite covers the record mapping end to end.
+//! Task groups and child links of `store::task_group`.
 
 use crate::chat_database;
 use coc_native_core::sqlite::{Database, Row, Value};

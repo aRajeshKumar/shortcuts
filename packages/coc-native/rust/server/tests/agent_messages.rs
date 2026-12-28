@@ -26,7 +26,7 @@ struct Server {
     changes: AtomicU64,
 }
 
-/// The answers of a Node whose chats are idle.
+/// The answers of a server whose chats are idle.
 fn answers() -> Answers {
     let context = json!({ "queue": 1, "global": {}, "commands": [], "botControl": false });
     let settings = json!({ "autoRouting": false, "defaultProvider": "claude", "browser": false, "tiers": {}, "models": null });
@@ -101,7 +101,7 @@ async fn start(data: &tempfile::TempDir, answers: Answers) -> Server {
 }
 
 impl Server {
-    /// A change of the queue, as Node sends it.
+    /// A change of the queue.
     async fn queue(&self, op: &str, args: Value) {
         let seq = self.changes.fetch_add(1, Ordering::Relaxed) + 1;
         let op = json!({
@@ -141,7 +141,7 @@ impl Server {
         serde_json::from_str(text).unwrap_or_else(|_| json!(text))
     }
 
-    /// What Node was asked for by the name `query`.
+    /// What the rest of the server was asked for by the name `query`.
     fn asked(&self, query: &str) -> Vec<Value> {
         let got = self.front.node_got().into_iter();
         got.filter(|(path, _)| path.ends_with(query))

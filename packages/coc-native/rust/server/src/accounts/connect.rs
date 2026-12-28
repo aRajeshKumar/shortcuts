@@ -135,7 +135,8 @@ impl Service {
         Ok(token_store(&scope)?)
     }
 
-    /// Runs one change on the account list and tells Node, whatever came of it.
+    /// Runs one change on the account list and tells the rest of the server, whatever
+    /// came of it.
     pub(super) async fn change(&self, name: &str, fields: Vec<(&str, Js)>) -> Result<Js, Failure> {
         let op = op(name, fields);
         let changed = self.blocking(move |data_dir| accounts::change(data_dir, &op)).await;

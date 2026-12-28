@@ -155,7 +155,7 @@ async fn off_thread<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static
 
 struct Inner {
     chats: ChatDatabase,
-    /// `None` while Node sends the chats their messages.
+    /// Gives the chats their messages.
     delivery: ChatDelivery,
     node: OnceLock<Upstream>,
     idle: Duration,
@@ -199,7 +199,7 @@ impl CanvasExtensions {
         Ok(WipeHold(self.clone()))
     }
 
-    /// The Node server that answers what the extensions ask.
+    /// The part of the server that answers what the extensions ask.
     pub fn connect(&self, node: &Upstream) {
         let _ = self.0.node.set(node.clone());
     }
@@ -228,8 +228,8 @@ impl CanvasExtensions {
         })
     }
 
-    /// Asks Node on a stream that answers with one line; dropping it gives the
-    /// question up there too.
+    /// Asks the rest of the server on a stream that answers with one line; dropping it
+    /// gives the question up there too.
     async fn ask(&self, stream: &str, body: &Value) -> Done<String> {
         let failed = |error| Fail::from(format!("the CoC server did not answer: {error}"));
         let mut lines = rpc::stream_and_wait(self.node()?, stream, body).await.map_err(failed)?;

@@ -575,7 +575,7 @@ pub fn summarize_checks<'a>(statuses: impl IntoIterator<Item = &'a str>) -> Out 
     ])
 }
 
-/// Mirrors forge's REST check-run mapping for GraphQL rollup contexts.
+/// Mirrors the REST check-run mapping for GraphQL rollup contexts.
 fn github_rollup_context(context: &Val) -> &'static str {
     let is = |k: &str, v: &str| context.get(k).and_then(Val::as_str) == Some(v);
     let field = |k: &str| context.get(k).and_then(Val::as_str);
@@ -692,8 +692,8 @@ fn map_github_search_node(node: &Val) -> Result<Out, String> {
     Ok(Out::obj(entries))
 }
 
-/// The search nodes with a numeric `number`, as candidates. `Err` carries
-/// the `TypeError` message the TypeScript threw.
+/// The search nodes with a numeric `number`, as candidates. `Err` carries the
+/// `TypeError` message older releases threw.
 pub fn map_github_search_nodes(nodes: &Val) -> Result<Out, String> {
     let Val::Arr(items) = nodes else {
         return Err("response.search.nodes.filter is not a function".to_owned());
@@ -769,7 +769,7 @@ pub fn ado_vote(vote: &Val) -> &'static str {
     }
 }
 
-/// `adoMergeability(mergeStatus)`, as forge's ADO adapter maps it.
+/// `adoMergeability(mergeStatus)`.
 pub fn ado_mergeability(status: &Val) -> Out {
     let status = Some(status);
     if ado_status_is(status, "conflicts", 2.0) {

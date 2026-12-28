@@ -9,7 +9,7 @@ use super::{text, BoundHost, ToolError, ToolResult};
 use crate::chat_timers::{ChatTimers, CronChange};
 use crate::pr_watches::{workspace_of_chat, NotCreated, PrWatches};
 
-/// The timers that this process owns; Node has the others.
+/// The timers whose tools run here; the rest of the server has the others.
 #[derive(Clone, Default)]
 pub struct Timers {
     pub chats: Option<ChatTimers>,
@@ -58,7 +58,7 @@ fn created(made: Result<Js, NotCreated>) -> ToolResult {
 }
 
 impl BoundHost<'_> {
-    /// `None`: Node answers it.
+    /// `None`: the rest of the server answers it.
     pub(super) async fn timer_answer(&self, op: &str, args: &[Js]) -> Option<ToolResult> {
         let timers = &self.host.tools.0.timers;
         match op.split_once('.')? {

@@ -1,6 +1,6 @@
-//! `ChatService.CompletePrompt` with the chat database and the agents' tools
-//! here (`prompt_completion.rs`): when the model is asked, and by whom. What is
-//! suggested is compared with Node's by coc's
+//! `ChatService.CompletePrompt` with the chat database and the agents' tools here
+//! (`prompt_completion.rs`): when the model is asked, and by whom. What is
+//! suggested is in coc's
 //! `test/conformance/rust-front-prompt-completion.conformance.test.ts`.
 
 use crate::common;
@@ -18,7 +18,7 @@ struct Server {
 }
 
 impl Server {
-    /// With one earlier prompt, beside a Node that gives `agent`.
+    /// With one earlier prompt, beside a server that gives `agent`.
     async fn start(agent: Value) -> Server {
         let data = tempfile::tempdir().unwrap();
         let context = json!({

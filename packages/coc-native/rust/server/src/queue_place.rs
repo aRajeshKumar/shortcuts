@@ -31,11 +31,11 @@ pub const SANDBOX_PREFIX: &str = "sandbox-";
 /// The internal query that prepares a chat's workspace.
 pub const QUERY: &str = "queue-workspace";
 
-/// What Node answers to [`QUERY`].
+/// The answer to [`QUERY`].
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum Prepared {
-    /// The preparation failed: Node's message, word for word.
+    /// The preparation failed: its message, word for word.
     Refused {
         refused: String,
     },
@@ -150,7 +150,7 @@ async fn folder_of(chats: &ChatDatabase, id: String) -> Result<Option<String>, S
     }))
 }
 
-/// Node's working directory, asked for once.
+/// The server's working directory, asked for once.
 async fn known_cwd(node: &Upstream, cwd: &mut Option<String>) -> Result<String, String> {
     if let Some(cwd) = cwd {
         return Ok(cwd.clone());
@@ -160,7 +160,7 @@ async fn known_cwd(node: &Upstream, cwd: &mut Option<String>) -> Result<String, 
     Ok(asked)
 }
 
-/// Ask Node to have `workspace` ready.
+/// Ask the rest of the server to have `workspace` ready.
 async fn prepared(
     node: &Upstream,
     workspace: Option<&str>,

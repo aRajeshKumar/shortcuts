@@ -1,4 +1,4 @@
-//! `WorkItemService` through the proxy with a fake Node server.
+//! `WorkItemService` through the proxy with a stand-in for the rest of the server.
 
 use serde_json::json;
 
@@ -7,7 +7,7 @@ use crate::common::{Front, NodeAnswer};
 const DATA_DIR: &str = "/query/data-dir";
 const LIST: &str = "WorkItemService/ListWorkItems";
 
-/// A front whose Node server keeps its data in `data_dir`.
+/// A front that keeps its data in `data_dir`.
 async fn front(data_dir: &str) -> Front {
     let answer = NodeAnswer::from(json!({ "dataDir": data_dir }));
     Front::start_answering("WorkItemService", [("data-dir", answer)]).await

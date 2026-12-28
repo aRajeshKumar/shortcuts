@@ -419,7 +419,7 @@ impl Turn<'_> {
         }
     }
 
-    /// Have Node store the tool inventory, before the turn goes on.
+    /// Have the tool inventory stored, before the turn goes on.
     async fn inventory(&mut self, init: Option<String>) -> Result<(), String> {
         if std::mem::replace(&mut self.inventory_asked, true) || !self.request.inventory {
             return Ok(());
@@ -646,7 +646,7 @@ impl Turn<'_> {
     async fn finish(mut self, end: End) -> (Done, Option<mpsc::UnboundedReceiver<Value>>) {
         let mut done = self.outcome(end).await;
         if done.result["success"] == true {
-            // Node's Claude service ends a reply with an empty chunk.
+            // An empty chunk ends a reply.
             self.write_chunk("").await;
         } else if let Some(reply) = &self.request.reply {
             // coc's `settleStoppedTools`: a stopped turn leaves no call running.

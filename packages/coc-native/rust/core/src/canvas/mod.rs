@@ -6,9 +6,9 @@
 //! record id and file path rules, Excalidraw scene normalization and Kusto
 //! state parsing.
 //!
-//! coc keeps the mutation service, notifications, routes and logging; the
-//! store hands its corruption reports back for coc to log.
-//! `tests/fixtures/canvas_store/golden.json` pins the TypeScript it replaced.
+//! coc keeps the mutation service, notifications, routes and logging; the store
+//! hands its corruption reports back for coc to log.
+//! `tests/fixtures/canvas_store/golden.json` pins the answers.
 
 pub mod edits;
 pub mod excalidraw;

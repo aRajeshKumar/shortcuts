@@ -1,9 +1,8 @@
 //! Microsoft Dev Tunnels management for the desktop app's "expose CoC over a
 //! Dev Tunnel" feature, by driving the `devtunnel` CLI.
 //!
-//! The `coc-native/devtunnel` Node bridge executes this module's effects.
-//! Parsing and host lifecycle decisions are pinned to
-//! the TypeScript it replaced by `tests/fixtures/devtunnel/golden.json`:
+//! The caller executes this module's effects. Parsing and host lifecycle decisions
+//! are pinned by `tests/fixtures/devtunnel/golden.json`:
 //!
 //! - [`cli`]: locating the binary, classifying CLI failures, parsing
 //!   `devtunnel port list` (JSON or table), and the create / reuse / rebind
@@ -23,8 +22,8 @@
 //! - [`manager`]: generation-scoped host lifecycle, deadlines and I/O effects.
 //!
 //! Regular expressions use `regress`, which implements JavaScript `RegExp`
-//! semantics (`\s`, `\b`, `/i` case folding), so each pattern is the
-//! TypeScript one verbatim.
+//! semantics (`\s`, `\b`, `/i` case folding), so each pattern reads as in
+//! JavaScript.
 
 pub mod cli;
 pub mod config;

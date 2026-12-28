@@ -2,11 +2,11 @@
 //! `server/processes` restart intent, auto-compact, stale-task and output
 //! pruner code answered) against `processes`.
 //!
-//! The golden's clock was frozen at `golden.now`, which is passed wherever
-//! the old code read the time. Intent ids read `<id>` and the writing pid
-//! `"<pid>"`; results here are normalized the same way. Store-driven cases
-//! (classification, the auto-compact check and its writes) are replayed by
-//! the same loop the TypeScript wrapper runs around these plans.
+//! The golden's clock was frozen at `golden.now`, which is passed wherever the old
+//! code read the time. Intent ids read `<id>` and the writing pid `"<pid>"`;
+//! results here are normalized the same way. Store-driven cases (classification,
+//! the auto-compact check and its writes) are replayed by the same loop the wrapper
+//! runs around these plans.
 
 use std::collections::{BTreeMap, HashSet};
 use std::fs;

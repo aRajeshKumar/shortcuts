@@ -151,13 +151,6 @@ impl SshConnectorCore {
         self.entries.iter().map(|entry| entry.state.clone()).collect()
     }
 
-    /// The state `connectConfigured` reports after a failed connect; like the
-    /// TypeScript it replaced, this registers the server even once disposed.
-    pub fn configured_state(&mut self, server: SshServerRef) -> SshConnectionState {
-        let index = self.get_or_create(server);
-        self.entries[index].state.clone()
-    }
-
     /// Start the tunnel, join the attempt in progress (`has_pending`), or
     /// return the online state. An explicit connect starts a fresh backoff.
     pub fn connect(

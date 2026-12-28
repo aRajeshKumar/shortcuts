@@ -29,7 +29,7 @@ struct Address {
 }
 
 pub fn run(words: &[String], parsed: &Parsed, script: &Script) -> u8 {
-    // The script starts Node by itself then.
+    // The script refuses this itself.
     if script.alone && std::env::var("COC_SERVE_RUST_FRONT").is_ok_and(|on| on.trim() == "0") {
         err("coc serve: COC_SERVE_RUST_FRONT is 0, but this coc is coc-server itself. Remove it.");
         return CANNOT_START;
@@ -97,8 +97,7 @@ fn serve(address: Address, words: &[String], script: &Script) -> Result<u8, Stri
     Err(format!("{} exited (code {code}) before the server was ready", binary.display()))
 }
 
-/// The words after `serve` but the address, which is this process's, and
-/// `--no-open`, which the Node server always gets.
+/// The words after `serve` but the address and `--no-open`, which are read here.
 fn node_args(words: &[String]) -> Vec<OsString> {
     const ADDRESS: [&str; 4] = ["-p", "--port", "-H", "--host"];
     let mut kept = Vec::new();

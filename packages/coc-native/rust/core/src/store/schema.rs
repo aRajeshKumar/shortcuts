@@ -1,10 +1,9 @@
 //! Process database schema and migrations.
 //!
-//! Ported from forge's `sqlite-schema.ts`, statement for statement and in the
-//! same order, so a database initialized here has the same `sqlite_master` and
-//! `user_version` as one the TypeScript initialized. Every statement is
-//! idempotent: initializing twice, or initializing a database another build
-//! already upgraded, changes nothing.
+//! Statement for statement and in the same order, so a database initialized here
+//! has the same `sqlite_master` and `user_version` as one that older releases
+//! initialized. Every statement is idempotent: initializing twice, or initializing
+//! a database another build already upgraded, changes nothing.
 
 use super::schema_sql as sql;
 use super::search_index;
@@ -105,8 +104,8 @@ fn initialize_with(database: &Database, upgrade: impl FnOnce(i64) -> Result<()>)
     // limit the file stays at its high-water mark (1.4 GB seen in the field).
     database.pragma("journal_size_limit = 67108864")?;
     database.pragma("foreign_keys = ON")?;
-    // Checkpoints run on their own thread, never inside a commit that holds
-    // the writer the Node main thread's statements wait on.
+    // Checkpoints run on their own thread, never inside a commit that holds the writer
+    // that other statements wait on.
     database.checkpoint_in_background(WAL_CHECKPOINT_INTERVAL)?;
 
     let version_before = database.schema_version()?;

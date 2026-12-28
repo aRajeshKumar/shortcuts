@@ -1,9 +1,4 @@
-/**
- * Browser-safe AI command definitions for SPA menus.
- *
- * Keep this in the dashboard client instead of importing from forge/ai,
- * because that barrel also exports Node-only SDK modules.
- */
+/** AI command definitions for SPA menus. */
 import { tr } from '../../i18n';
 
 export interface DashboardAICommand {

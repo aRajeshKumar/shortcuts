@@ -2,10 +2,9 @@
 //! (`core::repo_groups`). `src/repo-groups.ts` wraps it.
 //!
 //! One operation on `group.json` crosses per call as JSON text and answers
-//! `{"value": …}` or `{"error": {kind, message, code?, details?}}`, from
-//! which the wrapper rebuilds the error the TypeScript threw. Calls are
-//! synchronous: the files are small, and callers read them while building a
-//! response.
+//! `{"value": …}` or `{"error": {kind, message, code?, details?}}`, from which the
+//! wrapper rebuilds its error. Calls are synchronous: the files are small, and
+//! callers read them while building a response.
 
 use coc_native_core::ralph::json::Js;
 use coc_native_core::repo_groups::lock::{lock, GroupLock};

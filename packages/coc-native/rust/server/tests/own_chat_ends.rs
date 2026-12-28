@@ -1,4 +1,4 @@
-//! Stopping a chat's work on a server without Node, as far as no turn runs;
+//! Stopping a chat's work, as far as no turn runs;
 //! `rust-front-approval-cards.conformance.test.ts` of coc stops running ones.
 
 use std::sync::Arc;
@@ -222,7 +222,7 @@ impl Setup {
     }
 
     async fn ask(&self, name: &str, body: Value) -> Value {
-        self.own.answer(name, &body).await.expect("answered without Node").unwrap()
+        self.own.answer(name, &body).await.expect("answered").unwrap()
     }
 
     async fn act(&self, chat: &str, act: &str, args: Value) -> Value {

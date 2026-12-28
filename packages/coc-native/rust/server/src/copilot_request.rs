@@ -17,7 +17,7 @@ use tokio::sync::mpsc;
 use crate::copilot_clis::{CliLease, CliRequest};
 use crate::copilot_run::{Run, Shared, Writes};
 
-/// A turn's limit when its options give none, as Node's.
+/// A turn's limit when its options give none.
 const DEFAULT_TIMEOUT_MS: f64 = 8.0 * 60.0 * 60.0 * 1000.0;
 const DEFAULT_IDLE_TIMEOUT_MS: f64 = 60.0 * 60.0 * 1000.0;
 

@@ -1,13 +1,12 @@
 //! The queue's history: which tasks finished (or were cancelled), newest
 //! first, each as its id and status under a key, and the cap that trims it.
 //!
-//! forge's `TaskQueueManager` keeps the task objects in a map from the key
-//! each entry gets here, and re-syncs an entry when it changes the task's id
-//! or status (`updateTask`). Lookups by id find the newest entry, as the
-//! array it replaced did; history may hold two tasks with one id. The
-//! statuses a predecessor lookup reaches, the status counts `getStats()`
-//! reports and the per-status listings are derived from here. Pinned to the
-//! TypeScript it replaced by `tests/fixtures/queue_history/golden.json`.
+//! `TaskQueueManager` keeps the task objects in a map from the key each entry gets
+//! here, and re-syncs an entry when it changes the task's id or status
+//! (`updateTask`). Lookups by id find the newest entry, as the array it replaced
+//! did; history may hold two tasks with one id. The statuses a predecessor lookup
+//! reaches, the status counts `getStats()` reports and the per-status listings are
+//! derived from here. Pinned by `tests/fixtures/queue_history/golden.json`.
 //!
 //! Adding and trimming, and which entry a lookup by id finds, are
 //! `coc_api_core::queue_history`'s proved functions: the new task goes first,

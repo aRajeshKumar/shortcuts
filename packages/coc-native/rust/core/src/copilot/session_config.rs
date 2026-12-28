@@ -2,8 +2,7 @@
 //! fields (coc's `SendMessageOptions`) and its [`SessionPlan`] as the
 //! `SessionConfig` that `copilot.sessionParams` puts on the wire.
 //!
-//! The same choices coc's agent `RequestRunner` makes in Node
-//! (`request-runner.ts`).
+//!
 
 use coc_base::workspace::node_path_resolve_from;
 
@@ -53,7 +52,7 @@ pub fn plan(request: &Js, win32: bool) -> SessionPlan {
         additional_directories: roots("additionalDirectories"),
         read_only_directories: roots("readOnlyDirectories"),
         has_plugin_directories: request.prop("pluginDirectories").truthy(),
-        // Node already read the MCP config into `mcpServers`.
+        // The caller already read the MCP config into `mcpServers`.
         load_default_mcp: false,
         has_explicit_mcp: false,
         coc_home: text(&request.prop("cocHome")),

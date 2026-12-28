@@ -4,7 +4,7 @@
  * documents, and it is an editor.
  *
  *  - GFM (tables, task lists, strikethrough, autolinks); single newlines do not break a paragraph, as on GitHub.
- *  - Fenced code goes through forge's `renderCodeBlock` with highlight.js (line numbers, copy, collapse); `mermaid`
+ *  - Fenced code goes through `renderCodeBlock` with highlight.js (line numbers, copy, collapse); `mermaid`
  *    fences become diagram containers that `useMermaid` renders after mount.
  *  - Raw HTML keeps a safe subset (README-style centered paragraphs, headings, images, picture/source, links,
  *    details, tables); other tags are dropped with their text kept. Relative image paths load through `resolveImage`

@@ -1,9 +1,9 @@
 //! Steady-state conflict resolution: the textual merge, the AI prompt, and
 //! the checks an AI answer must pass.
 //!
-//! Replaces the pure parts of `packages/coc/src/server/sync/sync-conflict.ts`.
-//! The per-file fallback order (AI, then simple, then `--theirs`) is in
-//! [`super::run`]; the AI call itself stays in TypeScript.
+//! Replaces the pure parts of `packages/coc/src/server/sync/sync-conflict.ts`. The
+//! per-file fallback order (AI, then simple, then `--theirs`) is in [`super::run`];
+//! the AI call itself is up to the caller.
 
 use crate::transcripts::turns::js_trim;
 

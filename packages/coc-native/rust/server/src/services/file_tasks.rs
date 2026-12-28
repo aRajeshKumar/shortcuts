@@ -28,7 +28,7 @@ use crate::rpc::{self, Upstream};
 
 const STATUSES: [&str; 4] = ["pending", "in-progress", "done", "future"];
 
-/// The task folders of the repos Node knows.
+/// The task folders of the registered repos.
 #[derive(Clone)]
 pub struct Tasks {
     pub node: Upstream,
@@ -50,7 +50,7 @@ impl Tasks {
         blocking(move || work(repo).map_err(refused)).await
     }
 
-    /// [`Self::with`] for a change, which Node then hears of.
+    /// [`Self::with`] for a change, which the rest of the server then hears of.
     async fn change<T: Send + 'static>(
         &self,
         id: &str,

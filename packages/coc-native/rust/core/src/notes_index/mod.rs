@@ -72,8 +72,8 @@ impl IndexedText {
 struct IndexedDocument {
     path: String,
     basename: IndexedText,
-    /// An unreadable file still contributes a filename match, matching the
-    /// Node scanner, but has no searchable content lines.
+    /// An unreadable file still contributes a filename match, but has no searchable
+    /// content lines.
     lines: Vec<IndexedText>,
 }
 

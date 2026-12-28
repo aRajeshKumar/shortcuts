@@ -5,7 +5,7 @@
 use std::sync::OnceLock;
 use std::time::Duration;
 
-/// Node's `AbortSignal.timeout(5_000)`.
+/// How long a check may take.
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// What is wrong with a proxy, for the user.
@@ -34,7 +34,7 @@ pub async fn check(base_url: &str) -> Result<(), Problem> {
     };
     let url = format!("{}/health", base_url.trim_end_matches('/'));
     let client = client().map_err(|_| unreachable())?;
-    // The body is never read: Node cancels it, dropping the response does too.
+    // The body is never read: dropping the response cancels it.
     let response = client.get(url).send().await.map_err(|_| unreachable())?;
     let status = response.status();
     if !status.is_success() {
@@ -46,8 +46,8 @@ pub async fn check(base_url: &str) -> Result<(), Problem> {
     Ok(())
 }
 
-/// One client for every check. Like Node's `fetch`: no proxy from the
-/// environment, redirects answered as they are (`redirect: 'manual'`).
+/// One client for every check: no proxy from the environment, redirects answered as
+/// they are.
 fn client() -> Result<&'static reqwest::Client, String> {
     static CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
     CLIENT

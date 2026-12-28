@@ -1,7 +1,6 @@
-//! Replays `fixtures/schedule_store/golden.json`, recorded from coc's
-//! pre-port TypeScript: js-yaml's `dump`, ScheduleYamlPersistence's writes,
-//! the `.github/schedules/` writer and the snapshot repository's schedule
-//! files and `schedule_runs` rows.
+//! Replays `fixtures/schedule_store/golden.json`: js-yaml's `dump`,
+//! ScheduleYamlPersistence's writes, the `.github/schedules/` writer and the
+//! snapshot repository's schedule files and `schedule_runs` rows.
 
 use std::path::Path;
 

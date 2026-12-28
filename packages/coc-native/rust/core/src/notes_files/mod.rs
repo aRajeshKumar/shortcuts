@@ -12,8 +12,7 @@
 //! in [`crate::notes_fs::sorted`]. coc keeps the workspace and preference
 //! lookups, the timers and the watch subscriptions.
 //!
-//! `rust/core/tests/fixtures/notes_files/golden.json` pins the TypeScript
-//! this replaced.
+//! `rust/core/tests/fixtures/notes_files/golden.json` pins the answers.
 
 pub mod attachments;
 pub mod comments;

@@ -108,8 +108,8 @@ fn the_markdown_suffix_check_is_case_sensitive_like_the_typescript() {
 
 #[test]
 fn a_hidden_markdown_file_is_still_a_page() {
-    // Only directories are filtered on the leading dot; `.secret.md` matched
-    // the file branch in the TypeScript and still does here.
+    // Only directories are filtered on the leading dot; `.secret.md` matched the file
+    // branch in older releases and still does here.
     let dir = temp_dir();
     write(dir.path(), ".secret.md", "hi");
 
@@ -255,8 +255,8 @@ fn a_selected_root_skips_symlinked_entries() {
 
 #[test]
 fn the_default_root_keeps_a_symlinked_markdown_file_as_a_page() {
-    // `Dirent.isDirectory()` is false for a link, so the TypeScript's filter
-    // let a `*.md` link through the file branch and dropped a linked folder.
+    // `Dirent.isDirectory()` is false for a link, so older releases' filter let a
+    // `*.md` link through the file branch and dropped a linked folder.
     let dir = temp_dir();
     let root = dir.path();
     if !can_symlink(root) {

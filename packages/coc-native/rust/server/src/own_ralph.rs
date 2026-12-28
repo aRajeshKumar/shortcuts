@@ -119,7 +119,7 @@ impl OwnAnswers {
                 self.changes.tell("ralph-session-changed", body);
                 Ok(json!(true))
             }
-            // Nobody waits for it, in Node neither.
+            // Nobody waits for it.
             "ralph-admitted" => Ok(json!(true)),
             _ => return None,
         })

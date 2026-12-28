@@ -51,11 +51,11 @@ use crate::services::sandbox_reads::{rule, sandbox_record};
 use crate::services::sandbox_results::THREADS;
 use crate::watch_checks::{NotRead, WatchChecks};
 
-/// How long to wait before a due watch that could not be read, written or
-/// passed to Node tries again.
+/// How long to wait before a due watch that could not be read, written or passed on
+/// tries again.
 const TRY_AGAIN_MS: f64 = 60_000.0;
 
-/// Why a fix is not sent, as Node's action executor says it.
+/// Why a fix is not sent.
 const MOVED: &str = "PR repair owner workspace is missing or changed";
 
 const SANDBOX_PREFIX: &str = "sandbox-";
@@ -83,11 +83,11 @@ pub type Judge =
 
 struct Shared {
     chats: ChatDatabase,
-    /// `None` while Node sends the chats their messages.
+    /// Gives the chats their messages.
     delivery: ChatDelivery,
     /// What time it is, in milliseconds.
     now: fn() -> f64,
-    /// Set once Node is healthy; no clock runs before.
+    /// Set once the server has started; no clock runs before.
     node: OnceLock<Upstream>,
     /// Whether the watches are on: `None` until they started.
     known: tokio::sync::watch::Sender<Option<bool>>,
@@ -308,8 +308,7 @@ impl PrWatches {
         Ok(())
     }
 
-    /// What Node's `done` does: a fix the watch sent ended
-    /// ([`crate::turn_after`] says so for a turn that ran here).
+    /// A fix the watch sent ended ([`crate::turn_after`] says so).
     pub async fn action_done(
         &self,
         id: String,
@@ -358,7 +357,7 @@ impl PrWatches {
         })
     }
 
-    /// What Node's `release` does: drop a fix that was out of date before it ran.
+    /// Drop a fix that was out of date before it ran.
     pub async fn release_stale(
         &self,
         id: String,
@@ -537,7 +536,7 @@ impl PrWatches {
         });
         let Some(keep) = stopped.await? else { return Ok(()) };
         self.changed(id.clone()).await;
-        // Node reads the row to tell the pages, so it goes only then.
+        // The row is read to tell the pages, so it goes only then.
         self.tell("trigger-disarmed", &id).await;
         if !keep {
             self.0.chats.transaction(move |database| trigger::delete(database, &id)).await?;
@@ -860,9 +859,9 @@ impl PrWatches {
         self.0.delivery.hand_over(node, &Message { chat: &chat, note, name: None }).await
     }
 
-    /// Send the fix a watch holds and record how that went; the inner error is
-    /// the chat's. When Node goes away meanwhile, the fix stays pending under the
-    /// same receipt, which a chat takes only once.
+    /// Send the fix a watch holds and record how that went; the inner error is the
+    /// chat's. When the server stops meanwhile, the fix stays pending under the same
+    /// receipt, which a chat takes only once.
     async fn deliver(
         &self,
         node: &Upstream,
@@ -1394,8 +1393,8 @@ fn keyed_text(outcome: &Js, name: &str) -> Option<KeyedText> {
     }
 }
 
-/// Whether Node added the text to the turn it runs (or had done so). A failure
-/// leaves the text for the next look.
+/// Whether the running turn took the text (or had done so). A failure leaves the
+/// text for the next look.
 async fn node_steers(node: &Upstream, id: &str, watch: &Watch, receipt: &str, text: &str) -> bool {
     let body = json!({ "trigger": watch.text(), "receiptId": receipt, "text": text });
     match rpc::query_and_wait(node, "pr-watch-steer", &body).await {

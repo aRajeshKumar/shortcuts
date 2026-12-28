@@ -10,11 +10,10 @@
 //! queue and running the extension during a publication are the server's: coc's,
 //! or coc-server's `canvas_extensions`.
 //!
-//! Failures are `canvas::fsx::Failure`s: the JavaScript error class, Node
-//! `code` and message the TypeScript threw.
+//! Failures are `canvas::fsx::Failure`s: the JavaScript error class, Node `code`
+//! and message older releases threw.
 //!
-//! `rust/core/tests/fixtures/canvas_extensions/golden.json` pins the
-//! TypeScript this replaced.
+//! `rust/core/tests/fixtures/canvas_extensions/golden.json` pins the answers.
 
 pub mod discovery;
 pub mod generated;

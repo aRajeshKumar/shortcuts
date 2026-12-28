@@ -1,4 +1,5 @@
-//! The front answers `GitService`; a (fake) Node server hears what changed.
+//! The front answers `GitService`; a stand-in for the rest of the server hears what
+//! changed.
 
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -24,7 +25,8 @@ use coc_server::services::{Answer, Code, Codec, Registry, Route};
 use coc_server::stores::Stores;
 use serde_json::json;
 
-/// The path of each request the fake Node server got; an event's trigger.
+/// The path of each request the stand-in for the rest of the server got; an event's
+/// trigger.
 type Seen = Arc<Mutex<Vec<String>>>;
 
 const EVENT: &str = "/event/git-changed";
@@ -541,14 +543,14 @@ async fn answers_a_commit_with_its_chat_once_the_chat_database_is_open() {
     assert_eq!(unbound["commit"]["chatId"], serde_json::Value::Null);
     assert_eq!(unbound["files"][0]["path"], "a.txt");
 
-    // As Node does: another connection to the file binds the chat.
+    // Another connection to the file binds the chat.
     let node_side = Database::open(data.path().join("processes.db"), false).unwrap();
     let bindings = ChatBindings::new(node_side, BoundTo::Commit);
     bindings.bind("other", &sha, "chat-2", "2026-01-01T00:00:00.000Z").unwrap();
     bindings.bind("r", &sha, "chat-1", "2026-01-01T00:00:00.000Z").unwrap();
     assert_eq!(answer().await["commit"]["chatId"], "chat-1");
 
-    // Its own operations: only the chat's change is told to Node.
+    // Its own operations: only the chat's change is told to the rest of the server.
     let node_side = Database::open(data.path().join("processes.db"), false).unwrap();
     let context = json!({ "commitHash": sha, "commitMessage": "first" });
     let metadata = json!({ "type": "chat", "workspaceId": "r", "commitChat": context, "kept": 1 });
@@ -609,7 +611,7 @@ async fn lists_and_removes_the_worktrees_while_the_setting_is_on() {
     let data = tempfile::tempdir().unwrap();
     open_chats(&stores, data.path(), &folder).await;
 
-    // As Node does: another connection to the file makes the worktree.
+    // Another connection to the file makes the worktree.
     let node_side = Database::open(data.path().join("processes.db"), false).unwrap();
     let made = Worktrees::new(node_side, data.path().to_string_lossy()).unwrap();
     let input = Js::parse(r#"{"workspaceId":"r","runId":"run-1","slug":"Fix it"}"#).unwrap();
@@ -670,15 +672,16 @@ async fn network_operations_use_the_repos_account_or_fail() {
     assert_eq!(run(r#""push":{"setUpstream":true}"#).await, r#"{"success":true}"#);
     assert_eq!(triggers(&seen), ["push"]);
 
-    // Node can't say which account the repo uses: Git does not run.
+    // The rest of the server can't say which account the repo uses: Git does not run.
     let answers = root.join(".git/account-context.json");
     std::fs::write(&answers, "{}").unwrap();
     let answer = run(r#""fetch":{}"#).await;
     assert!(answer.contains("cannot tell which account this repo uses"), "{answer}");
     assert!(!answer.contains("success"), "{answer}");
 
-    // Node says the repo uses `me`, whose token is not on this server yet. The
-    // origin stays a folder, so an operation that ran Git would succeed.
+    // The rest of the server says the repo uses `me`, whose token is not on this
+    // server yet. The origin stays a folder, so an operation that ran Git would
+    // succeed.
     let locks = data.path().join("locks");
     #[cfg_attr(not(unix), allow(unused_mut))]
     let mut private = std::fs::DirBuilder::new();

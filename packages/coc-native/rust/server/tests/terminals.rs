@@ -203,7 +203,8 @@ async fn refuses_what_node_refuses() {
     assert_eq!(page.json().await["message"], "Failed to validate workspace");
 }
 
-/// Only this computer's own pages get in, and no request reaches Node.
+/// Only this computer's own pages get in, and no request reaches the rest of the
+/// server.
 #[tokio::test]
 async fn refuses_other_pages() {
     let (data, root) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());

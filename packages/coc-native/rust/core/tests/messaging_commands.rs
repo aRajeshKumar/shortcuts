@@ -1,6 +1,5 @@
-//! Chat command replies and job notices of the Teams and WhatsApp bridges,
-//! replayed against what the TypeScript they replaced produced
-//! (`fixtures/messaging_commands/golden.json`).
+//! Chat command replies and job notices of the Teams and WhatsApp bridges, replayed
+//! against recorded answers (`fixtures/messaging_commands/golden.json`).
 
 use std::fs;
 use std::path::Path;

@@ -1,6 +1,6 @@
-//! Replays `fixtures/executor_decisions/profile-golden.json` (what coc's
-//! pre-port TypeScript orchestrator profile, plan save exclusions and turn
-//! performance derivation answered) against `core::executors`.
+//! Replays `fixtures/executor_decisions/profile-golden.json` (what the orchestrator
+//! profile, plan save exclusions and turn performance derivation answered) against
+//! `core::executors`.
 
 use coc_native_core::executors::{orchestrator_profile as profile, plan_save, turn_perf};
 use serde_json::Value;

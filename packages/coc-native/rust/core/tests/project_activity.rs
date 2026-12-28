@@ -1,6 +1,6 @@
-//! Replays `fixtures/project_activity/golden.json` (what coc's pre-port
-//! TypeScript answered) against `core::project_activity`, and checks the
-//! database operations on a real process database.
+//! Replays `fixtures/project_activity/golden.json` (recorded answers) against
+//! `core::project_activity`, and checks the database operations on a real process
+//! database.
 
 use std::collections::HashSet;
 

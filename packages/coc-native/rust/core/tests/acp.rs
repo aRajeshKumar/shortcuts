@@ -1,4 +1,4 @@
-//! The ACP wire layer against the TypeScript connection it replaced.
+//! The ACP wire layer against recorded answers.
 //!
 //! `fixtures/acp/golden.json` was recorded from the pre-port `AcpConnection`
 //! driving `fixtures/acp/fake-agent.cjs` through every `scenarios.json` entry;

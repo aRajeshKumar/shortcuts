@@ -34,8 +34,8 @@ use crate::chats::{Entry, GLOBAL_WORKSPACE};
 use crate::json::{json_struct, struct_json};
 use crate::rpc::send_event;
 
-/// The other fields of a chat, which Node writes.
-const NODE_FIELDS: [&str; 9] = [
+/// The other fields of a chat, which the rest of the server writes.
+const OTHER_FIELDS: [&str; 9] = [
     "project_id",
     "repo_id",
     "metadata",
@@ -250,9 +250,9 @@ impl ChatQueue {
         };
         let has = |path: &str| paths.iter().any(|p| p == path);
         let (record, place) = (of(&CHAT_FIELDS), of(&QUEUE_FIELDS));
-        if paths.is_empty() || record.len() + place.len() + of(&NODE_FIELDS).len() < paths.len() {
+        if paths.is_empty() || record.len() + place.len() + of(&OTHER_FIELDS).len() < paths.len() {
             let known = |path: &&str| {
-                [&CHAT_FIELDS[..], &QUEUE_FIELDS, &NODE_FIELDS].iter().any(|of| of.contains(path))
+                [&CHAT_FIELDS[..], &QUEUE_FIELDS, &OTHER_FIELDS].iter().any(|of| of.contains(path))
             };
             let unknown: Vec<&str> =
                 paths.iter().map(String::as_str).filter(|path| !known(path)).collect();

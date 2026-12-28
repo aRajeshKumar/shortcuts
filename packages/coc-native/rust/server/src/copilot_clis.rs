@@ -61,8 +61,8 @@ type Env = HashMap<String, String>;
 /// What the CLIs are started with.
 #[derive(Clone, Debug)]
 pub struct CliSettings {
-    /// Where the search for `node_modules/@github` starts and walks up from:
-    /// the real folder of CoC's Node entry.
+    /// Where the search for `node_modules/@github` starts and walks up from: the real
+    /// folder of CoC's script.
     pub start_dir: PathBuf,
     /// A program to start instead of the installed runtime (tests).
     pub program: Option<(String, Vec<String>)>,
@@ -72,14 +72,14 @@ pub struct CliSettings {
 }
 
 impl CliSettings {
-    /// For this process, with CoC's Node entry at `entry`.
+    /// For this process, with CoC's script at `entry`.
     pub fn for_process(entry: &Path) -> Option<Self> {
         Self::in_folder(coc_base::paths::real_entry(entry).parent()?)
     }
 
     /// [`for_process`](Self::for_process), looking for the runtime from `start_dir` up.
     pub(crate) fn in_folder(start_dir: &Path) -> Option<Self> {
-        // A value that is no text cannot be Node's either.
+        // A value that is no text can't be passed on.
         let env = std::env::vars_os()
             .filter_map(|(key, value)| Some((key.into_string().ok()?, value.into_string().ok()?)))
             .collect();

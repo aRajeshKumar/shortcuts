@@ -1,6 +1,6 @@
-//! The cards an agent posts with `ask_user` when they are kept here: what is
-//! stored with the chat, what Node is told, and what a restart leaves. That
-//! both owners answer an agent the same is coc's
+//! The cards an agent posts with `ask_user` when they are kept here: what is stored
+//! with the chat, what the rest of the server is told, and what a restart leaves.
+//! What an agent reads is recorded in coc's
 //! `test/conformance/rust-front-chat-turns.conformance.test.ts`.
 
 use crate::common::{Answers, Front, NodeAnswer};
@@ -16,7 +16,7 @@ struct Server {
     _data: tempfile::TempDir,
 }
 
-/// A chat that waits for an old card and an old approval, on a Node that says
+/// A chat that waits for an old card and an old approval, on a server that says
 /// `turn` of its turn and answers a wait with `red`.
 async fn start(turn: Value, shows: bool) -> Server {
     let data = tempfile::tempdir().unwrap();
@@ -92,7 +92,7 @@ impl Server {
         serde_json::from_str(&chat).unwrap()
     }
 
-    /// The operations Node was asked for, with their first argument.
+    /// The operations the rest of the server was asked for, with their first argument.
     fn node_did(&self) -> Vec<(String, Value)> {
         let bodies = self.front.node_got().into_iter();
         let bodies = bodies.filter_map(|(_, body)| serde_json::from_str::<Value>(&body).ok());

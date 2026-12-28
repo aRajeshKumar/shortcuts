@@ -41,7 +41,7 @@ use tokio_util::sync::CancellationToken;
 use crate::chat_database::ChatDatabase;
 use crate::rpc::{self, RpcError, Upstream};
 
-/// What the Node server answers for a repo folder.
+/// The answer for a repo folder.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountScope {
@@ -52,13 +52,13 @@ pub struct AccountScope {
 }
 
 /// Which connected account the repo in folder `root` uses, and where the GitHub
-/// tokens are. Never a token. Ask on every use: repos and projects are Node's.
+/// tokens are. Never a token. Ask on every use: repos and projects change.
 pub async fn account_scope(node: &Upstream, root: &str) -> Result<AccountScope, RpcError> {
     rpc::query_as(node, "account-context", &serde_json::json!({ "root": root })).await
 }
 
-/// The options Node opens the GitHub token store with. Both processes must use
-/// the same ones, or they would not see each other's tokens and locks.
+/// The options the GitHub token store is opened with. They must stay the same
+/// between releases, or saved tokens and their locks would not be found.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TokenStoreScope {
@@ -69,8 +69,7 @@ pub struct TokenStoreScope {
 }
 
 impl TokenStoreScope {
-    /// Where the tokens of `data_dir` are, when no Node server says it: coc's `server/accounts/github-tokens.ts`, with the folder of
-    /// the locks made.
+    /// Where the tokens of `data_dir` are, with the folder of the locks made.
     pub fn of(data_dir: &Path) -> std::io::Result<Self> {
         let coordination_directory = data_dir.join("auth").join("github").join("locks");
         let mut folders = std::fs::DirBuilder::new();
@@ -104,7 +103,7 @@ pub enum CredentialError {
     Failed(String),
     /// The Azure CLI has no token for the account; `code` is auth-sdk's.
     Auth { message: String, code: String },
-    /// The Node server did not say which account the repo uses.
+    /// It is not known which account the repo uses.
     Unavailable,
 }
 

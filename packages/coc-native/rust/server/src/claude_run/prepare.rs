@@ -39,8 +39,8 @@ const PINNED_WARM_MAX: usize = 8;
 /// The hook a turn's CLI calls ([`super::turn`] answers it).
 const AFTER_TOOL: &str = "PostToolUse";
 
-/// Node's answer to `claude-cli` (coc's `server/executors/front-turns.ts`):
-/// the CLI it installed, and the settings that go with it.
+/// The answer to `claude-cli`: the CLI it installed, and the settings that go with
+/// it.
 #[derive(Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub(super) struct Cli {
@@ -695,7 +695,7 @@ mod tests {
         assert_eq!(content("", &[image]).as_array().unwrap().len(), 1);
     }
 
-    /// The starts Node made (`coc/test/agents/claude-launch-parity.test.ts`).
+    /// How Claude Code is started, for a range of settings.
     #[cfg(target_os = "linux")]
     #[test]
     fn the_cli_starts_as_node_starts_it() {

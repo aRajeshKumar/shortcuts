@@ -9,7 +9,7 @@ pub mod health;
 pub mod ssh;
 pub mod ssh_output;
 
-/// An I/O step for the Node shell, applied in order.
+/// An I/O step for the caller, applied in order.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ConnectorEffect {
     /// `setTimer`, `clearTimer`, `kill`, `abort`, `log` or `retry`.

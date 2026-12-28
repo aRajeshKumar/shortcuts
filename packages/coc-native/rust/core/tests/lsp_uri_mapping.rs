@@ -1,6 +1,6 @@
-//! Replays `fixtures/lsp_uri_mapping/golden.json` (what coc's TypeScript
-//! `uri-mapping.ts` answered with Node's POSIX and Windows `path`/`url`)
-//! against `language_servers::uri_mapping`, both flavours on every host.
+//! Replays `fixtures/lsp_uri_mapping/golden.json` (what `uri-mapping.ts`
+//! answered with Node's POSIX and Windows `path`/`url`) against
+//! `language_servers::uri_mapping`, both flavours on every host.
 
 use std::collections::HashMap;
 

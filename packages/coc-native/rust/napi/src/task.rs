@@ -17,7 +17,8 @@ impl<T> Blocking<T> {
         Self { job: Some(Box::new(job)), on_error: None }
     }
 
-    /// Map worker errors on the Node thread, where runtime diagnostics are available.
+    /// Map worker errors on the JavaScript thread, where runtime diagnostics are
+    /// available.
     pub fn map_error(mut self, mapper: impl FnOnce(Env, Error) -> Error + Send + 'static) -> Self {
         self.on_error = Some(Box::new(mapper));
         self

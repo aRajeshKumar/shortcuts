@@ -1,6 +1,5 @@
-//! Replays `fixtures/sandbox_manager/golden.json`, recorded from the pre-port
-//! TypeScript `SandboxManager`. The golden uses POSIX paths, so it runs on
-//! Unix.
+//! Replays `fixtures/sandbox_manager/golden.json`. The golden uses POSIX paths, so
+//! it runs on Unix.
 #![cfg(unix)]
 
 use std::fs;
@@ -133,8 +132,8 @@ fn admission_matches_golden() {
             opts.get("repoLimits").and_then(Value::as_str).unwrap_or(""),
             &requested,
         );
-        // The TypeScript rules compared fractional limits as is; the proved
-        // ones (which CoC already used) round them down.
+        // Older releases compared fractional limits as is; the proved ones (which
+        // CoC already used) round them down.
         if opts.get("repoLimits").and_then(Value::as_str).is_some_and(|t| t.contains("2.5"))
             || opt(opts, "maxSandboxes") == Some(2.5)
         {

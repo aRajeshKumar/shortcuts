@@ -182,7 +182,7 @@ fn fingerprint_skips_git_and_node_modules_and_matches_the_typescript_hash() {
     write(&plugin.join(".git/HEAD"), "ref");
     write(&plugin.join("node_modules/m/index.js"), "1");
     assert_eq!(plugin_content_fingerprint(&plugin).unwrap(), base);
-    // sha256("d:a\0f:a/x.md\0X\0f:b.txt\0B\0"), as the TypeScript fingerprint hashed it.
+    // sha256("d:a\0f:a/x.md\0X\0f:b.txt\0B\0").
     let mut hash = Sha256::new();
     hash.update(b"d:a\0f:a/x.md\0X\0f:b.txt\0B\0");
     assert_eq!(base, hex(&hash.finalize()));

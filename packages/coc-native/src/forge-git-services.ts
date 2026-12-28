@@ -1,8 +1,6 @@
 /**
  * `WorkingTreeService`, `GitRangeService` and the local patch loaders
- * (`loadRangePatch`, `loadWorkingTreePatch`, ...). Were forge's
- * `git/working-tree-service.ts`, `git/git-range-service.ts` and
- * `diff/{local-patch,remote-patch,diff-utils}.ts`.
+ * (`loadRangePatch`, `loadWorkingTreePatch`, ...).
  *
  * Every method is one call into `rust/core/src/forge_git/services.rs`, which
  * runs git on the host or, for a repository inside a WSL distro, through
@@ -31,7 +29,7 @@ function loadNativeGitServices(): NativeGitServicesAddon {
     );
 }
 
-// ── Types (were forge's git/types.ts and diff/types.ts) ─────────────────────
+// ── Types ─────────────────────────────────────────────────────────────────────
 
 /** Git change status types matching git's porcelain output. */
 export type GitChangeStatus = Bindings.GitCommitFile['status'];

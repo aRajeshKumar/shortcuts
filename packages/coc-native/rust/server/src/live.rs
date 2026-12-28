@@ -39,7 +39,7 @@ pub const TOPICS: [&str; 16] = [
     "config",
 ];
 
-/// How long a new subscription waits for the stream to Node.
+/// How long a new subscription waits for the stream of changes.
 const CONNECT_WAIT: Duration = Duration::from_secs(10);
 const RECONNECT_DELAY: Duration = Duration::from_secs(1);
 
@@ -70,7 +70,7 @@ pub struct Change {
     pub ids: Vec<String>,
 }
 
-/// The stream to Node is gone, so changes may have been missed.
+/// The stream of changes broke, so changes may have been missed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Lost;
 
@@ -79,7 +79,7 @@ pub struct ChangeFeed(Arc<Shared>);
 
 struct Shared {
     subscribers: Mutex<Subscribers>,
-    /// Whether the stream to Node is open.
+    /// Whether the stream of changes is open.
     connected: watch::Sender<bool>,
 }
 
@@ -100,7 +100,7 @@ struct Pending {
 }
 
 impl ChangeFeed {
-    /// A feed that follows Node's for as long as this process runs.
+    /// A feed that follows the server's changes for as long as this process runs.
     pub fn follow(node: Upstream) -> Self {
         let feed = Self(Arc::new(Shared {
             subscribers: Mutex::default(),
@@ -117,7 +117,7 @@ impl ChangeFeed {
         feed
     }
 
-    /// Pass on Node's signals until the stream breaks.
+    /// Pass on the changes until the stream breaks.
     async fn receive(&self, node: &Upstream) -> RpcError {
         let mut lines = match rpc::stream(node, "changes", &json!({})).await {
             Ok(lines) => lines,

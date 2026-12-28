@@ -1,5 +1,5 @@
-//! The stateless schedule operations coc calls by name. Arguments and answers
-//! cross as JSON ([`Js`]), in the key order the TypeScript produced.
+//! The stateless schedule operations coc calls by name. Arguments and answers cross
+//! as JSON ([`Js`]), in a fixed key order.
 
 use super::{fire, repo_event_watch, repo_items, tasks};
 use crate::ralph::json::Js;

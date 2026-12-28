@@ -33,7 +33,7 @@ const PATH: &str = "/ws/rpc";
 const FIRST_MESSAGE_TIMEOUT: Duration = Duration::from_secs(10);
 /// A long-lived connection that answered no ping for this long is dropped.
 pub const HEARTBEAT: Duration = Duration::from_secs(60);
-/// The largest message a client may send: Node's (`ws`) own limit.
+/// The largest message a client may send.
 const MAX_MESSAGE: usize = 100 * 1024 * 1024;
 
 pub type Socket = WebSocketStream<TokioIo<Upgraded>>;

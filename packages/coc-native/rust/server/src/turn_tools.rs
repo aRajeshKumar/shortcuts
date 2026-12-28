@@ -174,7 +174,7 @@ pub async fn open(
     Ok(TurnTools { told, tools, approver, open })
 }
 
-/// Asks on a card in the chat of the turn that Node knows as `turn`.
+/// Asks on a card in the chat of the turn `turn`.
 pub fn approver(node: &Upstream, turn: &str) -> Arc<dyn Approver> {
     Arc::new(Card { node: node.clone(), turn: turn.to_owned() })
 }

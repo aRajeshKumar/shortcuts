@@ -488,7 +488,7 @@ async fn a_schedule_s_script_with_no_folder_is_queued_with_its_repo() {
     let task = script_task(&run_of(schedule), &Js::str("run-script"));
     let answer = schedule_task(&server, &task).await;
     let id = answer["id"].as_str().unwrap_or_else(|| panic!("{answer}")).to_owned();
-    // As Node's router finds it; the task keeps its repo and its empty folder.
+    // The task keeps its repo and its empty folder.
     assert_eq!(server.queued(), [(1, "repo".into(), folder("repo"), vec![id.clone()])]);
     let kept = server.queues.0.queues.read(None, |q| q.tasks.task(&id).cloned());
     let kept = kept[0].clone().unwrap();

@@ -3,8 +3,8 @@
 //! checkouts hold with folders on disk.
 //!
 //! The cases are the operations coc asked for, and what its stores and git
-//! answered, while its earlier TypeScript sandbox service and this one went
-//! through the same random sandboxes with the same results.
+//! answered, while its earlier sandbox service and this one went through the same
+//! random sandboxes with the same results.
 
 use std::fs;
 use std::path::{Path, PathBuf};

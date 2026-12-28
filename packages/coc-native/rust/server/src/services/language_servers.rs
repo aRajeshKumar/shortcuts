@@ -57,9 +57,7 @@ pub fn register(registry: &mut Registry, own: Option<&OwnServers>, node: &Upstre
 
 // ── The sessions ───────────────────────────────────────────────────────────
 
-/// A repo's sessions, and what Node knows of this machine: its
-/// `language-servers` answer (coc's
-/// `server/language-servers/front-registration.ts`) while it runs them.
+/// A repo's sessions, and what this machine has: the `language-servers` answer.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Live {

@@ -93,7 +93,7 @@ pub struct OwnTurnTools {
     /// Tells this process's browsers from those of earlier ones.
     browsers: String,
     turns: Mutex<HashMap<String, Turn>>,
-    /// The Node that runs the tool scripts; none where `script_engine` does.
+    /// The Node.js that runs the tool scripts; none where `script_engine` does.
     node: OnceLock<Option<String>>,
     pub(crate) cards: Cards,
     pub(crate) projects: Projects,
@@ -438,7 +438,7 @@ impl OwnTurnTools {
         live.map(|live| live.config).ok_or_else(|| "the settings are not open here".into())
     }
 
-    /// `None`: only Node knows the operation.
+    /// `None`: an unknown operation.
     async fn answer(
         &self,
         turn: &Turn,
@@ -554,9 +554,9 @@ impl OwnTurnTools {
         Ok(Js::Arr(said))
     }
 
-    /// Whether a chat app started the request of the turn, as Node asks its
-    /// relay. It does not wait for messaging: if that is off, not started or
-    /// failed to start, no chat app owns the turn.
+    /// Whether a chat app started the request of the turn. It does not wait for
+    /// messaging: if that is off, not started or failed to start, no chat app owns the
+    /// turn.
     fn in_chat_app(&self, turn: &Turn, batch: Option<&str>) -> bool {
         let request = request_of(turn, batch);
         let started = self.stores.messaging.as_ref().zip(request);

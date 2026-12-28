@@ -561,9 +561,8 @@ pub fn node_path_resolve(win32: bool, path: &str) -> String {
     }
 }
 
-/// Node's `path.resolve(from, path)` for the given flavour, against this
-/// process's working directory when the result is still relative. An empty
-/// `from` is skipped, as Node does.
+/// Node's `path.resolve(from, path)` for the given flavour, against this process's
+/// working directory when the result is still relative. An empty `from` is skipped.
 pub fn node_path_resolve_from(win32: bool, from: &str, path: &str) -> String {
     if win32 {
         win32_resolve(from, &[path])

@@ -2,12 +2,11 @@
 //! [`Database::connect`], a Postgres server ([`crate::postgres`]). Everything
 //! from here to the pools below is SQLite's.
 //!
-//! The Node-facing wrapper keeps this module's synchronous shape: a database
-//! owns one re-entrant writer connection, prepared statements retain the
-//! database rather than borrowing a connection, and a transaction holds the
-//! writer lock while its callback invokes statements recursively. Typed async
-//! store operations can use the bounded read pool without sharing a rusqlite
-//! connection across threads.
+//! The module is synchronous: a database owns one re-entrant writer connection,
+//! prepared statements retain the database rather than borrowing a connection, and
+//! a transaction holds the writer lock while its callback invokes statements
+//! recursively. Typed async store operations can use the bounded read pool without
+//! sharing a rusqlite connection across threads.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -468,12 +467,11 @@ impl Database {
         self.transaction_with(callback)?
     }
 
-    /// Run reads that want one snapshot without waiting behind another
-    /// thread's writer. With the writer free (or held by this thread) the
-    /// callback runs in a transaction on it. While another thread holds it
-    /// (a streaming upsert, say) the callback runs without a transaction and
-    /// each read goes to the read pool on its own snapshot: a few rows may be
-    /// a moment apart, rather than the Node main thread blocking until that
+    /// Run reads that want one snapshot without waiting behind another thread's writer.
+    /// With the writer free (or held by this thread) the callback runs in a transaction
+    /// on it. While another thread holds it (a streaming upsert, say) the callback runs
+    /// without a transaction and each read goes to the read pool on its own snapshot: a
+    /// few rows may be a moment apart, rather than the caller blocking until that
     /// writer commits.
     pub fn read_transaction<T>(&self, callback: impl FnOnce() -> Result<T>) -> Result<T> {
         let inner = match &self.engine {
@@ -605,12 +603,11 @@ impl Database {
 
     /// Checkpoint the WAL from a thread of its own instead of on commit.
     ///
-    /// SQLite's auto-checkpoint runs inside whichever commit crosses 1000 WAL
-    /// pages, while that commit still holds the writer: on a large database
-    /// on a slow disk it took seconds, and every synchronous statement on the
-    /// Node main thread (so the whole server) waited for it. A PASSIVE
-    /// checkpoint on a separate connection runs alongside the writer and
-    /// readers. Idempotent; a no-op for `:memory:` and read-only databases.
+    /// SQLite's auto-checkpoint runs inside whichever commit crosses 1000 WAL pages,
+    /// while that commit still holds the writer: on a large database on a slow disk it
+    /// took seconds, and every other write waited for it. A PASSIVE checkpoint on a
+    /// separate connection runs alongside the writer and readers. Idempotent; a no-op
+    /// for `:memory:` and read-only databases.
     pub fn checkpoint_in_background(&self, interval: Duration) -> Result<()> {
         let inner = self.file()?;
         let Some(readers) = &inner.readers else { return Ok(()) };
@@ -730,14 +727,12 @@ impl Statement {
         })
     }
 
-    /// Run a read on the writer when this thread can take it at once (it is
-    /// free, or this thread already holds it inside a transaction), else on
-    /// a pooled read connection. Another thread holding the writer (a
-    /// streaming-turn upsert, a WAL checkpoint) used to stall every
-    /// synchronous read on the Node main thread, and with it the whole
-    /// server, for as long as that write took. In WAL mode a read connection
-    /// sees every committed write and never waits for the writer. Statements
-    /// that might write, or that only the writer can prepare (temp tables),
+    /// Run a read on the writer when this thread can take it at once (it is free, or
+    /// this thread already holds it inside a transaction), else on a pooled read
+    /// connection. Another thread holding the writer (a streaming-turn upsert, a WAL
+    /// checkpoint) would stall every read for as long as that write took. In WAL mode a
+    /// read connection sees every committed write and never waits for the writer.
+    /// Statements that might write, or that only the writer can prepare (temp tables),
     /// still wait for the writer.
     fn with_reader<T>(&self, operation: impl Fn(&Connection) -> Result<T>) -> Result<T> {
         let inner = self.database.file()?;

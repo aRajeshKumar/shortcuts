@@ -1,12 +1,11 @@
 /**
  * N-API boundary tests for the process store's domain mapping.
  *
- * `rust/core/tests/process_mapping.rs` pins `store::domain` against forge's
- * pre-port `SqliteProcessStore` (golden.json); dates there are only checked
+ * `rust/core/tests/process_mapping.rs` pins `store::domain` against
+ * golden.json; dates there are only checked
  * for presence. This replays the raw-row cases through `NativeProcessStore`'s
  * domain reads, where `Date`s are revived, and compares everything: values,
- * `Date`s and key order. forge's `sqlite-process-store-golden.test.ts`
- * replays the whole golden through the store.
+ * `Date`s and key order.
  */
 
 import * as fs from 'node:fs';
@@ -62,7 +61,7 @@ function expectSame(actual: unknown, expected: unknown): void {
 }
 
 describe('process store domain reads (golden)', () => {
-    it('maps process rows as forge did', async () => {
+    it('maps process rows', async () => {
         const { db, store } = open();
         for (const item of golden.processRows) {
             insert(db, 'processes', item.row);
@@ -82,7 +81,7 @@ describe('process store domain reads (golden)', () => {
         }
     });
 
-    it('maps turn rows as forge did', async () => {
+    it('maps turn rows', async () => {
         const { db, store } = open();
         insert(db, 'processes', golden.turnProcessRow);
         for (const item of golden.turnRows) insert(db, 'conversation_turns', item.row);
@@ -97,7 +96,7 @@ describe('process store domain reads (golden)', () => {
         });
     });
 
-    it('maps workspace rows as forge did', () => {
+    it('maps workspace rows', () => {
         const { db, store } = open();
         for (const item of golden.workspaceRows) insert(db, 'workspaces', item.row);
         const read = store.getDomainWorkspaces();

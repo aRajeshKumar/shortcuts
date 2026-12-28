@@ -33,13 +33,13 @@ use crate::chat_database::ChatDatabase;
 use crate::internal::{ChannelError, ErrorCode};
 use crate::turn_writes::Reply;
 
-/// How often a running turn's stream gets a `ping` line, so a Node that went
-/// away is noticed on a quiet turn.
+/// How often a running turn's stream gets a `ping` line, so a reader that went away
+/// is noticed on a quiet turn.
 pub const HEARTBEAT: Duration = Duration::from_secs(10);
-/// Lines buffered per turn before the turn waits for Node to read them.
+/// Lines buffered per turn before the turn waits for its reader.
 const LINE_QUEUE: usize = 1024;
 
-/// How long `models` may run, as Node's `execFile` timeout.
+/// How long `models` may run.
 pub const MODELS_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// A running turn: its client, its handle there, where an answered approval
@@ -67,10 +67,10 @@ impl TurnHandle {
     }
 }
 
-/// The running turns, by Node's run id.
+/// The running turns, by run id.
 type Runs = Arc<Mutex<HashMap<String, TurnHandle>>>;
 
-/// The Codex clients and running turns this process holds for Node.
+/// The Codex clients and running turns this process holds.
 #[derive(Clone, Default)]
 pub struct CodexTurns {
     clients: Arc<Mutex<HashMap<String, Arc<CodexClient>>>>,
@@ -235,7 +235,7 @@ pub(crate) async fn start_turn(
         diff_directory,
         reply,
     } = start;
-    // The files dirty before the turn, as Node's `fileDiffs.start()`.
+    // The files dirty before the turn.
     let mut diffs = FileDiffTracker::new(diff_directory.clone());
     if diff_directory.is_some() {
         diffs = tokio::task::spawn_blocking(move || {
@@ -365,7 +365,7 @@ impl CodexTurns {
 
         let (lines, answer) = mpsc::channel(LINE_QUEUE);
         tokio::spawn(async move {
-            // Once Node is gone the turn is interrupted, and runs to its end
+            // Once the reader is gone the turn is interrupted, and runs to its end
             // unread.
             let mut gone = false;
             loop {
@@ -438,7 +438,7 @@ impl Timers {
         self.state.activity(now);
     }
 
-    /// The timeout that ran out, if one did: its kind and Node's message.
+    /// The timeout that ran out, if one did: its kind and message.
     fn fired(&mut self, blocked: bool) -> Option<(&'static str, String)> {
         let now = self.now();
         for kind in self.state.take_due(now) {
@@ -485,8 +485,7 @@ fn optional_ms(body: &Value, key: &str) -> Result<f64, ChannelError> {
     }
 }
 
-/// Node's `execFile(command, [...prefixArgs, ...args], {timeout})`: stdout
-/// on a clean exit, else the message Node's error carries.
+/// Runs `command` with `args`: stdout on a clean exit, else the error's message.
 pub(crate) async fn exec_file(
     spawn: &CodexAppServerSpawnOptions,
     args: &[&str],
@@ -513,8 +512,8 @@ pub(crate) async fn exec_file(
         .chain(argv.iter().map(String::as_str))
         .collect::<Vec<_>>()
         .join(" ");
-    // A run past the timeout is killed (dropping the child) and fails as
-    // Node's does, with what it wrote to stderr so far unknown: none.
+    // A run past the timeout is killed (dropping the child) and fails, with what it
+    // wrote to stderr so far unknown: none.
     let Ok(output) = tokio::time::timeout(timeout, child.wait_with_output()).await else {
         return Err(format!("Command failed: {line}\n"));
     };
@@ -529,7 +528,7 @@ pub(crate) async fn exec_file(
 
 /// Why a turn's stream stopped early.
 enum Stop {
-    /// Node is gone: the turn was cancelled.
+    /// The reader is gone: the turn was cancelled.
     Gone,
     /// The turn failed with this message (a Codex `turn.failed` or `error`).
     Failed(String),
@@ -569,7 +568,7 @@ impl Run {
                                 return;
                             }
                             Err(Stop::Failed(message)) => {
-                                // Node's loop threw here, which cancelled the turn.
+                                // The turn can't go on.
                                 self.client.cancel(self.turn);
                                 let _ = self.send(Out::error(message)).await;
                                 return;
@@ -639,7 +638,7 @@ impl Run {
             TurnOutput::Done => {
                 let actions = self.exec.finish();
                 self.apply(actions).await?;
-                // Node's Codex service ends a reply with an empty chunk.
+                // An empty chunk ends a reply.
                 self.write_chunk("").await;
                 self.send(Out::Done {
                     response: self.exec.response(),
@@ -688,7 +687,7 @@ impl Run {
         Ok(())
     }
 
-    /// `{changes, diff?}` for a finished file change, as Node built it.
+    /// `{changes, diff?}` for a finished file change.
     async fn enrich(&mut self, changes: &str) -> Json {
         let changes = Json::parse(changes).unwrap_or(Json::Arr(Vec::new()));
         let paths: Vec<String> = changes

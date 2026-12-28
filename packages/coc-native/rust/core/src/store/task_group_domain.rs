@@ -1,14 +1,13 @@
-//! Task-group rows to and from the records forge's callers work with.
+//! Task-group rows to and from the records.
 //!
 //! Reads turn `task_groups` and `task_group_members` rows into the JSON of a
 //! `TaskGroupRecord`, `TaskGroupSummaryRecord` (record plus `childCount` and
-//! `children`) or `TaskGroupChildLink`: camelCase keys in the order the
-//! TypeScript mapping wrote them, absent values left out, an unknown status
-//! read as `draft`, `extra` kept only when it parses to an object or array.
-//! Writes take `JSON.stringify` of a record, or of a partial update that is
-//! merged over the stored record (`extra` shallow-merged, as `{ ...a, ...b }`
-//! does). Ported from forge's `task-group-store.ts`;
-//! `tests/fixtures/queue_domain/golden.json` pins the TypeScript it replaced.
+//! `children`) or `TaskGroupChildLink`: camelCase keys in a fixed order, absent
+//! values left out, an unknown status read as `draft`, `extra` kept only when it
+//! parses to an object or array. Writes take `JSON.stringify` of a record, or of a
+//! partial update that is merged over the stored record (`extra` shallow-merged, as
+//! `{ ...a, ...b }` does). Ported from `task-group-store.ts`;
+//! `tests/fixtures/queue_domain/golden.json` pins the answers.
 
 use super::raw_json::{
     array, decode_string, is_one, js_key_order, js_restringify, parse_raw, raw_to_value,

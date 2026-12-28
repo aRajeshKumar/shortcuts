@@ -1,8 +1,7 @@
-//! Replays `fixtures/dreams/golden.json` (what coc's TypeScript dream logic
-//! answered) against `dreams`: the candidate prefilter and fingerprint, every
-//! store operation with the stored lists' JSON text, the analyzer and critic
-//! prompts and answers, and the idle check. `dream_run.rs` replays its
-//! selections and analyses.
+//! Replays `fixtures/dreams/golden.json` (what the dream logic answered) against
+//! `dreams`: the candidate prefilter and fingerprint, every store operation with
+//! the stored lists' JSON text, the analyzer and critic prompts and answers, and
+//! the idle check. `dream_run.rs` replays its selections and analyses.
 
 use std::collections::VecDeque;
 

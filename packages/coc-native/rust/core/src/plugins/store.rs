@@ -3,10 +3,10 @@
 //! `<dataDir>/plugins` ([`super::spec`] has the layout). Repos are pinned to a
 //! commit, downloaded into `tmp/`, and moved into place only when complete.
 //!
-//! Operations that change the state read it, change it and write it back, and
-//! an operation that fails writes nothing. They run one at a time under a lock
-//! on `state.lock`, whichever process runs them: the Node server, `coc-server`
-//! or the `coc plugin` command.
+//! Operations that change the state read it, change it and write it back, and an
+//! operation that fails writes nothing. They run one at a time under a lock on
+//! `state.lock`, whichever process runs them: `coc-server` or the `coc plugin`
+//! command.
 
 use std::fs;
 use std::sync::{Mutex, PoisonError};

@@ -1,6 +1,6 @@
-//! Schedules started by what happens in a GitHub repo: a fake GitHub, a fake
-//! Node server and the real records. The rules (what counts as new, filters,
-//! Azure DevOps requests) are tested in core.
+//! Schedules started by what happens in a GitHub repo: a fake GitHub, a stand-in
+//! for the rest of the server and the real records. The rules (what counts as new,
+//! filters, Azure DevOps requests) are tested in core.
 
 mod common;
 
@@ -157,7 +157,7 @@ impl Server {
         self.runs.changed("ws", "").await;
     }
 
-    /// Let `minutes` pass and look once; answers the status Node got.
+    /// Let `minutes` pass and look once; answers the status the rest of the server got.
     async fn poll(&self, minutes: i64) -> Value {
         NOW.fetch_add(minutes * MINUTE, Ordering::SeqCst);
         let seen = self.statuses().len();
@@ -170,7 +170,10 @@ impl Server {
     fn statuses(&self) -> Vec<Value> {
         let mut got = self.got.lock().unwrap();
         got.extend(self.front.node_got());
-        assert!(!got.iter().any(|(_, body)| body.contains("fake-token")), "no token for Node");
+        assert!(
+            !got.iter().any(|(_, body)| body.contains("fake-token")),
+            "no token for the rest of the server"
+        );
         let events = got.iter().filter(|(path, _)| path.ends_with("event/repo-event-status"));
         let status = events.map(|(_, body)| {
             let body: Value = serde_json::from_str(body).unwrap();

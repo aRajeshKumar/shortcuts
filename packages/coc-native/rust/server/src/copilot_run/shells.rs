@@ -36,8 +36,8 @@ impl Run {
         }
     }
 
-    /// After a turn: tell Node about shells that outlive it, so the chat still
-    /// reads as busy.
+    /// After a turn: tell the rest of the server about shells that outlive it, so the
+    /// chat still reads as busy.
     pub(super) async fn report_leftover_shells(&self) {
         let shells = self.running_shells(LIST_TIMEOUT).await;
         if !shells.is_empty() {

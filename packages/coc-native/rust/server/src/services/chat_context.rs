@@ -270,7 +270,7 @@ mod tests {
     use super::*;
     use crate::task_queues::tests::Node;
 
-    /// The rest is compared with Node's answers in coc's
+    /// The rest is in coc's
     /// `test/conformance/rust-front-chat-context.conformance.test.ts`.
     #[tokio::test]
     async fn a_waiting_chat_has_its_place_in_the_queue() {

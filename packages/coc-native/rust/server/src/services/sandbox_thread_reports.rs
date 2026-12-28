@@ -8,6 +8,7 @@
 //! is no other way. The rules are core's `sandboxes::project_threads`.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -86,7 +87,11 @@ impl Listing {
     }
 }
 
-type Read = Shared<BoxFuture<'static, Option<Arc<Listing>>>>;
+#[derive(Clone)]
+struct Read {
+    future: Shared<BoxFuture<'static, Option<Arc<Listing>>>>,
+    watching: Arc<AtomicBool>,
+}
 
 /// Per host and origin: the read in flight and the last good listing.
 #[derive(Default)]
@@ -387,9 +392,8 @@ impl ThreadReports {
 
     /// A host's sandboxes for one origin; callers at once share one read.
     /// Once a host has answered, a read slower than [`LISTING_WAIT`] gives
-    /// the last answer and goes on in the background. One never listed yet
-    /// that takes longer is `Pending`, and dashboards hear of `project` when
-    /// it lands.
+    /// the last answer and goes on in the background. Dashboards hear of
+    /// `project` when a different listing lands, or the first read finishes.
     async fn live(&self, server: &str, host: &Host, (project, origin): (&str, &str), ids: Vec<String>) -> Live {
         let key = format!("{server}\u{0}{origin}");
         if let Some(last) = self.unchanged(server, &key) {
@@ -430,28 +434,34 @@ impl ThreadReports {
                         }
                         cached.last.clone()
                     });
-                    let read = async move { task.await.ok().flatten() }.boxed().shared();
+                    let read = Read {
+                        future: async move { task.await.ok().flatten() }.boxed().shared(),
+                        watching: Arc::new(AtomicBool::new(false)),
+                    };
                     cached.read = Some(read.clone());
                     read
                 }
             };
             (read, last)
         };
-        match tokio::time::timeout(LISTING_WAIT, read.clone()).await {
+        match tokio::time::timeout(LISTING_WAIT, read.future.clone()).await {
             Ok(Some(listing)) => Live::Listed(listing),
             Ok(None) => Live::Failed,
-            Err(_) => match last {
-                Some(last) => Live::Listed(last),
-                None => {
-                    // First listing ran late: the list is read again once it lands.
+            Err(_) => {
+                if !read.watching.swap(true, Ordering::SeqCst) {
+                    let shown = last.clone();
                     let (reports, project) = (self.clone(), project.to_owned());
                     tokio::spawn(async move {
-                        read.await;
-                        reports.signal(&project).await;
+                        let landed = read.future.await;
+                        if shown.as_ref().is_none_or(|shown| {
+                            landed.as_ref().is_some_and(|landed| shown.sandboxes != landed.sandboxes)
+                        }) {
+                            reports.signal(&project).await;
+                        }
                     });
-                    Live::Pending
                 }
-            },
+                last.map_or(Live::Pending, Live::Listed)
+            }
         }
     }
 

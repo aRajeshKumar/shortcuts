@@ -21,6 +21,7 @@ use coc_server::services::sandbox_thread_reports::{Parts as ReportParts, ThreadR
 use coc_server::stores::Stores;
 use coc_server::task_queues::TaskQueues;
 use serde_json::{json, Value};
+use tokio::sync::Semaphore;
 
 /// The end of the runs: one minute before the test run began, so the runs stay
 /// recent for the ledger's limit. All other times are given as a distance to it.
@@ -50,6 +51,8 @@ struct Far {
     silent: Vec<&'static str>,
     /// The methods whose answers are too late now.
     late: Vec<&'static str>,
+    /// Hold a listing until the test lets it answer.
+    listing_gate: Option<Arc<Semaphore>>,
 }
 
 /// The other server, whose chat `c1` failed.
@@ -66,8 +69,14 @@ impl There {
             "branch": "coc/fix", "createdAt": before_end(3600000),
             "origin": { "server": "here", "project": "group-p" },
         });
-        let far =
-            Far { sandbox, chat: Value::Null, messages: vec![], silent: vec![], late: vec![] };
+        let far = Far {
+            sandbox,
+            chat: Value::Null,
+            messages: vec![],
+            silent: vec![],
+            late: vec![],
+            listing_gate: None,
+        };
         let there = Self { calls: Arc::default(), far: Arc::new(Mutex::new(far)) };
         there.ran(ended(), "failed", Some("It broke."), "boom");
         there
@@ -153,7 +162,13 @@ impl Inbound for There {
         };
         let body = BASE64_STANDARD.encode(answer.to_string());
         let answer = json!({ "status": 200, "header": {}, "trailer": {}, "body": body });
-        Box::pin(async move { Ok(Some(answer.to_string())) })
+        let gate = (method == "ListSandboxes").then(|| far.listing_gate.clone()).flatten();
+        Box::pin(async move {
+            if let Some(gate) = gate {
+                gate.acquire().await.unwrap().forget();
+            }
+            Ok(Some(answer.to_string()))
+        })
     }
 }
 
@@ -729,6 +744,63 @@ async fn a_host_whose_listing_is_late_keeps_its_threads_online_and_one_that_fail
     server.there.silent(&["ListSandboxes"]);
     let listed = threads().await;
     assert_ne!(listed["threads"][0]["online"], true, "{listed}");
+}
+
+async fn late_listing_signal(changed: bool) {
+    let server = start().await;
+    server.patch(json!({ "report": null }));
+    server.there.lists(json!({ "status": "running", "endTime": null }));
+    server.listed().await;
+    let reports = server.starts.reports();
+    let host = server.link()["serverId"].as_str().unwrap().to_owned();
+    let listing = |value: &coc_native_core::ralph::json::Js| {
+        value.prop("servers").prop(&host).prop("sandboxes")
+    };
+    let before = listing(&reports.front_listing("group-p").await.unwrap());
+    let gate = Arc::new(Semaphore::new(0));
+    {
+        let mut far = server.there.far.lock().unwrap();
+        far.listing_gate = Some(gate.clone());
+        if changed {
+            far.sandbox["title"] = json!("Updated");
+        }
+    }
+    server.front.node_got();
+    let calls = server.asked("ListSandboxes").len();
+    let reads =
+        futures_util::future::join_all((0..2).map(|_| reports.front_listing("group-p"))).await;
+    for read in reads {
+        assert_eq!(listing(&read.unwrap()), before);
+    }
+    assert_eq!(server.asked("ListSandboxes").len(), calls + 1);
+    assert!(!server.front.node_got().iter().any(|(path, _)| path == "/event/sandbox-saved"));
+
+    server.there.far.lock().unwrap().listing_gate = None;
+    gate.add_permits(1);
+    let landed = listing(&reports.front_listing("group-p").await.unwrap());
+    assert_eq!(landed != before, changed);
+    tokio::time::sleep(Duration::from_millis(250)).await;
+    let events: Vec<_> = server
+        .front
+        .node_got()
+        .into_iter()
+        .filter(|(path, _)| path == "/event/sandbox-saved")
+        .collect();
+    assert_eq!(events.len(), usize::from(changed), "{events:?}");
+    if changed {
+        let body: Value = serde_json::from_str(&events[0].1).unwrap();
+        assert_eq!(body["workspaceId"], "group-p");
+    }
+}
+
+#[tokio::test]
+async fn a_changed_late_listing_signals_the_project_once() {
+    late_listing_signal(true).await;
+}
+
+#[tokio::test]
+async fn an_unchanged_late_listing_does_not_signal_the_project() {
+    late_listing_signal(false).await;
 }
 
 #[tokio::test]

@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ADMIN_SETTING_DEFINITIONS, FEATURE_CARD_GROUPS } from '@plusplusoneplusplus/coc-shared/coc';
 import en from '../../src/i18n/locales/en';
@@ -7,6 +9,24 @@ type Texts = Record<string, string>;
 const TRANSLATIONS: Record<string, Record<string, Texts>> = { 'zh-Hans': zhHans };
 const areas = Object.entries(en as Record<string, Texts>);
 const marks = (text: string) => [...new Set(text.match(/\{\{\w+\}\}|<\/?\w+>/g))].sort();
+
+/** Keys written twice in one object of a JSON text; `JSON.parse` keeps only the last. */
+function duplicateKeys(text: string): string[] {
+    const objects: (Set<string> | null)[] = [];
+    const twice: string[] = [];
+    let last = '';
+    for (const [token] of text.matchAll(/"(?:[^"\\]|\\.)*"|[{}[\]:]/g)) {
+        if (token === '{' || token === '[') {objects.push(token === '{' ? new Set() : null);}
+        else if (token === '}' || token === ']') {objects.pop();}
+        else if (token !== ':') {last = token;}
+        else {
+            const keys = objects.at(-1)!;
+            const key = JSON.parse(last) as string;
+            if (keys.has(key)) {twice.push(key);} else {keys.add(key);}
+        }
+    }
+    return twice;
+}
 
 /** The English text for a translated key; a language without a singular form has only `_other`. */
 const pluralBase = (key: string) => key.replace(/_(one|other)$/, '');
@@ -41,4 +61,19 @@ it('has English text for both forms of every counted message', () => {
         .filter(key => !(`${pluralBase(key)}_one` in texts && `${pluralBase(key)}_other` in texts))
         .map(key => `${area}.${key}`));
     expect(odd).toEqual([]);
+});
+
+describe('duplicateKeys', () => {
+    it('finds a key written twice in the same object only', () => {
+        expect(duplicateKeys('{"a": "x", "b": {"a": "y"}, "c": ["a", {"a": 1}], "a": "z:\\"a\\""}')).toEqual(['a']);
+        expect(duplicateKeys('{"a": "{", "b": "a"}')).toEqual([]);
+    });
+});
+
+const LOCALES = resolve(__dirname, '../../src/i18n/locales');
+const files = readdirSync(LOCALES).flatMap(language => readdirSync(resolve(LOCALES, language))
+    .filter(name => name.endsWith('.json')).map(name => `${language}/${name}`));
+
+it.each(files)('writes each key of %s once', file => {
+    expect(duplicateKeys(readFileSync(resolve(LOCALES, file), 'utf8'))).toEqual([]);
 });

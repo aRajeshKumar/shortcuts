@@ -526,7 +526,9 @@ pub(crate) async fn blocking<T: Send + 'static>(
     })
 }
 
-/// The code comes from the message.
+/// The code comes from the message. A refused path or size is the caller's
+/// mistake (`INVALID_ARGUMENT`, as the server's other size limits answer); only
+/// a failed read is `INTERNAL`.
 pub(crate) fn repo_error(error: RepoFilesError) -> Answer {
     // The addon marks it, and `searchContent` strips the mark again.
     let tracked = matches!(error, RepoFilesError::TrackedUnavailable(_));
@@ -534,7 +536,12 @@ pub(crate) fn repo_error(error: RepoFilesError) -> Answer {
     let lower = message.to_ascii_lowercase();
     let code = if matches!(
         error,
-        RepoFilesError::PathTraversal | RepoFilesError::InvalidArg(_) | RepoFilesError::InvalidUtf8
+        RepoFilesError::PathTraversal
+            | RepoFilesError::InvalidArg(_)
+            | RepoFilesError::InvalidUtf8
+            | RepoFilesError::NotADirectory(_)
+            | RepoFilesError::TooLarge(_)
+            | RepoFilesError::TextTooLarge(_)
     )
         || lower.contains("path traversal")
         || lower.starts_with("not a file")
@@ -593,9 +600,23 @@ mod tests {
         assert_eq!(code(RepoFilesError::NotAFile("a".into())), Code::InvalidArgument);
         assert_eq!(code(RepoFilesError::NotFound("a".into())), Code::NotFound);
         assert_eq!(code(RepoFilesError::PathMissing("a".into())), Code::NotFound);
-        assert_eq!(code(RepoFilesError::NotADirectory("a".into())), Code::Internal);
-        assert_eq!(code(RepoFilesError::TooLarge("a".into())), Code::Internal);
-        assert_eq!(code(RepoFilesError::TooLarge("Not Found".into())), Code::NotFound);
+        assert_eq!(code(RepoFilesError::NotADirectory("a".into())), Code::InvalidArgument);
+        assert_eq!(code(RepoFilesError::TooLarge("a".into())), Code::InvalidArgument);
+        assert_eq!(code(RepoFilesError::TextTooLarge("a".into())), Code::InvalidArgument);
+        assert_eq!(code(RepoFilesError::TooLarge("Not Found".into())), Code::InvalidArgument);
+        let io = |kind| RepoFilesError::Io(std::io::Error::new(kind, "disk failed"));
+        assert_eq!(code(io(std::io::ErrorKind::Other)), Code::Internal);
+        assert_eq!(code(io(std::io::ErrorKind::PermissionDenied)), Code::Internal);
+    }
+
+    #[test]
+    fn a_too_large_file_is_refused_with_its_message() {
+        let Answer::Error(error) = repo_error(RepoFilesError::TextTooLarge("big.txt".into())) else {
+            panic!("not an error")
+        };
+        assert_eq!(error.code, Code::InvalidArgument);
+        assert_eq!(error.code.status(), axum::http::StatusCode::BAD_REQUEST);
+        assert_eq!(error.message, "File exceeds maximum size of 10485760 bytes: big.txt");
     }
 
     #[test]

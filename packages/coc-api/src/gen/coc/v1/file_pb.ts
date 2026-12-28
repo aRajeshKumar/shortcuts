@@ -1908,7 +1908,8 @@ export const DocumentKindSchema: GenEnum<DocumentKind> = /*@__PURE__*/
  */
 export enum FileView {
   /**
-   * The file and its content.
+   * The file and its content. INVALID_ARGUMENT for a repo file over 10 MiB of
+   * text or 1 MiB binary or image.
    *
    * @generated from enum value: FILE_VIEW_UNSPECIFIED = 0;
    */

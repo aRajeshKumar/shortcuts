@@ -714,6 +714,41 @@ async fn previews_files_and_reads_them_by_their_server_path() {
     }
 }
 
+/// Over the size cap, or a file listed as a folder: refused with the message,
+/// not an internal error.
+#[tokio::test]
+async fn refuses_a_too_large_file_and_a_file_listed_as_a_folder() {
+    let dirs = dirs();
+    let (registry, _) = front(dirs.data.path(), dirs.repo.path(), false, false).await;
+    let root = json!({ "kind": REPO, "id": "r" });
+    let binary = 1024 * 1024 + 1;
+    let text = 10 * 1024 * 1024 + 1;
+    std::fs::write(dirs.repo.path().join("big.bin"), vec![0u8; binary]).unwrap();
+    std::fs::write(dirs.repo.path().join("big.txt"), vec![b'a'; text]).unwrap();
+    let read = |path: &str| json!({ "root": root, "path": path });
+    for (method, body, code, message) in [
+        (
+            "GetFile",
+            read("big.bin"),
+            Code::InvalidArgument,
+            "File exceeds maximum size of 1048576 bytes: big.bin",
+        ),
+        (
+            "GetFile",
+            read("big.txt"),
+            Code::InvalidArgument,
+            "File exceeds maximum size of 10485760 bytes: big.txt",
+        ),
+        ("ListFiles", read("a.txt"), Code::InvalidArgument, "Not a directory: a.txt"),
+        // Too large to read, but there.
+        ("CreateFile", read("big.txt"), Code::AlreadyExists, "big.txt already exists"),
+    ] {
+        let refusal = refused(&registry, method, body.clone()).await;
+        assert_eq!(refusal, (code, message.to_owned()), "{method} {body}");
+    }
+    assert_eq!(Code::InvalidArgument.status(), StatusCode::BAD_REQUEST);
+}
+
 /// What opens is checked by the conformance test, with a made-up file manager.
 #[tokio::test]
 async fn refuses_to_reveal_files_outside_a_repo() {

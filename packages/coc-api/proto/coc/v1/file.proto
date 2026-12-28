@@ -258,7 +258,8 @@ message FileStorage {
 // repo's task folder or the temp folder: PERMISSION_DENIED outside those,
 // NOT_FOUND when missing.
 enum FileView {
-  // The file and its content.
+  // The file and its content. INVALID_ARGUMENT for a repo file over 10 MiB of
+  // text or 1 MiB binary or image.
   FILE_VIEW_UNSPECIFIED = 0;
   // A preview: a file's first lines (see lines), an image, or a folder's
   // first entries. INVALID_ARGUMENT for binary files and files over 16 MiB.

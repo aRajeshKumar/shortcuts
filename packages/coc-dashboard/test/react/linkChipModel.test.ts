@@ -62,6 +62,19 @@ describe('parsePrLinkHref', () => {
     });
 });
 
+describe('thread links from the AI\'s tools', () => {
+    it('reads the owning server, workspace and chat', () => {
+        expect(parseChatLinkHref('#chat-references/srv%201/sandbox-sb1/queue_1')).toEqual({
+            kind: 'chat', processId: 'queue_1', owner: { serverIdentity: 'srv 1', workspaceId: 'sandbox-sb1' },
+        });
+    });
+
+    it('ignores a link to a file the chat saved, and a broken one', () => {
+        expect(parseChatLinkHref('#chat-references/srv/ws/queue_1/artifacts/%2Fa.md')).toBeNull();
+        expect(parseChatLinkHref('#chat-references/srv/queue_1')).toBeNull();
+    });
+});
+
 describe('remoteMatchesPr', () => {
     const gh = parsePrLinkHref('https://github.com/Acme/App/pull/1')!;
     const ado = parsePrLinkHref('https://dev.azure.com/org/proj/_git/repo/pullrequest/3')!;

@@ -4,16 +4,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mock = vi.hoisted(() => ({
     processGet: vi.fn(),
+    progress: vi.fn(),
+    listTurns: vi.fn(),
     prGet: vi.fn(),
     prChecks: vi.fn(),
     prReviewers: vi.fn(),
     bindings: vi.fn(),
     repos: [] as unknown[],
+    servers: [] as (string | undefined)[],
 }));
 
 vi.mock('../../src/react/api/cocClient', async importOriginal => ({
     ...(await importOriginal<object>()),
-    getSpaCocClient: () => ({ processes: { get: mock.processGet } }),
+    getSpaCocClient: () => ({ processes: { get: mock.processGet, checklistProgress: mock.progress, listTurns: mock.listTurns } }),
+    getCocClientFor: (baseUrl?: string) => {
+        mock.servers.push(baseUrl);
+        return { processes: { get: mock.processGet, checklistProgress: mock.progress, listTurns: mock.listTurns } };
+    },
 }));
 
 vi.mock('../../src/react/repos/cloneRegistry', async importOriginal => ({
@@ -32,6 +39,8 @@ vi.mock('../../src/react/contexts/ReposContext', () => ({
 }));
 
 import { useLinkChips } from '../../src/react/shared/link-chips/LinkChips';
+import { RelayThreadProvider, type ListedThread, type RelayThreadHost } from '../../src/react/features/chat/conversation/relayThreadContext';
+import { publishDashboardTopology } from '../../src/react/shared/dashboard-discovery/topology';
 import { clearLinkChipCache, loadLinkChip, readLinkChip, LINK_CHIP_TTL_MS } from '../../src/react/shared/link-chips/linkChipData';
 
 function Host({ html }: { html: string }) {
@@ -55,7 +64,11 @@ beforeEach(() => {
     mock.prGet.mockReset();
     mock.prChecks.mockReset().mockResolvedValue({ checks: [] });
     mock.prReviewers.mockReset().mockResolvedValue({ reviewers: [] });
-    mock.bindings.mockReset();
+    mock.bindings.mockReset().mockResolvedValue({ bindings: {} });
+    mock.progress.mockReset().mockResolvedValue(null);
+    mock.listTurns.mockReset().mockResolvedValue({ turns: [] });
+    mock.servers = [];
+    publishDashboardTopology(null, []);
     mock.repos = [{ workspace: { id: 'ws-1' }, gitInfo: { remoteUrl: 'https://github.com/acme/app.git' } }];
 });
 
@@ -80,7 +93,9 @@ describe('useLinkChips', () => {
         render(<Host html={'<p><a href="#repos/ws-1/chats/t1">Fix toggle</a></p>'} />);
         const link = screen.getByText('Fix toggle').closest('a')!;
         expect(link.classList.contains('coc-link-chip-chat')).toBe(true);
-        await waitFor(() => expect(link.classList.contains('coc-link-chip-resolved')).toBe(true));
+        await waitFor(() => expect(link.dataset.linkChipState).toBe('resolved'));
+        // Still a link worth following: not struck through like a closed PR.
+        expect(link.classList.contains('coc-link-chip-resolved')).toBe(false);
         expect(mock.processGet).toHaveBeenCalledWith('t1', { exclude: ['conversation', 'toolCalls'] }, { priority: 'low' });
 
         fireEvent.mouseEnter(link);
@@ -176,6 +191,82 @@ describe('useLinkChips', () => {
         const link = screen.getByText('site').closest('a')!;
         expect(link.classList.contains('coc-link-chip')).toBe(false);
         expect(link.hasAttribute('data-hover-card')).toBe(false);
+    });
+});
+
+describe('thread links the project chat writes', () => {
+    const href = '#chat-references/srv/sandbox-sb1/queue_t1';
+    const html = `<p><a href="${href}">Queue new tasks</a></p>`;
+    const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000).toISOString();
+    const inProject = (thread: ListedThread | undefined) => {
+        const host: RelayThreadHost = { titleFor: () => undefined, open: () => false, listedThread: id => (id === 'queue_t1' ? thread : undefined) };
+        return render(<RelayThreadProvider value={host}><Host html={html} /></RelayThreadProvider>);
+    };
+    const openCard = async () => {
+        fireEvent.mouseEnter(screen.getByText('Queue new tasks').closest('a')!);
+        return screen.findByTestId('link-chip-chat-card', {}, { timeout: 2000 });
+    };
+
+    it('shows a listed thread\'s stage, steps, open PRs, age and status line', async () => {
+        publishDashboardTopology(null, [], 'srv');
+        mock.progress.mockResolvedValue({ done: 2, total: 5 });
+        inProject({ state: 'working', subtitle: 'Running the last tests', activityAt: minutesAgo(3), pullRequests: [{ url: 'https://github.com/acme/other/pull/3282', state: 'open' }] });
+        expect(screen.getByText('Queue new tasks').closest('a')!.dataset.linkChipState).toBe('working');
+        const card = await openCard();
+        await waitFor(() => expect(card.textContent).toMatch(/Working·2 of 5·1 open·3m ago/));
+        expect(screen.getByTestId('link-chip-chat-line').textContent).toBe('Running the last tests');
+        expect(mock.progress).toHaveBeenCalledWith('queue_t1');
+        // The project already lists the thread, so its record is not read.
+        expect(mock.processGet).not.toHaveBeenCalled();
+    });
+
+    it('keeps a resolved thread to one line, without steps or a status', async () => {
+        publishDashboardTopology(null, [], 'srv');
+        mock.progress.mockResolvedValue({ done: 5, total: 5 });
+        inProject({ state: 'done', resolved: true, subtitle: 'All done.', activityAt: minutesAgo(7), pullRequests: [{ url: 'https://github.com/acme/app/pull/3283', state: 'merged' }] });
+        const card = await openCard();
+        await waitFor(() => expect(mock.progress).toHaveBeenCalled());
+        expect(card.textContent).toBe('Resolved·1 merged·7m ago');
+        expect(mock.prGet).not.toHaveBeenCalled();
+    });
+
+    it('sees a PR merged since the listing', async () => {
+        mock.prGet.mockResolvedValue(prDetail('merged'));
+        inProject({ state: 'done', subtitle: 'Opened the PR.', activityAt: minutesAgo(7), pullRequests: [{ url: 'https://github.com/acme/app/pull/12', state: 'open' }] });
+        const card = await openCard();
+        await waitFor(() => expect(card.textContent).toMatch(/^Idle·1 merged/));
+    });
+
+    it('counts a listed chat\'s PRs under the project\'s repos', async () => {
+        mock.bindings.mockResolvedValue({ bindings: { 12: { taskId: 'queue_t1' } } });
+        mock.prGet.mockResolvedValue(prDetail('open'));
+        inProject({ state: 'done', subtitle: '', activityAt: minutesAgo(7), prWorkspaceIds: ['ws-1', 'group-p'] });
+        const card = await openCard();
+        await waitFor(() => expect(card.textContent).toMatch(/^Ready for review·1 open/));
+        expect(screen.queryByTestId('link-chip-chat-line')).toBeNull();
+    });
+
+    it('reads a thread no project lists from its own server, with its latest reply', async () => {
+        mock.processGet.mockResolvedValue({ process: { status: 'completed', lastEventAt: minutesAgo(7), metadata: { workspaceId: 'sandbox-sb1' } } });
+        mock.listTurns.mockResolvedValue({ turns: [{ role: 'assistant', content: '**Done.** Tests pass.' }, { role: 'user', content: 'thanks' }] });
+        publishDashboardTopology(null, [], 'me', [{ serverId: 's1', serverIdentity: 'srv', serverLabel: 'VM', baseUrl: 'http://vm:4000', online: true } as never]);
+        render(<Host html={html} />);
+        const card = await openCard();
+        await waitFor(() => expect(screen.getByTestId('link-chip-chat-line').textContent).toBe('Done. Tests pass.'));
+        expect(card.textContent).toMatch(/^Idle·7m ago/);
+        expect(mock.processGet).toHaveBeenCalledWith('queue_t1', { workspace: 'sandbox-sb1', exclude: ['conversation', 'toolCalls'] }, { priority: 'low' });
+        expect(new Set(mock.servers)).toEqual(new Set(['http://vm:4000']));
+    });
+
+    it('says the chat is unavailable while its server is not connected, and loads once it is', async () => {
+        mock.processGet.mockResolvedValue({ process: { status: 'running', lastEventAt: minutesAgo(0), metadata: { liveStatus: { text: 'Building' } } } });
+        render(<Host html={html} />);
+        fireEvent.mouseEnter(screen.getByText('Queue new tasks').closest('a')!);
+        expect(await screen.findByText('Chat unavailable', {}, { timeout: 2000 })).toBeTruthy();
+        expect(mock.processGet).not.toHaveBeenCalled();
+        act(() => publishDashboardTopology(null, [], 'srv'));
+        await waitFor(() => expect(screen.getByTestId('link-chip-chat-line').textContent).toBe('Building'));
+        expect(mock.listTurns).not.toHaveBeenCalled();
     });
 });
 

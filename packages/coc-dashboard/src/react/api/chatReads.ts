@@ -6,7 +6,7 @@
 import type { Client } from '@connectrpc/connect';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { timestampDate, timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
-import { ChatService, ChatState, ChatView, MessageView, turnFromProto, type Message, type TurnJson } from '@plusplusoneplusplus/coc-api';
+import { ChatService, ChatState, ChecklistItemStatus, ChatView, MessageView, turnFromProto, type Message, type TurnJson } from '@plusplusoneplusplus/coc-api';
 import type { CocClient, CocRequestOptions } from './coc-client';
 import type { ConversationTurnsPage, PinnedTurnsResponse, ProcessDetailResponse, ProcessGetOptions, ProcessListQuery, ProcessListResponse, ProcessSearchQuery, ProcessSearchResponse, ProcessSearchResult, ProcessSummariesResponse, ProcessTurnsQuery } from '@plusplusoneplusplus/coc-shared/coc';
 import { localLimitTimes } from '@plusplusoneplusplus/coc-shared/coc';
@@ -93,11 +93,24 @@ async function summaries(chats: Chats, query: ProcessListQuery = {}, signal?: Ab
     return { summaries: res.chats.map(summaryFromChat), total: res.total, limit, offset };
 }
 
+/** How far a chat's current checklist is. */
+export interface ChecklistProgress {
+    done: number;
+    total: number;
+}
+
 export function chatReads(client: CocClient) {
     const chats = createRpcClient(ChatService, targetOf(client));
     return {
         get: (id: string, query?: ProcessGetOptions & { preview?: boolean }, options?: CallOptions): Promise<ProcessDetailResponse> =>
             call(() => getChat(chats, id, query ?? {}, options?.signal)),
+
+        /** The chat's current checklist as counts; null when it keeps none. */
+        checklistProgress: (id: string): Promise<ChecklistProgress | null> =>
+            call(async () => {
+                const items = (await chats.getChat({ id })).chat?.checklist?.items ?? [];
+                return items.length ? { done: items.filter(i => i.status === ChecklistItemStatus.DONE).length, total: items.length } : null;
+            }),
 
         listTurns: (id: string, query: ProcessTurnsQuery = {}, options?: CallOptions): Promise<ConversationTurnsPage> =>
             call(async () => {

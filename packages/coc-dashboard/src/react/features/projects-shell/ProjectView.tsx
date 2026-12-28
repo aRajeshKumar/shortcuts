@@ -1585,7 +1585,9 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
     const baseUrl = scope.kind === 'project' ? scope.project.baseUrl : undefined;
     // On a project's landing page the orchestrator is the open chat, so its
     // Automation tab, artifacts and chat-scoped tabs show in the panel.
-    const { orchestratorId } = useGroupMembers(scope.kind === 'project' && scope.project.kind === 'group' && !remoteChatId ? scope.project : null, chats.length);
+    const groupScope = scope.kind === 'project' && scope.project.kind === 'group' ? scope.project : null;
+    const { orchestratorId: projectChatId, threadsState, paused, members } = useGroupMembers(groupScope, chats.length);
+    const orchestratorId = remoteChatId ? null : projectChatId;
     // A chat link to the project's own chat (old links, Search) opens the
     // project page instead, which shows that chat under the project's header.
     const ownChatLink = linkedTaskId !== null && linkedTaskId === orchestratorId;
@@ -1600,7 +1602,6 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
     const linkedPanel = useLinkedProjectPanel(workspaceId, !hasThreads && taskId === null && !remoteChatId);
     const showPanel = hasThreads || taskId !== null || linkedPanel;
     // A sandbox thread in the center: the panel follows its shown chat, so its links open there.
-    const groupScope = scope.kind === 'project' && scope.project.kind === 'group' ? scope.project : null;
     const { chats: sandboxLinks, error: sandboxLinksError } = useRemoteProjectChats(groupScope ? groupScope.workspaceId : null, groupScope?.baseUrl);
     const centerSandbox = remoteChatId ? sandboxLinks?.find(c => c.id === remoteChatId) ?? null : null;
     const panelChatId = taskId ?? (remoteChatId ? centerSandboxPanelChat(centerSandbox, remoteChatProcessId) : orchestratorId);
@@ -1719,7 +1720,18 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
     };
     // Relay row thread chips ("Sent to ‹thread›", "Result from ‹thread›"): named from the project's
     // threads when the message didn't carry a title, and opened in the panel like a Threads row.
+    const listedThreads = useMemo(() => (groupScope
+        ? panelThreads(chats, scope, null, { orchestratorId: projectChatId, sandbox: sandboxLinks, threads: threadsState, ...(paused ? { pausedChatIds: paused.chatIds } : {}) })
+        : []), [groupScope, chats, scope, projectChatId, sandboxLinks, threadsState, paused]);
     const relayThreadHost: RelayThreadHost | null = hasThreads ? {
+        listedThread: chatId => {
+            const id = projectThreadIdForChat(chatId, listedThreads, sandboxLinks ?? []);
+            const item = id ? listedThreads.find(thread => thread.id === id) : undefined;
+            if (!item || item.linkId) return item;
+            const own = findChatForTask(chats, chatId);
+            const workspace = (own?.thread ?? own?.chat)?.summary.workspaceId;
+            return { ...item, prWorkspaceIds: [...(members ?? []).map(m => m.id), ...(workspace ? [workspace] : [])] };
+        },
         titleFor: ({ chatId, threadId, href }) => {
             if (threadId) return sandboxLinks?.find(link => link.id === threadId)?.title;
             const id = chatId ?? linkedChatProcessId(href);

@@ -1,4 +1,5 @@
 /** Link chips — pure model. */
+import { parseDashboardChatReference } from '@plusplusoneplusplus/coc-shared/coc';
 import { THREAD_STAGE_LABELS, threadStage, type ThreadResolution, type ThreadStage } from '../../features/projects-shell/projectsModel';
 import { tr } from '../../../i18n';
 
@@ -9,6 +10,8 @@ export interface ChatLinkRef {
     processId: string;
     /** `#repos/{selectionId}/chats/{id}` links name the workspace (or remote clone) owning the chat. */
     selectionId?: string;
+    /** `#chat-references/{server}/{workspace}/{id}` links name the owning server and workspace. */
+    owner?: { serverIdentity: string; workspaceId: string };
 }
 
 function decode(segment: string): string | null {
@@ -22,7 +25,8 @@ function decode(segment: string): string | null {
 
 /**
  * Recognizes a chat deep link: `#repos/{selectionId}/chats/{id}` (what the server's `buildChatOpenLink` and the
- * Projects look write) and the older `#/process/{id}` / `#/processes/{id}` / `#/session/{id}` forms.
+ * Projects look write), `#chat-references/{server}/{workspace}/{id}` (the thread links the AI's tools hand it), and the
+ * older `#/process/{id}` / `#/processes/{id}` / `#/session/{id}` forms.
  */
 export function parseChatLinkHref(href: string | null | undefined): ChatLinkRef | null {
     if (!href) {return null;}
@@ -37,6 +41,13 @@ export function parseChatLinkHref(href: string | null | undefined): ChatLinkRef 
         return null;
     }
     const hash = href.slice(hashAt).split('?')[0];
+    if (hash.startsWith('#chat-references/')) {
+        const reference = parseDashboardChatReference(hash);
+        // A reference with a path is a file the chat saved, not the chat.
+        if (!reference || reference.artifactPath !== undefined) {return null;}
+        const { serverIdentity, workspaceId, processId } = reference;
+        return { kind: 'chat', processId, owner: { serverIdentity, workspaceId } };
+    }
     const repoMatch = /^#repos\/([^/]+)\/chats\/([^/]+)\/?$/.exec(hash);
     if (repoMatch) {
         const selectionId = decode(repoMatch[1]);
@@ -59,7 +70,7 @@ export interface ChatChipProcess {
     startTime?: string;
     endTime?: string;
     lastEventAt?: string;
-    metadata?: { threadResolution?: ThreadResolution; workspaceId?: string } | null;
+    metadata?: { threadResolution?: ThreadResolution; workspaceId?: string; liveStatus?: { text?: string } } | null;
 }
 
 export interface ChatChipInfo {

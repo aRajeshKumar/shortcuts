@@ -8,7 +8,7 @@
  */
 import { useEffect, useSyncExternalStore } from 'react';
 import type { CocClient } from '../../api/coc-client';
-import { getSpaCocClient } from '../../api/cocClient';
+import { getCocClientFor, getSpaCocClient } from '../../api/cocClient';
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
 import { getWorkspaceSelectionId, parseRemoteCloneKey } from '../../repos/cloneIdentity';
 import { resolveRepoOriginScope } from '../../repos/originScope';
@@ -17,6 +17,7 @@ import { mapPrDetailToCardPr } from '../../features/chat/conversation/usePrChatS
 import type { PrStatusCardPr } from '../../features/chat/conversation/prStatusItem';
 import {
     chatChipInfo,
+    parsePrLinkHref,
     prChipState,
     remoteMatchesPr,
     type ChatChipInfo,
@@ -29,11 +30,15 @@ import type { PullRequestCheck } from '@plusplusoneplusplus/coc-shared/coc';
 import { buildCheckRowsFromChecks } from '../../features/pull-requests/pr-derived-data';
 import { summarizeCheckRows, type CheckStatusSummary } from '../../features/pull-requests/PrChecksSummary';
 import { prMergeInfo, type PrMergeInfo, type PrReviewerLike } from './prStatusModel';
-import { chatReads } from '../../api/chatReads';
+import { chatReads, type ChecklistProgress } from '../../api/chatReads';
+import { getDashboardTopology, subscribeDashboardTopology } from '../dashboard-discovery/topology';
+import { canvasReferenceRoute } from '../reportedCanvasOwners';
 import { prReads } from '../../api/pullRequests';
 import { tr } from '../../../i18n';
 
 export const LINK_CHIP_TTL_MS = 60_000;
+/** For what a working chat keeps changing: read again nearly every time its card opens. */
+export const LIVE_CHIP_TTL_MS = 5_000;
 
 export type LinkChipEntry<T> =
     | { status: 'loading' }
@@ -63,10 +68,10 @@ function subscribe(listener: () => void): () => void {
 }
 
 /** Starts (or reuses) the load for `key`. Fresh entries and in-flight loads are reused. */
-export function loadLinkChip<T>(key: string, loader: () => Promise<T>, now = Date.now()): void {
+export function loadLinkChip<T>(key: string, loader: () => Promise<T>, now = Date.now(), ttlMs = LINK_CHIP_TTL_MS): void {
     const slot = slots.get(key);
     if (slot?.promise) {return;}
-    if (slot && slot.entry.status !== 'loading' && now - slot.at < LINK_CHIP_TTL_MS) {return;}
+    if (slot && slot.entry.status !== 'loading' && now - slot.at < ttlMs) {return;}
     const next: Slot = { entry: slot?.entry.status === 'ready' ? slot.entry : LOADING, at: now };
     next.promise = loader().then(
         value => { slots.set(key, { entry: { status: 'ready', value }, at: Date.now() }); },
@@ -86,10 +91,10 @@ export function clearLinkChipCache(): void {
 }
 
 /** Subscribes to one chip's entry, loading it when absent or stale. `key` null = nothing to load. */
-export function useLinkChip<T>(key: string | null, loader: () => Promise<T>): LinkChipEntry<T> {
+export function useLinkChip<T>(key: string | null, loader: () => Promise<T>, ttlMs = LINK_CHIP_TTL_MS): LinkChipEntry<T> {
     const entry = useSyncExternalStore(subscribe, () => (key ? readLinkChip<T>(key) : LOADING));
     useEffect(() => {
-        if (key) {loadLinkChip(key, loader);}
+        if (key) {loadLinkChip(key, loader, Date.now(), ttlMs);}
         // `loader` is derived from `key`; reloading on its identity would refetch every render.
     }, [key]);
     return entry as LinkChipEntry<T>;
@@ -111,18 +116,35 @@ export interface ChatChipData {
 }
 
 export function chatChipKey(ref: ChatLinkRef): string {
-    return `chat:${ref.selectionId ?? ''}:${ref.processId}`;
+    return `chat:${ref.owner?.serverIdentity ?? ref.selectionId ?? ''}:${ref.processId}`;
 }
 
-function chatClient(ref: ChatLinkRef): { client: CocClient; workspace?: string } {
+/** The server a chat link reads from and the chat's workspace there; null while its server is not connected. */
+function chatClient(ref: ChatLinkRef): { client: CocClient; workspace?: string } | null {
+    if (ref.owner) {
+        const route = canvasReferenceRoute({ ...ref.owner, processId: ref.processId });
+        return route && { client: getCocClientFor(route.baseUrl), workspace: route.workspaceId };
+    }
     const remote = parseRemoteCloneKey(ref.selectionId);
     return remote
         ? { client: getCocClientForWorkspace(ref.selectionId), workspace: remote.workspaceId }
         : { client: getSpaCocClient() };
 }
 
+const connectedClient = (ref: ChatLinkRef) => {
+    const owner = chatClient(ref);
+    if (!owner) {throw new Error(tr('shared.chatNotFound'));}
+    return owner;
+};
+
+/** Whether the server that holds the chat is connected; follows the connections as they come and go. */
+export function useChatReachable(ref: ChatLinkRef): boolean {
+    useSyncExternalStore(subscribeDashboardTopology, getDashboardTopology);
+    return chatClient(ref) !== null;
+}
+
 export async function loadChatChip(ref: ChatLinkRef): Promise<ChatChipData> {
-    const { client, workspace } = chatClient(ref);
+    const { client, workspace } = connectedClient(ref);
     const result = await chatReads(client).get(ref.processId, {
         ...(workspace ? { workspace } : {}),
         exclude: ['conversation', 'toolCalls'],
@@ -136,28 +158,45 @@ export async function loadChatChip(ref: ChatLinkRef): Promise<ChatChipData> {
     };
 }
 
-export interface ChatPrCounts {
-    total: number;
-    open: number;
+/** What only a chat's card shows: its checklist progress. Null when it keeps no checklist. */
+export function loadChatProgress(ref: ChatLinkRef): Promise<ChecklistProgress | null> {
+    return chatReads(connectedClient(ref).client).checklistProgress(ref.processId);
+}
+
+/** The text of a chat's latest reply; empty before its first one. */
+export async function loadChatLastReply(ref: ChatLinkRef): Promise<string> {
+    // The newest turn can be the user's: the reply is then the one before it.
+    const { turns } = await chatReads(connectedClient(ref).client).listTurns(ref.processId, { limit: 2 });
+    return [...turns].reverse().find(turn => turn.role === 'assistant' && turn.content)?.content ?? '';
 }
 
 /**
- * How many PRs a chat opened, and how many are still open: its PR chat bindings
- * under its workspace's origin, each looked up like a PR link.
+ * The states of the PRs a chat opened: its PR chat bindings under the origins of `workspaceIds`, each looked up like
+ * a PR link. Null for a PR whose state can't be read.
  */
-export async function loadChatPrCounts(ref: ChatLinkRef, workspaceId: string, repos: readonly RepoData[]): Promise<ChatPrCounts> {
-    const repo = repos.find(r => r?.workspace?.id === workspaceId);
-    if (!repo) {return { total: 0, open: 0 };}
-    const { originId } = resolveRepoOriginScope(repo);
-    const selectionId = getWorkspaceSelectionId(repo.workspace);
-    const client = getCocClientForWorkspace(selectionId);
-    const response = await prReads(client).listChatBindingsForOrigin(originId, { workspaceId, taskId: ref.processId });
-    const prIds = Object.keys(response?.bindings ?? {});
-    const states = await Promise.all(prIds.map(prId => prReads(client)
-        .getForOrigin(originId, prId, { workspaceId })
-        .then(detail => prChipState(mapPrDetailToCardPr(detail)?.status))
-        .catch(() => null)));
-    return { total: prIds.length, open: states.filter(s => s === 'open' || s === 'draft').length };
+export async function loadChatPrStates(ref: ChatLinkRef, workspaceIds: readonly string[], repos: readonly RepoData[]): Promise<(PrChipState | null)[]> {
+    // Several workspaces can be clones of one repo.
+    const byOrigin = new Map(repos.filter(r => workspaceIds.includes(r?.workspace?.id))
+        .map(repo => [resolveRepoOriginScope(repo).originId, repo]));
+    const states = await Promise.all([...byOrigin].map(async ([originId, repo]) => {
+        const { workspaceId } = resolveRepoOriginScope(repo);
+        const prs = prReads(getCocClientForWorkspace(getWorkspaceSelectionId(repo.workspace)));
+        const response = await prs.listChatBindingsForOrigin(originId, { workspaceId, taskId: ref.processId });
+        return Promise.all(Object.keys(response?.bindings ?? {}).map(prId => prs
+            .getForOrigin(originId, prId, { workspaceId })
+            .then(detail => prChipState(mapPrDetailToCardPr(detail)?.status))
+            .catch(() => null)));
+    }));
+    return states.flat();
+}
+
+/** The states of a listed thread's PRs, those not settled read again (a PR may have merged since the listing). */
+export function loadListedPrStates(prs: readonly { url: string; state?: PrChipState }[], repos: readonly RepoData[]): Promise<(PrChipState | null)[]> {
+    return Promise.all(prs.map(async ({ url, state = 'open' }) => {
+        const ref = state === 'merged' || state === 'closed' ? null : parsePrLinkHref(url);
+        const repo = ref && findWorkspaceForPr(ref, repos);
+        return repo ? loadPrChip(ref, repo).then(pr => pr.state, () => state) : state;
+    }));
 }
 
 // ── Pull requests ────────────────────────────────────────────────────────────

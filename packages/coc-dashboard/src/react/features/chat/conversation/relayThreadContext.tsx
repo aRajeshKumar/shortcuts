@@ -5,6 +5,7 @@
  */
 
 import { createContext, useContext } from 'react';
+import type { StageInput } from '../../projects-shell/projectsModel';
 
 /** A chip's thread: its chat id and/or its link (a result names its thread only by link). */
 export interface RelayThreadRef {
@@ -32,7 +33,20 @@ export interface RelayThreadQuestions {
     open: number;
 }
 
+/** A thread as the view's Threads list shows it. */
+export interface ListedThread extends StageInput {
+    resolved?: boolean;
+    /** Its status line: what it is doing now, or the start of its latest reply. */
+    subtitle: string;
+    /** Set for a sandbox thread that opened any. */
+    pullRequests?: Array<{ url: string; state?: 'open' | 'draft' | 'merged' | 'closed' }>;
+    /** Repo workspaces a chat's own pull requests are recorded under; unset for a sandbox thread. */
+    prWorkspaceIds?: readonly string[];
+}
+
 export interface RelayThreadHost {
+    /** The thread as the view lists it, for the card a link to it opens. */
+    listedThread?(chatId: string): ListedThread | undefined;
     /** The thread's title, when the view lists that thread. */
     titleFor(thread: RelayThreadRef): string | undefined;
     /** Opens the thread in the view's side panel; false when the view can't (the chip then follows its link). */

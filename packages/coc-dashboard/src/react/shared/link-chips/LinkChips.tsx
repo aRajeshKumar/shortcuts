@@ -19,15 +19,23 @@ import {
     chatChipKey,
     findWorkspaceForPr,
     loadChatChip,
-    loadChatPrCounts,
+    loadChatLastReply,
+    loadChatProgress,
+    loadChatPrStates,
+    loadListedPrStates,
     loadPrChip,
     prChipKey,
+    useChatReachable,
     useLinkChip,
+    LIVE_CHIP_TTL_MS,
+    LINK_CHIP_TTL_MS,
     type ChatChipData,
-    type ChatPrCounts,
+    type LinkChipEntry,
     type PrChipData,
 } from './linkChipData';
-import type { ThreadStage } from '../../features/projects-shell/projectsModel';
+import { THREAD_STAGE_LABELS, itemStage, statusLine, type ThreadStage } from '../../features/projects-shell/projectsModel';
+import { useRelayThreadHost, type ListedThread } from '../../features/chat/conversation/relayThreadContext';
+import type { ChecklistProgress } from '../../api/chatReads';
 import { HOVER_CARD_CLASS, HOVER_CLOSE_MS, HOVER_OPEN_MS, PR_STATE_COLORS, PrStateIcon, placeCard, type PrCardInfo } from './PrHoverCard';
 import { LivePrCardContent } from './LivePrCard';
 import { tr } from '../../../i18n';
@@ -77,11 +85,18 @@ export function ChatStageIcon({ stage }: { stage: ThreadStage | null }) {
 
 // ── Chip icons (portaled into each link) ─────────────────────────────────────
 
+/** The linked chat: as the project around the link lists it, else read from its own server. */
+function useLinkedChat(chatRef: ChatLinkRef, ttlMs = LINK_CHIP_TTL_MS): { listed?: ListedThread; reachable: boolean; entry: LinkChipEntry<ChatChipData> } {
+    const listed = useRelayThreadHost()?.listedThread?.(chatRef.processId);
+    const reachable = useChatReachable(chatRef);
+    const entry = useLinkChip<ChatChipData>(!listed && reachable ? chatChipKey(chatRef) : null, () => loadChatChip(chatRef), ttlMs);
+    return { listed, reachable, entry: listed || reachable ? entry : { status: 'error' } };
+}
+
 function ChatChip({ anchor, chatRef }: { anchor: HTMLAnchorElement; chatRef: ChatLinkRef }) {
-    const entry = useLinkChip<ChatChipData>(chatChipKey(chatRef), () => loadChatChip(chatRef));
-    const stage = entry.status === 'ready' ? entry.value.info.stage : null;
+    const { listed, entry } = useLinkedChat(chatRef);
+    const stage = listed ? itemStage(listed) : entry.status === 'ready' ? entry.value.info.stage : null;
     useEffect(() => {
-        anchor.classList.toggle('coc-link-chip-resolved', stage === 'resolved');
         anchor.dataset.linkChipState = stage ?? '';
     }, [anchor, stage]);
     return <ChatStageIcon stage={stage} />;
@@ -99,38 +114,60 @@ function PrChip({ anchor, prRef, repo }: { anchor: HTMLAnchorElement; prRef: PrL
 
 // ── Hover cards ──────────────────────────────────────────────────────────────
 
-function ChatHoverCard({ chatRef, repos }: { chatRef: ChatLinkRef; repos: readonly RepoData[] }) {
-    const entry = useLinkChip<ChatChipData>(chatChipKey(chatRef), () => loadChatChip(chatRef));
-    const workspaceId = entry.status === 'ready' ? entry.value.workspaceId : undefined;
-    const hasRepo = !!workspaceId && repos.some(r => r?.workspace?.id === workspaceId);
-    const prs = useLinkChip<ChatPrCounts>(
-        hasRepo ? `chat-prs:${chatChipKey(chatRef)}` : null,
-        () => loadChatPrCounts(chatRef, workspaceId as string, repos),
+/** "1 open", else "1 merged", else "1 closed": what is left to do comes first. */
+function PrCountPart({ states }: { states: readonly (PrChipState | null)[] }) {
+    const count = (...wanted: PrChipState[]) => states.filter(state => state && wanted.includes(state)).length;
+    const [open, merged, closed] = [count('open', 'draft'), count('merged'), count('closed')];
+    const state = open ? 'open' : merged ? 'merged' : 'closed';
+    return (
+        <span className="inline-flex items-center gap-1">
+            <span className={PR_STATE_COLORS[state]}><PrStateIcon state={state} /></span>
+            {open ? tr('shared.openOpen', { open }) : merged ? tr('shared.countMerged', { merged }) : tr('shared.countClosed', { closed })}
+        </span>
     );
-    if (entry.status === 'loading') {return <span className="text-ink-faint">{tr('common.loading')}</span>;}
-    if (entry.status === 'error') {return <span className="text-ink-faint">{tr('shared.chatUnavailable')}</span>;}
-    const counts = prs.status === 'ready' ? prs.value : null;
-    // A finished chat with PRs is "Ready for review", as in the Projects Threads tab.
-    const info = counts ? chatChipInfo(entry.value.process, counts.total) : entry.value.info;
+}
+
+function ChatHoverCard({ chatRef, repos }: { chatRef: ChatLinkRef; repos: readonly RepoData[] }) {
+    const { listed, reachable, entry } = useLinkedChat(chatRef, LIVE_CHIP_TTL_MS);
+    const key = chatChipKey(chatRef);
+    const chat = entry.status === 'ready' ? entry.value : null;
+    const found = !!listed || !!chat;
+    const steps = useLinkChip<ChecklistProgress | null>(found && reachable ? `chat-steps:${key}` : null, () => loadChatProgress(chatRef), LIVE_CHIP_TTL_MS);
+    const live = chat?.process.status === 'running' ? statusLine(chat.process.metadata?.liveStatus?.text) : '';
+    const reply = useLinkChip<string>(chat && !live ? `chat-reply:${key}` : null, () => loadChatLastReply(chatRef), LIVE_CHIP_TTL_MS);
+    const listedPrs = listed?.pullRequests ?? [];
+    const prWorkspaces = listed ? listed.prWorkspaceIds ?? [] : chat?.workspaceId ? [chat.workspaceId] : [];
+    const prs = useLinkChip<(PrChipState | null)[]>(
+        listedPrs.length ? `chat-prs:${key}:${listedPrs.map(pr => `${pr.url} ${pr.state}`).join()}` : prWorkspaces.length ? `chat-prs:${key}:${prWorkspaces.join()}` : null,
+        () => (listedPrs.length ? loadListedPrStates(listedPrs, repos) : loadChatPrStates(chatRef, prWorkspaces, repos)),
+    );
+    if (!found) {return <span className="text-ink-faint">{entry.status === 'error' ? tr('shared.chatUnavailable') : tr('common.loading')}</span>;}
+    // Until the states are read again, the listing's own ones.
+    const prStates = (prs.status === 'ready' ? prs.value : listedPrs.map(pr => pr.state ?? 'open')).filter(state => state !== null);
+    // A finished chat with an open PR is "Ready for review", as in the Projects Threads tab.
+    const openPrs = prStates.filter(state => state === 'open' || state === 'draft').length;
+    const stage = listed
+        ? itemStage({ ...listed, pullRequests: prStates.map(state => ({ state })) })
+        : chatChipInfo(chat!.process, openPrs).stage;
+    const activityAt = listed ? listed.activityAt : chat!.info.activityAt;
+    const progress = stage !== 'resolved' && steps.status === 'ready' ? steps.value : null;
+    const line = stage === 'resolved' ? '' : listed ? listed.subtitle : live || (reply.status === 'ready' ? statusLine(reply.value.slice(0, 400)) : '');
     const parts: React.ReactNode[] = [
         <span key="stage" className="inline-flex items-center gap-1.5">
-            <span className="text-[#2563c9] dark:text-[#7aa7f0]">{info.stage === 'review' ? <EyeIcon /> : <ChatStageIcon stage={info.stage} />}</span>
-            {info.label}
+            <span className={stage === 'resolved' ? 'text-[#1a7f37] dark:text-success-dark' : 'text-[#2563c9] dark:text-[#7aa7f0]'}>{stage === 'review' ? <EyeIcon /> : <ChatStageIcon stage={stage} />}</span>
+            {THREAD_STAGE_LABELS[stage]}
         </span>,
-    ];
-    if (counts && counts.total > 0) {
-        parts.push(
-            <span key="prs" className="inline-flex items-center gap-1">
-                <span className={PR_STATE_COLORS[counts.open > 0 ? 'open' : 'merged']}><PrStateIcon state={counts.open > 0 ? 'open' : 'merged'} /></span>
-                {counts.open > 0 ? tr('shared.openOpen', { open: counts.open }) : tr('shared.countPRs', { count: counts.total })}
-            </span>,
-        );
-    }
-    if (info.activityAt) {parts.push(<span key="age">{formatRelativeTime(info.activityAt)}</span>);}
+        progress && <span key="steps">{tr('shared.stepsDone', { done: progress.done, total: progress.total })}</span>,
+        prStates.length > 0 && <PrCountPart key="prs" states={prStates} />,
+        activityAt && <span key="age">{formatRelativeTime(activityAt)}</span>,
+    ].filter(Boolean);
     return (
-        <span className="inline-flex items-center gap-1.5 whitespace-nowrap" data-testid="link-chip-chat-card">
-            {parts.flatMap((part, i) => (i === 0 ? [part] : [<span key={`sep-${i}`} aria-hidden="true">·</span>, part]))}
-        </span>
+        <div className="max-w-[332px]" data-testid="link-chip-chat-card">
+            <div className="flex items-center gap-1.5 whitespace-nowrap">
+                {parts.flatMap((part, i) => (i === 0 ? [part] : [<span key={`sep-${i}`} aria-hidden="true">·</span>, part]))}
+            </div>
+            {line && <div className="mt-0.5 line-clamp-2 [overflow-wrap:anywhere]" data-testid="link-chip-chat-line">{line}</div>}
+        </div>
     );
 }
 

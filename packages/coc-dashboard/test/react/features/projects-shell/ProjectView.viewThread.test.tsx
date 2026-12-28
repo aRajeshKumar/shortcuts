@@ -12,7 +12,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { openWorkspaceDock } from '../../../../src/react/features/repo-detail/WorkspaceDockToggle';
 import type { ShellProject } from '../../../../src/react/features/projects-shell/projectsModel';
 import type { SandboxThread } from '@plusplusoneplusplus/coc-api';
-import { SandboxThreadState } from '@plusplusoneplusplus/coc-api';
+import { SandboxPullRequestState, SandboxThreadState } from '@plusplusoneplusplus/coc-api';
 import { sandboxThread } from '../../../helpers/sandbox-rpc';
 
 const newlyCreated = vi.hoisted(() => ({ active: false, links: [] as SandboxThread[] }));
@@ -20,6 +20,7 @@ const newlyCreated = vi.hoisted(() => ({ active: false, links: [] as SandboxThre
 vi.mock('../../../../src/react/features/chat/ChatDetail', async () => {
     const { RelayRow } = await vi.importActual<typeof import('../../../../src/react/features/chat/conversation/RelayRow')>('../../../../src/react/features/chat/conversation/RelayRow');
     const { relayItemFromToolCall } = await vi.importActual<typeof import('../../../../src/react/features/chat/conversation/relayMessages')>('../../../../src/react/features/chat/conversation/relayMessages');
+    const { MarkdownView } = await vi.importActual<typeof import('../../../../src/react/shared/MarkdownView')>('../../../../src/react/shared/MarkdownView');
     return {
     ChatDetail: (props: { taskId: string }) => (
         <div data-testid={`mock-chat-detail-${props.taskId}`}>
@@ -31,6 +32,7 @@ vi.mock('../../../../src/react/features/chat/ChatDetail', async () => {
                 })! : { key: 's', kind: 'sent', target: { orchestrator: false, chatId: 'queue_linked' }, content: 'Go.', error: 'HTTP 404' }]} />
                 <a data-testid="relay-view-link" href="#chat-references/srv/sandbox-sb1/queue_linked">View thread</a>
                 <a data-testid="relay-view-link" href="#chat-references/srv/sandbox-sb1/queue_unknown">View unknown</a>
+                <MarkdownView html={'<a href="#chat-references/srv/sandbox-sb1/queue_linked">Export thread</a>'} />
                 <a data-testid="artifact-link" href="#chat-references/srv/sandbox-sb1/queue_linked/artifacts/a.md">Artifact</a>
             </>}
             {props.taskId !== 'queue_o1' && (
@@ -50,6 +52,8 @@ vi.mock('../../../../src/react/features/projects-shell/RemoteProjectChats', asyn
     const chats = [sandboxThread({
         id: 'link1', projectId: 'group-p', serverId: 'local', sandboxId: 'sb1', workspaceId: 'sandbox-sb1',
         title: 'Fix the export button', chatId: 'queue_linked',
+        chatStatus: 'completed', activityAt: ts('2026-12-14T00:00:00Z'), lastReplyPreview: 'The button works in Safari.',
+        pullRequests: [{ repo: 'app', url: 'https://github.com/acme/app/pull/5', state: SandboxPullRequestState.MERGED, number: 5n }] as never,
         createdAt: ts('2026-12-14T00:00:00Z'), updatedAt: ts('2026-12-14T00:00:00Z'),
     })];
     return {
@@ -173,6 +177,17 @@ describe('Projects look — "View thread" in the orchestrator', () => {
         expect(window.location.hash).toBe('#repos/group-p/project?thread=sandbox%3Alink1');
         await waitFor(() => expect(screen.getByTestId('mock-remote-chat-pane').textContent).toBe('link1:'));
         expect(screen.getByTestId('relay-row-summary').getAttribute('aria-expanded')).toBe('false');
+    });
+});
+
+describe('Projects look — hovering a thread link in the project chat', () => {
+    it('shows the thread as the Threads tab lists it', async () => {
+        renderProject();
+        const link = await screen.findByText('Export thread');
+        await waitFor(() => expect(link.closest('a')!.dataset.linkChipState).toBe('idle'));
+        fireEvent.mouseEnter(link.closest('a')!);
+        const card = await screen.findByTestId('link-chip-chat-card', {}, { timeout: 2000 });
+        expect(card.textContent).toMatch(/^Idle·1 merged·.*The button works in Safari\.$/);
     });
 });
 

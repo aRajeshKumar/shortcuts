@@ -66,6 +66,16 @@ describe('chatReads on ChatService', () => {
         expect(calls('ListMessages')).toHaveLength(0);
     });
 
+    it('counts the steps of the current checklist, and answers null without one', async () => {
+        expect(await reads().checklistProgress('c1')).toBeNull();
+        const step = (status: string) => ({ text: 'x', status: `CHECKLIST_ITEM_STATUS_${status}` });
+        fetchMock.mockImplementation(async () => json({ chat: { ...chat, checklist: { items: [step('DONE'), step('DONE'), step('IN_PROGRESS'), step('PENDING')] } } }));
+        expect(await reads().checklistProgress('c1')).toEqual({ done: 2, total: 4 });
+        // The light view: neither the record nor the messages.
+        expect(calls('GetChat').at(-1)).toEqual({ id: 'c1' });
+        expect(calls('ListMessages')).toHaveLength(0);
+    });
+
     it('a missing chat throws with status 404', async () => {
         await expect(reads().get('missing')).rejects.toMatchObject({ status: 404, message: 'Chat not found' });
     });

@@ -349,6 +349,8 @@
     "switchedToSwitchedModel": "switched to <b>{{switchedModel}}</b>",
     "switchedToValueMode": "switched to <b>{{value}}{{mode}}</b>",
     "selectTurnIdx": "Select turn {{idx}}",
+    "clickMessagesToSelect": "Click messages to select them",
+    "tapMessagesToSelect": "Tap messages to select them",
     "navModeJKMoveI": "Nav mode — j/k move · i to type · gg/G jump · Esc to exit",
     "previousMessage": "Previous message",
     "countNewMessages_one": "{{count}} new message",

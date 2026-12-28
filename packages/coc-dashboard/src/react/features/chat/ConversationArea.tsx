@@ -44,6 +44,7 @@ import type { ClientSideNote, QuickAskSelection } from './quick-ask/types';
 import { scrollToTurnElement, type useChatHistoryPaging } from './hooks/useChatHistoryPaging';
 import { releaseBottomPin } from './hooks/useStickToBottom';
 import { turnMatchesReference, type TurnReference } from './conversation/turnReference';
+import { isTouchOnly } from '../git/commits/commitListTypes';
 import { tr } from '../../../i18n';
 import { Tr } from '../../../i18n/Tr';
 
@@ -673,13 +674,13 @@ export function ConversationArea({
                                             onClick={isSelecting ? (e: React.MouseEvent) => onTurnClick?.(idx, e) : undefined}
                                         >
                                             {isSelecting && (
-                                                <div className="flex-shrink-0 pt-3 pl-1">
+                                                <div className="sticky top-0 self-start flex-shrink-0 pt-3 pl-1">
                                                     <input
                                                         type="checkbox"
                                                         checked={isSelected ?? false}
                                                         readOnly
                                                         className="w-4 h-4 accent-accent pointer-events-none"
-                                                        aria-label={tr('chat.selectTurnIdx', { idx })}
+                                                        aria-label={tr('chat.selectTurnIdx', { idx: idx + 1 })}
                                                     />
                                                 </div>
                                             )}
@@ -799,26 +800,37 @@ export function ConversationArea({
                 ↓
             </button>
             {/* Floating action bar for selection mode */}
-            {isSelecting && selectedCount > 0 && (
-                <div
-                    data-testid="selection-action-bar"
-                    className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-4 py-2 rounded-full bg-accent text-white shadow-lg text-sm"
-                >
-                    <span className="font-medium">{tr('chat.countTurnsSelected', { count: selectedCount })}</span>
-                    <button
-                        data-testid="copy-selected-html-btn"
-                        onClick={onCopySelected}
-                        className="px-3 py-1 rounded-full bg-white text-accent font-medium hover:bg-[#f2f1fd] transition-colors"
+            {isSelecting && (
+                // The right inset keeps the bar off the scroll-to-bottom button on narrow screens.
+                <div className="absolute bottom-4 left-3 right-[4.25rem] sm:left-14 sm:right-14 z-20 flex justify-center pointer-events-none">
+                    <div
+                        data-testid="selection-action-bar"
+                        className="pointer-events-auto min-w-0 flex items-center gap-2 px-4 py-2 rounded-full bg-accent text-white shadow-lg text-sm"
                     >
-                        {tr('chat.copyHtml')}
-                    </button>
-                    <button
-                        data-testid="cancel-selection-btn"
-                        onClick={onCancelSelection}
-                        className="px-2 py-1 rounded-full hover:bg-accent-strong transition-colors"
-                    >
-                        ✕
-                    </button>
+                        <span className="min-w-0 font-medium">
+                            {selectedCount > 0
+                                ? tr('chat.countTurnsSelected', { count: selectedCount })
+                                : tr(isTouchOnly() ? 'chat.tapMessagesToSelect' : 'chat.clickMessagesToSelect')}
+                        </span>
+                        {selectedCount > 0 && (
+                            <button
+                                data-testid="copy-selected-html-btn"
+                                onClick={onCopySelected}
+                                className="flex-shrink-0 px-3 py-1 rounded-full bg-white text-accent font-medium hover:bg-[#f2f1fd] transition-colors"
+                            >
+                                {tr('chat.copyHtml')}
+                            </button>
+                        )}
+                        <button
+                            data-testid="cancel-selection-btn"
+                            onClick={onCancelSelection}
+                            aria-label={tr('chat.cancelSelection')}
+                            title={tr('chat.cancelSelection')}
+                            className="flex-shrink-0 px-2 py-1 rounded-full hover:bg-accent-strong transition-colors"
+                        >
+                            ✕
+                        </button>
+                    </div>
                 </div>
             )}
         </div>

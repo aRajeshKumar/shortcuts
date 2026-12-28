@@ -19,4 +19,4 @@ export interface GitCommitItem {
 // Returns true on touch-only devices where hover events are unreliable (iOS, Android).
 // Uses CSS `(hover: none)` which matches devices with no fine pointer (mouse/trackpad).
 export const isTouchOnly = (): boolean =>
-    typeof window !== 'undefined' && window.matchMedia('(hover: none)').matches;
+    typeof window !== 'undefined' && !!window.matchMedia?.('(hover: none)').matches;

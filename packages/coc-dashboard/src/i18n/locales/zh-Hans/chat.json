@@ -350,6 +350,8 @@
     "switchedToSwitchedModel": "已切换到 <b>{{switchedModel}}</b>",
     "switchedToValueMode": "已切换到 <b>{{value}}{{mode}}</b>",
     "selectTurnIdx": "选择第 {{idx}} 轮",
+    "clickMessagesToSelect": "点击消息即可选择",
+    "tapMessagesToSelect": "轻触消息即可选择",
     "navModeJKMoveI": "导航模式：j/k 移动 · i 输入 · gg/G 跳转 · Esc 退出",
     "previousMessage": "上一条消息",
     "countNewMessages_other": "{{count}} 条新消息",

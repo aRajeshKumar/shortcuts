@@ -1,4 +1,5 @@
 import '../language-servers/fileIdentityMock';
+import '@testing-library/jest-dom/vitest';
 /**
  * The unified panel's file-tree column (AC-01c) — the tree rendered as a
  * panel-level column on the right edge rather than as a tab.
@@ -371,6 +372,50 @@ describe('unified panel file-tree column', () => {
         expect(detail.handled).toBe(true);
         expect(screen.getByTestId('unified-panel-tree').style.display).toBe('');
         expect(readUnifiedTreeState(WS).open).toBe(false);
+    });
+
+    it('collapses the Git sidebar without remounting it or closing the detail, and reopens it after a tab switch', async () => {
+        act(() => { openPanelWorkspaceResource('git', { workspaceId: WS, routingRef: null, chatId: null }); });
+        renderPanel({ gitNavigator: <GitNavigatorStub /> });
+        const list = screen.getByTestId('unified-panel-git-navigator');
+        const detail = screen.getByTestId('unified-git-tab');
+        const select = screen.getByRole('button', { name: 'Select changed file' });
+
+        fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
+        expect(list.style.display).toBe('none');
+        expect(detail).toBeVisible();
+        expect(screen.getByRole('button', { name: 'Expand sidebar' }).getAttribute('aria-expanded')).toBe('false');
+
+        await openViaMenu('unified-panel-open-notes');
+        expect(screen.queryByTestId('unified-panel-git-navigator-toggle')).toBeNull();
+        fireEvent.click(screen.getByRole('tab', { name: /Git/ }));
+        expect(list.style.display).toBe('none');
+        fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }));
+        expect(list.style.display).toBe('');
+        expect(screen.getByRole('button', { name: 'Select changed file' })).toBe(select);
+        expect(screen.getByTestId('unified-git-tab')).toBe(detail);
+    });
+
+    it('keeps narrow-screen navigation usable while the desktop Git sidebar is collapsed', () => {
+        const gitNavigator = <GitNavigatorStub />;
+        act(() => { openPanelWorkspaceResource('git', { workspaceId: WS, routingRef: null, chatId: null }); });
+        const { rerender } = renderPanel({ gitNavigator, dock: dockStub({ width: 660 }) });
+        const list = screen.getByTestId('unified-panel-git-navigator');
+        fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
+        expect(list.style.display).toBe('none');
+
+        rerender(<UnifiedRightPanel workspaceId={WS} dock={dockStub({ width: 659 })} gitNavigator={gitNavigator} />);
+        expect(list.style.display).toBe('');
+        expect(screen.queryByTestId('unified-panel-git-navigator-toggle')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Select changed file' }));
+        expect(list.style.display).toBe('none');
+        fireEvent.click(screen.getByRole('button', { name: 'Back to changes' }));
+        expect(list.style.display).toBe('');
+
+        rerender(<UnifiedRightPanel workspaceId={WS} dock={dockStub({ width: 660 })} gitNavigator={gitNavigator} />);
+        expect(list.style.display).toBe('none');
+        fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }));
+        expect(list.style.display).toBe('');
     });
 
     it('uses the full Git tab for detail below 660px and restores both panes above it', () => {

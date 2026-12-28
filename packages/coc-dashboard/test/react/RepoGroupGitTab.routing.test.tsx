@@ -197,7 +197,7 @@ describe('changing member', () => {
         render(tree(GROUP, [member('repo-a'), member('repo-b')]));
         await act(async () => {});
 
-        fireEvent.click(screen.getByTestId('repo-group-git-member-chip-repo-b'));
+        pickMember('repo-b');
         await act(async () => {});
         expect(mountedMember()).toBe('repo-b');
         // repo-a's list stays mounted, hidden, with its own address props frozen.
@@ -208,7 +208,7 @@ describe('changing member', () => {
         expect(hiddenA.detailActive).toBe(false);
         expect(hiddenA.restoreView).toEqual({ type: 'commit-file', hash: 'abc1234', filePath: 'src/a.ts' });
 
-        fireEvent.click(screen.getByTestId('repo-group-git-member-chip-repo-a'));
+        pickMember('repo-a');
         await act(async () => {});
         expect(gitPageUrl()).toBe('coc://git/member/repo-a/abc1234/src%2Fa.ts');
         expect(mountedMember()).toBe('repo-a');
@@ -220,7 +220,7 @@ describe('changing member', () => {
         await act(async () => {});
         const label = () => readUnifiedPanelState(GROUP).workspaceTabs.find(tab => tab.resourceId === 'coc-git')?.label;
         expect(label()).toBe('Git · shortcuts');
-        fireEvent.click(screen.getByTestId('repo-group-git-member-chip-repo-b'));
+        pickMember('repo-b');
         await act(async () => {});
         expect(label()).toBe('Git · skiff');
     });

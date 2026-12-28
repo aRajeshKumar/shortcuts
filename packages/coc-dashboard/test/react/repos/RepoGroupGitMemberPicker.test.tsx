@@ -134,4 +134,39 @@ describe('RepoGroupGitMemberPicker', () => {
         expect(trigger.disabled).toBe(true);
         expect(trigger.textContent).toContain('No usable repositories');
     });
+
+    it('warms only healthy, nonselected repositories on hover or focus', () => {
+        const onHover = vi.fn();
+        render(<RepoGroupGitMemberPicker members={members} selectedId="nccl" onSelect={vi.fn()} onHover={onHover} gitInfo={gitInfo} />);
+        fireEvent.click(screen.getByTestId('repo-group-git-member-trigger'));
+        fireEvent.pointerEnter(screen.getByTestId('repo-group-git-member-nccl'));
+        fireEvent.pointerEnter(screen.getByTestId('repo-group-git-member-removed'));
+        expect(onHover).not.toHaveBeenCalled();
+        fireEvent.pointerEnter(screen.getByTestId('repo-group-git-member-nixl'));
+        expect(onHover).toHaveBeenLastCalledWith('nixl');
+        fireEvent.focus(screen.getByTestId('repo-group-git-member-vllm'));
+        expect(onHover).toHaveBeenLastCalledWith('vllm');
+    });
+
+    it('fits the dropdown within a phone viewport and selects the exact clone by id', () => {
+        vi.stubGlobal('innerWidth', 390);
+        const onSelect = vi.fn();
+        render(<RepoGroupGitMemberPicker members={[
+            { ...members[0], id: 'clone-a', name: 'api', rootPath: '/repos/first/api' },
+            { ...members[0], id: 'clone-b', name: 'api', rootPath: '/repos/second/api' },
+        ]} selectedId="clone-a" onSelect={onSelect} gitInfo={{}} />);
+        try {
+            fireEvent.click(screen.getByTestId('repo-group-git-member-trigger'));
+            const list = screen.getByTestId('repo-group-git-member-list');
+            expect(Number.parseFloat(list.style.left)).toBeGreaterThanOrEqual(8);
+            expect(Number.parseFloat(list.style.left) + Number.parseFloat(list.style.width)).toBeLessThanOrEqual(382);
+            expect(screen.getByTestId('repo-group-git-member-clone-a').textContent).toContain('/repos/first/api');
+            expect(screen.getByTestId('repo-group-git-member-clone-b').textContent).toContain('/repos/second/api');
+            fireEvent.click(screen.getByTestId('repo-group-git-member-clone-b'));
+            expect(onSelect).toHaveBeenCalledExactlyOnceWith('clone-b');
+            expect(screen.queryByRole('option')).toBeNull();
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
 });

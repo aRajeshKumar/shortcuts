@@ -16,7 +16,7 @@
  *    switching back keeps their list, scroll and search, and no request is made.
  *  - Each member remembers what its Git page last showed; a switch lands there, or on Branch changes on a first visit
  *    (`repoGroupGitLandingView`).
- *  - Members are prefetched in the background once the tab is shown, and a chip prefetches its repo on hover, so a
+ *  - Members are prefetched in the background once the tab is shown, and a picker option prefetches its repo on hover, so a
  *    first visit draws from cache.
  *
  * Stale members (`workspace-removed` / `path-missing`) are listed but disabled and are never selected: they have no
@@ -30,7 +30,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { Repo } from '@plusplusoneplusplus/coc-api';
 import { RepoGitTab } from '../features/git/RepoGitTab';
-import { RepoGroupGitMemberChips } from './RepoGroupGitMemberChips';
+import { RepoGroupGitMemberPicker } from './RepoGroupGitMemberPicker';
 import { useCocClient } from './cloneRouting';
 import { prefetchRepoGitData } from '../features/git/repoGitTab/gitDataCacheEntries';
 import { setGitPageLabel, setGitPageMember, useGitPageTabAddress, useSplitGitPanel } from '../features/repo-detail/unified-right-panel/useSplitGitPanel';
@@ -288,16 +288,6 @@ export function RepoGroupGitTab({
         );
     }
 
-    const repositorySelector = (
-        <RepoGroupGitMemberChips
-            members={members}
-            selectedId={selectedId}
-            onSelect={handleSelect}
-            onHover={setHoveredId}
-            gitInfo={gitInfo}
-        />
-    );
-
     return (
         <div
             className="relative flex flex-col h-full min-h-0 min-w-0 overflow-hidden"
@@ -312,7 +302,20 @@ export function RepoGroupGitTab({
             {hoveredId && !prefetchIds.includes(hoveredId) && hoveredId !== selectedId && (
                 <RepoGitPrefetch key={`hover:${hoveredId}`} workspaceId={hoveredId} delayMs={0} />
             )}
-            {repositorySelector}
+            <div
+                role="toolbar"
+                aria-label={tr('repos.repositories')}
+                data-testid="repo-group-git-member-selector"
+                className="flex min-w-0 flex-shrink-0 items-center border-b border-line px-2 py-1.5 dark:border-line-dark"
+            >
+                <RepoGroupGitMemberPicker
+                    members={members}
+                    selectedId={selectedId}
+                    onSelect={handleSelect}
+                    onHover={setHoveredId}
+                    gitInfo={gitInfo}
+                />
+            </div>
             {pullAllResults && (
                 <RepoGroupPullAllResults
                     results={pullAllResults}

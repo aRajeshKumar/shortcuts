@@ -228,6 +228,7 @@ export function UnifiedRightPanel({
     const {
         hostActive, setHostActiveId, visitedHostTabs, navigatorRequested, setNavigatorRequested,
         gitActive, gitExplorerOpen, setGitExplorerOpen, gitDetailOpen, setGitDetailOpen, openGitDetail,
+        gitNavigatorCollapsed, setGitNavigatorCollapsed,
     } = usePanelHostTabs({
         workspaceId, chatId, hostTabs, hostActiveRequest, hostOwnsVisibility, state, active, activeId, automationId,
     });
@@ -529,11 +530,30 @@ export function UnifiedRightPanel({
                         ? createWorkingTreeFileContextPayload(tab) : null}
                     onOpenMenu={toggleMenu}
                     leadingControls={(
-                        <UnifiedPanelRepoPicker
-                            target={target}
-                            targets={targetOptions}
-                            onSelectTarget={selectTarget}
-                        />
+                        <>
+                            {gitNavigator && gitActive && !gitNavigatorNarrow && (
+                                <button
+                                    type="button"
+                                    aria-label={tr(gitNavigatorCollapsed ? 'repoDetail.expandSidebar' : 'repoDetail.collapseSidebar')}
+                                    title={tr(gitNavigatorCollapsed ? 'repoDetail.expandSidebar' : 'repoDetail.collapseSidebar')}
+                                    aria-expanded={!gitNavigatorCollapsed}
+                                    data-testid="unified-panel-git-navigator-toggle"
+                                    onClick={() => setGitNavigatorCollapsed(collapsed => !collapsed)}
+                                    className="flex h-[35px] w-8 flex-shrink-0 cursor-pointer items-center justify-center border-none bg-transparent text-ink-soft hover:text-ink focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent dark:text-ink-dark-muted dark:hover:text-ink-dark"
+                                >
+                                    <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true">
+                                        <rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.2" />
+                                        <line x1="6" y1="2.75" x2="6" y2="13.25" />
+                                        {!gitNavigatorCollapsed && <rect x="1.75" y="2.75" width="4.25" height="10.5" fill="currentColor" stroke="none" opacity="0.35" />}
+                                    </svg>
+                                </button>
+                            )}
+                            <UnifiedPanelRepoPicker
+                                target={target}
+                                targets={targetOptions}
+                                onSelectTarget={selectTarget}
+                            />
+                        </>
                     )}
                     trailing={onHide ? (
                         <>
@@ -611,7 +631,7 @@ export function UnifiedRightPanel({
                             <div className={cn('flex flex-shrink-0 flex-col overflow-hidden border-[#e5e5e5] dark:border-[#333]',
                                 gitNavigatorNarrow ? 'min-w-0 flex-1' : 'w-[240px] min-w-[200px] border-r')}
                                 data-testid="unified-panel-git-navigator"
-                                style={!navigatorCoversPanel && gitActive && !gitShowDetail ? undefined : { display: 'none' }}>
+                                style={!navigatorCoversPanel && gitActive && !gitShowDetail && (gitNavigatorNarrow || !gitNavigatorCollapsed) ? undefined : { display: 'none' }}>
                                 <GitNavigatorOpenDetailContext.Provider value={openGitDetail}>{gitNavigator}</GitNavigatorOpenDetailContext.Provider>
                             </div>
                         )

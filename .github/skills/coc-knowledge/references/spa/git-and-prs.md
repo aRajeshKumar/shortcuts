@@ -8,6 +8,7 @@
 - Commit, branch, working-tree and pull request reviews share one file navigator, one Monaco diff and one comment layer. Large or binary files fall back to a simpler view with a reason.
 - Editing is possible only on the real working-copy side of a diff.
 - The Git view refreshes from server events, focus and manual refresh. It never fetches from the remote on hover or in previews.
+- Project Git shows the selected repository with a dropdown for the others. Its desktop history sidebar can collapse without closing the detail or losing the list state; narrow screens keep list/detail navigation.
 
 Git work runs in the owning server's native code (`coc-native`), through `GitService`.
 

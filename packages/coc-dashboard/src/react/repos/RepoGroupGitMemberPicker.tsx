@@ -22,13 +22,10 @@ export interface RepoGroupGitMemberPickerProps {
     /** Currently hosted member id; undefined when no member is usable. */
     selectedId: string | undefined;
     onSelect: (memberId: string) => void;
+    /** Warm a repository when its option is hovered or focused. */
+    onHover?: (memberId: string) => void;
     gitInfo: RepoGroupMemberGitInfo;
     selectRef?: Ref<HTMLButtonElement>;
-    /**
-     * Replaces the trigger's repo name and badges: the chip row's "all repositories" button shows "+N" hidden
-     * members, or only its chevron.
-     */
-    triggerLabel?: string;
 }
 
 interface PickerPosition {
@@ -75,11 +72,9 @@ export function BranchIcon() {
     );
 }
 
-export function RepoGroupMemberGitStatus({ memberId, gitInfo, inheritColor = false }: {
+export function RepoGroupMemberGitStatus({ memberId, gitInfo }: {
     memberId: string;
     gitInfo: RepoGroupMemberGitInfo;
-    /** Draw the badges in the surrounding text colour (on a filled chip). */
-    inheritColor?: boolean;
 }) {
     const info = gitInfo[memberId];
     if (!info?.isGitRepo) {
@@ -89,13 +84,13 @@ export function RepoGroupMemberGitStatus({ memberId, gitInfo, inheritColor = fal
         <span className="ml-auto flex shrink-0 items-center gap-1 font-mono text-[10px] tabular-nums" data-testid={`repo-group-git-member-status-${memberId}`}>
             {info.dirty && (
                 <span
-                    className={inheritColor ? 'h-1.5 w-1.5 rounded-full bg-current' : 'h-1.5 w-1.5 rounded-full bg-[#b86400] dark:bg-[#d19a66]'}
+                    className="h-1.5 w-1.5 rounded-full bg-[#b86400] dark:bg-[#d19a66]"
                     title={tr('repos.uncommittedChanges')}
                     aria-label={tr('repos.uncommittedChanges')}
                 />
             )}
-            {(info.ahead ?? 0) > 0 && <span className={inheritColor ? undefined : 'text-success dark:text-[#4ec9b0]'}>↑{info.ahead}</span>}
-            {(info.behind ?? 0) > 0 && <span className={inheritColor ? undefined : 'text-[#c42b1c] dark:text-danger-dark'}>↓{info.behind}</span>}
+            {(info.ahead ?? 0) > 0 && <span className="text-success dark:text-[#4ec9b0]">↑{info.ahead}</span>}
+            {(info.behind ?? 0) > 0 && <span className="text-[#c42b1c] dark:text-danger-dark">↓{info.behind}</span>}
         </span>
     );
 }
@@ -104,9 +99,9 @@ export function RepoGroupGitMemberPicker({
     members,
     selectedId,
     onSelect,
+    onHover,
     gitInfo,
     selectRef,
-    triggerLabel,
 }: RepoGroupGitMemberPickerProps) {
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState('');
@@ -266,8 +261,8 @@ export function RepoGroupGitMemberPicker({
                 aria-expanded={open}
                 aria-controls={open ? listboxId : undefined}
                 aria-activedescendant={members.length < 5 ? activeOptionId : undefined}
-                aria-label={triggerLabel !== undefined ? tr('repos.allRepositoriesCurrentSelectedLabel', { selectedLabel }) : tr('repos.memberRepositorySelectedLabel', { selectedLabel })}
-                title={triggerLabel !== undefined ? tr('repos.allRepositories') : selected?.rootPath || selectedLabel}
+                aria-label={tr('repos.memberRepositorySelectedLabel', { selectedLabel })}
+                title={selected?.rootPath || selectedLabel}
                 onClick={() => open ? close() : openPicker()}
                 data-testid="repo-group-git-member-trigger"
                 className={cn(
@@ -279,11 +274,11 @@ export function RepoGroupGitMemberPicker({
                     open && 'bg-black/[0.06] dark:bg-white/[0.08]',
                 )}
             >
-                {triggerLabel === undefined && <span className="text-accent dark:text-accent-dark"><RepoIcon /></span>}
+                <span className="text-accent dark:text-accent-dark"><RepoIcon /></span>
                 <span className="min-w-0 truncate font-medium" data-testid="repo-group-git-member-label">
-                    {triggerLabel ?? selectedLabel}
+                    {selectedLabel}
                 </span>
-                {selected && triggerLabel === undefined && <RepoGroupMemberGitStatus memberId={selected.id} gitInfo={gitInfo} />}
+                {selected && <RepoGroupMemberGitStatus memberId={selected.id} gitInfo={gitInfo} />}
                 <svg viewBox="0 0 8 6" fill="none" aria-hidden="true" className="h-1.5 w-2 shrink-0 opacity-60">
                     <path d="M1 1l3 3 3-3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
@@ -362,6 +357,8 @@ export function RepoGroupGitMemberPicker({
                                     title={member.missing ? `${repoGroupMemberLabel(member)} — ${repoGroupMemberStaleReason(member)}` : member.rootPath || repoGroupMemberLabel(member)}
                                     data-testid={`repo-group-git-member-${memberId}`}
                                     onClick={() => choose(member)}
+                                    onPointerEnter={() => { if (!member.missing && !isSelected) { onHover?.(memberId); } }}
+                                    onFocus={() => { if (!member.missing && !isSelected) { onHover?.(memberId); } }}
                                     className={cn(
                                         'flex min-h-[43px] w-full items-center gap-1.5 rounded-md border-0 px-1.5 py-1.5 text-left',
                                         member.missing

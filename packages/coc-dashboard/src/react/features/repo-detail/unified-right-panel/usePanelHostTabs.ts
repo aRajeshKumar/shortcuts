@@ -25,6 +25,7 @@ export function usePanelHostTabs({
     const [navigatorRequested, setNavigatorRequested] = useState(false);
     const hostActive = hostActiveId !== null && (hostTabs ?? []).some(tab => tab.id === hostActiveId) ? hostActiveId : null;
     const gitActive = hostActive === null && cocPageKindOf(active?.browserUrl) === 'git';
+    const [gitNavigatorCollapsed, setGitNavigatorCollapsed] = useState(false);
     const [gitExplorerOpen, setGitExplorerOpen] = useState(false);
     const [gitDetailOpen, setGitDetailOpen] = useState(() => {
         const address = parseCocAddress(active?.browserUrl ?? '');
@@ -72,6 +73,7 @@ export function usePanelHostTabs({
     return {
         hostActive, setHostActiveId, visitedHostTabs, navigatorRequested, setNavigatorRequested,
         gitActive, gitExplorerOpen, setGitExplorerOpen, gitDetailOpen, setGitDetailOpen, openGitDetail,
+        gitNavigatorCollapsed, setGitNavigatorCollapsed,
     };
 }
 

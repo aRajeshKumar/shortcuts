@@ -29,7 +29,7 @@ vi.mock('../../../src/react/repos/useRepoGroupMemberGitInfo', () => ({
 }));
 vi.mock('../../../src/react/repos/RepoGroupGitMemberPicker', async importOriginal => ({
     ...await importOriginal<typeof import('../../../src/react/repos/RepoGroupGitMemberPicker')>(),
-    RepoGroupGitMemberPicker: () => <select data-testid="member-picker" />,
+    RepoGroupGitMemberPicker: ({ selectedId }: { selectedId?: string }) => <select data-testid="member-picker" data-selected-member={selectedId} />,
 }));
 vi.mock('../../../src/react/features/git/RepoGitTab', () => ({
     RepoGitTab: (props: ComponentProps<typeof RepoGitTab>) => {
@@ -188,7 +188,7 @@ describe('repo group desktop Git panel', () => {
         expect(lastGitProps?.workspaceId).toBe('repo-b');
         expect(lastGitProps?.restoreView).toEqual({ type: 'branch-range' });
         // The toolbar picker handed to the hosted panel names the new member.
-        expect(screen.getByTestId('repo-group-git-member-chip-repo-b').getAttribute('aria-pressed')).toBe('true');
+        expect(screen.getByTestId('member-picker').getAttribute('data-selected-member')).toBe('repo-b');
     });
 
     it('clears selection when the right-panel Git tab is closed', () => {

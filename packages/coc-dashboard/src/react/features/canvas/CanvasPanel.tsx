@@ -35,6 +35,8 @@ import { CanvasBodyRenderer } from './components/CanvasBodyRenderer';
 import { CanvasCommentsPanel } from './components/CanvasCommentsPanel';
 import { markQuotedText } from '../../shared/markdown-document/sourceAnchors';
 import type { CanvasUpdatedEvent } from '../chat/hooks/useChatSSE';
+import type { HtmlArtifactSurface } from './HtmlArtifactView';
+import type { OverflowMenuItem } from '../chat/ChatHeaderOverflowMenu';
 import { tr } from '../../../i18n';
 
 export interface CanvasPanelProps {
@@ -63,8 +65,12 @@ export interface CanvasPanelProps {
     onSelectCanvas?: (canvasId: string) => void;
     /** Host-provided control shown right after the title (e.g. the unified panel's canvas switcher). */
     titleAccessory?: ReactNode;
-    /** The host names the artifact itself on a phone, so a narrow panel's header hides its title there. */
-    hostShowsTitleWhenNarrow?: boolean;
+    /** Host-provided control shown before the title (e.g. the Artifacts page's back button). */
+    headerLeading?: ReactNode;
+    /** Host actions moved into the shared overflow menu when the panel is narrow. */
+    headerOverflowItems?: OverflowMenuItem[];
+    /** Title to show while the record is loading. */
+    titleFallback?: string;
     /** Notifies the host that a new canvas was created here so it can refresh its list. */
     onCanvasCreated?: (canvasId: string) => void;
     /** Bumping this value forces a reload from the server (used by the pop-out window on focus). */
@@ -96,7 +102,7 @@ export function CanvasPanel(props: CanvasPanelProps) {
 
 function CanvasPanelBody({
     workspaceId, routingRef, canvasId, liveEvent, onClose, onAskAi, onAttachToChat, onSendToAi, onFullscreenChange,
-    onPopOut, availableCanvases = [], onSelectCanvas, titleAccessory, hostShowsTitleWhenNarrow, onCanvasCreated, reloadNonce, onTitleChange,
+    onPopOut, availableCanvases = [], onSelectCanvas, titleAccessory, headerLeading, headerOverflowItems, titleFallback, onCanvasCreated, reloadNonce, onTitleChange,
     onDirtyChange, onRegisterSave, allowDesktopGuest = false,
 }: CanvasPanelProps) {
     // Canvas get/save/versions/comments + save-to-notes target the clone.
@@ -106,6 +112,7 @@ function CanvasPanelBody({
     }, []);
     const client = useCocClient(routingRef === null ? undefined : routingRef ?? workspaceId);
     const [mode, setMode] = useState<ViewMode>('preview');
+    const [htmlSurface, setHtmlSurface] = useState<HtmlArtifactSurface>('rendered');
     const [isFullscreen, setIsFullscreen] = useState(false);
     // Right-click "Copy image" menu for inline preview images (position + resolved src).
     const [imageMenu, setImageMenu] = useState<{ x: number; y: number; src: string } | null>(null);
@@ -174,7 +181,10 @@ function CanvasPanelBody({
     const { viewingVersion } = versions;
     const displayedContent = viewingVersion ? viewingVersion.content : (canvas?.content ?? '');
     const kind = canvasKind(canvas, displayedContent);
-    const panelTitle = canvas?.name || availableCanvases.find(item => canvasIdOf(item) === canvasId)?.name || 'Canvas';
+    const panelTitle = canvas?.name || availableCanvases.find(item => canvasIdOf(item) === canvasId)?.name || titleFallback || 'Canvas';
+    useEffect(() => {
+        setHtmlSurface('rendered');
+    }, [canvasId, versions.viewingRevision, mode]);
     useEffect(() => {
         if (canvas?.name) onTitleChange?.(canvas.name);
     }, [canvas?.name, onTitleChange]);
@@ -256,14 +266,17 @@ function CanvasPanelBody({
                 kind={kind}
                 availableCanvases={availableCanvases}
                 onSelectCanvas={onSelectCanvas}
+                headerLeading={headerLeading}
+                headerOverflowItems={headerOverflowItems}
                 titleAccessory={titleAccessory}
-                hostShowsTitleWhenNarrow={hostShowsTitleWhenNarrow}
                 versions={versions}
                 exporter={exporter}
                 saveState={record.saveState}
                 statusLabel={saveStatusLabel(record.saveState, record.dirty)}
                 mode={mode}
                 onModeChange={setMode}
+                htmlSurface={htmlSurface}
+                onHtmlSurfaceChange={setHtmlSurface}
                 kustoEnabled={isKustoEnabled()}
                 creatingKusto={kusto.creating}
                 onCreateKusto={() => void kusto.create()}
@@ -327,6 +340,7 @@ function CanvasPanelBody({
                             viewingRevision={versions.viewingRevision}
                             displayedContent={displayedContent}
                             mode={mode}
+                            htmlSurface={htmlSurface}
                             draft={record.draft}
                             onDraftChange={record.editDraft}
                             onCanvasSaved={handleCanvasSaved}

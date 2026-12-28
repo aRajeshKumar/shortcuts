@@ -1,7 +1,7 @@
 import { useLayoutEffect, useState, type RefObject } from 'react';
 
-/** Below this width (px) a canvas panel stacks its title above its controls and moves Export and Share into a menu. */
-export const NARROW_PANEL_PX = 520;
+/** Below this width (px) a canvas panel compacts secondary controls into its overflow menu. */
+export const NARROW_PANEL_PX = 700;
 
 /**
  * Whether the element is narrower than `limit`, by its own width, not the window's, so a canvas panel beside a chat

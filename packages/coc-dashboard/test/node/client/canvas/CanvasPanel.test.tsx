@@ -240,7 +240,7 @@ describe('CanvasPanel', () => {
             view = render(<CanvasPanel allowDesktopGuest workspaceId="ws-1" canvasId="doc-abc123" liveEvent={null} onClose={vi.fn()} />);
             await waitFor(() => expect(view!.container.querySelector('webview')).not.toBeNull());
             const reload = screen.getByTestId('canvas-panel-reload-extension') as HTMLButtonElement;
-            const header = screen.getByTestId('canvas-panel-extension-badge').parentElement!;
+            const header = screen.getByTestId('canvas-panel-heading').parentElement!;
             expect(header.contains(reload)).toBe(true);
             expect(header.contains(screen.getByTestId('canvas-panel-fullscreen'))).toBe(true);
             expect(reload.getAttribute('aria-label')).toBe('Reload canvas extension');

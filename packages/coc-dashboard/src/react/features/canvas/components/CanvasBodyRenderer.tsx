@@ -26,7 +26,7 @@ import { MonacoFileEditor } from '../../repo-detail/explorer/MonacoFileEditor';
 import { ExcalidrawSceneView, parseSceneContent } from '../../diagrams';
 import { KustoView } from '../KustoView';
 import { SvgCanvasView } from '../SvgCanvasView';
-import { HtmlArtifactView } from '../HtmlArtifactView';
+import { HtmlArtifactView, type HtmlArtifactSurface } from '../HtmlArtifactView';
 import { ImageArtifactView } from '../ImageArtifactView';
 import { CopilotExtensionCanvasView, parseExtensionRuntimeReload } from '../CopilotExtensionCanvasView';
 import { monacoLanguageFor, previewMarkdownFor, type CanvasKind, type ViewMode } from '../canvas-panel-model';
@@ -47,6 +47,7 @@ export interface CanvasBodyRendererProps {
     /** Content on screen — an older revision while browsing history. */
     displayedContent: string;
     mode: ViewMode;
+    htmlSurface?: HtmlArtifactSurface;
     draft: string;
     onDraftChange: (next: string) => void;
     /** Interactive views (Kusto, extension) save through their own path. */
@@ -58,7 +59,7 @@ export interface CanvasBodyRendererProps {
 
 export function CanvasBodyRenderer({
     workspaceId, routingRef, canvasId, loading, loadError, canvas, kind, viewingVersion, viewingRevision,
-    displayedContent, mode, draft, onDraftChange, onCanvasSaved, onSelectionChange, onImageMenu, notify,
+    displayedContent, mode, htmlSurface = 'rendered', draft, onDraftChange, onCanvasSaved, onSelectionChange, onImageMenu, notify,
     allowDesktopGuest = false, onRegisterExtensionReload,
 }: CanvasBodyRendererProps) {
     const excalidrawScene = useMemo(
@@ -208,6 +209,7 @@ export function CanvasBodyRenderer({
                 source={displayedContent}
                 sourceHtml={previewHtml}
                 title={canvas?.name || tr('canvas.htmlArtifact')}
+                surface={htmlSurface}
             />
         );
     }

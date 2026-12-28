@@ -28,8 +28,13 @@ vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => 
     getRepoGroup: () => projectRepos(),
 }));
 vi.mock('../../../../src/react/features/canvas/CanvasPanel', () => ({
-    CanvasPanel: ({ workspaceId, canvasId, routingRef }: { workspaceId: string; canvasId: string; routingRef: string | null }) =>
-        <div data-testid="canvas-panel-stub" data-routing={String(routingRef)}>{workspaceId}/{canvasId}</div>,
+    CanvasPanel: ({ workspaceId, canvasId, routingRef, headerLeading, titleAccessory, titleFallback }: {
+        workspaceId: string; canvasId: string; routingRef: string | null;
+        headerLeading?: React.ReactNode; titleAccessory?: React.ReactNode; titleFallback?: string;
+    }) => <>
+        <div data-testid="canvas-panel-stub" data-routing={String(routingRef)}>{workspaceId}/{canvasId}</div>
+        <div>{headerLeading}<span data-testid="canvas-panel-title-stub">{titleFallback}</span>{titleAccessory}</div>
+    </>,
 }));
 
 import { parseShellRoute } from '../../../../src/react/features/projects-shell/projectsModel';
@@ -223,10 +228,11 @@ describe('ArtifactsView', () => {
         expect(screen.getByTestId('projects-artifacts-viewer').textContent).toContain('Shop');
     });
 
-    it('names the open artifact in the viewer bar, with its source beneath', async () => {
+    it('names the open artifact once in the shared canvas header', async () => {
         list.mockImplementation(async (req: { root: { id: string } }) => req.root.id === 'group-a' ? [artifact('p', '2026-01-02T00:00:00Z', { title: 'Notes: three linked PRs' })] : []);
         render(<ArtifactsView sources={[GLOBAL_ARTIFACT_SOURCE, project]} open={{ selectionId: 'group-a', artifactId: 'p' }} />);
-        await waitFor(() => expect(screen.getByTestId('projects-artifacts-viewer-name').textContent).toBe('Notes: three linked PRsShop'));
+        await waitFor(() => expect(screen.getByTestId('canvas-panel-title-stub').textContent).toBe('Notes: three linked PRs'));
+        expect(screen.queryByTestId('projects-artifacts-viewer-bar')).toBeNull();
     });
 
     it('shows an empty state', async () => {

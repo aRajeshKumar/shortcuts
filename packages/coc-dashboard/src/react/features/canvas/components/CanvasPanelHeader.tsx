@@ -17,6 +17,7 @@ import { useNarrowPanel } from '../hooks/useNarrowPanel';
 import { ChevronDownIcon, CloseIcon, CollapseIcon, CommentIcon, ExpandIcon, ICON_BTN_CLASS, PopOutIcon } from './icons';
 import { useDismiss } from '../../../hooks/ui/useDismiss';
 import { tr } from '../../../../i18n';
+import type { HtmlArtifactSurface } from '../HtmlArtifactView';
 
 export interface CanvasPanelHeaderProps {
     canvas: CanvasDoc | null;
@@ -25,6 +26,10 @@ export interface CanvasPanelHeaderProps {
     kind: CanvasKind;
     availableCanvases: File[];
     onSelectCanvas?: (canvasId: string) => void;
+    /** Host-provided control rendered before the title. */
+    headerLeading?: ReactNode;
+    /** Host actions shown in the shared overflow menu on narrow panels. */
+    headerOverflowItems?: OverflowMenuItem[];
     /** Host-provided control rendered right after the title. */
     titleAccessory?: ReactNode;
     versions: CanvasVersions;
@@ -33,13 +38,13 @@ export interface CanvasPanelHeaderProps {
     statusLabel: string;
     mode: ViewMode;
     onModeChange: (mode: ViewMode) => void;
+    htmlSurface: HtmlArtifactSurface;
+    onHtmlSurfaceChange: (surface: HtmlArtifactSurface) => void;
     kustoEnabled: boolean;
     creatingKusto: boolean;
     onCreateKusto: () => void;
     /** The Share control (`inMenu`: as a row of the "…" menu); omitted where the record can't be shared. */
     share?: (inMenu: boolean) => ReactNode;
-    /** The host names the artifact itself on a phone (below the dashboard's `md` breakpoint), so a narrow panel hides its title there. */
-    hostShowsTitleWhenNarrow?: boolean;
     onPopOut?: () => void;
     onReloadExtension?: () => void;
     reloadExtensionDisabled?: boolean;
@@ -51,9 +56,9 @@ export interface CanvasPanelHeaderProps {
 }
 
 export function CanvasPanelHeader({
-    canvas, canvasId, title, kind, availableCanvases, onSelectCanvas, titleAccessory, versions, exporter,
+    canvas, canvasId, title, kind, availableCanvases, onSelectCanvas, headerLeading, headerOverflowItems = [], titleAccessory, versions, exporter,
     saveState, statusLabel, mode, onModeChange, kustoEnabled, creatingKusto, onCreateKusto,
-    onPopOut, onReloadExtension, reloadExtensionDisabled, comments, share, hostShowsTitleWhenNarrow, isFullscreen, onToggleFullscreen, onClose,
+    htmlSurface, onHtmlSurfaceChange, onPopOut, onReloadExtension, reloadExtensionDisabled, comments, share, isFullscreen, onToggleFullscreen, onClose,
 }: CanvasPanelHeaderProps) {
     const rootRef = useRef<HTMLDivElement | null>(null);
     const narrow = useNarrowPanel(rootRef);
@@ -77,7 +82,33 @@ export function CanvasPanelHeader({
     const iconBtn = narrow ? `${ICON_BTN_CLASS} ${tap}` : ICON_BTN_CLASS;
     const canExport = !!canvas && !isCopilotExtension;
     const canShare = !!share && !viewingVersion;
+    const hasModeToggle = !viewingVersion && !kind.isExcalidraw && !kind.isKusto && !kind.isImage && !isCopilotExtension;
     const menuItems: OverflowMenuItem[] = [];
+    if (narrow) menuItems.push(...headerOverflowItems);
+    if (narrow && hasModeToggle) {
+        menuItems.push(
+            {
+                key: 'mode-preview', label: tr('canvas.preview'), group: 'mode',
+                checked: mode === 'preview', onClick: () => onModeChange('preview'),
+            },
+            {
+                key: 'mode-edit', label: tr('common.edit'), group: 'mode',
+                checked: mode === 'edit', onClick: () => onModeChange('edit'),
+            },
+        );
+    }
+    if (narrow && canvas && !isCopilotExtension) {
+        menuItems.push(
+            {
+                key: 'version-older', label: tr('canvas.viewOlderVersion'), group: 'version',
+                disabled: !olderMeta, onClick: () => olderMeta && versions.openVersion(olderMeta),
+            },
+            {
+                key: 'version-newer', label: tr('canvas.viewNewerVersion'), group: 'version',
+                disabled: !viewingVersion, onClick: () => newerMeta ? versions.openVersion(newerMeta) : versions.backToLatest(),
+            },
+        );
+    }
     if (narrow && canExport) {
         if (!kind.isImage) menuItems.push({ key: 'export-copy', label: tr('canvas.copyContent'), group: 'export', onClick: () => void exporter.copyContent() });
         menuItems.push({ key: 'export-download', label: tr('canvas.downloadFile'), group: 'export', onClick: exporter.download });
@@ -89,9 +120,31 @@ export function CanvasPanelHeader({
         }
     }
     if (narrow && canShare) menuItems.push({ key: 'share', label: tr('canvas.share'), group: 'share', onClick: () => {}, render: () => share!(true) });
+    if (narrow && comments) {
+        menuItems.push({
+            key: 'comments',
+            label: comments.open ? tr('canvas.hideComments') : tr('canvas.showComments'),
+            group: 'view',
+            checked: comments.open,
+            onClick: comments.onToggle,
+        });
+    }
+    if (narrow && onPopOut && !isFullscreen && !isCopilotExtension) {
+        menuItems.push({ key: 'popout', label: tr('canvas.popOutToNewWindow'), group: 'view', onClick: onPopOut });
+    }
+    if (narrow) {
+        menuItems.push({
+            key: 'fullscreen',
+            label: isFullscreen ? tr('canvas.exitFullscreen') : tr('canvas.expandCanvasToFullscreen'),
+            group: 'view',
+            onClick: onToggleFullscreen,
+        });
+    }
 
-    const heading = (<>
-            <div className={titleAccessory ? 'relative min-w-0' : 'relative flex-1 min-w-0'}>
+    const heading = (
+        <div className="flex min-w-0 flex-1 items-center gap-2" data-testid="canvas-panel-heading">
+            {headerLeading}
+            <div className="relative min-w-0 flex-1">
                 {canSwitchCanvas ? (
                     <>
                         <button
@@ -144,43 +197,52 @@ export function CanvasPanelHeader({
                     </span>
                 )}
             </div>
-            {titleAccessory && <div className="flex flex-1 min-w-0 items-center">{titleAccessory}</div>}
+            {titleAccessory && <div className={narrow ? 'hidden' : 'flex min-w-0 items-center'}>{titleAccessory}</div>}
             {kind.isCode && (
-                <span className="text-[9px] uppercase px-1 py-0.5 rounded border border-line dark:border-[#474749] text-ink-faint shrink-0" data-testid="canvas-panel-language">
+                <span className={`${narrow ? 'hidden' : ''} text-[9px] uppercase px-1 py-0.5 rounded border border-line dark:border-[#474749] text-ink-faint shrink-0`} data-testid="canvas-panel-language">
                     {canvasLanguageOf(canvas) ?? tr('canvas.code')}
                 </span>
             )}
             {isCopilotExtension && (
-                <span className="text-[9px] uppercase px-1 py-0.5 rounded border border-violet-300 dark:border-violet-700 text-violet-600 dark:text-violet-300 shrink-0" data-testid="canvas-panel-extension-badge">
+                <span className={`${narrow ? 'hidden' : ''} text-[9px] uppercase px-1 py-0.5 rounded border border-violet-300 dark:border-violet-700 text-violet-600 dark:text-violet-300 shrink-0`} data-testid="canvas-panel-extension-badge">
                     {tr('canvas.extension')}
                 </span>
             )}
             {kind.isExcalidraw && (
-                <span className="text-[9px] uppercase px-1 py-0.5 rounded border border-sky-300 dark:border-sky-700 text-sky-600 dark:text-sky-300 shrink-0" data-testid="canvas-panel-excalidraw-badge">
+                <span className={`${narrow ? 'hidden' : ''} text-[9px] uppercase px-1 py-0.5 rounded border border-sky-300 dark:border-sky-700 text-sky-600 dark:text-sky-300 shrink-0`} data-testid="canvas-panel-excalidraw-badge">
                     {tr('canvas.diagram')}
                 </span>
             )}
             {(kind.isHtml || kind.isImage) && (
-                <span className="text-[9px] uppercase px-1 py-0.5 rounded border border-amber-300 dark:border-amber-700 text-amber-600 dark:text-amber-300 shrink-0" data-testid="canvas-panel-kind-badge">
+                <span className={`${narrow ? 'hidden' : ''} text-[9px] uppercase px-1 py-0.5 rounded border border-amber-300 dark:border-amber-700 text-amber-600 dark:text-amber-300 shrink-0`} data-testid="canvas-panel-kind-badge">
                     {kind.isHtml ? tr('canvas.html') : tr('canvas.image')}
                 </span>
             )}
             {kind.isKusto && (
-                <span className="text-[9px] uppercase px-1 py-0.5 rounded border border-emerald-300 dark:border-emerald-700 text-emerald-600 dark:text-emerald-300 shrink-0" data-testid="canvas-panel-kusto-badge">
+                <span className={`${narrow ? 'hidden' : ''} text-[9px] uppercase px-1 py-0.5 rounded border border-emerald-300 dark:border-emerald-700 text-emerald-600 dark:text-emerald-300 shrink-0`} data-testid="canvas-panel-kusto-badge">
                     {tr('canvas.kusto')}
                 </span>
             )}
-    </>);
+        </div>
+    );
+    const htmlSurfaceTab = (surface: HtmlArtifactSurface, label: string) => (
+        <button
+            type="button"
+            className={`px-2 py-0.5 text-[11px] transition-colors ${tap} ${htmlSurface === surface ? 'bg-accent text-white font-medium' : 'text-ink-soft dark:text-ink-dark hover:bg-hover dark:hover:bg-raised-dark'}`}
+            onClick={() => onHtmlSurfaceChange(surface)}
+            data-testid={`html-artifact-${surface}`}
+        >
+            {label}
+        </button>
+    );
     return (
         <div ref={rootRef} data-narrow={narrow ? 'true' : 'false'}
             className={narrow
-                ? 'flex flex-wrap items-center gap-x-1 gap-y-1 px-2 py-1.5 border-b border-line dark:border-[#474749] shrink-0'
-                : 'flex items-center gap-2 px-3 py-2 border-b border-line dark:border-[#474749] shrink-0'}>
-            {narrow
-                ? <div className={`flex basis-full min-w-0 items-center gap-2 px-1 ${hostShowsTitleWhenNarrow ? 'max-md:hidden' : ''}`} data-testid="canvas-panel-heading">{heading}</div>
-                : heading}
+                ? 'flex min-w-0 items-center gap-1 px-2 py-1.5 border-b border-line dark:border-[#474749] shrink-0'
+                : 'flex min-w-0 items-center gap-2 px-3 py-2 border-b border-line dark:border-[#474749] shrink-0'}>
+            {heading}
             {canvas && !isCopilotExtension && (
-                <span className="flex items-center gap-0.5 text-[10px] text-ink-faint shrink-0">
+                <span className={`items-center gap-0.5 text-[10px] text-ink-faint shrink-0 ${narrow ? 'hidden' : 'flex'}`}>
                     <button
                         type="button"
                         className={`px-1 rounded disabled:opacity-30 enabled:hover:bg-hover dark:enabled:hover:bg-raised-dark ${tap}`}
@@ -213,7 +275,7 @@ export function CanvasPanelHeader({
                 </span>
             )}
             {/* Excalidraw, Kusto and image records have their own view — no Edit affordance. */}
-            {!viewingVersion && !kind.isExcalidraw && !kind.isKusto && !kind.isImage && !isCopilotExtension && (
+            {hasModeToggle && !narrow && (
                 <div className="flex rounded-md border border-line dark:border-line-dark overflow-hidden shrink-0">
                     <button
                         type="button"
@@ -232,6 +294,29 @@ export function CanvasPanelHeader({
                         {tr('common.edit')}
                     </button>
                 </div>
+            )}
+            {kind.isHtml && (viewingVersion || mode === 'preview') && (
+                <>
+                    <span
+                        className={narrow
+                            ? 'inline-flex h-[26px] w-[26px] shrink-0 items-center justify-center text-ink-faint'
+                            : 'min-w-0 max-w-[240px] truncate text-[10px] text-ink-faint'}
+                        title={tr('canvas.sandboxedScriptsRunWithoutNetworkOr')}
+                        aria-label={narrow ? tr('canvas.sandboxedScriptsRunWithoutNetworkOr') : undefined}
+                        data-testid="html-artifact-notice"
+                    >
+                        {narrow ? (
+                            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                                <rect x="3.5" y="7" width="9" height="6.5" rx="1.5" stroke="currentColor" />
+                                <path d="M5.5 7V5.25a2.5 2.5 0 015 0V7" stroke="currentColor" strokeLinecap="round" />
+                            </svg>
+                        ) : tr('canvas.sandboxedScriptsRunWithoutNetworkOr')}
+                    </span>
+                    <div className="flex shrink-0 overflow-hidden rounded-md border border-line dark:border-line-dark">
+                        {htmlSurfaceTab('source', tr('canvas.source'))}
+                        {htmlSurfaceTab('rendered', tr('canvas.rendered'))}
+                    </div>
+                </>
             )}
             {narrow && canExport && exporter.exportStatus && (
                 <span className="text-[10px] text-ink-faint px-1" data-testid="canvas-panel-export-status">{exporter.exportStatus}</span>
@@ -304,7 +389,7 @@ export function CanvasPanelHeader({
                     </svg>
                 </button>
             )}
-            {comments && (
+            {comments && !narrow && (
                 <button
                     type="button"
                     className={`${iconBtn} w-auto px-1 gap-0.5 ${comments.open ? 'text-accent dark:text-accent-dark bg-[#efedfc] dark:bg-[#2d2a45]' : ''}`}
@@ -318,7 +403,7 @@ export function CanvasPanelHeader({
                     {comments.unresolved > 0 && <span className="text-[11px] font-semibold tabular-nums">{comments.unresolved}</span>}
                 </button>
             )}
-            {onPopOut && !isFullscreen && !isCopilotExtension && (
+            {onPopOut && !narrow && !isFullscreen && !isCopilotExtension && (
                 <button
                     type="button"
                     className={iconBtn}
@@ -330,16 +415,18 @@ export function CanvasPanelHeader({
                     <PopOutIcon />
                 </button>
             )}
-            <button
-                type="button"
-                className={iconBtn}
-                onClick={onToggleFullscreen}
-                aria-label={isFullscreen ? tr('canvas.exitFullscreen') : tr('canvas.expandCanvasToFullscreen')}
-                title={isFullscreen ? tr('canvas.exitFullscreenEsc') : tr('canvas.fullscreen')}
-                data-testid="canvas-panel-fullscreen"
-            >
-                {isFullscreen ? <CollapseIcon /> : <ExpandIcon />}
-            </button>
+            {!narrow && (
+                <button
+                    type="button"
+                    className={iconBtn}
+                    onClick={onToggleFullscreen}
+                    aria-label={isFullscreen ? tr('canvas.exitFullscreen') : tr('canvas.expandCanvasToFullscreen')}
+                    title={isFullscreen ? tr('canvas.exitFullscreenEsc') : tr('canvas.fullscreen')}
+                    data-testid="canvas-panel-fullscreen"
+                >
+                    {isFullscreen ? <CollapseIcon /> : <ExpandIcon />}
+                </button>
+            )}
             {menuItems.length > 0 && <ChatHeaderOverflowMenu items={menuItems} ariaLabel={tr('chat.moreActions')} triggerClassName={tap} />}
             {onClose && (
                 <button

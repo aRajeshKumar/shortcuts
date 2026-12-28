@@ -5,9 +5,7 @@
  * opaque origin (no CoC cookies, API or parent DOM), and the injected CSP blocks every network request.
  */
 
-import { useState } from 'react';
 import { MarkdownView } from '../../shared/MarkdownView';
-import { tr } from '../../../i18n';
 
 /** The server's ACTIVE_ARTIFACT_CSP, minus `sandbox` (the iframe attribute does that). */
 export const HTML_ARTIFACT_CSP = [
@@ -40,29 +38,14 @@ export interface HtmlArtifactViewProps {
     /** Highlighted source for the Source view. */
     sourceHtml: string;
     title: string;
+    surface: HtmlArtifactSurface;
 }
 
-export function HtmlArtifactView({ source, sourceHtml, title }: HtmlArtifactViewProps) {
-    const [surface, setSurface] = useState<'rendered' | 'source'>('rendered');
-    const tab = (value: typeof surface, label: string) => (
-        <button
-            type="button"
-            className={`px-2 py-0.5 text-[11px] max-md:min-h-10 max-md:min-w-10 ${surface === value ? 'bg-accent text-white' : 'text-ink-soft dark:text-ink-dark'}`}
-            onClick={() => setSurface(value)}
-            data-testid={`html-artifact-${value}`}
-        >
-            {label}
-        </button>
-    );
+export type HtmlArtifactSurface = 'rendered' | 'source';
+
+export function HtmlArtifactView({ source, sourceHtml, title, surface }: HtmlArtifactViewProps) {
     return (
         <div className="flex h-full min-h-[200px] flex-col" data-testid="html-artifact-view">
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-line px-3 py-1.5 dark:border-[#474749]">
-                <span className="min-w-0 flex-[1_1_10rem] text-[10px] text-ink-faint" data-testid="html-artifact-notice">{tr('canvas.sandboxedScriptsRunWithoutNetworkOr')}</span>
-                <div className="flex shrink-0 overflow-hidden rounded-md border border-line dark:border-line-dark">
-                    {tab('source', tr('canvas.source'))}
-                    {tab('rendered', tr('canvas.rendered'))}
-                </div>
-            </div>
             {surface === 'rendered' ? (
                 <iframe
                     className="flex-1 min-h-0 w-full border-0 bg-white"

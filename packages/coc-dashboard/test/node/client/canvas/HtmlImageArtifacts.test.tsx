@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { recordDoc, type RecordFields } from '../../../helpers/canvas-rpc';
 
 vi.mock('../../../../src/react/features/repo-detail/explorer/MonacoFileEditor', () => ({
@@ -24,12 +24,12 @@ function record(overrides: Partial<RecordFields>): RecordFields & { workspaceId:
     };
 }
 
-function body(fields: ReturnType<typeof record>, mode: 'preview' | 'edit' = 'preview') {
+function body(fields: ReturnType<typeof record>, mode: 'preview' | 'edit' = 'preview', htmlSurface: 'rendered' | 'source' = 'rendered') {
     const canvas = recordDoc(fields);
     return <CanvasBodyRenderer
         workspaceId={fields.workspaceId} canvasId={fields.id} canvas={canvas} kind={canvasKind(canvas, canvas.content)}
         loading={false} loadError={null} viewingVersion={null} viewingRevision={1}
-        displayedContent={canvas.content} draft={canvas.content} mode={mode}
+        displayedContent={canvas.content} draft={canvas.content} mode={mode} htmlSurface={htmlSurface}
         onDraftChange={() => {}} onCanvasSaved={() => {}} onSelectionChange={() => {}}
         onImageMenu={() => {}} notify={() => {}}
     />;
@@ -69,8 +69,7 @@ describe('HTML artifacts in the panel', () => {
     });
 
     it('shows highlighted source on the Source tab', () => {
-        render(body(record({ content: '<h1>Hello</h1>' })));
-        fireEvent.click(screen.getByTestId('html-artifact-source'));
+        render(body(record({ content: '<h1>Hello</h1>' }), 'preview', 'source'));
         expect(screen.queryByTestId('html-artifact-frame')).toBeNull();
         expect(screen.getByTestId('html-artifact-source-view')).toHaveTextContent('<h1>Hello</h1>');
     });

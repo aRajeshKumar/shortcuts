@@ -12,12 +12,18 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { openWorkspaceDock } from '../../../../src/react/features/repo-detail/WorkspaceDockToggle';
 import type { ShellProject } from '../../../../src/react/features/projects-shell/projectsModel';
 import type { SandboxThread } from '@plusplusoneplusplus/coc-api';
-import { SandboxPullRequestState, SandboxThreadState } from '@plusplusoneplusplus/coc-api';
-import { sandboxThread } from '../../../helpers/sandbox-rpc';
+import { SandboxPullRequestState, SandboxState, SandboxThreadState } from '@plusplusoneplusplus/coc-api';
+import { sandboxThread, ts } from '../../../helpers/sandbox-rpc';
 import { groupProject } from '../../../helpers/project-rpc';
 import { updateProjectThreads } from '../../../../src/react/repos/repoGroupService';
 
 const newlyCreated = vi.hoisted(() => ({ active: false, links: [] as SandboxThread[] }));
+const readUpNext = vi.hoisted(() => vi.fn());
+
+vi.mock('../../../../src/react/api/upNext', async importOriginal => ({
+    ...(await importOriginal<object>()),
+    readUpNext,
+}));
 
 vi.mock('../../../../src/react/features/chat/ChatDetail', async () => {
     const { RelayRow } = await vi.importActual<typeof import('../../../../src/react/features/chat/conversation/RelayRow')>('../../../../src/react/features/chat/conversation/RelayRow');
@@ -86,6 +92,13 @@ vi.mock('../../../../src/react/features/projects-shell/useThreadPrBindings', () 
 
 import { AppProvider } from '../../../../src/react/contexts/AppContext';
 import { ProjectView } from '../../../../src/react/features/projects-shell/ProjectView';
+import { buildChats } from '../../../../src/react/features/projects-shell/projectsModel';
+import { setChatResolved } from '../../../../src/react/api/chatUpdates';
+
+vi.mock('../../../../src/react/api/chatUpdates', async importOriginal => ({
+    ...(await importOriginal<object>()),
+    setChatResolved: vi.fn().mockResolvedValue({}),
+}));
 
 const project: ShellProject = { selectionId: 'group-p', workspaceId: 'group-p', name: 'Platform', kind: 'group', icon: 'code', color: 'blue' };
 
@@ -249,6 +262,87 @@ describe('Projects look — hovering a thread link in the project chat', () => {
             expect(card.textContent).toMatch(/^Idle·/);
             expect(screen.getByRole('button', { name: /Idle · 1/ })).toBeTruthy();
         });
+    });
+});
+
+describe('open thread header actions', () => {
+    function chooseMark() {
+        fireEvent.click(screen.getByTestId('projects-panel-thread-menu-btn'));
+        fireEvent.click(screen.getByTestId('projects-panel-thread-menu-resolve'));
+    }
+
+    it('resolves and reopens a closed sandbox thread without leaving its chat', async () => {
+        newlyCreated.active = true;
+        newlyCreated.links = [sandboxThread({ id: 'closed', projectId: 'group-p', serverId: 'local',
+            workspaceId: 'sandbox-closed', chatId: 'queue_closed', title: 'Closed thread', sandboxState: SandboxState.PARKED,
+            activityAt: ts('2026-12-14T00:00:00Z') })];
+        const saved = groupProject({ threadMarks: { 'sandbox:closed': { resolved: true, at: new Date().toISOString() } } });
+        vi.mocked(updateProjectThreads).mockResolvedValueOnce({ threadMarks: saved.threadMarks }).mockResolvedValueOnce({ threadMarks: {} });
+        window.location.hash = '#repos/group-p/project?thread=sandbox%3Aclosed';
+        renderProject();
+        await screen.findByTestId('mock-remote-chat-pane');
+        fireEvent.click(screen.getByTestId('projects-panel-thread-menu-btn'));
+        expect(screen.getByRole('menuitem', { name: 'Resolve' })).toBeTruthy();
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Resolve' }));
+        await waitFor(() => expect(within(screen.getByTestId('projects-panel-thread-header')).getByRole('img', { name: 'Resolved' })).toBeTruthy());
+        expect(window.location.hash).toContain('thread=sandbox%3Aclosed');
+        fireEvent.click(screen.getByTestId('projects-panel-thread-menu-btn'));
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Reopen' }));
+        await waitFor(() => expect(within(screen.getByTestId('projects-panel-thread-header')).getByRole('img', { name: 'Idle' })).toBeTruthy());
+        expect(updateProjectThreads).toHaveBeenNthCalledWith(1, 'group-p', { threadId: 'sandbox:closed', resolved: true }, undefined);
+        expect(updateProjectThreads).toHaveBeenNthCalledWith(2, 'group-p', { threadId: 'sandbox:closed', resolved: false }, undefined);
+    });
+
+    it('restores the open header when saving the resolution fails', async () => {
+        let rejectSave!: (error: Error) => void;
+        vi.mocked(updateProjectThreads).mockReturnValueOnce(new Promise((_, reject) => { rejectSave = reject; }));
+        window.location.hash = '#repos/group-p/project?thread=sandbox%3Alink1';
+        renderProject();
+        await screen.findByTestId('mock-remote-chat-pane');
+        chooseMark();
+        expect(within(screen.getByTestId('projects-panel-thread-header')).getByRole('img', { name: 'Resolved' })).toBeTruthy();
+        await act(async () => rejectSave(new Error('Save failed')));
+        expect(within(screen.getByTestId('projects-panel-thread-header')).getByRole('img', { name: 'Idle' })).toBeTruthy();
+        fireEvent.click(screen.getByTestId('projects-panel-thread-menu-btn'));
+        expect(screen.getByRole('menuitem', { name: 'Resolve' })).toBeTruthy();
+    });
+
+    it('resolves a local project chat through its chat update', async () => {
+        vi.mocked(setChatResolved).mockClear();
+        const chats = buildChats([{ id: 'queue_local', workspaceId: 'group-p', title: 'Local thread', status: 'completed', startTime: '2026-12-14T00:00:00Z' }]);
+        window.location.hash = '#repos/group-p/project?thread=queue_local';
+        render(<AppProvider><ProjectView scope={{ kind: 'project', project }} chats={chats} taskId={null} choices={[]} /></AppProvider>);
+        await screen.findByTestId('mock-chat-detail-queue_local');
+        chooseMark();
+        expect(setChatResolved).toHaveBeenCalledWith('queue_local', true);
+        expect(within(screen.getByTestId('projects-panel-thread-header')).getByRole('img', { name: 'Resolved' })).toBeTruthy();
+    });
+
+    it('does not offer Resolve for a working thread', async () => {
+        newlyCreated.active = true;
+        newlyCreated.links = [sandboxThread({ id: 'working', projectId: 'group-p', serverId: 'local',
+            workspaceId: 'sandbox-working', chatId: 'queue_working', title: 'Working thread', chatStatus: 'running' })];
+        window.location.hash = '#repos/group-p/project?thread=sandbox%3Aworking';
+        renderProject();
+        await screen.findByTestId('mock-remote-chat-pane');
+        expect(screen.queryByTestId('projects-panel-thread-menu-btn')).toBeNull();
+    });
+
+    it('asks about waiting tasks before resolving from the header', async () => {
+        newlyCreated.active = true;
+        newlyCreated.links = [sandboxThread({ id: 'tasks', projectId: 'group-p', serverId: 'local',
+            workspaceId: 'sandbox-tasks', chatId: 'queue_tasks', title: 'Thread with tasks', chatStatus: 'completed',
+            activityAt: ts('2026-12-14T00:00:00Z'), upNext: ['Finish the task'] })];
+        readUpNext.mockResolvedValue({ tasks: [{ id: 't1', text: 'Finish the task', files: [] }] });
+        window.location.hash = '#repos/group-p/project?thread=sandbox%3Atasks';
+        renderProject();
+        await screen.findByTestId('mock-remote-chat-pane');
+        chooseMark();
+        expect(await screen.findByText('Finish the task')).toBeTruthy();
+        expect(updateProjectThreads).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+        expect(updateProjectThreads).not.toHaveBeenCalled();
+        expect(screen.getByTestId('projects-panel-thread-menu-btn')).toBeTruthy();
     });
 });
 

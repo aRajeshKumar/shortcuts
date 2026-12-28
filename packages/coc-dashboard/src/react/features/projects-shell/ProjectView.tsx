@@ -61,7 +61,7 @@ import { ThreadPanelHeader, backOnEscape } from './ThreadPanelHeader';
 import { RunLocationIcon, projectRunLocation, sandboxRunLocation, withStartup } from './RunLocationIcon';
 import { threadStartupTimes } from '../../shared/sandboxStartup';
 import type { ThreadHost } from './threadConnection';
-import { ThreadList, ThreadOutputsBar, type ThreadActions, type ThreadArtifact, type ThreadItem } from './ThreadList';
+import { canResolve, ThreadList, ThreadOutputsBar, type ThreadActions, type ThreadArtifact, type ThreadItem } from './ThreadList';
 import { useSeenMap } from './useSeenMap';
 import { deleteSeenEntry, patchSeenState } from '../../hooks/preferences/seenStateApi';
 import { ToastContext } from '../../contexts/ToastContext';
@@ -927,6 +927,7 @@ function ProjectThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
             onKeyDown={event => backOnEscape(event, back)}>
             <ThreadPanelHeader title={open.title} topic={open.topic ?? openMeta?.metadataProcess?.topic} stage={itemStage(open)} failed={open.state === 'failed'} meta={openMeta} onBack={back} location={open.location}
                 pinned={!!open.pinnedAt} onTogglePin={rows.some(r => r.id === open.id) ? () => pinThread(open.id, !open.pinnedAt) : undefined}
+                resolved={open.resolved} onMark={actions.onMark && rows.some(r => r.id === open.id) && canResolve(open) ? () => actions.onMark!(open.id, !open.resolved) : undefined}
                 actionsRef={open.linkId ? setHeaderActions : undefined}
                 outputs={<ThreadOutputsBar item={open} onOpenArtifact={actions.onOpenArtifact} />}
                 href={open.linkId ? remoteChatHash(selection, open.linkId, open.processId) : chatHash(selection, open.id)} />

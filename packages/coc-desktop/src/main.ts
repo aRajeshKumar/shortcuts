@@ -54,6 +54,7 @@ import { AutoUpdater, isAppIdle } from './update-auto';
 import { createUpdateDialogs } from './update-ui';
 import { clearPendingUpdate, recordPendingUpdate, recoverPendingUpdate } from './update-recovery';
 import { confirmUpdateRestart } from './update-restart';
+import { QuitGuard } from './quit-guard';
 import { prepareMacUpdate, launchMacUpdate } from './update-install-mac';
 import { launchWindowsUpdate } from './update-install-win';
 import { buildAppMenuTemplate, buildTrayMenuTemplate, DebugMenuHandlers } from './app-menu';
@@ -122,6 +123,23 @@ function registerDesktopSettingsIpc(): void {
 }
 /** Set once we begin draining on quit, so `before-quit` only intercepts once. */
 let isQuitting = false;
+/** Asks before a quit that would interrupt running chats. */
+const quitGuard = new QuitGuard({
+    server: () => serverHandle,
+    confirm: async running => {
+        const { response } = await showMessageBox({
+            type: 'warning',
+            title: tr('app.quitTitle'),
+            message: running === undefined ? tr('app.quitUnknown') : tr('app.quitRunning', { count: running }),
+            detail: running === undefined ? tr('app.quitUnknownDetail') : tr('app.quitRunningDetail'),
+            buttons: [tr('app.quitAnyway'), tr('app.cancel')],
+            defaultId: 1,
+            cancelId: 1,
+            noLink: true,
+        });
+        return response === 0;
+    },
+});
 /**
  * Fix 2: rotating on-disk log for the main process's `[coc-desktop]` output and
  * the forked server's stdout/stderr, so a Finder/Dock-launched (terminal-less)
@@ -486,7 +504,11 @@ function getUpdateCoordinator(): UpdateCoordinator {
                 throw new Error('In-app updates are supported only on macOS arm64 and Windows x64.');
             }
         },
-        quit: () => app.quit(),
+        quit: () => {
+            // The updater already asked about running work, or waited for none.
+            quitGuard.approve();
+            app.quit();
+        },
         promptError: dialogs.promptError,
         openBrowser: dialogs.openDownload,
     });
@@ -1152,6 +1174,10 @@ async function bootstrap(): Promise<void> {
         }
     }
 
+    // Don't hold up a computer that is shutting down. (Windows ends CoC
+    // without `before-quit` then.)
+    powerMonitor.on('shutdown', () => quitGuard.approve());
+
     // Show the loading splash immediately, before the (slower) server boot.
     splashWindow = createSplashWindow();
     await startServer();
@@ -1269,6 +1295,10 @@ app.on('before-quit', (event) => {
     if (isQuitting) {
         return;
     }
+    if (!quitGuard.mayQuit(() => app.quit())) {
+        event.preventDefault();
+        return;
+    }
     if (!confirmBrowserDemoQuit()) {
         event.preventDefault();
         return;
@@ -1311,9 +1341,27 @@ app.on('will-quit', () => {
     unregisterScreenshotShortcut(globalShortcut);
 });
 
+// Except on macOS, closing the last window quits, so ask while it is still open.
+if (process.platform !== 'darwin') {
+    app.on('browser-window-created', (_event, win) => {
+        win.on('close', (event) => {
+            const closesWith = (other: BrowserWindow | null): boolean =>
+                !!other && (other === win || closesWith(other.getParentWindow()));
+            if (isQuitting || !BrowserWindow.getAllWindows().every(closesWith)) {
+                return;
+            }
+            if (!quitGuard.mayQuit(() => { if (!win.isDestroyed()) { win.close(); } })) {
+                event.preventDefault();
+            }
+        });
+    });
+}
+
 app.on('window-all-closed', () => {
     // Quit on all platforms except macOS, where apps typically stay resident.
     if (process.platform !== 'darwin') {
+        // Closing the last window already asked.
+        quitGuard.approve();
         app.quit();
     }
 });

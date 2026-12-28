@@ -128,6 +128,13 @@
   "app": {
     "ok": "OK",
     "cancel": "Cancel",
+    "quitTitle": "Quit CoC?",
+    "quitRunning_one": "{{count}} chat is still running on this computer.",
+    "quitRunning_other": "{{count}} chats are still running on this computer.",
+    "quitRunningDetail": "Quitting CoC will interrupt this work.",
+    "quitUnknown": "CoC couldn’t check whether chats are still running.",
+    "quitUnknownDetail": "Quitting CoC will interrupt any that are.",
+    "quitAnyway": "Quit Anyway",
     "failedToStart": "CoC failed to start",
     "startingServer": "Starting the local server…",
     "movingChats": "Backing up and updating your chats. This can take a few minutes.",

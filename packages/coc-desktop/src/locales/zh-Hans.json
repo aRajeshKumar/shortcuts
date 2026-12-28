@@ -126,6 +126,12 @@
   "app": {
     "ok": "好",
     "cancel": "取消",
+    "quitTitle": "退出 CoC？",
+    "quitRunning_other": "这台电脑上还有 {{count}} 个聊天正在运行。",
+    "quitRunningDetail": "退出 CoC 会中断这些工作。",
+    "quitUnknown": "CoC 无法检查是否还有聊天正在运行。",
+    "quitUnknownDetail": "退出 CoC 会中断正在运行的聊天。",
+    "quitAnyway": "仍然退出",
     "failedToStart": "CoC 启动失败",
     "startingServer": "正在启动本地服务器…",
     "movingChats": "正在备份并更新你的聊天。可能需要几分钟。",

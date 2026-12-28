@@ -106,6 +106,8 @@ function wireOwner(window: BrowserWindow): void {
     let closeApproved = false;
     window.on('close', event => {
         closeApproved = false;
+        // Held to ask about running chats; the drafts' turn comes when it closes.
+        if (event.defaultPrevented) return;
         if (!manager?.demos.unsent(id).length) return;
         closeApproved = confirmDiscardBrowserDemos(window);
         if (!closeApproved) event.preventDefault();

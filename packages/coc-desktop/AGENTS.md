@@ -37,7 +37,7 @@ WebView2 and WKWebView views paint above the page, so a dialog or menu that over
 - Confirm unsent drafts before closing, reloading or updating.
 - Quitting, or closing the last window except on macOS, asks first when chats run on the server the app started (`quit-guard.ts`). Code that quits after its own question calls `quitGuard.approve()`.
 - Updates install only when the user asks, or when idle if they chose that. Downloads must match the release, platform and architecture.
-- Dev Tunnel hosting runs from `coc-native/devtunnel`; the app only supplies settings.
+- Dev Tunnel hosting runs from `coc-native/devtunnel`. The Windows app can install the CLI in its home-relative fallback folder after a user click; it verifies Microsoft's signature before running or placing the download. Installation never signs in or starts hosting.
 - The dashboard talks to main only through the typed preload API `window.cocDesktop`. Tolerate missing methods, because the app and server versions can differ.
 
 ## Build and test

@@ -20,6 +20,8 @@ import { useEffect, type ReactNode } from 'react';
 import { AppProvider, useApp } from '../../../src/react/contexts/AppContext';
 import { WelcomeTour } from '../../../src/react/welcome/WelcomeTour';
 import { WELCOME_TOUR_STEPS } from '../../../src/react/welcome/welcomeTourSteps';
+import { AdminPanel } from '../../../src/react/admin/AdminPanel';
+import { Dialog } from '../../../src/react/ui/Dialog';
 
 const TOTAL = WELCOME_TOUR_STEPS.length;
 
@@ -72,6 +74,7 @@ function getPatchBodies(): any[] {
 
 afterEach(() => {
     vi.unstubAllGlobals();
+    window.location.hash = '';
 });
 
 // ── Visibility gates ───────────────────────────────────────────────
@@ -186,6 +189,33 @@ describe('WelcomeTour navigation', () => {
 // ── Get started / Skip / Close ─────────────────────────────────────
 
 describe('WelcomeTour completion', () => {
+    it.each([
+        ['plugins', '#admin/plugins'],
+        ['servers', '#servers'],
+        ['voice', '#admin/voice'],
+    ])('opens %s setup only after saving completion', async (id, hash) => {
+        renderTour({});
+        fireEvent.click(await screen.findByTestId('welcome-tour-step-setup'));
+        expect(window.location.hash).toBe('');
+        fireEvent.click(screen.getByTestId(`welcome-setup-${id}`));
+        await waitFor(() => expect(window.location.hash).toBe(hash));
+        expect(document.getElementById('welcome-tour')).toBeNull();
+        expect(getPatchBodies()).toContainEqual(GET_STARTED_PATCH);
+        expect(vi.mocked(fetch).mock.calls.filter(([, opts]) => opts?.method && opts.method !== 'PATCH')).toHaveLength(0);
+    });
+
+    it('does not navigate on a setup save failure, and allows retry', async () => {
+        renderTour({});
+        fireEvent.click(await screen.findByTestId('welcome-tour-step-setup'));
+        vi.mocked(fetch).mockRejectedValueOnce(new Error('offline'));
+        fireEvent.click(screen.getByTestId('welcome-setup-voice'));
+        await screen.findByText(/Failed to save onboarding preferences/);
+        expect(window.location.hash).toBe('');
+        expect(screen.getByTestId('welcome-tour-panel-setup')).toBeTruthy();
+        fireEvent.click(screen.getByTestId('welcome-setup-voice'));
+        await waitFor(() => expect(window.location.hash).toBe('#admin/voice'));
+    });
+
     it('clicking Get started on the last step persists hasSeenWelcome+hasCompletedTour and closes', async () => {
         renderTour({});
         await waitFor(() => {
@@ -264,6 +294,28 @@ describe('WelcomeTour completion', () => {
 // ── Keyboard ───────────────────────────────────────────────────────
 
 describe('WelcomeTour keyboard navigation', () => {
+    it('does not hijack Enter on a focused setup button', async () => {
+        renderTour({});
+        fireEvent.click(await screen.findByTestId('welcome-tour-step-setup'));
+        const button = screen.getByTestId('welcome-setup-plugins');
+        button.focus();
+        fireEvent.keyDown(button, { key: 'Enter' });
+        expect(getPatchBodies()).toHaveLength(0);
+        expect(document.activeElement).toBe(button);
+        fireEvent.click(button);
+        await waitFor(() => expect(window.location.hash).toBe('#admin/plugins'));
+    });
+
+    it('keeps Tab navigation inside the welcome', async () => {
+        renderTour({});
+        const next = await screen.findByTestId('welcome-tour-next');
+        next.focus();
+        fireEvent.keyDown(next, { key: 'Tab' });
+        expect(document.activeElement).toBe(screen.getByTestId('welcome-tour-step-welcome'));
+        fireEvent.keyDown(document.activeElement!, { key: 'Tab', shiftKey: true });
+        expect(document.activeElement).toBe(next);
+    });
+
     it('Enter advances to the next step', async () => {
         renderTour({});
         await waitFor(() => {
@@ -271,6 +323,58 @@ describe('WelcomeTour keyboard navigation', () => {
         });
         fireEvent.keyDown(document, { key: 'Enter' });
         expect(screen.getByTestId(`welcome-tour-panel-${WELCOME_TOUR_STEPS[1].id}`)).toBeTruthy();
+    });
+
+    describe('Admin welcome reset', () => {
+        function AdminPage() {
+            const { dispatch } = useApp();
+            useEffect(() => {
+                dispatch({ type: 'SET_ADMIN_SUB_TAB', tab: 'data' });
+                dispatch({ type: 'SET_ACTIVE_TAB', tab: 'admin' });
+            }, [dispatch]);
+            return <AdminPanel />;
+        }
+
+        function renderAdmin() {
+            return render(
+                <AppProvider>
+                    <PrefsLoader prefs={{ hasSeenWelcome: true, dismissedTips: ['old-tip'], onboardingProgress: { ...FULL_DEFAULT_ONBOARDING, hasCompletedTour: true, dismissed: true, settingsVisited: true } }}>
+                        <Dialog open trapFocus onClose={() => {}}>
+                            <AdminPage />
+                        </Dialog>
+                        <WelcomeTour />
+                    </PrefsLoader>
+                </AppProvider>,
+            );
+        }
+
+        it('resets saved progress and immediately opens step 1 above Admin', async () => {
+            vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) }));
+            renderAdmin();
+            fireEvent.click(await screen.findByTestId('relaunch-welcome-btn'));
+            await screen.findByTestId('welcome-tour-panel-welcome');
+            expect(getPatchBodies()).toContainEqual({
+                hasSeenWelcome: false, onboardingProgress: FULL_DEFAULT_ONBOARDING, dismissedTips: [],
+            });
+            const modal = screen.getByRole('dialog', { name: /One project/ });
+            expect(modal.contains(document.activeElement)).toBe(true);
+            fireEvent.click(screen.getByTestId('welcome-tour-next'));
+            fireEvent.click(screen.getByTestId('welcome-tour-skip'));
+            await waitFor(() => expect(document.getElementById('welcome-tour')).toBeNull());
+            fireEvent.click(screen.getByTestId('relaunch-welcome-btn'));
+            await screen.findByTestId('welcome-tour-panel-welcome');
+        });
+
+        it('leaves onboarding closed and reports a failed reset', async () => {
+            vi.stubGlobal('fetch', vi.fn().mockImplementation((_url, options) => {
+                if (options?.method === 'PATCH') return Promise.reject(new Error('offline'));
+                return Promise.resolve({ ok: true, json: async () => ({}) });
+            }));
+            renderAdmin();
+            fireEvent.click(await screen.findByTestId('relaunch-welcome-btn'));
+            await screen.findByText('offline');
+            expect(document.getElementById('welcome-tour')).toBeNull();
+        });
     });
 
     it('ArrowRight advances and ArrowLeft retreats', async () => {

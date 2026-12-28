@@ -24,6 +24,16 @@
     "quitApp": "Quit CoC"
   },
   "devTunnel": {
+    "installCli": "Install CLI on This Computer",
+    "installingCli": "Installing CLI…",
+    "installReady": "Dev Tunnel CLI is installed on this computer.",
+    "installNext": "If needed, sign in from PowerShell:\n{{command}}\n\nUse Configure and Start to host this computer, or enter another host's tunnel ID in Settings → Servers to connect to it. Nothing was installed on the other computer.",
+    "installFailed": "Could not install Dev Tunnel CLI. Try again, or install it manually from https://learn.microsoft.com/azure/developer/dev-tunnels/get-started.",
+    "installWindowsOnly": "CLI installation requires the CoC desktop app on Windows.",
+    "installNotFound": "The installed Dev Tunnel CLI could not be found.",
+    "installTimedOut": "Dev Tunnel CLI installation timed out.",
+    "installCouldNotStart": "Could not start the Dev Tunnel CLI installer ({{code}}).",
+    "installCommandFailed": "The Dev Tunnel CLI installer failed.",
     "configure": "Configure…",
     "start": "Start",
     "stop": "Stop",

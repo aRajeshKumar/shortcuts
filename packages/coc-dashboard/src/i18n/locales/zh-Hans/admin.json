@@ -76,7 +76,6 @@
     "featureSettings": "功能设置",
     "failedToLoadConfigurationDetail": "加载配置失败：{{detail}}",
     "failedToLoadConfiguration": "加载配置失败",
-    "welcomeTourWillAppearOnNext": "下次加载页面时会显示欢迎导览",
     "failedToResetWelcomeTour": "重置欢迎导览失败",
     "aiBrowserControlAndInApp": "此服务器上的 AI 浏览器控制和应用内页面行为。",
     "whereSandboxesAndGitWorktreesAre": "沙盒和 Git 工作树的创建位置，以及其他 CoC 服务器能否在此运行项目对话。",

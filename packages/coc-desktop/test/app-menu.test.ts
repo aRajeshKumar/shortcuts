@@ -391,6 +391,19 @@ describe('devTunnelPublicUrlLabel', () => {
 });
 
 describe('buildDevTunnelMenu', () => {
+    it('offers one-click CLI installation only while missing and disables it in progress', () => {
+        const onInstall = vi.fn();
+        const input: DevTunnelMenuInput = { state: { status: 'off' }, enabled: false, handlers: { ...makeHandlers(), onInstall }, cli: { installed: false, installing: false } };
+        const item = submenuOf(buildDevTunnelMenu(input)).find(item => item.label === 'Install CLI on This Computer')!;
+        expect(item.enabled).toBe(true);
+        (item.click as () => void)();
+        expect(onInstall).toHaveBeenCalledOnce();
+        input.cli = { installed: false, installing: true };
+        expect(submenuOf(buildDevTunnelMenu(input)).find(item => item.label === 'Installing CLI…')?.enabled).toBe(false);
+        input.cli = { installed: true, installing: false };
+        expect(submenuOf(buildDevTunnelMenu(input)).some(item => item.label === 'Install CLI on This Computer')).toBe(false);
+    });
+
     const makeHandlers = (): DevTunnelMenuHandlers => ({
         onConfigure: vi.fn(),
         onStart: vi.fn(),

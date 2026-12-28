@@ -24,6 +24,7 @@ import skills from './skills.json';
 import tasks from './tasks.json';
 import terminal from './terminal.json';
 import ui from './ui.json';
+import welcome from './welcome.json';
 
 export default {
     admin,
@@ -52,4 +53,5 @@ export default {
     tasks,
     terminal,
     ui,
+    welcome,
 };

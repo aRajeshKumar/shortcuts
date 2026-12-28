@@ -693,8 +693,31 @@ export const WELCOME_TOUR_STYLES = `
     padding: 0 4px;
 }
 
+.welcome-tour__panel--setup { display: block; overflow-y: auto; }
+.welcome-tour__setup { padding: 32px; }
+.welcome-tour__setup > .welcome-tour__lede { max-width: 70ch; }
+.welcome-tour__setup-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 24px 0; }
+.welcome-tour__setup-card { border-style: solid; border-width: 1px; border-radius: 10px; padding: 20px 16px; display: flex; flex-direction: column; align-items: flex-start; }
+.welcome-tour__setup-card h2 { font-size: 15px; margin: 12px 0 6px; }
+.welcome-tour__setup-card p { font-size: 12px; margin: 0 0 20px; flex: 1; }
+.welcome-tour__setup-card small { font-size: 11px; margin-top: 12px; }
+.welcome-tour__setup-card button { width: 100%; }
+.welcome-tour__setup-icon { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 8px; font-size: 20px; }
+.welcome-tour__project-threads { width: 100%; max-width: 380px; }
+.welcome-tour__project-card { border-style: solid; border-width: 1px; border-radius: 10px; padding: 18px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.welcome-tour__project-card > .welcome-tour__dim { margin-left: auto; font-size: 10px; }
+.welcome-tour__project-repos { width: 100%; display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; margin-top: 6px; }
+.welcome-tour__branches { height: 32px; width: 52%; margin: 0 auto; border-style: solid; border-width: 0 1px; }
+.welcome-tour__parallel { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.welcome-tour__thread { padding: 16px 12px; border-style: solid; border-width: 1px; border-radius: 8px; display: flex; flex-direction: column; gap: 10px; font-size: 12px; }
+.welcome-tour__thread-status { display: flex; gap: 7px; align-items: center; font-size: 10px; }
+.welcome-tour__project-threads > p { font-size: 11px; text-align: center; margin-top: 18px; }
+.welcome-tour__btn:focus-visible, .welcome-tour__step-btn:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+
 /* ---- Compact / narrow viewport ---- */
 @media (max-width: 760px) {
+    .welcome-tour__setup { padding: 24px 20px; }
+    .welcome-tour__setup-cards { grid-template-columns: 1fr; }
     .welcome-tour__steps { display: none; }
     .welcome-tour__panel { grid-template-columns: 1fr; }
     .welcome-tour__visual { display: none; }
@@ -703,7 +726,7 @@ export const WELCOME_TOUR_STYLES = `
         padding: 24px 20px;
     }
     .welcome-tour__headline { font-size: 22px; }
-    .welcome-tour__btn--secondary { display: none; }
+    .welcome-tour__foot-right .welcome-tour__btn--secondary { display: none; }
 }
 
 /* ---- Dark theme (matches the SPA dark surfaces) ---- */

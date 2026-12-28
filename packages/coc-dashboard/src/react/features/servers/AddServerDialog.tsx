@@ -4,6 +4,7 @@ import { testRemoteServer, type RemoteServer, type RemoteServerInput } from '../
 import { useAdminServer } from '../../admin/adminTarget';
 import { tr } from '../../../i18n';
 import { Tr } from '../../../i18n/Tr';
+import { DevTunnelSetup } from './DevTunnelSetup';
 
 export interface AddServerDialogProps {
     open: boolean;
@@ -334,6 +335,8 @@ function ServerFormDialog({ open, mode, initialInput, onClose, onSubmit }: Serve
                         )}
                     </div>
                 )}
+
+                {kind === 'devtunnel' && <DevTunnelSetup />}
 
                 <div className="flex flex-col gap-1">
                     <label className="text-xs font-medium text-ink dark:text-ink-dark"><Tr k="servers.labelOptional" tags={{ span: <span className="text-ink-faint dark:text-[#666] font-normal" /> }} />

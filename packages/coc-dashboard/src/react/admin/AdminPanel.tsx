@@ -11,7 +11,6 @@ import { useOnboardingPreferences } from '../hooks/useOnboardingPreferences';
 import type { AdminSubTab, DashboardTab } from '../types/dashboard';
 import { Spinner, ToastContainer, useToast } from '../ui';
 import { getLinkHandlersMeta } from '../utils/link-handler';
-import { patchGlobalPreferences } from '../utils/preferencesApi';
 import { FeatureTip } from '../welcome/FeatureTip';
 import './admin-redesign.css';
 import { PromptsPanel } from './PromptsPanel';
@@ -112,14 +111,12 @@ interface Stats {
     totalBytes: number | null;
 }
 
-const WELCOME_RESET_PROGRESS = { hasRunWorkflow: false, hasUsedChat: false, settingsVisited: false, dismissed: false, hasCompletedTour: false };
-
 export function AdminPanel() {
     const { toasts, addToast, removeToast } = useToast();
     // Stable, so panels that load on mount don't refetch on every AdminPanel render.
     const toastError = useCallback((msg: string) => addToast(msg, 'error'), [addToast]);
     const { state, dispatch } = useApp();
-    const { updateOnboarding } = useOnboardingPreferences();
+    const { updateOnboarding, resetWelcomeTour } = useOnboardingPreferences(toastError);
     // Server-owned reads/writes go to the Admin target; see adminTarget.tsx.
     const adminServer = useAdminServer();
     const localBadge = useAdminLocalBadge(tr('admin.badgeGlobal'));
@@ -372,26 +369,13 @@ export function AdminPanel() {
     const handleRelaunchWelcome = useCallback(async () => {
         setRelaunchingWelcome(true);
         try {
-            await patchGlobalPreferences({
-                hasSeenWelcome: false,
-                onboardingProgress: WELCOME_RESET_PROGRESS,
-                dismissedTips: [],
-            });
-            dispatch({
-                type: 'SET_WELCOME_PREFERENCES',
-                payload: {
-                    hasSeenWelcome: false,
-                    onboardingProgress: WELCOME_RESET_PROGRESS,
-                    dismissedTips: [],
-                },
-            });
-            addToast(tr('admin.welcomeTourWillAppearOnNext'), 'success');
-        } catch (err: any) {
-            addToast(err.message || tr('admin.failedToResetWelcomeTour'), 'error');
+            await resetWelcomeTour();
+        } catch {
+            // The onboarding helper reports the persistence failure.
         } finally {
             setRelaunchingWelcome(false);
         }
-    }, [addToast, dispatch]);
+    }, [resetWelcomeTour]);
 
     const sources: Record<string, string> = config?.sources ?? {};
     const resolved = config?.resolved ?? {};
@@ -619,7 +603,7 @@ export function AdminPanel() {
         <SettingsCard data-testid="admin-welcome-tour">
             <AdminRow
                 name={localBadge === tr('admin.thisDesktop') ? tr('admin.welcomeTourThisDesktop') : tr('admin.welcomeTour')}
-                hint={tr('admin.showTheWelcomeWindowAndOnboarding')}
+                hint={tr('welcome.resetHint')}
             >
                 <button
                     type="button"
@@ -629,7 +613,7 @@ export function AdminPanel() {
                     data-testid="relaunch-welcome-btn"
                 >
                     {relaunchingWelcome && <Spinner size="sm" />}
-                    {tr('admin.showAgain')}
+                    {tr('welcome.reset')}
                 </button>
             </AdminRow>
         </SettingsCard>
@@ -968,6 +952,9 @@ export function AdminPanel() {
                                 one-click model downloads and picker. */}
                             {activeTab === 'voice' && (
                                 <>
+                                    <SettingsCard description={tr('welcome.voiceSteps')}>
+                                        <p className="ar-muted">{tr('welcome.voiceTarget')}</p>
+                                    </SettingsCard>
                                     {!configLoading && !configError && renderVoiceFeatures()}
                                     <VoiceModelsCard addToast={addToast} />
                                 </>
@@ -979,8 +966,8 @@ export function AdminPanel() {
                             {/* ── Data tab ── */}
                             {activeTab === 'data' && (
                                 <>
-                                    <DataOperationsPanel addToast={addToast} onDataChanged={loadStats} />
                                     {renderWelcomeTour()}
+                                    <DataOperationsPanel addToast={addToast} onDataChanged={loadStats} />
                                 </>
                             )}
 

@@ -41,39 +41,49 @@ const checkBullet = (head: string, dim: string): ReactNode => (
     </>
 );
 
+function ProjectThreads() {
+    return (
+        <div className="welcome-tour__project-threads">
+            <div className="welcome-tour__project-card bg-white dark:bg-panel-dark border-line dark:border-line-dark">
+                <CocIcon size={28} idPrefix="welcome-project" aria-label={'CoC'} data-testid="welcome-tour-hero-icon" />
+                <b>{tr('welcome.sampleProject')}</b>
+                <span className="welcome-tour__dim">{tr('welcome.project')}</span>
+                <div className="welcome-tour__project-repos">
+                    {[tr('welcome.sampleWeb'), tr('welcome.sampleApi'), tr('welcome.sampleShared')].map(repo => <code key={repo}>{repo}</code>)}
+                </div>
+            </div>
+            <div className="welcome-tour__branches border-line-strong dark:border-line-dark-strong" aria-hidden="true" />
+            <div className="welcome-tour__parallel">
+                {[tr('welcome.sampleCheckout'), tr('welcome.sampleTests')].map(title => (
+                    <div className="welcome-tour__thread bg-white dark:bg-panel-dark border-line dark:border-line-dark" key={title}>
+                        <span className="welcome-tour__thread-status"><span className="welcome-tour__hero-dot" />{tr('welcome.running')}</span>
+                        <b>{title}</b>
+                        <small className="welcome-tour__dim">{tr('welcome.thread')}</small>
+                    </div>
+                ))}
+            </div>
+            <p className="welcome-tour__dim">{tr('welcome.sharedContext')}</p>
+        </div>
+    );
+}
+
 export const WELCOME_TOUR_STEPS: WelcomeTourStep[] = [
     {
         id: 'welcome',
         label: tr('tasks.welcome'),
         eyebrow: tr('tasks.welcome'),
-        headlineTop: tr('tasks.aCodingCompanionThat'),
-        headlineBottom: tr('tasks.runsYourQueueWhileYouSleep'),
-        lede: tr('tasks.coCIsYourTeamOfBackground'),
+        headlineTop: tr('welcome.headline'),
+        headlineBottom: tr('welcome.headlineBottom'),
+        lede: tr('welcome.intro'),
         bullets: [
-            checkBullet(tr('tasks.threeModes'), tr('tasks.askAutopilotRalph')),
-            checkBullet(tr('tasks.aLiveQueue'), tr('tasks.tasksRunSequentiallyInParallelOr')),
-            checkBullet(tr('tasks.manyRepositoriesAtOnce'), tr('tasks.switchContextWithoutLosingIt')),
-            checkBullet(tr('tasks.runAnywhere'), tr('tasks.attachToARemoteDevMachine')),
+            checkBullet(tr('welcome.projectContext'), tr('welcome.projectContextHint')),
+            checkBullet(tr('welcome.separateTasks'), tr('welcome.separateTasksHint')),
+            checkBullet(tr('welcome.stayInControl'), tr('welcome.stayInControlHint')),
         ],
         footNote: (
             <><Tr k="tasks.takesAbout60SecondsToStep" tags={{ kbd: <kbd className="welcome-tour__kbd" /> }} /></>
         ),
-        visual: (
-            <div className="welcome-tour__hero">
-                <div className="welcome-tour__hero-logo">
-                    <CocIcon size={72} idPrefix="welcome-tour-hero" aria-label={'CoC'} data-testid="welcome-tour-hero-icon" />
-                </div>
-                <div className="welcome-tour__hero-tag">
-                    <span className="welcome-tour__hero-dot" aria-hidden="true" />
-                    {tr('tasks.backgroundAgentsReady')}
-                </div>
-                <div className="welcome-tour__hero-meta">
-                <span><Tr k="tasks.n3Modes" tags={{ b: <b /> }} /></span>
-                    <span><Tr k="tasks.repos" tags={{ b: <b /> }} /></span>
-                    <span><Tr k="tasks.n1Queue" tags={{ b: <b /> }} /></span>
-                </div>
-            </div>
-        ),
+        visual: <ProjectThreads />,
     },
     {
         id: 'modes',
@@ -189,101 +199,27 @@ export const WELCOME_TOUR_STEPS: WelcomeTourStep[] = [
         ),
     },
     {
-        id: 'multi-repo',
-        label: tr('tasks.multiRepo'),
-        eyebrow: tr('tasks.step3MultiRepo'),
-        headlineTop: tr('tasks.oneWorkspace'),
-        headlineBottom: tr('tasks.everyRepoYouWorkOn'),
-        lede: tr('tasks.addReposOnceAndSwitchBetween'),
+        id: 'projects',
+        label: tr('welcome.projects'),
+        eyebrow: tr('welcome.projectsEyebrow'),
+        headlineTop: tr('welcome.projectsHeadline'),
+        headlineBottom: tr('welcome.projectsHeadlineBottom'),
+        lede: tr('welcome.projectsIntro'),
         bullets: [
-            checkBullet(tr('tasks.crossRepoTasks'), tr('tasks.oneAskQueryFansOutAcross')),
-            checkBullet(tr('tasks.perRepoRules'), tr('tasks.differentModesDifferentReviewersDifferentCi')),
-            checkBullet(tr('tasks.projectViews'), tr('tasks.groupByServiceTeamOrRelease')),
+            checkBullet(tr('welcome.projectChat'), tr('welcome.projectChatHint')),
+            checkBullet(tr('welcome.threads'), tr('welcome.threadsHint')),
         ],
-        footNote: <>{tr('tasks.addReposAnyTimeFromThe')}</>,
-        visual: (
-            <div className="welcome-tour__repos">
-                <div className="welcome-tour__repo welcome-tour__repo--current">
-                    <div className="welcome-tour__repo-ico welcome-tour__repo-ico--a">A</div>
-                    <div className="welcome-tour__repo-name"><Tr k="tasks.acmePlatform2" tags={{ span: <span className="welcome-tour__dim" /> }} /></div>
-                    <span className="welcome-tour__repo-branch">{tr('tasks.main')}</span>
-                </div>
-                <div className="welcome-tour__repo">
-                    <div className="welcome-tour__repo-ico welcome-tour__repo-ico--b">W</div>
-                    <div className="welcome-tour__repo-name"><Tr k="tasks.acmeWeb" tags={{ span: <span className="welcome-tour__dim" /> }} /></div>
-                    <span className="welcome-tour__repo-branch">{'feat/oauth'}</span>
-                </div>
-                <div className="welcome-tour__repo">
-                    <div className="welcome-tour__repo-ico welcome-tour__repo-ico--c">I</div>
-                    <div className="welcome-tour__repo-name"><Tr k="tasks.acmeInfra" tags={{ span: <span className="welcome-tour__dim" /> }} /></div>
-                    <span className="welcome-tour__repo-branch">{tr('tasks.main')}</span>
-                </div>
-                <div className="welcome-tour__repo">
-                    <div className="welcome-tour__repo-ico welcome-tour__repo-ico--d">M</div>
-                    <div className="welcome-tour__repo-name"><Tr k="tasks.acmeMobile" tags={{ span: <span className="welcome-tour__dim" /> }} /></div>
-                    <span className="welcome-tour__repo-branch">{'release/2.3'}</span>
-                </div>
-            </div>
-        ),
+        footNote: <>{tr('welcome.projectNote')}</>,
+        visual: <ProjectThreads />,
     },
     {
-        id: 'servers',
-        label: tr('tasks.servers'),
-        eyebrow: tr('tasks.step4Servers'),
-        headlineTop: tr('tasks.localInterface'),
-        headlineBottom: tr('tasks.remoteHorsepower'),
-        lede: tr('tasks.attachARemoteDevServerOver'),
-        bullets: [
-            checkBullet(tr('tasks.devTunnels'), tr('tasks.mTLSScopedPerRepoNoInbound')),
-            checkBullet(tr('tasks.bringYourOwnHost'), tr('tasks.sshTailscaleGitHubCodespacesOrOur')),
-            checkBullet(tr('tasks.survivesDisconnect'), tr('tasks.tasksKeepRunningWhenYouClose')),
-        ],
-        footNote: <>{tr('tasks.addAServerInSettingsServers')}</>,
-        visual: (
-            <div className="welcome-tour__tunnel">
-                <div className="welcome-tour__tunnel-row">
-                    <div className="welcome-tour__tunnel-ico" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
-                            <rect x="3" y="4" width="18" height="12" rx="2" />
-                            <path d="M8 20h8M12 16v4" />
-                        </svg>
-                    </div>
-                    <div className="welcome-tour__tunnel-name"><Tr k="tasks.thisMacMacOSMSeries" tags={{ span: <span className="welcome-tour__tunnel-sub" /> }} />
-                    </div>
-                    <span className="welcome-tour__tunnel-pill">{tr('tasks.client')}</span>
-                </div>
-                <div className="welcome-tour__tunnel-pipe">
-                    <div className="welcome-tour__tunnel-line" aria-hidden="true" />
-                    <div className="welcome-tour__tunnel-label">{tr('tasks.mTLS443')}</div>
-                    <div className="welcome-tour__tunnel-line" aria-hidden="true" />
-                </div>
-                <div className="welcome-tour__tunnel-row">
-                    <div className="welcome-tour__tunnel-ico" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
-                            <rect x="3" y="3" width="18" height="7" rx="1.5" />
-                            <rect x="3" y="14" width="18" height="7" rx="1.5" />
-                            <circle cx="7" cy="6.5" r=".8" fill="currentColor" />
-                            <circle cx="7" cy="17.5" r=".8" fill="currentColor" />
-                        </svg>
-                    </div>
-                    <div className="welcome-tour__tunnel-name">
-                        {'build-01.dev '}<span className="welcome-tour__tunnel-sub">{tr('tasks.usEast32VCPU')}</span>
-                    </div>
-                    <span className="welcome-tour__tunnel-pill">{tr('tasks.attached')}</span>
-                </div>
-                <div className="welcome-tour__tunnel-row welcome-tour__tunnel-row--warn">
-                    <div className="welcome-tour__tunnel-ico" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
-                            <circle cx="12" cy="12" r="9" />
-                            <path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18" />
-                        </svg>
-                    </div>
-                    <div className="welcome-tour__tunnel-name">
-                        {'gpu-eu-west '}<span className="welcome-tour__tunnel-sub">{tr('tasks.onDemand')}</span>
-                    </div>
-                    <span className="welcome-tour__tunnel-pill welcome-tour__tunnel-pill--warn">{tr('tasks.idleReady')}</span>
-                </div>
-            </div>
-        ),
+        id: 'setup',
+        label: tr('welcome.setup'),
+        eyebrow: tr('welcome.setupEyebrow'),
+        headlineTop: tr('welcome.setupHeadline'),
+        lede: tr('welcome.setupIntro'),
+        bullets: [],
+        footNote: null,
+        visual: null,
     },
 ];

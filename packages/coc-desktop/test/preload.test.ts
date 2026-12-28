@@ -49,6 +49,7 @@ import {
 } from '../src/popout-chrome';
 import { MENU_COPY_CHANNEL, MENU_COPY_HANDLED_CHANNEL } from '../src/terminal-copy';
 import { EXECUTABLE_PATHS_GET_CHANNEL, EXECUTABLE_PATHS_SET_CHANNEL } from '../src/executable-search-paths';
+import { DEVTUNNEL_CLI_STATE_CHANNEL, DEVTUNNEL_CLI_INSTALL_CHANNEL } from '../src/devtunnel-install';
 import { BROWSER_ANNOTATION_COMMAND_CHANNEL, BROWSER_ANNOTATION_EVENT_CHANNEL } from '../src/browser-annotation-bridge';
 import { BROWSER_DEMO_COMMAND_CHANNEL, BROWSER_DEMO_STATE_CHANNEL } from '../src/browser-demo-recorder';
 import { BROWSER_CONTROL_NAVIGATION_CHECK_CHANNEL, BROWSER_CONTROL_NAVIGATION_DECISION_CHANNEL } from '../src/browser-control-command';
@@ -142,6 +143,19 @@ describe('preload bridge', () => {
         expect(exposeInMainWorld).toHaveBeenCalledWith('cocDesktop', expect.anything());
         return exposeInMainWorld.mock.calls[0][1];
     }
+
+    it('exposes fixed CLI install channels guarded to Windows desktop main documents', async () => {
+        const api = exposedApi().devTunnelCli;
+        const state = { installed: false, installing: false };
+        invoke.mockResolvedValueOnce(state);
+        expect(await api.state()).toEqual(state);
+        expect(invoke).toHaveBeenLastCalledWith(DEVTUNNEL_CLI_STATE_CHANNEL);
+        invoke.mockResolvedValueOnce({ installed: true, installing: false });
+        await api.install();
+        expect(invoke).toHaveBeenLastCalledWith(DEVTUNNEL_CLI_INSTALL_CHANNEL);
+        const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+        expect(main).toMatch(/ipcMain\.handle\(DEVTUNNEL_CLI_INSTALL_CHANNEL, async event => \{\s+if \(!trustedSender\(event\) \|\| process\.platform !== 'win32'\)/);
+    });
 
     it('exposes executable search paths over the main-process channels', async () => {
         const api = exposedApi().executablePaths;

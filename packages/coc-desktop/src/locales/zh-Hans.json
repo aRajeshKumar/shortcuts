@@ -24,6 +24,16 @@
     "quitApp": "退出 CoC"
   },
   "devTunnel": {
+    "installCli": "在本机安装 CLI",
+    "installingCli": "正在安装 CLI…",
+    "installReady": "Dev Tunnel CLI 已安装在本机。",
+    "installNext": "如需登录，请在 PowerShell 中运行：\n{{command}}\n\n使用“配置”和“启动”托管本机，或在“设置 → 服务器”中输入另一台主机的隧道 ID 进行连接。未在其他电脑上安装软件。",
+    "installFailed": "无法安装 Dev Tunnel CLI。请重试，或从 https://learn.microsoft.com/azure/developer/dev-tunnels/get-started 手动安装。",
+    "installWindowsOnly": "CLI 安装需要 Windows 版 CoC 桌面应用。",
+    "installNotFound": "找不到已安装的 Dev Tunnel CLI。",
+    "installTimedOut": "Dev Tunnel CLI 安装超时。",
+    "installCouldNotStart": "无法启动 Dev Tunnel CLI 安装程序（{{code}}）。",
+    "installCommandFailed": "Dev Tunnel CLI 安装失败。",
     "configure": "配置…",
     "start": "启动",
     "stop": "停止",

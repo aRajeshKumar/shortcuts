@@ -72,6 +72,7 @@ import { createMessageBox } from './message-box';
 import { buildWindowOptions, buildMacInsetCss } from './window-config';
 import { selectDevTunnelProfile } from '@plusplusoneplusplus/coc-native/devtunnel';
 import { createDevTunnelGlue, type DevTunnelGlue } from './devtunnel-glue';
+import { DEVTUNNEL_CLI_STATE_CHANNEL, DEVTUNNEL_CLI_INSTALL_CHANNEL } from './devtunnel-install';
 import {
     buildIssueUrl,
     reportIssueDataUrl,
@@ -108,6 +109,15 @@ let serverPathsStatus: DesktopServerPathsStatus = { ownership: 'starting', appli
 function registerDesktopSettingsIpc(): void {
     const trustedSender = (event: Electron.IpcMainInvokeEvent) =>
         event.senderFrame === event.sender.mainFrame && isBrowserEmbedder(event.sender);
+    ipcMain.handle(DEVTUNNEL_CLI_STATE_CHANNEL, event => {
+        if (!trustedSender(event) || process.platform !== 'win32') throw new Error(tr('devTunnel.installWindowsOnly'));
+        return getDevTunnelGlue().cliState();
+    });
+    ipcMain.handle(DEVTUNNEL_CLI_INSTALL_CHANNEL, async event => {
+        if (!trustedSender(event) || process.platform !== 'win32') throw new Error(tr('devTunnel.installWindowsOnly'));
+        await getDevTunnelGlue().installCli();
+        return getDevTunnelGlue().cliState();
+    });
     ipcMain.handle('coc-desktop:app-version', event => {
         if (!trustedSender(event)) { throw new Error('App version requires the CoC desktop window.'); }
         return app.isPackaged ? app.getVersion() : `${app.getVersion()}-dev`;

@@ -25,6 +25,8 @@ An SSH entry remembers the identity reached through its own forward. If its port
 
 Windows has the same scripts as `.ps1`. The tunnel needs exactly one HTTP port, and both machines need `devtunnel user login` with an account that may use it.
 
+The Windows desktop Dev Tunnel menu and the local server connection dialog can install the CLI on that computer. The installer verifies Microsoft's signature; sign-in, host configuration and starting the host remain explicit. Remote connections are cross-platform. Connectors look on `PATH`, then in `~/.coc/bin`, on each attempt, so a newly installed CLI needs no server restart.
+
 ## What a remote server can do
 
 - Serve its repos to this dashboard, including Git, files, terminals and chats.

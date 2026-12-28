@@ -3,6 +3,7 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { AppProvider, useApp } from '../../src/react/contexts/AppContext';
 import { AdminPanel } from '../../src/react/admin/AdminPanel';
+import { WelcomeTour } from '../../src/react/welcome/WelcomeTour';
 import { toJson } from '@bufbuild/protobuf';
 import { ListExtensionsResponseSchema } from '@plusplusoneplusplus/coc-api';
 import { quotaList, snapshot } from '../helpers/provider-quota';
@@ -465,22 +466,32 @@ describe('AdminPanel', () => {
             });
         });
 
-        it('shows success toast after successful relaunch', async () => {
+        it('immediately opens the first welcome step after successful reset', async () => {
             mockFetch.mockImplementation((url: string, options?: any) => {
                 if (url.includes('/preferences') && options?.method === 'PATCH') {
                     return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
                 }
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             });
+            function SeenWelcome() {
+                const { dispatch } = useApp();
+                React.useEffect(() => {
+                    dispatch({ type: 'SET_WELCOME_PREFERENCES', payload: { hasSeenWelcome: true } });
+                }, [dispatch]);
+                return <><AdminPanel /><WelcomeTour /></>;
+            }
             await act(async () => {
-                renderWithProviders();
+                render(<AppProvider><SeenWelcome /></AppProvider>);
             });
+            expect(screen.queryByTestId('welcome-tour-panel-welcome')).toBeNull();
             await gotoBackupPage();
             await act(async () => {
                 fireEvent.click(screen.getByTestId('relaunch-welcome-btn'));
             });
             await waitFor(() => {
-                expect(screen.getByText('Welcome tour will appear on next page load')).toBeDefined();
+                expect(screen.getByRole('dialog', { name: /One project/ })).toBeDefined();
+                expect(screen.getByTestId('welcome-tour-panel-welcome')).toBeDefined();
+                expect(screen.getByTestId('welcome-tour-counter')).toHaveTextContent('1 of 5');
             });
         });
 

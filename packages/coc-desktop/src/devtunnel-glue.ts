@@ -31,6 +31,7 @@ import {
 } from './devtunnel-modal';
 import type { DevTunnelMenuInput } from './app-menu';
 import { tr } from './i18n';
+import { createDevTunnelInstaller, type DevTunnelInstaller } from './devtunnel-install';
 
 // ---------------------------------------------------------------------------
 // Injected dependencies — each entry point provides its own values.
@@ -53,6 +54,7 @@ export interface DevTunnelGlueOptions {
     pairingAdapters?: DevTunnelPairingAdapters;
     /** Optional bound runtime seam for tests or alternate hosts. */
     runtime?: DevTunnelRuntime;
+    installer?: DevTunnelInstaller;
     /** Current server port, if known. */
     getServerPort: () => number | undefined;
     /** Parent window provider for the Configure… modal. */
@@ -99,6 +101,8 @@ export interface DevTunnelGlue {
     readHttpPort(): Promise<number | undefined>;
     /** Build the menu snapshot for buildAppMenuTemplate. */
     buildMenuInput(): DevTunnelMenuInput | undefined;
+    cliState(): ReturnType<DevTunnelInstaller['state']>;
+    installCli(): Promise<void>;
     /** Create the host manager, rebuild the menu, and auto-start if enabled. */
     setup(port: number): void;
     /** Open the Configure… modal. */
@@ -130,6 +134,10 @@ export function createDevTunnelGlue(opts: DevTunnelGlueOptions): DevTunnelGlue {
     let modalWindow: BrowserWindow | null = null;
     let modalIpcRegistered = false;
     let wakeRegistered = false;
+    const installer = opts.installer ?? createDevTunnelInstaller({
+        fallbackDirectory: opts.profile?.cliFallbackDirectory,
+        onChange: opts.rebuildMenu,
+    });
 
     function readConfigSafe(): DevTunnelConfig {
         try {
@@ -150,7 +158,14 @@ export function createDevTunnelGlue(opts: DevTunnelGlueOptions): DevTunnelGlue {
             state: manager.state,
             enabled: config.enabled,
             stableUrl: stablePublicUrl(config),
+            cli: installer.state(),
             handlers: {
+                onInstall: () => {
+                    void glue.installCli().then(() => opts.electron.showMessageBox({
+                        type: 'info', title: 'Dev Tunnel', message: tr('devTunnel.installReady'),
+                        detail: tr('devTunnel.installNext', { command: installer.state().loginCommand ?? '' }), buttons: [tr('app.ok')], noLink: true,
+                    })).catch(error => showErrorDialog('Dev Tunnel', { category: 'cli-missing', message: tr('devTunnel.installFailed'), detail: error instanceof Error ? error.message : String(error) }));
+                },
                 onConfigure: () => glue.openConfigModal(opts.getParentWindow(), opts.preloadPath),
                 onStart: () => void glue.start(),
                 onStop: () => void glue.stop(),
@@ -278,6 +293,8 @@ export function createDevTunnelGlue(opts: DevTunnelGlueOptions): DevTunnelGlue {
         readConfigSafe,
         readHttpPort: () => runtime.readHttpPort(readConfigSafe().tunnelId),
         buildMenuInput,
+        cliState: () => installer.state(),
+        installCli: () => installer.install(),
 
         setup(port: number): void {
             registerModalIpc();

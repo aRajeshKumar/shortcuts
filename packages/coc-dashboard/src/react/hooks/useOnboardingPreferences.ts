@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { useApp, type OnboardingProgress } from '../contexts/AppContext';
 import { patchGlobalPreferences, type GlobalPreferencePatch } from '../utils/preferencesApi';
 import { tr } from '../../i18n';
+import { getSpaCocClientErrorMessage } from '../api/cocClient';
 
 const SAVE_FAILURE_MESSAGE = tr('servers.failedToSaveOnboardingPreferencesThe');
 
@@ -28,7 +29,7 @@ export function useOnboardingPreferences(onFailure?: (message: string) => void) 
         try {
             return await patchGlobalPreferences(patch);
         } catch (error) {
-            reportFailure(failureMessage);
+            reportFailure(failureMessage ? getSpaCocClientErrorMessage(error, failureMessage) : undefined);
             throw error;
         }
     }, [reportFailure]);

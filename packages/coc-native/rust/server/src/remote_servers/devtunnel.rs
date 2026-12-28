@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use coc_native_core::child_process::{
     command, exit_code_and_signal, spawn_error_code, spawn_error_message, Supervised,
 };
+use coc_native_core::devtunnel::cli::{cli_candidates, is_file};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::remote_connectors::devtunnel::{
     DevTunnelConnectorCore, DevTunnelFailure, DevTunnelPortList, CANCELLED_ERROR,
@@ -30,7 +31,29 @@ fn failure(message: impl Into<String>) -> DevTunnelFailure {
     DevTunnelFailure { message: message.into(), ..Default::default() }
 }
 
+fn resolve_program(configured: &str, path: &str, home: &str, windows: bool) -> String {
+    if configured != "devtunnel" {
+        return configured.to_owned();
+    }
+    cli_candidates(path, home, windows)
+        .into_iter()
+        .find(|candidate| is_file(candidate))
+        .unwrap_or_else(|| configured.to_owned())
+}
+
 impl RemoteServers {
+    fn tunnel_program(&self) -> String {
+        let Some(home) = std::env::home_dir() else {
+            return self.inner.options.devtunnel.clone();
+        };
+        resolve_program(
+            &self.inner.options.devtunnel,
+            &std::env::var("PATH").unwrap_or_default(),
+            &home.to_string_lossy(),
+            cfg!(windows),
+        )
+    }
+
     fn tunnels(&self) -> MutexGuard<'_, State> {
         self.inner.tunnels.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -157,7 +180,7 @@ impl RemoteServers {
 
     /// What `devtunnel port list` prints.
     async fn list_ports(&self, tunnel: &str) -> Result<(String, String), DevTunnelFailure> {
-        let program = self.inner.options.devtunnel.clone();
+        let program = self.tunnel_program();
         let args = ["port", "list", tunnel].map(str::to_owned).to_vec();
         let shown = format!("devtunnel {}", args.join(" "));
         let run = move || command(&program, &args, Stdio::null()).output();
@@ -179,8 +202,8 @@ impl RemoteServers {
     /// Starts `devtunnel connect` when the list asks for it.
     fn spawn_tunnel(&self, tunnels: &mut State, tunnel: &str, list: &DevTunnelPortList, port: f64) {
         let Some(token) = list.child else { return };
-        let program = &self.inner.options.devtunnel;
-        let mut child = match command(program, &list.args, Stdio::null()).spawn() {
+        let program = self.tunnel_program();
+        let mut child = match command(&program, &list.args, Stdio::null()).spawn() {
             Ok(child) => child,
             Err(error) => {
                 let message = spawn_error_message(&list.command, &error);
@@ -265,6 +288,28 @@ mod tests {
     use super::*;
     use crate::chat_database::ChatDatabase;
     use crate::remote_servers::Options;
+
+    #[test]
+    fn finds_a_cli_installed_after_startup_without_overriding_an_explicit_program() {
+        let home = tempfile::tempdir().unwrap();
+        let home_text = home.path().to_str().unwrap();
+        assert_eq!(resolve_program("devtunnel", "", home_text, cfg!(windows)), "devtunnel");
+        let directory = home.path().join(".coc").join("bin");
+        std::fs::create_dir_all(&directory).unwrap();
+        let file = directory.join(if cfg!(windows) { "devtunnel.exe" } else { "devtunnel" });
+        std::fs::write(&file, "").unwrap();
+        assert_eq!(
+            resolve_program("devtunnel", "", home_text, cfg!(windows)),
+            file.to_string_lossy()
+        );
+        assert_eq!(resolve_program("custom-cli", "", home_text, cfg!(windows)), "custom-cli");
+        let path_cli = home.path().join(if cfg!(windows) { "devtunnel.exe" } else { "devtunnel" });
+        std::fs::write(&path_cli, "").unwrap();
+        assert_eq!(
+            resolve_program("devtunnel", home_text, home_text, cfg!(windows)),
+            path_cli.to_string_lossy()
+        );
+    }
 
     /// One thread, so the check that listing starts only runs once this waits.
     #[tokio::test]

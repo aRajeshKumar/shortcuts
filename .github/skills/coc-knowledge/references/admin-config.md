@@ -31,3 +31,5 @@ Skills resolve in order: repo, plugin, managed global, extra folders, auto-detec
 ## Admin UI
 
 Code is in `packages/coc-dashboard/src/react/admin/`, with its own stylesheet `admin-redesign.css`. Admin opens as a dialog, so layout rules use container queries, not media queries. Registry settings render automatically; build a custom card only for something the registry cannot express. All browser controls belong on the Browser page. Every page is one sidebar row, defined in `adminNavigation.ts`; there are no tabs inside a page. Set `advanced: true` on a rarely used registry setting to fold it under Advanced on its page. Once a feature is always on, delete its flag instead of keeping a switch for it.
+
+Backup & Reset can reset and immediately show the first-run welcome. It clears the connected dashboard's onboarding progress and dismissed tips, not projects, settings, or the selected remote server's preferences. Optional setup actions open the existing Plugins, Servers and Voice pages.

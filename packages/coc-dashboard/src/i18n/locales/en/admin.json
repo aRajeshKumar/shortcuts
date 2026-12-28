@@ -76,7 +76,6 @@
     "featureSettings": "Feature settings",
     "failedToLoadConfigurationDetail": "Failed to load configuration: {{detail}}",
     "failedToLoadConfiguration": "Failed to load configuration",
-    "welcomeTourWillAppearOnNext": "Welcome tour will appear on next page load",
     "failedToResetWelcomeTour": "Failed to reset welcome tour",
     "aiBrowserControlAndInApp": "AI browser control and in-app page behavior on this server.",
     "whereSandboxesAndGitWorktreesAre": "Where sandboxes and Git worktrees are made, and whether other CoC servers can run project chats here.",

@@ -121,6 +121,7 @@ export function buildDebugMenu(handlers: DebugMenuHandlers): MenuItemConstructor
 
 /** Click handlers the Dev Tunnel menu needs wired from `main.ts` (AC-01/03/04). */
 export interface DevTunnelMenuHandlers {
+    onInstall?: () => void;
     /** Opens the fixed-size Configure… modal. */
     onConfigure: () => void;
     /** Persists `enabled: true` and starts the host (shown only while disabled). */
@@ -137,6 +138,7 @@ export interface DevTunnelMenuHandlers {
 
 /** Everything the top-level Dev Tunnel menu needs to render one snapshot. */
 export interface DevTunnelMenuInput {
+    cli?: { installed: boolean; installing: boolean };
     /** The latest observable tunnel state (drives status row, Retry, Copy URL). */
     state: DevTunnelHostState;
     /** The persisted feature gate (drives Start vs Stop). */
@@ -209,6 +211,13 @@ export function buildDevTunnelMenu(
         // Disabled status row — reflects the runtime status, not the gate.
         { label: devTunnelStatusLabel(state.status), enabled: false },
     ];
+    if (input.cli && !input.cli.installed) {
+        items.push({
+            label: input.cli.installing ? tr('devTunnel.installingCli') : tr('devTunnel.installCli'),
+            enabled: !input.cli.installing,
+            click: handlers.onInstall,
+        });
+    }
 
     // Disabled public-URL row, right under the status row, so the address is
     // visible without having to copy it first. The URL belongs to the

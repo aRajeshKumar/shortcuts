@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
 import { ToastContainer, useToast } from '../ui/Toast';
 import { useApp } from '../contexts/AppContext';
@@ -9,6 +9,7 @@ import { WELCOME_TOUR_STEPS } from './welcomeTourSteps';
 import { WELCOME_TOUR_STYLES } from './welcomeTourStyles';
 import { usePortalContainer } from '../ui/usePortalContainer';
 import { tr } from '../../i18n';
+import { WelcomeSetup } from './WelcomeSetup';
 
 export interface WelcomeTourProps {
     /** Called after the tour is dismissed via "Get started". Parent may use this to scroll to FirstStepsCard. */
@@ -23,6 +24,7 @@ export function WelcomeTour({ onGetStarted }: WelcomeTourProps) {
     const { markWelcomeSeen, skipWelcomeTour } = useOnboardingPreferences((message) => addToast(message, 'error'));
     const [step, setStep] = useState(0);
     const [saving, setSaving] = useState(false);
+    const modalRef = useRef<HTMLDivElement>(null);
 
     const open = SHOW_WELCOME_TUTORIAL
         && state.preferencesLoaded
@@ -30,11 +32,12 @@ export function WelcomeTour({ onGetStarted }: WelcomeTourProps) {
         && !state.hasSeenWelcome;
     const portalContainer = usePortalContainer(open);
 
-    const handleGetStarted = useCallback(async () => {
+    const handleGetStarted = useCallback(async (hash?: string) => {
         if (saving) return;
         setSaving(true);
         try {
             await markWelcomeSeen();
+            if (hash) window.location.hash = hash;
             onGetStarted?.();
         } catch {
             // The persistence helper already reports the failure.
@@ -68,12 +71,41 @@ export function WelcomeTour({ onGetStarted }: WelcomeTourProps) {
     }, []);
 
     useEffect(() => {
+        if (!open || !portalContainer) return;
+        const previous = document.activeElement;
+        modalRef.current?.focus();
+        return () => { if (previous instanceof HTMLElement && previous.isConnected) previous.focus(); };
+    }, [open, portalContainer]);
+
+    useEffect(() => {
         if (!open) return;
         const onKey = (e: globalThis.KeyboardEvent) => {
+            if (e.key === 'Tab') {
+                const elements = Array.from(modalRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])
+                    .filter(element => element.checkVisibility?.() ?? true);
+                if (elements.length === 0) {
+                    e.preventDefault();
+                    modalRef.current?.focus();
+                    return;
+                }
+                const first = elements[0];
+                const last = elements[elements.length - 1];
+                if (e.shiftKey && (document.activeElement === first || document.activeElement === modalRef.current)) {
+                    e.preventDefault(); last?.focus();
+                } else if (!e.shiftKey && (document.activeElement === last || !modalRef.current?.contains(document.activeElement))) {
+                    e.preventDefault(); first?.focus();
+                }
+                return;
+            }
             if (e.key === 'Escape') {
                 e.preventDefault();
-                void handleSkip();
-            } else if (e.key === 'Enter' || e.key === 'ArrowRight') {
+                e.stopImmediatePropagation();
+                if (!saving) void handleSkip();
+                return;
+            }
+            if (saving || e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
+            if (e.key === 'Enter' && (e.target as HTMLElement)?.closest?.('button, a, input, select, textarea')) return;
+            if (e.key === 'Enter' || e.key === 'ArrowRight') {
                 e.preventDefault();
                 next();
             } else if (e.key === 'ArrowLeft') {
@@ -81,9 +113,9 @@ export function WelcomeTour({ onGetStarted }: WelcomeTourProps) {
                 back();
             }
         };
-        document.addEventListener('keydown', onKey);
-        return () => document.removeEventListener('keydown', onKey);
-    }, [open, next, back, handleSkip]);
+        document.addEventListener('keydown', onKey, true);
+        return () => document.removeEventListener('keydown', onKey, true);
+    }, [open, next, back, handleSkip, saving]);
 
     useEffect(() => {
         if (!open) setStep(0);
@@ -114,6 +146,9 @@ export function WelcomeTour({ onGetStarted }: WelcomeTourProps) {
                         role="dialog"
                         aria-modal="true"
                         aria-labelledby="welcome-tour-title"
+                        ref={modalRef}
+                        tabIndex={-1}
+                        data-testid="dialog-overlay"
                     >
                         <header className="welcome-tour__head">
                             <div className="welcome-tour__brand">
@@ -137,6 +172,7 @@ export function WelcomeTour({ onGetStarted }: WelcomeTourProps) {
                                                 type="button"
                                                 className="welcome-tour__step-btn"
                                                 onClick={() => setStep(i)}
+                                                disabled={saving}
                                                 data-testid={`welcome-tour-step-${s.id}`}
                                                 aria-current={i === step ? 'step' : undefined}
                                             >
@@ -163,7 +199,8 @@ export function WelcomeTour({ onGetStarted }: WelcomeTourProps) {
                         </header>
 
                         <div className="welcome-tour__body">
-                            <section className="welcome-tour__panel" data-testid={`welcome-tour-panel-${current.id}`} key={current.id}>
+                            <section className={`welcome-tour__panel${current.id === 'setup' ? ' welcome-tour__panel--setup' : ''}`} data-testid={`welcome-tour-panel-${current.id}`} key={current.id}>
+                                {current.id === 'setup' ? <WelcomeSetup saving={saving} onOpen={hash => { void handleGetStarted(hash); }} /> : <>
                                 <div className="welcome-tour__text">
                                     <div className="welcome-tour__eyebrow">
                                         <span className="welcome-tour__eyebrow-dot" aria-hidden="true" />
@@ -191,6 +228,7 @@ export function WelcomeTour({ onGetStarted }: WelcomeTourProps) {
                                 <div className="welcome-tour__visual">
                                     {current.visual}
                                 </div>
+                                </>}
                             </section>
                         </div>
 

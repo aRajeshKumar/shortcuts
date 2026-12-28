@@ -66,6 +66,8 @@ const SET_THEME_SOURCE_CHANNEL = 'coc-desktop:set-theme-source';
 const CLOSE_FIND_BAR_CHANNEL = 'coc-desktop:close-find-bar';
 const DEVTUNNEL_MODAL_SUBMIT_CHANNEL = 'coc-desktop:devtunnel-modal-submit';
 const DEVTUNNEL_MODAL_CANCEL_CHANNEL = 'coc-desktop:devtunnel-modal-cancel';
+const DEVTUNNEL_CLI_STATE_CHANNEL = 'coc-desktop:devtunnel-cli-state';
+const DEVTUNNEL_CLI_INSTALL_CHANNEL = 'coc-desktop:devtunnel-cli-install';
 const REPORT_ISSUE_SUBMIT_CHANNEL = 'coc-desktop:report-issue-submit';
 const REPORT_ISSUE_CANCEL_CHANNEL = 'coc-desktop:report-issue-cancel';
 const SCREENSHOT_OVERLAY_INIT_CHANNEL = 'coc-desktop:screenshot-overlay-init';
@@ -431,6 +433,10 @@ const api = {
     /** OS platform string (e.g. "darwin", "win32", "linux") so the SPA can apply
      *  platform-specific layout adjustments such as the macOS traffic-light inset. */
     platform: process.platform as string,
+    devTunnelCli: {
+        state: (): Promise<{ installed: boolean; installing: boolean; loginCommand?: string }> => ipcRenderer.invoke(DEVTUNNEL_CLI_STATE_CHANNEL),
+        install: (): Promise<{ installed: boolean; installing: boolean; loginCommand?: string }> => ipcRenderer.invoke(DEVTUNNEL_CLI_INSTALL_CHANNEL),
+    },
     /**
      * Installation-wide executable search paths for the server this app starts.
      * `set(null)` restores the OS defaults. Saved changes apply on the next app start.

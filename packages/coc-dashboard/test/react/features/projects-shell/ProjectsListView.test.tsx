@@ -33,6 +33,16 @@ function renderView(sections: ProjectSection[] = SECTIONS, loading = false) {
 const cardNames = () => screen.queryAllByTestId('projects-list-card').map(card => card.querySelector('.font-semibold')?.textContent);
 const search = (value: string) => fireEvent.change(screen.getByLabelText('Search projects'), { target: { value } });
 
+describe('ProjectsListView actions', () => {
+    it('uses the same phone touch height for import and new project, without changing desktop heights', () => {
+        renderView();
+        for (const id of ['projects-list-import', 'projects-list-new']) {
+            expect(screen.getByTestId(id).classList.contains('min-h-[44px]')).toBe(true);
+            expect(screen.getByTestId(id).classList.contains('md:min-h-0')).toBe(true);
+        }
+    });
+});
+
 describe('ProjectsListView search', () => {
     it('matches the remote host label shown on cards and the section heading', () => {
         renderView();

@@ -81,7 +81,7 @@ export function ProjectsListView({ projectSections, statuses, statusesReady = tr
                     <div className="flex items-center gap-2">
                         <SettingsFileButton onFile={onImportProject} testId="projects-list-import">{tr('projects.importProject')}</SettingsFileButton>
                         <button type="button" onClick={onNewProject} data-testid="projects-list-new"
-                            className="rounded-lg bg-[#1e1e1e] px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-[#333] dark:bg-[#e0e0e0] dark:text-[#1e1e1e]">
+                            className="min-h-[44px] rounded-lg bg-[#1e1e1e] px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-[#333] md:min-h-0 dark:bg-[#e0e0e0] dark:text-[#1e1e1e]">
                             {tr('projects.newProject2')}
                         </button>
                     </div>

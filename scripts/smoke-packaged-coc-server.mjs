@@ -124,7 +124,12 @@ async function smoke(out, triple) {
         if (health.status !== 'ok' || !health.nativeFileIndex?.loaded || !health.nativeNotesIndex?.loaded) {
             throw new Error(`unhealthy packaged server: ${JSON.stringify(health)}`);
         }
-        if (!output.includes('[coc-server] ready')) {throw new Error('coc-server never reported ready');}
+        // It answers /api/health while it still starts its timers and schedules, and says
+        // "ready" once they run, so the line can come a moment after the first answer.
+        while (Date.now() < deadline && code === null && !output.includes('[coc-server] ready')) {
+            await new Promise(resolve => setTimeout(resolve, 100));
+        }
+        if (!output.includes('[coc-server] ready')) {throw new Error(`coc-server never reported ready (exit ${code})`);}
         console.log(`✓ the packaged server answers on ${port} with native indexes loaded`);
 
         front.stdin.write(`${JSON.stringify({ type: 'shutdown', drain: true })}\n`);

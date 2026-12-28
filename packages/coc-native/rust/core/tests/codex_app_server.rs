@@ -357,7 +357,16 @@ fn replay(name: &str, scenario: &Value, ordered: &Json) -> Value {
         if action.get("start").is_some() && driver.connection.is_none() && driver.exit.is_none() {
             driver.start(&options, sender.clone());
         }
-        driver.run(action, ordered);
+        match action.get("received").and_then(Value::as_u64) {
+            // Until the server has read that many lines: a fixed sleep let a slow
+            // runner's `node` start too late to read `initialize` before the close.
+            Some(lines) => {
+                let log = dir.path().join("received.log");
+                let read = || std::fs::read_to_string(&log).unwrap_or_default().lines().count();
+                driver.pump_until("the server to read", |_| read() >= lines as usize);
+            }
+            None => driver.run(action, ordered),
+        }
     }
     let until = Instant::now() + Duration::from_millis(20);
     driver.pump_until("the tail", |_| Instant::now() >= until);

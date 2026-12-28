@@ -453,7 +453,7 @@
         "tag": "start"
       },
       {
-        "sleep": 200
+        "received": 1
       },
       {
         "alive": true

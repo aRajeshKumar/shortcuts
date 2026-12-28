@@ -51,17 +51,17 @@ describe('task_complete repeats only text already displayed in this reply', () =
         expect(screen.getAllByText(/Autumn rain falls soft/)).toHaveLength(1);
     });
 
-    it.each([`${haiku}\n\nA new note.`, `A new note.\n\n${haiku}`, `Read the notes and wrote the haiku:\n\n${haiku}`])(
-        'never cuts part of a summary: folds it whole under the turn\'s own report: %s', summary => {
-            mount([{ type: 'content', content: haiku }, completion(summary)]);
-            const message = screen.getByTestId('task-complete-message');
-            expect(message.textContent).toBe('✓Task complete▸');
-            expect(screen.getAllByText(/Autumn rain falls soft/)).toHaveLength(1);
-            fireEvent.click(screen.getByTestId('task-complete-divider'));
-            expect(message.textContent).toContain(summary.split('\n')[0].replace('Read the notes and wrote the haiku:', 'wrote the haiku:'));
-            expect(screen.getAllByText(/Autumn rain falls soft/)).toHaveLength(2);
-        },
-    );
+    it.each([
+        [`${haiku}\n\nA new note.`, 'A new note.'],
+        [`A new note.\n\n${haiku}`, 'A new note.'],
+        [`Read the notes and wrote the haiku:\n\n${haiku}`, 'Read the notes and wrote the haiku:'],
+    ])('keeps a distinct summary expanded, including its repeated previous message: %s', (summary, distinctText) => {
+        mount([{ type: 'content', content: haiku }, completion(summary)]);
+        const message = screen.getByTestId('task-complete-message');
+        expect(screen.getByTestId('task-complete-divider').tagName).toBe('DIV');
+        expect(message.textContent).toContain(distinctText);
+        expect(screen.getAllByText(/Autumn rain falls soft/)).toHaveLength(2);
+    });
 
     it('shows the summary open when the turn has no text or only a short announcement', () => {
         mount([completion('All tests passed.')]);
@@ -88,23 +88,36 @@ describe('task_complete repeats only text already displayed in this reply', () =
         expect(screen.getByTestId('task-complete-divider').tagName).toBe('DIV');
     });
 
-    it('folds the summary under a report about as long as the summary', () => {
+    it('keeps a distinct summary expanded even after a long report', () => {
         mount([{ type: 'content', content: report }, completion(longSummary)]);
-        expect(screen.getByTestId('task-complete-message').textContent).toBe('✓Task complete▸');
+        expect(screen.getByTestId('task-complete-divider').tagName).toBe('DIV');
+        expect(screen.getByTestId('task-complete-markdown').textContent).toContain('Fixed the outputs bar');
     });
 
-    it('folds the summary under a report split over several blocks', () => {
+    it('keeps a distinct summary expanded when the previous message has several blocks', () => {
         mount([{ type: 'content', content: `${report.slice(0, 100)}\n\n${report.slice(100, 200)}\n\n${report.slice(200)}` }, completion(longSummary)]);
-        expect(screen.getByTestId('task-complete-message').textContent).toBe('✓Task complete▸');
+        expect(screen.getByTestId('task-complete-divider').tagName).toBe('DIV');
+        expect(screen.getByTestId('task-complete-markdown').textContent).toContain('Fixed the outputs bar');
     });
 
-    it('folds a short summary under a long report', () => {
+    it('keeps a distinct short summary expanded under a long report', () => {
         mount([{ type: 'content', content: report }, completion('All done.')]);
-        expect(screen.getByTestId('task-complete-message').textContent).toBe('✓Task complete▸');
+        expect(screen.getByTestId('task-complete-divider').tagName).toBe('DIV');
+        expect(screen.getByTestId('task-complete-markdown').textContent).toContain('All done.');
+    });
+
+    it('folds a summary when it matches the preceding message', () => {
+        const { container } = render(
+            <TaskCompleteMessage summary="All tests passed." closingHtml={['<p>All <strong>tests</strong> passed.</p>']} />,
+        );
+        expect(screen.getByTestId('task-complete-divider').tagName).toBe('BUTTON');
+        expect(screen.queryByTestId('task-complete-markdown')).toBeNull();
+        fireEvent.click(screen.getByTestId('task-complete-divider'));
+        expect(container.querySelector('[data-testid="task-complete-markdown"]')?.textContent?.trim()).toBe('All tests passed.');
     });
 
     it('closes a folded summary with a second click', () => {
-        mount([{ type: 'content', content: haiku }, completion('A new note.')]);
+        render(<TaskCompleteMessage summary="A new note." closingHtml={['<p>A new note.</p>']} />);
         const divider = screen.getByTestId('task-complete-divider');
         fireEvent.click(divider);
         expect(divider.getAttribute('aria-expanded')).toBe('true');

@@ -29,41 +29,40 @@ export function TaskCompleteBody({ summary }: { summary: string }) {
     );
 }
 
+function taskCompleteBlockKey(block: Element): string | undefined {
+    // The chat renderer wraps code with a Copy button. Compare the code itself.
+    const content = block.matches('.code-block-container') ? block.querySelector('pre') : block;
+    if (!content?.matches('p, pre, blockquote, ul, ol, table, h1, h2, h3, h4, h5, h6')) return;
+    // Links, images and interactive embeds are not safe to treat as duplicate text.
+    if (![content, ...content.querySelectorAll('*')].every(node =>
+        /^(P|STRONG|EM|DEL|S|CODE|PRE|SPAN|BLOCKQUOTE|UL|OL|LI|TABLE|THEAD|TBODY|TFOOT|TR|TH|TD|H[1-6]|BR)$/.test(node.tagName))) return;
+    const text = (content.textContent ?? '').replace(/\s+/g, '');
+    if (!text) return;
+    // Keep list membership and table cells distinct from prose and differently structured lists/tables.
+    return content.matches('ul, ol, table') || content.querySelector('ul, ol, table')
+        ? JSON.stringify([content.tagName, [...content.querySelectorAll('ul, ol, li, tr, th, td')]
+            .map(node => [node.tagName, (node.textContent ?? '').replace(/\s+/g, '')])])
+        : JSON.stringify(['text', text]);
+}
+
+function messageBlockKeys(source: string): Array<string | undefined> {
+    const body = new DOMParser().parseFromString(source, 'text/html').body;
+    body.querySelectorAll('script, style, template, [hidden], [aria-hidden="true"], details:not([open])').forEach(node => node.remove());
+    return [...body.children].map(taskCompleteBlockKey);
+}
+
 /**
  * '' when every block of the summary is already shown in `visibleHtml`, else the
  * summary unchanged: a part of it is never cut, or a lead-in would end mid-sentence.
  */
 export function hideRepeatedTaskCompleteHtml(html: string, visibleHtml: readonly string[]): string {
-    const parse = (source: string) => new DOMParser().parseFromString(source, 'text/html').body;
-    const normalize = (text: string | null) => (text ?? '').replace(/\s+/g, '');
-    const blockKey = (block: Element): string | undefined => {
-        // The chat renderer wraps code with a Copy button. Compare the code,
-        // and remove its whole wrapper when it repeats.
-        const content = block.matches('.code-block-container') ? block.querySelector('pre') : block;
-        if (!content?.matches('p, pre, blockquote, ul, ol, table, h1, h2, h3, h4, h5, h6')) return;
-        // Resources and interactive embeds stay visible even if their labels match.
-        if (![content, ...content.querySelectorAll('*')].every(node =>
-            /^(P|STRONG|EM|DEL|S|CODE|PRE|SPAN|BLOCKQUOTE|UL|OL|LI|TABLE|THEAD|TBODY|TFOOT|TR|TH|TD|H[1-6]|BR)$/.test(node.tagName))) return;
-        const text = normalize(content.textContent);
-        if (!text) return;
-        // Keep list membership and table cells distinct from prose and from
-        // differently structured lists/tables with the same flattened text.
-        return content.matches('ul, ol, table') || content.querySelector('ul, ol, table')
-            ? JSON.stringify([content.tagName, [...content.querySelectorAll('ul, ol, li, tr, th, td')]
-                .map(node => [node.tagName, normalize(node.textContent)])])
-            : JSON.stringify(['text', text]);
-    };
-    const seen = new Set(visibleHtml.flatMap(source => {
-        const previous = parse(source);
-        previous.querySelectorAll('script, style, template, [hidden], [aria-hidden="true"], details:not([open])').forEach(node => node.remove());
-        return [...previous.children].map(blockKey).filter((key): key is string => key !== undefined);
-    }));
+    const seen = new Set(visibleHtml.flatMap(messageBlockKeys).filter((key): key is string => key !== undefined));
     if (!seen.size) return html;
-    const body = parse(html);
+    const body = new DOMParser().parseFromString(html, 'text/html').body;
     const blocks = [...body.children];
     const headingLevel = (block: Element) => /^H[1-6]$/.test(block.tagName) ? Number(block.tagName[1]) : 0;
     const hidden = new Set(blocks.filter(block => {
-        const key = blockKey(block);
+        const key = taskCompleteBlockKey(block);
         return !headingLevel(block) && key !== undefined && seen.has(key);
     }));
     // Work backwards so parent headings see whether their subsections remain.
@@ -80,26 +79,20 @@ export function hideRepeatedTaskCompleteHtml(html: string, visibleHtml: readonly
 
 const EMPTY_VISIBLE_HTML: readonly string[] = [];
 
-/** Closing text shorter than this is an announcement, not a report. */
-const REPORT_MIN_CHARS = 80;
-/** The closing text must also be at least this share of the summary's length to stand in for it. */
-const REPORT_MIN_SHARE = 0.5;
-
-function plainTextLength(html: string): number {
-    const text = new DOMParser().parseFromString(html, 'text/html').body.textContent ?? '';
-    return text.replace(/\s+/g, ' ').trim().length;
-}
-
-/** Whether the reply text after the last other tool call is a written report that can stand in for the summary. */
-export function endsWithReport(closingHtml: readonly string[], summaryHtml: string): boolean {
-    if (closingHtml.length === 0) return false;
-    const closing = closingHtml.reduce((n, h) => n + plainTextLength(h), 0);
-    return closing >= REPORT_MIN_CHARS && closing >= REPORT_MIN_SHARE * plainTextLength(summaryHtml);
+/** Only fold when the summary and preceding message have matching visible content and block structure. */
+function matchesPreviousMessage(closingHtml: readonly string[], summaryHtml: string): boolean {
+    const previous = closingHtml.flatMap(messageBlockKeys);
+    const summary = messageBlockKeys(summaryHtml);
+    return previous.length > 0 && summary.length > 0
+        && previous.every((key): key is string => key !== undefined)
+        && summary.every((key): key is string => key !== undefined)
+        && previous.length === summary.length
+        && previous.every((key, index) => key === summary[index]);
 }
 
 /**
- * A finished call keeps its completion divider. The summary shows under it, unless the turn's own report already ends
- * it (folded, one click opens) or every block of it is already shown (nothing under the divider).
+ * A finished call keeps its completion divider. A distinct summary stays expanded; a summary identical to the preceding
+ * message can be folded, while blocks already shown earlier in the turn are omitted.
  */
 export function TaskCompleteMessage({ summary, visibleHtml = EMPTY_VISIBLE_HTML, closingHtml = EMPTY_VISIBLE_HTML }: { summary: string; visibleHtml?: readonly string[]; closingHtml?: readonly string[] }) {
     const [open, setOpen] = useState(false);
@@ -112,7 +105,7 @@ export function TaskCompleteMessage({ summary, visibleHtml = EMPTY_VISIBLE_HTML,
         [summary, wsId, htmlEmbedEnabled, excalidrawEmbedEnabled, canvasEmbedEnabled, visibleHtml],
     );
 
-    const folded = !!html && endsWithReport(closingHtml, html);
+    const folded = !!html && matchesPreviousMessage(closingHtml, html);
     const dividerClass = "flex items-center gap-2 text-xs font-semibold text-[#1a7f37] dark:text-success-dark after:content-[''] after:flex-1 after:border-t after:border-[#d8dee4] dark:after:border-line-dark";
     return (
         <div className="task-complete-message mt-3" data-testid="task-complete-message">

@@ -1,9 +1,8 @@
 /**
  * The decisions the mock server shares with the real one: project order
  * moves, where a chat follow-up goes, the changes subscription's bookkeeping
- * sandbox admission and offset paging. In Node the mock takes them from coc-native, whose
- * `coc-api-core` crate Verus proves (see `nativeMockCore` in `server.ts`); the
- * TypeScript reference below is for callers that pass it explicitly.
+ * sandbox admission and offset paging. The real server uses the corresponding
+ * Rust rules; the mock uses the TypeScript implementation below.
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';

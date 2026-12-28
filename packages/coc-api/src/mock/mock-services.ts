@@ -103,7 +103,7 @@ export interface MockServiceOptions {
     /** Work items keyed by repo id; defaults to {@link defaultMockWorkItems}. */
     /** My Work items (WorkItemService serves only repo id `my_work`). */
     workItems?: WorkItem[];
-    /** Shared decision rules (project order, follow-up routing, changes, sandbox admission). Default {@link typescriptMockCore}; `startMockCocServer` passes coc-native's proved ones. */
+    /** Shared decision rules (project order, follow-up routing, changes, sandbox admission). Default {@link typescriptMockCore}. */
     core?: MockApiCore;
 }
 

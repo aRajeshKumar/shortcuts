@@ -1649,10 +1649,22 @@ mod tests {
             .lock()
             .execute("UPDATE seen SET seen_ms = 0 WHERE id != 'changing'", [])
             .unwrap();
-        let deadline = Instant::now() + Duration::from_secs(10);
-        while std::fs::metadata(&path).unwrap().len() >= before / 4 {
-            assert!(Instant::now() < deadline, "running channel did not compact its file");
+        // The cleanup shrinks the file a step at a time, each with a checkpoint
+        // that a busy Windows runner takes about 0.3 s for (6 s in all there).
+        // It fails once the file stops shrinking, not at a fixed total time.
+        let mut size = std::fs::metadata(&path).unwrap().len();
+        let mut deadline = Instant::now() + Duration::from_secs(10);
+        while size >= before / 4 {
+            assert!(
+                Instant::now() < deadline,
+                "running channel stopped compacting at {size} bytes"
+            );
             std::thread::sleep(Duration::from_millis(10));
+            let now = std::fs::metadata(&path).unwrap().len();
+            if now < size {
+                deadline = Instant::now() + Duration::from_secs(10);
+            }
+            size = now;
         }
         assert_eq!(store.pending("remote", 0, 10).unwrap()[0].id, "waiting");
         assert_eq!(

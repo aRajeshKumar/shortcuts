@@ -17,8 +17,8 @@
 //! in the repos comes from [`crate::repo_events`].
 //!
 //! A run that an earlier process left going is followed on when its task is still
-//! in the queue; any other failed with that process, which does not stop its
-//! schedule.
+//! in the queue, and ends as its chat did when the chat ended first; any other
+//! failed with that process, which does not stop its schedule.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::future::Future;
@@ -29,6 +29,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use coc_api::v1::Repo;
 use coc_native_core::cron::{next_cron_time, resolve_time_zone};
 use coc_native_core::preferences::{read_repo_preferences, resolve_default_model, ToolPolicy};
+use coc_native_core::processes::restart_intent::is_restart_error;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::schedules::clock_marks::{
     catch_up, latest_due, CatchUp, ClockMark, ClockMarks, ASLEEP, LATE_WINDOW_MS, NOT_RUNNING,
@@ -45,9 +46,10 @@ use coc_native_core::schedules::tasks::{
 };
 use coc_native_core::sqlite::{Database, Value as SqlValue};
 use coc_native_core::storage_snapshot::layout::repo_data_path;
+use coc_native_core::store::process::get_process_row;
 use coc_native_core::store::process_ops::get_process_head_json;
 use coc_native_core::store::queue::get_queue_task_row;
-use coc_native_core::store::queue_persistence::INTERRUPTED_BY_RESTART;
+use coc_native_core::store::queue_persistence::{INTERRUPTED_BY_RESTART, NOT_CONTINUED};
 use coc_native_core::store::schedule_run::{
     load_running_before, trim_runs, upsert_run, ScheduleRunRow, MAX_RUNS_DEFAULT,
 };
@@ -895,7 +897,7 @@ impl ScheduleRuns {
             let task = row.task_id.clone().unwrap_or_default();
             self.state().tasks.insert(task.clone(), ends);
             let known =
-                self.known_end(&task).await.unwrap_or_else(|error| Some(Outcome::Failed(error)));
+                self.known_end(&row).await.unwrap_or_else(|error| Some(Outcome::Failed(error)));
             // A restart must not stop the schedule, so a run it cut off has none.
             let schedule = match &known {
                 Some(Outcome::Failed(why)) if why == CUT_OFF => Js::Undef,
@@ -916,23 +918,54 @@ impl ScheduleRuns {
         Ok(())
     }
 
-    /// How the task of an earlier process's run ended; `None` while it still
-    /// waits or runs.
-    async fn known_end(&self, task: &str) -> Result<Option<Outcome>, String> {
-        let task = task.to_owned();
+    /// How an earlier process's run ended; `None` while its task still waits
+    /// or runs.
+    async fn known_end(&self, run: &ScheduleRunRow) -> Result<Option<Outcome>, String> {
+        let task = run.task_id.clone().unwrap_or_default();
         let row = self.0.chats.transaction(move |database| get_queue_task_row(database, &task));
         let row = row.await?;
         let text = |name: &str| match row.as_ref().and_then(|row| row.get(name)) {
             Some(SqlValue::Text(text)) => Some(text.as_str()),
             _ => None,
         };
-        let error = text("error").filter(|error| *error != INTERRUPTED_BY_RESTART);
+        let error = text("error").filter(|error| !by_restart(error));
         Ok(match (text("status"), error) {
             (Some("queued" | "running"), _) => None,
             (Some("completed"), _) => Some(Outcome::Completed),
             (Some("cancelled"), _) => Some(Outcome::Cancelled),
             (Some("failed"), Some(error)) => Some(Outcome::Failed(error.to_owned())),
-            _ => Some(Outcome::Failed(CUT_OFF.to_owned())),
+            // The chat ends before its task: a stop in between cuts off the
+            // task, not the chat.
+            _ => {
+                let cut_off = || Outcome::Failed(CUT_OFF.to_owned());
+                Some(self.chat_end(run).await?.unwrap_or_else(cut_off))
+            }
+        })
+    }
+
+    /// How the run's chat ended, when it ended during the run and not by the
+    /// restart.
+    async fn chat_end(&self, run: &ScheduleRunRow) -> Result<Option<Outcome>, String> {
+        let Some(chat) = run.process_id.clone() else { return Ok(None) };
+        // Its own chat, and not one that an earlier run's turn ended.
+        let own = run.task_id.as_ref().is_some_and(|task| chat == format!("{QUEUE_PREFIX}{task}"));
+        let row = self.0.chats.transaction(move |database| get_process_row(database, &chat));
+        let Some(row) = row.await? else { return Ok(None) };
+        let text = |name: &str| match row.get(name) {
+            Some(SqlValue::Text(text)) => Some(text.as_str()),
+            _ => None,
+        };
+        let date = coc_native_core::sandbox_manager::date_parse;
+        let since = text("end_time").is_some_and(|end| date(end) >= date(&run.started_at));
+        if !own && !since {
+            return Ok(None);
+        }
+        let error = text("error").filter(|error| !by_restart(error));
+        Ok(match (text("status"), error) {
+            (Some("completed"), _) => Some(Outcome::Completed),
+            (Some("cancelled"), _) => Some(Outcome::Cancelled),
+            (Some("failed"), Some(error)) => Some(Outcome::Failed(error.to_owned())),
+            _ => None,
         })
     }
 
@@ -1281,6 +1314,12 @@ fn item_of(event: &Js) -> Option<String> {
     let kind = event.prop("event");
     let item = kind == Js::str("pull_request") || kind == Js::str("issues");
     item.then(|| format!("{}#{}", event.prop("repo").js_string(), event.prop("number").js_string()))
+}
+
+/// Whether the restart wrote `error`: the queue's for a task it cut off or did
+/// not continue, or the chats' for a turn it cut off.
+fn by_restart(error: &str) -> bool {
+    error == INTERRUPTED_BY_RESTART || error.starts_with(NOT_CONTINUED) || is_restart_error(error)
 }
 
 /// Whether a chat can take another turn now.

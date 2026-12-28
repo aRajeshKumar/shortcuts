@@ -4,18 +4,28 @@
 
 mod common;
 
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+use coc_native_core::processes::restart_intent::RESTART_INTERRUPTED_ERROR;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::schedules::clock_marks::{ClockMark, ClockMarks};
 use coc_native_core::schedules::store_service::RepoSchedules;
-use coc_native_core::sqlite::Database;
+use coc_native_core::sqlite::{Database, Row, Value as SqlValue};
+use coc_native_core::store::process::get_process_row;
+use coc_native_core::store::process_ops::{insert_process_json, insert_turn_json};
+use coc_native_core::store::queue::get_queue_task_row;
+use coc_native_core::store::queue_persistence::{
+    QueuePersistence, RestartPolicy, RunningRestore, NOT_CONTINUED,
+};
 use coc_native_core::store::schedule_run::{load_runs, upsert_run, ScheduleRunRow};
 use coc_native_core::transcripts::json::Json;
 use coc_server::chat_database::ChatDatabase;
 use coc_server::file_store::FileStore;
+use coc_server::live_config::LiveConfig;
+use coc_server::restart_recovery::RestartRecovery;
 use coc_server::schedule_runs::ScheduleRuns;
 use coc_server::services::automation_service::automation_id;
 use coc_server::services::pull_request_cache::now_ms;
@@ -523,6 +533,181 @@ async fn runs_an_earlier_server_left_going_end() {
     });
     server.end(&task, "markCompleted", json!(["waits", null])).await;
     server.until("the last end", || run(4).0 == "completed").await;
+}
+
+/// How a run's chat was when the server stopped, after the chat's end was
+/// written and before its task's. A chat that still runs or is being stopped
+/// is in the middle of its reply.
+struct Between {
+    task: &'static str,
+    /// `queue_<task>` when `None`: a new chat is named after its task.
+    chat: Option<&'static str>,
+    status: &'static str,
+    error: Option<&'static str>,
+    /// The other queue entry that stored the chat, which still waits for its
+    /// first message: the restore does not continue it.
+    stored_by: Option<&'static str>,
+}
+
+fn between(task: &'static str, status: &'static str, error: Option<&'static str>) -> Between {
+    Between { task, chat: None, status, error, stored_by: None }
+}
+
+/// Leave in `data` what a server stopped between the two writes leaves, then do
+/// what the next start does before the schedules: the queue settles the tasks
+/// that ran (`retained` keeps their rows), and the chats cut off fail.
+fn stopped_between(data: &tempfile::TempDir, runs: &[Between], retained: &[&str]) -> Vec<String> {
+    let data_dir = data.path().to_str().unwrap();
+    let chats = ChatDatabase::default();
+    chats.open(data_dir).unwrap();
+    let database = chats.get().unwrap();
+    let schedules = RepoSchedules::new(data.path(), "ws", None);
+    let started = now_ms() - MINUTE;
+    let iso = |at: f64| coc_native_core::schedules::iso_from_ms(at).unwrap();
+    let mut ids = Vec::new();
+    for case in runs {
+        let (task, status) = (case.task, case.status);
+        let own = format!("queue_{task}");
+        let chat = case.chat.map_or_else(|| own.clone(), str::to_owned);
+        let entry = json!({
+            "name": task, "target": "/repo/do.md", "params": {}, "onFailure": "stop",
+            "status": "active",
+        });
+        let entry = schedules.create(&Json::parse(&entry.to_string()).unwrap(), now_ms()).unwrap();
+        let id = entry.get("id").and_then(Json::as_str).unwrap().to_owned();
+        let run = ScheduleRunRow {
+            id: format!("run_{task}"),
+            schedule_id: id.clone(),
+            repo_id: "ws".into(),
+            started_at: iso(started),
+            completed_at: None,
+            status: "running".into(),
+            trigger: "cron".into(),
+            summary: None,
+            error: None,
+            duration_ms: None,
+            process_id: Some(chat.clone()),
+            task_id: Some(task.into()),
+        };
+        upsert_run(&database, &run).unwrap();
+        ids.push(id);
+        // A later run goes on in an earlier run's chat.
+        let mut payload = json!({ "kind": "chat", "workspaceId": "ws", "prompt": "do" });
+        if chat != own {
+            payload["processId"] = json!(chat);
+        }
+        let row = format!(
+            "INSERT INTO queue_tasks (id, repo_id, type, priority, status, created_at, started_at, payload, config)
+             VALUES ('{task}', 'ws', 'chat', 'normal', 'running', 1, 1, '{payload}', '{{}}')"
+        );
+        database.exec(&row).unwrap();
+        let mut metadata = json!({ "type": "chat", "workspaceId": "ws" });
+        if let Some(other) = case.stored_by {
+            metadata["queueTaskId"] = json!(other);
+            metadata["initialTurnPending"] = json!(true);
+        }
+        let mut head = json!({
+            "id": chat, "type": "chat", "promptPreview": "do", "fullPrompt": "do",
+            "status": status, "startTime": iso(started - 2.0 * MINUTE), "error": case.error,
+            "metadata": metadata,
+        });
+        let writing = matches!(status, "running" | "cancelling");
+        if !writing {
+            // An earlier run's chat ended before this run started.
+            let ended = if chat == own { now_ms() } else { started - MINUTE };
+            head["endTime"] = json!(iso(ended));
+        }
+        insert_process_json(&database, &head.to_string(), "[]").unwrap();
+        if case.stored_by.is_none() {
+            let turn = json!({
+                "role": "assistant", "content": "half", "timestamp": iso(started),
+                "turnIndex": 0, "timeline": [], "streaming": writing,
+            });
+            insert_turn_json(&database, &chat, &turn.to_string()).unwrap();
+        }
+    }
+    let queue = QueuePersistence::new(database.clone()).unwrap();
+    for group in queue.running_groups().unwrap() {
+        let tasks: Vec<Value> = serde_json::from_str(&group.items_json).unwrap();
+        for task in tasks {
+            let keep = retained.contains(&task["id"].as_str().unwrap());
+            let planned = queue
+                .plan_running_restore(
+                    &task.to_string(),
+                    &group.repo_id,
+                    RestartPolicy::RequeueIfRetriable,
+                    Some(keep),
+                    now_ms(),
+                )
+                .unwrap();
+            assert_eq!(planned, RunningRestore::Settled, "{task}");
+        }
+    }
+    let settings = LiveConfig::default();
+    let config = Js::parse("{}");
+    settings.open(&format!("{data_dir}/config.yaml"), config).unwrap();
+    let stores = Stores { chats: Some(chats), settings: Some(settings), ..Stores::default() };
+    RestartRecovery::new(&stores, data_dir).unwrap().settle(&HashSet::new()).unwrap();
+    ids
+}
+
+#[tokio::test]
+async fn a_run_whose_chat_ended_before_a_stop_takes_the_chats_end() {
+    let data = tempfile::tempdir().unwrap();
+    let runs = [
+        between("done", "completed", None),
+        between("kept", "completed", None),
+        between("broke", "failed", Some("no luck")),
+        // What the restart writes on a chat it cut off.
+        between("cut", "running", None),
+        between("orphaned", "failed", Some("Process orphaned by server restart")),
+        between("killed", "failed", Some("Interrupted by server restart (exit code 143)")),
+        // The restore refuses to continue it, and fails its task and chat.
+        Between { stored_by: Some("another"), ..between("refused", "running", None) },
+        // Its person was stopping it.
+        between("stopping", "cancelling", None),
+        // Its chat ended in an earlier run, so this run was cut off.
+        Between { chat: Some("queue_earlier"), ..between("again", "completed", None) },
+    ];
+    let ids = stopped_between(&data, &runs, &["kept"]);
+    let server = start_in(data, answers(), now_ms, |_, _| {}).await;
+    let database = server.chats.get().unwrap();
+    let error = |row: Option<Row>| match row.unwrap().get("error") {
+        Some(SqlValue::Text(error)) => error.clone(),
+        other => panic!("no error: {other:?}"),
+    };
+    let chat_error = |chat: &str| error(get_process_row(&database, chat).unwrap());
+    assert_eq!(chat_error("queue_cut"), RESTART_INTERRUPTED_ERROR);
+    assert!(chat_error("queue_refused").starts_with(NOT_CONTINUED));
+    let task_error = error(get_queue_task_row(&database, "refused").unwrap());
+    assert!(task_error.starts_with(NOT_CONTINUED), "{task_error}");
+    let run = |at: usize| {
+        let rows = server.runs(&ids[at]);
+        // The run keeps its row, and no other one starts.
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!(rows[0].id, format!("run_{}", runs[at].task));
+        (rows[0].status.clone(), rows[0].error.clone().unwrap_or_default())
+    };
+    let is = |status: &str, error: &str| (status.to_owned(), error.to_owned());
+    server.until("the ends", || (0..runs.len()).all(|at| run(at).0 != "running")).await;
+    let cut_off = is("failed", "The server restarted during this run");
+    assert_eq!(run(0), is("completed", ""));
+    assert_eq!(run(1), is("completed", ""));
+    assert_eq!(run(2), is("failed", "no luck"));
+    for (at, case) in runs.iter().enumerate().skip(3).take(4) {
+        assert_eq!(run(at), cut_off, "{}", case.task);
+    }
+    assert_eq!(run(7), is("cancelled", ""));
+    assert_eq!(run(8), cut_off);
+    let status = |at: usize| {
+        let entry = server.files().get(&ids[at], now_ms()).unwrap().unwrap();
+        entry.get("status").and_then(Json::as_str).unwrap().to_owned()
+    };
+    server.until("the stop", || status(2) == "stopped").await;
+    for (at, case) in runs.iter().enumerate().filter(|(at, _)| *at != 2) {
+        assert_eq!(status(at), "active", "{}", case.task);
+    }
+    assert!(server.tasks().is_empty(), "nothing runs again: {:?}", server.tasks());
 }
 
 #[tokio::test]

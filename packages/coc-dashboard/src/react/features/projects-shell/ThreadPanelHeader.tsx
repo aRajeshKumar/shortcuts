@@ -16,7 +16,7 @@ import { RowMenuButton } from './RowMenu';
 import { threadDragProps } from './threadDrag';
 
 export interface ThreadPanelHeaderProps {
-    /** The thread's row id: its title can then be dragged to the middle column. */
+    /** The thread's row id: the header can then be dragged to the middle column. */
     dragId?: string;
     title: string;
     topic?: ChatTopic;
@@ -69,16 +69,21 @@ function PinIcon({ filled }: { filled: boolean }) {
 const ICON_BUTTON = 'flex h-7 w-7 flex-none items-center justify-center rounded-md text-ink-soft no-underline hover:bg-[#ececec] hover:text-ink dark:text-ink-dark-soft dark:hover:bg-hover-dark dark:hover:text-white';
 
 export function ThreadPanelHeader({ dragId, title, topic, stage, failed = false, href, meta, onBack, outputs, location, actionsRef, pinned = false, onTogglePin, onMark, resolved = false }: ThreadPanelHeaderProps) {
+    const drag = dragId ? threadDragProps(dragId) : {};
     return (
         <div className="flex flex-none flex-col gap-0.5 border-b border-line px-1.5 py-0.5 dark:border-[#2b2b2b]" data-testid="projects-panel-thread-header">
             <div className="flex min-w-0 items-center gap-x-1" data-sandbox-actions-row>
-                <div className="flex min-w-0 flex-1 items-center gap-1" {...(dragId ? threadDragProps(dragId) : {})}>
+                <div className="flex min-w-0 flex-1 items-center gap-1">
                     <button type="button" onClick={onBack} aria-label={tr('projects.backToThreads')} title={tr('projects.backToThreadsEsc')} data-testid="projects-panel-back" className={ICON_BUTTON}>
                         {BACK_ICON}
                     </button>
-                    <ThreadStageDot stage={stage} failed={failed} />
-                    <ChatTitleIcon topic={topic} />
-                    <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink dark:text-[#e0e0e0]" title={title} data-testid="projects-panel-thread-title">{title}</span>
+                    {/* The thread is dragged by its icons or the space after the title, so the title's text stays selectable. */}
+                    <span className="flex flex-none items-center gap-1" data-testid="projects-panel-thread-drag-handle" {...drag}>
+                        <ThreadStageDot stage={stage} failed={failed} />
+                        <ChatTitleIcon topic={topic} />
+                    </span>
+                    <span className="min-w-0 cursor-text select-text truncate text-[13px] font-semibold text-ink [-webkit-app-region:no-drag] dark:text-[#e0e0e0]" title={title} data-testid="projects-panel-thread-title">{title}</span>
+                    <span className="h-7 min-w-0 flex-1" aria-hidden="true" data-testid="projects-panel-thread-drag-space" {...drag} />
                 </div>
                 <div className="ml-auto flex min-w-0 items-center gap-1">
                     {location && <RunLocationIcon location={location} focusable className="mx-0.5" testId="projects-panel-thread-location" />}

@@ -38,8 +38,18 @@ describe('ThreadPanelHeader', () => {
         const icon = screen.getByTestId('chat-title-topic-icon');
         const title = screen.getByTestId('projects-panel-thread-title');
         expect(icon.getAttribute('data-topic')).toBe('bug');
-        expect(icon.nextElementSibling).toBe(title);
+        expect(screen.getByTestId('projects-panel-thread-drag-handle').nextElementSibling).toBe(title);
         expect(screen.getByRole('img', { name: 'Working' }).nextElementSibling).toBe(icon);
+    });
+
+    it('drags the thread by its icons or the space after the title, leaving the title selectable', () => {
+        render(<ThreadPanelHeader dragId="t1" title="Select me" stage="idle" href="#x" meta={null} onBack={vi.fn()} />);
+        expect(screen.getByTestId('projects-panel-thread-title').closest('[draggable="true"]')).toBeNull();
+        for (const testId of ['projects-panel-thread-drag-handle', 'projects-panel-thread-drag-space']) {
+            const setData = vi.fn();
+            fireEvent.dragStart(screen.getByTestId(testId), { dataTransfer: { setData } });
+            expect(setData).toHaveBeenCalledWith('application/x-coc-project-thread', 't1');
+        }
     });
 
     it('uses the general icon for older or unknown topic values', () => {

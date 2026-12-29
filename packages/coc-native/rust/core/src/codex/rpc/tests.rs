@@ -177,3 +177,37 @@ fn usage_total_follows_the_nullish_fallback() {
     assert!(!item(r#"{"item":{"type":"agentMessage","item_type":"context_compaction"}}"#));
     assert!(!item(r#"{}"#));
 }
+
+#[test]
+fn signs_in_with_a_code_and_out() {
+    let (mut spawn, dir) = fake!(None);
+    let account = dir.path().join("account");
+    let approved = dir.path().join("account.approved");
+    let file = account.to_string_lossy().into_owned();
+    spawn.env.get_or_insert_default().push(("FAKE_ACCOUNT_FILE".into(), file));
+    std::fs::write(&account, "old@example.com").unwrap();
+    let kept = || std::fs::read_to_string(&account).unwrap();
+
+    let approve = |who: &'static str| {
+        let approved = &approved;
+        move |told: SignInCode| {
+            assert_eq!(told.code, "ABCD-12345");
+            assert_eq!(told.address, "https://auth.openai.com/codex/device");
+            std::fs::write(approved, who).unwrap();
+        }
+    };
+    let error = sign_in(&spawn, RATE_LIMITS_TIMEOUT, approve("denied"), || false).unwrap_err();
+    assert_eq!(error, "device auth failed with status 400 Bad Request");
+    let cancelled = std::cell::Cell::new(false);
+    let on_code = |_| cancelled.set(true);
+    let ended = sign_in(&spawn, RATE_LIMITS_TIMEOUT, on_code, || cancelled.get());
+    assert_eq!(ended, Err("cancelled".into()));
+    let late = sign_in(&spawn, Duration::from_millis(900), |_| (), || false);
+    assert_eq!(late, Err(RATE_LIMITS_TIMED_OUT.into()));
+    assert_eq!(kept(), "old@example.com");
+
+    sign_in(&spawn, RATE_LIMITS_TIMEOUT, approve("new@example.com"), || false).unwrap();
+    assert_eq!(kept(), "new@example.com");
+    sign_out(&spawn, RATE_LIMITS_TIMEOUT).unwrap();
+    assert!(!account.exists());
+}

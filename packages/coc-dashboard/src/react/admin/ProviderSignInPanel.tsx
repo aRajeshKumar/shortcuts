@@ -48,7 +48,10 @@ export function ProviderSignInPanel({ provider, name, server, account = '', onDo
 
     const state = session?.status.state;
     const current = state === 'waiting' ? 1 : state === 'checking' ? 2 : 0;
-    const steps = [tr('admin.stepGetACode'), tr('admin.stepApproveOnGitHub'), tr('admin.stepCheckTheAccount')];
+    const codex = provider === 'codex';
+    /** Whose page takes the code. */
+    const site = codex ? 'ChatGPT' : 'GitHub';
+    const steps = [tr('admin.stepGetACode'), tr('admin.stepApproveOnSite', { site }), tr('admin.stepCheckTheAccount')];
     return (
         <section className="aip-sign-in" aria-label={label ? tr('admin.signInToNameOnComputer', { name, computer: label }) : tr('admin.signInToName', { name })} data-testid={`provider-sign-in-${provider}`}>
             <ol className="aip-steps">
@@ -58,15 +61,16 @@ export function ProviderSignInPanel({ provider, name, server, account = '', onDo
                     </li>
                 ))}
             </ol>
-            {account && <p>{tr('admin.approveAsAccount', { account })}</p>}
+            {account && <p>{tr('admin.approveAsAccount', { site, account })}</p>}
             {session ? <>
                 <DeviceCodePanel key={session.id} api={api} session={session} onDone={done} onCancel={onClose} />
-                {state === 'starting' && <p className="aip-provider-meta">{tr('admin.firstSignInDownloads', { name })}</p>}
-                {state === 'waiting' && <p className="aip-provider-meta">{tr('admin.nextCoCChecksTheAccount')}</p>}
+                {state === 'starting' && !codex && <p className="aip-provider-meta">{tr('admin.firstSignInDownloads', { name })}</p>}
+                {state === 'waiting' && <p className="aip-provider-meta">{codex ? tr('admin.nextCoCChecksTheChatGptAccount') : tr('admin.nextCoCChecksTheAccount')}</p>}
             </> : <>
                 {error && <p className="aip-field-error" role="alert" data-testid="provider-sign-in-error">{error}</p>}
-                <p>{tr('admin.codeToEnterOnGitHub')}</p>
-                <p className="aip-provider-meta">{tr('admin.signInKeptInAFile', { name })}</p>
+                <p>{tr('admin.codeToEnterOnSite', { site })}</p>
+                {codex && <p className="aip-provider-meta">{tr('admin.allowDeviceCodeSignIn')}</p>}
+                <p className="aip-provider-meta">{codex ? tr('admin.commandLineSignsInToo', { name }) : tr('admin.signInKeptInAFile', { name })}</p>
                 <div className="aip-inline">
                     <button type="button" className="ar-btn ar-btn-primary ar-btn-sm" disabled={busy} onClick={() => void start()} data-testid="provider-sign-in-start">
                         {error ? tr('admin.tryAgain') : tr('admin.stepGetACode')}

@@ -14,6 +14,8 @@ use crate::copilot_cli::CopilotCli;
 
 /// How long a tool may take to say it. Copilot's is started twice for this.
 const TIMEOUT: Duration = Duration::from_secs(45);
+/// Codex signs in with it before anything else.
+pub(crate) const CODEX_TOKEN_VARIABLE: &str = "CODEX_ACCESS_TOKEN";
 const CLAUDE_TOKEN_VARIABLES: [&str; 2] = ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN"];
 
 /// The account of `provider`; `None` for one without accounts.
@@ -94,16 +96,19 @@ async fn codex(launch: &Launch) -> Result<ProviderAccount, String> {
     let read = move || codex_rpc::read_account(&spawn, codex_rpc::RATE_LIMITS_TIMEOUT);
     let read = tokio::task::spawn_blocking(read).await.map_err(|error| error.to_string())?;
     let answer = read?.and_then(|answer| Js::parse(&answer));
-    Ok(codex_account(&answer.ok_or("Codex did not say which account it uses")?))
+    let given = variable(launch, CODEX_TOKEN_VARIABLE).is_some();
+    Ok(codex_account(&answer.ok_or("Codex did not say which account it uses")?, given))
 }
 
-fn codex_account(answer: &Js) -> ProviderAccount {
+/// `answer`: that of `account/read`; `given`: whether the environment holds a token.
+pub(crate) fn codex_account(answer: &Js, given: bool) -> ProviderAccount {
     let signed_in = answer.prop("account");
     match text(signed_in.prop("type")).as_str() {
         "" if answer.prop("requiresOpenaiAuth") == Js::Bool(false) => {
             account("not-needed", Js::Undef, "")
         }
         "" => ProviderAccount::default(),
+        _ if given => account("environment", signed_in.prop("email"), CODEX_TOKEN_VARIABLE),
         "chatgpt" => account("sign-in", signed_in.prop("email"), ""),
         "apiKey" => account("api-key", Js::Undef, ""),
         _ => account("cloud", Js::Undef, ""),
@@ -175,8 +180,13 @@ mod tests {
             (r#"{"account":null,"requiresOpenaiAuth":true}"#, ProviderAccount::default()),
             (r#"{"account":null,"requiresOpenaiAuth":false}"#, is("not-needed", "", "")),
         ] {
-            assert_eq!(codex_account(&Js::parse(answer).unwrap()), expected, "{answer}");
+            assert_eq!(codex_account(&Js::parse(answer).unwrap(), false), expected, "{answer}");
         }
+        let given = r#"{"account":{"type":"chatgpt","email":"a@b.c"},"requiresOpenaiAuth":true}"#;
+        assert_eq!(
+            codex_account(&Js::parse(given).unwrap(), true),
+            is("environment", "a@b.c", "CODEX_ACCESS_TOKEN")
+        );
     }
 
     #[test]

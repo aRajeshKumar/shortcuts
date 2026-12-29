@@ -9,14 +9,21 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::future::Future;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use coc_api::v1::ProviderAccount;
 use coc_native_core::settings_files::write_atomic;
+use serde_json::json;
 use tokio::sync::watch;
 
 use crate::chat_database::ChatDatabase;
+use crate::chat_turns::{Links, Prepared};
+use crate::turn_guard::Decision;
+
+pub const COPILOT: &str = "copilot";
+pub const CODEX: &str = "codex";
 
 const FILE: &str = "provider-accounts.json";
 
@@ -36,6 +43,7 @@ struct Inner {
 /// Why a chat may not start: the account in use is not the chosen one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Mismatch {
+    pub provider: String,
     /// `None`: nobody is signed in.
     pub used: Option<String>,
     /// Where `used` comes from, as [`ProviderAccount::source`] says it.
@@ -44,19 +52,65 @@ pub struct Mismatch {
     pub wanted: Option<String>,
 }
 
+/// What people call the provider `id`.
+pub fn name_of(id: &str) -> &str {
+    match id {
+        COPILOT => "Copilot",
+        CODEX => "Codex",
+        _ => id,
+    }
+}
+
+/// Why a chat has no process of its provider.
+#[derive(Clone, Debug)]
+pub enum StartError {
+    /// The process has another account than the one that chats use.
+    Account(Mismatch),
+    /// The turn waited for its account and may not go on.
+    Held(String),
+    Failed(String),
+}
+
+impl fmt::Display for StartError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Self::Account(mismatch) => {
+                write!(
+                    f,
+                    "{mismatch} Sign in under AI providers, or send a message in a chat to choose."
+                )
+            }
+            Self::Held(message) | Self::Failed(message) => f.write_str(message),
+        }
+    }
+}
+
+impl From<String> for StartError {
+    fn from(message: String) -> Self {
+        Self::Failed(message)
+    }
+}
+
+impl From<StartError> for String {
+    fn from(error: StartError) -> Self {
+        error.to_string()
+    }
+}
+
 impl fmt::Display for Mismatch {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        let name = name_of(&self.provider);
         match (&self.used, &self.wanted) {
             (Some(used), Some(wanted)) => {
-                write!(f, "Copilot now uses {used} on this computer, not {wanted}.")
+                write!(f, "{name} now uses {used} on this computer, not {wanted}.")
             }
             (Some(used), None) => {
-                write!(f, "Copilot is signed out on this computer, but could use {used}.")
+                write!(f, "{name} is signed out on this computer, but could use {used}.")
             }
             (None, Some(wanted)) => {
-                write!(f, "Copilot is signed out on this computer. Chats here use {wanted}.")
+                write!(f, "{name} is signed out on this computer. Chats here use {wanted}.")
             }
-            (None, None) => write!(f, "Copilot is not signed in on this computer."),
+            (None, None) => write!(f, "{name} is not signed in on this computer."),
         }
     }
 }
@@ -139,7 +193,67 @@ impl ProviderAccounts {
         if used.as_ref().zip(wanted.as_ref()).is_some_and(same) {
             return Ok(None);
         }
-        Ok(Some(Mismatch { used, source: account.source.clone(), wanted }))
+        let (provider, source) = (provider.to_owned(), account.source.clone());
+        Ok(Some(Mismatch { provider, used, source, wanted }))
+    }
+
+    /// What `start` gives `turn`, which keeps its message until its account is
+    /// back, someone signed in, or the person picked another one on the card.
+    pub async fn hold<T, F>(
+        &self,
+        turn: &Prepared,
+        links: &Links,
+        start: impl Fn() -> F,
+    ) -> Result<T, StartError>
+    where
+        F: Future<Output = Result<T, StartError>>,
+    {
+        loop {
+            // From before the look at the account, to miss no change after it.
+            let changes = self.changes();
+            let found = match start().await {
+                Err(StartError::Account(found)) => found,
+                started => return started,
+            };
+            // A schedule's run would hold up its next ones.
+            if turn.ask.payload["context"]["scheduleId"].is_string() {
+                return Err(StartError::Held(StartError::Account(found).into()));
+            }
+            self.settle(found, changes, links).await.map_err(StartError::Held)?;
+        }
+    }
+
+    async fn settle(
+        &self,
+        found: Mismatch,
+        mut changes: watch::Receiver<()>,
+        links: &Links,
+    ) -> Result<(), String> {
+        let Some(approver) = &links.guard.approver else {
+            return Err(StartError::Account(found).into());
+        };
+        let request = json!({
+            "kind": "provider-account",
+            "provider": found.provider,
+            "name": name_of(&found.provider),
+            "computer": coc_base::logging::hostname(),
+            "used": found.used,
+            "source": found.source,
+            "wanted": found.wanted,
+        });
+        let said = tokio::select! {
+            biased;
+            () = links.cancel.cancelled() => return Err("Request aborted".into()),
+            _ = changes.changed() => return Ok(()),
+            said = approver.ask(&request) => said?,
+        };
+        match said {
+            Decision::ApproveOnce => Ok(()),
+            Decision::ApproveSession if found.used.is_some() => {
+                self.choose(&found.provider, found.used.as_deref())
+            }
+            _ => Err(format!("{found} The message was not sent.")),
+        }
     }
 }
 

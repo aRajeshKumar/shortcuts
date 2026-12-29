@@ -64,6 +64,7 @@ describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped
     /** Added to the Copilot CLI's environment. */
     const extra = (env: Record<string, string>) => fs.writeFileSync(path.join(root, 'copilot-env.json'), JSON.stringify(env));
     const toolLog = () => path.join(root, 'tools.log');
+    const codexAccount = () => path.join(root, 'codex-account');
     const configPath = () => path.join(dir, 'data/config.yaml');
 
     const post = async <T>(method: string, request: object) => (await oneServiceAnswer(baseUrl, ExtensionService, method, request)).body as T;
@@ -104,7 +105,9 @@ describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped
         // The MCP servers that the user's Copilot has.
         fs.mkdirSync(path.join(dir, 'home/.copilot'), { recursive: true });
         fs.writeFileSync(path.join(dir, 'home/.copilot/mcp-config.json'), JSON.stringify({ mcpServers: { mine: { type: 'local', command: 'my-server', args: ['--x'], tools: ['*'] } } }));
+        fs.writeFileSync(codexAccount(), 'codex@example.com');
         front = await startWithoutNode(dir, 'ws', {}, SETTINGS, {
+            FAKE_ACCOUNT_FILE: codexAccount(), CODEX_ACCESS_TOKEN: '',
             COPILOT_HOME: path.join(root, 'copilot'), COPILOT_GITHUB_TOKEN: '', GH_TOKEN: '', GITHUB_TOKEN: '', FAKE_COPILOT_LAST_LINE: '', FAKE_CLAUDE_LAST_LINE: '',
             FAKE_COPILOT_LOG: toolLog(), FAKE_CLAUDE_LOG: toolLog(), FAKE_CODEX_LOG: toolLog(), FAKE_LOG_PARAMS: '1',
             npm_config_registry: `http://127.0.0.1:${(registry.address() as AddressInfo).port}`,
@@ -143,6 +146,17 @@ describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped
         expect(failed.extensions[0].agentProvider.quota?.error).toBe('not signed in');
     }, 60_000);
 
+    type SignIn = { id: string; state: string; userCode?: string; verificationUri?: string; expiresAt?: string; error?: string; account?: object };
+    const signIns = (provider: string) => {
+        const start = async (account = '') => (await post<{ signIn: SignIn }>('createProviderSignIn', { provider, account })).signIn;
+        const get = async (id: string) => (await post<{ signIn: SignIn }>('getProviderSignIn', { id })).signIn;
+        const reach = async (id: string, state: string) => {
+            await expect.poll(async () => (await get(id)).state, { timeout: 30_000 }).toBe(`ACCOUNT_SIGN_IN_STATE_${state}`);
+            return get(id);
+        };
+        return { start, get, reach };
+    };
+
     /** Copilot's terminal app, whose `login` ends as the file `login` says. */
     const LOGIN = `
         const fs = require('fs'), path = require('path');
@@ -171,13 +185,7 @@ describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped
         writeFakeProgram(path.join(dir, 'home/.coc/agents/copilot-1.0.0/node_modules/@github', `copilot-${PLATFORM}`, 'copilot'), path.join(root, 'login.cjs'));
         const answer = path.join(root, 'login');
         const logins = () => fs.readFileSync(path.join(root, 'logins.log'), 'utf8').trim().split('\n');
-        type SignIn = { id: string; state: string; userCode?: string; verificationUri?: string; expiresAt?: string; error?: string; account?: object };
-        const start = async () => (await post<{ signIn: SignIn }>('createProviderSignIn', { provider: 'copilot' })).signIn;
-        const get = async (id: string) => (await post<{ signIn: SignIn }>('getProviderSignIn', { id })).signIn;
-        const reach = async (id: string, state: string) => {
-            await expect.poll(async () => (await get(id)).state, { timeout: 30_000 }).toBe(`ACCOUNT_SIGN_IN_STATE_${state}`);
-            return get(id);
-        };
+        const { start, get, reach } = signIns('copilot');
 
         const first = await start();
         const waiting = await reach(first.id, 'WAITING');
@@ -230,6 +238,36 @@ describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped
         expect(JSON.parse(fs.readFileSync(config, 'utf8'))).toMatchObject({ kept: 1, copilotTokens: {}, loggedInUsers: [] });
         fs.rmSync(config);
         await expect(ext().deleteProviderAccount({ provider: 'claude' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    }, 120_000);
+
+    it('signs in to Codex with a code, and out', async () => {
+        const { start, reach } = signIns('codex');
+        const chosen = () => JSON.parse(fs.readFileSync(path.join(dir, 'data/provider-accounts.json'), 'utf8')).codex;
+        const ends = async (who: string, state: string, expected?: string) => {
+            const { id } = await start(expected);
+            expect(await reach(id, 'WAITING')).toMatchObject({ provider: 'codex', userCode: 'ABCD-12345', verificationUri: 'https://auth.openai.com/codex/device' });
+            fs.writeFileSync(`${codexAccount()}.approved`, who);
+            return reach(id, state);
+        };
+        const first = await start();
+        await reach(first.id, 'WAITING');
+        expect((await start()).id).toBe(first.id);
+        await expect(ext().deleteProviderAccount({ provider: 'codex' })).rejects.toMatchObject({ code: Code.FailedPrecondition, rawMessage: 'Someone is signing in to Codex. Cancel that first.' });
+        await post('deleteProviderSignIn', { id: first.id });
+        expect(await reach(first.id, 'FAILED')).toMatchObject({ error: 'Sign-in was cancelled.' });
+        expect((await ends('denied', 'FAILED')).error).toBe('Codex did not sign in: device auth failed with status 400 Bad Request');
+        expect(fs.readFileSync(codexAccount(), 'utf8')).toBe('codex@example.com');
+
+        expect((await ends('me@example.com', 'DONE')).account).toEqual({ name: 'me@example.com', source: 'sign-in' });
+        expect(chosen()).toBe('me@example.com');
+        // Another one than the chats asked for: they ask before they use it.
+        await ends('other@example.com', 'DONE', 'me@example.com');
+        expect(chosen()).toBe('me@example.com');
+
+        expect(await post('deleteProviderAccount', { provider: 'codex' })).toEqual({ account: {} });
+        expect(chosen()).toBeNull();
+        expect(fs.existsSync(codexAccount())).toBe(false);
+        fs.writeFileSync(codexAccount(), 'codex@example.com');
     }, 120_000);
 
     it('lists whose account each one uses', async () => {

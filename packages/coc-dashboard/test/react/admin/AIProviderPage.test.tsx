@@ -402,6 +402,21 @@ describe('accounts', () => {
             expect(screen.queryByTestId('provider-sign-in-copilot')).toBeNull();
         });
 
+        it('signs in to Codex on ChatGPT', async () => {
+            mocks.api.accounts.mockResolvedValue({ copilot: account('gh-cli', 'octocat'), codex: account('') });
+            mocks.api.signIn.mockResolvedValue(waiting);
+            await show();
+            await click('btn-sign-in-codex');
+            const panel = screen.getByTestId('provider-sign-in-codex');
+            for (const text of ['Approve on ChatGPT', 'turn on device code sign-in in its security settings', 'The Codex command line on that computer uses the same sign-in.']) {
+                expect(panel).toHaveTextContent(text);
+            }
+            await click('provider-sign-in-start');
+            expect(mocks.api.signIn).toHaveBeenCalledWith('codex', '');
+            expect(panel).toHaveTextContent('Approve it while ChatGPT is signed in to the account you want.');
+            expect(panel).not.toHaveTextContent('GitHub\'s page');
+        });
+
         it('is not offered when the environment decides the account', async () => {
             mocks.api.accounts.mockResolvedValue({ copilot: account('environment', 'octocat', { variable: 'GH_TOKEN' }) });
             await show();

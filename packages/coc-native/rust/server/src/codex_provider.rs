@@ -15,6 +15,8 @@
 //!   idle lifetime `COC_WARM_CLIENT_TTL_MS`); a turn
 //!   with its own environment variables gets a process of its own, stopped
 //!   with it.
+//! - A new process must have the account that chats use, or the turn waits for the
+//!   person ([`crate::provider_accounts`]). Not with a proxy, which has its own.
 //! - With `codex.baseUrl` set, the process sends its requests to that proxy,
 //!   and a turn fails when the proxy does not answer. A changed address gives
 //!   the chat a new process.
@@ -91,6 +93,7 @@ use crate::chat_turns::{
 };
 use crate::codex_turns::{start_turn, Out, TurnHandle, TurnStart};
 use crate::one_shot::{OneShots, Question, Reply as Answer};
+use crate::provider_accounts::{ProviderAccounts, StartError};
 use crate::proxy_check::{self, Problem};
 use crate::terminal_messages::Messages;
 use crate::turn_guard::Guard;
@@ -255,6 +258,8 @@ pub(crate) fn find_codex(start: &Path) -> Result<PathBuf, String> {
 pub struct CodexProvider {
     launch: Arc<CodexLaunch>,
     clients: CodexClients,
+    /// Whose sign-in chats use; not checked without it (tests).
+    accounts: Option<ProviderAccounts>,
     chats: ChatDatabase,
     questions: OneShots,
     wsl: WslAgents,
@@ -774,7 +779,12 @@ impl Setup {
 }
 
 impl CodexProvider {
-    pub fn new(launch: CodexLaunch, chats: ChatDatabase, wsl: WslAgents) -> Self {
+    pub fn new(
+        launch: CodexLaunch,
+        accounts: Option<ProviderAccounts>,
+        chats: ChatDatabase,
+        wsl: WslAgents,
+    ) -> Self {
         let ttl = launch.number("COC_WARM_CLIENT_TTL_MS", clients::DEFAULT_TTL_MS);
         let pinned = launch.number("COC_PINNED_WARM_MAX", clients::DEFAULT_PINNED_MAX);
         let idle_wait = launch.number("COC_CODEX_IDLE_WAIT_MS", IDLE_WAIT_MS);
@@ -782,11 +792,17 @@ impl CodexProvider {
             idle_wait: Duration::from_millis(idle_wait as u64),
             launch: Arc::new(launch),
             clients: CodexClients::new(ttl, pinned, chats.warmth().clone()),
+            accounts,
             chats,
             questions: OneShots::default(),
             terminals: Messages::default(),
             wsl,
         }
+    }
+
+    /// The account has changed: [`CodexClients::renew`].
+    pub(crate) async fn renew(&self) {
+        self.clients.renew().await;
     }
 
     async fn setup(&self, turn: &Prepared) -> Result<Setup, String> {
@@ -839,14 +855,15 @@ impl CodexProvider {
     }
 
     /// The process for `turn`.
-    async fn lease(&self, turn: &Prepared, setup: &Setup) -> Result<Lease, String> {
+    async fn lease(&self, turn: &Prepared, setup: &Setup) -> Result<Lease, StartError> {
         let settings = &turn.settings;
         // One with its own environment is for this turn alone, unless the
         // terminal may join it.
         let warm = settings.keep_warm && (setup.launch.env.is_none() || setup.launch.shared);
         let key = warm.then_some(turn.ask.turn.process_id.as_str());
         let Setup { spawn, launch, wsl, .. } = setup;
-        self.clients.acquire(key, settings.pin_warm, spawn, launch, wsl.clone()).await
+        let accounts = self.accounts.as_ref().filter(|_| settings.codex_base_url.is_empty());
+        self.clients.acquire(key, settings.pin_warm, spawn, launch, wsl.clone(), accounts).await
     }
 
     async fn turn(&self, turn: &Prepared, links: Links) -> Reply {
@@ -872,10 +889,16 @@ impl CodexProvider {
             Ok(reply) => reply,
             Err(message) => return failed(message),
         };
-        let lease = match self.lease(turn, &setup).await {
-            Ok(lease) => lease,
-            Err(message) => return failed(message),
+        let start = || self.lease(turn, &setup);
+        let started = match &self.accounts {
+            Some(accounts) => accounts.hold(turn, &links, start).await,
+            None => start().await,
         };
+        let lease = match started {
+            Ok(lease) => lease,
+            Err(error) => return failed(error.into()),
+        };
+        lease.begin_turn();
         let client = lease.client();
         if said.is_none() {
             // Another config would end the terminal's turn.
@@ -924,7 +947,7 @@ impl CodexProvider {
         let (handle, mut outputs) = match start_turn(&client, start).await {
             Ok(started) => started,
             Err(message) => {
-                lease.release(false).await;
+                lease.end_turn(false).await;
                 return failed(message);
             }
         };
@@ -997,7 +1020,7 @@ impl CodexProvider {
                 }
             }
         }
-        lease.release(answered && !cancel.is_cancelled()).await;
+        lease.end_turn(answered && !cancel.is_cancelled()).await;
         reply
     }
 }

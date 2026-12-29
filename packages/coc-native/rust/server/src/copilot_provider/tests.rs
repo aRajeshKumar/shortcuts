@@ -11,8 +11,9 @@ use tokio_util::sync::CancellationToken;
 use super::*;
 use crate::chat_turns::{Ask, Prompt, Settings};
 use crate::copilot_clis::tests::{node, setup_for, Setup};
+use crate::provider_accounts::{ProviderAccounts, COPILOT};
 use crate::turn_guard::tests::Answers as Approves;
-use crate::turn_guard::{Approvals, Approver};
+use crate::turn_guard::{Approvals, Approver, Decision};
 use crate::turns::Turn;
 
 pub(super) const WAIT: Duration = Duration::from_secs(20);
@@ -629,7 +630,7 @@ impl Approver for Waits {
 #[tokio::test]
 async fn a_chat_waits_until_its_account_is_back() {
     let host = host!();
-    let accounts = host.provider.accounts().unwrap().clone();
+    let accounts = host.provider.clis.accounts().unwrap().clone();
     accounts.choose(COPILOT, Some("me")).unwrap();
     let (asks, mut asked) = mpsc::unbounded_channel();
     let nobody = || Arc::new(Approves(Ok(Decision::Deny), Mutex::default()));
@@ -667,7 +668,7 @@ async fn a_chat_waits_until_its_account_is_back() {
 #[tokio::test]
 async fn the_person_picks_the_account_or_the_chat_stops() {
     let host = host!();
-    let accounts = host.provider.accounts().unwrap().clone();
+    let accounts = host.provider.clis.accounts().unwrap().clone();
     let changed = async || {
         host.provider.leave("chat").await;
         accounts.choose(COPILOT, Some("me")).unwrap();
@@ -697,7 +698,7 @@ async fn the_person_picks_the_account_or_the_chat_stops() {
 async fn computer_use_waits_for_the_chosen_account_before_sending() {
     let Some(node) = node() else { return };
     let host = Host::with_options(node, &[("FAKE_COPILOT_TOKEN", "gho_test1234")], true);
-    let accounts = host.provider.accounts().unwrap().clone();
+    let accounts = host.provider.clis.accounts().unwrap().clone();
     accounts.choose(COPILOT, Some("me")).unwrap();
     let (asks, mut asked) = mpsc::unbounded_channel();
     let mut turn = host.turn("Hi");
@@ -741,7 +742,7 @@ async fn computer_use_without_sign_in_waits_and_rechecks_or_cleans_up_on_stop() 
         &[("FAKE_COPILOT_TOKEN", "gho_test1234"), ("FAKE_COPILOT_SIGNED_OUT", &path)],
         true,
     );
-    let accounts = host.provider.accounts().unwrap().clone();
+    let accounts = host.provider.clis.accounts().unwrap().clone();
     accounts.choose(COPILOT, Some("someone")).unwrap();
     for stopped in [true, false] {
         std::fs::write(&signed_out, "").unwrap();

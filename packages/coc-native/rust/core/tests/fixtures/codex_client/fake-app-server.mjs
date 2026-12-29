@@ -27,6 +27,9 @@
 // Codex does, tells the clients of an answered request (`serverRequest/resolved`),
 // of new and closed threads and of threads that begin to work, and gives a client that
 // resumes a thread its newest turn and open question.
+// FAKE_ACCOUNT_FILE holds the email of who is signed in. A sign-in with a code
+// waits for the file with `.approved` behind its name, which holds the email of
+// who approves it, or `denied`. FAKE_ACCOUNT_ERROR is what `account/read` fails with.
 // The loops CoC runs get loop-replies.cjs's answers.
 import readline from 'node:readline';
 import fs from 'node:fs';
@@ -160,7 +163,31 @@ async function handle(msg) {
             notify('thread/closed', { threadId });
             return;
         }
+        case 'account/login/start': {
+            const loginId = 'login-1', approved = `${process.env.FAKE_ACCOUNT_FILE}.approved`;
+            send({ id: msg.id, result: { type: 'chatgptDeviceCode', loginId, verificationUrl: 'https://auth.openai.com/codex/device', userCode: 'ABCD-12345' } });
+            const poll = setInterval(() => {
+                if (!fs.existsSync(approved)) return;
+                clearInterval(poll);
+                const email = fs.readFileSync(approved, 'utf8');
+                fs.rmSync(approved);
+                const success = email !== 'denied';
+                if (success) fs.writeFileSync(process.env.FAKE_ACCOUNT_FILE, email);
+                notify('account/login/completed', { loginId: 'another', success: true, error: null });
+                notify('account/login/completed', { loginId, success, error: success ? null : 'device auth failed with status 400 Bad Request' });
+            }, 20);
+            return;
+        }
+        case 'account/logout':
+            fs.rmSync(process.env.FAKE_ACCOUNT_FILE, { force: true });
+            return send({ id: msg.id, result: {} });
         case 'account/read':
+            if (process.env.FAKE_ACCOUNT_ERROR) return send({ id: msg.id, error: { code: -32000, message: process.env.FAKE_ACCOUNT_ERROR } });
+            if (process.env.FAKE_ACCOUNT_FILE) {
+                const file = process.env.FAKE_ACCOUNT_FILE;
+                const account = fs.existsSync(file) ? { type: 'chatgpt', email: fs.readFileSync(file, 'utf8'), planType: 'plus' } : null;
+                return send({ id: msg.id, result: { account, requiresOpenaiAuth: true } });
+            }
             return send({ id: msg.id, result: JSON.parse(process.env.FAKE_ACCOUNT ?? '{"account":{"type":"chatgpt","email":"codex@example.com","planType":"plus"},"requiresOpenaiAuth":true}') });
         case 'account/rateLimits/read': {
             const mode = process.env.FAKE_RPC;

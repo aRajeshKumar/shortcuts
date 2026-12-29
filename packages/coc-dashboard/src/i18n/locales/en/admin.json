@@ -1068,13 +1068,16 @@
     "changeAccount": "Change account",
     "checkingTheAccount": "Approved. Checking the account…",
     "stepGetACode": "Get a code",
-    "stepApproveOnGitHub": "Approve on GitHub",
+    "stepApproveOnSite": "Approve on {{site}}",
     "stepCheckTheAccount": "Check the account",
     "signInToName": "Sign in to {{name}}",
     "signInToNameOnComputer": "Sign in to {{name}} on {{computer}}",
     "firstSignInDownloads": "The first time, CoC downloads the program that {{name}} signs in with. That can take a minute.",
     "nextCoCChecksTheAccount": "Check that GitHub's page names the account you want. Next, CoC checks the account by itself.",
-    "codeToEnterOnGitHub": "You'll get a short code to enter on GitHub, on this computer or your phone.",
+    "nextCoCChecksTheChatGptAccount": "Approve it while ChatGPT is signed in to the account you want. Next, CoC checks the account by itself.",
+    "codeToEnterOnSite": "You'll get a short code to enter on {{site}}, on this computer or your phone.",
+    "allowDeviceCodeSignIn": "ChatGPT must allow it: turn on device code sign-in in its security settings. In a workspace, an admin does that.",
+    "commandLineSignsInToo": "The {{name}} command line on that computer uses the same sign-in.",
     "signInKeptInAFile": "On a computer without a keychain, {{name}} keeps the sign-in in a plain file.",
     "signOut": "Sign out",
     "signingOut": "Signing out…",
@@ -1083,5 +1086,5 @@
     "signOutAlsoElsewhere": "The {{name}} command line is signed out too. Chats stay, and need an account to go on.",
     "signedOutOfName": "Signed out of {{name}}",
     "signedOutOtherAccount": "Signed out. Chats ask before they use {{account}}, which {{name}} also has.",
-    "approveAsAccount": "On GitHub, approve as {{account}}."
+    "approveAsAccount": "On {{site}}, approve as {{account}}."
 }

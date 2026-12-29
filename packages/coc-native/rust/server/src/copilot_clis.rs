@@ -17,7 +17,6 @@
 //! or kept.
 
 use std::collections::HashMap;
-use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -36,8 +35,7 @@ use tokio::time::{timeout, Instant};
 use crate::agent_accounts::copilot_account;
 use crate::agent_catalog as catalog;
 use crate::copilot_turns::Conn;
-use crate::provider_accounts::{Mismatch, ProviderAccounts};
-use crate::provider_sign_ins::COPILOT;
+use crate::provider_accounts::{ProviderAccounts, StartError, COPILOT};
 use crate::warmth::Warmth;
 use crate::wsl_agent::{host_folder, Launch, WslAgent};
 
@@ -68,40 +66,6 @@ const DEFAULT_PINNED_MAX: f64 = 8.0;
 const OTHER_PROVIDER_VAR: &str = "COPILOT_PROVIDER_BASE_URL";
 
 type Env = HashMap<String, String>;
-
-/// Why a chat has no CLI.
-#[derive(Clone, Debug)]
-pub enum StartError {
-    /// The CLI's account is not the one that chats use.
-    Account(Mismatch),
-    Failed(String),
-}
-
-impl fmt::Display for StartError {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        match self {
-            Self::Account(mismatch) => {
-                write!(
-                    f,
-                    "{mismatch} Sign in under AI providers, or send a message in a chat to choose."
-                )
-            }
-            Self::Failed(message) => f.write_str(message),
-        }
-    }
-}
-
-impl From<String> for StartError {
-    fn from(message: String) -> Self {
-        Self::Failed(message)
-    }
-}
-
-impl From<StartError> for String {
-    fn from(error: StartError) -> Self {
-        error.to_string()
-    }
-}
 
 /// What the CLIs are started with.
 #[derive(Clone, Debug)]

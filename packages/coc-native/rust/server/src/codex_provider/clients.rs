@@ -6,17 +6,21 @@
 //! process. No session is cached: a parked process only keeps its threads loaded.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use coc_native_core::codex::client::{CodexClient, ThreadOptions, CLIENT_CLOSED};
 use coc_native_core::codex::CodexAppServerSpawnOptions;
+use coc_native_core::ralph::json::Js;
 use coc_native_core::warm_scopes::{AcquirePath, ReleaseAction, StatusChange, WarmScopes};
 use serde_json::{Map, Value};
 use tokio::sync::OnceCell;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
+use crate::agent_accounts::{codex_account, CODEX_TOKEN_VARIABLE};
+use crate::provider_accounts::{ProviderAccounts, StartError, CODEX};
 use crate::warmth::Warmth;
 use crate::wsl_agent::WslAgent;
 
@@ -24,6 +28,8 @@ use crate::wsl_agent::WslAgent;
 pub const DEFAULT_TTL_MS: f64 = 300_000.0;
 /// The default number of pinned warm clients.
 pub const DEFAULT_PINNED_MAX: f64 = 8.0;
+/// How long a process may take to say which account it uses.
+const ACCOUNT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// A client, and what runs its process in WSL when that is not on this computer.
 #[derive(Clone)]
@@ -33,6 +39,8 @@ struct Process {
     thread: Arc<Mutex<Option<Thread>>>,
     /// Its warm key; `None` for a process of one turn alone.
     key: Arc<Mutex<Option<String>>>,
+    /// A chat's turn runs on it. Codex's terminal alone can hold it too.
+    in_turn: Arc<AtomicBool>,
 }
 
 /// What a process last opened the chat's thread with.
@@ -46,12 +54,18 @@ pub struct Thread {
 
 impl Process {
     fn new(client: CodexClient, wsl: Option<Arc<WslAgent>>) -> Self {
-        Self { client: Arc::new(client), wsl, thread: Arc::default(), key: Arc::default() }
+        Self {
+            client: Arc::new(client),
+            wsl,
+            thread: Arc::default(),
+            key: Arc::default(),
+            in_turn: Arc::default(),
+        }
     }
 }
 
 /// A start of one warm key, shared by the turns that wait for it.
-type Start = Arc<OnceCell<Result<Process, String>>>;
+type Start = Arc<OnceCell<Result<Process, StartError>>>;
 
 /// What a chat's process starts with. A turn with another one gets a new process.
 #[derive(Clone, Default, PartialEq)]
@@ -67,6 +81,8 @@ struct Warm {
     scopes: WarmScopes,
     /// By key, with the generation the start belongs to.
     starts: HashMap<String, (u64, Launch, Start)>,
+    /// A process of this generation or an older one takes no further turn.
+    outdated: Option<u64>,
     /// Wakes for the next idle process.
     timer: Option<JoinHandle<()>>,
 }
@@ -104,15 +120,20 @@ async fn close(Process { client, wsl, .. }: Process) -> Result<(), String> {
     stopped
 }
 
-/// A client whose process has started and answered `initialize`.
+/// `client` with a process that has started, answered `initialize` and has the
+/// account that chats use, if `accounts` are checked.
 async fn connect(
-    spawn: CodexAppServerSpawnOptions,
-    shared: bool,
+    client: CodexClient,
+    spawn: &CodexAppServerSpawnOptions,
     wsl: Option<Arc<WslAgent>>,
-) -> Result<Process, String> {
-    let client = if shared { CodexClient::shared() } else { CodexClient::new(false) };
+    accounts: Option<&ProviderAccounts>,
+) -> Result<Process, StartError> {
     let process = Process::new(client, wsl);
-    let started = process.client.connect(spawn).await.unwrap_or_else(|_| Err(CLIENT_CLOSED.into()));
+    let started = process.client.connect(spawn.clone()).await;
+    let started = match started.unwrap_or_else(|_| Err(CLIENT_CLOSED.into())) {
+        Ok(()) => check_account(&process.client, spawn, accounts).await,
+        Err(message) => Err(message.into()),
+    };
     match started {
         Ok(()) => Ok(process),
         Err(reason) => {
@@ -124,12 +145,42 @@ async fn connect(
     }
 }
 
+/// The process keeps the account it started with. One that can't say which it
+/// is, such as offline, goes on.
+async fn check_account(
+    client: &CodexClient,
+    spawn: &CodexAppServerSpawnOptions,
+    accounts: Option<&ProviderAccounts>,
+) -> Result<(), StartError> {
+    let Some(accounts) = accounts else { return Ok(()) };
+    let answer = tokio::time::timeout(ACCOUNT_TIMEOUT, client.ask("account/read", "{}".into()));
+    let answer = match answer.await {
+        Ok(Ok(answer)) => answer,
+        _ => Err("it did not answer".into()),
+    };
+    let answer = match answer {
+        Ok(answer) => answer,
+        Err(error) => {
+            eprintln!("[coc-server] Codex did not say which account it uses: {error}");
+            return Ok(());
+        }
+    };
+    let mut env = spawn.env.iter().flatten();
+    let given = env.any(|(name, value)| name == CODEX_TOKEN_VARIABLE && !value.is_empty());
+    let account = codex_account(&Js::parse(&answer).unwrap_or(Js::Undef), given);
+    match accounts.check(CODEX, &account)? {
+        Some(mismatch) => Err(StartError::Account(mismatch)),
+        None => Ok(()),
+    }
+}
+
 impl CodexClients {
     pub fn new(ttl_ms: f64, max_pinned: f64, warmth: Warmth) -> Self {
         Self(Arc::new(Inner {
             warm: Mutex::new(Warm {
                 scopes: WarmScopes::new(ttl_ms, max_pinned),
                 starts: HashMap::new(),
+                outdated: None,
                 timer: None,
             }),
             began: Instant::now(),
@@ -150,7 +201,9 @@ impl CodexClients {
     /// A client for one turn: the parked one of `key` (a chat's id), a new
     /// one kept for it, or, without a key or with warming off, one of the
     /// turn alone whose process stops whenever no turn runs. A parked one that
-    /// started with another `launch` is replaced. `wsl` is what `spawn` runs in.
+    /// started with another `launch`, or before the account changed, is
+    /// replaced. `wsl` is what `spawn` runs in. With `accounts`, a new process
+    /// must have the account that chats use: [`StartError::Account`].
     pub async fn acquire(
         &self,
         key: Option<&str>,
@@ -158,13 +211,18 @@ impl CodexClients {
         spawn: &CodexAppServerSpawnOptions,
         launch: &Launch,
         wsl: Option<Arc<WslAgent>>,
-    ) -> Result<Lease, String> {
+        accounts: Option<&ProviderAccounts>,
+    ) -> Result<Lease, StartError> {
         let key = key.filter(|key| !key.is_empty());
         let Some(key) = key.filter(|_| lock(&self.0.warm).scopes.warming_enabled()) else {
-            let process = Process::new(CodexClient::new(true), wsl);
+            let process = connect(CodexClient::new(true), spawn, wsl, accounts).await?;
             return Ok(Lease { clients: self.clone(), process });
         };
-        let other = lock(&self.0.warm).starts.get(key).is_some_and(|(_, own, _)| own != launch);
+        let other = {
+            let warm = lock(&self.0.warm);
+            let start = warm.starts.get(key);
+            start.is_some_and(|(at, own, _)| own != launch || Some(*at) <= warm.outdated)
+        };
         if other {
             self.evict(key).await;
         }
@@ -180,7 +238,11 @@ impl CodexClients {
             self.schedule(&mut warm);
             (generation, path, start)
         };
-        let connecting = || connect(spawn.clone(), launch.shared, wsl);
+        let connecting = || {
+            let client =
+                if launch.shared { CodexClient::shared() } else { CodexClient::new(false) };
+            connect(client, spawn, wsl, accounts)
+        };
         let started = start.get_or_init(connecting).await.clone();
         let mut warm = lock(&self.0.warm);
         match started {
@@ -275,13 +337,33 @@ impl CodexClients {
         // One that still starts is stopped once it has.
         let started = start
             .get_or_init(|| async {
-                Err("The chat's Codex process was stopped while it started".to_owned())
+                Err("The chat's Codex process was stopped while it started".to_owned().into())
             })
             .await;
         if let Ok(process) = started {
             close(process.clone()).await?;
         }
         Ok(())
+    }
+
+    /// Let no process that runs now take another turn, as the sign-in has changed.
+    /// One in a turn goes on to its end; one that only Codex's terminal has ends,
+    /// and the terminal with it.
+    pub async fn renew(&self) {
+        let keys: Vec<String> = {
+            let mut warm = lock(&self.0.warm);
+            warm.outdated = warm.starts.values().map(|(at, ..)| *at).max().max(warm.outdated);
+            let in_turn = |start: &Start| match start.get() {
+                Some(Ok(process)) => process.in_turn.load(Ordering::Relaxed),
+                // Still starting: the next turn replaces it.
+                started => started.is_none(),
+            };
+            let idle = warm.starts.iter().filter(|(_, (.., start))| !in_turn(start));
+            idle.map(|(key, _)| key.clone()).collect()
+        };
+        for key in keys {
+            self.evict(&key).await;
+        }
     }
 
     /// Stop every warm process. One in a turn ends that turn.
@@ -340,8 +422,30 @@ impl Lease {
         *lock(&self.process.thread) = Some(thread);
     }
 
-    /// The turn is over. `keep` parks a warm process for the chat's next
-    /// turn: say it only after a turn that ended well and was not stopped.
+    /// A chat's turn begins on it, until [`end_turn`](Self::end_turn).
+    pub fn begin_turn(&self) {
+        self.process.in_turn.store(true, Ordering::Relaxed);
+    }
+
+    /// [`release`](Self::release) after a chat's turn. One from before the account
+    /// changed ends now, also when Codex's terminal has it.
+    pub async fn end_turn(self, keep: bool) {
+        self.process.in_turn.store(false, Ordering::Relaxed);
+        let clients = self.clients.clone();
+        let key = lock(&self.process.key).clone();
+        self.release(keep).await;
+        let Some(key) = key else { return };
+        let outdated = {
+            let warm = lock(&clients.0.warm);
+            warm.starts.get(&key).is_some_and(|(at, ..)| Some(*at) <= warm.outdated)
+        };
+        if outdated {
+            clients.evict(&key).await;
+        }
+    }
+
+    /// The process is not needed any more. `keep` parks a warm one for the chat's
+    /// next turn: say it only after a turn that ended well and was not stopped.
     pub async fn release(self, keep: bool) {
         if lock(&self.process.key).is_none() {
             if let Err(error) = close(self.process).await {

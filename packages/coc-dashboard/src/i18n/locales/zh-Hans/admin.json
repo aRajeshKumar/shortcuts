@@ -1054,13 +1054,16 @@
     "changeAccount": "更换账户",
     "checkingTheAccount": "已批准。正在检查账户…",
     "stepGetACode": "获取代码",
-    "stepApproveOnGitHub": "在 GitHub 上批准",
+    "stepApproveOnSite": "在 {{site}} 上批准",
     "stepCheckTheAccount": "检查账户",
     "signInToName": "登录 {{name}}",
     "signInToNameOnComputer": "在 {{computer}} 上登录 {{name}}",
     "firstSignInDownloads": "首次登录时，CoC 会下载 {{name}} 用来登录的程序，可能需要一分钟。",
     "nextCoCChecksTheAccount": "请确认 GitHub 页面上显示的是您要用的账户。接下来 CoC 会自动检查账户。",
-    "codeToEnterOnGitHub": "您会得到一个短代码，在这台计算机或手机上的 GitHub 页面输入。",
+    "nextCoCChecksTheChatGptAccount": "请在 ChatGPT 已登录您要用的账户时批准。接下来 CoC 会自动检查账户。",
+    "codeToEnterOnSite": "您会得到一个短代码，在这台计算机或手机上的 {{site}} 页面输入。",
+    "allowDeviceCodeSignIn": "ChatGPT 需要允许此方式：请在其安全设置中开启设备代码登录。在工作区中由管理员开启。",
+    "commandLineSignsInToo": "该计算机上的 {{name}} 命令行使用同一登录。",
     "signInKeptInAFile": "在没有钥匙串的计算机上，{{name}} 会把登录信息保存在普通文件中。",
     "signOut": "退出登录",
     "signingOut": "正在退出登录…",
@@ -1069,5 +1072,5 @@
     "signOutAlsoElsewhere": "{{name}} 命令行也会退出登录。聊天会保留，需要有账户才能继续。",
     "signedOutOfName": "已退出 {{name}}",
     "signedOutOtherAccount": "已退出登录。{{name}} 还有 {{account}}，对话使用它之前会先询问。",
-    "approveAsAccount": "请在 GitHub 上以 {{account}} 批准。"
+    "approveAsAccount": "请在 {{site}} 上以 {{account}} 批准。"
 }

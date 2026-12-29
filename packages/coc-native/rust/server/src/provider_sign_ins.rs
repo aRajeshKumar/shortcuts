@@ -1,10 +1,13 @@
 //! Signing in to an agent provider from CoC, with a code that the person enters
 //! on another page, and signing out of it.
 //!
-//! The provider's own tool signs in, in a terminal nobody sees, and keeps the
-//! sign-in where it always does. Only the code, the address and the account's
-//! name come out of it. The runtime that Copilot chats run on can't sign in, so
-//! that is Copilot's terminal app of the same version.
+//! The provider's own tool signs in and keeps the sign-in where it always does.
+//! Only the code, the address and the account's name come out of it.
+//!
+//! - Copilot: the runtime that its chats run on can't sign in, so that is its
+//!   terminal app of the same version, in a terminal nobody sees.
+//! - Codex: an app-server of its own. It stores the new account before it checks
+//!   it, so one that failed may have changed the account too.
 //!
 //! There is one sign-in per provider at a time, and it lives in this process.
 
@@ -14,28 +17,56 @@ use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use coc_api::v1::{AccountSignInState, ProviderAccount, ProviderSignIn};
+use coc_native_core::codex::rpc as codex_rpc;
+use coc_native_core::codex::rpc::SignInCode as Code;
 use coc_native_core::pty::{PtyEvent, PtyProcess, PtySpawnOptions};
 use regex::Regex;
 use tokio::sync::mpsc;
 use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 
-use crate::agent_accounts;
+use crate::agent_accounts::{self, CODEX_TOKEN_VARIABLE};
 use crate::agent_catalog::{AgentCatalog, Launch};
+use crate::codex_provider::CodexProvider;
 use crate::copilot_cli;
 use crate::copilot_provider::CopilotProvider;
 use crate::prompt_completion::PromptCompletion;
+use crate::provider_accounts::{name_of, ProviderAccounts, CODEX, COPILOT};
 use crate::services::pull_request_cache::now_ms;
 
-pub const COPILOT: &str = "copilot";
-/// How long GitHub's code can be used. Copilot does not say.
+/// How long a code can be used: Codex's own limit, and GitHub's, which Copilot does
+/// not say.
 const CODE_LIFE: Duration = Duration::from_secs(15 * 60);
 /// How long the tool gets for all of it.
 const LIMIT: Duration = Duration::from_secs(17 * 60);
+const CANCELLED: &str = "Sign-in was cancelled.";
 const EXPIRED: &str = "The code expired. Start again.";
-/// With one of these set, Copilot uses it instead of a sign-in.
-const TOKEN_VARIABLES: [&str; 4] =
+/// How long signing out may take, which also ends the sign-in at the provider.
+const SIGN_OUT_TIMEOUT: Duration = Duration::from_secs(30);
+/// With one of these set, the provider uses it instead of a sign-in.
+const COPILOT_TOKEN_VARIABLES: [&str; 4] =
     ["COPILOT_SDK_AUTH_TOKEN", "COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"];
+
+/// What uses the sign-ins.
+#[derive(Clone)]
+struct Users {
+    accounts: ProviderAccounts,
+    copilot: Arc<CopilotProvider>,
+    codex: Arc<CodexProvider>,
+}
+
+impl Users {
+    /// Let nothing that runs with the account of `provider` take another turn.
+    async fn renew(&self, provider: &str, completion: Option<&PromptCompletion>) {
+        if provider == CODEX {
+            return self.codex.renew().await;
+        }
+        self.copilot.renew().await;
+        if let Some(completion) = completion {
+            completion.renew().await;
+        }
+    }
+}
 
 struct Entry {
     sign_in: ProviderSignIn,
@@ -45,7 +76,7 @@ struct Entry {
 
 #[derive(Default)]
 struct Inner {
-    copilot: OnceLock<Arc<CopilotProvider>>,
+    users: OnceLock<Users>,
     /// The last one of each provider.
     entries: Mutex<HashMap<String, Entry>>,
 }
@@ -54,117 +85,161 @@ struct Inner {
 pub struct ProviderSignIns(Arc<Inner>);
 
 impl ProviderSignIns {
-    pub fn connect(&self, copilot: &Arc<CopilotProvider>) {
-        let _ = self.0.copilot.set(Arc::clone(copilot));
+    pub fn connect(
+        &self,
+        accounts: &ProviderAccounts,
+        copilot: &Arc<CopilotProvider>,
+        codex: &Arc<CodexProvider>,
+    ) {
+        let (copilot, codex) = (Arc::clone(copilot), Arc::clone(codex));
+        let _ = self.0.users.set(Users { accounts: accounts.clone(), copilot, codex });
+    }
+
+    fn users(&self) -> Result<Users, String> {
+        self.0.users.get().cloned().ok_or_else(|| "CoC is still starting".to_owned())
     }
 
     fn entries(&self) -> MutexGuard<'_, HashMap<String, Entry>> {
         self.0.entries.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Start Copilot's sign-in, or answer the one that runs. Chats use the
-    /// account from then on, unless it is another one than `expected`: then they
-    /// ask.
-    pub(crate) fn start_copilot(
+    /// Start signing in to `provider` ([`COPILOT`] or [`CODEX`]), or answer the
+    /// sign-in that runs. Chats use the account from then on, unless it is another
+    /// one than `expected`: then they ask.
+    pub(crate) fn start(
         &self,
+        provider: &'static str,
         expected: String,
         launch: Launch,
         catalog: AgentCatalog,
         completion: Option<PromptCompletion>,
     ) -> Result<ProviderSignIn, String> {
-        refuse_token(&launch, "sign in")?;
-        let copilot = self.0.copilot.get().cloned().ok_or("CoC is still starting")?;
+        refuse_token(provider, &launch, "sign in")?;
+        let users = self.users()?;
         let mut entries = self.entries();
-        if let Some(running) = entries.get(COPILOT).filter(|entry| !entry.ended) {
+        if let Some(running) = entries.get(provider).filter(|entry| !entry.ended) {
             return Ok(running.sign_in.clone());
         }
         let sign_in = ProviderSignIn {
             id: uuid::Uuid::new_v4().to_string(),
-            provider: COPILOT.to_owned(),
+            provider: provider.to_owned(),
             state: AccountSignInState::Starting.into(),
             ..Default::default()
         };
         let cancel = CancellationToken::new();
         let entry = Entry { sign_in: sign_in.clone(), cancel: cancel.clone(), ended: false };
-        entries.insert(COPILOT.to_owned(), entry);
+        entries.insert(provider.to_owned(), entry);
         drop(entries);
         let sign_ins = self.clone();
         tokio::spawn(async move {
-            let work = async {
-                let program = copilot.sign_in_program().await?;
-                let login = login(&program, launch.env(), |code| sign_ins.waiting(code));
-                let login = timeout(LIMIT, login).await.map_err(|_| EXPIRED)??;
-                Ok::<_, String>(login)
+            let signed_in = match provider {
+                CODEX => sign_ins.codex(&launch, &cancel).await.map(|()| None),
+                _ => sign_ins.copilot(&users, &launch, &cancel).await.map(Some),
             };
-            let login = tokio::select! {
-                biased;
-                () = cancel.cancelled() => Err("Sign-in was cancelled.".to_owned()),
-                login = work => login,
-            };
-            let result = match login {
+            if signed_in.is_ok() {
+                sign_ins.checking(provider);
+            }
+            if signed_in.is_ok() || provider == CODEX {
+                users.renew(provider, completion.as_ref()).await;
+                catalog.forget_models(Some(provider));
+            }
+            let account = match signed_in {
                 Ok(login) => {
-                    sign_ins.checking();
-                    copilot.renew().await;
-                    catalog.forget_models(Some(COPILOT));
-                    if let Some(completion) = completion {
-                        completion.renew().await;
-                    }
-                    let account = agent_accounts::read(COPILOT, &launch).await;
-                    let account = check(&login, account.unwrap_or_default());
-                    let asked = expected.is_empty() || expected.eq_ignore_ascii_case(&login);
-                    let chosen = (account.is_ok() && asked).then_some(login.as_str());
-                    match (copilot.accounts(), chosen) {
-                        (Some(accounts), Some(login)) => {
-                            accounts.choose(COPILOT, Some(login)).and(account)
-                        }
-                        (Some(accounts), None) => {
-                            accounts.look_again();
-                            account
-                        }
-                        (None, _) => account,
-                    }
+                    let account = agent_accounts::read(provider, &launch).await;
+                    check(provider, login.as_deref(), account.unwrap_or_default())
                 }
                 Err(error) => Err(error),
             };
-            sign_ins.end(result);
+            let chosen = account.as_ref().ok().map(|account| account.name.as_str());
+            let chosen = chosen.filter(|name| {
+                !name.is_empty() && (expected.is_empty() || expected.eq_ignore_ascii_case(name))
+            });
+            let account = match chosen {
+                Some(name) => users.accounts.choose(provider, Some(name)).and(account),
+                None => {
+                    users.accounts.look_again();
+                    account
+                }
+            };
+            sign_ins.end(provider, account);
         });
         Ok(sign_in)
     }
 
-    /// Sign out of the account that Copilot signed in itself. Answers whose
-    /// account it has after that, another one it knows or GitHub CLI's: chats ask
-    /// before they use it.
-    pub(crate) async fn sign_out_copilot(
+    /// Answers who signed in.
+    async fn copilot(
         &self,
+        users: &Users,
+        launch: &Launch,
+        cancel: &CancellationToken,
+    ) -> Result<String, String> {
+        let work = async {
+            let program = users.copilot.sign_in_program().await?;
+            let login = login(&program, launch.env(), |code| self.waiting(COPILOT, code));
+            timeout(LIMIT, login).await.map_err(|_| EXPIRED)?
+        };
+        tokio::select! {
+            biased;
+            () = cancel.cancelled() => Err(CANCELLED.to_owned()),
+            login = work => login,
+        }
+    }
+
+    async fn codex(&self, launch: &Launch, cancel: &CancellationToken) -> Result<(), String> {
+        let (spawn, sign_ins, stop) = (launch.codex(), self.clone(), cancel.clone());
+        // Waited for when it is cancelled too: the account may change until its end.
+        let work = tokio::task::spawn_blocking(move || {
+            let on_code = |code| sign_ins.waiting(CODEX, code);
+            codex_rpc::sign_in(&spawn, LIMIT, on_code, || stop.is_cancelled())
+        });
+        let done = work.await.map_err(|error| error.to_string())?;
+        done.map_err(|error| {
+            if cancel.is_cancelled() {
+                CANCELLED.to_owned()
+            } else if error.contains("timed out") {
+                EXPIRED.to_owned()
+            } else {
+                format!("Codex did not sign in: {error}")
+            }
+        })
+    }
+
+    /// Sign out of the account that `provider` signed in itself. Answers whose
+    /// account it has after that, such as another one it knows or GitHub CLI's:
+    /// chats ask before they use it.
+    pub(crate) async fn sign_out(
+        &self,
+        provider: &'static str,
         launch: Launch,
         catalog: AgentCatalog,
         completion: Option<PromptCompletion>,
     ) -> Result<ProviderAccount, String> {
-        refuse_token(&launch, "sign out")?;
-        let copilot = self.0.copilot.get().cloned().ok_or("CoC is still starting")?;
-        if self.entries().get(COPILOT).is_some_and(|entry| !entry.ended) {
-            return Err("Someone is signing in to Copilot. Cancel that first.".to_owned());
+        refuse_token(provider, &launch, "sign out")?;
+        let users = self.users()?;
+        if self.entries().get(provider).is_some_and(|entry| !entry.ended) {
+            let name = name_of(provider);
+            return Err(format!("Someone is signing in to {name}. Cancel that first."));
         }
-        let renew = async || {
-            copilot.renew().await;
-            if let Some(completion) = &completion {
-                completion.renew().await;
-            }
-        };
-        // One that ends writes the account it had into the config, so they end first.
-        renew().await;
-        copilot_cli::sign_out(&launch).await?;
-        if let Some(accounts) = copilot.accounts() {
-            accounts.choose(COPILOT, None)?;
+        // One that ends may write the account it had, so they end first.
+        users.renew(provider, completion.as_ref()).await;
+        if provider == CODEX {
+            let spawn = launch.codex();
+            let work = move || codex_rpc::sign_out(&spawn, SIGN_OUT_TIMEOUT);
+            let done =
+                tokio::task::spawn_blocking(work).await.map_err(|error| error.to_string())?;
+            done.map_err(|error| format!("Codex did not sign out: {error}"))?;
+        } else {
+            copilot_cli::sign_out(&launch).await?;
         }
+        users.accounts.choose(provider, None)?;
         // Those that started meanwhile.
-        renew().await;
-        catalog.forget_models(Some(COPILOT));
-        Ok(agent_accounts::read(COPILOT, &launch).await.unwrap_or_default())
+        users.renew(provider, completion.as_ref()).await;
+        catalog.forget_models(Some(provider));
+        Ok(agent_accounts::read(provider, &launch).await.unwrap_or_default())
     }
 
-    fn waiting(&self, code: Code) {
-        if let Some(entry) = self.entries().get_mut(COPILOT).filter(|entry| !entry.ended) {
+    fn waiting(&self, provider: &str, code: Code) {
+        if let Some(entry) = self.entries().get_mut(provider).filter(|entry| !entry.ended) {
             entry.sign_in.state = AccountSignInState::Waiting.into();
             entry.sign_in.user_code = code.code;
             entry.sign_in.verification_uri = code.address;
@@ -172,17 +247,17 @@ impl ProviderSignIns {
         }
     }
 
-    fn checking(&self) {
-        if let Some(entry) = self.entries().get_mut(COPILOT) {
+    fn checking(&self, provider: &str) {
+        if let Some(entry) = self.entries().get_mut(provider) {
             let ProviderSignIn { id, provider, .. } = std::mem::take(&mut entry.sign_in);
             let state = AccountSignInState::Checking.into();
             entry.sign_in = ProviderSignIn { id, provider, state, ..Default::default() };
         }
     }
 
-    fn end(&self, result: Result<ProviderAccount, String>) {
+    fn end(&self, provider: &str, result: Result<ProviderAccount, String>) {
         let mut entries = self.entries();
-        let Some(entry) = entries.get_mut(COPILOT) else { return };
+        let Some(entry) = entries.get_mut(provider) else { return };
         entry.ended = true;
         let (state, account, error) = match result {
             Ok(account) => (AccountSignInState::Done, Some(account), String::new()),
@@ -213,30 +288,37 @@ impl ProviderSignIns {
     }
 }
 
-fn refuse_token(launch: &Launch, to: &str) -> Result<(), String> {
+fn refuse_token(provider: &str, launch: &Launch, to: &str) -> Result<(), String> {
     let env = launch.env();
-    let set = |name: &&str| env.iter().any(|(key, value)| key == name && !value.is_empty());
-    match TOKEN_VARIABLES.into_iter().find(set) {
-        Some(name) => Err(format!("{name} in CoC's environment decides Copilot's account. Remove it and restart CoC to {to}.")),
+    let set = |name: &&&str| env.iter().any(|(key, value)| key == **name && !value.is_empty());
+    let variables: &[&str] =
+        if provider == CODEX { &[CODEX_TOKEN_VARIABLE] } else { &COPILOT_TOKEN_VARIABLES };
+    match variables.iter().find(set) {
+        Some(variable) => Err(format!(
+            "{variable} in CoC's environment decides {}'s account. Remove it and restart CoC to {to}.",
+            name_of(provider)
+        )),
         None => Ok(()),
     }
 }
 
-/// The account that chats have now, which must be the one that signed in.
-fn check(login: &str, account: ProviderAccount) -> Result<ProviderAccount, String> {
+/// The account that chats have now, which must be the one that signed in; `login`:
+/// who that is, where the tool says it.
+fn check(
+    provider: &str,
+    login: Option<&str>,
+    account: ProviderAccount,
+) -> Result<ProviderAccount, String> {
+    let (name, who) = (name_of(provider), login.unwrap_or("The account"));
     if !account.error.is_empty() {
-        return Err(format!("{login} signed in, but Copilot can't use it: {}", account.error));
+        return Err(format!("{who} signed in, but {name} can't use it: {}", account.error));
     }
-    if account.source != "sign-in" || !account.name.eq_ignore_ascii_case(login) {
+    let same = login.is_none_or(|login| account.name.eq_ignore_ascii_case(login));
+    if account.source != "sign-in" || !same {
         let used = if account.name.is_empty() { "no account" } else { &account.name };
-        return Err(format!("{login} signed in, but Copilot uses {used}."));
+        return Err(format!("{who} signed in, but {name} uses {used}."));
     }
     Ok(account)
-}
-
-struct Code {
-    code: String,
-    address: String,
 }
 
 /// Ends the tool when nobody waits for it any more.
@@ -369,14 +451,19 @@ mod tests {
             ..Default::default()
         };
         let signed_in = account("sign-in", "Some-One", "");
-        assert_eq!(check("some-one", signed_in.clone()), Ok(signed_in));
+        assert_eq!(check(CODEX, None, signed_in.clone()), Ok(signed_in.clone()));
+        assert_eq!(check(COPILOT, Some("some-one"), signed_in.clone()), Ok(signed_in));
         for (used, expected) in [
             (account("sign-in", "other", ""), "me signed in, but Copilot uses other."),
             (account("gh-cli", "me", ""), "me signed in, but Copilot uses me."),
             (account("", "", ""), "me signed in, but Copilot uses no account."),
             (account("", "", "no answer"), "me signed in, but Copilot can't use it: no answer"),
         ] {
-            assert_eq!(check("me", used).unwrap_err(), expected);
+            assert_eq!(check(COPILOT, Some("me"), used).unwrap_err(), expected);
         }
+        assert_eq!(
+            check(CODEX, None, account("", "", "offline")).unwrap_err(),
+            "The account signed in, but Codex can't use it: offline"
+        );
     }
 }

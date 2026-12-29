@@ -50,6 +50,13 @@ describe('ProviderAccountCard', () => {
         expect(screen.queryByTestId('provider-account-use') !== null).toBe(offers);
     });
 
+    it('signs in to Codex on ChatGPT', () => {
+        const card = show({ provider: 'codex', name: 'Codex', used: 'work@example.com', source: 'sign-in', wanted: 'me@example.com' });
+        expect(card).toHaveTextContent('Codex now uses work@example.com on studio');
+        fireEvent.click(screen.getByTestId('provider-account-sign-in'));
+        expect(screen.getByTestId('provider-sign-in-codex')).toHaveTextContent('On ChatGPT, approve as me@example.com.');
+    });
+
     it.each([['use', 'approve-session'], ['check', 'approve-once'], ['stop', 'deny']])('answers with one click on %s', async (button, value) => {
         show();
         fireEvent.click(screen.getByTestId(`provider-account-${button}`));

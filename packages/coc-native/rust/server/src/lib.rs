@@ -229,6 +229,8 @@ struct TurnsHere {
     codex: Arc<CodexProvider>,
     claude: claude_turns::ClaudeTurns,
     freehand: FreehandProvider,
+    /// Whose sign-ins they use.
+    accounts: ProviderAccounts,
     /// Their agents in WSL distributions.
     wsl: WslAgents,
 }
@@ -244,11 +246,8 @@ fn chat_turns(stores: &Stores, entry: &Path) -> Result<TurnsHere, String> {
     let wsl = WslAgents::for_process()?;
     let settings = CliSettings::for_process(entry).ok_or_else(no_home)?;
     let home = settings.home.clone();
-    let clis = CopilotClis::new(
-        settings,
-        Some(ProviderAccounts::new(chats.clone())),
-        chats.warmth().clone(),
-    );
+    let accounts = ProviderAccounts::new(chats.clone());
+    let clis = CopilotClis::new(settings, Some(accounts.clone()), chats.warmth().clone());
     let launch = CodexLaunch::for_process(entry).ok_or_else(no_home)?;
     let turns = ChatTurns::new(
         chats.clone(),
@@ -262,9 +261,15 @@ fn chat_turns(stores: &Stores, entry: &Path) -> Result<TurnsHere, String> {
     Ok(TurnsHere {
         turns,
         copilot: Arc::new(CopilotProvider::new(clis, chats.clone(), home, wsl.clone())),
-        codex: Arc::new(CodexProvider::new(launch, chats.clone(), wsl.clone())),
+        codex: Arc::new(CodexProvider::new(
+            launch,
+            Some(accounts.clone()),
+            chats.clone(),
+            wsl.clone(),
+        )),
         claude: claude_turns::ClaudeTurns::writing_to(Some(chats.clone())),
         freehand: FreehandProvider::new(chats.clone()),
+        accounts,
         wsl,
     })
 }
@@ -483,7 +488,11 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                             terminals.run_agents(&turns_here.turns, &local);
                         }
                         if let Some(sign_ins) = &stores.provider_sign_ins {
-                            sign_ins.connect(&turns_here.copilot);
+                            sign_ins.connect(
+                                &turns_here.accounts,
+                                &turns_here.copilot,
+                                &turns_here.codex,
+                            );
                         }
                         if let Some(servers) = &stores.language_servers {
                             servers.connect(&node);

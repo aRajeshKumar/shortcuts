@@ -231,8 +231,12 @@ impl Setup {
             home: home.clone(),
             env,
         };
-        let provider: Arc<dyn Provider> =
-            Arc::new(CodexProvider::new(launch, chats.clone(), WslAgents::for_process().unwrap()));
+        let provider: Arc<dyn Provider> = Arc::new(CodexProvider::new(
+            launch,
+            None,
+            chats.clone(),
+            WslAgents::for_process().unwrap(),
+        ));
         let agent_tools = AgentTools::new(
             chats.clone(),
             Default::default(),

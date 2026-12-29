@@ -65,6 +65,12 @@ struct Running {
 
 impl Host {
     fn new(node: String) -> Self {
+        Self::with(node, false)
+    }
+
+    /// `checks`: whether a turn needs the chosen account; [`signed_in`](Self::signed_in)
+    /// says who is signed in.
+    fn with(node: String, checks: bool) -> Self {
         let data = tempfile::tempdir().unwrap();
         let script = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../core/tests/fixtures/codex_client/fake-app-server.mjs");
@@ -76,6 +82,10 @@ impl Host {
         env.insert("FAKE_CODEX_LOG".into(), log.to_string_lossy().into_owned());
         env.insert("FAKE_LOG_PARAMS".into(), "1".into());
         env.insert("COC_TURN_OWNER_CODEX".into(), "server".into());
+        if checks {
+            let account = data.path().join("account");
+            env.insert("FAKE_ACCOUNT_FILE".into(), account.to_string_lossy().into_owned());
+        }
         let sessions = data.path().join("sessions");
         env.insert("COC_CODEX_SESSIONS_DIR".into(), sessions.to_string_lossy().into_owned());
         let launch = CodexLaunch {
@@ -101,8 +111,14 @@ impl Host {
         for id in ["chat", "new"] {
             insert_process_json(&database, &chat(id).to_string(), &turns.to_string()).unwrap();
         }
-        let provider = CodexProvider::new(launch, chats.clone(), WslAgents::for_process().unwrap());
+        let accounts = checks.then(|| ProviderAccounts::new(chats.clone()));
+        let provider =
+            CodexProvider::new(launch, accounts, chats.clone(), WslAgents::for_process().unwrap());
         Self { chats, provider, data }
+    }
+
+    fn signed_in(&self, who: &str) {
+        std::fs::write(self.data.path().join("account"), who).unwrap();
     }
 
     fn turn(&self, prompt: &str) -> Prepared {
@@ -1000,4 +1016,83 @@ async fn a_command_approved_in_the_terminal_takes_the_chats_question_back() {
     terminal.send(json!({ "id": request["id"], "result": { "decision": "accept" } })).await;
     assert_eq!(asks.recv().await, Some("taken back"));
     assert_eq!(running.end().await.0.text, "decision:accept");
+}
+
+#[tokio::test]
+async fn a_chat_needs_the_chosen_account() {
+    let Some(node) = node() else { return };
+    let host = Host::with(node, true);
+    let accounts = host.provider.accounts.clone().unwrap();
+    let run = async |turn: Prepared, decision| host.start(turn, decision).end().await.0.error;
+    let hi = || host.turn("Hi");
+    let turns = || host.logged("turn/start").len();
+
+    let error = run(hi(), Decision::Deny).await.unwrap();
+    assert!(error.starts_with("Codex is not signed in on this computer."), "{error}");
+    assert_eq!(turns(), 0, "nothing went to Codex");
+    host.signed_in("me@example.com");
+    assert_eq!(run(hi(), Decision::Deny).await, None, "the first one is the chosen one");
+
+    // The parked process has the account it started with.
+    host.signed_in("work@example.com");
+    assert_eq!(run(hi(), Decision::Deny).await, None);
+    host.provider.renew().await;
+    assert!(!host.provider.clients.is_warm("chat"));
+    let error = run(hi(), Decision::Deny).await.unwrap();
+    assert!(
+        error.starts_with("Codex now uses work@example.com on this computer, not me@example.com."),
+        "{error}"
+    );
+    // One for this turn alone is checked as well, and none goes to a proxy's account.
+    let mut alone = hi();
+    alone.settings.keep_warm = false;
+    assert!(run(alone, Decision::Deny).await.unwrap().starts_with("Codex now uses work"));
+    let mut scheduled = hi();
+    scheduled.ask.payload["context"] = json!({ "scheduleId": "sch_1" });
+    let error = run(scheduled, Decision::ApproveSession).await.unwrap();
+    assert!(error.contains("Sign in under AI providers"), "{error}");
+    assert_eq!(turns(), 2);
+
+    assert_eq!(run(hi(), Decision::ApproveSession).await, None);
+    host.provider.leave("chat").await;
+    assert_eq!(run(hi(), Decision::Deny).await, None, "it is the chosen one now");
+
+    // One that runs while the account changes ends well, and takes no other turn.
+    let mut running = host.start(host.turn("please wait"), Decision::Deny);
+    running.session().await;
+    host.provider.renew().await;
+    accounts.choose("codex", None).unwrap();
+    assert!(host.provider.clients.is_warm("chat"));
+    loop {
+        let (taken, answer) = oneshot::channel();
+        let steer = Steer { text: "go on".into(), attachments: Vec::new(), taken };
+        running.steers.send(steer).ok().unwrap();
+        if tokio::time::timeout(WAIT, answer).await.unwrap().unwrap() {
+            break;
+        }
+    }
+    assert_eq!(running.end().await.0.error, None);
+    assert!(!host.provider.clients.is_warm("chat"));
+    let error = run(hi(), Decision::Deny).await.unwrap();
+    assert!(error.starts_with("Codex is signed out on this computer, but could use"), "{error}");
+
+    // One that no turn runs on, but Codex's terminal has, ends at once.
+    accounts.choose("codex", Some("work@example.com")).unwrap();
+    assert_eq!(run(hi(), Decision::Deny).await, None);
+    let turn = hi();
+    let setup = host.provider.setup(&turn).await.unwrap();
+    let terminal = host.provider.lease(&turn, &setup).await.unwrap();
+    host.provider.renew().await;
+    assert!(!host.provider.clients.is_warm("chat"));
+    terminal.release(true).await;
+}
+
+#[tokio::test]
+async fn codex_that_can_t_say_its_account_goes_on() {
+    let Some(node) = node() else { return };
+    let mut host = Host::with(node, true);
+    host.provider.accounts.as_ref().unwrap().choose("codex", Some("me@example.com")).unwrap();
+    let env = &mut Arc::make_mut(&mut host.provider.launch).env;
+    env.insert("FAKE_ACCOUNT_ERROR".into(), "offline".into());
+    assert_eq!(host.start(host.turn("Hi"), Decision::Deny).end().await.0.error, None);
 }

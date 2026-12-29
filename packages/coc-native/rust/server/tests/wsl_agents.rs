@@ -184,7 +184,7 @@ impl Distro {
             home: self.path("windows"),
             env: self.env.clone(),
         };
-        CodexProvider::new(launch, self.chats.clone(), self.wsl.clone())
+        CodexProvider::new(launch, None, self.chats.clone(), self.wsl.clone())
     }
 
     fn copilot(&self) -> impl Provider + Clone {

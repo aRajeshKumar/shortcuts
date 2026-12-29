@@ -104,6 +104,82 @@ pub fn read_account(
     ask(spawn, "account/read", "the account", timeout)
 }
 
+/// Sign out: the sign-in ends at OpenAI too and leaves this computer.
+pub fn sign_out(spawn: &CodexAppServerSpawnOptions, timeout: Duration) -> Result<(), String> {
+    ask(spawn, "account/logout", "whether it signed out", timeout).map(|_| ())
+}
+
+/// What the person enters to sign in, and where.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SignInCode {
+    pub code: String,
+    pub address: String,
+}
+
+/// How often a sign-in looks whether it was cancelled.
+const CANCEL_POLL: Duration = Duration::from_millis(200);
+
+/// Sign in with a code, which `on_code` hears; done once the person entered it.
+/// The account from before stays until then, also when this is `cancelled`. An
+/// error can come after the new one was stored: Codex checks it after that.
+pub fn sign_in(
+    spawn: &CodexAppServerSpawnOptions,
+    timeout: Duration,
+    on_code: impl Fn(SignInCode),
+    cancelled: impl Fn() -> bool,
+) -> Result<(), String> {
+    let deadline = Instant::now() + timeout;
+    let exchange = Exchange::start(spawn)?;
+    let start = exchange.request("account/login/start", r#"{"type":"chatgptDeviceCode"}"#)?;
+    let mut login = None;
+    loop {
+        if cancelled() {
+            return Err("cancelled".into());
+        }
+        if Instant::now() >= deadline {
+            return Err(RATE_LIMITS_TIMED_OUT.into());
+        }
+        let wake = deadline.min(Instant::now() + CANCEL_POLL);
+        for event in exchange.next(Some(wake)).into_iter().flatten() {
+            match event {
+                CodexAppServerEvent::Response { id, outcome } if id == start => {
+                    let answer = outcome.map_err(|error| error.message)?;
+                    let answer = answer.as_deref().and_then(Json::parse);
+                    let text = |key: &str| {
+                        let value = answer.as_ref()?.get(key)?;
+                        value.as_str().map(str::to_owned)
+                    };
+                    let told = (text("userCode"), text("verificationUrl"), text("loginId"));
+                    let (Some(code), Some(address), Some(id)) = told else {
+                        return Err("Codex gave no code to sign in with".into());
+                    };
+                    login = Some(id);
+                    on_code(SignInCode { code, address });
+                }
+                CodexAppServerEvent::Notification { method, params }
+                    if method == "account/login/completed" =>
+                {
+                    let params = params.as_deref().and_then(Json::parse);
+                    let get = |key: &str| params.as_ref().and_then(|params| params.get(key));
+                    if login.is_none() || get("loginId").and_then(Json::as_str) != login.as_deref()
+                    {
+                        continue;
+                    }
+                    if matches!(get("success"), Some(Json::Bool(true))) {
+                        return Ok(());
+                    }
+                    let error = get("error").and_then(Json::as_str);
+                    return Err(error.unwrap_or("it gave no reason").to_owned());
+                }
+                CodexAppServerEvent::Closed { reason } => {
+                    return Err(exit_error(&reason, "Codex exited before the sign-in was done"));
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
 /// One request without params; `what` it reads is named in an error.
 fn ask(
     spawn: &CodexAppServerSpawnOptions,

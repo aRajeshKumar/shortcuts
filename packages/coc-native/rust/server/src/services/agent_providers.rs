@@ -33,7 +33,8 @@ use crate::live_config;
 use crate::npm_registry::{self, Platform, Registry};
 use crate::one_shot::{OneShots, Question};
 use crate::prompt_completion::PromptCompletion;
-use crate::provider_sign_ins::{ProviderSignIns, COPILOT};
+use crate::provider_accounts::{CODEX, COPILOT};
+use crate::provider_sign_ins::ProviderSignIns;
 use crate::rpc::{self, Upstream};
 
 const PREFIX: &str = "provider:";
@@ -402,8 +403,9 @@ pub(crate) async fn sign_in(
     completion: Option<PromptCompletion>,
     req: CreateProviderSignInRequest,
 ) -> Result<CreateProviderSignInResponse, Answer> {
-    let launch = signs_in(&node, &catalog, &req.provider).await?;
-    let sign_in = sign_ins.start_copilot(req.account, launch, catalog, completion).map_err(refused)?;
+    let (provider, launch) = signs_in(&node, &catalog, &req.provider).await?;
+    let sign_in = sign_ins.start(provider, req.account, launch, catalog, completion);
+    let sign_in = sign_in.map_err(refused)?;
     Ok(CreateProviderSignInResponse { sign_in: Some(sign_in) })
 }
 
@@ -415,8 +417,9 @@ pub(crate) async fn sign_out(
     completion: Option<PromptCompletion>,
     req: DeleteProviderAccountRequest,
 ) -> Result<DeleteProviderAccountResponse, Answer> {
-    let launch = signs_in(&node, &catalog, &req.provider).await?;
-    let account = sign_ins.sign_out_copilot(launch, catalog, completion).await.map_err(refused)?;
+    let (provider, launch) = signs_in(&node, &catalog, &req.provider).await?;
+    let account = sign_ins.sign_out(provider, launch, catalog, completion).await;
+    let account = account.map_err(refused)?;
     Ok(DeleteProviderAccountResponse { account: Some(account) })
 }
 
@@ -425,15 +428,20 @@ fn refused(error: String) -> ConnectError {
 }
 
 /// How a provider that CoC can sign in to starts.
-async fn signs_in(node: &Upstream, catalog: &AgentCatalog, id: &str) -> Result<Launch, Answer> {
-    let id = known(id)?;
-    if id != COPILOT {
-        return Err(invalid(&format!("CoC can't sign in to {id}")));
-    }
+async fn signs_in(
+    node: &Upstream,
+    catalog: &AgentCatalog,
+    id: &str,
+) -> Result<(&'static str, Launch), Answer> {
+    let id = match known(id)? {
+        COPILOT => COPILOT,
+        CODEX => CODEX,
+        id => return Err(invalid(&format!("CoC can't sign in to {id}"))),
+    };
     let launch = Providers::ask(node, catalog, false).await?.provider(id)?.launch.clone();
     match &launch.error {
         Some(error) => Err(refused(error.clone()).into()),
-        None => Ok(launch),
+        None => Ok((id, launch)),
     }
 }
 

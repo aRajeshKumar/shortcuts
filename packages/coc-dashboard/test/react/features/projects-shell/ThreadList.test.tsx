@@ -201,6 +201,25 @@ describe('threadMenuItems', () => {
 });
 
 describe('ThreadList', () => {
+    it('lets the title be selected: no row drag from the text, and a selection drag does not open the thread', () => {
+        const onOpen = vi.fn();
+        render(<ThreadList items={[items[0]]} taskId={null} actions={{ onOpen }} />);
+        const row = screen.getByTestId('projects-panel-thread-item');
+        const title = screen.getByText(items[0].title);
+
+        fireEvent.mouseDown(title, { clientX: 10, clientY: 10 });
+        expect(row.draggable).toBe(false);
+        fireEvent.click(title, { clientX: 90, clientY: 10, detail: 1 });
+        expect(onOpen).not.toHaveBeenCalled();
+
+        fireEvent.mouseDown(title, { clientX: 10, clientY: 10 });
+        fireEvent.click(title, { clientX: 10, clientY: 10, detail: 1 });
+        expect(onOpen).toHaveBeenCalledTimes(1);
+
+        fireEvent.mouseDown(row);
+        expect(row.draggable).toBe(true);
+    });
+
     beforeEach(() => window.localStorage.clear());
 
     function setup(overrides: Partial<ThreadActions> = {}) {

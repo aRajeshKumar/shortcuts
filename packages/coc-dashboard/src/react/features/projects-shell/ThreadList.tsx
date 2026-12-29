@@ -13,7 +13,7 @@ import { ListStallHint } from '../chat/StreamStallNote';
 import { ThreadStageDot } from './ThreadStateDot';
 import { isStalledByOfflineHost, useThreadHostStates, type ThreadHost, type ThreadHostState } from './threadConnection';
 import { RowMenuButton, type RowMenuItem } from './RowMenu';
-import { threadDragProps } from './threadDrag';
+import { threadDragProps, useSelectableRowText } from './threadDrag';
 import { HoverCard } from '../../shared/link-chips/PrHoverCard';
 import { ThreadPrChip, ThreadPrList, threadPrSource, type ThreadPrData } from './ThreadPrChip';
 import { useThreadRowMotion } from './threadRowMotion';
@@ -382,6 +382,7 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
         return next;
     });
     const groups = groupThreads(items, query, view);
+    const rowText = useSelectableRowText();
     const motion = useThreadRowMotion(items);
 
     // A search shows its matches in every group, Resolved too: groups start
@@ -434,6 +435,7 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                             return (
                                 <div key={item.id} ref={motion.ref('row', item.id)} data-testid="projects-panel-thread-item"
                                     {...(renaming === item.id ? {} : threadDragProps(item.id))}
+                                    onMouseDown={renaming === item.id ? undefined : rowText.onMouseDown}
                                     className={cn('group/thread relative flex items-start rounded-lg hover:bg-[#ececec] dark:hover:bg-hover-dark',
                                         item.id === taskId && 'bg-hover dark:bg-[#2f2f33]')}>
                                     <span ref={motion.ref('dot', item.id)} className="mt-2 flex h-5 w-7 flex-none items-center justify-center"><ThreadStageDot stage={itemStage(item)} failed={item.state === 'failed'} host={item.hostState} /></span>
@@ -441,11 +443,11 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                                         ? <span className="flex min-w-0 flex-1 py-2 pr-2"><RenameField title={item.title} onSubmit={title => actions.onRename!(item.id, title)} onDone={() => setRenaming(null)} /></span>
                                         : (
                                             <div className="flex min-w-0 flex-1 flex-col">
-                                            <button type="button" onClick={() => actions.onOpen(item.id)} data-testid="projects-panel-thread-row"
+                                            <button type="button" onClick={e => { if (!rowText.dragged(e)) actions.onOpen(item.id); }} data-testid="projects-panel-thread-row"
                                                 className={cn('flex min-w-0 flex-1 items-start gap-2.5 rounded-lg py-2 pr-2 text-left', menuItems.length > 0 && '[@media(hover:hover)_and_(pointer:fine)]:group-hover/thread:pr-9 [@media(hover:none)]:pr-12 [@media(pointer:coarse)]:pr-12')}>
                                                 <span className="flex min-w-0 flex-1 flex-col">
-                                                    <span className={cn('truncate text-[13px] text-ink dark:text-[#e0e0e0]', item.unread ? 'font-semibold' : 'font-medium')}>{item.title}</span>
-                                                    {item.subtitle && <span data-testid="projects-thread-status" className="truncate text-[12px] text-ink-soft dark:text-ink-dark-soft">{item.subtitle}</span>}
+                                                    <span data-select-text className={cn('w-fit max-w-full cursor-text select-text truncate text-[13px] text-ink dark:text-[#e0e0e0]', item.unread ? 'font-semibold' : 'font-medium')}>{item.title}</span>
+                                                    {item.subtitle && <span data-select-text data-testid="projects-thread-status" className="w-fit max-w-full cursor-text select-text truncate text-[12px] text-ink-soft dark:text-ink-dark-soft">{item.subtitle}</span>}
                                                     {item.upNext && <span data-testid="projects-thread-up-next" className="text-[12px] text-ink-soft dark:text-ink-dark-soft">{tr('projects.countUpNext', { count: item.upNext.count })}</span>}
                                                     <ListStallHint status={item.state === 'working' ? 'running' : undefined} lastOutputAt={item.lastOutputAt} />
                                                 </span>

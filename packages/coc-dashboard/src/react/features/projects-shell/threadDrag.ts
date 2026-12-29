@@ -2,7 +2,7 @@
  * Dragging a thread from the side panel onto the header of the middle column opens it there.
  */
 
-import { useState, type DragEvent } from 'react';
+import { useRef, useState, type DragEvent, type MouseEvent } from 'react';
 
 export const PROJECT_THREAD_DRAG_TYPE = 'application/x-coc-project-thread';
 
@@ -14,6 +14,23 @@ export function threadDragProps(id: string) {
             event.dataTransfer.setData(PROJECT_THREAD_DRAG_TYPE, id);
             event.dataTransfer.effectAllowed = 'move';
         },
+    };
+}
+
+/**
+ * For a draggable row with text to copy: a press on `[data-select-text]` selects instead of dragging,
+ * and `dragged` says a click only ended such a selection.
+ */
+export function useSelectableRowText() {
+    const press = useRef<{ x: number; y: number } | null>(null);
+    return {
+        onMouseDown: (event: MouseEvent<HTMLElement>) => {
+            const onText = !!(event.target as Element).closest('[data-select-text]');
+            event.currentTarget.draggable = !onText;
+            press.current = onText ? { x: event.clientX, y: event.clientY } : null;
+        },
+        dragged: (event: MouseEvent) => !!press.current && event.detail > 0
+            && Math.hypot(event.clientX - press.current.x, event.clientY - press.current.y) > 4,
     };
 }
 

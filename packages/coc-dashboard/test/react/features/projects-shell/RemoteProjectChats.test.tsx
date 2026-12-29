@@ -552,6 +552,15 @@ describe('RemoteChatPane', () => {
         expect(screen.getByTestId('projects-sandbox-actions')).toBeInTheDocument();
     });
 
+    it('wraps the PR chips and actions inside the pane instead of spilling past it', async () => {
+        listed(chat());
+        render(<RemoteChatPane project={project} linkId="rc1" />);
+        const controls = await screen.findByTestId('projects-sandbox-controls');
+        expect(controls).toHaveClass('min-w-0', 'flex-wrap');
+        expect(controls.parentElement).toHaveClass('min-w-0');
+        expect(controls.parentElement).not.toHaveClass('flex-none');
+    });
+
     it('shows another chat in the sandbox when given its process id', async () => {
         listed(chat({ sandboxChats: [{ chatId: 'queue_2', status: 'running' }] }));
         render(<RemoteChatPane project={project} linkId="rc1" processId="queue_2" />);

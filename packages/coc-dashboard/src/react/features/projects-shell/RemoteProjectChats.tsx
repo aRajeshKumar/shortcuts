@@ -818,7 +818,7 @@ function SandboxActions({ project, chat, onChanged, onMove, header, slot }: { pr
     ];
     const status = busy === 'apply' ? tr('projects.applying') : busy === 'close' ? tr('projects.closing') : busy === 'add' ? tr('projects.addingRepo') : null;
     const controls = (
-        <div className="flex flex-none items-center gap-1.5 text-[12px] text-ink-soft dark:text-ink-dark-soft" data-testid="projects-sandbox-controls">
+        <div className={`flex items-center gap-1.5 text-[12px] text-ink-soft dark:text-ink-dark-soft ${slot ? 'flex-none' : 'min-w-0 flex-wrap justify-end'}`} data-testid="projects-sandbox-controls">
             {(status || (compact && busy === 'pr')) && <span role="status" className="max-w-[72px] truncate text-[12px]" title={status ?? prLabel}>{status ?? prLabel}</span>}
             {!compact && chat.pullRequests.map(pr => <PrLinkChip key={pr.url} url={pr.url} name={pr.repo} testId="projects-sandbox-pr-link"
                 autoFix={chat.chatId ? { baseUrl: chat.baseUrl || undefined, workspaceId: chat.workspaceId, processId: chat.chatId } : undefined} />)}
@@ -849,7 +849,7 @@ function SandboxActions({ project, chat, onChanged, onMove, header, slot }: { pr
                 : (
                     <div className="flex min-w-0 items-center gap-2 px-4 py-1.5 text-[12px] text-ink-soft dark:text-ink-dark-soft">
                         {header}
-                        <div className="ml-auto flex flex-none items-center">{controls}</div>
+                        <div className="ml-auto flex min-w-0 items-center">{controls}</div>
                     </div>
                 )}
             {slot && notices && <div className="h-1.5 flex-none" aria-hidden="true" />}

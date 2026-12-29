@@ -44,15 +44,19 @@ export interface RowMenuButtonProps {
     revealClassName?: string;
     /** A custom trigger (such as a count chip) instead of the ⋯ button: its content, classes and accessible label. */
     trigger?: { content: React.ReactNode; className: string; label: string };
+    /** Opens from a context click inside the matching `data-row-menu-context` row. */
+    contextMenuTargetId?: string;
 }
 
-export function RowMenuButton({ items, onSelect, name, placement = 'row', buttonTestId, menuTestId, itemTestIdPrefix, disabled = false, revealClassName = 'group-hover:opacity-100 group-hover:pointer-events-auto', trigger }: RowMenuButtonProps) {
+export function RowMenuButton({ items, onSelect, name, placement = 'row', buttonTestId, menuTestId, itemTestIdPrefix, disabled = false, revealClassName = 'group-hover:opacity-100 group-hover:pointer-events-auto', trigger, contextMenuTargetId }: RowMenuButtonProps) {
     const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+    const [contextOpen, setContextOpen] = useState(false);
     const buttonRef = useRef<HTMLButtonElement>(null);
     const menuRef = useRef<HTMLDivElement>(null);
+    const contextSelection = useRef<{ row: Element; selected: boolean } | null>(null);
     const open = pos !== null;
 
-    const close = () => setPos(null);
+    const close = () => { setPos(null); setContextOpen(false); };
     // Focus returns to the button first: a dialog the item opens hands focus back there when it closes.
     const run = (id: string) => { close(); buttonRef.current?.focus(); onSelect(id); };
 
@@ -61,18 +65,62 @@ export function RowMenuButton({ items, onSelect, name, placement = 'row', button
         if (open) { close(); return; }
         const rect = buttonRef.current?.getBoundingClientRect();
         if (!rect) return;
+        setContextOpen(false);
         setPos({ top: rect.bottom + 4, left: Math.max(8, Math.min(rect.left, window.innerWidth - MENU_WIDTH - 8)) });
     };
 
-    // Keep the menu on screen: flip it above the button when it would run off the bottom.
+    // Keep the menu on screen: context menus move inside the viewport; button menus flip above their trigger.
     useLayoutEffect(() => {
         if (!open || !menuRef.current || !buttonRef.current) return;
         const height = menuRef.current.offsetHeight;
+        if (contextOpen) {
+            setPos(p => (p ? {
+                top: Math.max(8, Math.min(p.top, window.innerHeight - height - 8)),
+                left: Math.max(8, Math.min(p.left, window.innerWidth - MENU_WIDTH - 8)),
+            } : p));
+            return;
+        }
         const rect = buttonRef.current.getBoundingClientRect();
         if (rect.bottom + 4 + height > window.innerHeight - 8) {
             setPos(p => (p ? { ...p, top: Math.max(8, rect.top - 4 - height) } : p));
         }
-    }, [open]);
+    }, [open, contextOpen]);
+
+    useEffect(() => {
+        if (!contextMenuTargetId || disabled) return;
+        const onPointerDown = (event: PointerEvent) => {
+            contextSelection.current = null;
+            if (event.button !== 2 && !(event.button === 0 && event.ctrlKey)) return;
+            const target = event.target;
+            if (!(target instanceof Element)) return;
+            const row = target.closest('[data-row-menu-context]');
+            if (row?.getAttribute('data-row-menu-context') !== contextMenuTargetId) return;
+            const selection = window.getSelection();
+            contextSelection.current = { row, selected: !!selection?.toString() && selection.containsNode(row, true) };
+        };
+        const onContextMenu = (event: MouseEvent) => {
+            const target = event.target;
+            if (!(target instanceof Element)) return;
+            if (target.closest('a')) { contextSelection.current = null; return; }
+            const row = target.closest('[data-row-menu-context]');
+            if (row?.getAttribute('data-row-menu-context') !== contextMenuTargetId) return;
+            const prior = contextSelection.current;
+            contextSelection.current = null;
+            if (prior?.row === row && prior.selected) return;
+            event.preventDefault();
+            event.stopPropagation();
+            const selection = window.getSelection();
+            if (selection?.toString() && selection.containsNode(row, true)) selection.removeAllRanges();
+            setContextOpen(true);
+            setPos({ top: event.clientY, left: event.clientX });
+        };
+        document.addEventListener('pointerdown', onPointerDown);
+        document.addEventListener('contextmenu', onContextMenu);
+        return () => {
+            document.removeEventListener('pointerdown', onPointerDown);
+            document.removeEventListener('contextmenu', onContextMenu);
+        };
+    }, [contextMenuTargetId, disabled]);
 
     useDismiss(open, [menuRef, buttonRef], close, { returnFocusTo: buttonRef });
 

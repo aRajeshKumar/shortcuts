@@ -194,8 +194,9 @@ describe('threadMenuItems', () => {
         expect(threadMenuItems(items[1], withRead).map(i => i.id)).not.toContain('read');
     });
 
-    it('offers only Pin for a remote project', () => {
-        expect(threadMenuItems(items[0], { onPin: vi.fn() }).map(i => i.id)).toEqual(['pin']);
+    it('offers every regular-chat action when the owner supplies it', () => {
+        const remote = { onMark: vi.fn(), onPopOut: vi.fn(), onRename: vi.fn(), onArchive: vi.fn(), onPin: vi.fn() };
+        expect(threadMenuItems(items[0], remote).map(i => i.id)).toEqual(['popout', 'rename', 'pin', 'resolve', 'archive']);
         expect(threadMenuItems(items[0], {})).toEqual([]);
     });
 });
@@ -273,6 +274,76 @@ describe('ThreadList', () => {
         open();
         fireEvent.click(screen.getByTestId('projects-thread-menu-archive'));
         expect(actions.onArchive).toHaveBeenCalledWith(['a']);
+    });
+
+    it('opens the same row menu on right-click', () => {
+        const { actions } = setup();
+        fireEvent.contextMenu(row('Fix export'), { clientX: 40, clientY: 60 });
+        const menu = screen.getByTestId('projects-thread-menu');
+        expect(menu).toBeInTheDocument();
+        fireEvent.keyDown(document, { key: 'e' });
+        expect(actions.onMark).toHaveBeenCalledWith('a', true);
+    });
+
+    it('keeps the browser context menu on links', () => {
+        render(<ThreadList items={[{
+            ...items[0],
+            pullRequests: [{ name: 'app', url: 'https://github.com/acme/app/pull/7' }],
+        }]} taskId={null} actions={{ onOpen: vi.fn(), onMark: vi.fn() }} />);
+        fireEvent.contextMenu(screen.getByTestId('projects-thread-pr'));
+        expect(screen.queryByTestId('projects-thread-menu')).toBeNull();
+    });
+
+    it('opens when text was selected elsewhere before the right-click', () => {
+        setup();
+        const removeAllRanges = vi.fn();
+        const selection = vi.spyOn(window, 'getSelection').mockReturnValue({
+            toString: () => 'Chat text',
+            containsNode: () => false,
+            removeAllRanges,
+        } as unknown as Selection);
+        const thread = row('Fix export');
+        fireEvent.pointerDown(thread, { button: 0, ctrlKey: true });
+        fireEvent.contextMenu(thread);
+        expect(screen.getByTestId('projects-thread-menu')).toBeInTheDocument();
+        expect(removeAllRanges).not.toHaveBeenCalled();
+        selection.mockRestore();
+    });
+
+    it('opens and clears a word selected between pointerdown and contextmenu', () => {
+        setup();
+        let text = '';
+        let inRow = false;
+        const removeAllRanges = vi.fn();
+        const selection = vi.spyOn(window, 'getSelection').mockImplementation(() => ({
+            toString: () => text,
+            containsNode: () => inRow,
+            removeAllRanges,
+        } as unknown as Selection));
+        const thread = row('Fix export');
+        fireEvent.pointerDown(thread, { button: 2 });
+        text = 'Fix';
+        inRow = true;
+        fireEvent.contextMenu(thread);
+        expect(screen.getByTestId('projects-thread-menu')).toBeInTheDocument();
+        expect(removeAllRanges).toHaveBeenCalledTimes(1);
+        selection.mockRestore();
+    });
+
+    it('keeps the browser context menu for text selected in the row before pointerdown', () => {
+        setup();
+        const removeAllRanges = vi.fn();
+        const selection = vi.spyOn(window, 'getSelection').mockReturnValue({
+            toString: () => 'Fix export',
+            containsNode: () => true,
+            removeAllRanges,
+        } as unknown as Selection);
+        const thread = row('Fix export');
+        fireEvent.pointerDown(thread, { button: 2 });
+        fireEvent.contextMenu(thread);
+        expect(screen.queryByTestId('projects-thread-menu')).toBeNull();
+        expect(removeAllRanges).not.toHaveBeenCalled();
+        selection.mockRestore();
     });
 
     it('pins a sandbox thread from its menu, and unpins a pinned one', () => {
@@ -432,7 +503,7 @@ describe('ThreadList', () => {
         expect(screen.queryByTestId('projects-thread-show-more')).toBeNull();
     });
 
-    it('shows no menu for a remote project', () => {
+    it('shows no menu when no actions apply', () => {
         render(<ThreadList items={items} taskId={null} actions={{ onOpen: vi.fn() }} />);
         expect(screen.queryByTestId('projects-thread-menu-btn')).toBeNull();
     });

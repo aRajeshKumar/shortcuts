@@ -22,8 +22,8 @@ import { releaseBackgroundReads } from '../../api/backgroundReads';
 import { RelayThreadProvider, type RelayThreadHost, type RelayThreadQuestions, type RelayThreadRef } from '../chat/conversation/relayThreadContext';
 import { NewChatArea } from '../chat/NewChatArea';
 import { ChatPreferencesProvider } from '../../contexts/ChatPreferencesContext';
-import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
-import { moveChat, setChatArchived, setChatPinned, setChatResolved } from '../../api/chatUpdates';
+import { getSpaCocClientErrorMessage } from '../../api/cocClient';
+import { moveChat, setChatArchived, setChatPinned, setChatResolved, updateChat } from '../../api/chatUpdates';
 import { rpcTargetForBaseUrl } from '../../api/rpc';
 import { isResidualTasksStatus, isSandboxClosedFailure, LOCAL_SANDBOX_SERVER_ID, type SandboxPullRequestState as PullRequestStateName } from '@plusplusoneplusplus/coc-shared/coc';
 import { SandboxPullRequestState, SandboxState, SandboxThreadState, type UpNextHold, type Project, type SandboxArtifact, type SandboxThread } from '@plusplusoneplusplus/coc-api';
@@ -265,7 +265,7 @@ export function useChatResolutions(): [Record<string, ThreadResolution>, (id: st
             .then(() => { if (save) restore(undefined); })
             .catch(err => {
                 restore(previous);
-                toast?.addToast(getSpaCocClientErrorMessage(err, tr('common.saveFailed')), 'error');
+                toast?.addToast(getSpaCocClientErrorMessage(err, resolved ? tr('projects.couldNotResolveTheThread') : tr('projects.couldNotReopenTheThread')), 'error');
             });
     }, [toast]);
     return useMemo(() => [marks, mark], [marks, mark]);
@@ -849,7 +849,7 @@ function ProjectThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
         if (open.linkId) sandbox.reload();
     };
     const back = () => setOpenId(null);
-    const local = !baseUrl;
+    const chatTarget = rpcTargetForBaseUrl(baseUrl);
     // The panel this pane sits in: an opened thread's canvases and artifacts open as its tabs.
     const panelHost = useUnifiedPanelHost();
     const canvasGuest = useMemo(() => (panelHost && open && !open.linkId ? { chatId: open.id, host: panelHost } : null), [panelHost, open?.id, open?.linkId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -880,28 +880,37 @@ function ProjectThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
         onPin: pinThread,
         onOpenArtifact: setOpenArtifact,
         ...(group ? { onRemind: remindThread } : {}),
-        ...(local ? {
-            onMark: (id: string, resolved: boolean) => {
-                const mark = () => markChat(id, resolved, id.startsWith('sandbox:') ? () => markThread(id, resolved) : undefined);
-                const tasks = resolved ? rows.find(row => row.id === id)?.upNext : undefined;
-                if (tasks) setResolveTasks({ ...tasks, ...(group && project ? { startThread: text => startProjectThread(project.workspaceId, text) } : {}), resolve: mark });
-                else mark();
-            },
-            onPopOut: (id: string) => openChatPopOut({ taskId: id, workspaceId: taskWorkspaceId(chats, id, scopeWorkspace(scope)), sourceSelectionId: selection, markPoppedOut, addToast: toast?.addToast }),
-            onRename: async (id: string, title: string) => {
-                await chatRpc(getSpaCocClient()).updateChat({ chat: { id, title }, updateMask: { paths: ['title'] } });
-                setTitles(prev => ({ ...prev, [id]: title }));
-            },
-            onArchive: (ids: string[]) => {
-                setArchived(prev => new Set([...prev, ...ids]));
-                for (const id of ids) {
-                    setChatArchived(id, true).catch(err => {
-                        setArchived(prev => { const next = new Set(prev); next.delete(id); return next; });
-                        toast?.addToast(getSpaCocClientErrorMessage(err, tr('projects.couldNotArchiveTheThread')), 'error');
-                    });
-                }
-            },
-        } : {}),
+        onPopOut: (id: string) => openChatPopOut({
+            taskId: id,
+            workspaceId: taskWorkspaceId(chats, id, scopeWorkspace(scope)),
+            sourceSelectionId: selection,
+            sourceBaseUrl: baseUrl,
+            stateKey: baseUrl ? `${selection}|${id}` : undefined,
+            markPoppedOut,
+            addToast: toast?.addToast,
+        }),
+        onMark: (id: string, resolved: boolean) => {
+            const save = id.startsWith('sandbox:')
+                ? () => markThread(id, resolved)
+                : () => setChatResolved(id, resolved, chatTarget).then(() => undefined);
+            const mark = () => markChat(id, resolved, save);
+            const tasks = resolved ? rows.find(row => row.id === id)?.upNext : undefined;
+            if (tasks) setResolveTasks({ ...tasks, ...(group && project ? { startThread: text => startProjectThread(project.workspaceId, text, baseUrl) } : {}), resolve: mark });
+            else mark();
+        },
+        onRename: async (id: string, title: string) => {
+            await updateChat(id, { title }, ['title'], chatTarget);
+            setTitles(prev => ({ ...prev, [id]: title }));
+        },
+        onArchive: (ids: string[]) => {
+            setArchived(prev => new Set([...prev, ...ids]));
+            for (const id of ids) {
+                setChatArchived(id, true, chatTarget).catch(err => {
+                    setArchived(prev => { const next = new Set(prev); next.delete(id); return next; });
+                    toast?.addToast(getSpaCocClientErrorMessage(err, tr('projects.couldNotArchiveTheThread')), 'error');
+                });
+            }
+        },
     };
     // Opens a card or link of the opened thread in the viewer its header button uses, on the server the thread runs on.
     // Its identity stays fixed: it is a context value that every turn reads, so a new one per render would redraw them all.

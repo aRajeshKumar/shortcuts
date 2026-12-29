@@ -237,7 +237,7 @@ export function groupThreads(items: readonly ThreadItem[], query: string, view: 
 export interface ThreadActions {
     onOpen: (id: string) => void;
     onMark?: (id: string, resolved: boolean) => void;
-    /** Local chats only (not sandbox threads). */
+    /** Offered only where the chat can open in a new window. */
     onPopOut?: (id: string) => void;
     onRename?: (id: string, title: string) => Promise<void>;
     onArchive?: (ids: string[]) => void;
@@ -268,8 +268,8 @@ export function reminderLabel(iso: string, now = Date.now()): string {
         : d.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
 }
 
-/** Sandbox threads live on another server: only Pin, Resolve / Reopen and reminders apply to them. */
-function isLocalChat(item: ThreadItem): boolean {
+/** Sandbox threads have project-level actions; regular chats also support rename, read state and archive. */
+function isRegularChat(item: ThreadItem): boolean {
     return !item.linkId;
 }
 
@@ -280,18 +280,18 @@ export function canResolve(item: ThreadItem): boolean {
 
 /** A row's ⋯ menu items, in Claude app order (pure, for tests). */
 export function threadMenuItems(item: ThreadItem, actions: Omit<ThreadActions, 'onOpen'>): RowMenuItem[] {
-    const local = isLocalChat(item);
+    const regular = isRegularChat(item);
     const items: RowMenuItem[] = [];
-    if (local && actions.onPopOut) items.push({ id: 'popout', label: tr('projects.openInNewWindow'), key: 'o' });
-    if (local && actions.onRename) items.push({ id: 'rename', label: tr('common.rename'), key: 'r', separatorBefore: items.length > 0 });
-    if (local && actions.onMarkRead && item.unread !== undefined) items.push({ id: 'read', label: item.unread ? tr('projects.markAsRead') : tr('projects.markAsUnread'), key: 'u' });
+    if (regular && actions.onPopOut) items.push({ id: 'popout', label: tr('projects.openInNewWindow'), key: 'o' });
+    if (regular && actions.onRename) items.push({ id: 'rename', label: tr('common.rename'), key: 'r', separatorBefore: items.length > 0 });
+    if (regular && actions.onMarkRead && item.unread !== undefined) items.push({ id: 'read', label: item.unread ? tr('projects.markAsRead') : tr('projects.markAsUnread'), key: 'u' });
     if (actions.onPin) items.push({ id: 'pin', label: item.pinnedAt ? tr('projects.unpin') : tr('projects.pin'), key: 'p' });
     if (actions.onMark && canResolve(item)) items.push({ id: 'resolve', label: item.resolved ? tr('projects.reopen') : tr('projects.resolve'), key: 'e' });
     if (actions.onRemind && !item.resolved) {
         if (item.remindAt) items.push({ id: 'remind-0', label: tr('projects.cancelReminder'), separatorBefore: true });
         else REMINDER_CHOICES.forEach((c, i) => items.push({ id: c.id, label: c.label, ...(i === 0 ? { separatorBefore: true } : {}) }));
     }
-    if (local && actions.onArchive) items.push({ id: 'archive', label: tr('common.archive'), key: 'a', separatorBefore: true });
+    if (regular && actions.onArchive) items.push({ id: 'archive', label: tr('common.archive'), key: 'a', separatorBefore: true });
     return items;
 }
 
@@ -434,6 +434,7 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                             const menuItems = threadMenuItems(item, actions);
                             return (
                                 <div key={item.id} ref={motion.ref('row', item.id)} data-testid="projects-panel-thread-item"
+                                    data-row-menu-context={menuItems.length > 0 ? item.id : undefined}
                                     {...(renaming === item.id ? {} : threadDragProps(item.id))}
                                     onMouseDown={renaming === item.id ? undefined : rowText.onMouseDown}
                                     className={cn('group/thread relative flex items-start rounded-lg hover:bg-[#ececec] dark:hover:bg-hover-dark',
@@ -466,7 +467,8 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                                     {menuItems.length > 0 && renaming !== item.id && (
                                         <div className="pointer-events-none absolute right-0 top-1.5 h-6 w-7 [@media(hover:none)]:h-9 [@media(hover:none)]:w-10 [@media(pointer:coarse)]:h-9 [@media(pointer:coarse)]:w-10">
                                             <RowMenuButton items={menuItems} onSelect={id => runMenu(item, id)} name={item.title} revealClassName="group-hover/thread:pointer-events-auto group-hover/thread:opacity-100"
-                                                buttonTestId="projects-thread-menu-btn" menuTestId="projects-thread-menu" itemTestIdPrefix="projects-thread-menu-" />
+                                                buttonTestId="projects-thread-menu-btn" menuTestId="projects-thread-menu" itemTestIdPrefix="projects-thread-menu-"
+                                                contextMenuTargetId={item.id} />
                                         </div>
                                     )}
                                 </div>

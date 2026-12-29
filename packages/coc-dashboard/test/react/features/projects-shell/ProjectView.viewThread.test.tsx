@@ -314,7 +314,7 @@ describe('open thread header actions', () => {
         render(<AppProvider><ProjectView scope={{ kind: 'project', project }} chats={chats} taskId={null} choices={[]} /></AppProvider>);
         await screen.findByTestId('mock-chat-detail-queue_local');
         chooseMark();
-        expect(setChatResolved).toHaveBeenCalledWith('queue_local', true);
+        expect(setChatResolved).toHaveBeenCalledWith('queue_local', true, expect.anything());
         expect(within(screen.getByTestId('projects-panel-thread-header')).getByRole('img', { name: 'Resolved' })).toBeTruthy();
     });
 

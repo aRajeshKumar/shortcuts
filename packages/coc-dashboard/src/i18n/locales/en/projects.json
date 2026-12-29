@@ -400,6 +400,7 @@
     "couldNotPinTheThread": "Could not pin the thread.",
     "couldNotUnpinTheThread": "Could not unpin the thread.",
     "couldNotArchiveTheThread": "Could not archive the thread.",
+    "couldNotReopenTheThread": "Could not reopen the thread.",
     "backToThreads": "Back to threads",
     "theServer": "The server",
     "serverLabelIsOfflineItsThreadsShow": "{{serverLabel}} is offline. Its threads show here when it is back.",

@@ -398,6 +398,7 @@
     "couldNotPinTheThread": "无法固定线程。",
     "couldNotUnpinTheThread": "无法取消固定线程。",
     "couldNotArchiveTheThread": "无法归档线程。",
+    "couldNotReopenTheThread": "无法重新打开线程。",
     "backToThreads": "返回线程",
     "theServer": "该服务器",
     "serverLabelIsOfflineItsThreadsShow": "{{serverLabel}} 已离线。恢复连接后，其线程会显示在这里。",

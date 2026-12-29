@@ -59,16 +59,26 @@ export function useStickToBottom(
         const pin = state.current;
         pins.set(sc, pin);
         let lastTop = sc.scrollTop;
+        let lastHeight = sc.clientHeight;
         const stick = () => {
             if (!pin.pinned || gapToBottom(sc) <= 0) return;
             sc.scrollTop = sc.scrollHeight;
             lastTop = sc.scrollTop;
+            lastHeight = sc.clientHeight;
         };
         const onScroll = () => {
             const top = sc.scrollTop;
+            // A taller scroller (a narrower layout, a closed bar) clamps the
+            // bottom position upward. Content that grew before this event
+            // fires makes that clamp look like a scroll up, which is not the
+            // user's: stay pinned and follow the growth.
+            const up = top < lastTop - 1;
+            const clamped = up && top >= lastTop - 1 - Math.max(0, sc.clientHeight - lastHeight);
             if (gapToBottom(sc) <= BOTTOM_SLACK) pin.pinned = true;
-            else if (top < lastTop - 1) pin.pinned = false;
+            else if (up && !clamped) pin.pinned = false;
             lastTop = top;
+            lastHeight = sc.clientHeight;
+            if (clamped) stick();
         };
         sc.addEventListener('scroll', onScroll, { passive: true });
         let resize: ResizeObserver | null = null;

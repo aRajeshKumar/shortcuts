@@ -16,6 +16,12 @@ const adminRedesignCss = readFileSync(
  * container instead.
  */
 describe('AdminPanel responsive layout inside the admin dialog', () => {
+    it('shows a visible keyboard focus ring on interactive admin elements', () => {
+        expect(adminRedesignCss).toMatch(
+            /\.admin-redesign :is\(button, a, \[role="button"\], summary\):focus-visible\s*\{[^}]*outline:\s*2px solid var\(--ar-accent\)[^}]*outline-offset:\s*2px/
+        );
+    });
+
     it('uses the page Save bar instead of duplicate card Save buttons', () => {
         expect(adminRedesignCss).toMatch(
             /\.ar-page:has\(\.ar-page-save-bar\)\s+\.ar-card-foot\s+\.ar-btn-primary\s*\{\s*display:\s*none/
@@ -39,6 +45,24 @@ describe('AdminPanel responsive layout inside the admin dialog', () => {
         // The toolbar rule may list more selectors (the 5-column toolbar) before its block.
         expect(adminRedesignCss).toMatch(
             /@container ar-main \(max-width: 600px\)[\s\S]*?\.aip-toolbar\s*(?:,[^{]*)?\{[^}]*grid-template-columns:\s*1fr/
+        );
+    });
+
+    it('keeps the Browser section jump bar scrollable on one line in a narrow pane', () => {
+        expect(adminRedesignCss).toMatch(
+            /@container ar-main \(max-width: 600px\)[\s\S]*?\.ar-section-jump\s*\{[^}]*flex-wrap:\s*nowrap[^}]*overflow-x:\s*auto/
+        );
+        expect(adminRedesignCss).toMatch(
+            /@container ar-main \(max-width: 600px\)[\s\S]*?\.ar-section-jump \.ar-btn\s*\{[^}]*flex-shrink:\s*0/
+        );
+    });
+
+    it('stacks provider actions below usage and wraps their metadata in a narrow pane', () => {
+        expect(adminRedesignCss).toMatch(
+            /@container ar-main \(max-width: 660px\)[\s\S]*?\.aip-row-head \.aip-row-action\s*\{[^}]*order:\s*2[^}]*flex-basis:\s*100%[^}]*justify-content:\s*flex-start[^}]*padding:\s*0 0 12px 82px/
+        );
+        expect(adminRedesignCss).toMatch(
+            /@container ar-main \(max-width: 660px\)[\s\S]*?\.aip-row-action \.aip-provider-meta\s*\{[^}]*max-width:\s*none[^}]*white-space:\s*normal[^}]*overflow-wrap:\s*anywhere/
         );
     });
 

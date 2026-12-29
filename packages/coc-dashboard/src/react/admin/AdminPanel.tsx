@@ -983,7 +983,7 @@ export function AdminPanel() {
                             {activeTab === 'voice' && (
                                 <>
                                     <SettingsCard description={tr('welcome.voiceSteps')}>
-                                        <p className="ar-muted">{tr('welcome.voiceTarget')}</p>
+                                        <p className="ar-muted ar-card-pad">{tr('welcome.voiceTarget')}</p>
                                     </SettingsCard>
                                     {!configLoading && !configError && renderVoiceFeatures()}
                                     <VoiceModelsCard addToast={addToast} />

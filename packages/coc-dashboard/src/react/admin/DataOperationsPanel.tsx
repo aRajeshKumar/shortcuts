@@ -166,7 +166,7 @@ export function DataOperationsPanel({ addToast, onDataChanged }: DataOperationsP
     return (
         <>
             <section className="ar-card">
-                <div style={{ padding: 4 }}>
+                <div className="ar-card-pad py-4">
                     <Suspense fallback={<div className="ar-section ar-hstack ar-muted"><Spinner size="sm" />{' '}{tr('common.loading')}</div>}>
                         <StorageSection />
                     </Suspense>

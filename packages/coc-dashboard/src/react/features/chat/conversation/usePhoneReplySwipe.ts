@@ -74,6 +74,7 @@ export function usePhoneReplySwipe(onReply?: () => void) {
             setSwipeOffset(from.row, from.indicator, 0);
             return;
         }
+        event.stopPropagation();
         const offset = Math.min(Math.max(dx - REPLY_SLOP, 0), REPLY_MAX_OFFSET);
         setSwipeOffset(from.row, from.indicator, offset);
     }, []);

@@ -16,9 +16,10 @@ const left = vi.fn();
 const right = vi.fn();
 const outerLeft = vi.fn();
 const outerRight = vi.fn();
+const preview = vi.fn();
 
 function Page() {
-    const outer = usePhoneSwipe({ onSwipeLeft: outerLeft, onSwipeRight: outerRight });
+    const outer = usePhoneSwipe({ onSwipeLeft: outerLeft, onSwipeRight: outerRight, onSwipeMove: preview });
     const inner = usePhoneSwipe({ onSwipeLeft: left });
     return (
         <div {...outer}>
@@ -50,6 +51,20 @@ describe('usePhoneSwipe', () => {
         expect(outerRight).toHaveBeenCalledTimes(1);
     });
 
+    it('previews only a swipe not claimed by the inner page and clears on cancel', () => {
+        render(<Page />);
+        const target = screen.getByTestId('text');
+        fireEvent.touchStart(target, { touches: [{ clientX: 300, clientY: 300 }] });
+        fireEvent.touchMove(target, { touches: [{ clientX: 220, clientY: 300 }] });
+        expect(preview).not.toHaveBeenCalledWith(-80);
+        fireEvent.touchCancel(target);
+        fireEvent.touchStart(target, { touches: [{ clientX: 100, clientY: 300 }] });
+        fireEvent.touchMove(target, { touches: [{ clientX: 180, clientY: 300 }] });
+        expect(preview).toHaveBeenLastCalledWith(80);
+        fireEvent.touchCancel(target);
+        expect(preview).toHaveBeenLastCalledWith(null);
+    });
+
     it('ignores short, slanted and screen-edge touches', () => {
         render(<Page />);
         swipe('text', [300, 300], [270, 300]);
@@ -57,6 +72,20 @@ describe('usePhoneSwipe', () => {
         swipe('text', [5, 300], [200, 300]);
         expect(left).not.toHaveBeenCalled();
         expect(outerRight).not.toHaveBeenCalled();
+    });
+
+    it('keeps the time limit for pages without a drag preview', () => {
+        vi.useFakeTimers();
+        try {
+            render(<Page />);
+            const target = screen.getByTestId('text');
+            fireEvent.touchStart(target, { touches: [{ clientX: 300, clientY: 300 }] });
+            vi.advanceTimersByTime(800);
+            fireEvent.touchEnd(target, { changedTouches: [{ clientX: 150, clientY: 300 }] });
+            expect(left).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('leaves text fields, swipeable rows and sideways scrollers alone', () => {

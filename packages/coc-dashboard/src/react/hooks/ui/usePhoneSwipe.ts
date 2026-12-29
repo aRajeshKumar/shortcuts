@@ -19,6 +19,11 @@ export interface PhoneSwipeOptions {
     onSwipeLeft?: () => void;
     /** The finger moved right: go back. */
     onSwipeRight?: () => void;
+    /** Preview the available direction as the finger moves; null clears the preview. */
+    onSwipeMove?: (dx: number | null) => void;
+    /** Finish a previewed drag using its distance and duration. */
+    onSwipeEnd?: (dx: number, duration: number) => void;
+    onSwipeCancel?: () => void;
 }
 
 interface Start {
@@ -49,7 +54,7 @@ function readStart(target: Element, root: Element): Omit<Start, 'x' | 'y' | 'at'
     return { target, scrollsOnLeft, scrollsOnRight };
 }
 
-export function usePhoneSwipe({ onSwipeLeft, onSwipeRight }: PhoneSwipeOptions) {
+export function usePhoneSwipe({ onSwipeLeft, onSwipeRight, onSwipeMove, onSwipeEnd, onSwipeCancel }: PhoneSwipeOptions) {
     const { isMobile } = useBreakpoint();
     const start = useRef<Start | null>(null);
 
@@ -57,18 +62,54 @@ export function usePhoneSwipe({ onSwipeLeft, onSwipeRight }: PhoneSwipeOptions) 
     return {
         onTouchStart: (e: React.TouchEvent) => {
             start.current = null;
+            onSwipeMove?.(null);
             if (e.touches.length !== 1) {return;}
             const { clientX: x, clientY: y } = e.touches[0];
             if (x < PHONE_SWIPE_EDGE || x > window.innerWidth - PHONE_SWIPE_EDGE) {return;}
             const read = readStart(e.target as Element, e.currentTarget);
             if (read) {start.current = { x, y, at: Date.now(), ...read };}
         },
+        onTouchMoveCapture: () => { onSwipeMove?.(null); },
+        onTouchMove: (e: React.TouchEvent) => {
+            const from = start.current;
+            const touch = e.touches[0];
+            if (!from || e.touches.length !== 1 || !touch || (!onSwipeMove && Date.now() - from.at > MAX_DURATION_MS)) {return;}
+            const dx = touch.clientX - from.x;
+            const dy = touch.clientY - from.y;
+            if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.5 || window.getSelection()?.toString()) {return;}
+            const action = dx < 0
+                ? (from.scrollsOnLeft ? undefined : onSwipeLeft)
+                : (from.scrollsOnRight ? undefined : onSwipeRight);
+            if (!action) {return;}
+            e.stopPropagation();
+            onSwipeMove?.(dx);
+        },
+        onTouchEndCapture: () => {
+            const from = start.current;
+            if (from && onSwipeMove) {
+                setTimeout(() => { if (start.current === from) { start.current = null; if (onSwipeCancel) {onSwipeCancel();} else {onSwipeMove(null);} } }, 0);
+            }
+        },
         onTouchEnd: (e: React.TouchEvent) => {
             const from = start.current;
             start.current = null;
-            if (!from || Date.now() - from.at > MAX_DURATION_MS) {return;}
-            const dx = e.changedTouches[0].clientX - from.x;
-            const dy = e.changedTouches[0].clientY - from.y;
+            if (!from) {return;}
+            const duration = Date.now() - from.at;
+            const touch = e.changedTouches[0];
+            if (!touch) {onSwipeCancel?.(); return;}
+            const dx = touch.clientX - from.x;
+            const dy = touch.clientY - from.y;
+            if (onSwipeEnd) {
+                if (Math.abs(dx) >= 10 && Math.abs(dx) >= Math.abs(dy) * 1.5 && !window.getSelection()?.toString()) {
+                    const action = dx < 0
+                        ? (from.scrollsOnLeft ? undefined : onSwipeLeft)
+                        : (from.scrollsOnRight ? undefined : onSwipeRight);
+                    if (action) { e.stopPropagation(); onSwipeEnd(dx, duration); return; }
+                }
+                onSwipeCancel?.();
+                return;
+            }
+            if (duration > MAX_DURATION_MS) {return;}
             if (Math.abs(dx) < PHONE_SWIPE_DISTANCE || Math.abs(dx) < Math.abs(dy) * 1.5) {return;}
             if (window.getSelection()?.toString()) {return;}
             const action = dx < 0
@@ -78,6 +119,7 @@ export function usePhoneSwipe({ onSwipeLeft, onSwipeRight }: PhoneSwipeOptions) 
             e.stopPropagation();
             action();
         },
+        onTouchCancelCapture: () => { if (onSwipeCancel) {onSwipeCancel();} else {onSwipeMove?.(null);} },
         onTouchCancel: () => { start.current = null; },
     };
 }

@@ -101,7 +101,7 @@ test.describe('Mobile chat layout', () => {
             // Tapping the backdrop closes a reopened drawer.
             await menu.tap();
             await expect(drawer).toBeVisible();
-            await page.getByTestId('projects-sidebar-backdrop').tap({ position: { x: 10, y: 10 } });
+            await page.getByTestId('projects-sidebar-backdrop').tap({ position: { x: MOBILE.width - 10, y: 10 } });
             await expect(drawer).toHaveCount(0);
         } finally {
             cleanup();

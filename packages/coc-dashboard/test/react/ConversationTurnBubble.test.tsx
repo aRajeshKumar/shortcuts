@@ -42,9 +42,10 @@ function makeTurn(overrides: Partial<ClientConversationTurn> = {}): ClientConver
 const reply = vi.fn();
 const pageLeft = vi.fn();
 const pageRight = vi.fn();
+const pagePreview = vi.fn();
 
 function PhoneConversation() {
-    const pageSwipe = usePhoneSwipe({ onSwipeLeft: pageLeft, onSwipeRight: pageRight });
+    const pageSwipe = usePhoneSwipe({ onSwipeLeft: pageLeft, onSwipeRight: pageRight, onSwipeMove: pagePreview });
     return (
         <div {...pageSwipe}>
             <ConversationTurnBubble turn={makeTurn()} onReplyToSelection={reply} />
@@ -217,6 +218,7 @@ describe('ConversationTurnBubble — phone swipe to reply', () => {
         reply.mockClear();
         pageLeft.mockClear();
         pageRight.mockClear();
+        pagePreview.mockClear();
     });
 
     afterEach(() => {
@@ -230,6 +232,7 @@ describe('ConversationTurnBubble — phone swipe to reply', () => {
 
         expect(reply).toHaveBeenCalledWith('Hello world', false);
         expect(pageRight).not.toHaveBeenCalled();
+        expect(pagePreview).not.toHaveBeenCalledWith(80);
         expect((screen.getByText('Hello world').closest('.chat-message') as HTMLElement).style.transform).toBe('');
     });
 
@@ -239,6 +242,7 @@ describe('ConversationTurnBubble — phone swipe to reply', () => {
 
         expect(reply).not.toHaveBeenCalled();
         expect(pageRight).toHaveBeenCalledOnce();
+        expect(pagePreview).toHaveBeenCalledWith(180);
     });
 
     it('leaves left, vertical, edge and desktop gestures alone', () => {

@@ -123,6 +123,12 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const [importFile, setImportFile] = useState<File | null>(null);
     const { isMobile } = useBreakpoint();
     const [drawerOpen, setDrawerOpen] = useState(false);
+    const [drawerDragging, setDrawerDragging] = useState(false);
+    const drawerDraggingRef = useRef(false);
+    const drawerOffsetRef = useRef(0);
+    const drawerContentRef = useRef<HTMLDivElement | null>(null);
+    const drawerBackdropRef = useRef<HTMLButtonElement | null>(null);
+    const drawerTimerRef = useRef<ReturnType<typeof setTimeout>>();
     // Project notifications (browser only; the desktop app shows its own).
     useEffect(() => startProjectNotifications(), []);
     // macOS desktop app: no native title bar (hiddenInset), so this shell must supply the drag area that moves the
@@ -135,18 +141,88 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     }, []);
 
     // On phones the sidebar is a drawer; any navigation closes it.
-    useEffect(() => { setDrawerOpen(false); }, [route]);
-    useEffect(() => { if (!isMobile) {setDrawerOpen(false);} }, [isMobile]);
+    useEffect(() => { setDrawerOpen(false); setDrawerDragging(false); drawerDraggingRef.current = false; clearTimeout(drawerTimerRef.current); }, [route]);
+    useEffect(() => { if (!isMobile) {setDrawerOpen(false); setDrawerDragging(false); drawerDraggingRef.current = false; clearTimeout(drawerTimerRef.current);} }, [isMobile]);
+    useEffect(() => () => clearTimeout(drawerTimerRef.current), []);
     // The button that opened the drawer gets focus back when it closes without navigating.
     const drawerOpenerRef = useRef<HTMLElement | null>(null);
     const closeDrawer = useCallback(() => {
         setDrawerOpen(false);
+        setDrawerDragging(false);
+        drawerDraggingRef.current = false;
+        clearTimeout(drawerTimerRef.current);
         const opener = drawerOpenerRef.current;
         (opener?.isConnected ? opener : document.querySelector<HTMLElement>('[data-testid="projects-menu-btn"]'))?.focus();
     }, []);
+    const drawerWidth = () => Math.min(320, window.innerWidth * 0.85);
+    const paintDrawer = useCallback((offset: number, animate = false) => {
+        const width = Math.min(320, window.innerWidth * 0.85);
+        const clamped = Math.max(0, Math.min(width, offset));
+        drawerOffsetRef.current = clamped;
+        const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        const transition = animate && !reduced ? '180ms ease-out' : null;
+        if (drawerContentRef.current) {
+            drawerContentRef.current.style.transition = transition ? `transform ${transition}` : 'none';
+            drawerContentRef.current.style.transform = `translateX(${clamped - width}px)`;
+        }
+        if (drawerBackdropRef.current) {
+            drawerBackdropRef.current.style.transition = transition ? `opacity ${transition}` : 'none';
+            drawerBackdropRef.current.style.opacity = String(clamped / width);
+        }
+    }, []);
+    const setDrawerContent = useCallback((element: HTMLDivElement | null) => {
+        drawerContentRef.current = element;
+        if (element && drawerDraggingRef.current) {paintDrawer(drawerOffsetRef.current);}
+    }, [paintDrawer]);
+    const setDrawerBackdrop = useCallback((element: HTMLButtonElement | null) => {
+        drawerBackdropRef.current = element;
+        if (element && drawerDraggingRef.current) {paintDrawer(drawerOffsetRef.current);}
+    }, [paintDrawer]);
+    const previewDrawer = useCallback((dx: number | null) => {
+        if (dx === null && !drawerDraggingRef.current) {return;}
+        if (dx !== null) {clearTimeout(drawerTimerRef.current);}
+        if (!drawerDraggingRef.current) {
+            clearTimeout(drawerTimerRef.current);
+            drawerDraggingRef.current = true;
+            setDrawerDragging(true);
+        }
+        paintDrawer((drawerOpen ? Math.min(320, window.innerWidth * 0.85) : 0) + (dx ?? 0));
+    }, [drawerOpen, paintDrawer]);
+    const finishDrawer = useCallback((open: boolean) => {
+        if (!drawerDraggingRef.current) {
+            if (open) {drawerOpenerRef.current = null; setDrawerOpen(true);} else {closeDrawer();}
+            return;
+        }
+        paintDrawer(open ? Math.min(320, window.innerWidth * 0.85) : 0, true);
+        if (open) {drawerOpenerRef.current = null;}
+        setDrawerOpen(open);
+        if (!open && drawerOpen) {
+            const opener = drawerOpenerRef.current;
+            (opener?.isConnected ? opener : document.querySelector<HTMLElement>('[data-testid="projects-menu-btn"]'))?.focus();
+        }
+        clearTimeout(drawerTimerRef.current);
+        const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        drawerTimerRef.current = setTimeout(() => {
+            drawerDraggingRef.current = false;
+            setDrawerDragging(false);
+        }, reduced ? 0 : 180);
+    }, [closeDrawer, drawerOpen, paintDrawer]);
+    const endDrawerSwipe = useCallback((dx: number, duration: number) => {
+        const quick = duration <= 700 && Math.abs(dx) >= 60;
+        const offset = Math.max(0, Math.min(drawerWidth(), (drawerOpen ? drawerWidth() : 0) + dx));
+        finishDrawer(quick ? dx > 0 : offset >= drawerWidth() / 2);
+    }, [drawerOpen, finishDrawer]);
     // As in the iOS app: swipe right for the sidebar, left to put it away.
-    const openDrawerSwipe = usePhoneSwipe({ onSwipeRight: () => { drawerOpenerRef.current = null; setDrawerOpen(true); } });
-    const closeDrawerSwipe = usePhoneSwipe({ onSwipeLeft: closeDrawer });
+    const openDrawerSwipe = usePhoneSwipe({
+        onSwipeRight: () => { drawerOpenerRef.current = null; setDrawerOpen(true); },
+        onSwipeMove: previewDrawer,
+        onSwipeEnd: endDrawerSwipe,
+        onSwipeCancel: () => { if (drawerDraggingRef.current) {finishDrawer(drawerOpen);} },
+    });
+    const closeDrawerSwipe = usePhoneSwipe({
+        onSwipeLeft: closeDrawer, onSwipeMove: previewDrawer, onSwipeEnd: endDrawerSwipe,
+        onSwipeCancel: () => { if (drawerDraggingRef.current) {finishDrawer(drawerOpen);} },
+    });
     useEffect(() => {
         if (!drawerOpen) return undefined;
         const onKey = (event: KeyboardEvent) => {
@@ -453,11 +529,15 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
                     data-testid="projects-mac-titlebar" aria-hidden="true" />
             )}
             {!isMobile && !sidebarCollapsed && sidebar}
-            {isMobile && drawerOpen && (
-                <div className="fixed inset-0 z-[1000] flex" data-testid="projects-sidebar-drawer" {...closeDrawerSwipe}>
-                    {sidebar}
+            {isMobile && (drawerOpen || drawerDragging) && (
+                <div className={cn('fixed inset-0 z-[1000] flex', !drawerOpen && 'pointer-events-none')} data-testid="projects-sidebar-drawer"
+                    ref={element => { if (element) {element.inert = !drawerOpen;} }}
+                    aria-hidden={!drawerOpen || undefined} {...closeDrawerSwipe}>
                     <button type="button" aria-label={tr('projects.closeProjectsMenu')} data-testid="projects-sidebar-backdrop"
-                        onClick={closeDrawer} className="min-w-0 flex-1 bg-black/30" />
+                        ref={setDrawerBackdrop} onClick={closeDrawer} className="absolute inset-0 bg-black/30" tabIndex={drawerOpen ? undefined : -1} />
+                    <div ref={setDrawerContent} className="relative flex flex-none" data-testid="projects-sidebar-drawer-content">
+                        {sidebar}
+                    </div>
                 </div>
             )}
             <main className="flex min-w-0 flex-1 flex-col" {...openDrawerSwipe}>

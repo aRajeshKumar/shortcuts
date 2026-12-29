@@ -486,6 +486,9 @@ message ListExtensionsRequest {
   bool skill_conflicts = 12;
   // Skills without repo_id: include all enabled Global skill sources.
   bool global_skill_sources = 13;
+  // Agent providers: also ask each provider that is turned on for the account
+  // it uses (agent_provider.account). This starts its tool.
+  bool provider_accounts = 14;
 }
 
 message SkillConflict {

@@ -11,10 +11,14 @@ const mocks = vi.hoisted(() => ({
     checkClaudeProxy: vi.fn(),
     fetchProviderQuota: vi.fn(),
     applyRuntimeConfigPatch: vi.fn(),
-    api: { list: vi.fn(), sdkAvailability: vi.fn(), installProvider: vi.fn(), getProviderInstallStatus: vi.fn() },
+    fetchRemoteServers: vi.fn(),
+    remoteAccounts: vi.fn(),
+    api: { accounts: vi.fn(), list: vi.fn(), sdkAvailability: vi.fn(), installProvider: vi.fn(), getProviderInstallStatus: vi.fn() },
 }));
 vi.mock('../../../src/react/api/settings', async original => ({ ...await original<object>(), updateServerConfig: mocks.updateServerConfig, checkClaudeProxy: mocks.checkClaudeProxy }));
-vi.mock('../../../src/react/api/agentProviders', async original => ({ ...await original<object>(), agentProvidersApi: () => mocks.api }));
+vi.mock('../../../src/react/api/agentProviders', async original => ({ ...await original<object>(), agentProvidersApi: (client: { options: { baseUrl?: string } }) =>
+    client.options.baseUrl ? { accounts: () => mocks.remoteAccounts(client.options.baseUrl) } : mocks.api }));
+vi.mock('../../../src/react/utils/serverRegistry', async original => ({ ...await original<object>(), fetchRemoteServers: mocks.fetchRemoteServers }));
 vi.mock('../../../src/react/shared/useAgentProvidersQuota', async original => ({ ...await original<object>(), fetchProviderQuota: mocks.fetchProviderQuota }));
 vi.mock('../../../src/react/utils/config', async original => ({ ...await original<object>(), applyRuntimeConfigPatch: mocks.applyRuntimeConfigPatch }));
 
@@ -51,6 +55,8 @@ beforeEach(() => {
     window.location.hash = '';
     mocks.updateServerConfig.mockResolvedValue({ restartRequired: false });
     mocks.fetchProviderQuota.mockResolvedValue(quotaList([]));
+    mocks.fetchRemoteServers.mockResolvedValue([]);
+    mocks.api.accounts.mockResolvedValue({});
     mocks.api.sdkAvailability.mockResolvedValue({ claude: { available: true }, codex: { available: true }, freehand: { available: true } });
     mocks.api.list.mockResolvedValue({ providers: [{ id: 'claude', installStatus: 'installed' }, { id: 'codex', installStatus: 'installed' }] });
     mocks.api.installProvider.mockResolvedValue({ status: 'installing' });
@@ -269,6 +275,75 @@ describe('provider rows', () => {
         await click('provider-open-codex');
         await click('provider-models-codex');
         expect(window.location.hash).toBe('#admin/models?provider=codex');
+    });
+});
+
+describe('accounts', () => {
+    const account = (source: string, name = '', extra: object = {}) => ({ source, name, variable: '', error: '', ...extra });
+    const status = (id: string) => screen.getByTestId(`provider-status-${id}`);
+
+    it('names the account on the row, and warns when a provider is signed out', async () => {
+        mocks.api.accounts.mockResolvedValue({ copilot: account('sign-in', 'octocat'), codex: account(''), claude: account('', '', { error: 'it did not answer' }) });
+        await show();
+        expect(status('copilot').textContent).toBe('Ready · octocat');
+        expect(status('codex')).toHaveTextContent('Signed out');
+        expect(status('codex')).toHaveClass('is-warn');
+        expect(status('claude')).toHaveTextContent("Couldn't check the account");
+        expect(screen.getByTestId('provider-problem-claude')).toHaveTextContent('it did not answer');
+    });
+
+    it.each([
+        [account('sign-in', 'octocat'), 'octocat'],
+        [account('sign-in'), 'Signed in'],
+        [account('gh-cli', 'octocat'), "octocatFrom the GitHub command line (gh)"],
+        [account('environment', 'octocat', { variable: 'GH_TOKEN' }), "octocatFrom GH_TOKEN in CoC's environment"],
+        [account('environment'), "Token in the environmentFrom CoC's environment"],
+        [account('api-key'), 'API key'],
+        [account('cloud'), 'Cloud credentials'],
+        [account('not-needed'), 'No account needed'],
+    ])('says where it comes from: %o', async (copilot, text) => {
+        mocks.api.accounts.mockResolvedValue({ copilot });
+        await show();
+        await click('provider-open-copilot');
+        expect(screen.getByTestId('provider-account-copilot').textContent).toBe(text);
+    });
+
+    it('asks again on Refresh and after a provider is turned on', async () => {
+        await show();
+        expect(mocks.api.accounts).toHaveBeenCalledTimes(1);
+        await click('btn-refresh-quota');
+        expect(mocks.api.accounts).toHaveBeenCalledTimes(2);
+        await click('toggle-codex-enabled');
+        expect(mocks.api.accounts).toHaveBeenCalledTimes(2);
+        await click('toggle-codex-enabled');
+        expect(mocks.api.accounts).toHaveBeenCalledTimes(3);
+    });
+
+    it('shows no other computers when there are none', async () => {
+        await show();
+        expect(screen.queryByTestId('provider-computers')).toBeNull();
+    });
+
+    it('lists the accounts on the other computers, and why one does not say', async () => {
+        const server = (id: string, extra: object = {}) => ({ id, label: id, kind: 'ssh', host: id, status: 'online', effectiveUrl: `http://${id}.test`, ...extra });
+        mocks.fetchRemoteServers.mockResolvedValue([server('arm'), server('old'), server('broken'), server('asleep', { status: 'offline' }), { ...server('down', { status: 'offline', url: 'http://broken.test' }), kind: 'url' }]);
+        mocks.remoteAccounts.mockImplementation(async (url: string) => {
+            if (url.includes('broken')) throw new Error('refused');
+            return url.includes('arm') ? { copilot: account('gh-cli', 'other'), codex: account('') } : {};
+        });
+        await show();
+        const row = (id: string) => screen.getByTestId(`provider-computer-${id}`);
+        await waitFor(() => expect(row('arm')).toHaveTextContent('other'));
+        expect(within(row('arm')).getAllByRole('cell').map(cell => cell.textContent)).toEqual([
+            "otherFrom the GitHub command line (gh)", 'Signed out', 'Off',
+        ]);
+        expect(row('old')).toHaveTextContent('Update CoC there to see its accounts');
+        expect(row('broken')).toHaveTextContent('refused');
+        expect(row('asleep')).toHaveTextContent('Offline');
+        expect(row('down')).toHaveTextContent('Offline');
+        expect(mocks.remoteAccounts).toHaveBeenCalledTimes(4);
+        await click('btn-refresh-quota');
+        await waitFor(() => expect(mocks.remoteAccounts).toHaveBeenCalledTimes(8));
     });
 });
 

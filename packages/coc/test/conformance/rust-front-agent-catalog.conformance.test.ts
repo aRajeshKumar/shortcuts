@@ -30,7 +30,7 @@ const CODEX_MODELS = [
     { slug: 'hidden', display_name: 'Hidden', visibility: 'hide' },
 ];
 
-type Listed = { extensions: Array<{ id: string; agentProvider: { models?: Array<{ id: string; name?: string }>; available?: boolean; sdkAvailable?: boolean; installStatus?: string; installError?: string; quota?: { snapshots?: Array<{ type: string }>; error?: string } } }>; quotaUpdatedAt?: string };
+type Listed = { extensions: Array<{ id: string; agentProvider: { models?: Array<{ id: string; name?: string }>; available?: boolean; sdkAvailable?: boolean; installStatus?: string; installError?: string; account?: object; quota?: { snapshots?: Array<{ type: string }>; error?: string } } }>; quotaUpdatedAt?: string };
 
 /** `models` is here for its own test: the rest of the file stays as it is. */
 const SETTINGS = 'copilot:\n  transformTransport: sdk\ncodex:\n  enabled: true\nmodels:\n  providers:\n    codex:\n      enabled: [gpt-x]\n';
@@ -104,7 +104,7 @@ describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped
         fs.mkdirSync(path.join(dir, 'home/.copilot'), { recursive: true });
         fs.writeFileSync(path.join(dir, 'home/.copilot/mcp-config.json'), JSON.stringify({ mcpServers: { mine: { type: 'local', command: 'my-server', args: ['--x'], tools: ['*'] } } }));
         front = await startWithoutNode(dir, 'ws', {}, SETTINGS, {
-            COPILOT_HOME: path.join(root, 'copilot'), COPILOT_GITHUB_TOKEN: '', FAKE_COPILOT_LAST_LINE: '', FAKE_CLAUDE_LAST_LINE: '',
+            COPILOT_HOME: path.join(root, 'copilot'), COPILOT_GITHUB_TOKEN: '', GH_TOKEN: '', GITHUB_TOKEN: '', FAKE_COPILOT_LAST_LINE: '', FAKE_CLAUDE_LAST_LINE: '',
             FAKE_COPILOT_LOG: toolLog(), FAKE_CLAUDE_LOG: toolLog(), FAKE_CODEX_LOG: toolLog(), FAKE_LOG_PARAMS: '1',
             npm_config_registry: `http://127.0.0.1:${(registry.address() as AddressInfo).port}`,
         });
@@ -140,6 +140,30 @@ describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped
         extra({ FAKE_COPILOT_QUOTA: 'fail' });
         const failed = await post<Listed>('listExtensions', { ...PROVIDERS, providerQuota: true, refresh: true });
         expect(failed.extensions[0].agentProvider.quota?.error).toBe('not signed in');
+    }, 60_000);
+
+    it('lists whose account each one uses', async () => {
+        const accounts = async (env: Record<string, string>) => {
+            extra(env);
+            return (await post<Listed>('listExtensions', { ...PROVIDERS, providerAccounts: true })).extensions.map(x => x.agentProvider.account);
+        };
+        // Freehand is turned off.
+        expect(await accounts({ FAKE_COPILOT_AUTH: 'user' })).toEqual([
+            { name: 'someone', source: 'sign-in' }, { name: 'codex@example.com', source: 'sign-in' }, { name: 'claude@example.com', source: 'sign-in' }, undefined,
+        ]);
+        expect((await accounts({ FAKE_COPILOT_AUTH: 'gh-cli' }))[0]).toEqual({ name: 'someone', source: 'gh-cli' });
+        expect((await accounts({ FAKE_COPILOT_AUTH: 'env' }))[0]).toEqual({ name: 'someone', source: 'environment', variable: 'GH_TOKEN' });
+        expect((await accounts({}))[0]).toEqual({});
+        expect((await accounts({ FAKE_COPILOT_AUTH: 'fail' }))[0]).toEqual({ error: expect.stringContaining('no auth') });
+        // Its own sign-in, which it left alone for GitHub CLI's: CoC hands it over.
+        fs.mkdirSync(path.join(root, 'copilot'), { recursive: true });
+        const config = path.join(root, 'copilot/config.json');
+        const user = { host: 'https://github.com', login: 'someone' };
+        fs.writeFileSync(config, JSON.stringify({ copilotTokens: { 'https://github.com:someone': 'gho_made_up' }, loggedInUsers: [user], lastLoggedInUser: user }));
+        expect((await accounts({ FAKE_COPILOT_AUTH: 'gh-cli' }))[0]).toEqual({ name: 'someone', source: 'sign-in' });
+        fs.rmSync(config);
+        // Only when asked, because it starts the tools.
+        expect((await post<Listed>('listExtensions', PROVIDERS)).extensions.map(x => x.agentProvider.account)).toEqual([undefined, undefined, undefined, undefined]);
     }, 60_000);
 
     it('saves model settings, and refuses wrong ones', async () => {

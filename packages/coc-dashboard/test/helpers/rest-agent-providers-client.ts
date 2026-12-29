@@ -28,6 +28,11 @@ export class RestAgentProvidersClient {
     return this.transport.request<AgentProvidersResponse>('/agent-providers');
   }
 
+  /** The REST server of these tests names no accounts. */
+  async accounts(): Promise<Record<string, never>> {
+    return {};
+  }
+
   sdkAvailability(): Promise<Record<string, { available: boolean; error?: string }>> {
     return this.transport.request<Record<string, { available: boolean; error?: string }>>('/admin/providers/availability');
   }

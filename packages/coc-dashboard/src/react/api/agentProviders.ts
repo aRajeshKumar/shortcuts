@@ -4,7 +4,7 @@
  * caller holds.
  */
 
-import { ExtensionKind, type EffortTier, type Extension } from '@plusplusoneplusplus/coc-api';
+import { ExtensionKind, type EffortTier, type Extension, type ProviderAccount } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from './coc-client';
 import type { AgentProviderStatus, AgentProvidersResponse, ModelQueryRequest, ProviderEffortTiersResponse, ProviderInstallStatus, ProviderModelQueryResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { Code, ConnectError } from '@connectrpc/connect';
@@ -25,6 +25,8 @@ export interface ProviderInstallResponse {
 type EffortTierKey = 'very-low' | 'low' | 'medium' | 'high';
 type EffortTiersInput = Partial<Record<EffortTierKey, { model: string; reasoningEffort?: string | null }>>;
 
+export type ProviderAccounts = Record<string, ProviderAccount>;
+
 export interface AgentProvidersApi {
     /** Every provider, turned off or not, with its live status. */
     list(): Promise<AgentProvidersResponse>;
@@ -34,6 +36,8 @@ export interface AgentProvidersApi {
     /** Full-map replace: tiers left out fall back to the provider defaults. */
     replaceEffortTiers(provider: string, effortTiers: EffortTiersInput): Promise<ProviderEffortTiersResponse>;
     queryModel(provider: string, request: ModelQueryRequest): Promise<ProviderModelQueryResponse>;
+    /** The account of each provider that is turned on, by provider id. Starts their tools; an older server names none. */
+    accounts(): Promise<ProviderAccounts>;
     /** Each provider's own SDK check, turned-off providers too, by provider id. */
     sdkAvailability(): Promise<Record<string, { available: boolean; error?: string }>>;
 }
@@ -73,7 +77,7 @@ export function providerTargetOf(client: Pick<CocClient, 'options'>): ProviderRp
 
 export function agentProvidersApi(client: Pick<CocClient, 'options'>): AgentProvidersApi {
     const target = providerTargetOf(client);
-    const statuses = (flags: { checkSdk?: boolean } = {}) => call(target,
+    const statuses = (flags: { checkSdk?: boolean; providerAccounts?: boolean } = {}) => call(target,
         async c => (await c.listExtensions({ kinds: [ExtensionKind.PROVIDER], ...flags })).extensions);
     const tiersOf = (provider: string, p: { effortTiers: Record<string, EffortTier>; effortTierDefaults: Record<string, EffortTier> }): ProviderEffortTiersResponse => ({
         provider, effortTiers: toTierMap(p.effortTiers), defaults: toTierMap(p.effortTierDefaults) as ProviderEffortTiersResponse['defaults'],
@@ -81,6 +85,11 @@ export function agentProvidersApi(client: Pick<CocClient, 'options'>): AgentProv
     return {
         async list() {
             return afterOpenChat(async () => ({ providers: (await statuses()).map(toProviderStatus) }));
+        },
+
+        async accounts() {
+            return Object.fromEntries((await statuses({ providerAccounts: true }))
+                .flatMap(x => x.agentProvider?.account ? [[keyOf(x), x.agentProvider.account]] : []));
         },
 
         async sdkAvailability() {

@@ -160,6 +160,8 @@ async function handle(msg) {
             notify('thread/closed', { threadId });
             return;
         }
+        case 'account/read':
+            return send({ id: msg.id, result: JSON.parse(process.env.FAKE_ACCOUNT ?? '{"account":{"type":"chatgpt","email":"codex@example.com","planType":"plus"},"requiresOpenaiAuth":true}') });
         case 'account/rateLimits/read': {
             const mode = process.env.FAKE_RPC;
             if (mode === 'exit') { process.stderr.write('not signed in'); process.exit(2); }

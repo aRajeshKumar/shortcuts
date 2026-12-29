@@ -16,7 +16,8 @@
 //   models.list        -> two models; the first one's name says whose sign-in it is
 //   account.getQuota   -> a plan's usage; with FAKE_COPILOT_QUOTA=fail an error
 //   account.getCurrentAuth -> { authInfo } of the type FAKE_COPILOT_AUTH, or null;
-//                         an error with FAKE_COPILOT_AUTH=fail
+//                         an error with FAKE_COPILOT_AUTH=fail; started with
+//                         --auth-token-env, that of the token
 //   account.getAllUsers -> two accounts; the signed-in one has FAKE_COPILOT_TOKEN
 //
 // Sessions, for scripted chat turns (coc's Copilot turn parity test):
@@ -102,6 +103,12 @@ function write(message) {
 }
 
 const account = { host: 'https://github.com', login: 'someone' };
+/** A token that was handed over names its account in `copilotUser` only. */
+const currentAuth = () => {
+    if (process.argv.includes('--auth-token-env')) {return { type: 'token', host: account.host, copilotUser: { login: account.login } };}
+    const type = process.env.FAKE_COPILOT_AUTH;
+    return type ? { type, ...account, ...(type === 'env' ? { envVar: 'GH_TOKEN' } : {}) } : null;
+};
 const waiting = new Map();
 let buffer = Buffer.alloc(0);
 let serverIds = 1;
@@ -573,7 +580,7 @@ function onMessage(message) {
             if (process.env.FAKE_COPILOT_AUTH === 'fail') {
                 write({ jsonrpc: '2.0', id, error: { code: -32000, message: 'no auth' } });
             } else {
-                write({ jsonrpc: '2.0', id, result: { authInfo: process.env.FAKE_COPILOT_AUTH ? { type: process.env.FAKE_COPILOT_AUTH, ...account } : null } });
+                write({ jsonrpc: '2.0', id, result: { authInfo: currentAuth() } });
             }
             break;
         case 'fail':

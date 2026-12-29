@@ -48,6 +48,27 @@ message AgentProvider {
   // its installed package; empty when it is not installed or CoC does not
   // install it (Copilot, Freehand).
   string tool_version = 15;
+  // List with provider_accounts: the account its chats use on this server;
+  // unset for a provider that is turned off or has no account (Freehand).
+  optional ProviderAccount account = 16;
+}
+
+// The account a provider's tool is signed in with on this server. Never a
+// token.
+message ProviderAccount {
+  // GitHub login or email; empty when signed out, and for a sign-in that names
+  // nobody (an API key).
+  string name = 1;
+  // How it is signed in: "sign-in" (the provider's own), "gh-cli" (Copilot
+  // takes the GitHub CLI's account), "environment" (a token set in the server's
+  // environment, which wins over a sign-in), "api-key", "cloud" (a cloud
+  // provider's credentials), "not-needed" (a proxy or other backend that wants
+  // no account); empty = signed out.
+  string source = 2;
+  // The environment variable, when it is known.
+  string variable = 3;
+  // Set when the account could not be read; the other fields are then empty.
+  string error = 4;
 }
 
 // A provider account's quota, from the server's quota cache.

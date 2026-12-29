@@ -93,9 +93,27 @@ pub fn read_rate_limits(
     spawn: &CodexAppServerSpawnOptions,
     timeout: Duration,
 ) -> Result<Option<String>, String> {
+    ask(spawn, "account/rateLimits/read", "rate limits", timeout)
+}
+
+/// `account/read`, answered like [`read_rate_limits`]. It renews no token.
+pub fn read_account(
+    spawn: &CodexAppServerSpawnOptions,
+    timeout: Duration,
+) -> Result<Option<String>, String> {
+    ask(spawn, "account/read", "the account", timeout)
+}
+
+/// One request without params; `what` it reads is named in an error.
+fn ask(
+    spawn: &CodexAppServerSpawnOptions,
+    method: &str,
+    what: &str,
+    timeout: Duration,
+) -> Result<Option<String>, String> {
     let deadline = Instant::now() + timeout;
     let exchange = Exchange::start(spawn)?;
-    let id = exchange.request("account/rateLimits/read", "{}")?;
+    let id = exchange.request(method, "{}")?;
     loop {
         let Some(batch) = exchange.next(Some(deadline)) else {
             return Err(RATE_LIMITS_TIMED_OUT.into());
@@ -108,7 +126,7 @@ pub fn read_rate_limits(
                 CodexAppServerEvent::Closed { reason } => {
                     return Err(exit_error(
                         &reason,
-                        "Codex app-server stdio exited before returning rate limits",
+                        &format!("Codex app-server stdio exited before returning {what}"),
                     ));
                 }
                 _ => {}

@@ -242,7 +242,7 @@ const CALLS: Call[] = [
     // Extensions, language servers and settings.
     ...each('ExtensionService/ListExtensions', ['PLUGIN', 'MARKETPLACE', 'SKILL', 'SKILL_FOLDER', 'MCP_SERVER', 'PROMPT', 'LLM_TOOL', 'CANVAS_EXTENSION', 'PROVIDER'].flatMap(kind => [
         { kinds: [`EXTENSION_KIND_${kind}`] },
-        { kinds: [`EXTENSION_KIND_${kind}`], ...repo, available: true, refresh: true, checkUpdates: true, discoverTools: true, providerModels: true, providerQuota: true, checkSdk: true, skillConflicts: true, globalSkillSources: true },
+        { kinds: [`EXTENSION_KIND_${kind}`], ...repo, available: true, refresh: true, checkUpdates: true, discoverTools: true, providerModels: true, providerQuota: true, providerAccounts: true, checkSdk: true, skillConflicts: true, globalSkillSources: true },
     ])),
     ...each('ExtensionService/ListExtensions', ['SKILL', 'MCP_SERVER', 'LLM_TOOL', 'CANVAS_EXTENSION'].map(kind => (made: Made) => ({ kinds: [`EXTENSION_KIND_${kind}`], ...repo, chatId: made.chat }))),
     ['ExtensionService/ListExtensions', { kinds: ['EXTENSION_KIND_PLUGIN'], projectId: 'sandbox-none' }],

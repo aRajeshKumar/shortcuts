@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use coc_api::v1::{
     AgentProvider, Effort, EffortTier, Extension, ExtensionKind, ListExtensionsRequest,
-    ListExtensionsResponse, Model, ProviderQuota, QueryModelRequest, QueryModelResponse,
+    ListExtensionsResponse, Model, ProviderAccount, ProviderQuota, QueryModelRequest, QueryModelResponse,
     QuotaSnapshot, UpdateExtensionRequest,
 };
 use coc_native_core::agent_rules::models::{effort_tiers, merge_effort_tiers};
@@ -26,6 +26,7 @@ use serde_json::{json, Value};
 use super::git_service::invalid;
 use super::pull_request_cache::now_ms;
 use super::{failed, query_failed, Answer, Code, ConnectError};
+use crate::agent_accounts;
 use crate::agent_catalog::{self, AgentCatalog, Asked, Launch, Models};
 use crate::freehand;
 use crate::live_config;
@@ -211,7 +212,7 @@ pub async fn list(
         catalog.forget_models(None);
     }
     let providers = Providers::ask(node, catalog, req.check_sdk).await?;
-    let (models, quota) = tokio::join!(
+    let (models, quota, mut accounts) = tokio::join!(
         async {
             match req.provider_models {
                 true => list_models(&providers).await,
@@ -224,6 +225,12 @@ pub async fn list(
                 false => Ok(None),
             }
         },
+        async {
+            match req.provider_accounts {
+                true => accounts(&providers).await,
+                false => HashMap::new(),
+            }
+        },
     );
     let (mut models, quota) = (models?.into_iter(), quota?);
     let extensions = providers.context.providers.iter().map(|provider| {
@@ -232,6 +239,7 @@ pub async fn list(
             agent.models = models.next().unwrap_or_default();
             let read = quota.iter().flat_map(|quota| &quota.providers);
             agent.quota = read.clone().find(|quota| quota.id == provider.id).map(quota_message);
+            agent.account = accounts.remove(&provider.id);
         }
         extension
     });
@@ -260,6 +268,17 @@ async fn list_models(providers: &Providers) -> Result<Vec<Vec<Model>>, Answer> {
         lists.push(models.iter().map(model).collect());
     }
     Ok(lists)
+}
+
+/// The accounts of the providers that are turned on, by provider.
+async fn accounts(providers: &Providers) -> HashMap<String, ProviderAccount> {
+    let asked = providers.context.providers.iter().filter(|provider| provider.enabled);
+    let mut reads = tokio::task::JoinSet::new();
+    for Provider { id, launch, .. } in asked.cloned() {
+        reads.spawn(async move { (agent_accounts::read(&id, &launch).await, id) });
+    }
+    let read = reads.join_all().await.into_iter();
+    read.filter_map(|(account, id)| Some((id, account?))).collect()
 }
 
 /// Read every provider's models, so that the first model picker has them. The

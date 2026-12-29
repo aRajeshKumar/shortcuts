@@ -1685,6 +1685,12 @@
 .admin-redesign .aip-field-ok { font-size: 12px; color: var(--ar-success); }
 .admin-redesign .aip-usage-details { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .admin-redesign .aip-usage-details strong { font-weight: 500; }
+.admin-redesign .aip-computers { overflow-x: auto; }
+.admin-redesign .aip-computers table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.admin-redesign .aip-computers :is(th, td) { padding: 10px 16px; border-top: 1px solid var(--ar-border); text-align: left; vertical-align: top; font-weight: 400; }
+.admin-redesign .aip-computers thead th { font-size: 12px; color: var(--ar-text-mute); }
+.admin-redesign .aip-computers .aip-provider-meta { max-width: none; white-space: normal; overflow-wrap: anywhere; }
+.admin-redesign .aip-computers .is-warn { color: var(--ar-warning); }
 .admin-redesign .aip-link { border: 0; padding: 0; background: none; color: var(--ar-accent); font: inherit; cursor: pointer; }
 .admin-redesign .aip-link:hover { text-decoration: underline; }
 
@@ -2007,6 +2013,11 @@
   }
   .admin-redesign .aip-row-body, .admin-redesign .aip-row-problem { padding-left: 16px; }
   .admin-redesign .aip-setting { grid-template-columns: 1fr; gap: 6px; }
+  .admin-redesign .aip-computers thead { display: none; }
+  .admin-redesign .aip-computers tr { display: block; padding: 10px 16px; border-top: 1px solid var(--ar-border); }
+  .admin-redesign .aip-computers tbody :is(th, td) { display: flex; gap: 12px; padding: 3px 0; border: 0; overflow-wrap: anywhere; }
+  .admin-redesign .aip-computers tbody th { font-weight: 500; }
+  .admin-redesign .aip-computers td[data-label]::before { content: attr(data-label); flex: 0 0 64px; color: var(--ar-text-2); }
   .admin-redesign .aip-order-more { padding-left: 20px; }
   .admin-redesign .aip-panel-head {
     flex-direction: column;

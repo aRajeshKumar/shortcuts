@@ -18,6 +18,7 @@ import { AdminSeg, AdminToggle } from './adminControls';
 import { useAdminDirtyGuard } from './adminTarget';
 import { PROVIDER_IDS, parsePercentInput, routerQuotaInput, type NormalizedAutoProviderRoutingConfig } from './autoRoutingConfig';
 import { modelsSettingsHash, openConfiguration } from './openConfiguration';
+import { accountName, accountOrigin, isSignedOut, OtherComputerAccounts } from './providerAccounts';
 import type { AdminProviderSettings } from './useAdminProviderSettings';
 import { useAdminSaveShortcut } from './useAdminSaveShortcut';
 import { tr } from '../../i18n';
@@ -255,7 +256,16 @@ function UsageDetails({ quota, quotas }: { quota: ProviderQuota | undefined; quo
 
 interface RowStatus { tone: 'ok' | 'off' | 'warn'; text: string; detail?: string }
 
-function rowStatus(id: Provider, { settings, availability, installStatuses, installErrors }: AdminProviderSettings): RowStatus {
+function rowStatus(id: Provider, providers: AdminProviderSettings): RowStatus {
+    const status = readiness(id, providers);
+    const account = providers.accounts[id];
+    if (status.tone !== 'ok' || !account) return status;
+    if (account.error) return { tone: 'warn', text: accountName(account), detail: account.error };
+    if (isSignedOut(account)) return { tone: 'warn', text: accountName(account) };
+    return account.name ? { tone: 'ok', text: `${status.text} · ${account.name}` } : status;
+}
+
+function readiness(id: Provider, { settings, availability, installStatuses, installErrors }: AdminProviderSettings): RowStatus {
     if (id === 'copilot') return { tone: 'ok', text: tr('admin.ready') };
     const install = installStatuses[id];
     const state = availability[id];
@@ -348,6 +358,7 @@ function ProviderRow({ id, providers, children }: { id: Provider; providers: Adm
     const quota = providerQuotas(quotaData).find(entry => entry.id === id)?.quota;
     const quotas = shownQuotas(id, quota);
     const installStatus = installStatuses[id];
+    const account = providers.accounts[id];
     const canInstall = (id === 'codex' || id === 'claude') && (installStatus === 'not-installed' || installStatus === 'install-failed');
     const showDetail = status.tone === 'warn' && status.detail;
 
@@ -383,6 +394,14 @@ function ProviderRow({ id, providers, children }: { id: Provider; providers: Adm
             {showDetail && <div className="aip-row-problem" data-testid={`provider-problem-${id}`}>{status.detail}</div>}
             {open && (
                 <div className="aip-row-body">
+                    {account && (
+                        <Field label={tr('admin.account')}>
+                            <div data-testid={`provider-account-${id}`}>
+                                {accountName(account)}
+                                {accountOrigin(account) && <div className="aip-provider-meta">{accountOrigin(account)}</div>}
+                            </div>
+                        </Field>
+                    )}
                     {children}
                     {id === 'freehand' && <Field label={tr('admin.install')}><code className="aip-mono">{FREEHAND_INSTALL}</code></Field>}
                     <Field label={tr('admin.usage')}><UsageDetails quota={quota} quotas={quotas} /></Field>
@@ -399,6 +418,7 @@ function ProviderRow({ id, providers, children }: { id: Provider; providers: Adm
 
 export function AIProviderPage({ providers }: { providers: AdminProviderSettings }) {
     const { saving, quotaLoading, quotaError, refresh, testProxy } = providers;
+    const [reload, setReload] = useState(0);
     const proxies = { claude: useProxyAddress('claude', providers), codex: useProxyAddress('codex', providers) };
     useAdminDirtyGuard('claude-proxy', { label: tr('admin.claudeProxyAddress'), dirty: proxies.claude.dirty, saving, save: proxies.claude.save });
     useAdminDirtyGuard('codex-proxy', { label: tr('admin.codexProxyAddress'), dirty: proxies.codex.dirty, saving, save: proxies.codex.save });
@@ -410,7 +430,7 @@ export function AIProviderPage({ providers }: { providers: AdminProviderSettings
             <section className="ar-card" aria-labelledby="aip-providers">
                 <header className="aip-list-head">
                     <h3 className="aip-panel-title" id="aip-providers">{tr('admin.providers')}</h3>
-                    <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={refresh} disabled={quotaLoading} data-testid="btn-refresh-quota">
+                    <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={() => { refresh(); setReload(times => times + 1); }} disabled={quotaLoading} data-testid="btn-refresh-quota">
                         {quotaLoading ? <Spinner size="sm" /> : '↻'}{' '}{tr('common.refresh')}
                     </button>
                 </header>
@@ -421,6 +441,7 @@ export function AIProviderPage({ providers }: { providers: AdminProviderSettings
                     </ProviderRow>
                 ))}
             </section>
+            <OtherComputerAccounts reload={reload} />
         </div>
     );
 }

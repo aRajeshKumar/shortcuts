@@ -13,6 +13,7 @@ pub mod log_lines;
 
 pub mod account_chats;
 pub mod accounts;
+mod agent_accounts;
 pub mod agent_catalog;
 pub mod agent_git;
 pub mod agent_tools;

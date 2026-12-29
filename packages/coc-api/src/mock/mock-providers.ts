@@ -1,7 +1,7 @@
 import { clone, create, type MessageInitShape } from '@bufbuild/protobuf';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import { ExtensionKind, ExtensionSchema, type ExtensionService, type Extension } from '../gen/coc/v1/extension_pb';
-import { EffortTierSchema, ModelSchema, ProviderQuotaSchema, type AgentProviderSchema, type EffortTier, type Model } from '../gen/coc/v1/provider_pb';
+import { EffortTierSchema, ModelSchema, ProviderAccountSchema, ProviderQuotaSchema, type AgentProviderSchema, type EffortTier, type Model } from '../gen/coc/v1/provider_pb';
 
 /** A mock agent provider: what the fixtures hold. */
 export interface MockProvider {
@@ -69,6 +69,7 @@ export function createMockProviders(providers: MockProvider[], defaultProvider: 
                     ...(req.providerQuota && p.id === 'copilot' ? { quota: create(ProviderQuotaSchema, { snapshots: [
                         { type: 'premium_interactions', usedRequests: 120, entitlementRequests: 300, remainingPercentage: 0.6 },
                     ] }) } : {}),
+                    ...(req.providerAccounts && p.available ? { account: create(ProviderAccountSchema, { name: p.id === 'copilot' ? 'octocat' : 'octocat@example.com', source: 'sign-in' }) } : {}),
                 })),
                 defaultProvider,
                 ...(req.providerQuota ? { quotaUpdatedAt: quotaUpdatedAt() } : {}),

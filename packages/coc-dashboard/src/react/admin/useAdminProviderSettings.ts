@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AdminAutoProviderRoutingConfig, AdminConcreteAgentProvider, AdminConfigUpdate, ProviderInstallStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
-import { agentProvidersApi } from '../api/agentProviders';
+import { agentProvidersApi, type ProviderAccounts } from '../api/agentProviders';
 import { fetchProviderQuota } from '../shared/useAgentProvidersQuota';
 import type { ProviderQuotaList } from '../shared/quotaUtils';
 import { applyRuntimeConfigPatch } from '../utils/config';
@@ -70,7 +70,7 @@ function configChanges(from: ProviderSettings, to: ProviderSettings): Record<str
 
 export interface UseAdminProviderSettingsOptions {
     addToast: (message: string, type: 'success' | 'error') => void;
-    /** True while the AI Providers page is open and the quota should load. */
+    /** True while the AI Providers page is open and the quota and accounts should load. */
     quotaActive: boolean;
 }
 
@@ -88,6 +88,7 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
     const [installStatuses, setInstallStatuses] = useState<Record<string, ProviderInstallStatus>>({});
     const [installErrors, setInstallErrors] = useState<Record<string, string | undefined>>({});
     const [toolVersions, setToolVersions] = useState<Record<string, string>>({});
+    const [accounts, setAccounts] = useState<ProviderAccounts>({});
     const installPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
     const [quotaData, setQuotaData] = useState<ProviderQuotaList | null>(null);
@@ -143,15 +144,22 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
         return run;
     }, [adminServer, addToast, show]);
 
-    const setProviderEnabled = useCallback((provider: OptionalProvider, on: boolean) => {
+    const loadAccounts = useCallback(() => {
+        agentProvidersApi(adminServer.client).accounts().then(setAccounts).catch(() => { /* rows do without */ });
+    }, [adminServer]);
+
+    const setProviderEnabled = useCallback(async (provider: OptionalProvider, on: boolean) => {
         const { enabled, defaultProvider, autoConfig } = settingsRef.current;
         // Copilot can't be turned off, so it takes over wherever this provider was the choice.
-        return update({
+        const saved = await update({
             enabled: { ...enabled, [provider]: on },
             ...(!on && defaultProvider === provider ? { defaultProvider: 'copilot' as const } : {}),
             ...(!on && autoConfig.fallbackProvider === provider ? { autoConfig: { ...autoConfig, fallbackProvider: 'copilot' as const } } : {}),
         });
-    }, [update]);
+        // Only a provider that is on names its account.
+        if (saved && on) loadAccounts();
+        return saved;
+    }, [update, loadAccounts]);
 
     const loadStatuses = useCallback(() => {
         const api = agentProvidersApi(adminServer.client);
@@ -166,6 +174,8 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
     }, [adminServer]);
 
     useEffect(() => { loadStatuses(); }, [loadStatuses]);
+
+    useEffect(() => { if (quotaActive) loadAccounts(); }, [quotaActive, loadAccounts]);
 
     /** Installs an optional provider and turns it on once it's there. */
     const install = useCallback(async (provider: 'codex' | 'claude') => {
@@ -227,12 +237,13 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
     /** Checks every provider and its usage again. */
     const refresh = useCallback(() => {
         loadStatuses();
+        loadAccounts();
         void loadQuota(true);
-    }, [loadStatuses, loadQuota]);
+    }, [loadStatuses, loadAccounts, loadQuota]);
 
     return {
         settings, update, setProviderEnabled, saving, restartPending,
-        availability, installStatuses, installErrors, toolVersions, install,
+        availability, installStatuses, installErrors, toolVersions, accounts, install,
         quotaData, quotaLoading, quotaError, refresh, testProxy,
         hydrate,
     };

@@ -57,6 +57,14 @@ fn reads_rate_limits() {
 }
 
 #[test]
+fn reads_the_account() {
+    let (spawn, dir) = fake!(None);
+    let account = read_account(&spawn, RATE_LIMITS_TIMEOUT).expect("account").expect("an answer");
+    assert!(account.contains(r#""email":"codex@example.com""#), "{account}");
+    assert_eq!(log(&dir)[1..], ["initialize", "initialized", "account/read"]);
+}
+
+#[test]
 fn rate_limits_error_answer() {
     let (spawn, _dir) = fake!(Some("error"));
     assert_eq!(

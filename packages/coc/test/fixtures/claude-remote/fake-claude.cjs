@@ -32,6 +32,13 @@ const path = require('path');
 
 const { loopReply, withoutGoal } = require(path.resolve(__dirname, '../../../../coc-native/rust/core/tests/fixtures/loop-replies.cjs'));
 
+// `claude auth status --json`; signed out is exit code 1.
+if (process.argv[2] === 'auth') {
+    const signedIn = !process.env.FAKE_CLAUDE_SIGNED_OUT;
+    require('fs').writeSync(1, JSON.stringify(signedIn ? { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', email: 'claude@example.com' } : { loggedIn: false, authMethod: 'none' }));
+    process.exit(signedIn ? 0 : 1);
+}
+
 const lastLine = !!process.env.FAKE_CLAUDE_LAST_LINE;
 const argument = name => process.argv[process.argv.indexOf(name) + 1];
 const log = value => {

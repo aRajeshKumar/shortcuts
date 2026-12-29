@@ -1037,5 +1037,18 @@
     "storageChecking": "正在用测试文件试用…",
     "removeNamedForGood": "永久移除“{{name}}”？",
     "hideDetails": "收起详情",
-    "sandboxCardMeta": "{{size}} · 上次使用 {{last}}"
+    "sandboxCardMeta": "{{size}} · 上次使用 {{last}}",
+    "signedOut": "未登录",
+    "signedIn": "已登录",
+    "accountUnknown": "无法查看账户",
+    "apiKey": "API 密钥",
+    "cloudCredentials": "云凭据",
+    "noAccountNeeded": "无需账户",
+    "tokenInEnvironment": "环境变量中的令牌",
+    "accountFromGitHubCli": "来自 GitHub 命令行（gh）",
+    "accountFromVariable": "来自 CoC 环境变量 {{variable}}",
+    "accountFromEnvironment": "来自 CoC 的环境变量",
+    "updateCoCToSeeAccounts": "更新该计算机上的 CoC 以查看其账户",
+    "accountsOnYourOtherComputers": "其他计算机上的账户",
+    "computer": "计算机"
 }

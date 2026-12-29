@@ -35,6 +35,18 @@ describe('agentProvidersApi over ExtensionService providers', () => {
         ]);
     });
 
+    it('reads the account of each provider that has one', async () => {
+        fetchMock.mockResolvedValueOnce(connectResponse({ extensions: [
+            { id: 'provider:copilot', agentProvider: { account: { name: 'someone', source: 'gh-cli' } } },
+            { id: 'provider:codex', agentProvider: { account: {} } },
+            { id: 'provider:claude', agentProvider: {} },
+        ] }));
+        const accounts = await agentProvidersApi(client()).accounts();
+        expect(call().body).toEqual({ kinds: ['EXTENSION_KIND_PROVIDER'], providerAccounts: true });
+        expect(accounts).toMatchObject({ copilot: { name: 'someone', source: 'gh-cli' }, codex: { name: '', source: '' } });
+        expect(accounts).not.toHaveProperty('claude');
+    });
+
     it('reads and replaces effort tiers', async () => {
         fetchMock.mockResolvedValueOnce(connectResponse({ extension: { id: 'provider:codex', agentProvider: {
             effortTiers: { low: { model: 'm1', effort: 'low', source: 'config' }, high: { model: 'm2', source: 'default' } },

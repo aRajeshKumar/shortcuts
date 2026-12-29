@@ -1051,5 +1051,18 @@
     "storageChecking": "Trying it with a test file…",
     "removeNamedForGood": "Remove \"{{name}}\" for good?",
     "hideDetails": "Hide details",
-    "sandboxCardMeta": "{{size}} · last used {{last}}"
+    "sandboxCardMeta": "{{size}} · last used {{last}}",
+    "signedOut": "Signed out",
+    "signedIn": "Signed in",
+    "accountUnknown": "Couldn't check the account",
+    "apiKey": "API key",
+    "cloudCredentials": "Cloud credentials",
+    "noAccountNeeded": "No account needed",
+    "tokenInEnvironment": "Token in the environment",
+    "accountFromGitHubCli": "From the GitHub command line (gh)",
+    "accountFromVariable": "From {{variable}} in CoC's environment",
+    "accountFromEnvironment": "From CoC's environment",
+    "updateCoCToSeeAccounts": "Update CoC there to see its accounts",
+    "accountsOnYourOtherComputers": "Accounts on your other computers",
+    "computer": "Computer"
 }

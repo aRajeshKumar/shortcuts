@@ -1549,6 +1549,11 @@ mod tests {
                 [now],
             ).unwrap();
             tx.commit().unwrap();
+            // Write the 64 MB of answers into the file now. Left in the WAL,
+            // they are copied back and flushed when close drops the last
+            // connection, which took 4 s on a busy Windows runner and is not
+            // the wait this test times.
+            conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)").unwrap();
             *store.after_maintenance_batch.lock() = Some(Box::new(move || {
                 batch_done.send(()).unwrap();
                 paused.recv_timeout(Duration::from_secs(5)).unwrap();

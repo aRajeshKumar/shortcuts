@@ -7,7 +7,7 @@
  * {@link PrCardContent} is the card body. {@link HoverCard} wraps a trigger element (a link) and opens a card beside
  * it after a short hover or on keyboard focus; the card stays open while the pointer is over it.
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { formatRelativeTime } from '../../utils/format';
 import { PR_CHIP_STATE_LABELS, type PrChipState } from './linkChipModel';
@@ -271,7 +271,7 @@ export function HoverCard({ card, children, className, testId = 'pr-hover-trigge
             parent.removeEventListener('blur', onBlur);
         };
     }, [focusParent, scheduleOpen, scheduleClose]);
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (!placement) {return undefined;}
         const close = () => setPlacement(null);
         // A page scroll moves the anchor away, so close; scrolling inside the card (a long list) must not.

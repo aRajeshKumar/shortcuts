@@ -22,6 +22,7 @@ import { useProjectChats } from './useProjectChats';
 import type { PinnedThread } from './usePinnedThreads';
 import { ChatTitleIcon } from './ChatTitleIcon';
 import { RepoNoChats } from './RepoNoChats';
+import { RecentChatRow } from './RecentChatRow';
 import {
     GLOBAL_WORKSPACE_ID,
     ARTIFACTS_HASH,
@@ -504,14 +505,8 @@ export function ProjectSidebar({
                     <div data-testid="projects-recents">
                         {unpinnedRecents.length === 0 && <div className="px-2 py-1 text-[12px] text-[#8a8a8a]">{tr('projects.noChatsYet2')}</div>}
                         {unpinnedRecents.slice(0, 40).map(chat => (
-                            <div key={chat.summary.id} className="group relative">
-                                <a href={chatHash(GLOBAL_WORKSPACE_ID, chat.summary.id)} data-testid="projects-recent-row"
-                                    className={cn(ROW, 'py-1 pr-8', taskId === chat.summary.id && ACTIVE)}>
-                                    <span className="min-w-0 flex-1 truncate">{chat.title}</span>
-                                    {chat.state !== 'done' && <ThreadStateDot state={chat.state} />}
-                                </a>
-                                {onPinChat && <PinButton pinned={false} label={chat.title} onClick={() => onPinChat(chat.summary.id)} />}
-                            </div>
+                            <RecentChatRow key={chat.summary.id} chat={chat}
+                                className={cn(ROW, taskId === chat.summary.id && ACTIVE)} onPin={onPinChat} />
                         ))}
                     </div>
                 )}

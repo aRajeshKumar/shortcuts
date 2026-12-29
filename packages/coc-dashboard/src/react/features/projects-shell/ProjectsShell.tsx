@@ -319,7 +319,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         loadingOlder: chatsState.loadingOlder, olderError: chatsState.olderError,
     }), [chatsState.loaded, chatsState.error, chatsState.refresh, chatsState.total, chatsState.truncated, chatsState.loadOlder, chatsState.loadingOlder, chatsState.olderError]);
     // Chats someone resolved leave Recents; they stay in Search and their lists.
-    const recents = useMemo(() => recentsState.chats.filter(chat => !isMarkedResolved(chat.summary)), [recentsState.chats]);
+    const recents = useMemo(() => recentsState.chats.filter(chat => !chat.summary.archived && !isMarkedResolved(chat.summary)), [recentsState.chats]);
     // Every reachable server contributes its projects' threads; opening the Inbox reads again at once.
     const [inboxRead, setInboxRead] = useState<InboxReadState | undefined>(undefined);
     const inbox = useInbox(allProjects, route.kind === 'inbox', setInboxRead);

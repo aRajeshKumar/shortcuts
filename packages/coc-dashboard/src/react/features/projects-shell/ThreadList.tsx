@@ -348,7 +348,7 @@ export function PinGlyph({ size = 11, className }: { size?: number; className?: 
 }
 
 /** Inline title field that replaces a row's title. Enter saves, Escape or an unchanged title cancels. */
-function RenameField({ title, onSubmit, onDone }: { title: string; onSubmit: (title: string) => Promise<void>; onDone: () => void }) {
+export function RenameField({ title, onSubmit, onDone }: { title: string; onSubmit: (title: string) => Promise<void>; onDone: () => void }) {
     const [value, setValue] = useState(title);
     const [error, setError] = useState<string | null>(null);
     const ref = useRef<HTMLInputElement>(null);

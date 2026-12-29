@@ -85,7 +85,7 @@ describe('ProjectSidebar', () => {
         const pin = screen.getAllByTestId('projects-pin-toggle')[0];
         expect(pin).toHaveClass('[@media(pointer:coarse)]:hidden', 'pointer-events-none', 'opacity-0', 'group-hover:pointer-events-auto', 'focus-visible:pointer-events-auto');
         expect(screen.getAllByTestId('projects-project-row')[0]).not.toHaveClass('[@media(pointer:coarse)]:pr-12');
-        expect(screen.getAllByTestId('projects-recent-row')[0]).not.toHaveClass('[@media(pointer:coarse)]:pr-12');
+        expect(screen.getAllByTestId('projects-recent-row')[0]).toHaveClass('[@media(pointer:coarse)]:pr-12');
     });
 
     it('shows a connection dot on remote server headings only', () => {
@@ -181,7 +181,8 @@ describe('ProjectSidebar', () => {
         const onPinChat = vi.fn();
         const onUnpinThread = vi.fn();
         const props = renderSidebar({ pinned: ['project:group-p'], pinnedThreads: [pinnedChat], onPinChat, onUnpinThread });
-        fireEvent.click(screen.getByRole('button', { name: 'Pin Why is CI slow' }));
+        fireEvent.click(screen.getByRole('button', { name: 'More actions for Why is CI slow' }));
+        fireEvent.click(screen.getByTestId('projects-recent-menu-pin'));
         expect(onPinChat).toHaveBeenCalledWith('p2');
         fireEvent.click(within(screen.getByTestId('projects-pinned')).getByRole('button', { name: 'Unpin Plan the week' }));
         expect(onUnpinThread).toHaveBeenCalledWith(pinnedChat);

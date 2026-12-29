@@ -46,9 +46,11 @@ export interface RowMenuButtonProps {
     trigger?: { content: React.ReactNode; className: string; label: string };
     /** Opens from a context click inside the matching `data-row-menu-context` row. */
     contextMenuTargetId?: string;
+    /** Use the row actions for links too, instead of the browser's link menu. */
+    contextMenuOnLinks?: boolean;
 }
 
-export function RowMenuButton({ items, onSelect, name, placement = 'row', buttonTestId, menuTestId, itemTestIdPrefix, disabled = false, revealClassName = 'group-hover:opacity-100 group-hover:pointer-events-auto', trigger, contextMenuTargetId }: RowMenuButtonProps) {
+export function RowMenuButton({ items, onSelect, name, placement = 'row', buttonTestId, menuTestId, itemTestIdPrefix, disabled = false, revealClassName = 'group-hover:opacity-100 group-hover:pointer-events-auto', trigger, contextMenuTargetId, contextMenuOnLinks = false }: RowMenuButtonProps) {
     const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
     const [contextOpen, setContextOpen] = useState(false);
     const buttonRef = useRef<HTMLButtonElement>(null);
@@ -101,7 +103,7 @@ export function RowMenuButton({ items, onSelect, name, placement = 'row', button
         const onContextMenu = (event: MouseEvent) => {
             const target = event.target;
             if (!(target instanceof Element)) return;
-            if (target.closest('a')) { contextSelection.current = null; return; }
+            if (!contextMenuOnLinks && target.closest('a')) { contextSelection.current = null; return; }
             const row = target.closest('[data-row-menu-context]');
             if (row?.getAttribute('data-row-menu-context') !== contextMenuTargetId) return;
             const prior = contextSelection.current;
@@ -120,7 +122,7 @@ export function RowMenuButton({ items, onSelect, name, placement = 'row', button
             document.removeEventListener('pointerdown', onPointerDown);
             document.removeEventListener('contextmenu', onContextMenu);
         };
-    }, [contextMenuTargetId, disabled]);
+    }, [contextMenuTargetId, contextMenuOnLinks, disabled]);
 
     useDismiss(open, [menuRef, buttonRef], close, { returnFocusTo: buttonRef });
 

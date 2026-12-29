@@ -528,6 +528,7 @@
     "noBranchChangesInRepo": "{{repo}} has no branch changes.",
     "openOrUpdateAPullRequest": "Open or update a pull request for each repo with changes",
     "openRepoPr": "Open {{repo}} PR",
+    "addRepo": "Add repo",
     "addName": "Add {{name}}",
     "checkOutNameInThisSandbox": "Check out {{name}} in this sandbox, on the same branch",
     "applyToMyFolders": "Apply to my folders",

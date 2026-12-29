@@ -13,6 +13,9 @@ import { tr } from '../../../i18n';
 export interface RowMenuItem {
     id: string;
     label: string;
+    title?: string;
+    /** Overrides the id suffix used by `itemTestIdPrefix`. */
+    testId?: string;
     /** A single letter, or 'Backspace' (Delete also runs it). Shown on the right. */
     key?: string;
     danger?: boolean;
@@ -34,15 +37,16 @@ export interface RowMenuButtonProps {
     placement?: 'row' | 'header';
     buttonTestId: string;
     menuTestId: string;
-    /** Each item's test id is `${itemTestIdPrefix}${item.id}`. */
+    /** Each item's test id is `${itemTestIdPrefix}${item.testId ?? item.id}`. */
     itemTestIdPrefix: string;
+    disabled?: boolean;
     /** Tailwind group variant that reveals a `row` button, e.g. `group-hover/thread:opacity-100`. */
     revealClassName?: string;
     /** A custom trigger (such as a count chip) instead of the ⋯ button: its content, classes and accessible label. */
     trigger?: { content: React.ReactNode; className: string; label: string };
 }
 
-export function RowMenuButton({ items, onSelect, name, placement = 'row', buttonTestId, menuTestId, itemTestIdPrefix, revealClassName = 'group-hover:opacity-100 group-hover:pointer-events-auto', trigger }: RowMenuButtonProps) {
+export function RowMenuButton({ items, onSelect, name, placement = 'row', buttonTestId, menuTestId, itemTestIdPrefix, disabled = false, revealClassName = 'group-hover:opacity-100 group-hover:pointer-events-auto', trigger }: RowMenuButtonProps) {
     const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
     const buttonRef = useRef<HTMLButtonElement>(null);
     const menuRef = useRef<HTMLDivElement>(null);
@@ -92,7 +96,7 @@ export function RowMenuButton({ items, onSelect, name, placement = 'row', button
 
     return (
         <>
-            <button ref={buttonRef} type="button" onClick={toggle} aria-label={trigger?.label ?? tr('projects.moreActionsForName', { name })} aria-haspopup="menu" aria-expanded={open}
+            <button ref={buttonRef} type="button" onClick={toggle} aria-label={trigger?.label ?? tr('projects.moreActionsForName', { name })} aria-haspopup="menu" aria-expanded={open} disabled={disabled}
                 title={trigger ? trigger.label : tr('common.more')} data-testid={buttonTestId}
                 className={trigger ? cn(trigger.className, open && 'bg-[#dcdcdc] dark:bg-[#3a3a3a]') : cn('pointer-events-auto flex items-center justify-center rounded text-ink-soft hover:bg-[#dcdcdc] dark:text-ink-dark-soft dark:hover:bg-[#3a3a3a]',
                     placement === 'header' ? 'h-7 w-7 flex-none' : cn('absolute right-1 top-1/2 h-6 w-6 -translate-y-1/2 focus-visible:pointer-events-auto focus-visible:opacity-100 [@media(hover:none)]:h-9 [@media(hover:none)]:w-9 [@media(pointer:coarse)]:h-9 [@media(pointer:coarse)]:w-9', revealClassName),
@@ -108,7 +112,7 @@ export function RowMenuButton({ items, onSelect, name, placement = 'row', button
                             {item.separatorBefore && <div className="mx-1.5 my-1 h-px bg-line dark:bg-line-dark" />}
                             {item.items
                                 ? <Submenu item={item} onSelect={run} itemTestIdPrefix={itemTestIdPrefix} />
-                                : <MenuItem item={item} onClick={() => run(item.id)} testId={`${itemTestIdPrefix}${item.id}`} />}
+                                : <MenuItem item={item} onClick={() => run(item.id)} testId={`${itemTestIdPrefix}${item.testId ?? item.id}`} />}
                         </div>
                     ))}
                 </div>
@@ -123,7 +127,7 @@ function MenuItem({ item, onClick, testId, expanded, buttonRef }: {
     expanded?: boolean; buttonRef?: React.Ref<HTMLButtonElement>;
 }) {
     return (
-        <button ref={buttonRef} type="button" role="menuitem" onClick={event => { event.stopPropagation(); onClick(); }} data-testid={testId}
+        <button ref={buttonRef} type="button" role="menuitem" onClick={event => { event.stopPropagation(); onClick(); }} data-testid={testId} title={item.title}
             aria-haspopup={expanded === undefined ? undefined : 'menu'} aria-expanded={expanded}
             className={cn('flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[13px] outline-none hover:bg-hover focus:bg-hover dark:hover:bg-[#37373d] dark:focus:bg-[#37373d]',
                 item.danger ? 'text-[#dc2626] dark:text-[#f08080]' : 'text-ink dark:text-ink-dark')}>
@@ -154,11 +158,11 @@ function Submenu({ item, onSelect, itemTestIdPrefix }: { item: RowMenuItem; onSe
     return (
         // A touch also sends mouse events; the click that follows opens it.
         <div onPointerEnter={event => { if (event.pointerType === 'mouse') show(); }} onPointerLeave={event => { if (event.pointerType === 'mouse') setPos(null); }} onKeyDown={onKeyDown}>
-            <MenuItem item={item} onClick={show} testId={`${itemTestIdPrefix}${item.id}`} expanded={pos !== null} buttonRef={buttonRef} />
+            <MenuItem item={item} onClick={show} testId={`${itemTestIdPrefix}${item.testId ?? item.id}`} expanded={pos !== null} buttonRef={buttonRef} />
             {pos && (
                 <div role="menu" aria-label={item.label} style={{ position: 'fixed', top: pos.top, left: pos.left, width: MENU_WIDTH }}
                     className="z-[1003] rounded-[10px] border border-line-strong bg-white p-1 shadow-xl dark:border-line-dark dark:bg-panel-dark">
-                    {item.items!.map(inner => <MenuItem key={inner.id} item={inner} onClick={() => onSelect(inner.id)} testId={`${itemTestIdPrefix}${inner.id}`} />)}
+                    {item.items!.map(inner => <MenuItem key={inner.id} item={inner} onClick={() => onSelect(inner.id)} testId={`${itemTestIdPrefix}${inner.testId ?? inner.id}`} />)}
                 </div>
             )}
         </div>

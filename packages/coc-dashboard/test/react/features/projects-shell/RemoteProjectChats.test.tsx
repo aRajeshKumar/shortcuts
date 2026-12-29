@@ -777,15 +777,23 @@ describe('RemoteChatPane', () => {
         expect(await screen.findByTestId('sandbox-close-running')).toHaveTextContent('"Fix login" (running)');
     });
 
-    it('adds a repo the sandbox has not checked out from the ⋯ menu', async () => {
-        listed(chat({ availableRepos: ['kit'] }));
+    it('puts available repos in one submenu below the main sandbox actions', async () => {
+        listed(chat({ availableRepos: ['kit', 'skiff'], serverId: 'local', serverLabel: 'This computer', baseUrl: '' }));
         sandboxRpc.getSandbox.mockResolvedValue({ sandbox: { id: 'sb1', repos: ['app'] } });
         sandboxRpc.updateSandbox.mockResolvedValue({ sandbox: { id: 'sb1', repos: ['app', 'kit'], repoDetails: [{ name: 'kit', url: 'u', path: '/sb/kit', readOnly: false }] } });
         render(<RemoteChatPane project={project} linkId="rc1" />);
         fireEvent.click(await screen.findByTestId('projects-sandbox-more'));
+        const rootItems = screen.getAllByRole('menuitem').map(item => item.getAttribute('data-testid'));
+        expect(rootItems.indexOf('projects-sandbox-apply')).toBeLessThan(rootItems.indexOf('projects-sandbox-close'));
+        expect(rootItems.indexOf('projects-sandbox-close')).toBeLessThan(rootItems.indexOf('projects-sandbox-add-repo'));
+        expect(screen.queryByTestId('projects-sandbox-add-kit')).toBeNull();
+
+        fireEvent.click(screen.getByTestId('projects-sandbox-add-repo'));
+        expect(await screen.findByRole('menu', { name: 'Add repo' })).toHaveTextContent('Add kit');
+        expect(screen.getByRole('menu', { name: 'Add repo' })).toHaveTextContent('Add skiff');
         fireEvent.click(await screen.findByTestId('projects-sandbox-add-kit'));
         expect(await screen.findByTestId('projects-sandbox-add-results')).toHaveTextContent('Added kit');
-        expect(sandboxRpc.updateSandbox).toHaveBeenCalledWith({ sandbox: { id: 'sb1', repos: ['app', 'kit'] }, updateMask: { paths: ['repos'] } }, REMOTE);
+        expect(sandboxRpc.updateSandbox).toHaveBeenCalledWith({ sandbox: { id: 'sb1', repos: ['app', 'kit'] }, updateMask: { paths: ['repos'] } }, undefined);
     });
 
     it('restores a closed sandbox from its kept branch', async () => {

@@ -522,6 +522,7 @@
     "noBranchChangesInRepo": "{{repo}} 没有分支更改。",
     "openOrUpdateAPullRequest": "为每个有更改的仓库创建或更新拉取请求",
     "openRepoPr": "打开 {{repo}} 的 PR",
+    "addRepo": "添加仓库",
     "addName": "添加 {{name}}",
     "checkOutNameInThisSandbox": "在此沙盒中检出 {{name}}，使用同一分支",
     "applyToMyFolders": "应用到我的文件夹",

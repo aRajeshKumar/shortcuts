@@ -44,12 +44,12 @@ import { AttachmentPreviews } from '../../ui/AttachmentPreviews';
 import { useFileAttachments } from '../chat/hooks/useFileAttachments';
 import type { ChatAttachment } from '../../types/attachments';
 import { startLiveRead } from '../../api/liveRead';
-import { useDismiss } from '../../hooks/ui/useDismiss';
 import { tr } from '../../../i18n';
 import { copyText } from '../../utils/format';
 import { SandboxFileLinkOriginProvider } from '../../shared/file-path/SandboxFileLinkOrigin';
 import { sandboxFileLinkOrigin } from './threadArtifacts';
 import { SandboxBranchChangesDialog } from './SandboxBranchChanges';
+import { RowMenuButton, type RowMenuItem } from './RowMenu';
 
 export const REMOTE_CHATS_REFRESH_MS = 5000;
 /**
@@ -632,34 +632,41 @@ export function summarizeApply(results: SandboxApplyResult[]): SandboxResultSumm
     return { done, problems };
 }
 
-function MoreIcon() {
-    return <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3" /><circle cx="8" cy="8" r="1.3" /><circle cx="12.5" cy="8" r="1.3" /></svg>;
+type SandboxMenuItem = Omit<RowMenuItem, 'items'> & { items?: SandboxMenuItem[]; onSelect?: () => void };
+
+function rowMenuItem(item: SandboxMenuItem): RowMenuItem {
+    return {
+        id: item.id,
+        label: item.label,
+        title: item.title,
+        testId: item.testId,
+        danger: item.danger,
+        separatorBefore: item.separatorBefore,
+        icon: item.icon,
+        items: item.items?.map(rowMenuItem),
+    };
+}
+
+function sandboxMenuAction(items: SandboxMenuItem[], id: string): (() => void) | undefined {
+    for (const item of items) {
+        if (item.id === id && item.onSelect) return item.onSelect;
+        const nested = item.items && sandboxMenuAction(item.items, id);
+        if (nested) return nested;
+    }
+    return undefined;
 }
 
 /** The ⋯ menu beside the main action: the less common and destructive sandbox actions. */
-function SandboxMoreMenu({ items, disabled }: { items: Array<{ label: string; testId: string; danger?: boolean; title?: string; onSelect: () => void }>; disabled: boolean }) {
-    const [open, setOpen] = useState(false);
-    const ref = useRef<HTMLDivElement>(null);
-    useDismiss(open, [ref], () => setOpen(false));
+function SandboxMoreMenu({ items, disabled }: { items: SandboxMenuItem[]; disabled: boolean }) {
     return (
-        <div ref={ref} className="relative flex-none">
-            <button type="button" aria-label={tr('projects.moreSandboxActions')} aria-haspopup="menu" aria-expanded={open} disabled={disabled}
-                onClick={() => setOpen(o => !o)} data-testid="projects-sandbox-more"
-                className={`flex h-[24px] w-[26px] items-center justify-center rounded-md border border-[#d4d4d4] text-ink-soft hover:bg-panel disabled:opacity-40 dark:border-line-dark dark:text-ink-dark-soft dark:hover:bg-hover-dark-soft ${open ? 'bg-panel dark:bg-hover-dark-soft' : ''}`}>
-                <MoreIcon />
-            </button>
-            {open && (
-                <div role="menu" className="absolute right-0 top-[calc(100%+4px)] z-20 min-w-[190px] rounded-lg border border-line bg-white p-1 text-[12.5px] shadow-[0_4px_14px_rgba(0,0,0,0.12)] dark:border-line-dark dark:bg-panel-dark">
-                    {items.map(item => (
-                        <button key={item.testId} type="button" role="menuitem" title={item.title} data-testid={item.testId}
-                            onClick={() => { setOpen(false); item.onSelect(); }}
-                            className={`block w-full rounded px-2 py-1.5 text-left hover:bg-panel dark:hover:bg-[#2f2f2f] ${item.danger ? 'text-[#dc2626] dark:text-[#f87171]' : 'text-ink dark:text-ink-dark'}`}>
-                            {item.label}
-                        </button>
-                    ))}
-                </div>
-            )}
-        </div>
+        <RowMenuButton items={items.map(rowMenuItem)} onSelect={id => sandboxMenuAction(items, id)?.()} name={tr('projects.sandbox')}
+            placement="header" buttonTestId="projects-sandbox-more" menuTestId="projects-sandbox-menu" itemTestIdPrefix="projects-sandbox-" disabled={disabled}
+            trigger={{
+                label: tr('projects.moreSandboxActions'),
+                content: <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3" /><circle cx="8" cy="8" r="1.3" /><circle cx="12.5" cy="8" r="1.3" /></svg>,
+                className: 'flex h-[24px] w-[26px] flex-none items-center justify-center rounded-md border border-[#d4d4d4] text-ink-soft hover:bg-panel disabled:opacity-40 dark:border-line-dark dark:text-ink-dark-soft dark:hover:bg-hover-dark-soft',
+            }}
+        />
     );
 }
 
@@ -793,16 +800,21 @@ function SandboxActions({ project, chat, onChanged, onMove, header, slot }: { pr
         }
     };
     const prLabel = busy === 'pr' ? tr('projects.opening') : chat.pullRequests.length ? tr('projects.updatePRs') : tr('projects.createPRs');
-    const menu = [
+    const menu: SandboxMenuItem[] = [
         ...(compact ? [
-            { label: prLabel, testId: 'projects-sandbox-pr', title: tr('projects.openOrUpdateAPullRequest'), onSelect: () => void createPrs() },
-            ...chat.pullRequests.map(pr => ({ label: tr('projects.openRepoPr', { repo: pr.repo }), testId: 'projects-sandbox-pr-link', title: pr.url, onSelect: () => { window.open(pr.url, '_blank', 'noopener,noreferrer'); } })),
+            { id: 'pr', label: prLabel, title: tr('projects.openOrUpdateAPullRequest'), onSelect: () => void createPrs() },
+            ...chat.pullRequests.map((pr, index) => ({ id: `pr-link-${index}`, testId: 'pr-link', label: tr('projects.openRepoPr', { repo: pr.repo }), title: pr.url, onSelect: () => { window.open(pr.url, '_blank', 'noopener,noreferrer'); } })),
         ] : []),
-        ...(branchRoute && compact ? [{ label: tr('git.branchChanges'), testId: 'projects-sandbox-branch-changes-open', title: tr('projects.viewThreadBranchChanges'), onSelect: () => setViewingBranch(true) }] : []),
-        ...chat.availableRepos.map(name => ({ label: tr('projects.addName', { name }), testId: `projects-sandbox-add-${name}`, title: tr('projects.checkOutNameInThisSandbox', { name }), onSelect: () => void addRepo(name) })),
-        ...(isLocalSandboxChat(chat) ? [{ label: tr('projects.applyToMyFolders'), testId: 'projects-sandbox-apply', title: tr('projects.squashThisChatsCommitsIntoYour'), onSelect: () => void apply() }] : []),
-        ...(onMove ? [{ label: tr('projects.moveToAnotherComputer'), testId: 'projects-sandbox-move', onSelect: onMove }] : []),
-        { label: tr('projects.resolveAndCloseSandbox'), testId: 'projects-sandbox-close', title: tr('projects.resolveThisChatAndRemoveThe'), onSelect: () => void requestClose() },
+        ...(branchRoute && compact ? [{ id: 'branch-changes-open', label: tr('git.branchChanges'), title: tr('projects.viewThreadBranchChanges'), onSelect: () => setViewingBranch(true) }] : []),
+        ...(isLocalSandboxChat(chat) ? [{ id: 'apply', label: tr('projects.applyToMyFolders'), title: tr('projects.squashThisChatsCommitsIntoYour'), onSelect: () => void apply() }] : []),
+        ...(onMove ? [{ id: 'move', label: tr('projects.moveToAnotherComputer'), onSelect: onMove }] : []),
+        { id: 'close', label: tr('projects.resolveAndCloseSandbox'), title: tr('projects.resolveThisChatAndRemoveThe'), onSelect: () => void requestClose() },
+        ...(chat.availableRepos.length ? [{
+            id: 'add-repo',
+            label: tr('projects.addRepo'),
+            separatorBefore: true,
+            items: chat.availableRepos.map(name => ({ id: `add-${name}`, label: tr('projects.addName', { name }), title: tr('projects.checkOutNameInThisSandbox', { name }), onSelect: () => void addRepo(name) })),
+        }] : []),
     ];
     const status = busy === 'apply' ? tr('projects.applying') : busy === 'close' ? tr('projects.closing') : busy === 'add' ? tr('projects.addingRepo') : null;
     const controls = (

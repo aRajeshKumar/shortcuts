@@ -1413,6 +1413,17 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [isUser, turn.timeline, turn.content, turn.streaming, wsId, htmlEmbedEnabled, excalidrawEmbedEnabled, canvasEmbedEnabled, emptyReplyNote],
     );
+    const artifactCardContent = useMemo(() => {
+        const content = [turn.content ?? ''];
+        if (assistantRender) {
+            for (const call of assistantRender.toolById.values()) {
+                if (assistantRender.toolParentById.has(call.id)) continue;
+                const summary = getInlineTaskCompleteSummary(call);
+                if (summary) content.push(summary);
+            }
+        }
+        return content.join('\n');
+    }, [turn.content, assistantRender]);
     const assistantRelays = useMemo(
         () => relayItemsFromToolCalls(assistantRender
             ? [...assistantRender.toolById.values()].filter(call => !assistantRender.toolParentById.has(call.id)) : []),
@@ -2413,7 +2424,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                         <CompactionSummaryDisclosure summary={turn.compactionSummary} wsId={wsId} />
                     )}
                     {turnArtifacts.length > 0 && (
-                        <TurnArtifactCards artifacts={turnArtifacts} content={turn.content ?? ''} workspaceId={wsId} chatId={taskId} />
+                        <TurnArtifactCards artifacts={turnArtifacts} content={artifactCardContent} workspaceId={wsId} chatId={taskId} />
                     )}
                     {!isUser && turn.interrupted && !turn.streaming && (
                         <InterruptedTurnBanner

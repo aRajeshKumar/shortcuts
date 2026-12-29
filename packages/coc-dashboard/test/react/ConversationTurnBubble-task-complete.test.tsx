@@ -18,6 +18,12 @@ function completion(summary: string) {
         id: 'done', toolName: 'task_complete', args: { summary }, result: summary, status: 'completed',
     } };
 }
+function artifactWrite(artifactId: string) {
+    return { type: 'tool-complete' as const, toolCall: {
+        id: 'write', toolName: 'write_artifact', args: {}, status: 'completed',
+        result: JSON.stringify({ success: true, artifactId, title: 'Screenshot', kind: 'image', revision: 1 }),
+    } };
+}
 function mount(timeline: ClientConversationTurn['timeline']) {
     return render(<ConversationTurnBubble turn={{ role: 'assistant', content: '', streaming: false, timeline }} />);
 }
@@ -39,6 +45,17 @@ describe('a reply stored as "(No text response)" with a task_complete summary', 
         render(<ConversationTurnBubble turn={{ role: 'assistant', content: 'CHERRY', streaming: false, timeline: [completion('CHERRY')] }} />);
         expect(screen.getAllByText('CHERRY')).toHaveLength(1);
         expect(screen.getByTestId('task-complete-message').textContent).toBe('✓Task complete');
+    });
+
+    it('does not add a card for an artifact embedded by the task_complete answer', () => {
+        mount([artifactWrite('shot-1'), completion('Here it is: ![Screenshot](artifact://shot-1)')]);
+        expect(screen.getByTestId('task-complete-markdown')).toBeTruthy();
+        expect(screen.queryByTestId('artifact-card')).toBeNull();
+    });
+
+    it('keeps the card when the task_complete answer does not embed the artifact', () => {
+        mount([artifactWrite('shot-1'), completion('Screenshot saved.')]);
+        expect(screen.getByTestId('artifact-card').getAttribute('data-artifact-id')).toBe('shot-1');
     });
 });
 

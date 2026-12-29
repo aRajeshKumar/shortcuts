@@ -174,4 +174,26 @@ test.describe('Admin page scrollability regression', () => {
         const dangerZone = page.getByText('Danger Zone');
         await expect(dangerZone).toBeVisible({ timeout: 3000 });
     });
+
+    test('Dreams Save button is reachable in a 1024x768 window', async ({ page, serverUrl }) => {
+        await page.setViewportSize({ width: 1024, height: 768 });
+        await page.goto(`${serverUrl}/#dreams-admin`);
+        const save = page.getByTestId('dreams-settings-save');
+        await expect(save).toBeAttached({ timeout: 5000 });
+
+        // Scroll only the page: scrollIntoView would also scroll the clipping card.
+        const visible = await save.evaluate((button) => {
+            const card = button.closest('.ar-card')!;
+            const scroller = button.closest('.aip-page')!;
+            scroller.scrollTop += button.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom;
+            const b = button.getBoundingClientRect();
+            const c = card.getBoundingClientRect();
+            return {
+                inCard: b.top >= c.top && b.bottom <= c.bottom,
+                inWindow: b.top >= 0 && b.bottom <= window.innerHeight,
+            };
+        });
+
+        expect(visible).toEqual({ inCard: true, inWindow: true });
+    });
 });

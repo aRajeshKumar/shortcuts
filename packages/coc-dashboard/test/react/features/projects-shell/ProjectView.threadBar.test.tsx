@@ -155,6 +155,26 @@ describe('Projects look — thread in the center column', () => {
         expect(window.location.hash).toBe('#repos/group-p/remote-chats/link1');
     });
 
+    it('on a phone, swipes left to Threads, right to close it, and right to leave a thread', async () => {
+        window.matchMedia = ((query: string) => ({ matches: query === '(max-width: 767px)', media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as typeof window.matchMedia;
+        const swipe = (target: Element, from: number, to: number) => {
+            fireEvent.touchStart(target, { touches: [{ clientX: from, clientY: 300 }] });
+            fireEvent.touchEnd(target, { changedTouches: [{ clientX: to, clientY: 300 }] });
+        };
+        const view = renderView({});
+        swipe(await screen.findByTestId('mock-chat-detail-queue_o1'), 300, 100);
+        const panel = screen.getByTestId('projects-side-panel');
+        expect(panel.style.display).toBe('');
+        swipe(panel, 100, 300);
+        expect(panel.style.display).toBe('none');
+
+        view.unmount();
+        window.location.hash = '#repos/group-p/chats/queue_c2';
+        renderView({ taskId: 'queue_c2' });
+        swipe(screen.getByTestId('mock-chat-detail-queue_c2'), 100, 300);
+        expect(window.location.hash).toBe('#repos/group-p/project');
+    });
+
     it('shows no bar when the open chat is the orchestrator', async () => {
         renderView({ taskId: 'queue_o1' });
         await waitFor(() => expect(screen.getAllByTestId('mock-chat-detail-queue_o1').length).toBeGreaterThan(0));

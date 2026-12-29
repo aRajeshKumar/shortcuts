@@ -15,6 +15,7 @@ import { setProjectRouteForRouting } from '../../repos/cloneRegistry';
 import { isRemoteRepo } from '../../repos/repoGrouping';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
+import { usePhoneSwipe } from '../../hooks/ui/usePhoneSwipe';
 import { isMacDesktopShell } from '../../hooks/ui/useDesktopShell';
 import { cn } from '../../ui';
 import { ProjectSidebar } from './ProjectSidebar';
@@ -143,6 +144,9 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         const opener = drawerOpenerRef.current;
         (opener?.isConnected ? opener : document.querySelector<HTMLElement>('[data-testid="projects-menu-btn"]'))?.focus();
     }, []);
+    // As in the iOS app: swipe right for the sidebar, left to put it away.
+    const openDrawerSwipe = usePhoneSwipe({ onSwipeRight: () => { drawerOpenerRef.current = null; setDrawerOpen(true); } });
+    const closeDrawerSwipe = usePhoneSwipe({ onSwipeLeft: closeDrawer });
     useEffect(() => {
         if (!drawerOpen) return undefined;
         const onKey = (event: KeyboardEvent) => {
@@ -450,13 +454,13 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
             )}
             {!isMobile && !sidebarCollapsed && sidebar}
             {isMobile && drawerOpen && (
-                <div className="fixed inset-0 z-[1000] flex" data-testid="projects-sidebar-drawer">
+                <div className="fixed inset-0 z-[1000] flex" data-testid="projects-sidebar-drawer" {...closeDrawerSwipe}>
                     {sidebar}
                     <button type="button" aria-label={tr('projects.closeProjectsMenu')} data-testid="projects-sidebar-backdrop"
                         onClick={closeDrawer} className="min-w-0 flex-1 bg-black/30" />
                 </div>
             )}
-            <main className="flex min-w-0 flex-1 flex-col">
+            <main className="flex min-w-0 flex-1 flex-col" {...openDrawerSwipe}>
                 {navMenu && navHosts === 0 && (
                     <div className="drag-region flex h-11 flex-none items-center gap-1 border-b border-line px-1 dark:border-[#2b2b2b]" data-testid="projects-mobile-bar"
                         style={macTitleBar ? { paddingLeft: '80px' } : undefined}>

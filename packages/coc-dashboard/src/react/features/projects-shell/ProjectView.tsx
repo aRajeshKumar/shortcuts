@@ -84,6 +84,7 @@ import { useProjectFiledChat } from './useProjectFiledChat';
 import { ProjectContextPanel } from './ProjectContextPanel';
 import { historyStepsToLeave } from '../../hooks/ui/useHistoryStep';
 import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
+import { usePhoneSwipe } from '../../hooks/ui/usePhoneSwipe';
 import { WORKSPACE_PREVIEW_PREFIX } from '../../shared/file-viewer/workspacePreview';
 import {
     GLOBAL_WORKSPACE_ID,
@@ -1091,12 +1092,13 @@ function ResourcePanel({ scope, chats, chatsTruncated, chatsLoad, taskId, choice
         { id: 'context', label: tr('projects.context'), icon: CONTEXT_ICON, content: <div className="min-h-0 flex-1 overflow-y-auto bg-[#fafafa] dark:bg-[#1b1b1b]"><ContextTab scope={scope} taskId={taskId} choices={choices} /></div> },
     ], [withThreads, scope, chats, chatsTruncated, chatsLoad, taskId, choices, threadLookupRef, threadsRequest, groupData, chatResolutions]);
     const hostActiveRequest = useMemo(() => (withThreads && threadsRequest > 0 ? { id: 'threads', seq: threadsRequest } : null), [withThreads, threadsRequest]);
+    const panelSwipe = usePhoneSwipe({ onSwipeRight: covers ? onClose : undefined });
     // Without host tabs the panel shows and hides itself, as in the classic look.
     return (
         <>
         <div className={covers ? 'absolute inset-0 z-20 flex min-w-0 bg-white dark:bg-page-dark' : 'flex h-full flex-none'} data-testid="projects-side-panel"
             data-covers={covers ? 'true' : undefined} style={open || !(withThreads || covers) ? undefined : { display: 'none' }}
-            onKeyDown={covers ? event => backOnEscape(event, onClose) : undefined}>
+            onKeyDown={covers ? event => backOnEscape(event, onClose) : undefined} {...panelSwipe}>
             <UnifiedRightPanel
                 workspaceId={workspaceId}
                 routingRef={scopeRoutingRef(scope)}
@@ -1880,6 +1882,13 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
     const headerActions = useMemo<ChatHeaderExtraActions | null>(() => (hasThreads || baseUrl || !canMove ? null : id => [
         { key: 'move-to-project', label: tr('projects.moveToProject'), icon: <MoveIcon />, onClick: () => setMovingId(id) },
     ]), [hasThreads, baseUrl, canMove]);
+    // Phone swipes follow the iOS app: left to the Threads panel, right back out of a chat.
+    const chatSwipe = usePhoneSwipe({
+        onSwipeLeft: showPanel ? (narrowThreads?.onOpen ?? openNarrowPanel) : undefined,
+        onSwipeRight: showsThread ? backToProjectChat
+            : repoProject && taskId ? () => { window.location.hash = projectHash(repoProject.selectionId); }
+            : undefined,
+    });
     return (
         <ChatPreferencesProvider workspaceId={workspaceId}>
             <ChatHeaderExtraActionsProvider actions={headerActions}>
@@ -1887,7 +1896,7 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
             <RelayThreadProvider value={relayThreadHost}>
             <NewThreadContext.Provider value={startThread}>
             <div ref={rowRef} className="relative flex h-full min-w-0" data-testid="projects-view" data-scope={scope.kind} onClickCapture={onChatLinkClick}>
-                <div className="flex min-w-0 flex-1 flex-col" onKeyDown={showsThread ? event => backOnEscape(event, backToProjectChat) : undefined}>
+                <div className="flex min-w-0 flex-1 flex-col" onKeyDown={showsThread ? event => backOnEscape(event, backToProjectChat) : undefined} {...chatSwipe}>
                     {scope.kind === 'project' && scope.project.baseUrl && <ProjectServerOfflineBanner project={scope.project} onRetry={listStatus.retry} />}
                     {groupProject && showsThread && <ProjectThreadBar project={groupProject} title={centerThreadTitle} onBack={backToProjectChat} onDropThread={openThreadInCenter} onOpenPanel={wide ? undefined : openNarrowPanel} actionsRef={remoteChatId && isMobile ? setThreadBarActions : undefined} />}
                     {remoteChatId && scope.kind === 'project'

@@ -45,6 +45,7 @@ export function SwipeableHistoryItem({
     return (
         <div
             className="relative overflow-hidden rounded-md"
+            data-own-swipe
             {...handlers}
             style={{ touchAction: isSwiping ? 'none' : 'pan-y' }}
         >

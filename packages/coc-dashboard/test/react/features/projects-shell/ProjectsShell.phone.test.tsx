@@ -81,6 +81,19 @@ describe('ProjectsShell at phone width', () => {
         expect(screen.getByTestId('projects-sidebar-drawer')).toBeTruthy();
     });
 
+    it('opens the side menu on a swipe right and closes it on a swipe left, as the iOS app does', () => {
+        render(<ProjectsShell onAdminOpen={vi.fn()} />);
+        const swipe = (target: Element, from: number, to: number) => {
+            fireEvent.touchStart(target, { touches: [{ clientX: from, clientY: 300 }] });
+            fireEvent.touchEnd(target, { changedTouches: [{ clientX: to, clientY: 310 }] });
+        };
+        swipe(screen.getByTestId('stub-project-view'), 100, 240);
+        swipe(screen.getByTestId('projects-sidebar-drawer'), 240, 100);
+        expect(screen.queryByTestId('projects-sidebar-drawer')).toBeNull();
+        swipe(screen.getByTestId('stub-project-view'), 100, 240);
+        expect(screen.getByTestId('projects-sidebar-drawer')).toBeTruthy();
+    });
+
     it('drops the top bar when the page header holds the menu button, and Escape returns focus there', () => {
         view.hostsNav = true;
         render(<ProjectsShell onAdminOpen={vi.fn()} />);

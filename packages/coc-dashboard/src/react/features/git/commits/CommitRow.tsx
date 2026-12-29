@@ -40,7 +40,7 @@ export function SwipeableCommitRow({ commitHash, shortHash, activeRowId, onRevea
     const showActions = translateX < -SWIPE_DETECT_THRESHOLD;
 
     return (
-        <div className="relative overflow-hidden" data-testid={`commit-swipe-container-${shortHash}`}>
+        <div className="relative overflow-hidden" data-own-swipe data-testid={`commit-swipe-container-${shortHash}`}>
             {/* Action buttons revealed behind the row */}
             {showActions && (
                 <div

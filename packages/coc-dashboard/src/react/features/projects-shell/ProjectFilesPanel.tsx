@@ -292,8 +292,10 @@ export function ProjectFilesPanel({ project, instructions, canEdit, chatId = nul
                         <button type="button" className={BUTTON} onClick={() => openInstructions(groupId)} data-testid="projects-instructions-edit">{tr('common.edit')}</button>
                     )}
                 </div>
-                <div className={cn('line-clamp-3 whitespace-pre-wrap rounded-lg border border-line bg-white px-3 py-2 text-[12px] dark:border-[#2b2b2b] dark:bg-panel-dark', !instructions && 'text-[#8a8a8a]')}>
-                    {instructions?.trim() || tr('projects.noInstructionsYetEveryChatIn')}
+                <div className={cn('rounded-lg border border-line bg-white px-3 py-2 text-[12px] dark:border-[#2b2b2b] dark:bg-panel-dark', !instructions && 'text-[#8a8a8a]')}>
+                    <div className="line-clamp-3 whitespace-pre-wrap">
+                        {instructions?.trim() || tr('projects.noInstructionsYetEveryChatIn')}
+                    </div>
                 </div>
             </section>
 

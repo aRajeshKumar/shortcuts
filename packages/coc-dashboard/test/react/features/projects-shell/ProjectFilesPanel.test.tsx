@@ -212,6 +212,19 @@ describe('ProjectFilesPanel', () => {
         expect(service.listProjectFiles).toHaveBeenCalledWith('group-a', '', undefined);
     });
 
+    it.each([
+        { instructions: 'One\nTwo\nThree\nFour', text: 'One\nTwo\nThree\nFour' },
+        { instructions: undefined, text: 'No instructions yet' },
+    ])('clamps the instructions preview without padding', async ({ instructions, text }) => {
+        render(<ProjectFilesPanel project={project} instructions={instructions} canEdit />);
+        await screen.findAllByTestId('projects-file-row');
+        const preview = screen.getByTestId('projects-instructions-card').querySelector('.line-clamp-3')!;
+        expect(preview.textContent).toContain(text);
+        expect(preview.classList.contains('whitespace-pre-wrap')).toBe(true);
+        expect([...preview.classList].some(name => /^!?p[trblxyse]?-/.test(name))).toBe(false);
+        expect(preview.parentElement?.classList.contains('py-2')).toBe(true);
+    });
+
     it('opens the instructions editor through the opener', async () => {
         const open = vi.fn();
         render(

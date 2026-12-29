@@ -11,7 +11,6 @@ import { getQuickAskSelection } from './quick-ask-selection';
 import { QuickAskPill } from './QuickAskPill';
 import { QuickAskInput } from './QuickAskInput';
 import { QuickAskSidenotePopover } from './QuickAskSidenotePopover';
-import { QuickReplyPopover } from './QuickReplyPopover';
 import { resolveSidenoteAnchor } from './sidenoteAnchoring';
 import {
     clearSidenoteAnchorIndicators,
@@ -47,13 +46,8 @@ export interface QuickAskTurnLayerProps {
     onRetryTurn?: (id: string, turnIndex: number) => void;
     /** Attach the current selection as chat context. */
     onAttachContext?: (turnIndex: number, role: 'user' | 'assistant', snippet: string) => void;
-    /** Reply to the selection with a normal chat message. */
-    onReply?: (selectedText: string, reply: string) => void;
-}
-
-interface OpenReply {
-    selection: QuickAskSelection;
-    autoDictate: boolean;
+    /** Put the selection in the composer, optionally starting voice dictation. */
+    onReply?: (selectedText: string, autoDictate: boolean) => void;
 }
 
 interface OpenPopover {
@@ -93,10 +87,6 @@ export function QuickAskTurnLayer({
     // is open.
     const [input, setInput] = useState<QuickAskSelection | null>(null);
     const [open, setOpen] = useState<OpenPopover | null>(null);
-    // Selection whose inline reply box is open (null when closed).
-    const [reply, setReply] = useState<OpenReply | null>(null);
-    const replyRef = useRef<OpenReply | null>(reply);
-    replyRef.current = reply;
     const selectionRef = useRef<QuickAskSelection | null>(null);
     selectionRef.current = selection;
     const inputRef = useRef<QuickAskSelection | null>(input);
@@ -163,34 +153,15 @@ export function QuickAskTurnLayer({
         return () => document.removeEventListener('keydown', onKey);
     }, [containerRef, streaming, turnIndex]);
 
-    // Close the reply box on an outside pointer-down, like the Ask input. A typed reply is dropped, as Escape does.
-    useEffect(() => {
-        if (!reply) {return;}
-        const onDown = (e: MouseEvent) => {
-            const target = e.target as HTMLElement | null;
-            if (target?.closest('[data-testid="quick-reply-popover"]')) {return;}
-            setReply(null);
-        };
-        document.addEventListener('mousedown', onDown);
-        return () => document.removeEventListener('mousedown', onDown);
-    }, [reply]);
-
     const openReply = useCallback((autoDictate: boolean) => {
         const sel = selectionRef.current;
         if (!sel) {return;}
-        setReply({ selection: sel, autoDictate });
         window.getSelection()?.removeAllRanges();
         setSelection(null);
-    }, []);
+        onReply?.(sel.selectedText, autoDictate);
+    }, [onReply]);
     const handleReply = useCallback(() => openReply(false), [openReply]);
     const handleReplyByVoice = useCallback(() => openReply(true), [openReply]);
-    const sendReply = useCallback((text: string) => {
-        const current = replyRef.current;
-        setReply(null);
-        if (!current || !onReply) {return;}
-        onReply(current.selection.selectedText, text);
-    }, [onReply]);
-    const cancelReply = useCallback(() => setReply(null), []);
 
     // Dismiss the open input when the user points down anywhere outside it (mirrors today's pill
     // dismiss-on-outside-click behavior). Escape is handled inside QuickAskInput.
@@ -359,7 +330,7 @@ export function QuickAskTurnLayer({
 
     return (
         <>
-            {selection && !input && !reply && (
+            {selection && !input && (
                 <QuickAskPill
                     rect={selection.rect}
                     onAsk={handleAsk}
@@ -367,16 +338,6 @@ export function QuickAskTurnLayer({
                     onAttach={onAttachContext ? handleAttach : undefined}
                     onReply={onReply ? handleReply : undefined}
                     onReplyByVoice={onReply ? handleReplyByVoice : undefined}
-                />
-            )}
-
-            {reply && (
-                <QuickReplyPopover
-                    rect={reply.selection.rect}
-                    quote={reply.selection.selectedText}
-                    autoDictate={reply.autoDictate}
-                    onSend={sendReply}
-                    onCancel={cancelReply}
                 />
             )}
 

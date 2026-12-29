@@ -1,7 +1,6 @@
 /** ChatDetail — unified detail surface for the Activity tab. */
 
 import { visiblePromptText } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
-import { formatQuotedReply } from './quick-ask/quickReply';
 import { useChatMcpOAuthPrompts } from './hooks/useChatMcpOAuthPrompts';
 import { useEffect, useLayoutEffect, useRef, useState, useMemo, useCallback } from 'react';
 import { getCocClientFor, getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
@@ -312,6 +311,13 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const [suggestions, setSuggestions] = useState<string[]>([]);
     const [isScrolledUp, setIsScrolledUp] = useState(false);
     const [followUpInput, setFollowUpInput] = useState('');
+    const [replyQuote, setReplyQuoteState] = useState<string | null>(null);
+    const replyQuoteRef = useRef<string | null>(null);
+    const setReplyQuote = useCallback((quote: string | null) => {
+        replyQuoteRef.current = quote;
+        setReplyQuoteState(quote);
+    }, []);
+    const [dictationStartRequest, setDictationStartRequest] = useState(0);
     const [forking, setForking] = useState(false);
     const [processDetails, setProcessDetails] = useState<any>(null);
     // True once the chat record request has answered (found, missing or failed).
@@ -379,7 +385,12 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         appendRestoredAttachments(snapshot.files);
         textPaste.restorePaste(snapshot.paste);
         attachedContext.restore(snapshot.context);
-    }, [appendRestoredAttachments, textPaste.restorePaste, attachedContext.restore]);
+        if (snapshot.replyQuote && !replyQuoteRef.current) setReplyQuote(snapshot.replyQuote);
+    }, [appendRestoredAttachments, textPaste.restorePaste, attachedContext.restore, setReplyQuote]);
+    const clearComposerContext = useCallback(() => {
+        attachedContext.clear();
+        setReplyQuote(null);
+    }, [attachedContext.clear, setReplyQuote]);
     useEffect(() => {
         for (const item of attachedContext.getItems()) {
             // Turn snippets reference this conversation's turnIndex; never carry them to another chat.
@@ -1091,9 +1102,9 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         browserAnnotationOwner: browserWorkspaceId && browserRoutingRef && processId
             ? { workspaceId: browserWorkspaceId, routingRef: browserRoutingRef, processId } : null,
         getAttachedContext: attachedContext.getItems,
-        getComposerAttachments: () => ({ files: attachments, paste: textPaste.pastedContent, context: attachedContext.getItems() }),
+        getComposerAttachments: () => ({ files: attachments, paste: textPaste.pastedContent, context: attachedContext.getItems(), replyQuote: replyQuoteRef.current }),
         restoreComposerAttachments,
-        clearAttachedContext: attachedContext.clear,
+        clearAttachedContext: clearComposerContext,
         modelOverride: composerSettings.modelOverride,
         activeProvider: conversationProvider,
         providerOverride: pendingProvider ?? undefined,
@@ -1190,15 +1201,18 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         },
     }, historyBaseUrl);
 
-    // Selection pill "Reply": the quoted selection plus the reply go out as a normal follow-up in this chat (queued
-    // if the AI is busy). The composer's own draft and attached context stay put.
+    // Reply uses the existing composer, keeping its draft and attachments.
     const replyToSelectionUnavailable = !historyOwnerAvailable || readOnly || noSessionForFollowUp
         || effectiveNav.kind === 'agent' || !processId || inputDisabled || selectedMode === 'ralph';
-    const handleReplyToSelection = useCallback((selectedText: string, reply: string) => {
-        const message = formatQuotedReply(selectedText, reply);
-        if (!message) return;
-        void sendFollowUp(message, 'enqueue', { includeComposerContext: false });
-    }, [sendFollowUp]);
+    const handleReplyToSelection = useCallback((selectedText: string, autoDictate: boolean) => {
+        setReplyQuote(selectedText);
+        richTextRef.current?.focus();
+        if (autoDictate) setDictationStartRequest(request => request + 1);
+    }, [setReplyQuote]);
+    const removeReplyQuote = useCallback(() => {
+        setReplyQuote(null);
+        richTextRef.current?.focus();
+    }, [setReplyQuote]);
 
     usePublishBrowserAnnotationSend(browserWorkspaceId && browserRoutingRef && processId
         ? { workspaceId: browserWorkspaceId, routingRef: browserRoutingRef, processId } : null, async chip => {
@@ -1374,6 +1388,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
 
         if (!reloading) {
             const draft = getDraft(conversationStateKey);
+            setReplyQuote(draft?.replyQuote ?? null);
+            setDictationStartRequest(0);
             for (const snapshot of takePendingAttachments(conversationStateKey)) restoreComposerAttachments(snapshot);
             if (draft) {
                 setFollowUpInput(draft.text);
@@ -1565,14 +1581,14 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             stopStreaming();
             closeFollowUpStream();
             // Save draft on navigate-away; clear if input is empty
-            setDraft(conversationStateKey, followUpInputRef.current, selectedModeRef.current);
+            setDraft(conversationStateKey, followUpInputRef.current, selectedModeRef.current, undefined, undefined, replyQuoteRef.current);
         };
     }, [client, taskId, conversationStateKey, getOwnerProcess, pagingEnabled, loadVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // A page reload skips effect cleanups, so save the follow-up draft on
     // pagehide too; otherwise reloading (e.g. after a server update) drops it.
     useEffect(() => {
-        const saveOnPageHide = () => setDraft(conversationStateKey, followUpInputRef.current, selectedModeRef.current);
+        const saveOnPageHide = () => setDraft(conversationStateKey, followUpInputRef.current, selectedModeRef.current, undefined, undefined, replyQuoteRef.current);
         window.addEventListener('pagehide', saveOnPageHide);
         return () => window.removeEventListener('pagehide', saveOnPageHide);
     }, [conversationStateKey]);
@@ -2354,6 +2370,10 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                 )}
                 <UpNext list={upNext} running={isActiveGeneration} change={changeUpNext} onError={handleUpNextError} onReturned={returnToComposer} />
                 <FollowUpInputArea
+                    key={conversationStateKey}
+                    replyQuote={replyQuote}
+                    onRemoveReplyQuote={removeReplyQuote}
+                    dictationStartRequest={dictationStartRequest}
                     addsTasks={isProjectThread}
                     getDictationContext={getDictationContext}
                     browserOwner={browserWorkspaceId && browserRoutingRef ? { workspaceId: browserWorkspaceId, routingRef: browserRoutingRef } : undefined}

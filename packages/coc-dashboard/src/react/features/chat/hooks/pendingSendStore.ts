@@ -11,6 +11,7 @@ export interface ComposerAttachments {
     files: ChatAttachment[];
     paste: string | null;
     context: AttachedContextItem[];
+    replyQuote?: string | null;
 }
 interface PendingSend { id: string; draftKey: string; text: string }
 

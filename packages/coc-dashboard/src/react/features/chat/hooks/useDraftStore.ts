@@ -9,6 +9,7 @@ import { recoverPendingSends } from './pendingSendStore';
 
 export interface Draft {
     text: string;
+    replyQuote?: string;
     mode: string;
     updatedAt: number;
     /** Optional model override persisted alongside the draft. */
@@ -59,15 +60,16 @@ export function getDraft(taskId: string): Draft | null {
     return map[taskId] ?? null;
 }
 
-/** Empty text delegates to clearDraft instead of storing a blank entry. */
+/** An empty draft without a reply quote delegates to clearDraft. */
 export function setDraft(
     taskId: string,
     text: string,
     mode: string,
     modelOverride?: string | null,
     effortOverride?: 'low' | 'medium' | 'high' | 'xhigh' | null,
+    replyQuote?: string | null,
 ): void {
-    if (!text) {
+    if (!text && !replyQuote) {
         clearDraft(taskId);
         return;
     }
@@ -78,6 +80,7 @@ export function setDraft(
         updatedAt: Date.now(),
         ...(modelOverride ? { modelOverride } : {}),
         ...(effortOverride ? { effortOverride } : {}),
+        ...(replyQuote ? { replyQuote } : {}),
     };
     writeMap(map);
 }

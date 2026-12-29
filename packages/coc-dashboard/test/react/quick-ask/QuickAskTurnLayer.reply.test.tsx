@@ -24,7 +24,7 @@ const SELECTION: QuickAskSelection = {
     rect: { top: 200, left: 120, bottom: 220, right: 260 },
 };
 
-type ReplyFn = (selectedText: string, reply: string) => void;
+type ReplyFn = (selectedText: string, autoDictate: boolean) => void;
 
 function Harness({ onReply, askEnabled, onAttachContext }: { onReply?: ReplyFn; askEnabled?: boolean; onAttachContext?: () => void }) {
     const ref = useRef<HTMLDivElement>(null);
@@ -76,47 +76,14 @@ describe('QuickAskTurnLayer — ↩ Reply', () => {
         expect(Array.from(buttons).map(b => b.dataset.testid)).toEqual(['quick-reply-pill', 'quick-ask-pill', 'quick-ask-attach-pill']);
     });
 
-    it('opens a popover quoting the selection; Enter sends the reply', async () => {
+    it('passes the selected quote to the composer instead of opening a reply popover', async () => {
         const onReply = vi.fn();
         render(<Harness onReply={onReply} />);
         await raisePill();
         fireEvent.click(screen.getByTestId('quick-reply-pill'));
 
         expect(screen.queryByTestId('quick-ask-pill-container')).toBeNull();
-        expect(screen.getByTestId('quick-reply-quote')).toHaveTextContent('Two more PRs are in CI.');
-        const input = screen.getByTestId('quick-reply-input');
-        fireEvent.change(input, { target: { value: 'Which two?' } });
-        fireEvent.keyDown(input, { key: 'Enter' });
-
-        expect(onReply).toHaveBeenCalledWith('Two more PRs are in CI.', 'Which two?');
-        expect(screen.queryByTestId('quick-reply-popover')).toBeNull();
-    });
-
-    it('Shift+Enter and a blank reply do not send; Escape closes', async () => {
-        const onReply = vi.fn();
-        render(<Harness onReply={onReply} />);
-        await raisePill();
-        fireEvent.click(screen.getByTestId('quick-reply-pill'));
-        const input = screen.getByTestId('quick-reply-input');
-
-        fireEvent.keyDown(input, { key: 'Enter' });
-        expect(screen.getByTestId('quick-reply-send')).toBeDisabled();
-        fireEvent.change(input, { target: { value: 'line one' } });
-        fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
-        expect(onReply).not.toHaveBeenCalled();
-
-        fireEvent.keyDown(input, { key: 'Escape' });
-        expect(screen.queryByTestId('quick-reply-popover')).toBeNull();
-        expect(onReply).not.toHaveBeenCalled();
-    });
-
-    it('closes on an outside click, but not on a click inside', async () => {
-        render(<Harness onReply={vi.fn()} />);
-        await raisePill();
-        fireEvent.click(screen.getByTestId('quick-reply-pill'));
-        fireEvent.mouseDown(screen.getByTestId('quick-reply-input'));
-        expect(screen.getByTestId('quick-reply-popover')).toBeInTheDocument();
-        fireEvent.mouseDown(document.body);
+        expect(onReply).toHaveBeenCalledWith('Two more PRs are in CI.', false);
         expect(screen.queryByTestId('quick-reply-popover')).toBeNull();
     });
 
@@ -133,16 +100,14 @@ describe('QuickAskTurnLayer — ↩ Reply', () => {
         expect(screen.getByTestId('quick-reply-voice-pill')).toBeInTheDocument();
     });
 
-    it('the pill mic opens the reply box and starts dictation', async () => {
+    it('the pill mic asks the composer to start dictation with the quote', async () => {
         applyRuntimeConfigPatch({ voiceDictationEnabled: true });
-        const getUserMedia = vi.fn(() => new Promise<MediaStream>(() => {}));
-        Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } });
-        render(<Harness onReply={vi.fn()} />);
+        const onReply = vi.fn();
+        render(<Harness onReply={onReply} />);
         await raisePill();
         fireEvent.click(screen.getByTestId('quick-reply-voice-pill'));
 
-        expect(screen.getByTestId('quick-reply-popover')).toBeInTheDocument();
-        expect(screen.getByTestId('quick-reply-voice-btn')).toBeInTheDocument();
-        await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(1));
+        expect(onReply).toHaveBeenCalledWith('Two more PRs are in CI.', true);
+        expect(screen.queryByTestId('quick-reply-popover')).toBeNull();
     });
 });

@@ -134,8 +134,8 @@ interface ConversationTurnBubbleProps {
     onGoToTurnReference?: (reference: TurnReference, fromTurnIndex?: number) => Promise<boolean>;
     /** Called when user selects "Attach as context" from the right-click menu. */
     onAttachContext?: (turnIndex: number, role: 'user' | 'assistant', snippet: string) => void;
-    /** Send a reply to selected text in this turn as a normal chat message (selection pill "Reply"). */
-    onReplyToSelection?: (selectedText: string, reply: string) => void;
+    /** Put selected text in the main composer's reply quote. */
+    onReplyToSelection?: (selectedText: string, autoDictate: boolean) => void;
     /** Called when user pins/unpins a turn. */
     onPinTurn?: (turnIndex: number, pinned: boolean) => void;
     /** Called when user archives/unarchives a turn. */
@@ -1923,7 +1923,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                             {viewMode === 'json' ? 'JSON' : tr('chat.rendered')}
                         </button>
                     )}
-                    {onAttachContext && turnIndex != null && (
+                    {(onReplyToSelection || onAttachContext) && turnIndex != null && (
                         <button
                             type="button"
                             className={cn(BAR_BUTTON, 'bubble-reply-btn')}
@@ -1932,7 +1932,9 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                             data-testid="bubble-reply-btn"
                             onClick={() => {
                                 const snippet = logicalTurn.content || '';
-                                if (snippet) onAttachContext(turnIndex, turn.role as 'user' | 'assistant', snippet);
+                                if (!snippet) return;
+                                if (onReplyToSelection) onReplyToSelection(snippet, false);
+                                else onAttachContext?.(turnIndex, turn.role as 'user' | 'assistant', snippet);
                             }}
                         >
                             <ReplyIcon />

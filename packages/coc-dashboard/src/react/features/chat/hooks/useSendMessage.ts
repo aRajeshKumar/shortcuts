@@ -13,6 +13,7 @@ import { reconcileSteering } from '../conversation/reconcileSteering';
 import { useChatPrefs } from '../../../contexts/ChatPreferencesContext';
 import { CLIENT_PASTE_THRESHOLD } from './useTextPaste';
 import { formatAttachedContext } from './useAttachedContext';
+import { formatQuotedReply, toBlockquote } from '../quick-ask/quickReply';
 import type { AttachedContextItem } from './useAttachedContext';
 import type { ClientConversationTurn } from '../../../types/dashboard';
 import type { ChatMode } from '../../../repos/modeConfig';
@@ -402,6 +403,8 @@ export function useSendMessage({
             if (options.throwOnError) throw new Error(message);
         };
         const includeComposerContext = options.includeComposerContext !== false;
+        const composerAttachments = includeComposerContext ? getComposerAttachments?.() : undefined;
+        const replyQuote = composerAttachments?.replyQuote;
         const annotationSnapshot = options.browserAnnotationSnapshot
             ?? (includeComposerContext ? getBrowserAnnotationChips(browserAnnotationOwner) : []);
         if (annotationSnapshot.some(chip => !browserAnnotationOwner || !sameChatOwner(chip.owner, browserAnnotationOwner))) {
@@ -443,7 +446,9 @@ export function useSendMessage({
             ? (userText ? userText + '\n\n' + pastedContent : pastedContent)
             : userText;
         const annotationContext = formatBrowserAnnotationChips(annotationSnapshot);
-        const composerContent = contextPrefix + baseContent;
+        const replyContent = replyQuote ? formatQuotedReply(replyQuote, baseContent) : baseContent;
+        const composerContent = contextPrefix + (replyQuote && !replyContent && (contextPrefix || annotationContext)
+            ? toBlockquote(replyQuote) : replyContent);
         const rawContent = [composerContent, annotationContext].filter(Boolean).join('\n\n');
         const acknowledgeAnnotations = () => {
             void acknowledgeBrowserAnnotationChips(annotationSnapshot).catch(error => {
@@ -482,7 +487,7 @@ export function useSendMessage({
         const extensionCommand = /^\/([A-Za-z0-9_.:-]{1,64})(?:\s+([\s\S]*))?$/.exec(userText.trim());
         const commandClient = extensionCommand ? getMessageClient() : undefined;
         if (extensionCommand && commandClient && !compactParse.metaCommands?.length && !compactParse.skills?.length
-            && !pastedContent && contextItems.length === 0 && images.length === 0 && !annotationContext) {
+            && !pastedContent && !replyQuote && contextItems.length === 0 && images.length === 0 && !annotationContext) {
             setSending(true);
             try {
                 // `handled` is false when no extension of the chat registers the command.
@@ -592,7 +597,6 @@ export function useSendMessage({
             if (options.throwOnError) throw new Error(tr('chat.thisMessageIsStillAwaitingConfirmation'));
             return;
         }
-        const composerAttachments = includeComposerContext ? getComposerAttachments?.() : undefined;
         const recoveryText = composerAttachments ? userText : rawContent;
         const pendingId = savePendingSend(draftKey, rawContent);
         sendScope.pending.set(identity, { text: rawContent, slow: false, id: pendingId, restored: false });
@@ -638,11 +642,16 @@ export function useSendMessage({
                 failedSendKeyRef.current = { signature, key: idempotencyKey };
                 if (activeSendScope.current === sendScope && !sendScope.abort.signal.aborted && !sendScope.pending.get(identity)?.restored) {
                     if (includeComposerContext) {
-                        const next = [followUpInputRef.current, recoveryText].filter(Boolean).join('\n\n');
+                        const currentQuote = getComposerAttachments?.().replyQuote;
+                        const changedQuote = !!replyQuote && !!currentQuote && currentQuote !== replyQuote;
+                        const restoredText = changedQuote ? formatQuotedReply(replyQuote, recoveryText) : recoveryText;
+                        const next = [followUpInputRef.current, restoredText].filter(Boolean).join('\n\n');
                         followUpInputRef.current = next;
                         setFollowUpInput(next);
-                        if (composerAttachments) restoreComposerAttachments?.(composerAttachments);
-                        setDraft(draftKey, next, selectedMode);
+                        if (composerAttachments) restoreComposerAttachments?.({
+                            ...composerAttachments, ...(changedQuote ? { replyQuote: currentQuote } : {}),
+                        });
+                        setDraft(draftKey, next, selectedMode, undefined, undefined, currentQuote || replyQuote);
                     }
                     removePendingSend(pendingId);
                 } else if (!sendScope.pending.get(identity)?.restored) {

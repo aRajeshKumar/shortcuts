@@ -32,9 +32,11 @@ export interface VoiceDictationButtonProps {
     className?: string;
     /** Start recording as soon as the button mounts (when dictation is enabled). */
     autoStart?: boolean;
+    /** A changed nonzero request starts dictation in an already-mounted composer. */
+    startRequest?: number;
 }
 
-export function VoiceDictationButton({ onTranscript, onPartial, getContext, getChatContext, onFinal, onActiveChange, controlRef, disabled, testIdPrefix, className, autoStart }: VoiceDictationButtonProps) {
+export function VoiceDictationButton({ onTranscript, onPartial, getContext, getChatContext, onFinal, onActiveChange, controlRef, disabled, testIdPrefix, className, autoStart, startRequest }: VoiceDictationButtonProps) {
     const enabled = useVoiceDictationEnabled();
     const { state, error, downloadPercent, start, stop, isActive, toggle, subscribeLevels } = useVoiceDictation({ onTranscript, onPartial, getContext, getChatContext, onFinal });
     useEffect(() => {
@@ -65,6 +67,12 @@ export function VoiceDictationButton({ onTranscript, onPartial, getContext, getC
         autoStartedRef.current = true;
         void start();
     }, [autoStart, enabled, start]);
+    const lastStartRequest = useRef<number>();
+    useEffect(() => {
+        if (!startRequest || !enabled || disabled || lastStartRequest.current === startRequest) return;
+        lastStartRequest.current = startRequest;
+        void start();
+    }, [startRequest, enabled, disabled, start]);
     const toastCtx = useContext(ToastContext);
     // The toast context value changes whenever the toast list does, so it must not be an effect dependency: that
     // re-fired this effect after every toast and popped the same error forever. Toast once per failed attempt.

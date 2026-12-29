@@ -19,7 +19,7 @@ declare global {
 
 // Use the full dashboard and real CSS/layout. Only server replies are faked;
 // ResizeObserver, the composer, Plugins and Dictate are not mocked.
-async function open(page: Page, hash: string, width: number) {
+async function open(page: Page, hash: string, width: number, answerText = 'Message received.') {
     await page.setViewportSize({ width, height: 768 });
     await page.addInitScript(() => {
         Object.assign(window, {
@@ -88,7 +88,7 @@ async function open(page: Page, hash: string, width: number) {
         if (method === 'GetChat') body = { chat: chats.find(chat => chat.id === route.request().postDataJSON().id) };
         if (method === 'ListMessages') body = { messages: sent ? [{
             id: 'reply', chatId: route.request().postDataJSON().chatId, role: 'ROLE_ASSISTANT',
-            turn: { role: 'assistant', content: 'Message received.', turnIndex: 0, timestamp: '2026-12-01T00:00:00Z' },
+            turn: { role: 'assistant', content: answerText, turnIndex: 0, timestamp: '2026-12-01T00:00:00Z' },
         }] : [], totalTurns: sent ? 1 : 0 };
         if (method === 'SendMessage') {
             sent = true;
@@ -157,7 +157,7 @@ for (const scenario of [
     { name: 'desktop stopped with Escape', width: 1024, dark: false, escape: true },
     { name: 'phone stopped with Escape', width: 390, dark: true, escape: true },
 ]) {
-    test(`dictated reply keeps the full text width: ${scenario.name}`, async ({ page }) => {
+    test(`quoted reply uses the full composer width: ${scenario.name}`, async ({ page }) => {
         await page.exposeFunction('captureComposerOverflow', async () => {});
         // Feed audio explicitly so the test needs neither a mic nor audio-device timing.
         await page.addInitScript(() => {
@@ -211,23 +211,26 @@ for (const scenario of [
             await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ text: transcript }) });
         });
         await page.getByTestId('quick-reply-voice-pill').click();
-        const popover = page.getByTestId('quick-reply-popover');
-        const input = page.getByTestId('quick-reply-input');
-        const mic = page.getByTestId('quick-reply-voice-btn');
-        const waveform = page.getByTestId('quick-reply-voice-waveform');
+        const composer = page.getByTestId('chat-input-bar');
+        const input = page.getByTestId('activity-chat-input');
+        const mic = page.getByTestId('follow-up-voice-btn');
+        const waveform = page.getByTestId('follow-up-voice-waveform');
+        const quote = composer.getByTestId('composer-reply-quote');
+        await expect(quote).toHaveText('Message received.');
+        await expect(page.getByTestId('quick-reply-popover')).toHaveCount(0);
         await expect(mic).toHaveAttribute('data-state', 'recording');
         await page.evaluate(() => window.feedReplyAudio());
-        await expect(input).toHaveValue(transcript);
+        await expect(input).toHaveText(transcript);
 
         const expectFullWidth = async () => {
             await expect.poll(() => input.evaluate(el => {
-                const popover = el.closest('[data-testid="quick-reply-popover"]')!;
-                const box = popover.getBoundingClientRect();
-                const style = getComputedStyle(popover);
+                const composer = el.closest('[data-testid="chat-input-bar"]')!;
+                const box = composer.getBoundingClientRect();
+                const style = getComputedStyle(composer);
                 const available = box.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
                     - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth);
                 const text = el.getBoundingClientRect();
-                const send = popover.querySelector('[data-testid="quick-reply-send"]')!.getBoundingClientRect();
+                const send = composer.querySelector('[data-testid="activity-chat-send-btn"]')!.getBoundingClientRect();
                 return {
                     fullWidth: Math.abs(text.width - available) < 0.5,
                     controlsBelow: send.top >= text.bottom,
@@ -237,7 +240,7 @@ for (const scenario of [
         };
         await expectFullWidth();
         await expect(waveform).toBeVisible();
-        await popover.screenshot({ path: test.info().outputPath('reply-recording.png') });
+        await composer.screenshot({ path: test.info().outputPath('reply-recording.png') });
 
         stopping = true;
         if (scenario.escape) await input.press('Escape');
@@ -247,17 +250,83 @@ for (const scenario of [
         await expectFullWidth();
         if (scenario.escape) {
             await input.press('Escape');
-            await expect(popover).toBeVisible();
-            await expect(input).toHaveValue(transcript);
+            await expect(quote).toBeVisible();
+            await expect(input).toHaveText(transcript);
         }
         finishTranscribing();
         await expect(mic).toHaveAttribute('data-state', 'idle');
         await expect(waveform).toHaveCount(0);
         await expectFullWidth();
-        await expect(input).toHaveValue(transcript);
-        if (scenario.escape) await popover.screenshot({ path: test.info().outputPath('reply-escape-stopped.png') });
+        await expect(input).toHaveText(transcript);
+        if (scenario.escape) await composer.screenshot({ path: test.info().outputPath('reply-escape-stopped.png') });
         await input.press('Escape');
-        await expect(popover).toHaveCount(0);
+        await expect(quote).toBeVisible();
+        const sentReply = page.waitForRequest(request => request.url().endsWith('/SendMessage'));
+        await input.press('Enter');
+        expect((await sentReply).postDataJSON().text).toBe(`> Message received.\n\n${transcript}`);
+        await expect(quote).toHaveCount(0);
+        await expect(input).toHaveText('');
+    });
+}
+
+for (const width of [1024, 390]) {
+    test(`reply quote keeps the draft through reload, failed send and removal: ${width}px`, async ({ page }) => {
+        await page.exposeFunction('captureComposerOverflow', async () => {});
+        const selectedText = 'The iPhone app can now record why it closed, and it needs your OK to go on your phone. '.repeat(4).trim();
+        await open(page, '#repos/group-test/chats/queue_thread', width, selectedText);
+        const input = page.getByTestId('activity-chat-input');
+        await input.fill('Please confirm receipt.');
+        await input.press('Enter');
+        const answer = page.getByText(selectedText, { exact: true });
+        await expect(answer).toBeVisible();
+        await input.fill('Keep my existing draft.');
+        const selectReply = async () => {
+            await answer.evaluate(el => {
+                const range = document.createRange();
+                range.selectNodeContents(el);
+                window.getSelection()?.removeAllRanges();
+                window.getSelection()?.addRange(range);
+                document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+            });
+            await page.getByTestId('quick-reply-pill').click();
+        };
+        await selectReply();
+        const composer = page.getByTestId('chat-input-bar');
+        const quote = composer.getByTestId('composer-reply-quote');
+        await expect(input).toBeFocused();
+        await expect(input).toHaveText('Keep my existing draft.');
+        await expect(quote.locator('span[title]')).toHaveAttribute('title', selectedText);
+        expect(await quote.locator('span[title]').evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+        await page.screenshot({ path: test.info().outputPath('composer-reply.png') });
+        await page.reload();
+        await expect(quote).toHaveText(selectedText);
+        await expect(input).toHaveText('Keep my existing draft.');
+
+        const endpoint = '**/coc.v1.ChatService/SendMessage';
+        await page.route(endpoint, route => route.fulfill({
+            status: 503, contentType: 'application/json',
+            body: JSON.stringify({ code: 'unavailable', message: 'Reply admission failed.' }),
+        }));
+        const failedReply = page.waitForResponse(response => response.url().endsWith('/SendMessage'));
+        await input.press('Enter');
+        expect((await failedReply).request().postDataJSON().text).toBe(`> ${selectedText}\n\nKeep my existing draft.`);
+        await expect(input).toHaveText('Keep my existing draft.');
+        await expect(quote).toHaveText(selectedText);
+        await page.unroute(endpoint);
+        await composer.getByTestId('composer-reply-remove').click();
+        await expect(quote).toHaveCount(0);
+        await expect(input).toHaveText('Keep my existing draft.');
+        await expect(input).toBeFocused();
+        await page.getByTestId('chat-input-stack').locator('input[type="file"]').setInputFiles({
+            name: 'reply.txt', mimeType: 'text/plain', buffer: Buffer.from('Attached reply details'),
+        });
+        await expect(page.getByTestId('attachment-preview-file')).toContainText('reply.txt');
+        const unquoted = page.waitForRequest(request => request.url().endsWith('/SendMessage'));
+        await input.press('Enter');
+        const request = (await unquoted).postDataJSON();
+        expect(request.text).toBe('Keep my existing draft.');
+        expect(request.options.attachments).toEqual([expect.objectContaining({ name: 'reply.txt' })]);
+        await expect(input).toHaveText('');
     });
 }
 

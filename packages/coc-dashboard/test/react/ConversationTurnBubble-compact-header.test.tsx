@@ -328,6 +328,18 @@ describe('ConversationTurnBubble — hover action bar', () => {
         expect(onAttach).toHaveBeenCalledWith(7, 'assistant', 'The fix is in.');
     });
 
+    it('Reply uses the composer quote instead of attaching context when available', () => {
+        const onReply = vi.fn();
+        const onAttach = vi.fn();
+        const { getByTestId } = render(
+            <ConversationTurnBubble turn={makeTurn({ content: 'The fix is in.' })} turnIndex={7}
+                onReplyToSelection={onReply} onAttachContext={onAttach} />,
+        );
+        fireEvent.click(getByTestId('bubble-reply-btn'));
+        expect(onReply).toHaveBeenCalledWith('The fix is in.', false);
+        expect(onAttach).not.toHaveBeenCalled();
+    });
+
     it('hides Reply when the chat cannot attach context', () => {
         const { queryByTestId } = render(<ConversationTurnBubble turn={makeTurn()} turnIndex={1} />);
         expect(queryByTestId('bubble-reply-btn')).toBeNull();

@@ -1541,7 +1541,7 @@ describe('ChatDetail', () => {
         act(() => chatChanged(owner.baseUrl, message.process));
         await waitFor(() => expect(reads()).toBe(initialReads + 1));
         view.unmount();
-        expect(mockState.setDraft).toHaveBeenCalledWith('remote:server-a:ws-member|queue_chat', expect.any(String), expect.any(String));
+        expect(mockState.setDraft).toHaveBeenCalledWith('remote:server-a:ws-member|queue_chat', expect.any(String), expect.any(String), undefined, undefined, null);
     });
 
     it.each(['teams', 'whatsapp'] as const)('shows persisted %s management and clears a live release without a reload', async source => {

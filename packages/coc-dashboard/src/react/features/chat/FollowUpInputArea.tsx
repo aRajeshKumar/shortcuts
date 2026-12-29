@@ -66,6 +66,7 @@ import { findComposerEditable, textOffsetFromPoint } from './filePathDropCaret';
 import type { ConcreteChatProvider } from '../../utils/providerSelection';
 import type { AgentSelectorProvider } from '../../utils/providerSelection';
 import { ProviderSwitchConfirmDialog } from './conversation/ProviderSwitchConfirmDialog';
+import { ReplyIcon } from './conversation/MessageActionIcons';
 import { recordProviderSwitchUiTelemetry } from './providerSwitchTelemetry';
 import { VoiceDictationButton } from './voice/VoiceDictationButton';
 import { ChatPluginsButton } from './ChatPluginsButton';
@@ -133,6 +134,9 @@ export interface FollowUpInputAreaProps {
     currentProcessId?: string | null;
     /** The conversation's text, sent with voice dictation so its names and code words come out right. */
     getDictationContext?: () => string;
+    replyQuote?: string | null;
+    onRemoveReplyQuote?: () => void;
+    dictationStartRequest?: number;
     /** Defaults on; pass false for composers that cannot attach session context. */
     sessionContextAttachmentsEnabled?: boolean;
     canRetrieveConversations?: boolean | null;
@@ -257,6 +261,9 @@ export function FollowUpInputArea({
     attachmentDestinationId,
     currentProcessId,
     getDictationContext,
+    replyQuote,
+    onRemoveReplyQuote,
+    dictationStartRequest,
     sessionContextAttachmentsEnabled: sessionContextAttachmentsEnabledProp,
     canRetrieveConversations: canRetrieveConversationsProp,
     task,
@@ -1009,6 +1016,28 @@ export function FollowUpInputArea({
                         {browserModeVisible && <div className="px-2 pt-1">
                             <BrowserModePill active onRemove={() => { void clearBrowserMode().catch(() => {}); }} />
                         </div>}
+                        {replyQuote && (
+                            <div
+                                className="mx-2 mt-2 flex min-w-0 items-center gap-2 rounded-md bg-panel px-2 py-1.5 text-[13px] text-ink-soft dark:bg-raised-dark dark:text-ink-dark-muted"
+                                data-testid="composer-reply-quote"
+                            >
+                                <span className="shrink-0"><ReplyIcon /></span>
+                                <span className="min-w-0 flex-1 truncate" title={replyQuote}>{replyQuote}</span>
+                                <button
+                                    type="button"
+                                    onMouseDown={event => event.preventDefault()}
+                                    onClick={onRemoveReplyQuote}
+                                    aria-label={tr('common.remove')}
+                                    title={tr('common.remove')}
+                                    data-testid="composer-reply-remove"
+                                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-hover dark:hover:bg-hover-dark"
+                                >
+                                    <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none">
+                                        <path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                                    </svg>
+                                </button>
+                            </div>
+                        )}
                         <RichTextInput
                             ref={richTextRef}
                             disabled={inputDisabled}
@@ -1310,6 +1339,7 @@ export function FollowUpInputArea({
                             <ChatPluginsButton workspaceId={activeWorkspaceId} processId={activeProcessId} provider={composerProvider} />
                             {/* Mic stays visible at every width (tight panes included) whenever voice dictation is on. */}
                             <VoiceDictationButton
+                                startRequest={dictationStartRequest}
                                 disabled={inputDisabled}
                                 testIdPrefix="follow-up"
                                 onTranscript={dictation.onTranscript}

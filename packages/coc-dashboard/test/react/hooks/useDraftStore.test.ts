@@ -77,6 +77,16 @@ describe('useDraftStore', () => {
         expect(getDraft('task-1')).toBeNull();
     });
 
+    it('keeps a reply quote with an empty draft and removes it without losing typed text', () => {
+        setDraft('task-1', '', 'ask', undefined, undefined, 'Selected text');
+        expect(getDraft('task-1')).toMatchObject({ text: '', replyQuote: 'Selected text' });
+        setDraft('task-1', 'My reply', 'ask', undefined, undefined, 'Selected text');
+        expect(getDraft('task-1')).toMatchObject({ text: 'My reply', replyQuote: 'Selected text' });
+        setDraft('task-1', 'My reply', 'ask');
+        expect(getDraft('task-1')?.text).toBe('My reply');
+        expect(getDraft('task-1')?.replyQuote).toBeUndefined();
+    });
+
     it('setDraft records a recent updatedAt timestamp', () => {
         const before = Date.now();
         setDraft('task-1', 'text', 'ask');

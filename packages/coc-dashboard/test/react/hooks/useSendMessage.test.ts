@@ -104,6 +104,117 @@ function makeOptions(overrides: Partial<UseSendMessageOptions> = {}): UseSendMes
 }
 
 describe('useSendMessage', () => {
+    it.each([false, true])('sends the reply quote with attached context and no typed text (active=%s)', async isActiveGeneration => {
+        fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) });
+        const context = [{
+            kind: 'turn' as const, id: 'turn-context', turnIndex: 1, role: 'assistant' as const,
+            snippet: 'Attached context text', preview: 'Attached context text',
+        }];
+        const clearAttachedContext = vi.fn();
+        const opts = makeOptions({
+            isActiveGeneration, getAttachedContext: () => context, clearAttachedContext,
+            getComposerAttachments: () => ({ files: [], paste: null, context, replyQuote: 'Selected text' }),
+        });
+        const { result } = renderHook(() => useSendMessage(opts));
+        await act(async () => { await result.current.sendFollowUp(); });
+        const content = JSON.parse(fetchMock.mock.calls[0][1].body).content;
+        expect(content).toContain('Attached context text');
+        expect(content).toContain('> Selected text');
+        expect(clearAttachedContext).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([false, true])('sends the reply quote with a browser note and no typed text (active=%s)', async isActiveGeneration => {
+        fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) });
+        queueAnnotation('Check this browser note');
+        const opts = makeOptions({
+            isActiveGeneration, browserAnnotationOwner: annotationOwner,
+            getComposerAttachments: () => ({ files: [], paste: null, context: [], replyQuote: 'Selected text' }),
+        });
+        const { result } = renderHook(() => useSendMessage(opts));
+        await act(async () => { await result.current.sendFollowUp(); });
+        const content = JSON.parse(fetchMock.mock.calls[0][1].body).content;
+        expect(content).toContain('Check this browser note');
+        expect(content).toContain('> Selected text');
+        expect(getBrowserAnnotationChips(annotationOwner)).toEqual([]);
+    });
+
+    it.each([false, true])('keeps a quote-only draft unsent and intact (active=%s)', async isActiveGeneration => {
+        const clearAttachedContext = vi.fn();
+        const opts = makeOptions({
+            isActiveGeneration, clearAttachedContext,
+            getComposerAttachments: () => ({ files: [], paste: null, context: [], replyQuote: 'Selected text' }),
+        });
+        const { result } = renderHook(() => useSendMessage(opts));
+        await act(async () => { await result.current.sendFollowUp(); });
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(clearAttachedContext).not.toHaveBeenCalled();
+        expect(opts.setFollowUpInput).not.toHaveBeenCalled();
+        expect(opts.getComposerAttachments?.().replyQuote).toBe('Selected text');
+    });
+
+    it.each([false, true])('sends the composer reply quote with files, but not with generated messages (active=%s)', async isActiveGeneration => {
+        fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) });
+        const file = { id: 'file', name: 'reply.txt', category: 'text' as const, mimeType: 'text/plain', size: 5, dataUrl: 'data:text/plain;base64,aGVsbG8=' };
+        const opts = makeOptions({
+            isActiveGeneration,
+            getComposerAttachments: () => ({ files: [file], paste: null, context: [], replyQuote: 'Selected text' }),
+            toPayload: () => [file],
+        });
+        opts.followUpInputRef.current = 'My reply';
+        const { result } = renderHook(() => useSendMessage(opts));
+        await act(async () => { await result.current.sendFollowUp(); });
+        const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+        expect(body.content).toBe('> Selected text\n\nMy reply');
+        expect(body.attachments).toEqual([expect.objectContaining({ name: 'reply.txt' })]);
+        await act(async () => { await result.current.sendFollowUp('Generated message', 'enqueue', { includeComposerContext: false }); });
+        expect(JSON.parse(fetchMock.mock.calls[1][1].body).content).toBe('Generated message');
+    });
+
+    it.each([false, true])('restores a failed reply separately from its quote, and retries without duplicating it (active=%s)', async isActiveGeneration => {
+        fetchMock.mockRejectedValueOnce(new Error('Admission failed'));
+        let quote: string | null = 'Selected text';
+        const opts = makeOptions({
+            isActiveGeneration,
+            getComposerAttachments: () => ({ files: [], paste: null, context: [], replyQuote: quote }),
+            clearAttachedContext: () => { quote = null; },
+            restoreComposerAttachments: snapshot => { quote = snapshot.replyQuote ?? null; },
+        });
+        opts.followUpInputRef.current = 'My reply';
+        const { result } = renderHook(() => useSendMessage(opts));
+        await act(async () => { await result.current.sendFollowUp(); });
+        expect(opts.followUpInputRef.current).toBe('My reply');
+        expect(quote).toBe('Selected text');
+        fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) });
+        await act(async () => { await result.current.retryFailedSend(); });
+        const body = JSON.parse(fetchMock.mock.calls[1][1].body);
+        expect(body.content).toBe('> Selected text\n\nMy reply');
+        expect(quote).toBeNull();
+    });
+
+    it('keeps a newer quote when an earlier reply fails, preserving the earlier quoted text in the draft', async () => {
+        let reject!: (error: Error) => void;
+        fetchMock.mockImplementationOnce(() => new Promise((_resolve, fail) => { reject = fail; }));
+        let quote: string | null = 'Earlier quote';
+        const opts = makeOptions({
+            isActiveGeneration: true,
+            getComposerAttachments: () => ({ files: [], paste: null, context: [], replyQuote: quote }),
+            clearAttachedContext: () => { quote = null; },
+            restoreComposerAttachments: snapshot => { quote = snapshot.replyQuote ?? null; },
+        });
+        opts.followUpInputRef.current = 'Earlier reply';
+        const { result } = renderHook(() => useSendMessage(opts));
+        let sending!: Promise<void>;
+        await act(async () => { sending = result.current.sendFollowUp(); });
+        quote = 'New quote';
+        opts.followUpInputRef.current = 'New draft';
+        await act(async () => {
+            reject(new Error('Admission failed'));
+            await sending;
+        });
+        expect(quote).toBe('New quote');
+        expect(opts.followUpInputRef.current).toBe('New draft\n\n> Earlier quote\n\nEarlier reply');
+    });
+
     it.each([false, true])('sends a group-owned follow-up retaining its member commit source (remote=%s)', async remote => {
         const workspaceId = 'group-team';
         const memberId = 'ws-member';

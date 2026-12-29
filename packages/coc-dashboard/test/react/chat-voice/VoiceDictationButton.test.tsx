@@ -37,6 +37,23 @@ afterEach(() => {
 });
 
 describe('VoiceDictationButton', () => {
+    it('starts an existing composer once per voice reply request', async () => {
+        applyRuntimeConfigPatch({ voiceDictationEnabled: true });
+        const onTranscript = vi.fn();
+        const view = render(<VoiceDictationButton testIdPrefix="t" onTranscript={onTranscript} startRequest={0} />);
+        const btn = screen.getByTestId('t-voice-btn');
+        expect(btn).toHaveAttribute('data-state', 'idle');
+        view.rerender(<VoiceDictationButton testIdPrefix="t" onTranscript={onTranscript} startRequest={1} />);
+        await waitFor(() => expect(btn).toHaveAttribute('data-state', 'recording'));
+        await act(async () => { fireEvent.click(btn); });
+        await waitFor(() => expect(btn).toHaveAttribute('data-state', 'idle'));
+        view.rerender(<VoiceDictationButton testIdPrefix="t" onTranscript={onTranscript} startRequest={1} />);
+        expect(btn).toHaveAttribute('data-state', 'idle');
+        view.rerender(<VoiceDictationButton testIdPrefix="t" onTranscript={onTranscript} startRequest={2} />);
+        await waitFor(() => expect(btn).toHaveAttribute('data-state', 'recording'));
+        expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(2);
+    });
+
     it('renders nothing while voice dictation is disabled', () => {
         applyRuntimeConfigPatch({ voiceDictationEnabled: false });
         render(<VoiceDictationButton testIdPrefix="t" onTranscript={() => {}} />);

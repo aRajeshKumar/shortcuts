@@ -19,7 +19,7 @@ const TIER_KEYS = ['very-low', 'low', 'medium', 'high'];
 const PATHS = ['agent_provider.enabled_models', 'agent_provider.model_efforts', 'agent_provider.effort_tiers'];
 
 type Inner = Pick<ServiceImpl<typeof ExtensionService>, 'listExtensions' | 'getExtension' | 'installExtension' | 'updateExtension' | 'deleteExtension'>;
-type Methods = Inner & Pick<ServiceImpl<typeof ExtensionService>, 'queryModel' | 'createProviderSignIn' | 'getProviderSignIn' | 'deleteProviderSignIn'>;
+type Methods = Inner & Pick<ServiceImpl<typeof ExtensionService>, 'queryModel' | 'createProviderSignIn' | 'getProviderSignIn' | 'deleteProviderSignIn' | 'deleteProviderAccount'>;
 
 /**
  * ExtensionService's agent providers (EXTENSION_KIND_PROVIDER) over the mock
@@ -135,6 +135,10 @@ export function createMockProviders(providers: MockProvider[], defaultProvider: 
             signInOf(req.id);
             signIn = undefined;
             return {};
+        },
+        deleteProviderAccount: (req) => {
+            if (req.provider !== 'copilot') {throw new ConnectError(`CoC can't sign in to ${req.provider}`, Code.InvalidArgument);}
+            return { account: {} };
         },
         queryModel: (req) => {
             byId(req.provider);

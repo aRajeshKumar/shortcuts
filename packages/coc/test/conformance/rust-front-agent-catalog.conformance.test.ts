@@ -211,6 +211,27 @@ describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped
         await expect(ext().createProviderSignIn({ provider: 'claude' })).rejects.toMatchObject({ code: Code.InvalidArgument });
     }, 120_000);
 
+    it('signs out of Copilot', async () => {
+        const signOut = async () => (await post<{ account: object }>('deleteProviderAccount', { provider: 'copilot' })).account;
+        // The keychain is the CLI's own to change.
+        const said = path.join(root, 'signed-out.json');
+        extra({ FAKE_COPILOT_AUTH: 'user', FAKE_COPILOT_SIGNED_OUT: said });
+        expect(await signOut()).toEqual({});
+        expect(JSON.parse(fs.readFileSync(said, 'utf8'))).toEqual({ authInfo: { type: 'user', host: 'https://github.com', login: 'someone' } });
+        await expect(ext().deleteProviderAccount({ provider: 'copilot' })).rejects.toMatchObject({ code: Code.FailedPrecondition, rawMessage: 'Copilot has no sign-in of its own to sign out.' });
+
+        // Its file is not; Copilot then goes on with GitHub CLI's account.
+        extra({ FAKE_COPILOT_AUTH: 'gh-cli' });
+        fs.mkdirSync(path.join(root, 'copilot'), { recursive: true });
+        const config = path.join(root, 'copilot/config.json');
+        const user = { host: 'https://github.com', login: 'someone' };
+        fs.writeFileSync(config, JSON.stringify({ kept: 1, copilotTokens: { 'https://github.com:someone': 'gho_made_up' }, loggedInUsers: [user], lastLoggedInUser: user }));
+        expect(await signOut()).toEqual({ name: 'someone', source: 'gh-cli' });
+        expect(JSON.parse(fs.readFileSync(config, 'utf8'))).toMatchObject({ kept: 1, copilotTokens: {}, loggedInUsers: [] });
+        fs.rmSync(config);
+        await expect(ext().deleteProviderAccount({ provider: 'claude' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    }, 120_000);
+
     it('lists whose account each one uses', async () => {
         const accounts = async (env: Record<string, string>) => {
             extra(env);

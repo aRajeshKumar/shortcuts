@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
     applyRuntimeConfigPatch: vi.fn(),
     fetchRemoteServers: vi.fn(),
     remoteAccounts: vi.fn(),
-    api: { accounts: vi.fn(), list: vi.fn(), sdkAvailability: vi.fn(), installProvider: vi.fn(), getProviderInstallStatus: vi.fn(), signIn: vi.fn(), getSignIn: vi.fn(), cancelSignIn: vi.fn() },
+    api: { accounts: vi.fn(), list: vi.fn(), sdkAvailability: vi.fn(), installProvider: vi.fn(), getProviderInstallStatus: vi.fn(), signIn: vi.fn(), getSignIn: vi.fn(), cancelSignIn: vi.fn(), signOut: vi.fn() },
 }));
 vi.mock('../../../src/react/api/settings', async original => ({ ...await original<object>(), updateServerConfig: mocks.updateServerConfig, checkClaudeProxy: mocks.checkClaudeProxy }));
 vi.mock('../../../src/react/api/agentProviders', async original => ({ ...await original<object>(), agentProvidersApi: (client: { options: { baseUrl?: string } }) =>
@@ -306,6 +306,36 @@ describe('accounts', () => {
         await show();
         await click('provider-open-copilot');
         expect(screen.getByTestId('provider-account-copilot').textContent).toBe(text);
+    });
+
+    describe('signing out of Copilot', () => {
+        const open = async (shown: object) => {
+            mocks.api.accounts.mockResolvedValue({ copilot: shown });
+            await show();
+            await click('provider-open-copilot');
+        };
+
+        it('asks first, and says who Copilot uses after it', async () => {
+            await open(account('sign-in', 'octocat'));
+            await click('btn-sign-out-copilot');
+            const panel = screen.getByTestId('provider-sign-out-copilot');
+            expect(panel).toHaveTextContent('Sign octocat out of Copilot');
+            expect(mocks.api.signOut).not.toHaveBeenCalled();
+            mocks.api.signOut.mockRejectedValueOnce(new Error('refused')).mockResolvedValue(account('gh-cli', 'other'));
+            await click('provider-sign-out-confirm');
+            expect(within(panel).getByRole('alert')).toHaveTextContent('refused');
+            mocks.api.accounts.mockResolvedValue({ copilot: account('gh-cli', 'other') });
+            await click('provider-sign-out-confirm');
+            expect(mocks.api.signOut).toHaveBeenLastCalledWith('copilot');
+            expect(addToast).toHaveBeenCalledWith('Signed out. Copilot now uses other.', 'success');
+            expect(screen.queryByTestId('provider-sign-out-copilot')).toBeNull();
+            expect(status('copilot').textContent).toBe('Ready · other');
+        });
+
+        it('leaves an account that Copilot did not sign in itself', async () => {
+            await open(account('gh-cli', 'octocat'));
+            expect(screen.queryByTestId('btn-sign-out-copilot')).toBeNull();
+        });
     });
 
     describe('signing in to Copilot', () => {

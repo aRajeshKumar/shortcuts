@@ -1061,5 +1061,12 @@
     "firstSignInDownloads": "首次登录时，CoC 会下载 {{name}} 用来登录的程序，可能需要一分钟。",
     "nextCoCChecksTheAccount": "请确认 GitHub 页面上显示的是您要用的账户。接下来 CoC 会自动检查账户。",
     "codeToEnterOnGitHub": "您会得到一个短代码，在这台计算机或手机上的 GitHub 页面输入。",
-    "signInKeptInAFile": "在没有钥匙串的计算机上，{{name}} 会把登录信息保存在普通文件中。"
+    "signInKeptInAFile": "在没有钥匙串的计算机上，{{name}} 会把登录信息保存在普通文件中。",
+    "signOut": "退出登录",
+    "signingOut": "正在退出登录…",
+    "signOutAccount": "让 {{account}} 退出 {{name}}？",
+    "signOutAccountOnComputer": "在 {{computer}} 上让 {{account}} 退出 {{name}}？",
+    "signOutAlsoElsewhere": "{{name}} 命令行也会退出登录。聊天会保留，需要有账户才能继续。",
+    "signedOutOfName": "已退出 {{name}}",
+    "signedOutNowUses": "已退出登录。{{name}} 现在使用 {{account}}。"
 }

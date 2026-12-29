@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use coc_api::v1::{
-    AgentProvider, CreateProviderSignInRequest, CreateProviderSignInResponse, Effort, EffortTier, Extension, ExtensionKind, ListExtensionsRequest,
+    AgentProvider, CreateProviderSignInRequest, CreateProviderSignInResponse, DeleteProviderAccountRequest, DeleteProviderAccountResponse, Effort, EffortTier, Extension, ExtensionKind, ListExtensionsRequest,
     ListExtensionsResponse, Model, ProviderAccount, ProviderQuota, QueryModelRequest, QueryModelResponse,
     QuotaSnapshot, UpdateExtensionRequest,
 };
@@ -402,17 +402,39 @@ pub(crate) async fn sign_in(
     completion: Option<PromptCompletion>,
     req: CreateProviderSignInRequest,
 ) -> Result<CreateProviderSignInResponse, Answer> {
-    let id = known(&req.provider)?;
+    let launch = signs_in(&node, &catalog, &req.provider).await?;
+    let sign_in = sign_ins.start_copilot(launch, catalog, completion).map_err(refused)?;
+    Ok(CreateProviderSignInResponse { sign_in: Some(sign_in) })
+}
+
+/// Sign out of a provider.
+pub(crate) async fn sign_out(
+    node: Upstream,
+    catalog: AgentCatalog,
+    sign_ins: ProviderSignIns,
+    completion: Option<PromptCompletion>,
+    req: DeleteProviderAccountRequest,
+) -> Result<DeleteProviderAccountResponse, Answer> {
+    let launch = signs_in(&node, &catalog, &req.provider).await?;
+    let account = sign_ins.sign_out_copilot(launch, catalog, completion).await.map_err(refused)?;
+    Ok(DeleteProviderAccountResponse { account: Some(account) })
+}
+
+fn refused(error: String) -> ConnectError {
+    ConnectError::new(Code::FailedPrecondition, error)
+}
+
+/// How a provider that CoC can sign in to starts.
+async fn signs_in(node: &Upstream, catalog: &AgentCatalog, id: &str) -> Result<Launch, Answer> {
+    let id = known(id)?;
     if id != COPILOT {
         return Err(invalid(&format!("CoC can't sign in to {id}")));
     }
-    let launch = Providers::ask(&node, &catalog, false).await?.provider(id)?.launch.clone();
-    let refused = |error: String| ConnectError::new(Code::FailedPrecondition, error);
-    if let Some(error) = &launch.error {
-        return Err(refused(error.clone()).into());
+    let launch = Providers::ask(node, catalog, false).await?.provider(id)?.launch.clone();
+    match &launch.error {
+        Some(error) => Err(refused(error.clone()).into()),
+        None => Ok(launch),
     }
-    let sign_in = sign_ins.start_copilot(launch, catalog, completion).map_err(refused)?;
-    Ok(CreateProviderSignInResponse { sign_in: Some(sign_in) })
 }
 
 /// `id`, unless it is empty or no provider's.

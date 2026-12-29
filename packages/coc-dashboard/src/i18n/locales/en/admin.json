@@ -1075,5 +1075,12 @@
     "firstSignInDownloads": "The first time, CoC downloads the program that {{name}} signs in with. That can take a minute.",
     "nextCoCChecksTheAccount": "Check that GitHub's page names the account you want. Next, CoC checks the account by itself.",
     "codeToEnterOnGitHub": "You'll get a short code to enter on GitHub, on this computer or your phone.",
-    "signInKeptInAFile": "On a computer without a keychain, {{name}} keeps the sign-in in a plain file."
+    "signInKeptInAFile": "On a computer without a keychain, {{name}} keeps the sign-in in a plain file.",
+    "signOut": "Sign out",
+    "signingOut": "Signing out…",
+    "signOutAccount": "Sign {{account}} out of {{name}}?",
+    "signOutAccountOnComputer": "Sign {{account}} out of {{name}} on {{computer}}?",
+    "signOutAlsoElsewhere": "The {{name}} command line is signed out too. Chats stay, and need an account to go on.",
+    "signedOutOfName": "Signed out of {{name}}",
+    "signedOutNowUses": "Signed out. {{name}} now uses {{account}}."
 }

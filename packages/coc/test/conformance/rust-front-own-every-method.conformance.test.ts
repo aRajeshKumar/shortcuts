@@ -255,6 +255,7 @@ const CALLS: Call[] = [
     ...['GetMcpAuthRequest', 'DeleteMcpAuthRequest'].map((method): Call => [`ExtensionService/${method}`, at('none')]),
     ['ExtensionService/UpdateMcpAuthRequest', { ...at('none'), status: 'MCP_AUTH_STATUS_COMPLETED' }],
     ['ExtensionService/CreateProviderSignIn', { provider: 'codex' }],
+    ['ExtensionService/DeleteProviderAccount', { provider: 'codex' }],
     ...['GetProviderSignIn', 'DeleteProviderSignIn'].map((method): Call => [`ExtensionService/${method}`, at('none')]),
     ['ExtensionService/GetLanguageServers', repo],
     ['ExtensionService/UpdateLanguageServers', { ...repo, languageServers: { disabled: ['typescript'] }, updateMask: 'disabled' }],

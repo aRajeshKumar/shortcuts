@@ -19,6 +19,7 @@ import { useAdminDirtyGuard } from './adminTarget';
 import { PROVIDER_IDS, parsePercentInput, routerQuotaInput, type NormalizedAutoProviderRoutingConfig } from './autoRoutingConfig';
 import { modelsSettingsHash, openConfiguration } from './openConfiguration';
 import { ProviderSignInPanel } from './ProviderSignInPanel';
+import { ProviderSignOutPanel } from './ProviderSignOutPanel';
 import { accountName, accountOrigin, isSignedOut, OtherComputerAccounts } from './providerAccounts';
 import type { AdminProviderSettings } from './useAdminProviderSettings';
 import { useAdminSaveShortcut } from './useAdminSaveShortcut';
@@ -352,7 +353,7 @@ function ProviderConnection({ proxy, onTest }: { proxy: ReturnType<typeof usePro
 }
 
 function ProviderRow({ id, providers, children }: { id: Provider; providers: AdminProviderSettings; children?: ReactNode }) {
-    const { settings, setProviderEnabled, installStatuses, toolVersions, install, quotaData, signedIn } = providers;
+    const { settings, setProviderEnabled, installStatuses, toolVersions, install, quotaData, signedIn, signedOut } = providers;
     const [open, setOpen] = useState(false);
     const name = PROVIDER_LABELS[id];
     const status = rowStatus(id, providers);
@@ -360,7 +361,7 @@ function ProviderRow({ id, providers, children }: { id: Provider; providers: Adm
     const quotas = shownQuotas(id, quota);
     const installStatus = installStatuses[id];
     const account = providers.accounts[id];
-    const [signingIn, setSigningIn] = useState(false);
+    const [signing, setSigning] = useState<'in' | 'out' | null>(null);
     // A token in the environment decides the account, whoever signs in.
     const canSignIn = id === 'copilot' && !!account && ['', 'sign-in', 'gh-cli'].includes(account.source);
     const canInstall = (id === 'codex' || id === 'claude') && (installStatus === 'not-installed' || installStatus === 'install-failed');
@@ -382,8 +383,8 @@ function ProviderRow({ id, providers, children }: { id: Provider; providers: Adm
                 </button>
                 <UsageBars quotas={quotas} />
                 <div className="aip-row-action">
-                    {canSignIn && isSignedOut(account) && !signingIn && (
-                        <button type="button" className="ar-btn ar-btn-primary ar-btn-sm" onClick={() => setSigningIn(true)} data-testid={`btn-sign-in-${id}`}>{tr('projects.signIn')}</button>
+                    {canSignIn && isSignedOut(account) && !signing && (
+                        <button type="button" className="ar-btn ar-btn-primary ar-btn-sm" onClick={() => setSigning('in')} data-testid={`btn-sign-in-${id}`}>{tr('projects.signIn')}</button>
                     )}
                     {id === 'copilot' ? <span className="aip-provider-meta">{tr('admin.alwaysOn')}</span>
                         : installStatus === 'installing' ? <Spinner size="sm" />
@@ -399,9 +400,13 @@ function ProviderRow({ id, providers, children }: { id: Provider; providers: Adm
                 </div>
             </div>
             {showDetail && <div className="aip-row-problem" data-testid={`provider-problem-${id}`}>{status.detail}</div>}
-            {signingIn && (
-                <ProviderSignInPanel provider={id} name={name} onClose={() => setSigningIn(false)}
-                    onDone={({ name: login }) => { setSigningIn(false); signedIn(login); }} />
+            {signing === 'in' && (
+                <ProviderSignInPanel provider={id} name={name} onClose={() => setSigning(null)}
+                    onDone={({ name: login }) => { setSigning(null); signedIn(login); }} />
+            )}
+            {signing === 'out' && account && (
+                <ProviderSignOutPanel provider={id} name={name} account={accountName(account)} onClose={() => setSigning(null)}
+                    onDone={now => { setSigning(null); signedOut(name, now); }} />
             )}
             {open && (
                 <div className="aip-row-body">
@@ -411,11 +416,14 @@ function ProviderRow({ id, providers, children }: { id: Provider; providers: Adm
                                 {accountName(account)}
                                 {accountOrigin(account) && <div className="aip-provider-meta">{accountOrigin(account)}</div>}
                             </div>
-                            {canSignIn && !isSignedOut(account) && !signingIn && (
-                                <button type="button" className="ar-btn ar-btn-secondary ar-btn-sm" onClick={() => setSigningIn(true)} data-testid={`btn-change-account-${id}`}>
+                            {canSignIn && !isSignedOut(account) && !signing && (<div className="aip-inline">
+                                <button type="button" className="ar-btn ar-btn-secondary ar-btn-sm" onClick={() => setSigning('in')} data-testid={`btn-change-account-${id}`}>
                                     {account.error ? tr('projects.signIn') : tr('admin.changeAccount')}
                                 </button>
-                            )}
+                                {account.source === 'sign-in' && (
+                                    <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={() => setSigning('out')} data-testid={`btn-sign-out-${id}`}>{tr('admin.signOut')}</button>
+                                )}
+                            </div>)}
                         </Field>
                     )}
                     {children}

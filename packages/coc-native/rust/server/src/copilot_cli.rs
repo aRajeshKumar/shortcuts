@@ -9,11 +9,11 @@
 //! own, or only GitHub CLI's.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use coc_native_core::copilot::stored_token::stored_token as read_stored_token;
+use coc_native_core::copilot::stored_token::{forget_account, stored_token as read_stored_token};
 use coc_native_core::copilot::{CopilotSpawnOptions, HEADLESS_ARGS};
 use coc_native_core::ralph::json::Js;
 use serde_json::json;
@@ -168,12 +168,7 @@ async fn stored_token(launch: &Launch) -> Result<Option<String>, String> {
     if in_process || TOKEN_VARIABLES.iter().any(|name| value(name).is_some()) {
         return Ok(None);
     }
-    let home = coc_base::paths::home_dir().unwrap_or_default();
-    let folder = match value("COPILOT_HOME") {
-        Some(folder) => home.join(folder),
-        None => home.join(".copilot"),
-    };
-    let config = folder.join("config.json");
+    let config = config_path(launch);
     if !config.exists() {
         return Ok(None);
     }
@@ -189,6 +184,50 @@ async fn stored_token(launch: &Launch) -> Result<Option<String>, String> {
         return Ok(None);
     }
     read_config(&config)
+}
+
+/// The config of the CLI's own sign-in.
+fn config_path(launch: &Launch) -> PathBuf {
+    let home = coc_base::paths::home_dir().unwrap_or_default();
+    let env = launch.env();
+    let own = env.iter().find(|(key, value)| key == "COPILOT_HOME" && !value.is_empty());
+    let folder = own.map_or_else(|| home.join(".copilot"), |(_, folder)| home.join(folder));
+    folder.join("config.json")
+}
+
+/// Sign the account out that the CLI signed in itself. Its token is in the
+/// config, which is changed here, or in the keychain, which only the CLI reaches.
+pub(crate) async fn sign_out(launch: &Launch) -> Result<(), String> {
+    let current = async |cli: &CopilotCli| {
+        let auth = cli.call("account.getCurrentAuth", "{}").await?.prop("authInfo");
+        let login = match auth.prop("login") {
+            Js::Undef | Js::Null => auth.prop("copilotUser").prop("login"),
+            login => login,
+        };
+        Ok::<_, String>((auth.prop("type"), auth.prop("host"), login))
+    };
+    let cli = CopilotCli::start(launch).await?;
+    let account = current(&cli).await;
+    cli.stop().await;
+    let (kind, host, login) = account?;
+    let own = kind == Js::str("user") || kind == Js::str("token");
+    let (true, Js::Str(host), Js::Str(login)) = (own, host, login) else {
+        return Err("Copilot has no sign-in of its own to sign out.".to_owned());
+    };
+    forget_account(&config_path(launch), &host, &login)
+        .map_err(|error| format!("Copilot's config could not be changed: {error}"))?;
+    let cli = CopilotCli::start(launch).await?;
+    let result = async {
+        let auth = [Js::str("user"), Js::str(&host), Js::str(&login)];
+        if <[Js; 3]>::from(current(&cli).await?) != auth {
+            return Ok(());
+        }
+        let account = json!({ "authInfo": { "type": "user", "host": host, "login": login } });
+        cli.call("account.logout", &account.to_string()).await.map(|_| ())
+    };
+    let result = result.await;
+    cli.stop().await;
+    result
 }
 
 fn read_config(config: &Path) -> Result<Option<String>, String> {

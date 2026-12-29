@@ -295,6 +295,7 @@ describe('mock CoC server', () => {
         expect(signIn).toMatchObject({ state: AccountSignInState.WAITING, userCode: 'ABCD-1234' });
         expect((await ext.getProviderSignIn({ id: signIn!.id })).signIn).toMatchObject({ state: AccountSignInState.DONE, account: { name: 'octocat' } });
         await ext.deleteProviderSignIn({ id: signIn!.id });
+        expect((await ext.deleteProviderAccount({ provider: 'copilot' })).account).toMatchObject({ source: '' });
         await expect(ext.getProviderSignIn({ id: signIn!.id })).rejects.toMatchObject({ code: Code.NotFound });
         await expect(ext.getExtension({ id: 'provider:nope' })).rejects.toMatchObject({ code: Code.NotFound });
     });

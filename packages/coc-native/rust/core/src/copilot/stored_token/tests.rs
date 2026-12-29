@@ -92,3 +92,111 @@ fn reads_at_most_one_megabyte() {
     assert_eq!(fits(0), found("gho_1"));
     assert_eq!(fits(1), Err(InvalidConfig));
 }
+
+#[test]
+fn forgets_one_account_and_keeps_the_rest() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.json");
+    let host = "https://github.com";
+    forget_account(&path, host, "fixture").unwrap();
+    assert!(!path.exists());
+
+    let text = r#"// User settings belong in settings.json.
+// This file is managed automatically.
+{
+  "firstLaunchAt": "x",
+  "authTokens": {
+    "https://github.com:fixture:github": {
+      "token": "gho_1"
+    },
+    "https://github.com:Fixture": {
+      "token": "gho_1"
+    },
+    "https://github.com:other": {
+      "token": "gho_2"
+    },
+    "https://ghe.example:fixture": {
+      "token": "gho_3"
+    }
+  },
+  "loggedInUsers": [
+    {
+      "host": "https://github.com",
+      "login": "fixture"
+    },
+    {
+      "host": "https://github.com",
+      "login": "other"
+    }
+  ],
+  "lastLoggedInUser": {
+    "host": "https://github.com",
+    "login": "fixture"
+  },
+  "copilotTokens": {
+    "https://github.com:fixture": "gho_0"
+  },
+  "trusted_folders": [
+    "/w"
+  ]
+}
+"#;
+    std::fs::write(&path, text).unwrap();
+    forget_account(&path, host, "nobody").unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+
+    forget_account(&path, host, "fixture").unwrap();
+    let left = r#"// User settings belong in settings.json.
+// This file is managed automatically.
+{
+  "firstLaunchAt": "x",
+  "authTokens": {
+    "https://github.com:other": {
+      "token": "gho_2"
+    },
+    "https://ghe.example:fixture": {
+      "token": "gho_3"
+    }
+  },
+  "loggedInUsers": [
+    {
+      "host": "https://github.com",
+      "login": "other"
+    }
+  ],
+  "copilotTokens": {},
+  "trusted_folders": [
+    "/w"
+  ]
+}
+"#;
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), left);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+
+    std::fs::write(&path, "{ half").unwrap();
+    assert!(forget_account(&path, host, "other").is_err());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "{ half");
+}
+
+#[test]
+fn waits_for_a_config_that_is_being_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.json");
+    std::fs::write(&path, "").unwrap();
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            std::thread::sleep(Duration::from_millis(50));
+            let whole = r#"{"copilotTokens":{"h:me":"gho_1"},"new":1}"#;
+            let written = dir.path().join("written");
+            std::fs::write(&written, whole).unwrap();
+            std::fs::rename(&written, &path).unwrap();
+        });
+        forget_account(&path, "h", "me").unwrap();
+    });
+    let left = "{\n  \"copilotTokens\": {},\n  \"new\": 1\n}\n";
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), left);
+}

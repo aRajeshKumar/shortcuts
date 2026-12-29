@@ -141,6 +141,11 @@ service ExtensionService {
   rpc GetProviderSignIn(GetProviderSignInRequest) returns (GetProviderSignInResponse);
   // Cancels a sign-in in progress.
   rpc DeleteProviderSignIn(DeleteProviderSignInRequest) returns (DeleteProviderSignInResponse);
+  // Signs out of the account that an agent provider ("copilot") signed in itself
+  // on this server, for its other programs there too. A chat follows from its next
+  // message on. FailedPrecondition: there is no such sign-in, a token in the
+  // server's environment decides the account, or a sign-in is in progress.
+  rpc DeleteProviderAccount(DeleteProviderAccountRequest) returns (DeleteProviderAccountResponse);
 
   // Language servers of a repo: its stored config (definitions, search
   // paths, turned-off ids) with the presets layered in, what it can install,
@@ -694,6 +699,15 @@ message DeleteProviderSignInRequest {
 }
 
 message DeleteProviderSignInResponse {}
+
+message DeleteProviderAccountRequest {
+  string provider = 1;
+}
+
+message DeleteProviderAccountResponse {
+  // Whose account the provider uses now: it can go on with another one it knows.
+  ProviderAccount account = 1;
+}
 
 // A repo's language servers. Definitions are JSON objects in the
 // language-servers.json shape (id, displayName, command, args, languages,

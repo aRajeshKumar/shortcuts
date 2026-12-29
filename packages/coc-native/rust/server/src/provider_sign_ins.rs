@@ -1,5 +1,5 @@
 //! Signing in to an agent provider from CoC, with a code that the person enters
-//! on another page.
+//! on another page, and signing out of it.
 //!
 //! The provider's own tool signs in, in a terminal nobody sees, and keeps the
 //! sign-in where it always does. Only the code, the address and the account's
@@ -22,6 +22,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::agent_accounts;
 use crate::agent_catalog::{AgentCatalog, Launch};
+use crate::copilot_cli;
 use crate::copilot_provider::CopilotProvider;
 use crate::prompt_completion::PromptCompletion;
 use crate::services::pull_request_cache::now_ms;
@@ -68,9 +69,7 @@ impl ProviderSignIns {
         catalog: AgentCatalog,
         completion: Option<PromptCompletion>,
     ) -> Result<ProviderSignIn, String> {
-        if let Some(name) = token_variable(&launch) {
-            return Err(format!("{name} in CoC's environment decides Copilot's account. Remove it and restart CoC to sign in."));
-        }
+        refuse_token(&launch, "sign in")?;
         let copilot = self.0.copilot.get().cloned().ok_or("CoC is still starting")?;
         let mut entries = self.entries();
         if let Some(running) = entries.get(COPILOT).filter(|entry| !entry.ended) {
@@ -115,6 +114,34 @@ impl ProviderSignIns {
             sign_ins.end(result);
         });
         Ok(sign_in)
+    }
+
+    /// Sign out of the account that Copilot signed in itself. Answers whose
+    /// account it uses after that: another one it knows, or GitHub CLI's.
+    pub(crate) async fn sign_out_copilot(
+        &self,
+        launch: Launch,
+        catalog: AgentCatalog,
+        completion: Option<PromptCompletion>,
+    ) -> Result<ProviderAccount, String> {
+        refuse_token(&launch, "sign out")?;
+        let copilot = self.0.copilot.get().cloned().ok_or("CoC is still starting")?;
+        if self.entries().get(COPILOT).is_some_and(|entry| !entry.ended) {
+            return Err("Someone is signing in to Copilot. Cancel that first.".to_owned());
+        }
+        let renew = async || {
+            copilot.renew().await;
+            if let Some(completion) = &completion {
+                completion.renew().await;
+            }
+        };
+        // One that ends writes the account it had into the config, so they end first.
+        renew().await;
+        copilot_cli::sign_out(&launch).await?;
+        // Those that started meanwhile.
+        renew().await;
+        catalog.forget_models(Some(COPILOT));
+        Ok(agent_accounts::read(COPILOT, &launch).await.unwrap_or_default())
     }
 
     fn waiting(&self, code: Code) {
@@ -167,10 +194,13 @@ impl ProviderSignIns {
     }
 }
 
-fn token_variable(launch: &Launch) -> Option<&'static str> {
+fn refuse_token(launch: &Launch, to: &str) -> Result<(), String> {
     let env = launch.env();
     let set = |name: &&str| env.iter().any(|(key, value)| key == name && !value.is_empty());
-    TOKEN_VARIABLES.into_iter().find(set)
+    match TOKEN_VARIABLES.into_iter().find(set) {
+        Some(name) => Err(format!("{name} in CoC's environment decides Copilot's account. Remove it and restart CoC to {to}.")),
+        None => Ok(()),
+    }
 }
 
 /// The account that chats have now, which must be the one that signed in.

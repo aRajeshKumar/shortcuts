@@ -50,6 +50,8 @@ export interface AgentProvidersApi {
     signIn(provider: string): Promise<ProviderSignInSession>;
     getSignIn(id: string): Promise<ProviderSignInSession>;
     cancelSignIn(id: string): Promise<void>;
+    /** Signs out of a provider's own sign-in; answers whose account it uses now. */
+    signOut(provider: string): Promise<ProviderAccount>;
     /** Each provider's own SDK check, turned-off providers too, by provider id. */
     sdkAvailability(): Promise<Record<string, { available: boolean; error?: string }>>;
 }
@@ -119,6 +121,8 @@ export function agentProvidersApi(client: Pick<CocClient, 'options'>): AgentProv
         signIn: provider => call(target, async c => toSignIn((await c.createProviderSignIn({ provider })).signIn)),
         getSignIn: id => call(target, async c => toSignIn((await c.getProviderSignIn({ id })).signIn)),
         cancelSignIn: id => call(target, async c => { await c.deleteProviderSignIn({ id }); }),
+
+        signOut: provider => call(target, async c => (await c.deleteProviderAccount({ provider })).account!),
 
         async sdkAvailability() {
             return Object.fromEntries((await statuses({ checkSdk: true }))

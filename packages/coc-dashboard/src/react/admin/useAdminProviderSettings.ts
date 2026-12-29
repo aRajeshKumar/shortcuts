@@ -5,6 +5,7 @@
  * it changes), plus provider availability, optional-SDK installs and the quota snapshot.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ProviderAccount } from '@plusplusoneplusplus/coc-api';
 import type { AdminAutoProviderRoutingConfig, AdminConcreteAgentProvider, AdminConfigUpdate, ProviderInstallStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { agentProvidersApi, type ProviderAccounts } from '../api/agentProviders';
@@ -13,6 +14,7 @@ import type { ProviderQuotaList } from '../shared/quotaUtils';
 import { applyRuntimeConfigPatch } from '../utils/config';
 import { normalizeAutoProviderRoutingConfig, PROVIDER_IDS, type NormalizedAutoProviderRoutingConfig } from './autoRoutingConfig';
 import { useAdminServer } from './adminTarget';
+import { accountName, isSignedOut } from './providerAccounts';
 import { checkClaudeProxy, updateServerConfig } from '../api/settings';
 import { tr } from '../../i18n';
 
@@ -246,10 +248,15 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
         refresh();
     }, [addToast, refresh]);
 
+    const signedOut = useCallback((name: string, now: ProviderAccount) => {
+        addToast(isSignedOut(now) ? tr('admin.signedOutOfName', { name }) : tr('admin.signedOutNowUses', { name, account: accountName(now) }), 'success');
+        refresh();
+    }, [addToast, refresh]);
+
     return {
         settings, update, setProviderEnabled, saving, restartPending,
         availability, installStatuses, installErrors, toolVersions, accounts, install,
-        quotaData, quotaLoading, quotaError, refresh, signedIn, testProxy,
+        quotaData, quotaLoading, quotaError, refresh, signedIn, signedOut, testProxy,
         hydrate,
     };
 }

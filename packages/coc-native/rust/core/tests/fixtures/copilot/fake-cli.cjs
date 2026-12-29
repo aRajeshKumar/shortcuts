@@ -18,6 +18,8 @@
 //   account.getCurrentAuth -> { authInfo } of the type FAKE_COPILOT_AUTH, or null;
 //                         an error with FAKE_COPILOT_AUTH=fail; started with
 //                         --auth-token-env, that of the token
+//   account.logout     -> writes its params to FAKE_COPILOT_SIGNED_OUT, a file;
+//                         nobody is signed in while there is one
 //   account.getAllUsers -> two accounts; the signed-in one has FAKE_COPILOT_TOKEN
 //
 // Sessions, for scripted chat turns (coc's Copilot turn parity test):
@@ -107,6 +109,7 @@ const account = { host: 'https://github.com', login: 'someone' };
 const currentAuth = () => {
     if (process.argv.includes('--auth-token-env')) {return { type: 'token', host: account.host, copilotUser: { login: account.login } };}
     const type = process.env.FAKE_COPILOT_AUTH;
+    if (process.env.FAKE_COPILOT_SIGNED_OUT && require('fs').existsSync(process.env.FAKE_COPILOT_SIGNED_OUT)) {return null;}
     return type ? { type, ...account, ...(type === 'env' ? { envVar: 'GH_TOKEN' } : {}) } : null;
 };
 const waiting = new Map();
@@ -582,6 +585,10 @@ function onMessage(message) {
             } else {
                 write({ jsonrpc: '2.0', id, result: { authInfo: currentAuth() } });
             }
+            break;
+        case 'account.logout':
+            require('fs').writeFileSync(process.env.FAKE_COPILOT_SIGNED_OUT, JSON.stringify(message.params));
+            write({ jsonrpc: '2.0', id, result: { hasMoreUsers: false } });
             break;
         case 'fail':
             write({ jsonrpc: '2.0', id, error: { code: -32001, message: 'nope', data: { why: 1 } } });

@@ -105,6 +105,12 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
             let (node, providers) = (ask_node.clone(), providers.clone());
             agent_providers::sign_in(node, providers, of.clone(), completion.clone(), req)
         });
+        let (of, ask_node) = (sign_ins.clone(), node.clone());
+        let (providers, completion) = (catalog.clone(), stores.prompt_completion.clone());
+        registry.register_unary("coc.v1.ExtensionService/DeleteProviderAccount", move |req| {
+            let (node, providers) = (ask_node.clone(), providers.clone());
+            agent_providers::sign_out(node, providers, of.clone(), completion.clone(), req)
+        });
         let unknown = || Answer::from(ConnectError::new(Code::NotFound, "unknown sign-in"));
         let of = sign_ins.clone();
         registry.register_unary("coc.v1.ExtensionService/GetProviderSignIn", move |req: GetProviderSignInRequest| {

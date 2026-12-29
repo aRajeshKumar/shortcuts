@@ -80,6 +80,7 @@ test('orchestrator and thread messages render as Sent to / From / Result from ro
     await result.click();
     await expect(result).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByTestId('relay-item')).toContainText('PR 1356 merged; the e2e fix is PR 1357.');
+    await expect(result.locator('xpath=..').getByTestId('relay-view-link')).toHaveCount(0);
 });
 
 for (const remote of [false, true]) {

@@ -949,7 +949,7 @@ fn news_of_a_pull_request_follows_the_work_that_opened_it() {
     // The project chat's own pull request still reports, also when the user's
     // work merges it.
     let (_, opened) = event(&told_link(), json!([listed(2, "open")]), Value::Null);
-    assert!(opened["report"]["summary"].as_str().unwrap().starts_with("Opened pull request"));
+    assert_eq!(opened["report"]["summary"], "Opened https://github.com/acme/app/pull/2");
     let mut link = told_link();
     link["reportPullRequests"] =
         json!([{ "name": "app", "url": listed(2, "")["pullRequest"]["url"], "state": "open" }]);
@@ -958,5 +958,14 @@ fn news_of_a_pull_request_follows_the_work_that_opened_it() {
     assert_eq!(link["note"]["pullRequests"].as_array().unwrap().len(), 1);
     let (_, merged) = event(&link, both, Value::Null);
     let summary = merged["report"]["summary"].as_str().unwrap();
-    assert!(summary.contains("app#2 merged") && !summary.contains("app#3"), "{summary}");
+    assert_eq!(summary, "Merged https://github.com/acme/app/pull/2");
+
+    let mut link = told_link();
+    link["reportPullRequests"] =
+        json!([{ "name": "app", "url": listed(4, "")["pullRequest"]["url"], "state": "open" }]);
+    let (_, closed) = event(&link, json!([listed(4, "closed")]), Value::Null);
+    assert_eq!(closed["report"]["summary"], "Closed https://github.com/acme/app/pull/4");
+
+    let (_, draft) = event(&told_link(), json!([listed(5, "draft")]), Value::Null);
+    assert_eq!(draft["report"]["summary"], "Opened https://github.com/acme/app/pull/5 (draft)");
 }

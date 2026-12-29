@@ -941,7 +941,7 @@ async fn a_pull_request_is_told_when_it_opens_and_merges_once_each() {
         (each(&reports, "outcome"), each(&reports, "key")),
         (vec!["running"], vec![&*format!("pr:{PR}@open")])
     );
-    assert!(reports[0]["summary"].as_str().unwrap().starts_with("Opened pull request"));
+    assert_eq!(reports[0]["summary"], format!("Opened {PR}"));
     assert!(server.pass().await.is_empty());
 
     // The run's own result marks it as told.

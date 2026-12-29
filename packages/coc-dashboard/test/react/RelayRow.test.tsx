@@ -159,13 +159,17 @@ describe('relay model', () => {
 
     it('shows a thread\'s pull request event (outcome running) as a plain result with its PR, not an error', () => {
         const content = `${THREAD_RESULT_INSTRUCTIONS}\n\n${THREAD_RESULT_PREFIX}\n${JSON.stringify({
-            title: 'Fix login', outcome: 'running', initial: false, summary: 'Opened pull request app#12: https://github.com/acme/app/pull/12',
-            pullRequests: [{ name: 'app', url: 'https://github.com/acme/app/pull/12', state: 'open' }], links: [],
+            title: 'Fix login', outcome: 'running', initial: false, summary: 'Opened https://github.com/acme/app/pull/12',
+            pullRequests: [{ name: 'app', url: 'https://github.com/acme/app/pull/12', state: 'open' }],
+            links: ['#repos/w/chats/c'],
         })}`;
         const item = relayItemFromTurn({ role: 'user', content, turnIndex: 2 })!;
-        expect(item).toMatchObject({ kind: 'result', content: 'Opened pull request app#12: https://github.com/acme/app/pull/12', pullRequest: 'PR 12 open' });
+        expect(item).toMatchObject({ kind: 'result', content: 'Opened https://github.com/acme/app/pull/12', pullRequest: 'PR 12 open' });
         expect(item).not.toHaveProperty('error');
         expect(item).not.toHaveProperty('waiting');
+        render(<RelayRow items={[item]} defaultOpen />);
+        expect(screen.getByTestId('relay-item-text').textContent?.trim()).toBe('Opened app #12');
+        expect(screen.queryByTestId('relay-view-link')).toBeNull();
     });
 
     it('marks a thread result body with its thread server so file links route there', () => {

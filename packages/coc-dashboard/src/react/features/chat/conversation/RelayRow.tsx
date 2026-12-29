@@ -275,7 +275,7 @@ function RelayItems({ items, lone, wsId }: { items: RelayItem[]; lone: boolean; 
                     {item.retried && item.error && <p className="mb-1 text-ink-soft dark:text-[#9a9a9a]">{tr('chat.earlierAttemptError', { error: item.error })}</p>}
                     {item.content && <RelayBody item={item} wsId={wsId} />}
                     {!!item.images?.length && <ImageGallery images={item.images} />}
-                    {item.target.href && item.kind !== 'autofix' && (
+                    {item.target.href && item.kind !== 'autofix' && (!lone || item.kind !== 'result') && (
                         <a href={item.target.href} className="mt-1 inline-block text-[12px] text-accent hover:underline dark:text-accent-dark"
                             data-testid="relay-view-link">
                             {relayViewLabel(item.target)}

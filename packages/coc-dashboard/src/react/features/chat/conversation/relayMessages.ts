@@ -301,7 +301,8 @@ function threadResultFields(parsed: Record<string, unknown> | null): DelegatedRe
     const href = Array.isArray(parsed.links) ? parsed.links.map(str).find(link => link?.startsWith('#')) : undefined;
     const outcome = str(parsed.outcome);
     // A waiting thread's latest reply is its question; otherwise a failure reason wins.
-    const summary = outcome === 'waiting' ? str(parsed.summary) ?? str(parsed.reason) : str(parsed.reason) ?? str(parsed.summary);
+    const rawSummary = outcome === 'waiting' ? str(parsed.summary) ?? str(parsed.reason) : str(parsed.reason) ?? str(parsed.summary);
+    const summary = rawSummary && outcome === 'running' ? localizePullRequestChanges(rawSummary) : rawSummary;
     // Paths in the summary are on the thread's server, not this one.
     const thread = parseObject(parsed.thread);
     const serverIdentity = str(thread?.serverIdentity);
@@ -320,6 +321,18 @@ function threadResultFields(parsed: Record<string, unknown> | null): DelegatedRe
         ...(threadId ? { threadId } : {}),
         ...(askBatchId ? { askBatchId } : {}),
     };
+}
+
+function localizePullRequestChanges(summary: string): string {
+    return summary.split('\n').map(line => {
+        const match = /^(Opened|Merged|Closed) (https?:\/\/\S+?)( \(draft\))?$/.exec(line);
+        if (!match) return line;
+        const [, state, pullRequest, draft] = match;
+        if (state === 'Opened') {
+            return tr(draft ? 'chat.openedDraftPullRequestChange' : 'chat.openedPullRequestChange', { pullRequest });
+        }
+        return tr(state === 'Merged' ? 'chat.mergedPullRequestChange' : 'chat.closedPullRequestChange', { pullRequest });
+    }).join('\n');
 }
 
 /** "PR 12 merged" from a result's `{ url, state }` pull request; the number comes from the URL. */

@@ -137,6 +137,12 @@ describe('ChecklistCard', () => {
         expect(screen.getAllByTestId('chat-checklist-step')).toHaveLength(5);
     });
 
+    it('shows a single extra step instead of offering to hide it', () => {
+        render(<ChecklistCard checklist={{ steps: steps('done', 'done', 'in_progress', 'pending', 'pending', 'pending') }} />);
+        expect(screen.getAllByTestId('chat-checklist-step')).toHaveLength(6);
+        expect(screen.queryByTestId('chat-checklist-toggle')).toBeNull();
+    });
+
     it('shows the last steps once everything is done', () => {
         expect(visibleSteps(steps('done', 'done', 'done', 'done', 'done', 'done', 'done')).map(s => s.text)).toEqual(['Step 3', 'Step 4', 'Step 5', 'Step 6', 'Step 7']);
         expect(visibleSteps(steps('in_progress', 'pending', 'pending', 'pending', 'pending', 'pending')).map(s => s.text)[0]).toBe('Step 1');

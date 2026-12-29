@@ -1005,17 +1005,13 @@ pub(super) fn change_of(pr: &Js, told: &Js) -> Option<&'static str> {
 
 fn change_line(kind: &str, pr: &Js) -> String {
     let url = pr.prop("url").js_string();
-    let path = url.strip_suffix('/').unwrap_or(&url);
-    let number = &path[path.trim_end_matches(|c: char| c.is_ascii_digit()).len()..];
-    let name = pr.prop("name").js_string();
-    let label = if number.is_empty() { name } else { format!("{name}#{number}") };
     match kind {
         "opened" => {
             let draft = if is(&pr.prop("state"), "draft") { " (draft)" } else { "" };
-            format!("Opened pull request {label}{draft}: {url}")
+            format!("Opened {url}{draft}")
         }
-        "merged" => format!("Pull request {label} merged: {url}"),
-        _ => format!("Pull request {label} was closed without merging: {url}"),
+        "merged" => format!("Merged {url}"),
+        _ => format!("Closed {url}"),
     }
 }
 

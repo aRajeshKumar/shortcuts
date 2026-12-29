@@ -13,7 +13,7 @@ export const CHECKLIST_VISIBLE_STEPS = 5;
 
 /** The steps a folded list shows: the last done step, then the current and following ones. */
 export function visibleSteps(steps: readonly ChecklistStep[], limit = CHECKLIST_VISIBLE_STEPS): ChecklistStep[] {
-    if (steps.length <= limit) return [...steps];
+    if (steps.length <= limit + 1) return [...steps];
     const current = steps.findIndex(s => s.status !== 'done');
     const start = current < 0 ? steps.length - limit : Math.max(0, Math.min(current - 1, steps.length - limit));
     return steps.slice(start, start + limit);

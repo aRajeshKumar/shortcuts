@@ -163,7 +163,7 @@ interface AggregationResult {
     count: number;
 }
 
-function computeAggregation(rows: string[][]): Map<number, AggregationResult> {
+function computeAggregation(headers: string[], rows: string[][]): Map<number, AggregationResult> {
     const result = new Map<number, AggregationResult>();
     if (rows.length === 0) return result;
 
@@ -171,6 +171,12 @@ function computeAggregation(rows: string[][]): Map<number, AggregationResult> {
     for (let col = 0; col < colCount; col++) {
         const cells = rows.map(r => r[col] ?? '');
         if (!isNumericColumn(cells)) continue;
+        const header = stripHtml(headers[col] ?? '').toLowerCase().replace(/\.$/, '');
+        if (/^(#|no|nr|id|step|pr|issue|year|line)$/.test(header)) continue;
+        const numbers = cells.map(parseNumeric);
+        const start = numbers[0];
+        if (numbers.length >= 3 && (start === 0 || start === 1)
+            && numbers.every((n, i) => Number.isInteger(n) && n === start + i)) continue;
 
         let sum = 0;
         let min = Infinity;
@@ -403,7 +409,7 @@ export function InteractiveTable({
     });
 
     // Aggregations (computed on ALL rows, not just current page)
-    const aggregations = useMemo(() => computeAggregation(rows), [rows]);
+    const aggregations = useMemo(() => computeAggregation(headers, rows), [headers, rows]);
 
     // Copy handlers
     const handleCopyMarkdown = async () => {

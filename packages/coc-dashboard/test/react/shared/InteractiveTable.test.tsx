@@ -217,6 +217,42 @@ describe('InteractiveTable', () => {
         expect(tfoot).toBeNull();
     });
 
+    it.each(['#', 'No.', 'NR', 'ID.', 'Step', 'PR', 'Issue', 'YEAR', 'Line'])('omits identifier header %s', header => {
+        const { container } = render(<InteractiveTable {...defaultProps} headers={[header]} rows={ [['20'], ['40']] } />);
+        expect(container.querySelector('tfoot')).toBeNull();
+        expect(container.querySelector('tbody td')?.classList.contains('text-right')).toBe(true);
+    });
+
+    it.each([0, 1])('omits a sequence starting at %s in original row order', start => {
+        const { container } = render(<InteractiveTable {...defaultProps} headers={['Slice', 'Files']}
+            rows={Array.from({ length: 3 }, (_, i) => [String(start + i), String(10 + i)])} />);
+        const footer = () => Array.from(container.querySelectorAll('tfoot td')).map(cell => cell.textContent);
+        const original = footer();
+        expect(original[0]).toBe('');
+        expect(original[1]).toContain('33');
+        fireEvent.click(container.querySelectorAll('th')[0]);
+        fireEvent.click(container.querySelectorAll('th')[0]);
+        expect(footer()).toEqual(original);
+        fireEvent.click(screen.getByRole('button', { name: 'Show filters' }));
+        fireEvent.change(container.querySelector('input.interactive-table-filter-input')!, { target: { value: String(start) } });
+        expect(footer()).toEqual(original);
+    });
+
+    it.each([
+        ['Count', ['1', '2']], ['Files', ['1', '2']],
+        ['Cost', ['3', '2', '1']], ['Minutes', ['0', '2', '3']],
+        ['Value', ['1', '', '2']], ['Value', ['1', '2', '3.5']],
+    ])('keeps amounts under %s (%s)', (header, cells) => {
+        const { container } = render(<InteractiveTable {...defaultProps} headers={[header]} rows={cells.map(cell => [cell])} />);
+        expect(container.querySelector('tfoot')).not.toBeNull();
+    });
+
+    it('omits the whole footer when only a sequence and text remain', () => {
+        const { container } = render(<InteractiveTable {...defaultProps} headers={['Slice', 'Name']}
+            rows={ [['<b>1</b>', 'A'], ['2', 'B'], ['3', 'C']] } />);
+        expect(container.querySelector('tfoot')).toBeNull();
+    });
+
     describe('header text selection', () => {
         it('does not apply select-none to sortable headers so text can be selected', () => {
             const { container } = render(<InteractiveTable {...defaultProps} />);

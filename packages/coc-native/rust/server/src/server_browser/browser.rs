@@ -13,6 +13,7 @@ use tokio::sync::{mpsc, watch, Mutex as Queue, OnceCell};
 use tokio::time::{sleep_until, timeout, Instant};
 
 use super::chromium::Chromium;
+use super::control::Control;
 use super::public_proxy::PublicProxy;
 use super::tab::{Policy, Tab};
 use super::{js, platform, text};
@@ -86,6 +87,8 @@ pub struct Browser {
     /// Hears the key of a window whose tabs opened, closed or changed.
     changed: mpsc::UnboundedSender<String>,
     reach: Reach,
+    /// Who has each chat's pages.
+    pub control: Arc<Control>,
 }
 
 /// Holds the idle countdown.
@@ -136,6 +139,7 @@ impl Browser {
             launch: Queue::default(),
             changed,
             reach,
+            control: Arc::default(),
         })
     }
 

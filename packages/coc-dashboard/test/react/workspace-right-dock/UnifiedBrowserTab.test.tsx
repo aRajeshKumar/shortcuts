@@ -907,6 +907,18 @@ describe('browser cookie import', () => {
     });
 });
 
+it('says that nothing answers on this computer, with the other way to the page, when it does not load here', async () => {
+    let emit!: (state: Record<string, unknown>) => void;
+    mocks.bridge!.onState = vi.fn((listener: typeof emit) => { emit = listener; return () => undefined; });
+    const url = 'http://localhost:3000/';
+    render(<UnifiedBrowserTab tabId="tab" viewId="view" sessionKey="workspace" url={url} active visible notHere={<p>Open it from devbox</p>} onNavigate={vi.fn()} onPageState={vi.fn()} />);
+    await waitFor(() => expect(screen.getByLabelText('Reload')).not.toBeDisabled());
+    expect(screen.queryByText('Open it from devbox')).toBeNull();
+    act(() => emit({ viewId: 'view', url, title: '', loading: false, canGoBack: false, canGoForward: false, error: 'ERR_CONNECTION_REFUSED' }));
+    expect(screen.getByText('Nothing answers at localhost:3000 on this computer.')).toBeInTheDocument();
+    expect(screen.getByText('Open it from devbox')).toBeInTheDocument();
+});
+
 it('offers to share the sign-in of an https page only, and shows why it failed', async () => {
     const shareSignIn = vi.fn(async () => { throw new Error('The server did not answer.'); });
     const page = (url: string, share?: () => Promise<void>) => <UnifiedBrowserTab key={url} tabId="tab" viewId={url} sessionKey="workspace" url={url} active visible shareSignIn={share} onNavigate={vi.fn()} onPageState={vi.fn()} />;

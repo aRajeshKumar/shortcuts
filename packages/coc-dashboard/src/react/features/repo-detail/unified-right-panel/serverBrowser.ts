@@ -6,7 +6,7 @@
 
 import { BROWSER_STREAM_OFF, type BrowserStreamApp, type BrowserStreamAppView, type BrowserStreamClientMessage, type BrowserStreamCookie, type BrowserStreamServerMessage, type BrowserStreamTab } from '@plusplusoneplusplus/coc-shared/coc';
 import { cloneWsUrl } from '../../../api/wsUrl';
-import { lookupCloneBaseUrl, resolveCloneRoute, subscribeCloneBaseUrl } from '../../../repos/cloneRegistry';
+import { resolveCloneRoute, subscribeCloneBaseUrl } from '../../../repos/cloneRegistry';
 import { getWsPath } from '../../../utils/config';
 import { getRemoteServers } from '../../../utils/serverRegistry';
 import { isLoopbackUrl } from '../../../utils/isLoopbackUrl';
@@ -35,6 +35,8 @@ export interface ServerBrowserSnapshot {
     outside: boolean;
     /** The server shows its Mac's simulators. */
     simulators: boolean;
+    /** The server lets a person take the pages over from the agent. */
+    control: boolean;
     /** The chat's app; null until the server knows one. */
     app: BrowserStreamApp | null;
     /** The page this dashboard shows in the chat's panel. */
@@ -63,7 +65,7 @@ const SHARE_MS = 60_000;
 const signInKeys = new Map<string, string>();
 
 export class ServerBrowserConnection {
-    private snapshot: ServerBrowserSnapshot = { connected: false, initialConnectionFailed: false, off: false, tabs: null, comments: false, apps: false, outside: false, simulators: false, app: null };
+    private snapshot: ServerBrowserSnapshot = { connected: false, initialConnectionFailed: false, off: false, tabs: null, comments: false, apps: false, outside: false, simulators: false, control: false, app: null };
     private readonly listeners = new Set<() => void>();
     private readonly messageListeners = new Set<(message: ServerBrowserMessage) => void>();
     private socket?: WebSocket;
@@ -181,7 +183,7 @@ export class ServerBrowserConnection {
             const message = JSON.parse(event.data as string) as BrowserStreamServerMessage;
             if (message.type === 'tabs') {
                 this.retryMs = 1000;
-                this.update({ connected: true, initialConnectionFailed: false, off: false, tabs: message.tabs, comments: message.comments === true, apps: message.apps === true, outside: message.outside === true, simulators: message.simulators === true });
+                this.update({ connected: true, initialConnectionFailed: false, off: false, tabs: message.tabs, comments: message.comments === true, apps: message.apps === true, outside: message.outside === true, simulators: message.simulators === true, control: message.control === true });
             } else if (message.type === 'app') {
                 const { type: _type, ...app } = message;
                 this.update({ app });
@@ -248,18 +250,8 @@ const boundChats = new Map<string, ServerBrowserChat>();
 export function bindServerBrowserPage(viewId: string, chat: ServerBrowserChat): void { boundChats.set(viewId, chat); }
 export function boundServerBrowserChat(viewId: string): ServerBrowserChat | undefined { return boundChats.get(viewId); }
 
-/** Panel views whose server's localhost page the user chose to open on this computer instead. */
-const openedHere = new Set<string>();
-
-export function setPageOpenedHere(viewId: string, here: boolean): void {
-    if (here) openedHere.add(viewId);
-    else openedHere.delete(viewId);
-}
-export function isPageOpenedHere(viewId: string): boolean { return openedHere.has(viewId); }
-
 /** The panel tab was closed: close its page too. */
 export function closeServerBrowserPage(viewId: string): void {
-    openedHere.delete(viewId);
     const chat = boundChats.get(viewId);
     if (!chat) return;
     boundChats.delete(viewId);
@@ -300,14 +292,14 @@ export function shownServerBrowserChat(scope: string): ShownChat | undefined {
     return shownChats.filter(entry => entry.scope === scope && entry.state !== 'off').at(-1);
 }
 
-/** Whether a chat beside the panel, on the server that owns `ref`, still takes that server's browser for off. */
-export function hasChatWithBrowserOff(scope: string, ref: string): boolean {
-    return shownChats.some(entry => entry.scope === scope && entry.state === 'off' && lookupCloneBaseUrl(entry.chat.routingRef) === lookupCloneBaseUrl(ref));
+/** Whether the chat's pages load on another computer than this one. */
+export function isChatElsewhere(chat: ServerBrowserChat): boolean {
+    return resolveCloneRoute(chat.routingRef).kind !== 'local' || !isLoopbackUrl(window.location.origin);
 }
 
-/** Whether a link beside the chat on screen means its server's machine. Links to this dashboard itself do not. */
-export function opensInServerBrowser(scope: string, url: string): boolean {
-    return isLoopbackUrl(url) && new URL(url).origin !== window.location.origin && shownServerBrowserChat(scope)?.state === 'on';
+/** The newest chat beside the panel that runs on another computer. */
+export function shownChatElsewhere(scope: string): ServerBrowserChat | undefined {
+    return shownChats.filter(entry => entry.scope === scope && isChatElsewhere(entry.chat)).at(-1)?.chat;
 }
 
 /**

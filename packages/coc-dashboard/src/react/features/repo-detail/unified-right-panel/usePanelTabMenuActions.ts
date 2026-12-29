@@ -1,5 +1,6 @@
 /** The right-click menu of a tab in the strip. */
 
+import { bindServerBrowserPage, boundServerBrowserChat } from './serverBrowser';
 import { useCallback, useEffect, useState } from 'react';
 import { duplicateBrowserTabInput } from './unifiedBrowserTabs';
 import { unifiedTabId } from './unifiedPanelTabsModel';
@@ -69,6 +70,8 @@ export function usePanelTabMenuActions({
                 addToast(tr('repoDetail.thisTabCannotBeDuplicated'), 'error');
                 return;
             }
+            const server = boundServerBrowserChat(tab.resourceId);
+            if (server) bindServerBrowserPage(input.resourceId, server);
             openBeside(input, tabId);
             setFocusTabId(unifiedTabId(input));
             return;

@@ -50,6 +50,7 @@ import { publishUnifiedCanvasEvent, routeUnifiedCanvasUpdate } from '../repo-det
 import { publishUnifiedChatCanvasActions, withdrawUnifiedChatCanvasActions, type UnifiedChatCanvasActions } from '../repo-detail/unified-right-panel/unifiedChatCanvasActions';
 import { usePublishBrowserAnnotationSend } from '../../shared/file-path/browser-annotation-chips';
 import { usePublishCurrentChatSend } from '../repo-detail/unified-right-panel/currentChatSend';
+import { PagePreview } from '../repo-detail/unified-right-panel/PagePreview';
 import { SimulatorPhone } from '../repo-detail/unified-right-panel/SimulatorPhone';
 import { useServerBrowserChat } from '../repo-detail/unified-right-panel/useServerBrowserChat';
 import { WhisperSkillDetailDialogProvider } from './conversation/tool-calls/WhisperSkillDetailDialog';
@@ -589,7 +590,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         taskId, workspaceId, sourceSelectionId, canvasPid, turns, workspaceRootPath, addToast,
     });
     useBrowserControlScope(unifiedPanelHost || isPopOut ? browserRoutingRef : null, unifiedPanelHost?.workspaceId);
-    const ownApp = useServerBrowserChat(browserWorkspaceId, browserRoutingRef, processId);
+    const serverPages = useServerBrowserChat(browserWorkspaceId, browserRoutingRef, processId);
     usePublishChatToPanel({ unifiedPanelHost, taskId, processId, workspaceId, owningWorkspaceId, provider: rawSessionProvider, workspaceRootPath, turns, loading });
 
     // Keep refs in sync with state for stale-closure-safe draft saves
@@ -2257,7 +2258,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         searchHighlightQuery={searchHighlightQuery}
                     />
                     </DecisionHostProvider>
-                    {ownApp && <SimulatorPhone {...ownApp} />}
+                    {serverPages && <PagePreview chat={serverPages.chat} openPage={serverPages.openPage} />}
+                    {serverPages?.openApp && <SimulatorPhone chat={serverPages.chat} openApp={serverPages.openApp} />}
                     {chatPadEnabled && processId && !loading && (
                         <ChatPadCard
                             pad={chatPad.pad}

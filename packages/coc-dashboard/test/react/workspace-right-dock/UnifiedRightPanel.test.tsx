@@ -988,24 +988,16 @@ describe('UnifiedRightPanel', () => {
             expect(browserTabs()).toHaveLength(2);
         });
 
-        it('outside the desktop app takes only local links, and only beside a chat whose server has a browser', () => {
+        it('outside the desktop app leaves every link to the browser it runs in, also beside a chat whose server has one', () => {
             delete (window as { cocDesktop?: unknown }).cocDesktop;
             renderPanel({ chatId: 'chat-1' });
-            const taken = (url: string) => {
-                const detail = { url, handled: false };
-                act(() => { window.dispatchEvent(new CustomEvent('coc-open-browser-url', { detail })); });
-                return detail.handled;
-            };
-            expect(taken('http://localhost:3999/')).toBe(false);
             let hide!: () => void;
             act(() => { hide = showServerBrowserChat({ scope: WS, state: 'on', chat: { workspaceId: WS, routingRef: WS, processId: 'chat-1' } }); });
             try {
-                expect(taken('https://example.com/')).toBe(false);
-                // This dashboard's own address stays a normal link.
-                expect(taken(`${window.location.origin}/#settings`)).toBe(false);
+                const detail = { url: 'http://localhost:3999/', handled: false };
+                act(() => { window.dispatchEvent(new CustomEvent('coc-open-browser-url', { detail })); });
+                expect(detail.handled).toBe(false);
                 expect(browserTabs()).toHaveLength(0);
-                expect(taken('http://localhost:3999/')).toBe(true);
-                expect(browserTabs()).toHaveLength(1);
             } finally { act(() => hide()); }
         });
 

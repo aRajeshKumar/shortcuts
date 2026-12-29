@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use coc_native_core::live_relays::browser::is_read_action;
 use coc_native_core::ralph::json::Js;
 use futures_util::future::join_all;
 use serde_json::Value;
@@ -26,8 +27,17 @@ pub async fn execute(
     let field = |key: &str| text(request, key).unwrap_or_default();
     let chat = chat_key(field("workspaceId"), field("processId"));
     let command = request.prop("command");
-    let tabs = browser.tabs(&chat);
     let action = text(&command, "action").unwrap_or_default();
+    // Everything these answer with shows the page.
+    let looks = matches!(action, "open" | "select") || is_read_action(action) && action != "tabs";
+    let may_act = tokio::select! {
+        may_act = browser.control.turn(&chat, looks) => may_act,
+        () = caller.closed() => return Err("This operation was aborted".into()),
+    };
+    if !may_act && action != "tabs" {
+        return Err("The user took over the browser and has handed it back, so the page may have changed. Nothing was done. Take a snapshot, then go on from there".into());
+    }
+    let tabs = browser.tabs(&chat);
     if action == "tabs" {
         let tabs = join_all(tabs.into_iter().map(|tab| async move {
             tab.refresh().await?;

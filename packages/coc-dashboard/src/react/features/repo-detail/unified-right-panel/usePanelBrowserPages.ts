@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { setWorkspaceDockOpen, type DockTarget } from '../WorkspaceDockToggle';
 import { artifactIdOfAddress, canvasIdOfAddress, parseCocAddress } from './unifiedPanelAddresses';
-import { opensInServerBrowser } from './serverBrowser';
 import { attachBrowserWebview } from './browserWebviewLayerStore';
 import { browserLabelForUrl, browserOpenInput, browserSessionKey, normalizeBrowserUrl } from './unifiedBrowserTabs';
 import { desktopBrowserBridge, OPEN_BROWSER_URL_EVENT, type OpenBrowserUrlDetail } from '../../../shared/file-path/browser-bridge';
@@ -74,7 +73,7 @@ export function usePanelBrowserPages({
     useEffect(() => {
         const onOpenUrl = (event: Event) => {
             const detail = (event as CustomEvent<OpenBrowserUrlDetail>).detail;
-            if (!detail || detail.handled || !(desktopBrowserBridge() || opensInServerBrowser(workspaceId, detail.url))) return;
+            if (!detail || detail.handled || !desktopBrowserBridge()) return;
             const owner = detail.owner;
             if (owner && owner.scopeWorkspaceId !== workspaceId) return;
             const normalized = normalizeBrowserUrl(detail.url);

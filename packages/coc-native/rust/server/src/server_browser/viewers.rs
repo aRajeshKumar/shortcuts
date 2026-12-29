@@ -18,6 +18,7 @@ use tokio_tungstenite::tungstenite::Message;
 use super::annotation::Mode;
 use super::apps::{Apps, Seen, APP_VIEW};
 use super::browser::Browser;
+use super::control::Hold;
 use super::cookie_windows::CookieWindows;
 use super::page::{self, Outcome};
 use super::screencast::FrameViewer;
@@ -76,6 +77,8 @@ struct State {
     watching: Option<Watching>,
     /// The comment mode this viewer opened, by its own name for it.
     comments: Option<(Js, Arc<Mode>)>,
+    /// Held while this viewer has the chat's pages to itself.
+    control: Option<Hold>,
     /// Whether a tab list is about to be sent.
     tabs_soon: bool,
     app: Seen,
@@ -392,6 +395,7 @@ impl Viewers {
         let comments = {
             let mut state = viewer.state();
             state.gone = true;
+            state.control = None;
             state.comments.take()
         };
         viewer.unwatch();
@@ -444,6 +448,14 @@ impl Viewers {
                     self.join_signed_in(viewer, &window);
                     self.signed_in.watched(&window, true);
                     self.send_tabs(viewer);
+                }
+                return Ok(());
+            }
+            "control" => {
+                let mut state = viewer.state();
+                let held = message.prop("held") == Js::Bool(true) && !state.gone;
+                if held != state.control.is_some() {
+                    state.control = held.then(|| self.browser.control.take(&viewer.chat));
                 }
                 return Ok(());
             }
@@ -703,6 +715,7 @@ impl Viewers {
         viewer.tell(&js!({
             "type": "tabs", "tabs": tabs, "comments": true, "apps": on(|settings| settings.apps),
             "outside": on(|settings| settings.outside),
+            "control": true,
             "simulators": self.apps.have_simulators().then_some(true),
         }));
     }

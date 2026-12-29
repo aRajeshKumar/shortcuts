@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BROWSER_STREAM_OFF, type BrowserStreamApp, type BrowserStreamClientMessage, type BrowserStreamServerMessage, type PageComment } from '@plusplusoneplusplus/coc-shared/coc';
 import { BrowserTab } from '../../../src/react/features/repo-detail/unified-right-panel/ServerBrowserTab';
 import { UnifiedPanelHostProvider } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
+import { PagePreview } from '../../../src/react/features/repo-detail/unified-right-panel/PagePreview';
 import { SimulatorPhone } from '../../../src/react/features/repo-detail/unified-right-panel/SimulatorPhone';
 import { useServerBrowserChat } from '../../../src/react/features/repo-detail/unified-right-panel/useServerBrowserChat';
 import { bindServerBrowserPage, closeServerBrowserPage, shownServerBrowserChat } from '../../../src/react/features/repo-detail/unified-right-panel/serverBrowser';
@@ -44,11 +45,12 @@ vi.mock('../../../src/react/shared/file-path/browser-bridge', async importOrigin
     openUrlInSystemBrowser: mocks.openExternal,
 }));
 vi.mock('../../../src/react/features/repo-detail/unified-right-panel/UnifiedBrowserTab', () => ({
-    UnifiedBrowserTab: ({ url, openElsewhere, shareSignIn }: { url?: string; openElsewhere?: (url: string) => boolean; shareSignIn?: () => Promise<void> }) => {
+    UnifiedBrowserTab: ({ url, openElsewhere, notHere, shareSignIn }: { url?: string; openElsewhere?: (url: string) => boolean; notHere?: React.ReactNode; shareSignIn?: () => Promise<void> }) => {
         const [error, setError] = useState('');
         return (
             <>
-                <button data-testid="local-tab" onClick={() => openElsewhere?.('http://localhost:3000/')}>{url}</button>
+                <button data-testid="local-tab" onClick={() => { if (!openElsewhere?.('http://localhost:3000/')) setError('stays here'); }}>{url}</button>
+                {notHere}
                 <button onClick={() => { if (!openElsewhere?.('https://news.example/')) setError('stays here'); }}>Go outside</button>
                 {shareSignIn && <button onClick={() => { shareSignIn().catch((failure: Error) => setError(failure.message)); }}>Share</button>}
                 <p data-testid="share-error">{error}</p>
@@ -84,6 +86,12 @@ const Tab = ({ viewId, url }: { viewId: string; url?: string }) => (
     <BrowserTab panelScope="scope" tabId="tab" viewId={viewId} sessionKey="ws" url={url} active visible
         onNavigate={onNavigate} onPageState={onPageState} resolveCocPage={() => 'none'} />
 );
+/** A tab whose page the user moved from the server's browser. */
+const ServerTab = (props: { viewId: string; url?: string }) => {
+    useState(() => bindServerBrowserPage(props.viewId, SERVER_CHAT));
+    return <Tab {...props} />;
+};
+const SERVER_CHAT = { workspaceId: 'ws', routingRef: 'remote:srv:ws', processId: 'p' };
 const ui = (tab: React.ReactNode, chat = <Chat />) => (
     <UnifiedPanelHostProvider host={{ workspaceId: 'scope', chatId: null }}>{chat}{tab}</UnifiedPanelHostProvider>
 );
@@ -112,8 +120,8 @@ beforeEach(() => {
 afterEach(() => { cleanup(); closeServerBrowserPage(viewId); vi.unstubAllGlobals(); });
 
 describe('BrowserTab with a server browser', () => {
-    it('opens a local address in the browser of the chat\'s server and follows the page', async () => {
-        render(ui(<Tab viewId={viewId} url="http://localhost:3000/" />));
+    it('shows a page of the chat\'s server and follows it', async () => {
+        render(ui(<ServerTab viewId={viewId} url="http://localhost:3000/" />));
         const ws = await tabSocket();
         expect(ws.url).toBe('ws://127.0.0.1:4100/ws/browser?workspaceId=ws&processId=p');
         expect(screen.queryByTestId('local-tab')).toBeNull();
@@ -131,60 +139,38 @@ describe('BrowserTab with a server browser', () => {
         expect(ws.sent.filter(message => message.type === 'open')).toHaveLength(2);
     });
 
-    it('keeps other addresses, and local chats without the setting, on this computer', async () => {
-        render(ui(<Tab viewId={viewId} url="https://example.com/" />));
-        await socket();
-        expect(screen.getByTestId('local-tab')).toHaveTextContent('https://example.com/');
-        cleanup();
-        FakeSocket.all = [];
+    it('loads every address on this computer, and offers the thread\'s own when it is localhost', async () => {
+        const view = render(ui(<Tab viewId={viewId} url="https://example.com/" />));
+        await waitFor(() => expect(shownServerBrowserChat('scope')?.state).toBe('on'));
+        expect(screen.queryByTestId('server-preview-offer')).toBeNull();
+        view.rerender(ui(<Tab viewId={viewId} url="http://localhost:3000/" />));
+        expect(screen.getByTestId('local-tab')).toHaveTextContent('http://localhost:3000/');
+        expect(screen.queryByTestId('server-browser-tab')).toBeNull();
+        expect(await screen.findByText('This thread runs on devbox.')).toBeInTheDocument();
+        fireEvent.click(screen.getByText('Open a preview from devbox'));
+        const ws = await tabSocket();
+        ws.receive({ type: 'tabs', tabs: [] });
+        expect(ws.sent).toEqual([{ type: 'open', tab: viewId, url: 'http://localhost:3000/' }]);
+    });
+
+    it('still offers it after the thread it was opened from leaves the screen', async () => {
+        const view = render(ui(null));
+        await waitFor(() => expect(shownServerBrowserChat('scope')?.state).toBe('on'));
+        view.rerender(ui(<Tab viewId={viewId} url="http://localhost:3000/" />, <></>));
+        expect(await screen.findByText('Open a preview from devbox')).toBeInTheDocument();
+    });
+
+    it('says how to turn a preview on, and offers none for a chat on this computer', async () => {
         mocks.enabled = false;
-        render(ui(<Tab viewId={viewId} url="https://example.com/" />));
-        expect(screen.getByTestId('local-tab')).toHaveTextContent('https://example.com/');
+        render(ui(<Tab viewId={viewId} url="http://localhost:3000/" />));
+        expect(await screen.findByText(/^This thread runs on devbox\. To see its pages here, turn on/)).toBeInTheDocument();
+        expect(screen.getByText('Open devbox\'s browser settings')).toHaveAttribute('href', 'http://127.0.0.1:4100/#admin/browser');
+        expect(FakeSocket.all).toHaveLength(0);
         cleanup();
         mocks.remote = false;
         render(ui(<Tab viewId={viewId} url="http://localhost:3000/" />));
         expect(screen.getByTestId('local-tab')).toHaveTextContent('http://localhost:3000/');
-        expect(screen.queryByTestId('server-browser-off')).toBeNull();
-        expect(FakeSocket.all).toHaveLength(0);
-    });
-
-    it('says another computer\'s browser is off instead of loading its localhost here, until asked to', async () => {
-        mocks.enabled = false;
-        render(ui(<Tab viewId={viewId} url="http://localhost:3000/" />));
-        expect(await screen.findByText('This page runs on devbox. To see it here, turn on Browser control and Run the browser on this server in devbox\'s Admin > Browser.')).toBeInTheDocument();
-        expect(screen.queryByTestId('local-tab')).toBeNull();
-        expect(screen.getByText('Open devbox\'s browser settings')).toHaveAttribute('href', 'http://127.0.0.1:4100/#admin/browser');
-        fireEvent.click(screen.getByText('Open on this computer'));
-        expect(screen.getByTestId('local-tab')).toHaveTextContent('http://localhost:3000/');
-        expect(mocks.openExternal).not.toHaveBeenCalled();
-    });
-
-    it('opens it in the system browser from the web dashboard, also without an open chat', async () => {
-        mocks.enabled = false;
-        mocks.desktop = false;
-        render(ui(<Tab viewId={viewId} url="http://localhost:3000/" />, <></>));
-        fireEvent.click(await screen.findByText('Open on this computer'));
-        expect(mocks.openExternal).toHaveBeenCalledWith('http://localhost:3000/');
-        expect(screen.getByTestId('server-browser-off')).toBeInTheDocument();
-        expect(screen.queryByTestId('local-tab')).toBeNull();
-    });
-
-    it('shows the message for a typed local address and opens the page once the browser is turned on', async () => {
-        mocks.enabled = false;
-        const Typed = () => {
-            const [url, setUrl] = useState<string>();
-            return <BrowserTab panelScope="scope" tabId="tab" viewId={viewId} sessionKey="ws" url={url} active visible
-                onNavigate={(_, next) => setUrl(next)} onPageState={onPageState} resolveCocPage={() => 'none'} />;
-        };
-        render(ui(<Typed />));
-        fireEvent.click(screen.getByTestId('local-tab'));
-        await screen.findByTestId('server-browser-off');
-        mocks.enabled = true;
-        act(() => mocks.configListeners.forEach(listener => listener()));
-        const ws = await tabSocket();
-        expect(screen.queryByTestId('local-tab')).toBeNull();
-        ws.receive({ type: 'tabs', tabs: [] });
-        expect(ws.sent).toEqual([{ type: 'open', tab: viewId, url: 'http://localhost:3000/' }]);
+        expect(screen.queryByTestId('server-preview-offer')).toBeNull();
     });
 
     it('opens outside websites on the server only when it allows them', async () => {
@@ -193,7 +179,7 @@ describe('BrowserTab with a server browser', () => {
             fireEvent.change(field, { target: { value: address } });
             fireEvent.submit(field.closest('form')!);
         };
-        render(ui(<Tab viewId={viewId} url="http://localhost:3000/" />));
+        render(ui(<ServerTab viewId={viewId} url="http://localhost:3000/" />));
         const ws = await tabSocket();
         ws.receive({ type: 'tabs', tabs: [page(viewId)], outside: true });
         type('news.example');
@@ -215,27 +201,17 @@ describe('BrowserTab with a server browser', () => {
         FakeSocket.all = [];
         render(ui(<Tab viewId={viewId} url="https://example.com/" />));
         await socket();
+        fireEvent.click(screen.getByTestId('local-tab'));
+        expect(screen.getByTestId('share-error')).toHaveTextContent('stays here');
         fireEvent.click(screen.getByText('Go outside'));
         const ws = await tabSocket();
         ws.receive({ type: 'tabs', tabs: [], outside: true });
         expect(ws.sent).toEqual([{ type: 'open', tab: viewId, url: 'https://news.example/' }]);
     });
 
-    it('loads a local address nowhere until the owning server has answered', () => {
-        mocks.enabled = undefined;
-        render(ui(<Tab viewId={viewId} url="http://localhost:3000/" />));
-        expect(screen.getByTestId('server-browser-pending')).toBeInTheDocument();
-        expect(screen.queryByTestId('local-tab')).toBeNull();
-        cleanup();
-        // A project's panel without an open chat waits too.
-        render(ui(<Tab viewId={viewId} url="http://localhost:3000/" />, <></>));
-        expect(screen.getByTestId('server-browser-pending')).toBeInTheDocument();
-        expect(screen.queryByTestId('local-tab')).toBeNull();
-    });
-
     it('shows an address notice after an initial failure, then clears it after a later success', async () => {
         vi.stubGlobal('location', { origin: 'https://ubuntu-arm.example.ts.net' });
-        render(ui(<Tab viewId={viewId} url="http://localhost:3000/" />));
+        render(ui(<ServerTab viewId={viewId} url="http://localhost:3000/" />));
         const ws = await tabSocket();
 
         expect(screen.queryByTestId('server-browser-unavailable-at-address')).toBeNull();
@@ -255,14 +231,9 @@ describe('BrowserTab with a server browser', () => {
         expect(screen.queryByRole('status')).toBeNull();
     });
 
-    it('moves between this computer and the server as the address changes', async () => {
-        const { rerender } = render(ui(<Tab viewId={viewId} />));
-        const ws = await socket();
-        ws.receive({ type: 'tabs', tabs: [] });
-        fireEvent.click(screen.getByTestId('local-tab'));
-        expect(onNavigate).toHaveBeenCalledWith('tab', 'http://localhost:3000/');
-        rerender(ui(<Tab viewId={viewId} url="http://localhost:3000/" />));
-        await waitFor(() => expect(ws.sent.some(message => message.type === 'open')).toBe(true));
+    it('leaves the server for an address that it does not open', async () => {
+        render(ui(<ServerTab viewId={viewId} url="http://localhost:3000/" />));
+        const ws = await tabSocket();
         ws.receive({ type: 'tabs', tabs: [page(viewId)] });
         const address = screen.getByLabelText('Address');
         fireEvent.change(address, { target: { value: 'https://example.com/' } });
@@ -273,10 +244,10 @@ describe('BrowserTab with a server browser', () => {
     });
 
     it('stays with its own chat when another chat comes on screen', async () => {
-        const { rerender } = render(ui(<Tab viewId={viewId} url="http://localhost:3000/" />));
+        const { rerender } = render(ui(<ServerTab viewId={viewId} url="http://localhost:3000/" />));
         const first = await tabSocket();
         first.receive({ type: 'tabs', tabs: [page(viewId)] });
-        rerender(ui(<Tab viewId={viewId} url="http://localhost:3000/" />, <Chat processId="other" />));
+        rerender(ui(<ServerTab viewId={viewId} url="http://localhost:3000/" />, <Chat processId="other" />));
         await waitFor(() => expect(FakeSocket.all).toHaveLength(2));
         expect(first.readyState).toBe(1);
         fireEvent.click(screen.getByLabelText('Reload'));
@@ -284,7 +255,7 @@ describe('BrowserTab with a server browser', () => {
     });
 
     it('says when the server turned its browser off, and does not reconnect', async () => {
-        render(ui(<Tab viewId={viewId} url="http://localhost:3000/" />));
+        render(ui(<ServerTab viewId={viewId} url="http://localhost:3000/" />));
         const ws = await tabSocket();
         ws.receive({ type: 'tabs', tabs: [page(viewId)] });
         vi.useFakeTimers();
@@ -296,7 +267,7 @@ describe('BrowserTab with a server browser', () => {
     });
 
     it('reconnects after a drop without opening the page twice', async () => {
-        render(ui(<Tab viewId={viewId} url="http://localhost:3000/" />));
+        render(ui(<ServerTab viewId={viewId} url="http://localhost:3000/" />));
         const ws = await tabSocket();
         ws.receive({ type: 'tabs', tabs: [page(viewId)] });
         vi.useFakeTimers();
@@ -321,7 +292,7 @@ describe('BrowserTab with a server browser', () => {
     it('saves a comment written on the streamed page and draws its pin there', async () => {
         const saved = { id: 'c1', number: 1, comment: 'Wider', status: 'open', hasImage: true, selection, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' } as PageComment;
         api.create.mockImplementation(async () => { api.list.mockResolvedValue([saved]); return saved; });
-        render(ui(<Tab viewId={viewId} url="http://localhost:3000/" />));
+        render(ui(<ServerTab viewId={viewId} url="http://localhost:3000/" />));
         const ws = await tabSocket();
         ws.receive({ type: 'tabs', tabs: [page(viewId)], comments: true });
         await waitFor(() => expect(button()).toBeEnabled());
@@ -348,7 +319,7 @@ describe('BrowserTab with a server browser', () => {
     });
 
     it('offers no comments on a server without them', async () => {
-        render(ui(<Tab viewId={viewId} url="http://localhost:3000/" />));
+        render(ui(<ServerTab viewId={viewId} url="http://localhost:3000/" />));
         const ws = await tabSocket();
         ws.receive({ type: 'tabs', tabs: [page(viewId)] });
         expect(screen.queryByRole('button', { name: 'Comment on page' })).toBeNull();
@@ -380,7 +351,7 @@ describe('sharing a sign-in', () => {
         ws.receive({ type: 'tabs', tabs: [shared] });
         ws.receive({ type: 'shared', tab: 'local-view' });
 
-        rerender(ui(<Tab key="shared" viewId={viewId} url="https://example.com/" />));
+        rerender(ui(<ServerTab key="shared" viewId={viewId} url="https://example.com/" />));
         expect(await screen.findByTestId('server-browser-signed-in')).toHaveTextContent('example.com');
         const address = screen.getByLabelText('Address');
         fireEvent.change(address, { target: { value: 'https://app.example.com/' } });
@@ -489,7 +460,7 @@ describe('useServerBrowserChat', () => {
         mocks.apps = true;
         const ChatWithPhone = () => {
             const app = useServerBrowserChat('ws', 'remote:srv:ws', 'phone');
-            return app && <SimulatorPhone {...app} />;
+            return app?.openApp && <SimulatorPhone chat={app.chat} openApp={app.openApp} />;
         };
         const revealed = vi.fn();
         const stop = subscribeWorkspaceDockReveal('scope', revealed);
@@ -649,17 +620,103 @@ describe('useServerBrowserChat', () => {
         });
     });
 
-    it('shows pages the agent opens, quietly when they were already open', async () => {
+    describe('with a page the thread opened', () => {
+        const Previewed = () => {
+            const pages = useServerBrowserChat('ws', 'remote:srv:ws', 'p');
+            return pages && <PagePreview chat={pages.chat} openPage={pages.openPage} />;
+        };
+        const shown = async (host = true) => {
+            render(host ? ui(null, <Previewed />) : <Previewed />);
+            await socket();
+            const list = (...tabs: ReturnType<typeof page>[]) => {
+                // The preview connects once there is a page.
+                for (let at = 0; at < FakeSocket.all.length; at++) {
+                    act(() => FakeSocket.all[at].onopen?.());
+                    FakeSocket.all[at].receive({ type: 'tabs', tabs, control: true });
+                }
+            };
+            const sent = () => FakeSocket.all.flatMap(ws => ws.sent);
+            return { list, sent };
+        };
+        const box = () => screen.queryByTestId('page-preview');
+        const id = (name: string) => `${name}-${viewId}`;
+
+        it('shows the newest one over the chat until it is hidden or closed', async () => {
+            const reveal = vi.fn();
+            const unsubscribe = subscribeWorkspaceDockReveal('scope', reveal);
+            const { list } = await shown();
+            expect(box()).toBeNull();
+            list(page(id('a')));
+            expect(box()).toHaveTextContent('Dev app');
+            expect(await screen.findByText('Remote · devbox')).toBeInTheDocument();
+            list(page(id('a')), page(id('b'), { title: 'Second' }));
+            expect(box()).toHaveTextContent('Second');
+            expect(reveal).not.toHaveBeenCalled();
+            expect(readUnifiedPanelState('scope').workspaceTabs).toEqual([]);
+            fireEvent.click(screen.getByLabelText(/^Hide/));
+            expect(box()).toBeNull();
+            list(page(id('a')), page(id('b'), { title: 'Third', url: 'http://localhost:3000/next' }));
+            expect(box()).toHaveTextContent('Third');
+            list();
+            expect(box()).toBeNull();
+            unsubscribe();
+        });
+
+        it('opens it large to watch, and takes it over from the thread until it is handed back', async () => {
+            const { list, sent } = await shown(false);
+            list(page(id('a'), { canGoBack: true }));
+            const canvas = () => screen.getByTestId('server-browser-canvas');
+            fireEvent.click(screen.getByTestId('page-preview-open'));
+            const dialog = screen.getByRole('dialog', { name: 'Dev app' });
+            expect(box()).toBeNull();
+            expect(dialog).toHaveTextContent('localhost:3000');
+            // A chat without a panel has nowhere else to show it.
+            expect(screen.queryByText('Open beside chat')).toBeNull();
+            fireEvent.mouseDown(canvas());
+            expect(screen.getByLabelText('Back')).toBeDisabled();
+            expect(sent().some(message => message.type === 'input')).toBe(false);
+
+            fireEvent.click(screen.getByText('Take over'));
+            expect(sent().at(-1)).toEqual({ type: 'control', held: true });
+            expect(screen.getByRole('status')).toHaveTextContent('waits until you hand');
+            fireEvent.mouseDown(canvas());
+            expect(sent().at(-1)).toMatchObject({ type: 'input', tab: id('a'), input: { kind: 'mouse', event: 'down' } });
+            fireEvent.click(screen.getByLabelText('Back'));
+            expect(sent().at(-1)).toEqual({ type: 'nav', tab: id('a'), action: 'back' });
+            fireEvent.click(screen.getByText('Hand back'));
+            expect(sent().filter(message => message.type === 'control').at(-1)).toEqual({ type: 'control', held: false });
+
+            fireEvent.click(screen.getByText('Take over'));
+            fireEvent.click(screen.getByLabelText('Close'));
+            expect(sent().filter(message => message.type === 'control').at(-1)).toEqual({ type: 'control', held: false });
+            expect(box()).toBeInTheDocument();
+        });
+
+        it('moves it to the panel beside the chat', async () => {
+            const { list } = await shown();
+            list(page(id('a')), page(id('b'), { title: 'Second' }));
+            fireEvent.click(screen.getByTestId('page-preview-open'));
+            fireEvent.click(screen.getByText('Open beside chat'));
+            expect(screen.queryByRole('dialog')).toBeNull();
+            expect(readUnifiedPanelState('scope').workspaceTabs.map(tab => tab.resourceId)).toEqual([id('b')]);
+            // The panel has that one now.
+            expect(box()).toHaveTextContent('Dev app');
+            closeServerBrowserPage(id('b'));
+        });
+    });
+
+    it('opens a signed-in site in the panel, quietly when it was already open', async () => {
         const [old, fresh] = [`old-${viewId}`, `new-${viewId}`];
+        const signed = (id: string, extra = {}) => page(id, { signedIn: ['example.com'], ...extra });
         const reveal = vi.fn();
         const unsubscribe = subscribeWorkspaceDockReveal('scope', reveal);
         render(ui(null));
         const ws = await socket();
-        ws.receive({ type: 'tabs', tabs: [page(old)] });
+        ws.receive({ type: 'tabs', tabs: [signed(old), page('other')] });
         const tabs = () => readUnifiedPanelState('scope').workspaceTabs.map(tab => tab.resourceId);
         expect(tabs()).toEqual([old]);
         expect(reveal).not.toHaveBeenCalled();
-        ws.receive({ type: 'tabs', tabs: [page(old), page(fresh, { title: 'Second' })] });
+        ws.receive({ type: 'tabs', tabs: [signed(old), signed(fresh, { title: 'Second' })] });
         expect(tabs()).toEqual([old, fresh]);
         expect(reveal).toHaveBeenCalledOnce();
         unsubscribe();

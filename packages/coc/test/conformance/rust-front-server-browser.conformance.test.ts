@@ -241,7 +241,7 @@ async function start(browser: string): Promise<Server> {
     const chats = createCocClient(ChatService, transport);
     const dbPath = path.join(front.dataDir, 'processes.db');
     const store = new SqliteProcessStore({ dbPath });
-    for (const id of ['agent', 'viewer', 'keys', 'focus', 'comments', 'both', 'other', 'shared', 'last', 'outside', 'app', 'app2', 'app3', 'app4']) {
+    for (const id of ['agent', 'viewer', 'keys', 'focus', 'comments', 'taken', 'both', 'other', 'shared', 'last', 'outside', 'app', 'app2', 'app3', 'app4']) {
         await store.addProcess({ id, type: 'chat', promptPreview: id, fullPrompt: id, status: 'completed', startTime: new Date(), workingDirectory: folder, metadata: { type: 'chat', workspaceId: 'ws' }, conversationTurns: [] } as unknown as AIProcess);
     }
     store.close();
@@ -674,6 +674,38 @@ exec '${executable}' --no-sandbox --no-proxy-server --ignore-certificate-errors 
             expect.arrayContaining([['selection', '80x40'], ['comment', undefined], ['delete', undefined]]));
         expect(got[2].text).toContain('jpeg 400x300');
     }, 180_000);
+
+    it('holds the agent back while a person has its pages', async () => {
+        const chat = { chat: 'taken' };
+        const viewer = server.view('taken');
+        await viewer.shows([]);
+        const opened = await server.run({ action: 'open', url: `${base}/form` }, chat);
+        const [{ id: tab }] = await viewer.shows(['Form']);
+        const click = () => server.run({ action: 'click', ref: elements(opened)[0].ref }, chat);
+        viewer.send({ type: 'watch', seq: 1, tab, width: 400, height: 300, scale: 1 });
+        viewer.send({ type: 'control', held: true });
+        // Answered in order, so it is held by then.
+        viewer.send({ type: 'navigate', tab, url: `${base}/focus` });
+        await viewer.shows(['Focus']);
+        let answered = false;
+        const waiting = click().finally(() => { answered = true; });
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        expect(answered).toBe(false);
+        viewer.send({ type: 'control', held: false });
+        expect((await waiting).error).toContain('The user took over the browser and has handed it back');
+        expect((await click()).error).toContain('Take a snapshot');
+        const seen = await server.run({ action: 'snapshot' }, chat);
+        expect(seen.text).toContain('textbox');
+        const typed = () => server.run({ action: 'type', ref: elements(seen)[0].ref, text: 'mine' }, chat);
+        expect((await typed()).error).toBeUndefined();
+        // Closing the connection hands them back too.
+        viewer.send({ type: 'control', held: true });
+        viewer.send({ type: 'navigate', tab, url: `${base}/second` });
+        await viewer.shows(['Second']);
+        const look = server.run({ action: 'read' }, chat);
+        viewer.close();
+        expect((await look).text).toContain('Second page');
+    }, 120_000);
 
     it('shares pages with the agent', async () => {
         await logged(async () => {

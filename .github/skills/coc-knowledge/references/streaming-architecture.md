@@ -5,7 +5,7 @@
 | RPC (`/rpc`) | Commands and reads |
 | `EventService.Watch` | Live chat output, chat lists, projects, messages, files, notifications |
 | WebSocket (`/ws`) | Dashboard-wide change events, desktop browser control, discovery |
-| WebSocket (`/ws/browser`) | One chat's server browser: tab list, with outside websites when `browserControl.outsideSitesEnabled` is on, page pictures, mouse and keyboard, commenting on the page, and the chat's running app with its output |
+| WebSocket (`/ws/browser`) | One chat's server browser: tab list, with outside websites when `browserControl.outsideSitesEnabled` is on, page pictures, mouse and keyboard, commenting on the page, taking the pages over from the agent, and the chat's running app with its output |
 
 ## Watch
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Repo } from '@plusplusoneplusplus/coc-api';
 import type { TerminalSessionSummary } from '../../terminal/TerminalView';
 import { BrowserCookieImportDialog } from './BrowserCookieImportDialog';
@@ -67,6 +67,8 @@ export interface UnifiedBrowserTabProps {
     resolveCocPage: (address: CocAddress) => CocPage | string;
     /** Takes a typed address that opens somewhere other than this tab's own page; true when it did. */
     openElsewhere?: (url: string) => boolean;
+    /** Shown where the page did not load on this computer: how else to reach it. */
+    notHere?: ReactNode;
     /** Shares the shown site's sign-in with the chat's server; absent when that server does not accept it. Rejects with the reason. */
     shareSignIn?: () => Promise<void>;
     /** Live sessions of this tab's `coc://terminal` page; empty when it shows another page. */
@@ -117,7 +119,7 @@ function cocEntry(text: string, resolve: (address: CocAddress) => CocPage | stri
  * offers Open in system browser instead.
  */
 export function UnifiedBrowserTab({
-    workspaceId, routingRef, tabId, viewId, sessionKey, chatId, url, relatedEngine, active, visible, nativeCovered, onNavigate, onPageState, onOpenHistoryUrl, historyOwnerKey, resolveCocPage, openElsewhere, shareSignIn, onTerminalSessionsChange, cocOpenRequest, onClose, onDirtyChange, onRegisterSave, onCanvasTitle, selectedChatId = null, gitMembers,
+    workspaceId, routingRef, tabId, viewId, sessionKey, chatId, url, relatedEngine, active, visible, nativeCovered, onNavigate, onPageState, onOpenHistoryUrl, historyOwnerKey, resolveCocPage, openElsewhere, notHere, shareSignIn, onTerminalSessionsChange, cocOpenRequest, onClose, onDirtyChange, onRegisterSave, onCanvasTitle, selectedChatId = null, gitMembers,
 }: UnifiedBrowserTabProps) {
     const bridge = desktopBrowserBridge();
     // A tab opened (or reopened) at a `coc://` address resolves it once.
@@ -597,7 +599,10 @@ export function UnifiedBrowserTab({
                 <>
                     {failed && (
                         <div role="alert" className="flex flex-col items-center gap-2 p-4 text-center text-xs" data-testid="browser-load-error">
-                            <p>{attachError ?? startupError?.message ?? tr('repoDetail.couldNotLoadUrlError', { url: page?.url || url, error: page?.error })}</p>
+                            <p>{attachError ?? startupError?.message ?? (notHere && page?.error?.includes('REFUSED')
+                                ? tr('repoDetail.nothingAnswersHere', { address: new URL(page.url).host })
+                                : tr('repoDetail.couldNotLoadUrlError', { url: page?.url || url, error: page?.error }))}</p>
+                            {notHere}
                             {!attachError && <button className={toolbarButton} type="button" onClick={() => startupError ? setRetry(value => value + 1) : nav('reload')}>{tr('common.retry')}</button>}
                             {attachError && <p>{tr('repoDetail.closeThisTabAndOpenIt')}</p>}
                             <a className={toolbarButton} href={DESKTOP_BROWSER_PREFERENCES_HASH}>{tr('repoDetail.desktopPreferences')}</a>
@@ -622,6 +627,7 @@ export function UnifiedBrowserTab({
                             <button className={toolbarButton} type="button" onClick={openExternal}>
                                 {tr('repoDetail.openWebUrlInSystemBrowser', { webUrl })}
                             </button>
+                            {notHere}
                         </>
                     ) : (
                         <p>{tr('repoDetail.enterAWebAddressAbove')}</p>

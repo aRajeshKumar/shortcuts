@@ -162,6 +162,8 @@ export type BrowserStreamClientMessage =
     | { type: 'nav'; tab: string; action: 'back' | 'forward' | 'reload' }
     | { type: 'input'; tab: string; input: BrowserStreamInput }
     | { type: 'close'; tab: string }
+    /** Take the chat's pages over from its agent, whose commands then wait, or hand them back. Disconnecting hands them back too. */
+    | { type: 'control'; held: boolean }
     /**
      * Comment mode: the user picks an element or area and writes on the page itself. With `pick` the page only
      * reports the selection, and the viewer has its own editor. `requestId` names one entry into the mode.
@@ -191,8 +193,8 @@ export type BrowserStreamClientMessage =
     | ({ type: 'simulator'; tab: string } & BrowserStreamSimulatorAction);
 
 export type BrowserStreamServerMessage =
-    /** `comments`: this server takes `annotate` and `pins`. `apps`: it takes `app`. `outside`: it opens websites that are not its own. `simulators`: it takes `simulator`. */
-    | { type: 'tabs'; tabs: BrowserStreamTab[]; comments?: boolean; apps?: boolean; outside?: boolean; simulators?: boolean }
+    /** `comments`: this server takes `annotate` and `pins`. `apps`: it takes `app`. `outside`: it opens websites that are not its own. `simulators`: it takes `simulator`. `control`: it takes `control`. */
+    | { type: 'tabs'; tabs: BrowserStreamTab[]; comments?: boolean; apps?: boolean; outside?: boolean; simulators?: boolean; control?: boolean }
     | ({ type: 'app' } & BrowserStreamApp)
     /** The app's output: `more` follows on from the last message, anything else replaces it. */
     | { type: 'appOutput'; text: string; more: boolean }

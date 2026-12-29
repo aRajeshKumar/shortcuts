@@ -1,9 +1,9 @@
 import type { BrowserStreamApp } from '@plusplusoneplusplus/coc-shared/coc';
-import { useEffect, useReducer, useState, useSyncExternalStore } from 'react';
+import { useReducer, useSyncExternalStore } from 'react';
 import { tr } from '../../../../i18n';
-import { ServerBrowserConnection, appViewId, type ServerBrowserChat } from './serverBrowser';
+import { appViewId, type ServerBrowserChat, type ServerBrowserConnection } from './serverBrowser';
 import { SimulatorScreen, useSimulatorScreen } from './SimulatorScreen';
-import { useServerBrowser } from './useServerBrowserChat';
+import { useOwnServerBrowser, useServerBrowser } from './useServerBrowserChat';
 
 /** The page's size here, whatever the phone's: the page gives most of it to the phone. */
 const PAGE = { width: 402, height: 874 };
@@ -31,15 +31,9 @@ function WhileRunning({ connection, openApp }: { connection: ServerBrowserConnec
 }
 
 function Phone({ chat, family, openApp, onHide }: { chat: ServerBrowserChat; family: NonNullable<BrowserStreamApp['simulator']>['family']; openApp(): void; onHide(): void }) {
-    // Its own, because a connection streams one page and the panel may show another.
-    const [connection, setConnection] = useState<ServerBrowserConnection>();
+    const connection = useOwnServerBrowser(chat);
     const view = appViewId(chat.processId);
     const screen = useSimulatorScreen(connection, view, PAGE);
-    useEffect(() => {
-        const own = new ServerBrowserConnection(chat);
-        setConnection(own);
-        return () => own.dispose();
-    }, [chat]);
     if (!connection) return null;
 
     return (

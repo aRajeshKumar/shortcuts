@@ -17,6 +17,7 @@ mod apps;
 mod browser;
 mod captures;
 mod chromium;
+mod control;
 mod controls;
 mod cookie_windows;
 mod frames;

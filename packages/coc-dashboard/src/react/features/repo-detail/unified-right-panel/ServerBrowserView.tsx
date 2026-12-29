@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentProps, type MouseEvent as ReactMouseEvent, type RefObject } from 'react';
 import type { BrowserStreamInput } from '@plusplusoneplusplus/coc-shared/coc';
 import { isMacPlatform } from '../../../utils/composerKeyboardShortcuts';
 import { browserKeyInput, browserModifiers } from './serverBrowserKeys';
@@ -21,10 +21,12 @@ export interface ServerBrowserViewProps {
     /** The least time between two frames. */
     frameMs?: number;
     canvasRef?: RefObject<HTMLCanvasElement>;
+    /** Only shows the page. */
+    readOnly?: boolean;
 }
 
 /** One page of a server's browser, drawn from its frames. Mouse and keyboard go straight to the page. */
-export function ServerBrowserView({ connection, tab, shown, page, scale = 1, frameMs = 0, canvasRef }: ServerBrowserViewProps) {
+export function ServerBrowserView({ connection, tab, shown, page, scale = 1, frameMs = 0, canvasRef, readOnly = false }: ServerBrowserViewProps) {
     const box = useRef<HTMLDivElement>(null);
     const ownCanvas = useRef<HTMLCanvasElement>(null);
     const canvas = canvasRef ?? ownCanvas;
@@ -115,7 +117,7 @@ export function ServerBrowserView({ connection, tab, shown, page, scale = 1, fra
 
     useEffect(() => {
         const node = canvas.current;
-        if (!node) return;
+        if (!node || readOnly) return;
         // React listens for wheel passively, so the panel would scroll as well.
         const onWheel = (event: WheelEvent) => {
             // Ctrl/Cmd+wheel zooms the app.
@@ -131,7 +133,7 @@ export function ServerBrowserView({ connection, tab, shown, page, scale = 1, fra
         };
         node.addEventListener('wheel', onWheel, { passive: false });
         return () => node.removeEventListener('wheel', onWheel);
-    }, [mac, flush]);
+    }, [mac, flush, readOnly]);
 
     /** Pasted, composed and dictated text lands in the hidden field and moves on to the page. */
     const sendText = () => {
@@ -156,19 +158,21 @@ export function ServerBrowserView({ connection, tab, shown, page, scale = 1, fra
             <canvas
                 ref={canvas}
                 className="absolute inset-0 h-full w-full"
-                onPointerDown={event => event.currentTarget.setPointerCapture?.(event.pointerId)}
-                onMouseDown={event => {
-                    // Keeps the focus on the keyboard field.
-                    event.preventDefault();
-                    keyboard.current?.focus({ preventScroll: true });
-                    mouse('down', event);
-                }}
-                onMouseMove={event => mouse('move', event)}
-                onMouseUp={event => mouse('up', event)}
-                onContextMenu={event => event.preventDefault()}
+                {...readOnly ? {} : {
+                    onPointerDown: event => event.currentTarget.setPointerCapture?.(event.pointerId),
+                    onMouseDown: event => {
+                        // Keeps the focus on the keyboard field.
+                        event.preventDefault();
+                        keyboard.current?.focus({ preventScroll: true });
+                        mouse('down', event);
+                    },
+                    onMouseMove: event => mouse('move', event),
+                    onMouseUp: event => mouse('up', event),
+                    onContextMenu: event => event.preventDefault(),
+                } satisfies ComponentProps<'canvas'>}
                 data-testid="server-browser-canvas"
             />
-            <textarea
+            {!readOnly && <textarea
                 ref={keyboard}
                 aria-label={tr('repoDetail.page')}
                 className="pointer-events-none absolute left-0 top-0 h-px w-px resize-none border-0 p-0 opacity-0"
@@ -177,7 +181,7 @@ export function ServerBrowserView({ connection, tab, shown, page, scale = 1, fra
                 onKeyUp={onKey}
                 onInput={event => { if (!(event.nativeEvent as InputEvent).isComposing) sendText(); }}
                 onCompositionEnd={sendText}
-            />
+            />}
         </div>
     );
 }

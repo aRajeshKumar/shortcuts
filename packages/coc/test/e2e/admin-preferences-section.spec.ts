@@ -66,13 +66,13 @@ test.describe('Admin: Preferences section', () => {
         // Wait for preferences to load
         await expect(page.locator('[data-testid="pref-theme"]')).toBeVisible({ timeout: 5000 });
 
-        // Change theme to 'dark' (Appearance card uses per-card Save model)
+        // Change theme to 'dark'
         await page.selectOption('[data-testid="pref-theme"]', 'dark');
 
         const patchPromise = page.waitForRequest(req => isUserSettingsCall(req, 'UpdateSettings'));
 
-        // Click Save on the Theme & chat display card
-        await page.click('[data-testid="settings-appearance-save"]');
+        // Save from the page-level action
+        await page.getByTestId('admin-page-save').click();
 
         const patchReq = await patchPromise;
         const body = JSON.parse(patchReq.postData() ?? '{}');

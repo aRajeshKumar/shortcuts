@@ -185,7 +185,7 @@ test.describe('Admin: Configuration section', () => {
             isServerConfigUpdate(req),
         );
 
-        await page.click('[data-testid="settings-ai-execution-save"]');
+        await page.getByTestId('admin-page-save').click();
 
         const putReq = await putPromise;
         const body = JSON.parse(putReq.postData() ?? '{}').values;
@@ -217,7 +217,7 @@ test.describe('Admin: Configuration section', () => {
 
         // Set invalid timeout value (-5)
         await page.fill('#admin-config-timeout', '-5');
-        await page.click('[data-testid="settings-ai-execution-save"]');
+        await page.getByTestId('admin-page-save').click();
 
         // Error toast should appear
         await expect(page.locator('.toast-error')).toBeVisible({ timeout: 5000 });
@@ -249,7 +249,7 @@ test.describe('Admin: Configuration section', () => {
 
 test.describe('Admin: Display settings', () => {
 
-    test('tool compactness Minimal button sends PUT via card save', async ({ page, serverUrl }) => {
+    test('tool compactness Minimal button sends PUT via page save', async ({ page, serverUrl }) => {
         await routeServerConfig(page, (route, req) => {
             if (req.method() === 'GET') {
                 return route.fulfill({
@@ -274,11 +274,11 @@ test.describe('Admin: Display settings', () => {
 
         await page.locator('[data-testid="tool-compactness-minimal"]').click();
 
-        // Click per-card save to persist the change
+        // Use the page Save bar to persist the change
         const putPromise = page.waitForRequest(req =>
             isServerConfigUpdate(req),
         );
-        await page.click('[data-testid="settings-appearance-save"]');
+        await page.getByTestId('admin-page-save').click();
 
         const putReq = await putPromise;
         const body = JSON.parse(putReq.postData() ?? '{}').values;
@@ -288,7 +288,7 @@ test.describe('Admin: Display settings', () => {
         await expect(page.locator('.toast-success')).toContainText('Settings saved');
     });
 
-    test('feature toggles send PUT via their tab card save', async ({ page, serverUrl }) => {
+    test('feature toggles send PUT via page save', async ({ page, serverUrl }) => {
         await routeServerConfig(page, (route, req) => {
             if (req.method() === 'GET') {
                 return route.fulfill({
@@ -320,7 +320,7 @@ test.describe('Admin: Display settings', () => {
         const featuresPutPromise = page.waitForRequest(req =>
             isServerConfigUpdate(req),
         );
-        await page.click('[data-testid="settings-features-save"]');
+        await page.getByTestId('admin-page-save').click();
 
         const featuresBody = JSON.parse((await featuresPutPromise).postData() ?? '{}').values;
         expect(typeof featuresBody['terminal.enabled']).toBe('boolean');
@@ -347,7 +347,7 @@ test.describe('Admin: Chat settings', () => {
         await expect(page.getByText('Orchestrator thread auto-compaction threshold (tokens)', { exact: true })).toBeVisible();
         await input.fill('350000');
         const saving = page.waitForRequest(isServerConfigUpdate);
-        await page.getByTestId('settings-tab-features-chat-save').click();
+        await page.getByTestId('admin-page-save').click();
         const request = await saving;
         expect(JSON.parse(request.postData() ?? '{}').values['chat.orchestratorThreadAutoCompactTokens']).toBe(350000);
     });
@@ -379,7 +379,7 @@ test.describe('Admin: Chat settings', () => {
             isServerConfigUpdate(req),
         );
 
-        await page.click('[data-testid="settings-chat-save"]');
+        await page.getByTestId('admin-page-save').click();
 
         const putReq = await putPromise;
         const body = JSON.parse(putReq.postData() ?? '{}').values;

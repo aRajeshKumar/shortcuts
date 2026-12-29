@@ -918,6 +918,30 @@ export function AdminPanel() {
                                 </div>
                             </header>
 
+                            {saveShortcutTargets !== null
+                                && saveShortcutTargets.some(target => target.dirty) && (
+                                    <div className="ar-page-save-bar" role="status" data-testid="admin-page-save-bar">
+                                        <span className="ar-page-save-note">
+                                            <span className="ar-dirty-pulse" aria-hidden="true" />
+                                            {tr('admin.unsavedChanges')}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            className="ar-btn ar-btn-primary ar-btn-sm"
+                                            disabled={saveShortcutTargets.every(target => !target.dirty || target.saving)}
+                                            onClick={() => {
+                                                for (const target of saveShortcutTargets) {
+                                                    if (target.dirty && !target.saving) void target.onSave();
+                                                }
+                                            }}
+                                            data-testid="admin-page-save"
+                                        >
+                                            {saveShortcutTargets.some(target => target.saving) && <Spinner size="sm" />}
+                                            {tr('common.save')}
+                                        </button>
+                                    </div>
+                                )}
+
                             <FeatureTip tipId="admin-intro" className="mb-4" />
 
                             {/* ── Settings tab ── */}

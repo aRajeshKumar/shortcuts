@@ -1031,6 +1031,25 @@ describe('AdminPanel', () => {
             expect(writes.some(w => w.body['ralph.enabled'] === true)).toBe(true);
         });
 
+        it('page Save bar saves every dirty card on the current page', async () => {
+            mockFullConfig();
+            const writes = recordWrites();
+            await act(async () => { renderWithProviders(); });
+            await gotoSettingsSubTab('ai');
+            await waitFor(() => expect(screen.getByTestId('toggle-ralph-enabled')).toBeDefined());
+            await act(async () => {
+                fireEvent.change(document.getElementById('admin-config-timeout')!, { target: { value: '7' } });
+                fireEvent.click(screen.getByTestId('toggle-ralph-enabled'));
+            });
+
+            expect(screen.getByTestId('admin-page-save-bar')).toBeDefined();
+            await act(async () => { fireEvent.click(screen.getByTestId('admin-page-save')); });
+
+            await waitFor(() => expect(writes).toHaveLength(2));
+            expect(writes.some(w => w.body.timeout === 7)).toBe(true);
+            expect(writes.some(w => w.body['ralph.enabled'] === true)).toBe(true);
+        });
+
         it('Ctrl+S on AI & Execution saves only the dirty feature card', async () => {
             mockFullConfig();
             const writes = recordWrites();

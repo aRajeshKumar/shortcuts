@@ -16,6 +16,12 @@ const adminRedesignCss = readFileSync(
  * container instead.
  */
 describe('AdminPanel responsive layout inside the admin dialog', () => {
+    it('uses the page Save bar instead of duplicate card Save buttons', () => {
+        expect(adminRedesignCss).toMatch(
+            /\.ar-page:has\(\.ar-page-save-bar\)\s+\.ar-card-foot\s+\.ar-btn-primary\s*\{\s*display:\s*none/
+        );
+    });
+
     it('uses consistent row height and hover feedback for settings controls', () => {
         expect(adminRedesignCss).toMatch(
             /\.ar-row\s*\{[^}]*min-height:\s*56px[^}]*padding:\s*12px 20px/

@@ -443,6 +443,34 @@
   max-width: 720px;
 }
 
+.admin-redesign .ar-page-save-bar {
+  position: sticky;
+  top: 12px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  margin: -8px 0 16px;
+  padding: 8px 10px 8px 14px;
+  border: 1px solid var(--ar-border);
+  border-radius: var(--ar-radius);
+  background: color-mix(in srgb, var(--ar-bg-1) 96%, transparent);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+  backdrop-filter: blur(12px);
+}
+.admin-redesign .ar-page-save-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--ar-text-2);
+}
+.admin-redesign .ar-page:has(.ar-page-save-bar) .ar-card-foot .ar-btn-primary {
+  display: none;
+}
+
 /* Status pill row in the page header */
 .admin-redesign .ar-pill-row {
   display: flex;

@@ -7,6 +7,7 @@
 //! What follows the turn (the messages that waited, the compaction, the cron or
 //! the watch that sent the message) is [`crate::turn_after`]'s.
 
+use coc_api_core::ask_user::delivery_window;
 use coc_native_core::executors::chat_image::{cleanup_temp_dir, AttachmentRef};
 use coc_native_core::executors::normalize_chat_mode_or_ask;
 use coc_native_core::executors::process_lifecycle::{follow_up_failure, is_terminal_status};
@@ -21,7 +22,7 @@ use crate::turn_after::{
     user_turn_of, waiting, waiting_model, waiting_request, waiting_turn, was_steered_already,
 };
 use crate::turn_end::active_session;
-use crate::turn_prompt::{answers_text, GIVEN};
+use crate::turn_prompt::{answers_text, GIVEN, GIVEN_TO};
 
 const STALE_FIX: &str = "Outdated PR auto-fix request skipped";
 const REMOVED: &str = "Pending message removed";
@@ -56,11 +57,11 @@ impl Inner {
         if !self.still_runs(started) {
             return Ok(Start::Stopped);
         }
-        let (database, chat) = (self.database()?, started.chat.clone());
+        let (database, chat, task) = (self.database()?, started.chat.clone(), started.id.clone());
         let ready = blocking(&database, "the start of a chat's turn", move |database| {
             ensure_tool_inventory_table(database)?;
             // A rule that fails keeps what was stored up to there.
-            database.transaction(|| ready(database, &chat, payload))
+            database.transaction(|| ready(database, &chat, &task, payload))
         });
         let (payload, metadata, tools) = match ready.await?? {
             Ready::Turn { payload, metadata, tools } => (payload, metadata, tools),
@@ -86,7 +87,12 @@ impl Inner {
     /// task did.
     pub(super) async fn end_later(&self, started: &Started, end: End) -> Value {
         let error = match end {
-            End::Cancelled => return cancelled(),
+            End::Cancelled => {
+                return match self.settle_answers(started).await {
+                    Ok(_) => cancelled(),
+                    Err(error) => failed(&error),
+                };
+            }
             End::Done { .. } => None,
             End::Failed { message } => Some(message.unwrap_or_else(|| TURN_FAILED.to_owned())),
         };
@@ -115,8 +121,8 @@ impl Inner {
         message: &str,
         ran: bool,
     ) -> Result<Option<String>, String> {
-        let (chat, message, answers) =
-            (started.chat.clone(), message.to_owned(), started.answers());
+        let (chat, task, message, answers) =
+            (started.chat.clone(), started.id.clone(), message.to_owned(), started.answers());
         blocking(&self.database()?, "the failure of a chat's turn", move |database| {
             database.transaction(|| {
                 let Some(known) = head(database, &chat)? else { return Ok(None) };
@@ -143,16 +149,16 @@ impl Inner {
                         update(database, &chat, ended)?;
                     }
                 }
-                used_answers(database, &chat, answers)
+                used_answers(database, &chat, &task, answers)
             })
         })
         .await
     }
 
     async fn settle_answers(&self, started: &Started) -> Result<Option<String>, String> {
-        let (chat, answers) = (started.chat.clone(), started.answers());
+        let (chat, task, answers) = (started.chat.clone(), started.id.clone(), started.answers());
         blocking(&self.database()?, "the end of a chat's turn", move |database| {
-            database.transaction(|| used_answers(database, &chat, answers))
+            database.transaction(|| used_answers(database, &chat, &task, answers))
         })
         .await
     }
@@ -240,21 +246,29 @@ pub(crate) fn came_since(record: &Js) -> Js {
     }
     let mut record = record.spread(vec![("answers", Js::Arr(rest))]);
     record.remove(GIVEN);
+    record.remove(GIVEN_TO);
     record
 }
 
 /// The answers were used, whatever came of them. Answers why the chat failed,
 /// if it did (`followUpFailureError`).
-fn used_answers(database: &Database, chat: &str, answers: bool) -> Stored<Option<String>> {
+fn used_answers(
+    database: &Database,
+    chat: &str,
+    task: &str,
+    answers: bool,
+) -> Stored<Option<String>> {
     if answers {
         let known = head(database, chat)?;
         let status = known.as_ref().map(|chat| chat.prop("status"));
         let record = known.map_or(Js::Undef, |chat| chat.prop("pendingAskUserAnswer"));
-        let mut fields = vec![("pendingAskUserAnswer", came_since(&record))];
-        if status == Some(Js::str("failed")) {
-            fields.push(("error", Js::str(CANNOT_RESUME)));
+        if record.prop(GIVEN_TO) == Js::str(task) {
+            let mut fields = vec![("pendingAskUserAnswer", came_since(&record))];
+            if status == Some(Js::str("failed")) {
+                fields.push(("error", Js::str(CANNOT_RESUME)));
+            }
+            update(database, chat, fields)?;
         }
-        update(database, chat, fields)?;
     }
     let known = head(database, chat)?;
     let status = known.as_ref().and_then(|chat| string(chat, "status"));
@@ -288,7 +302,12 @@ fn typed(metadata: &Js) -> Js {
 
 /// Store that the chat runs, with the message, and how the message has it run.
 /// The inner error is one for the user.
-fn ready(database: &Database, id: &str, mut payload: Js) -> Stored<Result<Ready, String>> {
+fn ready(
+    database: &Database,
+    id: &str,
+    task: &str,
+    mut payload: Js,
+) -> Stored<Result<Ready, String>> {
     macro_rules! rule {
         ($result:expr) => {
             match $result {
@@ -304,6 +323,29 @@ fn ready(database: &Database, id: &str, mut payload: Js) -> Stored<Result<Ready,
     if answers && !chat.prop("pendingAskUserAnswer").truthy() {
         // An earlier task used them.
         return Ok(Ok(Ready::Done(None)));
+    }
+    let mut answer_record = chat.prop("pendingAskUserAnswer");
+    let again = answers && answer_record.prop(GIVEN_TO) == Js::str(task);
+    if answers {
+        let entries = match answer_record.prop("answers") {
+            Js::Arr(entries) => entries,
+            _ => return Ok(Err("The stored question answers could not be read.".to_owned())),
+        };
+        let given = match answer_record.prop(GIVEN) {
+            Js::Num(given) => Some(given as usize),
+            _ => None,
+        };
+        let (start, end) = delivery_window(entries.len(), given, again);
+        if start == end {
+            update(database, id, vec![("pendingAskUserAnswer", Js::Undef)])?;
+            return Ok(Ok(Ready::Done(None)));
+        }
+        if !again {
+            answer_record.set("answers", Js::Arr(entries[start..end].to_vec()));
+            answer_record.set(GIVEN, Js::Num((end - start) as f64));
+            answer_record.set(GIVEN_TO, Js::str(task));
+            update(database, id, vec![("pendingAskUserAnswer", answer_record.clone())])?;
+        }
     }
     let now = iso_from_millis(now_millis());
     let append = |turn: Js| append_turn_at(database, id, turn, &now);
@@ -365,19 +407,7 @@ fn ready(database: &Database, id: &str, mut payload: Js) -> Stored<Result<Ready,
         payload.set("historyCutoffTurnIndex", index);
     }
     if answers {
-        let mut record = chat.prop("pendingAskUserAnswer");
-        // Its turn was cut off by a restart: it has its message, and goes on
-        // with the same answers.
-        let again = matches!(record.prop(GIVEN), Js::Num(_));
-        if !again {
-            let given = match record.prop("answers") {
-                Js::Arr(answers) => answers.len(),
-                _ => 0,
-            };
-            record.set(GIVEN, Js::Num(given as f64));
-            update(database, id, vec![("pendingAskUserAnswer", record.clone())])?;
-        }
-        let message = rule!(answers_text(record));
+        let message = rule!(answers_text(answer_record));
         let index = match last_user_turn(&turns, &message).filter(|_| again) {
             Some(turn) => turn.prop("turnIndex"),
             None => cutoff(append(user(message, Vec::new()))?),

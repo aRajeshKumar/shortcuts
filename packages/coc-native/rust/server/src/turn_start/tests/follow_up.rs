@@ -243,6 +243,7 @@ async fn an_answer_that_comes_while_the_first_one_is_worked_on_gets_the_next_tur
     }
     assert_eq!(Js::from_value(&left["answers"]), answers);
     assert!(left.get("given").is_none(), "{left}");
+    assert!(left.get("givenTo").is_none(), "{left}");
 
     let (mut running, _) = server.send(resume).await;
     let turns = server.turns_of();
@@ -256,11 +257,96 @@ async fn an_answer_that_comes_while_the_first_one_is_worked_on_gets_the_next_tur
 async fn answers_whose_turn_was_cut_off_are_in_the_chat_once() {
     let server = server(answered());
     let resume = message("", json!({ "context": { "askUserResume": true } }));
-    let (_cut_off, first) = server.send(resume.clone()).await;
+    let task = server.start(resume, json!({})).await;
+    let mut record = Js::from_value(&server.stored()["pendingAskUserAnswer"]);
+    record.set("given", Js::Num(1.0));
+    record.set("givenTo", Js::str(&task));
+    let content = crate::turn_prompt::answers_text(record.clone()).unwrap();
+    server.set(vec![("pendingAskUserAnswer", record)]);
+    let turn = json!({
+        "role": "user", "content": content, "timestamp": "2026-01-02T00:00:00.000Z",
+        "timeline": [],
+    });
+    append_turn(&server.turns.0.database().unwrap(), CHAT, Js::from_value(&turn), "").unwrap();
     let turns = server.turns_of();
-    let (_running, again) = server.send(resume).await;
+    let mut running = server.run(&task);
+    let again = running.turn().await;
     assert_eq!(server.turns_of(), turns);
-    assert_eq!(payload_of(&again), payload_of(&first));
+    assert_eq!(payload_of(&again)["historyCutoffTurnIndex"], turns[2]["turnIndex"]);
+}
+
+#[tokio::test]
+async fn a_new_resume_delivers_the_new_question_not_an_interrupted_tasks_answer() {
+    let server = server(answered());
+    let resume = message("", json!({ "context": { "askUserResume": true } }));
+    let (mut interrupted, _) = server.send(resume.clone()).await;
+    let mut record = Js::from_value(&server.stored()["pendingAskUserAnswer"]);
+    record.set(
+        "answers",
+        Js::from_value(&json!([
+            { "questionId": "q", "question": "Which?", "answer": "Both", "skipped": false },
+            { "questionId": "screenshot", "question": "Which part?", "answer": "pr-group",
+              "answerLabel": "Group the PRs", "skipped": false },
+        ])),
+    );
+    server.set(vec![("pendingAskUserAnswer", record)]);
+
+    let (mut running, _) = server.send(resume).await;
+    let turns = server.turns_of();
+    let next = turns.last().unwrap()["content"].as_str().unwrap();
+    assert!(next.contains("Which part?") && next.contains("Group the PRs"), "{next}");
+    assert!(!next.contains("Which?") && !next.contains("Both"), "{next}");
+    let claimed = server.stored()["pendingAskUserAnswer"].clone();
+    assert_eq!(claimed["givenTo"], running.task);
+
+    // A late completion of the old task cannot acknowledge the new claim.
+    server.end(&mut interrupted, json!({ "outcome": "done" })).await;
+    assert_eq!(server.stored()["pendingAskUserAnswer"], claimed);
+    server.end(&mut running, json!({ "outcome": "done" })).await;
+    assert!(server.stored().get("pendingAskUserAnswer").is_none());
+}
+
+#[tokio::test]
+async fn cancellation_consumes_only_the_answers_that_task_was_given() {
+    let server = server(answered());
+    let resume = message("", json!({ "context": { "askUserResume": true } }));
+    let (mut running, _) = server.send(resume.clone()).await;
+    let mut record = Js::from_value(&server.stored()["pendingAskUserAnswer"]);
+    record.set(
+        "answers",
+        Js::from_value(&json!([
+            { "questionId": "q", "answer": "Both", "skipped": false },
+            { "questionId": "screenshot", "question": "Which part?", "answer": "pr-group",
+              "skipped": false },
+        ])),
+    );
+    server.set(vec![("pendingAskUserAnswer", record)]);
+    assert_eq!(
+        server.end(&mut running, json!({ "outcome": "cancelled" })).await,
+        json!({ "outcome": "cancelled" }),
+    );
+    let pending = &server.stored()["pendingAskUserAnswer"];
+    assert_eq!(pending["answers"].as_array().unwrap().len(), 1);
+    assert_eq!(pending["answers"][0]["questionId"], "screenshot");
+    assert!(pending.get("given").is_none() && pending.get("givenTo").is_none());
+    let (mut running, _) = server.send(resume).await;
+    let turns = server.turns_of();
+    let next = turns.last().unwrap()["content"].as_str().unwrap();
+    assert!(next.contains("pr-group") && !next.contains("Both"), "{next}");
+    server.end(&mut running, json!({ "outcome": "done" })).await;
+    assert!(server.stored().get("pendingAskUserAnswer").is_none());
+}
+
+#[tokio::test]
+async fn a_duplicate_resume_does_not_repeat_an_already_claimed_answer() {
+    let server = server(answered());
+    let resume = message("", json!({ "context": { "askUserResume": true } }));
+    let (_interrupted, _) = server.send(resume.clone()).await;
+    let turns = server.turns_of();
+    let task = server.start(resume, json!({})).await;
+    assert_eq!(server.run(&task).line().await, json!({ "outcome": "done", "result": null }));
+    assert_eq!(server.turns_of(), turns);
+    assert!(server.stored().get("pendingAskUserAnswer").is_none());
 }
 
 #[tokio::test]

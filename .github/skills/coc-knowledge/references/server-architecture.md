@@ -40,6 +40,7 @@ Startup restores queues in a stopped state and starts them only after all servic
 
 - **Model choice:** task or turn override, then the repo's per-mode default, the repo default, then the provider default.
 - **Provider switch:** a session id never reaches another provider. Switching starts a new session with a bounded handoff from CoC's own transcript.
+- **Question answers:** replies match both the batch and question IDs. A delivered answer prefix belongs to its claiming task; only a retry of that task may replay it. Later tasks take only newer answers.
 - **Sandbox paths** must resolve inside that sandbox. A missing record, repo or branch blocks the turn instead of falling back to another folder.
 
 ## Projects, threads and sandboxes

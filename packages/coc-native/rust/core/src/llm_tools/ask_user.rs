@@ -14,6 +14,7 @@
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
+use coc_api_core::ask_user::{matching_question, QuestionKey};
 use regex::Regex;
 
 use super::{is, items, trimmed, Host, ToolError, ToolResult};
@@ -671,6 +672,7 @@ fn chosen_labels(question: &Js, answer: &Js) -> Js {
 /// not validly answer it. `args`: `pending`, `batchId`, `answers`, `submittedAt`.
 fn answer_record(args: &Js) -> Js {
     let batch_id = args.prop("batchId");
+    let Js::Str(batch_id_text) = &batch_id else { return Js::Null };
     let pending = args.prop("pending");
     let batch: Vec<Js> = items(&pending)
         .iter()
@@ -680,48 +682,60 @@ fn answer_record(args: &Js) -> Js {
     let Ok(answers) = validate_answers(&batch, items(&args.prop("answers"))) else {
         return Js::Null;
     };
-    let entries = answers.iter().filter_map(|answer| {
-        let id = answer.prop("questionId");
-        let question = batch.iter().find(|q| q.prop("questionId") == id)?;
-        let kind = answer.prop("kind");
-        let given = answer.prop("answer");
-        let text = if is(&kind, "receipt") {
-            Js::opt_str(given.stringify().as_deref())
-        } else if is(&kind, "answered") {
-            durable(&given)
-        } else {
-            Js::Null
-        };
-        let deferred = is(&kind, "deferred");
-        let mut entry = Js::obj(vec![
-            ("questionId", id),
-            ("question", question.prop("question")),
-            ("answer", text.clone()),
-        ]);
-        if text != Js::Null && !is(&kind, "receipt") {
-            let labels = chosen_labels(question, &text);
-            if labels != Js::Undef {
-                entry.set("answerLabel", labels);
+    let keys = batch
+        .iter()
+        .map(|question| QuestionKey {
+            batch_id: question.prop("batchId").js_string(),
+            question_id: question.prop("questionId").js_string(),
+        })
+        .collect();
+    let entries: Option<Vec<Js>> = answers
+        .iter()
+        .map(|answer| {
+            let id = answer.prop("questionId");
+            let Js::Str(id_text) = &id else { return None };
+            let question = &batch[matching_question(&keys, batch_id_text, id_text)?];
+            let kind = answer.prop("kind");
+            let given = answer.prop("answer");
+            let text = if is(&kind, "receipt") {
+                Js::opt_str(given.stringify().as_deref())
+            } else if is(&kind, "answered") {
+                durable(&given)
+            } else {
+                Js::Null
+            };
+            let deferred = is(&kind, "deferred");
+            let mut entry = Js::obj(vec![
+                ("questionId", id),
+                ("question", question.prop("question")),
+                ("answer", text.clone()),
+            ]);
+            if text != Js::Null && !is(&kind, "receipt") {
+                let labels = chosen_labels(question, &text);
+                if labels != Js::Undef {
+                    entry.set("answerLabel", labels);
+                }
             }
-        }
-        entry.set("skipped", Js::Bool(is(&kind, "skipped") || is(&kind, "unavailable")));
-        entry.set("deferred", Js::Bool(deferred));
-        if let (true, true, Js::Str(text)) =
-            (is(&question.prop("type"), "textarea"), is(&kind, "answered"), &given)
-        {
-            entry.set("edited", Js::Bool(is_edited(text, &question.prop("defaultValue"))));
-        }
-        if deferred {
-            entry.set("reason", Js::str("needs-context"));
-        }
-        if let Some(note) = answer.get("note") {
-            entry.set("note", note.clone());
-        }
-        Some(entry)
-    });
+            entry.set("skipped", Js::Bool(is(&kind, "skipped") || is(&kind, "unavailable")));
+            entry.set("deferred", Js::Bool(deferred));
+            if let (true, true, Js::Str(text)) =
+                (is(&question.prop("type"), "textarea"), is(&kind, "answered"), &given)
+            {
+                entry.set("edited", Js::Bool(is_edited(text, &question.prop("defaultValue"))));
+            }
+            if deferred {
+                entry.set("reason", Js::str("needs-context"));
+            }
+            if let Some(note) = answer.get("note") {
+                entry.set("note", note.clone());
+            }
+            Some(entry)
+        })
+        .collect();
+    let Some(entries) = entries else { return Js::Null };
     Js::obj(vec![
         ("batchId", batch_id),
-        ("answers", Js::Arr(entries.collect())),
+        ("answers", Js::Arr(entries)),
         ("submittedAt", args.prop("submittedAt")),
     ])
 }

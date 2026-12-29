@@ -327,6 +327,7 @@ struct First {
 
 /// In a chat's stored answers: how many of them its running turn was given.
 pub(crate) const GIVEN: &str = "given";
+pub(crate) const GIVEN_TO: &str = "givenTo";
 
 /// The message that goes on with a chat whose questions got their answers
 /// (`record`) after its turn had ended. Answers that came since the turn was

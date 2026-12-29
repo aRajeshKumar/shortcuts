@@ -556,6 +556,46 @@ fn definitions_fill_in_the_repos_a_sandbox_can_add() {
 }
 
 #[test]
+fn answer_records_pair_by_question_and_batch_not_submission_order() {
+    let host = GoldenHost { answers: &Js::Undef, reads: &[], calls: Mutex::default() };
+    let pending = json!([
+        { "batchId": "old", "questionId": "machine", "question": "Which machine?", "type": "text" },
+        { "batchId": "new", "questionId": "screenshot", "question": "Which part?", "type": "text" },
+        { "batchId": "new", "questionId": "second", "question": "Anything else?", "type": "text" },
+    ]);
+    let record = |batch: &str, answers: Value| {
+        let args = Js::from_value(&json!({
+            "pending": pending, "batchId": batch, "answers": answers,
+        }));
+        run_ready("askUser.answerRecord", &args, &Js::Undef, &host).unwrap().unwrap()
+    };
+    let result = record(
+        "new",
+        json!([
+            { "questionId": "second", "answer": "No" },
+            { "questionId": "screenshot", "answer": "pr-group" },
+        ]),
+    );
+    let answers = items(result.prop("answers"));
+    assert_eq!(answers[0].prop("question"), Js::str("Anything else?"));
+    assert_eq!(answers[0].prop("answer"), Js::str("No"));
+    assert_eq!(answers[1].prop("question"), Js::str("Which part?"));
+    assert_eq!(answers[1].prop("answer"), Js::str("pr-group"));
+    for wrong in ["machine", "missing", "second"] {
+        assert_eq!(
+            record(
+                "new",
+                json!([
+                    { "questionId": "second", "answer": "No" },
+                    { "questionId": wrong, "answer": "pr-group" },
+                ])
+            ),
+            Js::Null
+        );
+    }
+}
+
+#[test]
 fn definitions_offer_secrets_only_where_they_are_on() {
     let ask =
         |options: &str| definitions::definition("ask_user", &Js::parse(options).unwrap()).unwrap();

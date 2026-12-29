@@ -62,6 +62,7 @@ import { getProviderLabel, type ChatProvider } from '../ProviderBadge';
 import { REWIND_EARLIER_SEGMENT_TOOLTIP, REWIND_NO_ANCHOR_TOOLTIP, resolveRewindCapability } from '../hooks/rewindCapability';
 import { AskUserHistoryCard, hasAskUserHistory } from '../AskUserHistoryCard';
 import { TaskCompleteMessage, getInlineTaskCompleteSummary } from './tool-calls/TaskCompleteBody';
+import { usePhoneReplySwipe } from './usePhoneReplySwipe';
 import { CLIENT_PASTE_THRESHOLD, getPastePreviewLines } from '../hooks/useTextPaste';
 import {
     parseAttachedSessionContextBlocks,
@@ -1391,6 +1392,10 @@ export function ConversationTurnBubble(props: ConversationTurnBubbleProps) {
 function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInterrupted, interruptedAction, processType, wsId, sourceSelectionId, sourceBaseUrl, conversationOwnerKey, turnIndex, onGoToTurnReference, onAttachContext, onReplyToSelection, onPinTurn, onArchiveTurn, onRewindTurn, onEditTurn, editTurnDisabledReason, inlineEditor, processId, openNotePath, provider, rewindProvider, activeProviderSegment, sidenotes, onCreateSidenote, onRetrySidenote, onDeleteSidenote, onCopySidenote, onFollowUpSidenote, onRetrySidenoteTurn, reaction, emptyReplyNote }: ConversationTurnBubbleProps) {
     const unifiedPanelHost = useUnifiedPanelHostForChat(taskId);
     const isUser = turn.role === 'user';
+    const replySwipeContent = logicalTurn.content || turn.content;
+    const replySwipe = usePhoneReplySwipe(
+        onReplyToSelection && replySwipeContent.trim() ? () => onReplyToSelection(replySwipeContent, false) : undefined,
+    );
     const assistantProvider = turn.provider ?? provider;
     const assistantProviderLabel = getProviderLabel(assistantProvider);
     const sidenoteContentRef = useRef<HTMLDivElement>(null);
@@ -1837,6 +1842,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
         <div className={cn(
             'flex', isUser ? (showTurnReferences ? 'flex-col items-end' : 'justify-end') : 'justify-start',
             'chat-message', isUser ? 'user' : 'assistant',
+            replySwipe.enabled && 'relative',
             turn.streaming && 'streaming',
             turn.isError && 'error',
             turn.interrupted && 'interrupted',
@@ -1847,9 +1853,21 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
             {...(wsId ? { 'data-ws-id': wsId } : {})}
             {...(taskId ? { 'data-chat-id': taskId } : {})}
             {...(turnIndex != null ? { 'data-turn-index': turnIndex } : {})}
+            {...replySwipe.handlers}
+            style={replySwipe.enabled ? { touchAction: 'pan-y' } : undefined}
             onContextMenu={handleContextMenu}
             onClick={onArtifactLinkClick}
         >
+            {replySwipe.enabled && (
+                <span
+                    className="pointer-events-none absolute left-1 top-1/2 z-0 text-ink-faint"
+                    data-reply-swipe-indicator
+                    aria-hidden="true"
+                    style={{ opacity: 0, transform: 'translateY(-50%) scale(0.6)' }}
+                >
+                    <ReplyIcon />
+                </span>
+            )}
             {contextMenu && (
                 <ContextMenu
                     position={contextMenu}

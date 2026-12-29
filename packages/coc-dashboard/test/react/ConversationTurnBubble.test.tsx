@@ -11,10 +11,16 @@ import type { ClientConversationTurn } from '../../src/react/types/dashboard';
 import * as formatUtils from '../../src/react/utils/format';
 import { UnifiedPanelHostProvider } from '../../src/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
 import * as panelOpen from '../../src/react/features/repo-detail/unified-right-panel/unifiedPanelOpen';
+import { usePhoneSwipe } from '../../src/react/hooks/ui/usePhoneSwipe';
 
 // Mock useDisplaySettings — module-level cache, no provider needed
 vi.mock('../../src/react/hooks/preferences/useDisplaySettings', () => ({
     useDisplaySettings: () => ({}),
+}));
+
+const viewport = vi.hoisted(() => ({ mobile: false }));
+vi.mock('../../src/react/hooks/ui/useBreakpoint', () => ({
+    useBreakpoint: () => ({ isMobile: viewport.mobile, isTablet: false, isDesktop: !viewport.mobile }),
 }));
 
 // Mock markdown renderer to avoid DOM-heavy dependencies
@@ -31,6 +37,26 @@ function makeTurn(overrides: Partial<ClientConversationTurn> = {}): ClientConver
         timeline: [],
         ...overrides,
     };
+}
+
+const reply = vi.fn();
+const pageLeft = vi.fn();
+const pageRight = vi.fn();
+
+function PhoneConversation() {
+    const pageSwipe = usePhoneSwipe({ onSwipeLeft: pageLeft, onSwipeRight: pageRight });
+    return (
+        <div {...pageSwipe}>
+            <ConversationTurnBubble turn={makeTurn()} onReplyToSelection={reply} />
+        </div>
+    );
+}
+
+function swipeMessage(from: number, to: number, fromY = 300, toY = fromY) {
+    const message = screen.getByText('Hello world').closest('.chat-message')!;
+    fireEvent.touchStart(message, { touches: [{ clientX: from, clientY: fromY }] });
+    fireEvent.touchMove(message, { touches: [{ clientX: to, clientY: toY }] });
+    fireEvent.touchEnd(message, { changedTouches: [{ clientX: to, clientY: toY }] });
 }
 
 describe('ConversationTurnBubble — semantic hooks', () => {
@@ -179,6 +205,56 @@ describe('ConversationTurnBubble — semantic hooks', () => {
         render(<ConversationTurnBubble turn={makeTurn({ content })} />);
         fireEvent.click(screen.getByTestId('sent-file-chip'));
         expect(screen.getByText('hi')).toBeTruthy();
+    });
+});
+
+describe('ConversationTurnBubble — phone swipe to reply', () => {
+    const originalWidth = window.innerWidth;
+
+    beforeEach(() => {
+        viewport.mobile = true;
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: 375 });
+        reply.mockClear();
+        pageLeft.mockClear();
+        pageRight.mockClear();
+    });
+
+    afterEach(() => {
+        viewport.mobile = false;
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth });
+    });
+
+    it('quotes a message on a moderate right swipe and keeps the page in place', () => {
+        render(<PhoneConversation />);
+        swipeMessage(100, 180);
+
+        expect(reply).toHaveBeenCalledWith('Hello world', false);
+        expect(pageRight).not.toHaveBeenCalled();
+        expect((screen.getByText('Hello world').closest('.chat-message') as HTMLElement).style.transform).toBe('');
+    });
+
+    it('passes a long right swipe through to page navigation', () => {
+        render(<PhoneConversation />);
+        swipeMessage(100, 280);
+
+        expect(reply).not.toHaveBeenCalled();
+        expect(pageRight).toHaveBeenCalledOnce();
+    });
+
+    it('leaves left, vertical, edge and desktop gestures alone', () => {
+        render(<PhoneConversation />);
+        swipeMessage(300, 150);
+        swipeMessage(100, 120, 300, 380);
+        swipeMessage(5, 180);
+        expect(reply).not.toHaveBeenCalled();
+        expect(pageLeft).toHaveBeenCalledOnce();
+        expect(pageRight).not.toHaveBeenCalled();
+
+        cleanup();
+        viewport.mobile = false;
+        render(<PhoneConversation />);
+        swipeMessage(100, 180);
+        expect(reply).not.toHaveBeenCalled();
     });
 });
 

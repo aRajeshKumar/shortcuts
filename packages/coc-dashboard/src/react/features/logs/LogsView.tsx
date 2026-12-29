@@ -115,6 +115,53 @@ function highlightText(text: string, query: string): JSX.Element | string {
     );
 }
 
+const MAX_ENTRIES = 2000;
+
+function isAtEnd(el: HTMLElement | null): boolean {
+    // A few pixels of slack for fractional scroll positions.
+    return !el || el.scrollHeight - el.scrollTop - el.clientHeight <= 8;
+}
+
+function lineKey(line: LogEntry): string {
+    return JSON.stringify(line, (_, value) => value && typeof value === 'object' && !Array.isArray(value)
+        ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
+        : value);
+}
+
+interface LineId { ts: string; key: string }
+
+function lineId(line: LogEntry): LineId {
+    return { ts: line.ts, key: lineKey(line) };
+}
+
+// Stable, so lines with the same time keep their order, as the server's sort does.
+function byTime(a: LineId, b: LineId): number {
+    return a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0;
+}
+
+/**
+ * The lines of a reconnect's history that were not received before the drop: all but the overlap between the end of
+ * what was received and the start of the history, both in time order (the server sorts history by time). A line that
+ * reached the server late sorts into the middle of the overlap, so history lines may sit between the matched ones.
+ */
+function unreceived(history: LogEntry[], received: LineId[]): LogEntry[] {
+    const before = [...received].sort(byTime);
+    const after = history.map((line, index) => ({ ...lineId(line), index })).sort(byTime);
+    // The earliest start gives the longest overlap.
+    for (let start = 0; start < before.length; start++) {
+        if (before[start].key !== after[0]?.key) continue;
+        const matched = new Set<number>();
+        let next = start;
+        for (const line of after) {
+            if (line.key !== before[next]?.key) continue;
+            matched.add(line.index);
+            next++;
+        }
+        if (next === before.length) return history.filter((_, index) => !matched.has(index));
+    }
+    return history;
+}
+
 // ── Level filter options ───────────────────────────────────────────────────
 
 const FILTER_LEVELS: { label: string; value: LogLevel | 'all' }[] = [
@@ -250,6 +297,7 @@ export function LogsView() {
     const listRef = useRef<HTMLDivElement>(null);
     const pausedRef = useRef(false);
     const entriesRef = useRef<LogEntry[]>([]);
+    const scrollPendingRef = useRef(false);
 
     // Keep ref in sync
     pausedRef.current = paused;
@@ -272,14 +320,20 @@ export function LogsView() {
     }, []);
 
     const appendEntries = useCallback((incoming: LogEntry[]) => {
+        // Read before the list grows. A pending scroll means it was at the end and has not caught up yet.
+        const follow = !pausedRef.current && !scrollPendingRef.current && isAtEnd(listRef.current);
         setEntries(prev => {
-            const next = [...prev, ...incoming].slice(-2000); // cap at 2000
+            const next = [...prev, ...incoming].slice(-MAX_ENTRIES);
             entriesRef.current = next;
             return next;
         });
-        if (!pausedRef.current) {
+        if (follow) {
+            scrollPendingRef.current = true;
             // defer scroll so DOM has updated
-            requestAnimationFrame(scrollToBottom);
+            requestAnimationFrame(() => {
+                scrollPendingRef.current = false;
+                scrollToBottom();
+            });
         }
     }, [scrollToBottom]);
 
@@ -293,12 +347,19 @@ export function LogsView() {
         setEntries([]);
         entriesRef.current = [];
 
+        // Outlives reconnects and Clear, unlike the shown entries.
+        let received: LineId[] = [];
+        const receive = (lines: LogEntry[]) => {
+            received = [...received, ...lines.map(lineId)].slice(-MAX_ENTRIES);
+            appendEntries(lines);
+        };
+
         const connect = () => {
             if (disposed) return;
             setSseStatus('connecting');
             close = openLogStream({ apiBase: adminServer.apiBase, fetch: adminServer.fetch }, { sessionId: sessionFilter ?? undefined }, {
-                onHistory: lines => appendEntries(lines as LogEntry[]),
-                onEntries: lines => appendEntries(lines as LogEntry[]),
+                onHistory: lines => receive(unreceived(lines as LogEntry[], received)),
+                onEntries: lines => receive(lines as LogEntry[]),
                 onAlive: () => setSseStatus('open'),
                 onClosed: () => {
                     setSseStatus('closed');

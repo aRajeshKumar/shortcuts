@@ -412,6 +412,99 @@ describe('LogsView — SSE connection status', () => {
     });
 });
 
+// ── Reconnect history ──────────────────────────────────────────────────────
+
+describe('LogsView — reconnect history', () => {
+    const lines = (...msgs: string[]) => msgs.map(msg => makeEntry({ msg }));
+    const shown = () => Array.from(getRows(), row => row.querySelector('span.flex-1')!.textContent);
+
+    function connectWith(history: LogEntry[]) {
+        vi.useFakeTimers();
+        render(<LogsView />);
+        act(() => FakeLogStream.latest().emitHistory(history));
+    }
+
+    function reconnectWith(history: LogEntry[]) {
+        act(() => FakeLogStream.latest().emitError());
+        act(() => { vi.advanceTimersByTime(3000); });
+        act(() => FakeLogStream.latest().emitHistory(history));
+    }
+
+    it('adds nothing when the history was already received', () => {
+        connectWith(lines('a'));
+        act(() => FakeLogStream.latest().emitLogEntry(makeEntry({ msg: 'b' })));
+        reconnectWith(lines('a', 'b'));
+        reconnectWith(lines('a', 'b'));
+        expect(shown()).toEqual(['a', 'b']);
+    });
+
+    it('adds lines logged while down and keeps lines older than the history', () => {
+        connectWith(lines('a', 'b', 'c'));
+        reconnectWith(lines('b', 'c', 'd', 'e'));
+        expect(shown()).toEqual(['a', 'b', 'c', 'd', 'e']);
+    });
+
+    it('keeps two equal lines, including a twin logged while down', () => {
+        connectWith(lines('a', 'x', 'x'));
+        reconnectWith(lines('x', 'x', 'x'));
+        expect(shown()).toEqual(['a', 'x', 'x', 'x']);
+    });
+
+    it('stays cleared, showing only newer lines', () => {
+        connectWith(lines('a', 'b'));
+        fireEvent.click(document.querySelector('[data-testid="clear-btn"]')!);
+        reconnectWith(lines('a', 'b', 'c'));
+        expect(shown()).toEqual(['c']);
+    });
+
+    it('adds all of a history with no overlap', () => {
+        connectWith(lines('a', 'b'));
+        reconnectWith(lines('c', 'd'));
+        expect(shown()).toEqual(['a', 'b', 'c', 'd']);
+    });
+
+    it('adds all of a restarted history that repeats earlier lines away from the end', () => {
+        connectWith(lines('a', 'b', 'c'));
+        reconnectWith(lines('a', 'b'));
+        expect(shown()).toEqual(['a', 'b', 'c', 'a', 'b']);
+    });
+
+    it('matches only the equal lines at the overlap boundary', () => {
+        connectWith(lines('x', 'a', 'x', 'x'));
+        reconnectWith(lines('x', 'x', 'x', 'd'));
+        expect(shown()).toEqual(['x', 'a', 'x', 'x', 'x', 'd']);
+    });
+
+    it('adds a late line that the server sorted into the overlap', () => {
+        const at = (msg: string, second: number) => makeEntry({ msg, ts: `2024-01-01T00:00:0${second}.000Z` });
+        connectWith([at('a', 1), at('c', 3)]);
+        reconnectWith([at('a', 1), at('late', 2), at('c', 3)]);
+        reconnectWith([at('a', 1), at('late', 2), at('c', 3)]);
+        expect(shown()).toEqual(['a', 'c', 'late']);
+    });
+});
+
+// ── Following new lines ────────────────────────────────────────────────────
+
+describe('LogsView — following new lines', () => {
+    it('scrolls to a new line only while the list is at the end', () => {
+        vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => { callback(0); return 0; });
+        render(<LogsView />);
+        const list = document.querySelector('[data-testid="log-list"]') as HTMLElement;
+        Object.defineProperty(list, 'scrollHeight', { value: 1000 });
+        Object.defineProperty(list, 'clientHeight', { value: 200 });
+        const emit = (msg: string) => act(() => FakeLogStream.latest().emitLogEntry(makeEntry({ msg })));
+
+        list.scrollTop = 300;
+        emit('while reading');
+        expect(list.scrollTop).toBe(300);
+
+        list.scrollTop = 800;
+        emit('at the end');
+        expect(list.scrollTop).toBe(1000);
+    });
+});
+
 // ── Entry count footer ─────────────────────────────────────────────────────
 
 describe('LogsView — entry count footer', () => {

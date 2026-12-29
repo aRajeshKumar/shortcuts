@@ -599,6 +599,42 @@ describe('RemoteChatPane', () => {
         expect(sandboxRpc.deleteSandboxThread).toHaveBeenCalledWith({ projectId: 'group-a', id: 'rc1' }, undefined);
     });
 
+    it.each([0, undefined])('uses the Branch changes look for Update PRs with count %s', async unpushedCommits => {
+        listed(chat({
+            pullRequests: [{ repo: 'app', url: 'https://github.com/o/app/pull/1' }],
+            ...(unpushedCommits === undefined ? {} : { unpushedCommits }),
+        }));
+        render(<RemoteChatPane project={project} linkId="rc1" />);
+        const button = await screen.findByTestId('projects-sandbox-pr');
+        expect(button).toHaveTextContent('Update PRs');
+        expect(button).toHaveAttribute('title', 'Update PRs');
+        for (const name of ['border', 'border-line', 'font-medium', 'hover:bg-[#ececec]', 'dark:border-line-dark', 'dark:hover:bg-hover-dark']) {
+            expect(button).toHaveClass(name);
+            expect(screen.getByTestId('projects-sandbox-branch-changes-open')).toHaveClass(name);
+        }
+        expect(button).not.toHaveClass('bg-[#1e1e1e]', 'text-white');
+    });
+
+    it('highlights Update PRs with two unpushed commits and shows the count in its tooltip', async () => {
+        listed(chat({ pullRequests: [{ repo: 'app', url: 'https://github.com/o/app/pull/1' }], unpushedCommits: 2 }));
+        render(<RemoteChatPane project={project} linkId="rc1" />);
+        const button = await screen.findByTestId('projects-sandbox-pr');
+        expect(button).toHaveTextContent('Update PRs');
+        expect(button).toHaveAttribute('title', '2 commits not pushed');
+        expect(button).toHaveClass('bg-[#1e1e1e]', 'text-white', 'dark:bg-[#e0e0e0]', 'dark:text-[#1e1e1e]');
+        expect(button).not.toHaveClass('border');
+    });
+
+    it('highlights Create PRs without a pull request even with no unpushed commits', async () => {
+        listed(chat({ pullRequests: [], unpushedCommits: 0 }));
+        render(<RemoteChatPane project={project} linkId="rc1" />);
+        const button = await screen.findByTestId('projects-sandbox-pr');
+        expect(button).toHaveTextContent('Create PRs');
+        expect(button).toHaveAttribute('title', 'Create PRs');
+        expect(button).toHaveClass('bg-[#1e1e1e]', 'text-white', 'dark:bg-[#e0e0e0]', 'dark:text-[#1e1e1e]');
+        expect(button).not.toHaveClass('border');
+    });
+
     it('opens pull requests on the remote and sums up the result, leaving out repos without commits', async () => {
         listed(chat({ pullRequests: [{ repo: 'app', url: 'https://github.com/o/app/pull/1' }] }));
         sandboxRpc.createSandboxPullRequests.mockResolvedValue({ results: [

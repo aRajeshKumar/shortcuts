@@ -782,6 +782,8 @@ function SandboxActions({ project, chat, onChanged, onMove, header, slot }: { pr
         }
     };
     const prLabel = busy === 'pr' ? tr('projects.opening') : chat.pullRequests.length ? tr('projects.updatePRs') : tr('projects.createPRs');
+    const prPrimary = !chat.pullRequests.length || chat.unpushedCommits > 0;
+    const prTitle = chat.unpushedCommits > 0 ? commitCountText(chat.unpushedCommits) : prLabel;
     const menu: SandboxMenuItem[] = [
         ...(compact ? [
             { id: 'pr', label: prLabel, title: tr('projects.openOrUpdateAPullRequest'), onSelect: () => void createPrs() },
@@ -815,7 +817,9 @@ function SandboxActions({ project, chat, onChanged, onMove, header, slot }: { pr
             )}
             {!compact && (
                 <button type="button" onClick={() => void createPrs()} disabled={busy !== null} data-testid="projects-sandbox-pr"
-                    title={prLabel} className="h-[24px] max-w-[120px] flex-none truncate rounded-md bg-[#1e1e1e] px-2.5 text-[12.5px] font-semibold text-white disabled:opacity-40 dark:bg-[#e0e0e0] dark:text-[#1e1e1e]">
+                    title={prTitle} className={`h-[24px] max-w-[120px] flex-none truncate rounded-md px-2.5 text-[12.5px] disabled:opacity-40 ${prPrimary
+                        ? 'bg-[#1e1e1e] font-semibold text-white dark:bg-[#e0e0e0] dark:text-[#1e1e1e]'
+                        : 'border border-line font-medium hover:bg-[#ececec] dark:border-line-dark dark:hover:bg-hover-dark'}`}>
                     {prLabel}
                 </button>
             )}

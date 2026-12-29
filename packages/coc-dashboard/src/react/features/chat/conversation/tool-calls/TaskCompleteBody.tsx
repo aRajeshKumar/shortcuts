@@ -33,16 +33,19 @@ function taskCompleteBlockKey(block: Element): string | undefined {
     // The chat renderer wraps code with a Copy button. Compare the code itself.
     const content = block.matches('.code-block-container') ? block.querySelector('pre') : block;
     if (!content?.matches('p, pre, blockquote, ul, ol, table, h1, h2, h3, h4, h5, h6')) return;
-    // Links, images and interactive embeds are not safe to treat as duplicate text.
+    // Images and interactive embeds are not safe to treat as duplicate text.
     if (![content, ...content.querySelectorAll('*')].every(node =>
-        /^(P|STRONG|EM|DEL|S|CODE|PRE|SPAN|BLOCKQUOTE|UL|OL|LI|TABLE|THEAD|TBODY|TFOOT|TR|TH|TD|H[1-6]|BR)$/.test(node.tagName))) return;
+        /^(P|STRONG|EM|DEL|S|CODE|PRE|SPAN|A|BLOCKQUOTE|UL|OL|LI|TABLE|THEAD|TBODY|TFOOT|TR|TH|TD|H[1-6]|BR)$/.test(node.tagName))) return;
+    const links = [...content.querySelectorAll('a')];
+    if (links.some(link => !link.hasAttribute('href'))) return;
+    const hrefs = links.map(link => link.getAttribute('href'));
     const text = (content.textContent ?? '').replace(/\s+/g, '');
     if (!text) return;
     // Keep list membership and table cells distinct from prose and differently structured lists/tables.
     return content.matches('ul, ol, table') || content.querySelector('ul, ol, table')
         ? JSON.stringify([content.tagName, [...content.querySelectorAll('ul, ol, li, tr, th, td')]
-            .map(node => [node.tagName, (node.textContent ?? '').replace(/\s+/g, '')])])
-        : JSON.stringify(['text', text]);
+            .map(node => [node.tagName, (node.textContent ?? '').replace(/\s+/g, '')]), hrefs])
+        : JSON.stringify(['text', text, hrefs]);
 }
 
 function messageBlockKeys(source: string): Array<string | undefined> {

@@ -14,7 +14,7 @@ import { useBotControlUpdates } from './hooks/useBotControlUpdates';
 import { plainChatFailure, type ProcessAutoCompactState } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientForWorkspace, lookupCloneBaseUrl, resolveCloneRoute } from '../../repos/cloneRegistry';
 import { buildRemoteCloneKey, parseRemoteCloneKey } from '../../repos/cloneIdentity';
-import { answerDecision, chatTargetForClient, deleteQueuedMessage, forkChat } from '../../api/chatUpdates';
+import { answerDecision, chatTargetForClient, deleteQueuedMessage, forkChat, steerQueuedMessage } from '../../api/chatUpdates';
 import { DecisionHostProvider, settledFromStored, settledFromTurns, type DecisionHost } from './conversation/tool-calls/DecisionCard';
 import { useBrowserControlScope } from '../../shared/file-path/browser-control-scope';
 import { isRemoteWorkspace } from '../../repos/remoteWorkspaceAggregation';
@@ -1958,6 +1958,30 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         });
     }, [client, processId, workspaceId, effectiveWorkspaceId, owningWorkspaceId, scopedOwner]);
 
+    // The server gives the queued message to the running turn, with its files and settings, and keeps it queued
+    // when the turn can't take it. `steeringIds` keeps the button off while a call runs.
+    const [steeringIds, setSteeringIds] = useState<ReadonlySet<string>>(() => new Set());
+    const handleSendPendingMessageNow = useCallback(async (messageId: string) => {
+        if (!processId) return;
+        const routeScope = workspaceId ?? effectiveWorkspaceId;
+        if (!scopedOwner && resolveCloneRoute(routeScope).kind === 'unresolved-remote') {
+            setError(tr('chat.theOwningServerIsUnavailableReconnect'));
+            return;
+        }
+        setSteeringIds(prev => new Set(prev).add(messageId));
+        try {
+            await steerQueuedMessage(processId, messageId, chatTargetForClient(scopedOwner ? client : getCocClientForWorkspace(routeScope)));
+        } catch (error) {
+            addToast(getSpaCocClientErrorMessage(error, tr('chat.couldntSteerQueuedForAfterThis')), 'info');
+        } finally {
+            setSteeringIds(prev => {
+                const next = new Set(prev);
+                next.delete(messageId);
+                return next;
+            });
+        }
+    }, [client, processId, workspaceId, effectiveWorkspaceId, scopedOwner, addToast]);
+
     const [upNext, changeUpNext] = useUpNext(client, isProjectThread ? processId : null, processDetails?.upNext);
     const handleUpNextError = (err: unknown) => addToast(getSpaCocClientErrorMessage(err, tr('chat.couldNotChangeUpNext')), 'error');
     const returnToComposer = (text: string) => {
@@ -2201,6 +2225,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         openNotePath={openNotePath}
                         processType={fullTask?.type ?? task?.type}
                         onCancelPendingMessage={handleCancelPendingMessage}
+                        onSendPendingMessageNow={handleSendPendingMessageNow}
+                        sendingPendingIds={steeringIds}
                         inputRef={richTextRef}
                         onSendInterruptedTurnFollowUp={sendInterruptedTurnFollowUp}
                         mcpOAuth={mcpOAuth}

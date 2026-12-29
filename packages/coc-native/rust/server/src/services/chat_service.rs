@@ -29,6 +29,7 @@ use coc_native_core::store::process_ops::{
 };
 use coc_native_core::store::workspace::deleted_project_of;
 
+use super::chat_acts::is_steer;
 use super::chat_edits::is_edit;
 use super::chat_lookups;
 use super::queue_rows::QUEUE_PREFIX;
@@ -179,6 +180,9 @@ async fn update_message(
     queue: Arc<ChatQueue>,
     request: UpdateMessageRequest,
 ) -> Result<UpdateMessageResponse, Answer> {
+    if is_steer(&request) {
+        return queue.steer_message(request).await;
+    }
     if is_edit(&request) {
         return queue.edit_message(request).await;
     }

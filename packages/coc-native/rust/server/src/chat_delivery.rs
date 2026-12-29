@@ -42,7 +42,7 @@ mod person;
 mod steer;
 pub(crate) mod up_next;
 
-pub use steer::Joining;
+pub use steer::{Joining, NotSteered};
 
 use std::collections::{HashMap, HashSet};
 use std::future::Future;

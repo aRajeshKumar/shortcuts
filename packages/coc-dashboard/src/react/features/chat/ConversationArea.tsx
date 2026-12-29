@@ -196,6 +196,9 @@ export interface ConversationAreaProps {
     processType?: string;
     /** Called when the user cancels a queued/pending follow-up message. */
     onCancelPendingMessage?: (messageId: string) => void;
+    onSendPendingMessageNow?: (messageId: string) => void;
+    /** Queued messages whose send-now call is running. */
+    sendingPendingIds?: ReadonlySet<string>;
     /** Process-level failure reason (from `processDetails.error`). */
     processError?: string | null;
     unavailableModel?: string;
@@ -322,6 +325,8 @@ export function ConversationArea({
     openNotePath,
     processType,
     onCancelPendingMessage,
+    onSendPendingMessageNow,
+    sendingPendingIds,
     inputRef,
     onSendInterruptedTurnFollowUp,
     mcpOAuth,
@@ -747,7 +752,7 @@ export function ConversationArea({
                         <BrowserNavigationPrompts workspaceId={workspaceId} processId={processId ?? taskId} sourceBaseUrl={sourceBaseUrl} />
                         {mcpOAuth && <McpOAuthPrompts controls={mcpOAuth} />}
                         {pendingQueue.length > 0 && (
-                            <QueuedFollowUps queue={pendingQueue} onCancel={onCancelPendingMessage} />
+                            <QueuedFollowUps queue={pendingQueue} onCancel={onCancelPendingMessage} onSendNow={onSendPendingMessageNow} sendingIds={sendingPendingIds} />
                         )}
                         {streamStallMinutes != null && (
                             <StreamStallNote minutes={streamStallMinutes} onStop={onStopBackgroundTasks} />

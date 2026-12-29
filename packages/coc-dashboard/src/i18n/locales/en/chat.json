@@ -561,6 +561,8 @@
     "autoPending": "Auto (pending)",
     "agentLabel": "Agent: {{label}}",
     "resultFromValue": "Result from {{value}}",
+    "sendNow": "Send now",
+    "sendQueuedMessageNow": "Send this queued message now",
     "cancelQueuedMessage": "Cancel queued message",
     "queuedFollowUpMessages": "Queued follow-up messages",
     "queuedCount": "Queued · {{count}}",

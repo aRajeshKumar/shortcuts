@@ -89,6 +89,23 @@ describe('QueuedFollowUps — redesign', () => {
         });
     });
 
+    it('shows a Send now button only with onSendNow and calls it with the message id', () => {
+        const { container, rerender } = render(<QueuedFollowUps queue={[makeMsg({ id: 'm1' })]} />);
+        expect(container.querySelector('[data-testid="queued-item-send-now"]')).toBeNull();
+        const onSendNow = vi.fn();
+        rerender(<QueuedFollowUps queue={[makeMsg({ id: 'm1' })]} onSendNow={onSendNow} />);
+        fireEvent.click(container.querySelector('[data-testid="queued-item-send-now"]')!);
+        expect(onSendNow).toHaveBeenCalledWith('m1');
+    });
+
+    it('turns the Send now button off for a message whose call runs', () => {
+        const { container } = render(
+            <QueuedFollowUps queue={[makeMsg({ id: 'a' }), makeMsg({ id: 'b' })]} onSendNow={vi.fn()} sendingIds={new Set(['b'])} />,
+        );
+        const buttons = container.querySelectorAll<HTMLButtonElement>('[data-testid="queued-item-send-now"]');
+        expect([buttons[0].disabled, buttons[1].disabled]).toEqual([false, true]);
+    });
+
     it('invokes onCancel with the clicked message id', () => {
         const onCancel = vi.fn();
         const { container } = render(

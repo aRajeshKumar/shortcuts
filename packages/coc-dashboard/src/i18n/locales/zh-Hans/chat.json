@@ -558,6 +558,8 @@
     "autoPending": "自动（待定）",
     "agentLabel": "智能体：{{label}}",
     "resultFromValue": "来自 {{value}} 的结果",
+    "sendNow": "立即发送",
+    "sendQueuedMessageNow": "立即发送此排队消息",
     "cancelQueuedMessage": "取消排队的消息",
     "queuedFollowUpMessages": "排队的后续消息",
     "queuedCount": "排队中 · {{count}}",

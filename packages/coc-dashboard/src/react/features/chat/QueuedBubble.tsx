@@ -17,9 +17,16 @@ function queuedResultLabel(content: string): string | undefined {
 interface QueuedItemProps {
     msg: QueuedMessage;
     onCancel?: (messageId: string) => void;
+    onSendNow?: (messageId: string) => void;
+    sending?: boolean;
 }
 
-function QueuedItem({ msg, onCancel }: QueuedItemProps) {
+function QueuedItem({ msg, onCancel, onSendNow, sending }: QueuedItemProps) {
+    const handleSendNow = useCallback((e: React.MouseEvent) => {
+        e.stopPropagation();
+        onSendNow?.(msg.id);
+    }, [msg.id, onSendNow]);
+
     const handleCancel = useCallback((e: React.MouseEvent) => {
         e.stopPropagation();
         onCancel?.(msg.id);
@@ -49,6 +56,26 @@ function QueuedItem({ msg, onCancel }: QueuedItemProps) {
                 >
                     {shown}
                 </span>
+                {onSendNow && (
+                    <button
+                        type="button"
+                        className={cn(
+                            'queued-item-send-now shrink-0 inline-flex items-center justify-center',
+                            'h-5 px-1.5 rounded-sm text-[11px] leading-none',
+                            'text-[#6b7280] dark:text-[#9aa0a6]',
+                            'hover:bg-[#e8f0fe] hover:text-[#0b57d0]',
+                            'dark:hover:bg-[#1a2a3a] dark:hover:text-[#8ab4f8]',
+                            'transition-colors disabled:opacity-50 disabled:pointer-events-none',
+                        )}
+                        title={tr('chat.sendQueuedMessageNow')}
+                        aria-label={tr('chat.sendQueuedMessageNow')}
+                        onClick={handleSendNow}
+                        disabled={sending}
+                        data-testid="queued-item-send-now"
+                    >
+                        {tr('chat.sendNow')}
+                    </button>
+                )}
                 {onCancel && (
                     <button
                         type="button"
@@ -80,6 +107,10 @@ interface QueuedFollowUpsProps {
     queue: QueuedMessage[];
     /** Optional handler invoked when the user cancels a queued message. */
     onCancel?: (messageId: string) => void;
+    /** Optional handler invoked when the user sends a queued message now, as steering. */
+    onSendNow?: (messageId: string) => void;
+    /** Ids whose send-now call is running; their button is off. */
+    sendingIds?: ReadonlySet<string>;
 }
 
 /**
@@ -90,7 +121,7 @@ interface QueuedFollowUpsProps {
  *   - Header is `Queued · N` in font-mono uppercase muted text (no card border).
  *   - Each item is a single-line dashed-border surface card with optional ✕ cancel.
  */
-export function QueuedFollowUps({ queue, onCancel }: QueuedFollowUpsProps) {
+export function QueuedFollowUps({ queue, onCancel, onSendNow, sendingIds }: QueuedFollowUpsProps) {
     if (queue.length === 0) return null;
     return (
         <section
@@ -111,7 +142,7 @@ export function QueuedFollowUps({ queue, onCancel }: QueuedFollowUpsProps) {
             <div role="list">
                 {queue.map(msg => (
                     <div role="listitem" key={msg.id}>
-                        <QueuedItem msg={msg} onCancel={onCancel} />
+                        <QueuedItem msg={msg} onCancel={onCancel} onSendNow={onSendNow} sending={sendingIds?.has(msg.id)} />
                     </div>
                 ))}
             </div>

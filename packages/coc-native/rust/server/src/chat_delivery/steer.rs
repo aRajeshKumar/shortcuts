@@ -43,6 +43,18 @@ const EARLY_LOOK: Duration = Duration::from_millis(100);
 /// How soon an idle agent is asked again when it did not take a message.
 const ASK_AGAIN_MS: [u64; 4] = [300, 1_000, 3_000, 8_000];
 
+const NOT_RUNNING: &str =
+    "The chat can't take the message into its running turn now. It still waits.";
+
+/// Why a waiting message was not given to the running turn.
+#[derive(Debug, PartialEq, Eq)]
+pub enum NotSteered {
+    /// It does not wait any more: a turn took it, or it was removed.
+    Gone,
+    /// It still waits, in its place; the reason.
+    Waits(String),
+}
+
 /// The turns that run in this process.
 pub(super) struct Turns {
     turns: ChatTurns,
@@ -232,6 +244,61 @@ impl ChatDelivery {
             tell_joined(node, chat, joined, "immediate", Some(receipt)).await;
         }
         Ok(joined.is_some())
+    }
+
+    /// Give the running turn of `chat` the message `id` that waits in it, at its
+    /// place and right away, with its text, files and mode as they were queued.
+    /// It leaves the chat's queue only when the turn took it.
+    pub async fn steer_waiting(
+        &self,
+        node: &Upstream,
+        chat: &str,
+        id: &str,
+    ) -> Result<Result<(), NotSteered>, String> {
+        let _held = self.locks.hold(chat).await;
+        let read = {
+            let (own, id) = (chat.to_owned(), id.to_owned());
+            self.chats.transaction(move |database| {
+                let Some(chat_now) = head(database, &own)? else { return Ok(None) };
+                let message = waiting_messages(&chat_now)
+                    .into_iter()
+                    .find(|message| message.prop("id").js_string() == id);
+                let Some(message) = message else { return Ok(None) };
+                if relay_turn_index(database, &own, &turn_receipt(&message))?.is_some() {
+                    // A turn has it already.
+                    edit_pending_messages(database, &own, PendingMessageEdit::Remove(&id))?;
+                    return Ok(None);
+                }
+                Ok(Some((chat_now, message)))
+            })
+        };
+        let Some((chat_now, message)) = read.await? else { return Ok(Err(NotSteered::Gone)) };
+        let waits = |why: &str| Ok(Err(NotSteered::Waits(why.to_owned())));
+        let Some(turns) = self.turns_of(chat) else { return waits(NOT_RUNNING) };
+        let Some(Joinable { provider, .. }) = turns.joinable(chat) else {
+            return waits(NOT_RUNNING);
+        };
+        if !is_text(&chat_now.prop("status"), &["running"])
+            || compacting(&chat_now)
+            || self.work_of(chat).compacts
+        {
+            return waits(NOT_RUNNING);
+        }
+        // Its files go along with it, so they are no reason to keep it back.
+        let mut plain = message.clone();
+        for key in ["images", "attachments", "fileAttachmentMeta"] {
+            plain.remove(key);
+        }
+        if let Some(why) = steer_refusal(&plain, &Js::Str(provider)) {
+            return waits(&format!("The message {why}, so it waits for its own turn."));
+        }
+        let text = prompt(&message).js_string();
+        let Some(joined) = self.steer(turns, &chat_now, &message, id, &text).await? else {
+            return waits(NOT_RUNNING);
+        };
+        tell_changed(node, chat).await;
+        tell_joined(node, chat, &joined, "immediate", Some(id)).await;
+        Ok(Ok(()))
     }
 
     /// Give the running turn of `chat` the messages that wait behind it, the

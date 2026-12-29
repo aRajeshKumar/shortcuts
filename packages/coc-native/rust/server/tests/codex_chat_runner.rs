@@ -926,3 +926,59 @@ async fn a_wait_naming_a_running_agent_of_an_earlier_turn_is_left_alone() {
     assert_eq!(setup.steers(), 0, "{}", setup.log());
     assert_eq!(setup.waiting(), ["result-1"]);
 }
+
+impl Setup {
+    /// What gives a queued message to the running turn.
+    fn delivery(&self) -> coc_server::chat_delivery::ChatDelivery {
+        let queue = coc_server::task_queues::TaskQueues::new(self.chats.clone());
+        let delivery = coc_server::chat_delivery::ChatDelivery::new(self.chats.clone(), queue);
+        delivery.runs_turns(&self.upstream, self.turns.clone(), false);
+        delivery
+    }
+}
+
+#[tokio::test]
+async fn a_queued_message_sent_now_steers_the_running_turn_with_its_files() {
+    let setup = setup!("please wait");
+    let setup = &setup;
+    let delivery = setup.delivery();
+    setup.server_message("m0", false);
+    setup.wait_with_files();
+    setup
+        .run(|_| async move {
+            setup.session().await;
+            // Not the first that waits: it goes ahead of the one before it.
+            let sent = loop {
+                let sent = delivery.steer_waiting(&setup.upstream, "chat", "m1").await;
+                if !matches!(sent, Ok(Err(coc_server::chat_delivery::NotSteered::Waits(_)))) {
+                    break sent;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            };
+            assert_eq!(sent, Ok(Ok(())));
+            setup.steered("What fruit?").await;
+            let log = setup.log();
+            let steer = log.lines().find(|line| line.starts_with("turn/steer")).unwrap();
+            assert!(steer.contains("apple"), "{steer}");
+            assert_eq!(setup.waiting(), ["m0"]);
+            let again = delivery.steer_waiting(&setup.upstream, "chat", "m1").await;
+            assert_eq!(again, Ok(Err(coc_server::chat_delivery::NotSteered::Gone)));
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn a_queued_message_the_turn_does_not_take_stays_where_it_is() {
+    let setup = setup!("hello there");
+    setup.run(|_| async {}).await;
+    let delivery = setup.delivery();
+    setup.server_message("m0", false);
+    setup.server_message("m1", false);
+    // No turn runs.
+    let sent = delivery.steer_waiting(&setup.upstream, "chat", "m1").await;
+    assert!(matches!(sent, Ok(Err(coc_server::chat_delivery::NotSteered::Waits(_)))), "{sent:?}");
+    assert_eq!(setup.waiting(), ["m0", "m1"]);
+    let unknown = delivery.steer_waiting(&setup.upstream, "chat", "nope").await;
+    assert_eq!(unknown, Ok(Err(coc_server::chat_delivery::NotSteered::Gone)));
+    assert_eq!(setup.waiting(), ["m0", "m1"]);
+}

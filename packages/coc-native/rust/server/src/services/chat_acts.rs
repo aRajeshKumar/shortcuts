@@ -10,7 +10,7 @@ use coc_api::v1::{
     Answer as Given, AnswerQuestionRequest, AnswerQuestionResponse, Chat, ChatState,
     CompactChatRequest, CompactChatResponse, CompactState, DeliveryMode, EditUpNext, MoveUpNext,
     RetryNowRequest, RetryNowResponse, SendMessageRequest, StopChatRequest, StopChatResponse,
-    UpdateUpNextRequest, UpdateUpNextResponse,
+    UpdateMessageRequest, UpdateMessageResponse, UpdateUpNextRequest, UpdateUpNextResponse,
 };
 use coc_api::v1::update_up_next_request::Change;
 use coc_native_core::forge_utils::js_trim;
@@ -23,9 +23,14 @@ use super::chat_reads::blocking;
 use super::chat_send::no_chat;
 use super::queue_rows::QUEUE_PREFIX;
 use super::{failed, query_failed, Answer, Code, ConnectError};
-use crate::chat_delivery::up_next;
+use crate::chat_delivery::{up_next, NotSteered};
 use crate::chat_messages::values::{int32, items, rounded, string, text, Read};
 use crate::rpc::{query_and_wait, query_as};
+
+/// Whether `UpdateMessage` steers a queued message into the running turn.
+pub fn is_steer(req: &UpdateMessageRequest) -> bool {
+    req.update_mask.as_ref().is_some_and(|mask| mask.paths == ["steer"])
+}
 
 /// What the id of a decision card begins with.
 const DECISION_PREFIX: &str = "dec_";
@@ -449,6 +454,31 @@ impl ChatQueue {
         done.map_err(|error| failed(what, error))?
             .map_err(|why| refuse(Code::FailedPrecondition, why))?;
         Ok(UpdateUpNextResponse { chat: Some(self.chat(&id).await?) })
+    }
+
+    /// `UpdateMessage` with the mask "steer": give a queued message to the
+    /// running turn now. Nothing changes when the turn does not take it.
+    pub async fn steer_message(
+        self: Arc<Self>,
+        req: UpdateMessageRequest,
+    ) -> Result<UpdateMessageResponse, Answer> {
+        let what = "steering the queued message";
+        let message = req.message.unwrap_or_default();
+        if message.chat_id.is_empty() || message.id.is_empty() {
+            return Err(invalid("message.chat_id and message.id are required"));
+        }
+        let (id, node) = (message.chat_id, &self.reads.node);
+        let delivery = self.delivery.as_ref().ok_or_else(|| failed(what, "no queues here"))?;
+        self.stored(&id).await?.ok_or_else(|| no_chat(&id))?;
+        let steered = delivery.steer_waiting(node, &id, &message.id).await;
+        match steered.map_err(|error| failed(what, error))? {
+            Ok(()) => {}
+            Err(NotSteered::Gone) => {
+                return Err(refuse(Code::NotFound, format!("message {} not found", message.id)));
+            }
+            Err(NotSteered::Waits(why)) => return Err(refuse(Code::FailedPrecondition, why)),
+        }
+        Ok(UpdateMessageResponse { message: None, chat: Some(self.chat(&id).await?) })
     }
 
     pub async fn retry_now(

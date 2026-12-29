@@ -5662,6 +5662,11 @@ export const ChatService: GenService<{
    * "text" on a user message: the chat rewinds to it and sends the new text in
    * its place (the same text retries it; empty text retries a message that has
    * only images). Files and git state are not reverted.
+   * "steer" alone, with a QueuedMessage.id as message.id: the running turn
+   * takes that queued message now, with its text, files and mode as queued, and
+   * it leaves the queue only when the turn took it. NOT_FOUND when it does not
+   * wait any more, FAILED_PRECONDITION when the running turn can't take it (none
+   * runs, or it ends first); the queue is unchanged then.
    *
    * @generated from rpc coc.v1.ChatService.UpdateMessage
    */

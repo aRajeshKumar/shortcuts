@@ -97,6 +97,14 @@ export async function deleteQueuedMessage(id: string, messageId: string, target?
     await chatRpc(target, c => c.deleteMessage({ chatId: id, messageId }));
 }
 
+/**
+ * Give a queued message to the chat's running turn now. The server keeps it queued, in its place, and refuses when
+ * the turn can't take it (or it started meanwhile).
+ */
+export async function steerQueuedMessage(id: string, messageId: string, target?: ChatRpcTarget): Promise<void> {
+    await chatRpc(target, c => c.updateMessage({ message: { id: messageId, chatId: id }, updateMask: { paths: ['steer'] } }));
+}
+
 /** Fire the chat's pending usage-limit retry now. */
 export async function retryUsageLimitNow(id: string, target?: ChatRpcTarget): Promise<void> {
     await chatRpc(target, c => c.retryNow({ chatId: id }));

@@ -156,14 +156,24 @@ impl ProjectFiles {
         id: String,
         path: String,
         recursive: bool,
+        include_storage: Option<bool>,
     ) -> Result<ListFilesResponse, Answer> {
         self.with(id, move |folder| {
             let op = if recursive { "walk" } else { "list" };
             let listed = folder.run(op, vec![("path", &path)]).map_err(refused)?;
             let marks = folder.marks()?;
             let files = items(&listed).iter().map(|entry| entry_file(entry, &marks)).collect();
+            let pinned_paths = marks.pins.iter().map(text).collect();
             if recursive {
                 return Ok(ListFilesResponse { files, ..Default::default() });
+            }
+            if include_storage == Some(false) {
+                return Ok(ListFilesResponse {
+                    files,
+                    root_path: folder.root.clone(),
+                    pinned_paths,
+                    ..Default::default()
+                });
             }
             let storage = folder.run("storage", vec![]).map_err(refused)?;
             let free_bytes = match storage.prop("freeBytes") {
@@ -174,6 +184,7 @@ impl ProjectFiles {
                 files,
                 root_path: folder.root.clone(),
                 storage: Some(FileStorage { used_bytes: number(&storage, "usedBytes"), free_bytes }),
+                pinned_paths,
                 ..Default::default()
             })
         })

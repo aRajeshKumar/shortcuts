@@ -958,6 +958,13 @@ async fn keeps_project_files_and_their_pins() {
     let made = call(&registry, "CreateFile", create.clone()).await.unwrap();
     assert_eq!(made["file"]["size"], "3");
     assert_eq!(refused(&registry, "CreateFile", create).await.0, Code::AlreadyExists);
+    let fast = call(&registry, "ListFiles", json!({ "root": root, "includeStorage": false }))
+        .await
+        .unwrap();
+    assert_eq!(fast["files"][0]["path"], "a.md");
+    assert!(fast.get("storage").is_none());
+    let measured = call(&registry, "ListFiles", json!({ "root": root })).await.unwrap();
+    assert_eq!(measured["storage"]["usedBytes"], "3");
     events(&seen);
 
     let told =
@@ -983,6 +990,10 @@ async fn keeps_project_files_and_their_pins() {
     let pinned = call(&registry, "UpdateFile", pinned).await.unwrap();
     assert_eq!(pinned["file"]["pinned"], true);
     assert_eq!(events(&seen), std::slice::from_ref(&told));
+    let listed = call(&registry, "ListFiles", json!({ "root": root, "includeStorage": false }))
+        .await
+        .unwrap();
+    assert_eq!(listed["pinnedPaths"], json!(["a.md"]));
     // A pin follows a move, and goes with the file.
     let moved = update("a.md", "path", json!({ "path": "docs/b.md" }));
     let moved = call(&registry, "UpdateFile", moved).await.unwrap();

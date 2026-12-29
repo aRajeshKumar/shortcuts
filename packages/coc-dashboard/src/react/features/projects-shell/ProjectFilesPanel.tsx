@@ -14,7 +14,7 @@
  *     ☁ plan.docx  9 KB · OneDrive   5m ago  ⋯   a copy that follows its source
  *   Project storage  38 MB used · 10.7 GB free
  */
-import { parseDocumentId, type StorageProvider } from '@plusplusoneplusplus/coc-api';
+import { parseDocumentId, type FileStorage, type StorageProvider } from '@plusplusoneplusplus/coc-api';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { isUnsupportedWorkspacePreviewFile } from '@plusplusoneplusplus/coc-shared/coc';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
@@ -34,6 +34,7 @@ import { artifactIcon } from './ThreadList';
 import {
     createProjectFolder,
     deleteProjectFile,
+    getProjectFilesStorage,
     listFileProviders,
     listProjectFiles,
     moveProjectFile,
@@ -100,6 +101,9 @@ export function ProjectFilesPanel({ project, instructions, canEdit, chatId = nul
     const [providers, setProviders] = useState<StorageProvider[]>([]);
     const [picking, setPicking] = useState<StorageProvider | 'artifact' | null>(null);
     const loadSeq = useRef(0);
+    const storageSeq = useRef(0);
+    const [storage, setStorage] = useState<FileStorage | undefined>(undefined);
+    const [storageError, setStorageError] = useState<string | null>(null);
 
     const load = useCallback(async (target = folder) => {
         const seq = ++loadSeq.current;
@@ -129,6 +133,23 @@ export function ProjectFilesPanel({ project, instructions, canEdit, chatId = nul
             err => { if (live) setProvidersError(getSpaCocClientErrorMessage(err, tr('projects.couldNotLoadFiles'))); });
         return () => { live = false; };
     }, [baseUrl]);
+    const loadStorage = useCallback(async () => {
+        const seq = ++storageSeq.current;
+        try {
+            const next = await getProjectFilesStorage(groupId, baseUrl);
+            if (seq !== storageSeq.current) return;
+            setStorage(next);
+            setStorageError(null);
+        } catch (err) {
+            if (seq !== storageSeq.current) return;
+            setStorageError(getSpaCocClientErrorMessage(err, tr('projects.couldNotCalculateProjectStorage')));
+        }
+    }, [groupId, baseUrl]);
+    useEffect(() => {
+        setStorage(undefined);
+        setStorageError(null);
+        void loadStorage();
+    }, [loadStorage]);
     const reload = useRef(load);
     reload.current = load;
     useEffect(() => {
@@ -151,6 +172,7 @@ export function ProjectFilesPanel({ project, instructions, canEdit, chatId = nul
         } finally {
             setBusy(false);
             void reload.current();
+            void loadStorage();
         }
     };
 
@@ -195,7 +217,7 @@ export function ProjectFilesPanel({ project, instructions, canEdit, chatId = nul
         else if (id === 'link-folder') onLinkFolder?.();
         else setPicking(providers.find(provider => id === `storage-${provider.id}`) ?? null);
     };
-    const picked = { project, folder, onClose: () => setPicking(null), onAdded: () => { setPicking(null); void load(); } };
+    const picked = { project, folder, onClose: () => setPicking(null), onAdded: () => { setPicking(null); void load(); void loadStorage(); } };
 
     const providerName = (id: string) => providers.find(provider => provider.id === id)?.name ?? id;
     /** Where the person opens what `entry` is a copy of. */
@@ -280,8 +302,6 @@ export function ProjectFilesPanel({ project, instructions, canEdit, chatId = nul
     };
 
     const crumbs = folder ? folder.split('/') : [];
-    const storage = listing?.storage;
-
     return (
         <div className="flex flex-col gap-4" data-testid="projects-files-panel">
             {preview && (
@@ -422,19 +442,19 @@ export function ProjectFilesPanel({ project, instructions, canEdit, chatId = nul
                 {picking === 'artifact' ? <ArtifactPicker {...picked} /> : picking && <StorageFilePicker provider={picking} {...picked} />}
             </section>
 
-            {storage && (
-                <div className="flex items-center gap-2 border-t border-line pt-2 text-[12px] dark:border-[#2b2b2b]" data-testid="projects-files-storage">
-                    <span className="font-medium">{tr('projects.projectStorage')}</span>
-                    <span className={MUTED}>
-                        {tr('projects.storageUsed', { usedBytes: formatFileSize(Number(storage.usedBytes)), value: storage.freeBytes !== undefined ? ` ${tr('projects.freeBytesFree', { freeBytes: formatGigabytes(Number(storage.freeBytes)) })}` : '' })}
-                    </span>
-                </div>
-            )}
+            <div className="flex items-center gap-2 border-t border-line pt-2 text-[12px] dark:border-[#2b2b2b]" data-testid="projects-files-storage">
+                <span className="font-medium">{tr('projects.projectStorage')}</span>
+                <span className={MUTED} role={storageError ? 'alert' : undefined}>
+                    {storage
+                        ? tr('projects.storageUsed', { usedBytes: formatStorageSize(Number(storage.usedBytes)), value: storage.freeBytes !== undefined ? ` ${tr('projects.freeBytesFree', { freeBytes: formatStorageSize(Number(storage.freeBytes)) })}` : '' })
+                        : storageError ?? tr('projects.calculatingProjectStorage')}
+                </span>
+            </div>
         </div>
     );
 }
 
-function formatGigabytes(bytes: number): string {
+function formatStorageSize(bytes: number): string {
     return bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : formatFileSize(bytes);
 }
 

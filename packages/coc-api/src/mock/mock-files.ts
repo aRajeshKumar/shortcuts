@@ -204,7 +204,10 @@ export function createMockFileService(
             if (dir && !isDir(r, dir)) {throw new ConnectError(`folder ${dir} not found`, Code.NotFound);}
             // A repo's recursive listing is its files only, like the real server's file index.
             if (req.recursive && req.root?.kind === RootKind.REPO) {return { files: children(r, dir, true).filter(f => !f.isDir) };}
-            return { files: children(r, dir, req.recursive) };
+            const files = children(r, dir, req.recursive);
+            if (req.root?.kind !== RootKind.PROJECT_FILES || req.recursive || req.includeStorage === false) {return { files };}
+            const usedBytes = Object.values(r.files).reduce((total, content) => total + BigInt(content.length), 0n);
+            return { files, storage: { usedBytes } };
         },
         getFile(req) {
             if (req.view !== FileView.UNSPECIFIED) {

@@ -206,6 +206,8 @@
     "couldNotDelete": "无法删除。",
     "pinned": "● 已固定",
     "projectStorage": "项目存储",
+    "calculatingProjectStorage": "正在计算…",
+    "couldNotCalculateProjectStorage": "无法计算项目存储空间。",
     "freeBytesFree": "· 剩余 {{freeBytes}}",
     "storageUsed": "已用 {{usedBytes}}{{value}}",
     "loadingProjects": "正在加载项目…",

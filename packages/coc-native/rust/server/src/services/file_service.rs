@@ -148,7 +148,15 @@ async fn list(files: Files, req: ListFilesRequest) -> Result<ListFilesResponse, 
         }
         Ok(RootKind::ProjectFiles) => {
             let id = required(&root.id, "root.id")?.to_owned();
-            files.project_files.list(id, clean(&req.path).to_owned(), req.recursive).await
+            files
+                .project_files
+                .list(
+                    id,
+                    clean(&req.path).to_owned(),
+                    req.recursive,
+                    req.include_storage,
+                )
+                .await
         }
         Ok(RootKind::Repo) => {
             let path = clean(&req.path).to_owned();

@@ -19,25 +19,22 @@ export interface ProjectFilesListing {
     path: string;
     entries: ProjectFile[];
     pinnedFiles: string[];
-    storage?: FileStorage;
 }
 
 const filesOf = (baseUrl?: string) => createRpcClient(FileService, rpcTargetForBaseUrl(baseUrl));
 const rootOf = (groupId: string) => ({ kind: RootKind.PROJECT_FILES, id: groupId });
 
-/** Every pinned file in the project (pins live anywhere under the files folder). */
-async function pinnedFilesOf(groupId: string, baseUrl?: string): Promise<string[]> {
-    const res = await filesOf(baseUrl).listFiles({ root: rootOf(groupId), recursive: true });
-    return res.files.filter(f => f.pinned).map(f => f.path);
+/** One folder: entries, pins (every pin in the project), and the folder on the server. */
+export async function listProjectFiles(groupId: string, folder: string, baseUrl?: string): Promise<ProjectFilesListing> {
+    const here = await filesOf(baseUrl).listFiles({ root: rootOf(groupId), path: folder, includeStorage: false });
+    return { root: here.rootPath, path: folder, entries: here.files, pinnedFiles: here.pinnedPaths };
 }
 
-/** One folder: entries, pins (every pin in the project), the folder on the server and its storage. */
-export async function listProjectFiles(groupId: string, folder: string, baseUrl?: string): Promise<ProjectFilesListing> {
-    const [here, pinnedFiles] = await Promise.all([
-        filesOf(baseUrl).listFiles({ root: rootOf(groupId), path: folder }),
-        pinnedFilesOf(groupId, baseUrl),
-    ]);
-    return { root: here.rootPath, path: folder, entries: here.files, pinnedFiles, storage: here.storage };
+/** The project files folder's recursively measured size and free disk space. */
+export async function getProjectFilesStorage(groupId: string, baseUrl?: string): Promise<FileStorage> {
+    const response = await filesOf(baseUrl).listFiles({ root: rootOf(groupId), includeStorage: true });
+    if (!response.storage) throw new Error(tr('projects.couldNotCalculateProjectStorage'));
+    return response.storage;
 }
 
 /** Upload one file into `folder` (keeps its name; replaces a file already there). */

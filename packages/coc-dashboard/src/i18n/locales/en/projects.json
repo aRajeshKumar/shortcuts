@@ -208,6 +208,8 @@
     "couldNotDelete": "Could not delete.",
     "pinned": "● pinned",
     "projectStorage": "Project storage",
+    "calculatingProjectStorage": "Calculating…",
+    "couldNotCalculateProjectStorage": "Could not calculate project storage.",
     "freeBytesFree": "· {{freeBytes}} free",
     "storageUsed": "{{usedBytes}} used{{value}}",
     "loadingProjects": "Loading projects…",

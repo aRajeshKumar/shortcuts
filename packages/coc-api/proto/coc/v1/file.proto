@@ -250,6 +250,10 @@ message ListFilesRequest {
   // GetFile and that revision. path may be a bare record id, resolved like
   // GetFile's.
   bool versions = 9;
+  // Project files: whether to measure the whole folder for storage. Unset
+  // keeps the legacy behavior of including it; false returns the listing
+  // without waiting for the recursive measurement.
+  optional bool include_storage = 10;
 }
 
 message ListFilesResponse {
@@ -265,6 +269,9 @@ message ListFilesResponse {
   string parent = 5;
   repeated string drives = 6;
   repeated BrowseRoot browse_roots = 7;
+  // Non-recursive project files: every pinned path in the project, including
+  // paths outside the folder listed.
+  repeated string pinned_paths = 8;
 }
 
 message BrowseRoot {

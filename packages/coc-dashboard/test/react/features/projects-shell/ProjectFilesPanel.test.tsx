@@ -8,6 +8,7 @@ import { act, render, screen, fireEvent, waitFor, within } from '@testing-librar
 
 const service = vi.hoisted(() => ({
     listProjectFiles: vi.fn(),
+    getProjectFilesStorage: vi.fn(),
     uploadProjectFile: vi.fn(),
     createProjectFolder: vi.fn(),
     moveProjectFile: vi.fn(),
@@ -61,7 +62,6 @@ function listing(overrides: Record<string, unknown> = {}) {
             { path: 'design.md', name: 'design.md', isDir: false, size: 2048n, updatedAt: now },
         ],
         pinnedFiles: ['design.md'],
-        storage: { usedBytes: 2048n, freeBytes: 5n * 1024n ** 3n },
         ...overrides,
     };
 }
@@ -87,6 +87,7 @@ describe('ProjectFilesPanel', () => {
         openTab.mockClear();
         Object.values(service).forEach(fn => fn.mockClear());
         service.listProjectFiles.mockReset().mockResolvedValue(listing());
+        service.getProjectFilesStorage.mockReset().mockResolvedValue({ usedBytes: 2048n, freeBytes: 5n * 1024n ** 3n });
         service.pinProjectFile.mockReset().mockResolvedValue({ pinnedFiles: [] });
         service.moveProjectFile.mockReset().mockResolvedValue({});
         service.deleteProjectFile.mockReset().mockResolvedValue({});
@@ -202,14 +203,37 @@ describe('ProjectFilesPanel', () => {
     });
 
     it('shows instructions, pinned files, the listing and storage', async () => {
+        service.getProjectFilesStorage.mockResolvedValue({
+            usedBytes: 64116n * 1024n ** 2n / 10n,
+            freeBytes: 5n * 1024n ** 3n,
+        });
         render(<ProjectFilesPanel project={project} instructions="Always open a PR." canEdit />);
         await screen.findAllByTestId('projects-file-row');
         expect(screen.getByTestId('projects-instructions-card').textContent).toContain('Always open a PR.');
         expect(screen.getAllByTestId('projects-pinned-file').map(r => r.textContent)).toEqual(['design.mdUnpin']);
         expect(screen.getAllByTestId('projects-file-row').map(r => r.getAttribute('data-path'))).toEqual(['specs', 'design.md']);
         expect(within(rowFor('design.md')).getByTestId('projects-file-pinned')).toBeTruthy();
-        expect(screen.getByTestId('projects-files-storage').textContent).toContain('5.0 GB free');
+        await waitFor(() => expect(screen.getByTestId('projects-files-storage').textContent).toContain('6.3 GB used · 5.0 GB free'));
         expect(service.listProjectFiles).toHaveBeenCalledWith('group-a', '', undefined);
+        expect(service.getProjectFilesStorage).toHaveBeenCalledWith('group-a', undefined);
+    });
+
+    it('shows files before storage is measured and does not remeasure when opening a folder', async () => {
+        let resolveStorage!: (value: { usedBytes: bigint; freeBytes: bigint }) => void;
+        service.getProjectFilesStorage.mockReturnValue(new Promise(resolve => { resolveStorage = resolve; }));
+        render(<ProjectFilesPanel project={project} canEdit />);
+
+        await screen.findAllByTestId('projects-file-row');
+        expect(screen.getByTestId('projects-files-storage').textContent).toContain('Calculating…');
+        expect(service.getProjectFilesStorage).toHaveBeenCalledTimes(1);
+
+        service.listProjectFiles.mockResolvedValueOnce(listing({ path: 'specs', entries: [] }));
+        fireEvent.click(within(rowFor('specs')).getByText('specs'));
+        await screen.findByTestId('projects-files-empty');
+        expect(service.getProjectFilesStorage).toHaveBeenCalledTimes(1);
+
+        resolveStorage({ usedBytes: 6411n * 1024n ** 2n, freeBytes: 5n * 1024n ** 3n });
+        await waitFor(() => expect(screen.getByTestId('projects-files-storage').textContent).toContain('6.3 GB used'));
     });
 
     it.each([

@@ -209,6 +209,27 @@ fn online(core: &mut DevTunnelConnectorCore, now: f64) -> u32 {
     child
 }
 
+#[test]
+fn a_rejected_devtunnel_destination_is_not_routable_while_retrying() {
+    let mut core = DevTunnelConnectorCore::new();
+    let child = online(&mut core, 0.0);
+    let generation = core.connect("t1", false).unwrap().generation;
+    let failure = DevTunnelFailure {
+        message: "Dev Tunnel server identity does not match the saved destination".into(),
+        ..Default::default()
+    };
+    let failed = core.attempt_failed("t1", generation, failure, 1.0);
+    let state = failed.state.unwrap();
+    assert_eq!(state.status, "failed");
+    assert_eq!(state.port, None);
+    assert_eq!(state.effective_url, None);
+    assert!(failed
+        .effects
+        .iter()
+        .any(|effect| effect.kind == "kill" && effect.token == Some(child)));
+    assert!(failed.effects.iter().any(|effect| effect.kind == "setTimer"));
+}
+
 /// The delay of the timer an effect list arms, with its token and generation.
 fn timer(effects: &[ConnectorEffect]) -> Option<(f64, u32, u32)> {
     effects
@@ -223,6 +244,7 @@ fn devtunnel_retries_a_remote_that_went_away_until_it_answers_again() {
     let child = online(&mut core, 0.0);
     // The remote restarted: `devtunnel connect` exits.
     let exit = core.child_exit("t1", child, Some(1.0), None, 10.0);
+    assert_eq!(core.peek_state("t1").unwrap().effective_url, None);
     let (delay, token, generation) = timer(&exit).expect("a retry");
     assert_eq!(delay, 2_000.0);
     assert!(exit.iter().any(|e| e.kind == "log"

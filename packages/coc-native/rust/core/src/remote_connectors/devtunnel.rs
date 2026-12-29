@@ -196,6 +196,8 @@ impl DevTunnelConnectorCore {
         if let Some(entry) = self.find_mut(tunnel_id) {
             entry.state.tunnel_id = tunnel_id.into();
             entry.state.status = "connecting".into();
+            entry.state.port = None;
+            entry.state.effective_url = None;
             entry.state.last_error = None;
             entry.state.last_checked = Some(now);
         }
@@ -334,6 +336,7 @@ impl DevTunnelConnectorCore {
             effects.push(ConnectorEffect::kill(child));
         }
         clear_child(entry);
+        clear_renewal(entry, &mut effects);
         let permanent = failure.port_list_error.is_some();
         let message = failure.port_list_error.unwrap_or_else(|| {
             classify_command_error(
@@ -346,6 +349,8 @@ impl DevTunnelConnectorCore {
         let permanent = permanent || is_permanent_devtunnel_error(&message);
         entry.state.tunnel_id = tunnel_id.into();
         entry.state.status = "failed".into();
+        entry.state.port = None;
+        entry.state.effective_url = None;
         entry.state.last_error = Some(message);
         entry.state.last_checked = Some(now);
         let arms = !permanent && entry.retry_timer.is_none();
@@ -421,6 +426,8 @@ impl DevTunnelConnectorCore {
         clear_renewal(entry, &mut effects);
         clear_child(entry);
         entry.state.status = "failed".into();
+        entry.state.port = None;
+        entry.state.effective_url = None;
         entry.state.last_error = Some(message);
         entry.state.last_checked = Some(now);
         let arms = entry.retry_timer.is_none();

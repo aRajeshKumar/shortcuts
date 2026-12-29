@@ -7,7 +7,7 @@ use coc_native_core::ralph::json::Js;
 use coc_native_core::remote_connectors::health::HealthWait;
 use serde_json::Value;
 
-use super::{filled, now, text, RemoteServers};
+use super::{filled, now, RemoteServers};
 
 const REQUEST: Duration = Duration::from_secs(5);
 
@@ -92,7 +92,8 @@ impl RemoteServers {
         let target = Js::obj(vec![("baseUrl", Js::str(url)), ("kind", Js::str("ssh"))]);
         let health = self.check_health(target).await;
         filled(&health, "serverIdentity").ok_or_else(|| Unanswered {
-            message: text(&health, "error"),
+            message: filled(&health, "error")
+                .unwrap_or_else(|| "Remote CoC did not report its server identity".into()),
             late: health.prop("late") == Js::Bool(true),
         })
     }

@@ -256,6 +256,7 @@ fn chat_options(request: &Js) -> Vec<(&'static str, Js)> {
         Js::Str(text) if !text.is_empty() => Js::Str(text),
         _ => Js::Undef,
     };
+    let title = some(Js::str(trimmed(&request.prop("title"))));
     vec![
         ("autoCompact", some(request.prop("autoCompact"))),
         ("provider", some(request.prop("provider"))),
@@ -264,6 +265,7 @@ fn chat_options(request: &Js) -> Vec<(&'static str, Js)> {
         ("effortTier", text("effortTier")),
         ("timeZone", text("timeZone")),
         ("chatStyle", text("chatStyle")),
+        ("title", title),
     ]
 }
 

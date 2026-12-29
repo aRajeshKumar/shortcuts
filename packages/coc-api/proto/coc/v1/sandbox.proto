@@ -210,6 +210,9 @@ message SandboxFirstChat {
   string time_zone = 9;
   // The chat style the first message is written in; empty is the default.
   string chat_style = 10;
+  // A title explicitly supplied by the starter. Empty lets the chat generate
+  // its own title after the first reply.
+  string title = 11;
 }
 
 // Initial auto-compaction settings for a sandbox chat.

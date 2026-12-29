@@ -775,7 +775,7 @@ fn first_task(database: &Database, link: &Js, workspace: Js) -> Result<(Js, Js),
     files.extend(images);
     files.extend(items(&pending.prop("attachments")).to_vec());
     let files = if files.is_empty() { Js::Undef } else { Js::Arr(files) };
-    let place = Js::obj(vec![("workspaceId", workspace), ("title", link.prop("title"))]);
+    let place = Js::obj(vec![("workspaceId", workspace), ("title", pending.prop("title"))]);
     let asked = pending.spread(vec![("content", sent.prop("content")), ("attachments", files)]);
     let mut task = task(&place, &asked)?;
     let sender = if parent.is_empty() { Js::Undef } else { relay_sender(database, &parent)? };
@@ -816,5 +816,27 @@ mod tests {
         assert_eq!(context["spawnedFromProcessId"], Value::Null);
         let own = first(json!({ "pending": { "content": "Fix it" } }));
         assert_eq!(own["relayFrom"], Value::Null);
+    }
+
+    #[test]
+    fn a_threads_fallback_label_is_not_its_chat_title() {
+        let folder = tempfile::tempdir().unwrap();
+        let database = Database::open(folder.path().join("processes.db"), false).unwrap();
+        initialize(&database).unwrap();
+        let payload = |link: Value| {
+            let link = Js::parse(&link.to_string()).unwrap();
+            let (task, _) = first_task(&database, &link, Js::str("sandbox-s1")).unwrap();
+            task.prop("payload").prop("customTitle")
+        };
+        let fallback = payload(json!({
+            "title": "The first eighty characters of the request",
+            "pending": { "content": "Fix it" },
+        }));
+        assert_eq!(fallback, Js::Undef);
+        let named = payload(json!({
+            "title": "Sandbox label",
+            "pending": { "content": "Fix it", "title": "My title" },
+        }));
+        assert_eq!(named, Js::str("My title"));
     }
 }

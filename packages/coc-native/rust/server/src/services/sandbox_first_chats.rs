@@ -53,6 +53,7 @@ pub fn sent(asked: SandboxFirstChat) -> Js {
         ("effortTier", Js::Str(asked.effort_tier)),
         ("timeZone", Js::Str(asked.time_zone)),
         ("chatStyle", Js::Str(asked.chat_style)),
+        ("title", Js::Str(asked.title)),
         ("autoCompact", auto_compact.unwrap_or(Js::Undef)),
         ("attachments", Js::parse(&asked.attachments_json).unwrap_or(Js::Undef)),
     ])
@@ -87,7 +88,7 @@ pub(super) fn task(record: &Js, asked: &Js) -> Result<Js, String> {
         ("content", asked.prop("content")),
         ("autoCompact", asked.prop("autoCompact")),
         ("priority", Js::str("normal")),
-        ("title", record.prop("title")),
+        ("title", asked.prop("title")),
         ("provider", asked.prop("provider")),
         ("model", model),
         ("reasoningEffort", asked.prop("reasoningEffort")),
@@ -207,4 +208,34 @@ impl Reads {
 
 fn put(chats: &Documents, id: &str, chat: &Js) -> coc_native_core::sqlite::Result<()> {
     chats.put(RECORDS_KEY, id, &chat.stringify().unwrap_or_default(), now_millis())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_remote_first_chat_only_keeps_an_explicit_title() {
+        let payload = |title: &str| {
+            let sent = sent(SandboxFirstChat {
+                content: "Fix it".into(),
+                mode: "ask".into(),
+                title: title.into(),
+                ..SandboxFirstChat::default()
+            });
+            let asked = match read(sent) {
+                Ok(asked) => asked,
+                Err(_) => panic!("the first chat should be valid"),
+            };
+            let record = Js::obj(vec![
+                ("workspaceId", Js::str("sandbox-s1")),
+                ("title", Js::str("The first eighty characters of the request")),
+            ]);
+            let task = task(&record, &asked).unwrap();
+            task.prop("payload").prop("customTitle")
+        };
+
+        assert_eq!(payload(""), Js::Undef);
+        assert_eq!(payload("My title"), Js::str("My title"));
+    }
 }

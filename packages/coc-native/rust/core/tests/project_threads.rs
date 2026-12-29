@@ -69,6 +69,17 @@ fn a_thread_starts_with_the_chat_style_of_its_request() {
 }
 
 #[test]
+fn a_thread_only_carries_an_explicit_chat_title() {
+    let chat = |title: Value| {
+        let request = json!({ "content": "Go", "title": title });
+        thread("firstChat", json!({ "request": request, "content": "Go", "mode": "ask" }))
+    };
+    assert_eq!(chat(json!(" Short name "))["title"], json!("Short name"));
+    assert_eq!(chat(json!("")).get("title"), None);
+    assert_eq!(chat(json!(" ")).get("title"), None);
+}
+
+#[test]
 fn work_goes_to_the_folder_with_the_same_repo() {
     let repo = |name: &str, url: &str| json!({ "name": name, "url": url });
     let folders = thread(

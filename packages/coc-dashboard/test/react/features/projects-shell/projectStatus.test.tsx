@@ -5,14 +5,35 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { act, render, waitFor } from '@testing-library/react';
 import type { RepoGroupChatFeedModel } from '../../../../src/react/repos/repoGroupChatFeed';
 import type { InboxItem } from '../../../../src/react/features/projects-shell/InboxView';
 import type { ShellProject } from '../../../../src/react/features/projects-shell/projectsModel';
 
 const feedState: { model: RepoGroupChatFeedModel | null } = { model: null };
+const projectContext = vi.hoisted(() => ({ listProjectContext: vi.fn() }));
+const client = vi.hoisted(() => ({ getCocClientFor: vi.fn((baseUrl?: string) => ({ baseUrl })) }));
+const changes = vi.hoisted(() => ({
+    repos: null as null | ((workspaceIds: string[], ids: string[]) => void),
+    connected: null as null | ((reconnect: boolean) => void),
+    subscribeServerChanges: vi.fn((_client: unknown, _topic: string, listener: (workspaceIds: string[], ids: string[]) => void) => {
+        changes.repos = listener;
+        return vi.fn();
+    }),
+    subscribeServerConnected: vi.fn((_client: unknown, listener: (reconnect: boolean) => void) => {
+        changes.connected = listener;
+        return vi.fn();
+    }),
+}));
 vi.mock('../../../../src/react/repos/useRepoGroupChatFeed', () => ({
     useRepoGroupChatFeed: () => ({ model: feedState.model, status: 'ready', loadingMore: false, loadMore: vi.fn(), refresh: vi.fn() }),
+}));
+vi.mock('../../../../src/react/features/projects-shell/projectContextService', () => projectContext);
+vi.mock('../../../../src/react/api/cocClient', () => client);
+vi.mock('../../../../src/react/api/serverChanges', () => ({
+    changeConcerns: (workspaceIds: string[], workspaceId: string) => workspaceIds.length === 0 || workspaceIds.includes(workspaceId),
+    subscribeServerChanges: changes.subscribeServerChanges,
+    subscribeServerConnected: changes.subscribeServerConnected,
 }));
 
 import { formatResidualTasksStatus } from '@plusplusoneplusplus/coc-shared/coc';
@@ -41,13 +62,13 @@ const project = (selectionId: string, extra: Partial<ShellProject> = {}): ShellP
     ({ selectionId, workspaceId: selectionId, name: selectionId, kind: 'group', ...extra });
 
 describe('feedProjectStatus', () => {
-    it('counts working and needs-you running chats, queued chats, newest activity and live member repos', () => {
+    it('counts working and needs-you running chats, queued chats and newest activity', () => {
         const status = feedProjectStatus(model({
             running: [row('running', { id: 'a', startedAt: '2026-01-01T10:00:00Z' }), row('running', { id: 'b', pendingAskUserCount: 2, startedAt: '2026-01-01T09:00:00Z' })],
             queued: [row('queued', { id: 'c', createdAt: '2026-01-01T11:00:00Z' })],
             history: [row('history', { id: 'd', endTime: '2026-01-01T08:00:00Z' })],
         }));
-        expect(status).toEqual({ working: 1, needsYou: 1, queued: 1, lastActivityAt: '2026-01-01T11:00:00.000Z', repoCount: 2 });
+        expect(status).toEqual({ working: 1, needsYou: 1, queued: 1, lastActivityAt: '2026-01-01T11:00:00.000Z' });
     });
 
     it('reads numeric timestamps and leaves activity out when none is known', () => {
@@ -106,12 +127,19 @@ describe('projectStatusParts', () => {
 });
 
 describe('ProjectActivityFeed', () => {
-    it('reports feed status, keeps it while the feed is off (offline), and clears it on unmount', () => {
+    it('counts every remote context row, refreshes on repo changes, keeps the status offline, and clears it on unmount', async () => {
         const onChange = vi.fn();
+        projectContext.listProjectContext
+            .mockResolvedValueOnce([{ id: 'folder' }, { id: 'cloned' }, { id: 'linked-a' }, { id: 'linked-b' }])
+            .mockResolvedValueOnce([{ id: 'folder' }, { id: 'linked-a' }, { id: 'linked-b' }]);
         feedState.model = model({ running: [row('running', { id: 'a', startedAt: '2026-01-01T10:00:00Z' })] });
         const p = project('remote:srv:group-a', { workspaceId: 'group-a', baseUrl: 'http://srv', serverId: 'srv' });
         const view = render(<ProjectActivityFeed project={p} onChange={onChange} />);
-        expect(onChange).toHaveBeenLastCalledWith('remote:srv:group-a', expect.objectContaining({ working: 1, repoCount: 2 }));
+        await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('remote:srv:group-a', expect.objectContaining({ working: 1, repoCount: 4 })));
+        expect(projectContext.listProjectContext).toHaveBeenCalledWith('group-a', 'http://srv');
+        expect(client.getCocClientFor).toHaveBeenCalledWith('http://srv');
+        act(() => changes.repos?.(['group-a'], []));
+        await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('remote:srv:group-a', expect.objectContaining({ repoCount: 3 })));
         onChange.mockClear();
         feedState.model = null;
         view.rerender(<ProjectActivityFeed project={{ ...p, offline: true }} onChange={onChange} />);

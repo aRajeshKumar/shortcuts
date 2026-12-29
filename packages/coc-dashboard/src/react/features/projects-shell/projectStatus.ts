@@ -1,7 +1,7 @@
 /**
  * A project's status at a glance: threads working now, threads that need the user, when anything last happened, and
- * how many repos it holds. Built only from data the shell already reads: each project's live chat feed (the one
- * behind the sidebar's "Running" mark, local and remote) and the Inbox's sandbox threads (local projects).
+ * how many context items it holds. Built from each project's live chat feed (the one behind the sidebar's "Running"
+ * mark, local and remote), its context list, and the Inbox's sandbox threads (local projects).
  */
 
 import type { RepoGroupChatFeedModel, RepoGroupChatRow } from '../../repos/repoGroupChatFeed';
@@ -45,8 +45,7 @@ export function feedProjectStatus(model: RepoGroupChatFeedModel): ProjectStatus 
         lastActivityAt = newer(lastActivityAt, rowActivity(row));
     }
     for (const row of [...model.queued, ...model.history]) {lastActivityAt = newer(lastActivityAt, rowActivity(row));}
-    const members = model.sources.filter(source => source.role === 'member' && !source.stale).length;
-    return { working, needsYou, queued: model.queued.length, ...(lastActivityAt ? { lastActivityAt } : {}), repoCount: members };
+    return { working, needsYou, queued: model.queued.length, ...(lastActivityAt ? { lastActivityAt } : {}) };
 }
 
 /** Each project's status: its feed status plus its sandbox threads from the Inbox. */

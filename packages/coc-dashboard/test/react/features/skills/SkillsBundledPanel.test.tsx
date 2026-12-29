@@ -75,7 +75,7 @@ describe('SkillsBundledPanel', () => {
         mockFetchApi.mockResolvedValueOnce({});
         render(<SkillsBundledPanel />);
         await waitFor(() => {
-            expect(screen.getByText('0 skill(s) available')).toBeTruthy();
+            expect(screen.getByText('0 skills available')).toBeTruthy();
         });
     });
 
@@ -85,7 +85,7 @@ describe('SkillsBundledPanel', () => {
         await waitFor(() => {
             expect(screen.getByRole('alert').textContent).toContain('Network error');
         });
-        expect(screen.queryByText('0 skill(s) available')).toBeNull();
+        expect(screen.queryByText('0 skills available')).toBeNull();
     });
 
     // ── Selection ───────────────────────────────────────────────────

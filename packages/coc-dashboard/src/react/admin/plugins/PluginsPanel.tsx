@@ -179,6 +179,7 @@ function InstallSourceDialog({ api, run, onInstalled, onClose }: { api: PluginsA
 function GlobalSkills({ api, on, run }: { api: PluginsApi; on: boolean; run: Run }) {
     const server = useAdminServer();
     const [unreadable, setUnreadable] = useState<string[]>([]);
+    const [focusRequest, setFocusRequest] = useState<{ name: string; sequence: number }>();
     const [error, setError] = useState<string | null>(null);
     useEffect(() => {
         let active = true;
@@ -198,13 +199,18 @@ function GlobalSkills({ api, on, run }: { api: PluginsApi; on: boolean; run: Run
             </div>
             {unreadable.length > 0 && (
                 <p className="m-0 mb-3 text-[13px]">
-                    <a className="text-[#b42318] underline dark:text-[#f08080]" href={`#skills/installed/${encodeURIComponent(unreadable[0])}`}>
+                    <button type="button" className="text-red-700 underline dark:text-red-400" onClick={() => {
+                        setFocusRequest(previous => {
+                            const index = previous ? unreadable.indexOf(previous.name) + 1 : 0;
+                            return { name: unreadable[index % unreadable.length], sequence: (previous?.sequence ?? 0) + 1 };
+                        });
+                    }}>
                         {tr('admin.countSkillsCantBeRead', { count: unreadable.length })}
-                    </a>
+                    </button>
                 </p>
             )}
             {error && <ErrorNote message={error} />}
-            <div className={cn('overflow-hidden rounded-lg border', LINE)}><SkillsView embedded /></div>
+            <div className={cn('overflow-hidden rounded-lg border', LINE)}><SkillsView embedded focusRequest={focusRequest} /></div>
         </div>
     );
 }

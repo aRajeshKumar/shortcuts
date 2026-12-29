@@ -178,7 +178,7 @@ export function useSkillInstallController({
                 setSelectedGithub(current => new Set([...current].filter(name => !result.installed.has(name))));
             }
             if (result.installed.size === skills.length) {
-                notifyRef.current?.(tr('skills.installedSkillSInstalledSuccessfully', { installed: result.installed.size }), 'success');
+                notifyRef.current?.(tr('skills.installedSkillSInstalledSuccessfully', { count: result.installed.size, installed: result.installed.size }), 'success');
                 onInstalledRef.current();
             } else if (result.installed.size) {
                 onChangedRef.current?.();

@@ -107,7 +107,7 @@ describe('useSkillInstallController', () => {
             skillsToInstall: [{ name: 'one', path: '/one' }],
             replace: false,
         });
-        expect(notify).toHaveBeenCalledWith('1 skill(s) installed successfully', 'success');
+        expect(notify).toHaveBeenCalledWith('1 skill installed successfully', 'success');
         expect(onInstalled).toHaveBeenCalledTimes(1);
     });
 

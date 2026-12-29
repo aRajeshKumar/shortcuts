@@ -90,6 +90,32 @@ describe('SkillsInstalledPanel', () => {
         window.location.hash = '';
     });
 
+    it('keeps duplicate rows scoped to their own panel for clicks and addresses', async () => {
+        mockFetchApi.mockImplementation(async (path: string) => path === '/skills'
+            ? { skills: [makeSkill('cloud skill', { readError: 'EIO' })] }
+            : { globalDisabledSkills: [] });
+        const scroll = vi.fn();
+        const original = HTMLElement.prototype.scrollIntoView;
+        HTMLElement.prototype.scrollIntoView = scroll;
+        const view = render(<>
+            <SkillsInstalledPanel followHash={false} focusRequest={{ name: 'cloud skill', sequence: 1 }} />
+            <SkillsInstalledPanel />
+        </>);
+        const rows = await screen.findAllByTestId('skills-installed-item-cloud skill');
+        await waitFor(() => expect(document.activeElement).toBe(rows[0]));
+        view.rerender(<>
+            <SkillsInstalledPanel followHash={false} focusRequest={{ name: 'cloud skill', sequence: 2 }} />
+            <SkillsInstalledPanel />
+        </>);
+        await waitFor(() => expect(scroll).toHaveBeenCalledTimes(2));
+        window.location.hash = '#skills/installed/cloud%20skill';
+        fireEvent(window, new Event('hashchange'));
+        await waitFor(() => expect(document.activeElement).toBe(rows[1]));
+        expect(scroll).toHaveBeenLastCalledWith({ block: 'center' });
+        window.location.hash = '';
+        HTMLElement.prototype.scrollIntoView = original;
+    });
+
     it('shows skill description when present', async () => {
         mockFetchApi
             .mockResolvedValueOnce({ skills: [makeSkill('my-skill', { description: 'Does things' })] })

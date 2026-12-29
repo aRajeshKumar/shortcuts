@@ -1,6 +1,6 @@
 /** SkillsView — top-level route component for #skills. */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useState, useEffect } from 'react';
 import { useApp } from '../../contexts/AppContext';
 import { cn } from '../../ui/cn';
 import type { SkillsSubTab } from '../../types/dashboard';
@@ -16,10 +16,16 @@ const SUB_TABS: { id: SkillsSubTab; label: string }[] = [
     { id: 'config', label: tr('skills.config') },
 ];
 
-export function SkillsView({ embedded = false }: { embedded?: boolean }) {
+export function SkillsView({ embedded = false, focusRequest }: {
+    embedded?: boolean;
+    focusRequest?: { name: string; sequence: number };
+}) {
     const { state, dispatch } = useApp();
     const [embeddedTab, setEmbeddedTab] = useState<SkillsSubTab>('installed');
     const activeSubTab = embedded ? embeddedTab : state.activeSkillsSubTab;
+    useEffect(() => {
+        if (focusRequest) setEmbeddedTab('installed');
+    }, [focusRequest]);
 
     const switchSubTab = useCallback((tab: SkillsSubTab) => {
         if (embedded) {
@@ -55,7 +61,7 @@ export function SkillsView({ embedded = false }: { embedded?: boolean }) {
 
                 {/* Right content area */}
                 <div className="flex-1 min-w-0 overflow-auto">
-                    {activeSubTab === 'installed' && <SkillsInstalledPanel />}
+                    {activeSubTab === 'installed' && <SkillsInstalledPanel focusRequest={focusRequest} followHash={!embedded} />}
                     {activeSubTab === 'gallery' && <SkillsBundledPanel />}
                     {activeSubTab === 'config' && <SkillsConfigPanel />}
                 </div>

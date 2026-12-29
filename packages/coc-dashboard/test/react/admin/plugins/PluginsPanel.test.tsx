@@ -13,7 +13,7 @@ vi.mock('../../../../src/react/admin/plugins/pluginsApi', async importOriginal =
     ...await importOriginal<typeof import('../../../../src/react/admin/plugins/pluginsApi')>(),
     pluginsApi: () => mocks.fake.api,
 }));
-vi.mock('../../../../src/react/features/skills/SkillsView', () => ({ SkillsView: () => <div data-testid="global-skills-content" /> }));
+vi.mock('../../../../src/react/features/skills/SkillsView', () => ({ SkillsView: ({ focusRequest }: { focusRequest?: { name: string; sequence: number } }) => <div data-testid="global-skills-content">{focusRequest?.name}:{focusRequest?.sequence}</div> }));
 vi.mock('../../../../src/react/features/skills/skillExtensions', () => ({ listGlobalSkills: mocks.listGlobalSkills }));
 
 import { PluginsPanel } from '../../../../src/react/admin/plugins/PluginsPanel';
@@ -238,7 +238,15 @@ describe('PluginsPanel', () => {
         expect(screen.getByTestId('plugins-view-installed')).toHaveTextContent('Installed (0)');
         await click(screen.getByTestId('plugins-view-skills'));
         expect(screen.getByTestId('global-skills-content')).toBeTruthy();
-        expect(screen.getByRole('link', { name: "2 skills can't be read" })).toHaveAttribute('href', '#skills/installed/cloud%20skill');
+        const warning = screen.getByRole('button', { name: "2 skills can't be read" });
+        const hash = location.hash;
+        await click(warning);
+        expect(screen.getByTestId('global-skills-content')).toHaveTextContent('cloud skill:1');
+        await click(warning);
+        expect(screen.getByTestId('global-skills-content')).toHaveTextContent('offline:2');
+        await click(warning);
+        expect(screen.getByTestId('global-skills-content')).toHaveTextContent('cloud skill:3');
+        expect(location.hash).toBe(hash);
         await click(screen.getByRole('switch', { name: 'Global skills on' }));
         expect(api.setEnabled).toHaveBeenCalledWith('global@coc', 'global', false);
     });

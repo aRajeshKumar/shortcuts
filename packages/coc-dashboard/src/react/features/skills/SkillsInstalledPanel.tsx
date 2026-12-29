@@ -1,6 +1,6 @@
 /** SkillsInstalledPanel — lists the globally installed skills (ExtensionService). */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Button } from '../../ui';
 import { SkillListItem } from '../../shared';
 import type { SkillInfo } from '../../shared';
@@ -11,7 +11,11 @@ import { tr } from '../../../i18n';
 import { Tr } from '../../../i18n/Tr';
 
 
-export function SkillsInstalledPanel() {
+export function SkillsInstalledPanel({ focusRequest, followHash = true }: {
+    focusRequest?: { name: string; sequence: number };
+    followHash?: boolean;
+}) {
+    const panelRef = useRef<HTMLDivElement>(null);
     const adminServer = useAdminServer();
     const [skills, setSkills] = useState<SkillInfo[]>([]);
     const [loading, setLoading] = useState(true);
@@ -47,12 +51,23 @@ export function SkillsInstalledPanel() {
     }, [loadSkills, loadConfig]);
 
     useEffect(() => {
-        const [view, tab, skill] = location.hash.slice(1).split('/');
-        if (view !== 'skills' || tab !== 'installed' || !skill || loading) return;
-        const item = document.getElementById(`global-skill-${skill}`);
-        item?.scrollIntoView?.({ block: 'center' });
-        item?.focus();
-    }, [loading, skills]);
+        const focusSkill = () => {
+            if (loading) return;
+            const [view, tab, skill] = location.hash.slice(1).split('/');
+            const id = focusRequest
+                ? `global-skill-${encodeURIComponent(focusRequest.name)}`
+                : followHash && view === 'skills' && tab === 'installed' && skill
+                    ? `global-skill-${skill}` : null;
+            const item = Array.from(panelRef.current?.querySelectorAll<HTMLElement>('[id]') ?? [])
+                .find(row => row.id === id);
+            item?.scrollIntoView?.({ block: 'center' });
+            item?.focus({ preventScroll: true });
+        };
+        focusSkill();
+        if (!followHash) return;
+        window.addEventListener('hashchange', focusSkill);
+        return () => window.removeEventListener('hashchange', focusSkill);
+    }, [loading, skills, focusRequest, followHash]);
 
     const handleExpandSkill = useCallback((name: string) => {
         if (expandedSkill === name) {
@@ -109,7 +124,7 @@ export function SkillsInstalledPanel() {
     }
 
     return (
-        <div className="p-3">
+        <div ref={panelRef} className="p-3">
             {error && <div role="alert" className="mb-2 text-sm text-red-600">{error}</div>}
             <div className="flex items-center justify-between mb-2">
                 <div className="text-xs text-ink-faint">{tr('skills.countGlobalSkillS', { count: skills.length })}</div>

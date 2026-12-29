@@ -239,6 +239,8 @@ export interface ConversationAreaProps {
     onRetrySidenoteTurn?: (id: string, turnIndex: number) => void;
     /** Additional cards that should remain reachable via the main conversation scroll area. */
     postConversationContent?: ReactNode;
+    /** Keeps the newest message clear of the small page preview over the composer. */
+    reservePagePreviewSpace?: boolean;
     /** "Restart with…" control shown on the failure card and interrupted-turn banner. */
     restartAction?: ReactNode;
     /** The chat waits out a provider usage limit: its banner replaces the error text, the partial notice and the red box. */
@@ -343,6 +345,7 @@ export function ConversationArea({
     onFollowUpSidenote,
     onRetrySidenoteTurn,
     postConversationContent,
+    reservePagePreviewSpace,
     restartAction,
     waitingOnUsageLimit,
     isCompacting,
@@ -779,6 +782,7 @@ export function ConversationArea({
                     </KustoEmbedGroupProvider>
                 )}
                 {postConversationContent}
+                {reservePagePreviewSpace && <div aria-hidden="true" className="h-64" data-testid="page-preview-clearance" />}
             </div>
             {/* Nav-mode hint pill (vim-style j/k navigation). */}
             {navHintVisible && (

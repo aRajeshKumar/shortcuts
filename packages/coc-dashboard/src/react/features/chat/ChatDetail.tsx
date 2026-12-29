@@ -311,6 +311,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const [isStreaming, setIsStreaming] = useState(false);
     const [suggestions, setSuggestions] = useState<string[]>([]);
     const [isScrolledUp, setIsScrolledUp] = useState(false);
+    const [pagePreviewClearanceKey, setPagePreviewClearanceKey] = useState<string | null>(null);
     const [followUpInput, setFollowUpInput] = useState('');
     const [replyQuote, setReplyQuoteState] = useState<string | null>(null);
     const replyQuoteRef = useRef<string | null>(null);
@@ -833,6 +834,13 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     // Stay on the newest message while late content (PR chips, relay rows,
     // cards) grows, until the user scrolls up or a target link takes over.
     const bottomPin = useStickToBottom(conversationContainerRef, `${conversationStateKey}|${effectiveNav.kind}`, !loading);
+    const reservePagePreviewSpace = pagePreviewClearanceKey === conversationStateKey;
+    const onPagePreviewVisibilityChange = useCallback(
+        (shown: boolean) => setPagePreviewClearanceKey(current => shown
+            ? conversationStateKey
+            : current === conversationStateKey ? null : current),
+        [conversationStateKey],
+    );
 
     const resetHistoryScroll = useCallback(() => {
         isInitialLoadRef.current = true;
@@ -2238,6 +2246,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         onFollowUpSidenote={quickAsk.followUpSidenote}
                         onRetrySidenoteTurn={quickAsk.retrySidenoteTurn}
                         postConversationContent={restartNotices}
+                        reservePagePreviewSpace={reservePagePreviewSpace}
                         restartAction={restartAction}
                         waitingOnUsageLimit={waitingOnUsageLimit}
                         isCompacting={isCompacting}
@@ -2252,7 +2261,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         searchHighlightQuery={searchHighlightQuery}
                     />
                     </DecisionHostProvider>
-                    {serverPages && <PagePreview chat={serverPages.chat} openPage={serverPages.openPage} />}
+                    {serverPages && <PagePreview chat={serverPages.chat} openPage={serverPages.openPage}
+                        onVisibilityChange={onPagePreviewVisibilityChange} />}
                     {serverPages?.openApp && <SimulatorPhone chat={serverPages.chat} openApp={serverPages.openApp} />}
                     {chatPadEnabled && processId && !loading && (
                         <ChatPadCard

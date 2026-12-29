@@ -27,6 +27,8 @@ ${Array.from({ length: 20 }, (_, i) => `<div style="background:#${SCROLL_COLORS[
 // Compiled dist, like the server fixture.
 const { findChromium } = require('@plusplusoneplusplus/coc-native') as { findChromium(): string };
 
+const CHAT_SCROLLER = '[data-testid="activity-chat-conversation"]';
+
 /** The color the stream shows at a point of the page. */
 function streamedColor(page: Page, x: number, y: number): Promise<string> {
     return page.getByTestId('unified-right-panel')
@@ -38,6 +40,24 @@ function streamedColor(page: Page, x: number, y: number): Promise<string> {
             const [r, g, b] = canvas.getContext('2d')!.getImageData(point.x * scale, point.y * scale, 1, 1).data;
             return [r, g, b].map(value => value > 200 ? 'f' : value < 55 ? '0' : '-').join('');
         }, { x, y });
+}
+
+async function setTheme(page: Page, theme: 'light' | 'dark'): Promise<void> {
+    const html = page.locator('html');
+    for (let attempt = 0; attempt < 3 && await html.getAttribute('data-theme') !== theme; attempt++) {
+        await page.locator('#theme-toggle').click();
+    }
+    await expect(html).toHaveAttribute('data-theme', theme);
+}
+
+async function expectNewestMessageAbovePreview(page: Page): Promise<void> {
+    await expect.poll(async () => {
+        const [message, preview] = await Promise.all([
+            page.locator(`${CHAT_SCROLLER} [data-turn-index]`).last().boundingBox(),
+            page.getByTestId('page-preview').boundingBox(),
+        ]);
+        return message && preview ? Math.floor(preview.y - message.y - message.height) : -1;
+    }).toBeGreaterThanOrEqual(0);
 }
 
 test.describe('Server browser', () => {
@@ -66,7 +86,16 @@ test.describe('Server browser', () => {
             await seedProcess(remote.url, 'queue_remote-chat', { type: 'chat', status: 'completed', workspaceId: 'ws-remote', metadata: { type: 'chat', workspaceId: 'ws-remote', mode: 'autopilot' },
                 conversationTurns: [
                     { role: 'user', content: 'Start the dev server', timestamp: new Date(), turnIndex: 0, timeline: [] },
-                    { role: 'assistant', content: `It runs. [Open the app](http://localhost:${port}/)`, timestamp: new Date(), turnIndex: 1, timeline: [] },
+                    {
+                        role: 'assistant',
+                        content: [
+                            `It runs. [Open the app](http://localhost:${port}/)`,
+                            ...Array.from({ length: 80 }, (_, index) => `Server log line ${index}.`),
+                        ].join('\n\n'),
+                        timestamp: new Date(),
+                        turnIndex: 1,
+                        timeline: [],
+                    },
                 ] });
             const set = await updateServerSettings(remote.url, { 'browserControl.enabled': true, 'browserControl.serverBrowserEnabled': true });
             expect(set.status, set.body).toBe(200);
@@ -106,10 +135,76 @@ test.describe('Server browser', () => {
             await expect(activeTab).toContainText('Typed hi ther');
             if (process.env.COC_E2E_SHOT) await page.screenshot({ path: process.env.COC_E2E_SHOT });
 
+            const chatScroller = page.locator(CHAT_SCROLLER);
+            await expect.poll(() => chatScroller.evaluate(node => node.scrollHeight - node.clientHeight)).toBeGreaterThan(400);
+            await expect.poll(() => chatScroller.evaluate(node => node.scrollHeight - node.scrollTop - node.clientHeight)).toBe(0);
+            await chatScroller.hover();
+            await page.mouse.wheel(0, -400);
+            await expect.poll(() => chatScroller.evaluate(node => node.scrollHeight - node.scrollTop - node.clientHeight)).toBeGreaterThan(200);
+            const scrollTopBeforePreview = await chatScroller.evaluate(node => node.scrollTop);
+
             await canvas.click({ position: { x: 20, y: 180 } });
             const popupPreview = page.getByTestId('page-preview');
             await expect(popupPreview).toContainText('Popup page');
             await expect(activeTab).toContainText('Typed hi ther');
+            await expect(page.getByTestId('page-preview-clearance')).toHaveCount(1);
+            expect(await chatScroller.evaluate(node => node.scrollTop)).toBe(scrollTopBeforePreview);
+
+            await page.getByTestId('scroll-to-bottom-btn').click();
+            await expect.poll(() => chatScroller.evaluate(node => node.scrollHeight - node.scrollTop - node.clientHeight)).toBe(0);
+            await expectNewestMessageAbovePreview(page);
+
+            await chatScroller.locator('[data-turn-index]').last().evaluate(node => {
+                const followUp = document.createElement('div');
+                followUp.style.height = '80px';
+                followUp.setAttribute('data-testid', 'preview-follow-up');
+                node.appendChild(followUp);
+            });
+            await expect.poll(() => chatScroller.evaluate(node => node.scrollHeight - node.scrollTop - node.clientHeight)).toBe(0);
+            await expectNewestMessageAbovePreview(page);
+
+            const dockToggle = page.getByTestId('workspace-dock-toggle').first();
+            const setPanelOpen = async (open: boolean) => {
+                for (let attempt = 0; attempt < 2 && await panel.getAttribute('data-open') !== String(open); attempt++) {
+                    await dockToggle.click();
+                }
+                await expect(panel).toHaveAttribute('data-open', String(open));
+            };
+            for (const theme of ['light', 'dark'] as const) {
+                await page.setViewportSize({ width: 1600, height: 900 });
+                await setTheme(page, theme);
+                await setPanelOpen(true);
+                await expectNewestMessageAbovePreview(page);
+
+                await setPanelOpen(false);
+                await expectNewestMessageAbovePreview(page);
+
+                await page.setViewportSize({ width: 390, height: 844 });
+                await expectNewestMessageAbovePreview(page);
+            }
+            await page.setViewportSize({ width: 1600, height: 900 });
+            await expectNewestMessageAbovePreview(page);
+            await popupPreview.getByRole('button', { name: 'Hide until the thread opens another page' }).click();
+            await expect(popupPreview).toHaveCount(0);
+            await expect(page.getByTestId('page-preview-clearance')).toHaveCount(0);
+            await expect.poll(() => chatScroller.evaluate(node => node.scrollHeight - node.scrollTop - node.clientHeight)).toBe(0);
+
+            await setPanelOpen(true);
+            await canvas.click({ position: { x: 20, y: 180 } });
+            await expect(popupPreview).toContainText('Popup page');
+            await expect(page.getByTestId('page-preview-clearance')).toHaveCount(1);
+            await expect.poll(() => chatScroller.evaluate(node => node.scrollHeight - node.scrollTop - node.clientHeight)).toBe(0);
+            await page.evaluate(() => new Promise<void>(resolve =>
+                requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+            await expect.poll(() => chatScroller.evaluate(node => node.scrollHeight - node.clientHeight)).toBeGreaterThan(400);
+            await chatScroller.hover();
+            await page.mouse.wheel(0, -400);
+            await expect.poll(() => chatScroller.evaluate(node => node.scrollHeight - node.scrollTop - node.clientHeight)).toBeGreaterThan(200);
+            const scrollTopBeforeHide = await chatScroller.evaluate(node => node.scrollTop);
+            await popupPreview.getByRole('button', { name: 'Hide until the thread opens another page' }).click();
+            await expect(popupPreview).toHaveCount(0);
+            await expect(page.getByTestId('page-preview-clearance')).toHaveCount(0);
+            expect(await chatScroller.evaluate(node => node.scrollTop)).toBe(scrollTopBeforeHide);
 
             // A chat link opens on the user's own computer; the remote page stays in the panel.
             const opened = page.context().waitForEvent('page');

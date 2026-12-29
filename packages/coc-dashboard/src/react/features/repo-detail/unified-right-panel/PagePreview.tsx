@@ -1,5 +1,5 @@
 import type { BrowserStreamTab } from '@plusplusoneplusplus/coc-shared/coc';
-import { useEffect, useReducer, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useReducer, useState, useSyncExternalStore } from 'react';
 import { Button } from '../../../ui/Button';
 import { Dialog } from '../../../ui/Dialog';
 import { tr } from '../../../../i18n';
@@ -21,6 +21,8 @@ interface PagePreviewProps {
     chat: ServerBrowserChat;
     /** Moves the page to a tab of the panel; absent where there is no panel. */
     openPage?(page: BrowserStreamTab): void;
+    /** Reserves conversation tail room only while the small preview is visible. */
+    onVisibilityChange?(shown: boolean): void;
 }
 
 /** The newest page a chat opened in its server's browser: a small live picture over the chat, large on a click. */
@@ -40,7 +42,7 @@ function Newest({ connection, ...props }: PagePreviewProps & { connection: Serve
     return page ? <Preview {...props} page={page} phone={phone} onMoved={redraw} /> : null;
 }
 
-function Preview({ chat, openPage, page, phone, onMoved }: PagePreviewProps & { page: BrowserStreamTab; phone: boolean; onMoved(): void }) {
+function Preview({ chat, openPage, onVisibilityChange, page, phone, onMoved }: PagePreviewProps & { page: BrowserStreamTab; phone: boolean; onMoved(): void }) {
     const connection = useOwnServerBrowser(chat);
     const [large, setLarge] = useState(false);
     const [, redraw] = useReducer((count: number) => count + 1, 0);
@@ -51,13 +53,24 @@ function Preview({ chat, openPage, page, phone, onMoved }: PagePreviewProps & { 
     }
     const key = JSON.stringify([page.id, page.url]);
     if (hidden.has(key)) return null;
-    return <Box page={page} connection={connection} left={phone}
+    return <Box page={page} connection={connection} left={phone} onVisibilityChange={onVisibilityChange}
         onOpen={() => setLarge(true)} onHide={() => { hidden.add(key); redraw(); }} />;
 }
 
 const pageTitle = (page: BrowserStreamTab) => page.title || browserLabelForUrl(page.url);
 
-function Box({ page, connection, left, onOpen, onHide }: { page: BrowserStreamTab; connection: ServerBrowserConnection; left: boolean; onOpen(): void; onHide(): void }) {
+function Box({ page, connection, left, onOpen, onHide, onVisibilityChange }: {
+    page: BrowserStreamTab;
+    connection: ServerBrowserConnection;
+    left: boolean;
+    onOpen(): void;
+    onHide(): void;
+    onVisibilityChange?(shown: boolean): void;
+}) {
+    useLayoutEffect(() => {
+        onVisibilityChange?.(true);
+        return () => onVisibilityChange?.(false);
+    }, [onVisibilityChange]);
     return (
         <div
             role="group"

@@ -28,6 +28,12 @@ pub const PLACEHOLDER: &str = "{simulator}";
 const NAME: &str = "CoC Preview";
 /// A first boot takes minutes on a busy Mac.
 const BOOT_LIMIT: Duration = Duration::from_secs(10 * 60);
+/// How often a booting one's home screen is looked at.
+const HOME_POLL: Duration = Duration::from_secs(5);
+/// A healthy boot launches the home screen once. Without a display it crashes
+/// and is launched again and again, and the boot never ends.
+const HOME_RUNS: u32 = 4;
+const HOME_SCREEN: &str = "user/foreground/com.apple.SpringBoard";
 /// How long one that CoC booted stays on after a chat detached it.
 const LINGER: Duration = Duration::from_secs(10 * 60);
 /// The memory a Mac should have for each running simulator.
@@ -301,6 +307,9 @@ impl Simulators {
                 Ok(ready) => ready.map(|_| true),
                 Err(_) => Err("The simulator did not start within 10 minutes".into()),
             },
+            () = home_screen_crashes(&simulator.xcrun, &simulator.device.udid) => {
+                Err("The simulator's home screen kept crashing while it started. Try again".into())
+            }
             () = stop.cancelled() => Ok(false),
         };
         if ready != Ok(true) {
@@ -354,6 +363,21 @@ impl Simulators {
         let booted = unused.into_iter().filter(|(_, held)| held.booted);
         for (udid, _) in booted {
             shut_down(xcrun, &udid).await;
+        }
+    }
+}
+
+/// Ends once a booting simulator's home screen was launched [`HOME_RUNS`]
+/// times. simctl can't tell before the simulator is far enough.
+async fn home_screen_crashes(xcrun: &str, udid: &str) {
+    loop {
+        sleep(HOME_POLL).await;
+        let said = simctl(xcrun, &["spawn", udid, "launchctl", "print", HOME_SCREEN]).await;
+        let runs = said.ok().and_then(|said| {
+            said.lines().find_map(|line| line.trim().strip_prefix("runs = ")?.parse::<u32>().ok())
+        });
+        if runs.is_some_and(|runs| runs >= HOME_RUNS) {
+            return;
         }
     }
 }
@@ -429,6 +453,7 @@ case "$1 $2" in
         echo '{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-26-0":[{"name":"CoC Preview","udid":"OWN","state":"Shutdown","isAvailable":true}]}}' > devices.json
         echo OWN ;;
     "bootstatus "*) [ ! -e slow ] || exec sleep 60; [ ! -e broken ] || { echo no room >&2; exit 1; } ;;
+    "spawn "*) [ -e runs ] || exit 149; printf '\tstate = running\n\truns = %s\n' "$(cat runs)" ;;
 esac
 "#;
 
@@ -589,5 +614,26 @@ esac
         let (started, ()) = tokio::join!(mac.start(None, &stop), cancel);
         assert!(started.unwrap().is_none());
         assert_eq!(asked(folder.path()).last().unwrap(), "shutdown OWN");
+    }
+
+    #[tokio::test]
+    async fn one_whose_home_screen_keeps_crashing_is_shut_down() {
+        let folder = tempfile::tempdir().unwrap();
+        let (mac, stop) = (mac(folder.path()), CancellationToken::new());
+        std::fs::write(folder.path().join("slow"), "").unwrap();
+        // Not up yet, then launched once, as in any boot; then it crashes.
+        let crash = async {
+            sleep(HOME_POLL + Duration::from_secs(1)).await;
+            std::fs::write(folder.path().join("runs"), "1").unwrap();
+            sleep(HOME_POLL).await;
+            std::fs::write(folder.path().join("runs"), HOME_RUNS.to_string()).unwrap();
+        };
+        let (started, ()) = tokio::join!(mac.start(None, &stop), crash);
+        let failed = started.err().unwrap();
+        assert_eq!(failed, "The simulator's home screen kept crashing while it started. Try again");
+        let asked = asked(folder.path());
+        let looked = format!("spawn OWN launchctl print {HOME_SCREEN}");
+        assert_eq!(asked.iter().filter(|asked| **asked == looked).count(), 3);
+        assert_eq!(asked.last().unwrap(), "shutdown OWN");
     }
 }

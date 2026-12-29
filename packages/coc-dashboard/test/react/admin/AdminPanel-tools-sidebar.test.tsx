@@ -191,7 +191,7 @@ describe('AdminPanel — grouped sidebar navigation', () => {
         await act(async () => { renderAdmin(); });
         await waitFor(() => {
             const labels = Array.from(document.querySelectorAll('.ar-sidebar .ar-nav-group-label')).map(node => node.textContent);
-            expect(labels).toEqual(['General', 'AI', 'Workspace', 'Connections', 'System']);
+            expect(labels).toEqual(['General', 'AI', 'Workspace', 'Connections', 'Devices', 'Chat apps', 'System']);
         });
     });
 
@@ -213,10 +213,12 @@ describe('AdminPanel — grouped sidebar navigation', () => {
             { label: 'AI', ids: ['skills-toggle', 'dreams-admin-toggle'] },
             { label: 'Workspace', ids: [] },
             { label: 'Connections', ids: ['servers-toggle'] },
+            { label: 'Devices', ids: [] },
+            { label: 'Chat apps', ids: [] },
             { label: 'System', ids: ['stats-toggle', 'logs-toggle'] },
         ]);
         expect(document.querySelector('[data-testid="admin-tab-messaging"]')?.closest('.ar-nav-group')
-            ?.querySelector('.ar-nav-group-label')?.textContent).toBe('Connections');
+            ?.querySelector('.ar-nav-group-label')?.textContent).toBe('Chat apps');
     });
 
     it('each embedded tool row carries data-tab attribute matching its global route', async () => {

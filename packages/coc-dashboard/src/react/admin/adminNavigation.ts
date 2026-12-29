@@ -19,7 +19,7 @@ export const SETTINGS_SUBTABS: { id: SettingsSubTab; label: string; icon: string
     { id: 'chat', label: tr('common.chat'), icon: '◌' },
     { id: 'ai', label: tr('admin.aiBehavior'), icon: '✦' },
     { id: 'features', label: tr('admin.codeTools'), icon: '◫' },
-    { id: 'providers', label: tr('admin.accounts'), icon: '◇' },
+    { id: 'providers', label: tr('admin.gitAccounts'), icon: '◇' },
     { id: 'integrations', label: tr('admin.integrations'), icon: '⇄' },
 ];
 export const DEFAULT_SETTINGS_SUBTAB: SettingsSubTab = 'appearance';
@@ -217,9 +217,17 @@ export function buildAdminNavGroups(): AdminNavGroup[] {
             label: tr('admin.connections'),
             items: [
                 settingsNavItem('providers'),
-                toolNavItem('servers'),
-                adminNavItem('phones'),
                 settingsNavItem('integrations'),
+                toolNavItem('servers'),
+            ],
+        },
+        {
+            label: tr('admin.devices'),
+            items: [adminNavItem('phones')],
+        },
+        {
+            label: tr('admin.chatApps'),
+            items: [
                 adminNavItem('messaging'),
                 adminNavItem('slack'),
                 adminNavItem('telegram'),

@@ -443,7 +443,7 @@ describe('AdminPanel — settings search', () => {
         render(<AdminPanel />);
         await search('github');
         const pages = within(screen.getByTestId('admin-settings-search-pages'));
-        expect(pages.getByRole('button')).toHaveAccessibleName('Accounts');
+        expect(pages.getByRole('button')).toHaveAccessibleName('Git accounts');
         fireEvent.change(screen.getByTestId('admin-settings-search-input'), { target: { value: 'teams' } });
         fireEvent.click(within(screen.getByTestId('admin-settings-search-pages')).getByRole('button', { name: /Teams/ }));
         expect(screen.queryByTestId('admin-settings-search-results')).toBeNull();

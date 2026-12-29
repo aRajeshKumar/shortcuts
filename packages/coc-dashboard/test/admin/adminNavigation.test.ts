@@ -48,6 +48,7 @@ describe('Chat sub-tab registration', () => {
         ]);
         expect(SETTINGS_SUBTAB_DESCRIPTIONS.chat).toMatch(/writing style/i);
         expect(getSettingsSubTabMeta('chat').label).toBe('Chat');
+        expect(getSettingsSubTabMeta('providers').label).toBe('Git accounts');
     });
 
     it('lists the settings pages in sidebar order', () => {
@@ -75,7 +76,9 @@ describe('buildAdminNavGroups', () => {
             General: ['Appearance', 'Chat', 'Voice'],
             AI: ['AI providers', 'Models', 'AI behavior', 'System prompts', 'Skills', 'Plugins', 'Dreams'],
             Workspace: ['Code & tools', 'Browser', 'Sandboxes'],
-            Connections: ['Accounts', 'Servers', 'Phones', 'Integrations', 'Teams', 'Slack', 'Telegram', 'WhatsApp'],
+            Connections: ['Git accounts', 'Integrations', 'Servers'],
+            Devices: ['Phones'],
+            'Chat apps': ['Teams', 'Slack', 'Telegram', 'WhatsApp'],
             System: ['Usage & costs', 'Server', 'Logs', 'Backup & reset'],
         });
     });
@@ -99,7 +102,7 @@ describe('findAdminPages', () => {
     const find = (...terms: string[]) => findAdminPages(groups, terms).map(i => i.label);
 
     it('finds a page by its label or by common words for it', () => {
-        expect(find('github')).toEqual(['Accounts']);
+        expect(find('github')).toEqual(['Git accounts']);
         expect(find('iphone')).toEqual(['Phones']);
         expect(find('restart')).toEqual(['Server']);
         expect(find('backup')).toEqual(['Backup & reset']);
@@ -114,9 +117,9 @@ describe('findAdminPages', () => {
 
 describe('deriveActiveNav', () => {
     it.each([
-        ['whatsapp', 'WhatsApp', 'Connections'],
+        ['whatsapp', 'WhatsApp', 'Chat apps'],
         ['browser', 'Browser', 'Workspace'],
-        ['phones', 'Phones', 'Connections'],
+        ['phones', 'Phones', 'Devices'],
         ['data', 'Backup & reset', 'System'],
     ] as const)('admin page %s highlights its own row', (tab, label, group) => {
         const d = deriveActiveNav({
@@ -130,7 +133,7 @@ describe('deriveActiveNav', () => {
         ['chat', 'Chat', 'General'],
         ['ai', 'AI behavior', 'AI'],
         ['features', 'Code & tools', 'Workspace'],
-        ['providers', 'Accounts', 'Connections'],
+        ['providers', 'Git accounts', 'Connections'],
     ] as const)('settings page %s highlights its own row', (subTab, label, group) => {
         const d = deriveActiveNav({
             isToolEmbedded: false, activeDashboardTab: 'admin', activeTab: 'settings', settingsSubTab: subTab,

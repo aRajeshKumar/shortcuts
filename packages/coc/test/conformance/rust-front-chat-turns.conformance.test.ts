@@ -454,8 +454,8 @@ class Host {
             // The live reply may be stored by then or not.
             .replace(/"throughTurnIndex":\d+/g, '"throughTurnIndex":0')
             .replace(/seg-[a-z0-9]+-[a-z0-9]+/g, '<segment>')
-            // A turn whose output came within a millisecond of its end has no rate.
-            .replace(/("generation_ms":0,[^{}]*?"tps_generation":)null/g, (_, before: string) => `${before}0`)
+            // Whether a turn took a second depends on the machine.
+            .replace(/"tps_generation":[\d.]+/g, '"tps_generation":null')
             .replace(/"((?:generation|queue_wait|wall|ttft)_ms|tps_\w+)":[\d.]+/g, '"$1":0')
             .replace(/Bearer [^"\\]+/g, 'Bearer <token>')
             // A long prompt may be cut in the middle of one.

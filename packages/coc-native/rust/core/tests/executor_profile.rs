@@ -77,3 +77,18 @@ fn turn_performance_matches_the_typescript() {
         assert_eq!(out, case["out"], "{case}");
     }
 }
+
+#[test]
+fn generation_rate_requires_at_least_one_second() {
+    let timing = serde_json::json!({"startedAt": 0, "firstOutputAt": 500});
+    let context = serde_json::json!({"turnIndex": 0, "tokenUsage": {"outputTokens": 100}});
+    for (duration, rate) in [(0, None), (1, None), (999, None), (1000, Some(100)), (2000, Some(50))]
+    {
+        let event = turn_perf::derive_event("p", &timing, &context, (500 + duration) as f64);
+        assert_eq!(event["tpsGeneration"], serde_json::json!(rate), "{duration}");
+        assert_eq!(event["ttftMs"], 500);
+        assert_eq!(event["generationMs"], duration);
+        assert_eq!(event["wallMs"], 500 + duration);
+        assert!(event["tpsWall"].is_number());
+    }
+}

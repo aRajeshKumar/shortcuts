@@ -529,6 +529,9 @@ impl LiveTurn {
             _ => return false,
         };
         let mut state = self.lock();
+        if kind == "tool-start" {
+            state.first_output.get_or_insert_with(now_millis);
+        }
         if kind == "tool-complete" && text(event, "toolName") == SUGGESTIONS_TOOL {
             state.suggest(event);
             return false;
@@ -1207,6 +1210,32 @@ mod tests {
         assert_eq!(turn.reply().1.len(), 3);
         turn.close_steering();
         assert!(turn.steer("st4").is_none(), "no more steering once it is closed");
+    }
+
+    #[test]
+    fn first_output_is_the_first_text_or_tool_start() {
+        let turns = LiveTurns::default();
+        let turn = turns.begin("p");
+        for kind in ["tool-progress", "tool-complete", "tool-failed"] {
+            turn.tool(&js(&format!(r#"{{"type":"{kind}","toolCallId":"t","toolName":"shell"}}"#)));
+            assert_eq!(turn.first_output(), None, "{kind}");
+        }
+        let before = now_millis();
+        turn.tool(&js(r#"{"type":"tool-start","toolCallId":"t","toolName":"shell"}"#));
+        let first = turn.first_output().expect("tool call is output");
+        assert!(first >= before && first <= now_millis());
+        // Use a distinct time to prove later output cannot reset it.
+        turn.lock().first_output = Some(1);
+        turn.chunk("Answer");
+        turn.tool(&js(r#"{"type":"tool-start","toolCallId":"u","toolName":"shell"}"#));
+        assert_eq!(turn.first_output(), Some(1));
+
+        let text_first = turns.begin("q");
+        text_first.chunk("Hello");
+        assert!(text_first.first_output().is_some());
+        text_first.lock().first_output = Some(2);
+        text_first.tool(&js(r#"{"type":"tool-start","toolCallId":"t","toolName":"shell"}"#));
+        assert_eq!(text_first.first_output(), Some(2));
     }
 
     #[test]

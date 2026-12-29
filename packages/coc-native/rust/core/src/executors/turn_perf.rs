@@ -48,7 +48,7 @@ fn iso(ms: f64) -> Json {
 
 /// `deriveTurnPerformanceEvent(processId, timing, context, endedAt)`. A rate
 /// is `null` when its tokens or duration are missing, or the duration is not
-/// above zero.
+/// above zero. Generation rates also require at least one second of output.
 pub fn derive_event(process_id: &str, timing: &Json, context: &Json, ended_at: f64) -> Json {
     let started_at = num(Some(timing), "startedAt").unwrap_or(f64::NAN);
     let enqueued_at = num(Some(timing), "enqueuedAt");
@@ -62,7 +62,7 @@ pub fn derive_event(process_id: &str, timing: &Json, context: &Json, ended_at: f
 
     let output_tokens = num(usage, "outputTokens");
     let tps_generation = match (output_tokens, generation_ms) {
-        (Some(tokens), Some(ms)) if ms > 0.0 => Some(round3(tokens / (ms / 1000.0))),
+        (Some(tokens), Some(ms)) if ms >= 1000.0 => Some(round3(tokens / (ms / 1000.0))),
         _ => None,
     };
     let tps_wall = output_tokens.filter(|_| wall_ms > 0.0).map(|t| round3(t / (wall_ms / 1000.0)));

@@ -126,7 +126,7 @@
           "inputTokens": 100,
           "outputTokens": 20,
           "totalTokens": 120,
-          "tpsGeneration": "<number>",
+          "tpsGeneration": null,
           "tpsWall": "<number>",
           "status": "completed"
         }
@@ -323,7 +323,7 @@
           "inputTokens": 100,
           "outputTokens": 20,
           "totalTokens": 120,
-          "tpsGeneration": "<number>",
+          "tpsGeneration": null,
           "tpsWall": "<number>",
           "status": "completed"
         }
@@ -710,7 +710,7 @@
           "inputTokens": 100,
           "outputTokens": 20,
           "totalTokens": 120,
-          "tpsGeneration": "<number>",
+          "tpsGeneration": null,
           "tpsWall": "<number>",
           "status": "completed"
         }
@@ -887,7 +887,7 @@
           "inputTokens": 200,
           "outputTokens": 40,
           "totalTokens": 240,
-          "tpsGeneration": "<number>",
+          "tpsGeneration": null,
           "tpsWall": "<number>",
           "status": "completed"
         }

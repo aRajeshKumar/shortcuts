@@ -89,12 +89,25 @@ describe('QuickSwitcher', () => {
         expect(many).toContain('md:h-[min(52vh,480px)]');
         expect(screen.getByTestId('quick-switcher-body').contains(screen.getByTestId('quick-switcher-results'))).toBe(true);
         expect(screen.getByTestId('quick-switcher-results').className).not.toMatch(/md:(min-h|max-h|h-)/);
-        fireEvent.change(input, { target: { value: 'Settings' } });
+        fireEvent.change(input, { target: { value: 'Fix flaky test' } });
         await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(1));
         expect(heightClass()).toEqual(many);
         fireEvent.change(input, { target: { value: 'zzzqqqxxx' } });
         await waitFor(() => expect(screen.getByTestId('quick-switcher-empty')).toBeTruthy());
         expect(heightClass()).toEqual(many);
+    });
+
+    it('finds settings under All and Actions and Enter opens that page', async () => {
+        render(<QuickSwitcher />);
+        pressCtrlK();
+        expect(screen.queryByText('Appearance')).toBeNull();
+        const input = screen.getByTestId('quick-switcher-input');
+        fireEvent.change(input, { target: { value: 'appearance' } });
+        await waitFor(() => expect(screen.getByText('Appearance')).toBeTruthy());
+        fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
+        expect(screen.getByText('Appearance')).toBeTruthy();
+        fireEvent.keyDown(input, { key: 'Enter' });
+        expect(window.location.hash).toBe('#admin/settings/appearance');
     });
 
     it('filters as you type and Enter navigates to the selected item', async () => {

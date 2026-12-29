@@ -4,6 +4,8 @@ import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-p
 import { repoHashBase } from '../routePath';
 import { isThreadResolved, panelThreadPageHash, projectHash, summaryStageInput, threadState, usageLimitRetryLine, usageLimitWaiting, withPanelThread, type ThreadResolution, type ThreadState } from '../../features/projects-shell/projectsModel';
 import { resolveLastUsed, type QuickSwitcherRecentEntry } from './quickSwitcherRecents';
+import { matchesSettingsTerms, parseSettingsQuery } from '../../admin/adminSettingsSearch';
+import { buildAdminNavGroups, getAdminPageKeywords } from '../../admin/adminNavigation';
 import { tr } from '../../../i18n';
 
 export type QuickSwitcherItemKind = 'workspace' | 'chat' | 'page';
@@ -29,6 +31,9 @@ export interface QuickSwitcherItem {
     /** Activity used for the Inbox's failed-within-a-day rule. */
     attentionAt?: number;
     snippet?: string;
+    keywords?: string;
+    queryOnly?: boolean;
+    queryLabel?: string;
 }
 
 export interface QuickSwitcherResult {
@@ -225,6 +230,22 @@ export function buildQuickSwitcherItems(
     for (const page of pages) {
         add({ key: `page:${page.id}`, kind: 'page', label: page.label, detail: page.detail, hash: '#' + page.id });
     }
+    for (const page of buildAdminNavGroups().flatMap(group => group.items)) {
+        const action = page.action;
+        const id = action.kind === 'settings' ? `admin/settings/${action.subTab}`
+            : action.kind === 'admin' ? `admin/${action.tab}` : action.tab;
+        // Existing classic actions keep their empty-query behavior.
+        const existing = items.find(item => item.key === `page:${id}`);
+        if (existing) {
+            existing.keywords = getAdminPageKeywords(page.key);
+            existing.queryLabel = page.label;
+            continue;
+        }
+        add({ key: `page:${id}`, kind: 'page', label: page.label, detail: tr('layout.settingsPage'),
+            hash: '#' + id, keywords: getAdminPageKeywords(page.key), queryOnly: true });
+    }
+    add({ key: 'page:plugins', kind: 'page', label: tr('layout.pluginsAndSkills'),
+        detail: tr('layout.settingsPage'), hash: '#plugins', queryOnly: true });
     return items;
 }
 
@@ -293,7 +314,7 @@ export interface QuickSwitcherMessageHit {
  * Typed-query order, first to last: strong workspace and action matches, chats whose title matches, chats whose
  * messages match, loose workspace and action matches, then chats whose project or machine matches.
  */
-const Tier = { Strong: 0, ChatTitle: 1, ChatMessage: 2, Weak: 3, ChatDetail: 4 } as const;
+const Tier = { Strong: 0, ChatTitle: 1, ChatMessage: 2, Weak: 3, Keyword: 4, ChatDetail: 5 } as const;
 type Tier = typeof Tier[keyof typeof Tier];
 
 /**
@@ -316,7 +337,7 @@ export function rankQuickSwitcherItems(
         const recent = items.filter(item => !used.has(item.key) && (item.lastUsed !== undefined || item.kind === 'chat'))
             .sort((a, b) => (b.lastUsed ?? b.recency ?? 0) - (a.lastUsed ?? a.recency ?? 0)).slice(0, QUICK_SWITCHER_RECENT_LIMIT);
         recent.forEach(item => used.add(item.key));
-        const actions = items.filter(item => !used.has(item.key) && item.kind === 'page');
+        const actions = items.filter(item => !used.has(item.key) && item.kind === 'page' && !item.queryOnly);
         actions.forEach(item => used.add(item.key));
         return [
             ...attention.map(item => ({ item, section: tr('layout.needsAttention') })),
@@ -325,11 +346,13 @@ export function rankQuickSwitcherItems(
             ...items.filter(item => !used.has(item.key) && item.kind === 'workspace').map(item => ({ item, section: tr('layout.projectsRepos') })),
         ].slice(0, limit);
     }
+    const terms = parseSettingsQuery(q);
     const hits = new Map<string, QuickSwitcherMessageHit>();
     for (const hit of messageHits) if (!hits.has(hit.item.key)) hits.set(hit.item.key, hit);
     const scored: { item: QuickSwitcherItem; tier: Tier; score: number }[] = [];
     const listed = new Set<string>();
-    for (const item of items) {
+    for (const source of items) {
+        const item = source.queryLabel ? { ...source, label: source.queryLabel, detail: tr('layout.settingsPage') } : source;
         listed.add(item.key);
         const hit = hits.get(item.key);
         const shown = hit?.snippet ? { ...item, snippet: hit.snippet } : item;
@@ -341,10 +364,11 @@ export function rankQuickSwitcherItems(
             continue;
         }
         const main = scoreMatch(q, item.label);
-        const detail = item.detail ? scoreMatch(q, item.detail) : null;
+        const detail = item.detail && !item.queryOnly && !item.queryLabel ? scoreMatch(q, item.detail) : null;
         const best = Math.max(main ?? -1, detail === null ? -1 : detail / 2);
-        if (best < 0) continue;
-        scored.push({ item, tier: best >= 400 ? Tier.Strong : Tier.Weak, score: best + recentBoost(item.lastUsed, now) });
+        const keyword = !!item.keywords && matchesSettingsTerms(item.keywords, terms);
+        if (best < 0 && !keyword) continue;
+        scored.push({ item, tier: best < 0 ? Tier.Keyword : best >= 400 ? Tier.Strong : Tier.Weak, score: (best < 0 ? 0 : best) + recentBoost(item.lastUsed, now) });
     }
     for (const [key, hit] of hits) {
         if (listed.has(key)) continue;

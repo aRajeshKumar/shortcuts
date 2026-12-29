@@ -21,6 +21,54 @@ const ws = (selectionId: string, label: string, extra: Partial<{ serverKind: str
 const HOUR = 60 * 60 * 1000;
 
 describe('buildQuickSwitcherItems', () => {
+    it('finds sidebar pages by name and keyword, with exact destinations', () => {
+        const items = buildQuickSwitcherItems([], []);
+        expect(rankQuickSwitcherItems(items, 'appearance')[0].item).toMatchObject({
+            label: 'Appearance', detail: 'Settings', hash: '#admin/settings/appearance', kind: 'page',
+        });
+        expect(rankQuickSwitcherItems(items, 'theme').some(r => r.item.hash === '#admin/settings/appearance')).toBe(true);
+        expect(rankQuickSwitcherItems(items, 'Plugins & Skills')[0].item.hash).toBe('#plugins');
+        expect(rankQuickSwitcherItems(items, 'Usage & costs')[0].item.hash).toBe('#stats');
+        // The old Accounts tab is not a row in the settings sidebar.
+        expect(items.some(item => item.hash === '#admin/providers')).toBe(false);
+    });
+
+    it('keeps query-only pages out of empty results except recently used pages', () => {
+        const items = buildQuickSwitcherItems([], [], { projectsShell: true });
+        expect(rankQuickSwitcherItems(items, '').some(r => r.item.queryOnly)).toBe(false);
+        const used = applyQuickSwitcherRecents(items, [{ hash: '#admin/settings/appearance', at: 100 }]);
+        expect(rankQuickSwitcherItems(used, '').find(r => r.item.hash === '#admin/settings/appearance')?.section).toBe('Recents');
+    });
+
+    it('does not match letters spread across keywords or inside a word', () => {
+        const page = { key: 'page:test', kind: 'page' as const, label: 'Example',
+            hash: '#example', queryOnly: true, detail: 'Settings', keywords: 'theme dark light transport' };
+        expect(rankQuickSwitcherItems([page], 'tdl')).toEqual([]);
+        expect(rankQuickSwitcherItems([page], 'port')).toEqual([]);
+        expect(rankQuickSwitcherItems([page], 'theme missing')).toEqual([]);
+        expect(rankQuickSwitcherItems([page], 'the dar')).toHaveLength(1);
+    });
+
+    it.each(['settings', 'set'])('matches %s without searching the Settings detail', query => {
+        const items = buildQuickSwitcherItems([], [
+            { id: 'settings', workspaceId: 'w', customTitle: 'Fix settings layout' },
+        ]);
+        const results = rankQuickSwitcherItems(items, query);
+        expect(results[0].item.key).toBe('page:admin');
+        expect(results.some(r => r.item.key === 'chat:settings')).toBe(true);
+        expect(results.some(r => r.item.hash === '#admin/settings/appearance')).toBe(false);
+        // Removing the secondary line must leave exactly the same matches.
+        const withoutDetails = items.map(item => item.queryOnly || item.queryLabel ? { ...item, detail: undefined } : item);
+        expect(results.map(r => r.item.key)).toEqual(rankQuickSwitcherItems(withoutDetails, query).map(r => r.item.key));
+    });
+
+    it('ranks a chat title before a settings keyword even when the page was just used', () => {
+        const items = buildQuickSwitcherItems([], [{ id: 'theme', workspaceId: 'w', customTitle: 'theme' }]);
+        const appearance = items.find(item => item.hash === '#admin/settings/appearance')!;
+        appearance.lastUsed = Date.now();
+        expect(rankQuickSwitcherItems(items, 'theme')[0].item.key).toBe('chat:theme');
+    });
+
     it('builds workspace, chat and page items with their hashes', () => {
         const items = buildQuickSwitcherItems(
             [ws('ws-1', 'shortcuts'), ws('remote:abc', 'api', { serverKind: 'url', serverLabel: 'Box', online: false, workspaceId: 'w9' })],
@@ -90,7 +138,8 @@ describe('buildQuickSwitcherItems', () => {
         const items = buildQuickSwitcherItems([], [], { projectsShell: true });
         expect(items.find(item => item.label === 'New chat')?.hash).toBe('#repos/global-workspace-00/chats');
         expect(items.find(item => item.label === 'Scheduled')?.hash).toBe('#scheduled');
-        expect(items.some(item => item.hash === '#logs')).toBe(false);
+        expect(rankQuickSwitcherItems(items, '').some(r => r.item.hash === '#logs')).toBe(false);
+        expect(rankQuickSwitcherItems(items, 'logs').some(r => r.item.hash === '#logs')).toBe(true);
     });
     it('skips archived, child and malformed chats and falls back to a title', () => {
         const items = buildQuickSwitcherItems([], [
@@ -144,7 +193,7 @@ describe('rankQuickSwitcherItems', () => {
         ]);
         const results = rankQuickSwitcherItems(used, '', undefined, now);
         expect(results.slice(0, 3).map(r => [r.item.key, r.section])).toEqual([
-            ['chat:old', 'Recents'], ['workspace:w2', 'Recents'], ['page:admin', 'Recents'],
+            ['chat:old', 'Recents'], ['workspace:w2', 'Recents'], ['page:admin/server', 'Recents'],
         ]);
         expect(results[3]).toMatchObject({ item: { key: 'chat:new' }, section: 'Recents' });
         expect(results.at(-1)).toMatchObject({ item: { key: 'workspace:w1' }, section: 'Projects & repos' });
@@ -283,7 +332,7 @@ describe('project sandbox threads', () => {
         });
         const narrow = buildQuickSwitcherItems([], [], { sandboxThreads: threads, wide: false });
         expect(narrow.find(i => i.key === 'chat:child')?.hash).toBe('#repos/group-coc/remote-chats/link1/child');
-        expect(rankQuickSwitcherItems(items, 'restart').map(r => r.item.key)).toEqual(['chat:remote-chat']);
+        expect(rankQuickSwitcherItems(items, 'restart').map(r => r.item.key)).toEqual(['chat:remote-chat', 'page:admin/server']);
     });
 
     it('opens a local sandbox chat as the project\'s thread instead of its sandbox workspace', () => {

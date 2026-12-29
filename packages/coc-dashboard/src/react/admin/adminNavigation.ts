@@ -261,6 +261,10 @@ const PAGE_KEYWORDS: Record<string, string> = {
     'tool:stats': 'tokens spend usage',
 };
 
+export function getAdminPageKeywords(key: string): string {
+    return PAGE_KEYWORDS[key] ?? '';
+}
+
 /** Pages whose name or keywords match every search term. */
 export function findAdminPages(groups: readonly AdminNavGroup[], terms: readonly string[]): AdminNavItem[] {
     if (terms.length === 0) return [];

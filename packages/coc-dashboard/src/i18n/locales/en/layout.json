@@ -1,4 +1,6 @@
 {
+    "settingsPage": "Settings",
+    "pluginsAndSkills": "Plugins & Skills",
     "mobileNavigation": "Mobile navigation",
     "artifact": "Artifact",
     "readOnlyChat": "Read-only chat.",

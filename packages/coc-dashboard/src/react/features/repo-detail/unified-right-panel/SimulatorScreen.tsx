@@ -20,6 +20,17 @@ export function useSimulatorScreen(connection: ServerBrowserConnection | undefin
     return screen;
 }
 
+/** A device's edge around a screen of these proportions. */
+export function SimulatorFrame({ family, width, height, style, className = '', children }: { family: Family; width: number; height: number; style?: CSSProperties; className?: string; children: ReactNode }) {
+    const corner = CORNER[family] * Math.min(width, height);
+    const corners = { borderRadius: `${corner / width}% / ${corner / height}%` };
+    return (
+        <div className={`bg-black p-1.5 shadow-xl ring-2 ring-[#6e6e73] ${className}`} style={{ ...corners, ...style }}>
+            <div className="relative h-full overflow-hidden" style={{ ...corners, aspectRatio: `${width} / ${height}` }}>{children}</div>
+        </div>
+    );
+}
+
 /** The simulator's screen alone, cut out of its page, in a frame that fills `style`. */
 export function SimulatorScreen({ screen, family, page, style, children, ...view }: Omit<ServerBrowserViewProps, 'page' | 'shown'> & {
     screen: BrowserStreamScreen | undefined;
@@ -32,17 +43,13 @@ export function SimulatorScreen({ screen, family, page, style, children, ...view
 }) {
     const percent = (part: number, whole: number) => `${100 * part / whole}%`;
     const { x, y, width, height, page: from } = screen ?? { x: 0, y: 0, ...page, page };
-    const corner = CORNER[family] * Math.min(width, height);
-    const corners = { borderRadius: `${corner / width}% / ${corner / height}%` };
     return (
-        <div className={`bg-black p-1.5 shadow-xl ring-2 ring-[#6e6e73] ${screen ? '' : 'invisible'}`} style={{ ...corners, ...style }}>
-            <div className="relative h-full overflow-hidden" style={{ ...corners, aspectRatio: `${width} / ${height}` }}>
-                {/* The whole page, moved so that only the screen is seen. */}
-                <div className="absolute flex" style={{ left: percent(-x, width), top: percent(-y, height), width: percent(from.width, width), height: percent(from.height, height) }}>
-                    <ServerBrowserView {...view} page={page} />
-                </div>
-                {children}
+        <SimulatorFrame family={family} width={width} height={height} style={style} className={screen ? '' : 'invisible'}>
+            {/* The whole page, moved so that only the screen is seen. */}
+            <div className="absolute flex" style={{ left: percent(-x, width), top: percent(-y, height), width: percent(from.width, width), height: percent(from.height, height) }}>
+                <ServerBrowserView {...view} page={page} />
             </div>
-        </div>
+            {children}
+        </SimulatorFrame>
     );
 }

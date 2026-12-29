@@ -2034,7 +2034,9 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
 
     // One bundle feeding both the built-in header and `onHeaderMetadataChange`,
     // so the visible header and the published metadata can never diverge.
+    const app = useMemo(() => serverPages?.openApp && { chat: serverPages.chat, openApp: serverPages.openApp }, [serverPages]);
     const headerMetadata: ChatHeaderMetadata = useMemo(() => ({
+        app,
         metadataProcess,
         turnsCount: turns.length,
         isPending,
@@ -2042,7 +2044,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         forking,
         onStartFreshSameContext,
         startingFreshSameContext,
-    }), [metadataProcess, turns.length, isPending, task?.status, handleFork, forking, onStartFreshSameContext, startingFreshSameContext]);
+    }), [app, metadataProcess, turns.length, isPending, task?.status, handleFork, forking, onStartFreshSameContext, startingFreshSameContext]);
 
     const onHeaderMetadataChangeRef = useRef(onHeaderMetadataChange);
     onHeaderMetadataChangeRef.current = onHeaderMetadataChange;
@@ -2074,6 +2076,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     metadataProcess={headerMetadata.metadataProcess}
                     planPath={effectivePlanPath}
                     createdFiles={displayFiles}
+                    app={headerMetadata.app}
                     pinnedFile={pinnedFile}
                     onBack={onBack}
                     variant={variant}

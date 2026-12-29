@@ -14,7 +14,7 @@ import { NativeViewNavButtons, nativeViewToolbar, nativeViewToolbarButton } from
 import { ServerBrowserView } from './ServerBrowserView';
 import { RemotePageBadge, ServerPreviewOffer, useChatServerName } from './ServerPreviewOffer';
 import { SimulatorPane } from './SimulatorPane';
-import { SimulatorPicker } from './SimulatorPicker';
+import { SimulatorStart } from './SimulatorStart';
 import { acquireServerBrowser, appViewId, bindServerBrowserPage, boundServerBrowserChat, closeServerBrowserPage, shownChatElsewhere, shownServerBrowserChat, signInServerName, subscribeShownServerBrowserChats, type ServerBrowserChat, type ServerBrowserConnection } from './serverBrowser';
 import { useServerBrowser } from './useServerBrowserChat';
 import { serverBrowserAnnotation } from './serverBrowserAnnotation';
@@ -88,7 +88,7 @@ function ConnectedTab({ connection, viewId, tabId, url, start, active, visible, 
     // The page of an app that does not run is dead.
     const tab = showsApp && app?.status !== 'running' ? undefined : tabs?.find(candidate => candidate.id === viewId);
     const simulator = showsApp && tab ? app?.simulator : undefined;
-    const appStopped = !app || app.status === 'stopped' || app.status === 'failed';
+    const canAttach = simulators && !simulator && (!app || app.status === 'stopped' || app.status === 'failed' || app.attached);
     const [error, setError] = useState<string | null>(null);
     const [menuOpen, setMenuOpen] = useState(false);
     const server = useChatServerName(connection.chat);
@@ -204,7 +204,7 @@ function ConnectedTab({ connection, viewId, tabId, url, start, active, visible, 
             </div>}
             {showsApp && connected && (apps
                 ? <AppPreviewBar connection={connection} viewId={viewId} app={app} onStart={() => setError(null)}>
-                    {simulators && appStopped && <div className="flex flex-shrink-0 px-3 py-2"><SimulatorPicker connection={connection} viewId={viewId} onAct={() => setError(null)} /></div>}
+                    {canAttach && <SimulatorStart connection={connection} viewId={viewId} app={app} onError={setError} />}
                 </AppPreviewBar>
                 : <div role="status" className="px-3 py-1.5 text-[11px] text-ink-soft dark:text-ink-dark-muted">{tr('repoDetail.appPreviewsAreTurnedOff')}</div>)}
             {tab?.signedIn && (
@@ -229,7 +229,7 @@ function ConnectedTab({ connection, viewId, tabId, url, start, active, visible, 
                     {!tab && connected && wanted.current && !signedIn.current && <button className={nativeViewToolbarButton} type="button" onClick={() => go(wanted.current!)}>{tr('repoDetail.openAgain')}</button>}
                 </div>
             )}
-            {tab && simulator && <SimulatorPane key={simulator.udid} connection={connection} viewId={viewId} simulator={simulator} shown={active && visible} onAct={() => setError(null)} />}
+            {tab && simulator && <SimulatorPane key={simulator.udid} connection={connection} viewId={viewId} simulator={simulator} shown={active && visible} onAct={() => setError(null)} onError={setError} />}
             {tab && !simulator && (
                 <div className="flex min-h-0 flex-1">
                     <ServerBrowserView connection={connection} tab={viewId} shown={active && visible} />

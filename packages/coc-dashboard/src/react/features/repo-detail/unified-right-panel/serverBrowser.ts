@@ -262,6 +262,8 @@ export function closeServerBrowserPage(viewId: string): void {
 /** The chats on screen beside each panel, newest last. `unknown` while the owning server's setting loads. */
 interface ShownChat {
     scope: string;
+    /** It is a thread shown in the panel, over its main chat's tabs. */
+    inPanel?: boolean;
     chat: ServerBrowserChat;
     state: 'off' | 'unknown' | 'on';
     /** The server accepts shared sign-ins. */
@@ -288,9 +290,14 @@ export function subscribeShownServerBrowserChats(listener: () => void): () => vo
     return () => { shownListeners.delete(listener); };
 }
 
+/** The chat the user looks at: a thread in the panel before the chat beside it. */
+function newest(chats: readonly ShownChat[]): ShownChat | undefined {
+    return chats.filter(entry => entry.inPanel).at(-1) ?? chats.at(-1);
+}
+
 /** The newest chat beside the panel that can use its server's browser. */
 export function shownServerBrowserChat(scope: string): ShownChat | undefined {
-    return shownChats.filter(entry => entry.scope === scope && entry.state !== 'off').at(-1);
+    return newest(shownChats.filter(entry => entry.scope === scope && entry.state !== 'off'));
 }
 
 /** Whether the chat's pages load on another computer than this one. */
@@ -300,7 +307,7 @@ export function isChatElsewhere(chat: ServerBrowserChat): boolean {
 
 /** The newest chat beside the panel that runs on another computer. */
 export function shownChatElsewhere(scope: string): ServerBrowserChat | undefined {
-    return shownChats.filter(entry => entry.scope === scope && isChatElsewhere(entry.chat)).at(-1)?.chat;
+    return newest(shownChats.filter(entry => entry.scope === scope && isChatElsewhere(entry.chat)))?.chat;
 }
 
 /**

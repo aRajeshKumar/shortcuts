@@ -9,6 +9,7 @@ import { ChatMetadataButton, type ChatHeaderMetadata } from '../chat/conversatio
 import { ThreadStageDot } from './ThreadStateDot';
 import type { ThreadStage } from './projectsModel';
 import { RunLocationIcon, type RunLocation } from './RunLocationIcon';
+import { SimulatorButton } from '../repo-detail/unified-right-panel/SimulatorButton';
 import { tr } from '../../../i18n';
 import type { ChatTopic } from '@plusplusoneplusplus/coc-api';
 import { ChatTitleIcon } from './ChatTitleIcon';
@@ -88,6 +89,7 @@ export function ThreadPanelHeader({ dragId, title, topic, stage, failed = false,
                 <div className="ml-auto flex min-w-0 items-center gap-1">
                     {location && <RunLocationIcon location={location} focusable className="mx-0.5" testId="projects-panel-thread-location" />}
                     {actionsRef && <div ref={actionsRef} className="flex flex-none items-center gap-1 empty:hidden" data-testid="projects-panel-thread-actions" />}
+                    {meta?.app && <SimulatorButton {...meta.app} className={ICON_BUTTON} />}
                     {onTogglePin && (
                         <button type="button" onClick={onTogglePin} aria-pressed={pinned} aria-label={pinned ? tr('projects.unpinThread') : tr('projects.pinThread')} title={pinned ? tr('projects.unpin') : tr('projects.pin')}
                             data-testid="projects-panel-pin" className={ICON_BUTTON}>

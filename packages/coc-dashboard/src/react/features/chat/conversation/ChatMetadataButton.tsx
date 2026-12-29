@@ -6,6 +6,7 @@
  * rules for when the icon appears live in one place and can't drift apart per surface.
  */
 
+import type { SimulatorButtonProps } from '../../repo-detail/unified-right-panel/SimulatorButton';
 import { ConversationMetadataPopover, type MetaRow } from './ConversationMetadataPopover';
 import { readBotControl } from '../../../utils/botControl';
 
@@ -20,6 +21,8 @@ export interface ChatHeaderMetadata {
     forking?: boolean;
     onStartFreshSameContext?: () => Promise<boolean> | boolean | void;
     startingFreshSameContext?: boolean;
+    /** Where the chat's app can be shown. */
+    app?: SimulatorButtonProps;
 }
 
 export interface ChatMetadataButtonProps extends ChatHeaderMetadata {

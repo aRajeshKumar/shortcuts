@@ -22,6 +22,7 @@ import {
     CodeIcon, CopyIcon, ExportIcon, FloatIcon, ForkIcon, NewChatIcon, NoteIcon,
     PinIcon, PopOutIcon, SelectIcon, UnpinIcon, ArchiveIcon, UnarchiveIcon, TrashIcon,
 } from './icons/ChatMenuIcons';
+import { SimulatorButton, type SimulatorButtonProps } from '../repo-detail/unified-right-panel/SimulatorButton';
 import { tr } from '../../../i18n';
 
 /**
@@ -105,6 +106,8 @@ export interface ChatHeaderProps {
      * cwd, host, created/updated, stored summary.
      */
     metadataExtraRows?: MetaRow[];
+    /** Where the chat's app can be shown. */
+    app?: SimulatorButtonProps;
     /** Persisted pin state of the conversation (drives the Pin / Unpin overflow action). */
     isPinned?: boolean;
     /** True while a pin/unpin request is in flight. */
@@ -356,6 +359,7 @@ export function ChatHeader({
     startingFreshSameContext = false,
     viewToggle,
     metadataExtraRows,
+    app,
     isPinned = false,
     pinPending = false,
     onTogglePin,
@@ -560,6 +564,7 @@ export function ChatHeader({
                     `.chat-header .actions` `gap:2px` in the mockup). `flex-wrap` lets the cluster wrap to a second
                     line on extremely narrow mobile widths instead of horizontally overflowing. */}
                 <div className="inline-flex items-center gap-0.5 flex-wrap justify-end flex-shrink-0">
+                {app && <SimulatorButton {...app} className={ICON_BTN_CLASS} />}
                 {/* Explorer toggle — persistent across header widths. */}
                 {onToggleExplorer && (
                     <button

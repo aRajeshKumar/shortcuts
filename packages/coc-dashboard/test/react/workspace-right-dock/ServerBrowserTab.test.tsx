@@ -6,6 +6,7 @@ import { BROWSER_STREAM_OFF, type BrowserStreamApp, type BrowserStreamClientMess
 import { BrowserTab } from '../../../src/react/features/repo-detail/unified-right-panel/ServerBrowserTab';
 import { UnifiedPanelHostProvider } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
 import { PagePreview } from '../../../src/react/features/repo-detail/unified-right-panel/PagePreview';
+import { SimulatorButton } from '../../../src/react/features/repo-detail/unified-right-panel/SimulatorButton';
 import { SimulatorPhone } from '../../../src/react/features/repo-detail/unified-right-panel/SimulatorPhone';
 import { useServerBrowserChat } from '../../../src/react/features/repo-detail/unified-right-panel/useServerBrowserChat';
 import { bindServerBrowserPage, closeServerBrowserPage, shownServerBrowserChat } from '../../../src/react/features/repo-detail/unified-right-panel/serverBrowser';
@@ -14,7 +15,8 @@ import { formatBrowserAnnotationChips, getBrowserAnnotationChips, resetBrowserAn
 import { subscribeWorkspaceDockReveal } from '../../../src/react/features/repo-detail/WorkspaceDockToggle';
 
 const mocks = vi.hoisted(() => ({ enabled: undefined as boolean | undefined, signIns: false, apps: false, outside: false, desktop: true, remote: true, serverKind: 'ssh', shareSignIn: vi.fn(), openExternal: vi.fn(), configListeners: new Set<() => void>() }));
-const api = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn(), resolve: vi.fn() }));
+const api = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn(), resolve: vi.fn(), sendMessage: vi.fn() }));
+vi.mock('../../../src/react/api/chatMessages', () => ({ chatMessages: () => api }));
 vi.mock('../../../src/react/api/comments', () => ({ commentsApi: () => api }));
 vi.mock('../../../src/react/api/runtimeConfig', async importOriginal => ({
     ...await importOriginal<typeof import('../../../src/react/api/runtimeConfig')>(),
@@ -553,6 +555,7 @@ describe('useServerBrowserChat', () => {
             ws.receive({ type: 'tabs', tabs: [page(viewId)], apps: true, simulators: true });
             ws.receive({ type: 'app', status: 'running', command: '', attached: true, simulator, url: 'http://localhost:3000/' });
             ws.receive({ type: 'screen', tab: viewId, x: 200, y: 50, width: 300, height: 600, page: { width: 700, height: 700 } });
+            ws.sent.length = 0;
             return ws;
         };
         const choose = (menu: string | RegExp, ...items: string[]) => {
@@ -562,14 +565,23 @@ describe('useServerBrowserChat', () => {
 
         it('attaches one of the Mac\'s, adds one, and says what a Mac without any needs', async () => {
             const ws = await opened();
-            choose(/^Attach simulator/);
             expect(asked(ws)).toEqual([{ action: 'list' }]);
-            ws.receive({ type: 'simulators', tab: viewId, devices: [{ ...IPHONE, running: false }, { ...IPHONE, udid: 'U2', name: 'iPad' }] });
+            expect(screen.queryByRole('button', { name: 'Attach simulator' })).toBeNull();
+            ws.receive({ type: 'simulators', tab: viewId, devices: [{ ...IPHONE, running: false }, { ...IPHONE, udid: 'U2', name: 'iPad', family: 'tablet' }] });
+            // One that is on already is offered first; picking another only draws it.
+            expect(screen.getByRole('heading')).toHaveTextContent('iPad');
+            choose(/^iPad/);
             expect(screen.getByRole('menuitem', { name: /iPad.*running/ })).toBeInTheDocument();
             fireEvent.click(screen.getByRole('menuitem', { name: /iPhone 17/ }));
+            expect(screen.getByRole('heading')).toHaveTextContent('iPhone 17');
+            expect(asked(ws).some(({ action }) => action === 'attach')).toBe(false);
+            fireEvent.click(screen.getByRole('button', { name: 'Attach simulator' }));
             expect(asked(ws).at(-1)).toEqual({ action: 'attach', device: 'U1' });
+            ws.receive({ type: 'app', status: 'starting', command: '', attached: true, simulator: IPHONE });
+            expect(screen.getByRole('button', { name: 'Starting' })).toBeDisabled();
+            ws.receive({ type: 'app', status: 'stopped', command: '', simulator: IPHONE });
 
-            choose(/^Attach simulator/, 'Add simulator');
+            choose(/^iPhone 17/, 'Add simulator');
             expect(asked(ws).at(-1)).toEqual({ action: 'kinds' });
             ws.receive({ type: 'simulatorKinds', tab: viewId, systems: [{ id: 'ios', name: 'iOS 26.0', kinds: [{ id: 'k1', name: 'iPhone 17' }, { id: 'k2', name: 'iPad' }] }] });
             fireEvent.change(screen.getByLabelText('Device type'), { target: { value: 'k2' } });
@@ -578,6 +590,29 @@ describe('useServerBrowserChat', () => {
 
             ws.receive({ type: 'simulators', tab: viewId, devices: [], setup: { xcode: true, ios: false } });
             expect(screen.getByTestId('simulator-setup')).toHaveTextContent(/✓ Install Xcode.*○ Download iOS/);
+        });
+
+        it('asks the chat\'s agent to build and run the app in it', async () => {
+            const ws = await opened();
+            ws.receive({ type: 'simulators', tab: viewId, devices: [IPHONE] });
+            api.sendMessage.mockRejectedValueOnce(new Error('The chat is gone'));
+            fireEvent.click(screen.getByText('Ask AI to run'));
+            await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('The chat is gone'));
+            fireEvent.click(screen.getByText('Ask AI to run'));
+            expect(await screen.findByText('Asked')).toBeDisabled();
+            expect(screen.queryByRole('alert')).toBeNull();
+            expect(api.sendMessage).toHaveBeenLastCalledWith('p', { content: expect.stringMatching(/iPhone 17 \(iOS 26\.0\) with app_preview, device U1/), deliveryMode: 'enqueue' }, { workspace: 'ws' });
+        });
+
+        it('opens from a button in the chat\'s header, where there are simulators', async () => {
+            const openApp = vi.fn();
+            render(<SimulatorButton chat={chat} openApp={openApp} className="" />);
+            const ws = await socket();
+            ws.receive({ type: 'tabs', tabs: [], apps: true });
+            expect(screen.queryByRole('button')).toBeNull();
+            ws.receive({ type: 'tabs', tabs: [], apps: true, simulators: true });
+            fireEvent.click(screen.getByRole('button', { name: 'iOS Simulator' }));
+            expect(openApp).toHaveBeenCalledOnce();
         });
 
         it('drives the simulator with its buttons, menus and keys', async () => {

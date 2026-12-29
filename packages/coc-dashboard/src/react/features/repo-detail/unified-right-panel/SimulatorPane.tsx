@@ -12,6 +12,7 @@ import type { ServerBrowserConnection } from './serverBrowser';
 import { SimulatorMenu, choice, separator } from './SimulatorMenu';
 import { SimulatorDrawing, SimulatorNoteForm, addSimulatorNote, newSimulatorNotes, type SimulatorShot } from './SimulatorNote';
 import { SimulatorPicker, simulatorField } from './SimulatorPicker';
+import { SimulatorAskToRun } from './SimulatorStart';
 import { SimulatorScreen, useSimulatorScreen } from './SimulatorScreen';
 
 /** Sides of the square page that shows the simulator, so that turning it or moving the panel's edge changes little. */
@@ -65,13 +66,14 @@ function save(url: string, name: string) {
 }
 
 /** The simulator a chat shows: its screen, and what Apple's Simulator app offers around it. */
-export function SimulatorPane({ connection, viewId, simulator, shown, onAct }: {
+export function SimulatorPane({ connection, viewId, simulator, shown, onAct, onError }: {
     connection: ServerBrowserConnection;
     viewId: string;
     simulator: Simulator;
     shown: boolean;
     /** The user asks for something new. */
     onAct(): void;
+    onError(message: string | null): void;
 }) {
     const { chat } = connection;
     const { family } = simulator;
@@ -240,8 +242,10 @@ export function SimulatorPane({ connection, viewId, simulator, shown, onAct }: {
                 <SimulatorMenu label={tr('repoDetail.simulatorView')} items={view} />
                 <span className="flex-1" />
                 <button type="button" className={nativeViewIconButton} aria-label={tr('repoDetail.simulatorZoomOut')} title={tr('repoDetail.simulatorZoomOut')} disabled={!step(-1)} onClick={() => setZoom(step(-1))}>−</button>
+                <button type="button" className={nativeViewToolbarButton} disabled={zoom === 1} onClick={() => setZoom(1)}>{tr('repoDetail.simulatorFit')}</button>
                 <button type="button" className={nativeViewIconButton} aria-label={tr('repoDetail.simulatorZoomIn')} title={tr('repoDetail.simulatorZoomIn')} disabled={!step(1)} onClick={() => setZoom(step(1))}>+</button>
                 <button type="button" className={nativeViewToolbarButton} disabled={!screen} onClick={() => look()}>{tr('repoDetail.simulatorAsk')}</button>
+                <SimulatorAskToRun connection={connection} device={simulator} onError={onError} />
             </div>
             <div ref={area} className="relative flex min-h-0 flex-1 overflow-auto bg-[#f0f0f2] dark:bg-[#181818]">
                 <SimulatorScreen

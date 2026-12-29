@@ -17,7 +17,7 @@ interface AppPreviewBarProps {
     viewId: string;
     app: BrowserStreamApp | null;
     onStart(): void;
-    /** Goes above the output. */
+    /** Another way to start, which goes above the output. */
     children?: ReactNode;
 }
 
@@ -41,7 +41,7 @@ export function AppPreviewBar({ connection, viewId, app, onStart, children }: Ap
     // The command does not run while the chat only shows a simulator.
     const live = !app?.attached && (status === 'starting' || status === 'running');
     // Until the page is there, the output is all there is to see.
-    const outputShown = showOutput || (output !== '' && status !== 'running');
+    const outputShown = showOutput || (output !== '' && status !== 'running' && !(app?.attached && status === 'starting'));
     useLayoutEffect(() => { if (outputShown && pane.current) pane.current.scrollTop = pane.current.scrollHeight; }, [outputShown, output]);
 
     const start = (command?: string) => {
@@ -66,7 +66,8 @@ export function AppPreviewBar({ connection, viewId, app, onStart, children }: Ap
                             aria-label={tr('repoDetail.appCommand')}
                             placeholder="npm run dev -- --port {port}"
                             spellCheck={false}
-                            autoFocus={!command && !app?.attached}
+                            title={tr('repoDetail.appCommandHelp')}
+                            autoFocus={!command && !app?.attached && !children}
                             value={command}
                             onChange={event => setTyped(event.target.value)}
                         />
@@ -84,7 +85,7 @@ export function AppPreviewBar({ connection, viewId, app, onStart, children }: Ap
                     <button type="button" className={nativeViewToolbarButton} onClick={() => connection.send({ type: 'app', action: 'stop' })}>{tr('repoDetail.stop')}</button>
                 )}
             </form>
-            {!live && !app?.attached && command.trim() === '' && (
+            {!live && !app?.attached && !children && command.trim() === '' && (
                 <p className="px-3 py-2 text-[11px] text-ink-soft dark:text-ink-dark-muted">{tr('repoDetail.appCommandHelp')}</p>
             )}
             {status === 'failed' && app?.error && (
@@ -96,7 +97,7 @@ export function AppPreviewBar({ connection, viewId, app, onStart, children }: Ap
                     ref={pane}
                     tabIndex={0}
                     aria-label={tr('repoDetail.appOutput')}
-                    className={`m-0 min-h-0 overflow-auto whitespace-pre-wrap break-words bg-[#f8f8f8] px-3 py-2 font-mono text-[11px] dark:bg-[#181818] ${status === 'running' ? 'max-h-[40%] flex-shrink-0 border-b border-[#e5e5e5] dark:border-[#333]' : 'flex-1'}`}
+                    className={`m-0 min-h-0 overflow-auto whitespace-pre-wrap break-words bg-[#f8f8f8] px-3 py-2 font-mono text-[11px] dark:bg-[#181818] ${status === 'running' || children ? 'max-h-[40%] flex-shrink-0 border-b border-[#e5e5e5] dark:border-[#333]' : 'flex-1'}`}
                     data-testid="app-preview-output"
                 >{stripAnsi(output)}</pre>
             )}

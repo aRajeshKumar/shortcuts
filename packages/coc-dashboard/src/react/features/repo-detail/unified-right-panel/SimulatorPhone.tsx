@@ -12,7 +12,7 @@ const BUTTON = 'flex h-7 w-7 items-center justify-center rounded-full bg-black/6
 /** Views of apps whose phone the user hid. */
 const hidden = new Set<string>();
 
-/** The iPhone Simulator a chat's app runs in, over the chat until the App tab shows it. */
+/** The simulator a chat's app runs in, over the chat until the App tab shows it. */
 export function SimulatorPhone({ chat, openApp }: { chat: ServerBrowserChat; openApp(): void }) {
     const connection = useServerBrowser(chat);
     return connection && <WhileRunning connection={connection} openApp={openApp} />;

@@ -12,13 +12,17 @@ export const simulatorField = 'w-full rounded border border-line bg-white px-2 p
 interface SimulatorPickerProps {
     connection: ServerBrowserConnection;
     viewId: string;
-    /** The simulator the chat shows; without one, picking attaches the first. */
+    /** The simulator the chat shows. */
     simulator?: BrowserStreamApp['simulator'];
+    /** The one to attach, while the chat shows none. */
+    picked?: BrowserStreamDevice;
+    /** Without it, picking attaches. */
+    onPick?(udid: string): void;
     onAct(): void;
 }
 
 /** The menu of the Mac's simulators, or what that Mac still needs to have some. */
-export function SimulatorPicker({ connection, viewId, simulator, onAct }: SimulatorPickerProps) {
+export function SimulatorPicker({ connection, viewId, simulator, picked, onPick, onAct }: SimulatorPickerProps) {
     const [devices, setDevices] = useState<BrowserStreamDevice[]>();
     const [setup, setSetup] = useState<{ xcode: boolean; ios: boolean }>();
     const [systems, setSystems] = useState<SimulatorSystem[]>();
@@ -32,11 +36,15 @@ export function SimulatorPicker({ connection, viewId, simulator, onAct }: Simula
         else if (message.type === 'simulatorKinds') setSystems(message.systems);
     }), [connection]);
 
+    const chosen = simulator ?? picked;
     const items: ContextMenuItem[] = [
         ...(devices ?? []).map(device => choice(
             tr(device.running ? 'repoDetail.simulatorListedRunning' : 'repoDetail.simulatorListed', { name: device.name, os: device.os }),
-            device.udid === simulator?.udid,
-            () => { if (device.udid !== simulator?.udid) act({ action: 'attach', device: device.udid }); },
+            device.udid === chosen?.udid,
+            () => {
+                if (onPick) onPick(device.udid);
+                else if (device.udid !== chosen?.udid) act({ action: 'attach', device: device.udid });
+            },
         )),
         ...(devices ? [] : [{ label: tr('common.loading'), disabled: true, onClick: () => {} }]),
         ...(devices?.length ? [separator] : []),
@@ -49,10 +57,10 @@ export function SimulatorPicker({ connection, viewId, simulator, onAct }: Simula
     return (
         <div className="flex min-w-0 flex-col items-start gap-2">
             <SimulatorMenu
-                label={simulator ? `${simulator.name} ▾` : `${tr('repoDetail.simulatorAttach')} ▾`}
+                label={`${chosen ? `${chosen.name}  ${chosen.os}` : tr('repoDetail.simulatorDevice')} ▾`}
                 items={items}
                 onOpen={() => act({ action: 'list' })}
-                className={`max-w-full truncate rounded-full px-3 py-1 text-xs hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:hover:bg-[#37373d] ${simulator ? 'font-medium' : 'border border-line dark:border-line-dark'}`}
+                className={`max-w-full truncate rounded-full px-3 py-1 text-xs hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:hover:bg-[#37373d] font-medium`}
             />
             {setup && (
                 <ul className="m-0 list-none space-y-1 p-0 text-[11px]" data-testid="simulator-setup">

@@ -57,6 +57,7 @@ export function useServerBrowserChat(workspaceId: string | undefined, routingRef
     const guest = useCanvasTabGuestHost();
     const host = panel ?? guest;
     const scope = host?.workspaceId;
+    const inPanel = !panel && guest !== null;
     const panelChatId = host?.chatId ?? null;
     const settings = useServerSettings(routingRef, BROWSER_SETTINGS);
     const enabled = settings?.enabled;
@@ -69,8 +70,8 @@ export function useServerBrowserChat(workspaceId: string | undefined, routingRef
 
     useEffect(() => {
         if (!scope || !chat) return;
-        return showServerBrowserChat({ scope, chat, state: enabled ? 'on' : enabled === false ? 'off' : 'unknown', signIns, apps, outside });
-    }, [scope, chat, enabled, signIns, apps, outside]);
+        return showServerBrowserChat({ scope, inPanel, chat, state: enabled ? 'on' : enabled === false ? 'off' : 'unknown', signIns, apps, outside });
+    }, [scope, inPanel, chat, enabled, signIns, apps, outside]);
 
     const openTab = useCallback((viewId: string, page?: BrowserStreamTab, options?: OpenUnifiedPanelTabOptions) => {
         if (!scope || !chat) return;

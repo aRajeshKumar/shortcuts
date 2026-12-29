@@ -118,7 +118,14 @@ describe('the app of the chat on screen', () => {
         renderMenu();
         expect(screen.queryByTestId('unified-panel-open-app')).toBeNull();
         let hide = () => {};
-        act(() => { hide = showServerBrowserChat({ scope: WS, chat, state: 'on', apps: true }); });
+        act(() => {
+            const hides = [
+                // A thread in the panel is the chat on screen, also when its main chat came later.
+                showServerBrowserChat({ scope: WS, inPanel: true, chat, state: 'on', apps: true }),
+                showServerBrowserChat({ scope: WS, chat: { ...chat, processId: 'main' }, state: 'on', apps: true }),
+            ];
+            hide = () => hides.forEach(stop => stop());
+        });
         const [onOpenResource, onClose] = [vi.fn(), vi.fn()];
         cleanup();
         renderMenu({ onOpenResource, onClose });

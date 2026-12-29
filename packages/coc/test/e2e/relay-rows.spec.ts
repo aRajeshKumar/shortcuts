@@ -71,9 +71,14 @@ test('orchestrator and thread messages render as Sent to / From / Result from ro
         'Sent to Build the CoC iOS app· Task: make the chat-open latency fix.',
         'From Build the CoC iOS app· PR 1356 is merged to main. PR 1353 broke one e2e test; may I open a small PR?',
         'Sent to Build the CoC iOS app· Yes, open it now.',
-        'Result from Build the CoC iOS app']);
-    // A thread's result is what the user waits for: it shows open, without a click.
-    await expect(page.getByTestId('relay-row-summary').last()).toHaveAttribute('aria-expanded', 'true');
+        'Result from Build the CoC iOS app· PR 1356 merged; the e2e fix is PR 1357.']);
+    // Thread results start folded, with their reply available in the preview.
+    const result = page.getByTestId('relay-row-summary').last();
+    await expect(result).toHaveAttribute('aria-expanded', 'false');
+    await expect(result.getByTestId('relay-row-preview')).toContainText('PR 1356 merged; the e2e fix is PR 1357.');
+    await expect(result.locator('xpath=..').getByTestId('relay-item')).toHaveCount(0);
+    await result.click();
+    await expect(result).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByTestId('relay-item')).toContainText('PR 1356 merged; the e2e fix is PR 1357.');
 });
 

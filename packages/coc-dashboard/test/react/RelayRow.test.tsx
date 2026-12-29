@@ -245,10 +245,11 @@ describe('RelayRow', () => {
         expect(chip.parentElement!.parentElement!.className).toContain('flex');
     });
 
-    it('opens a lone thread result by default with a done or failed dot; other messages start folded', () => {
+    it('folds a lone thread result by default, with a done or failed dot; opening it shows the text', () => {
         const result = { key: 'r', kind: 'result' as const, target: { orchestrator: false, title: 'Fix Safari export' }, content: 'Merged PR 12.' };
         const { unmount } = render(<RelayRow items={[result]} />);
-        expect(screen.getByTestId('relay-row-summary').getAttribute('aria-expanded')).toBe('true');
+        expect(screen.getByTestId('relay-row-summary').getAttribute('aria-expanded')).toBe('false');
+        fireEvent.click(screen.getByTestId('relay-row-summary'));
         expect(screen.getByTestId('relay-item').textContent).toContain('Merged PR 12.');
         expect(document.querySelector('[data-mark]')?.getAttribute('data-mark')).toBe('done');
         unmount();
@@ -409,6 +410,7 @@ describe('a thread waiting on the user', () => {
         render(<ConversationTurnBubble turn={{ role: 'user', content, timeline: [] } as any} />);
         expect(document.querySelector('[data-mark="waiting"]')).not.toBeNull();
         expect(screen.getByTestId('relay-row-waiting').textContent).toContain('Needs your answer');
+        fireEvent.click(screen.getByTestId('relay-row-summary'));
         expect(screen.getByTestId('relay-item-text').textContent).toContain('Postgres or SQLite?');
         expect(screen.queryByTestId('relay-row-error')).toBeNull();
     });

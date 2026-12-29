@@ -158,10 +158,9 @@ function RelayBody({ item, wsId }: { item: RelayItem; wsId?: string }) {
     );
 }
 
-/** Results and received images open by default so the payload is visible. */
+/** Received images open by default so the payload is visible; results stay collapsed to a preview. */
 function opensByDefault(items: RelayItem[]): boolean {
-    return items.length === 1 && ((items[0].kind === 'result' && !!items[0].content)
-        || (items[0].kind === 'from' && !!items[0].images?.length));
+    return items.length === 1 && items[0].kind === 'from' && !!items[0].images?.length;
 }
 
 export function RelayRow({ items, wsId, defaultOpen, hideSummary }: {

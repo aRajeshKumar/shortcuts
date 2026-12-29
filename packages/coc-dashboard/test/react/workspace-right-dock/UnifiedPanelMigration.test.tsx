@@ -41,6 +41,7 @@ vi.mock('../../../src/react/features/repo-detail/explorer/PreviewPane', () => ({
     PreviewPane: ({ filePath }: { filePath: string }) => <div data-testid={`mock-preview-${filePath}`} />,
 }));
 vi.mock('../../../src/react/repos/cloneRegistry', () => ({
+    resolveCloneRoute: () => ({ kind: 'local' }),
     subscribeCloneBaseUrl: () => () => {},
     getCocClientForWorkspace: () => recordsClient({ listFiles: () => [], createFile: () => ({ id: 'c1', title: 'c' }) }),
     lookupCloneBaseUrl: () => null,

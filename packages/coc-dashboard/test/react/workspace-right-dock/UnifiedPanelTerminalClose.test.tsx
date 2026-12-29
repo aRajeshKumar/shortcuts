@@ -46,6 +46,7 @@ vi.mock('../../../src/react/features/repo-detail/explorer/explorerApi', () => ({
 
 const deleteTerminal = vi.fn(async (_ws: string, _id: string) => undefined);
 vi.mock('../../../src/react/repos/cloneRegistry', () => ({
+    resolveCloneRoute: () => ({ kind: 'local' }),
     subscribeCloneBaseUrl: () => () => {},
     getCocClientForWorkspace: () => ({
         ...recordsClient({ listFiles: () => [], createFile: () => ({ id: 'c1', title: 'c' }) }),

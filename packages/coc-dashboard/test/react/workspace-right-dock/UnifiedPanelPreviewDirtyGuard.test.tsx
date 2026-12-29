@@ -69,6 +69,7 @@ vi.mock('../../../src/react/features/notes/NotesView', () => ({
     NotesView: () => <div data-testid="mock-notes" />,
 }));
 vi.mock('../../../src/react/repos/cloneRegistry', () => ({
+    resolveCloneRoute: () => ({ kind: 'local' }),
     getCocClientForWorkspace: () => recordsClient({ listFiles: () => [], createFile: () => ({ id: 'c1', title: 'c' }) }),
     lookupCloneBaseUrl: () => null,
     subscribeCloneBaseUrl: () => () => {},

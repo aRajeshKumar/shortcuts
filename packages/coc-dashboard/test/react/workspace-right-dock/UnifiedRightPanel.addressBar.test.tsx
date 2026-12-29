@@ -11,6 +11,7 @@ import { useState } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 vi.mock('../../../src/react/repos/cloneRegistry', () => ({
+    resolveCloneRoute: () => ({ kind: 'local' }),
     getCocClientForWorkspace: () => recordsClient({ listFiles: () => [], createFile: () => ({ id: 'c1', title: 'c' }) }),
     lookupCloneBaseUrl: () => null,
     subscribeCloneBaseUrl: () => () => {},

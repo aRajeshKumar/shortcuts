@@ -6,7 +6,7 @@
 
 import { BROWSER_STREAM_OFF, type BrowserStreamApp, type BrowserStreamAppView, type BrowserStreamClientMessage, type BrowserStreamCookie, type BrowserStreamServerMessage, type BrowserStreamTab } from '@plusplusoneplusplus/coc-shared/coc';
 import { cloneWsUrl } from '../../../api/wsUrl';
-import { resolveCloneRoute, subscribeCloneBaseUrl } from '../../../repos/cloneRegistry';
+import { lookupCloneBaseUrl, resolveCloneRoute, subscribeCloneBaseUrl } from '../../../repos/cloneRegistry';
 import { getWsPath } from '../../../utils/config';
 import { getRemoteServers } from '../../../utils/serverRegistry';
 import { isLoopbackUrl } from '../../../utils/isLoopbackUrl';
@@ -248,8 +248,18 @@ const boundChats = new Map<string, ServerBrowserChat>();
 export function bindServerBrowserPage(viewId: string, chat: ServerBrowserChat): void { boundChats.set(viewId, chat); }
 export function boundServerBrowserChat(viewId: string): ServerBrowserChat | undefined { return boundChats.get(viewId); }
 
+/** Panel views whose server's localhost page the user chose to open on this computer instead. */
+const openedHere = new Set<string>();
+
+export function setPageOpenedHere(viewId: string, here: boolean): void {
+    if (here) openedHere.add(viewId);
+    else openedHere.delete(viewId);
+}
+export function isPageOpenedHere(viewId: string): boolean { return openedHere.has(viewId); }
+
 /** The panel tab was closed: close its page too. */
 export function closeServerBrowserPage(viewId: string): void {
+    openedHere.delete(viewId);
     const chat = boundChats.get(viewId);
     if (!chat) return;
     boundChats.delete(viewId);
@@ -260,7 +270,7 @@ export function closeServerBrowserPage(viewId: string): void {
 interface ShownChat {
     scope: string;
     chat: ServerBrowserChat;
-    state: 'unknown' | 'on';
+    state: 'off' | 'unknown' | 'on';
     /** The server accepts shared sign-ins. */
     signIns?: boolean;
     /** The server runs its chats' apps. */
@@ -285,8 +295,14 @@ export function subscribeShownServerBrowserChats(listener: () => void): () => vo
     return () => { shownListeners.delete(listener); };
 }
 
+/** The newest chat beside the panel that can use its server's browser. */
 export function shownServerBrowserChat(scope: string): ShownChat | undefined {
-    return shownChats.filter(entry => entry.scope === scope).at(-1);
+    return shownChats.filter(entry => entry.scope === scope && entry.state !== 'off').at(-1);
+}
+
+/** Whether a chat beside the panel, on the server that owns `ref`, still takes that server's browser for off. */
+export function hasChatWithBrowserOff(scope: string, ref: string): boolean {
+    return shownChats.some(entry => entry.scope === scope && entry.state === 'off' && lookupCloneBaseUrl(entry.chat.routingRef) === lookupCloneBaseUrl(ref));
 }
 
 /** Whether a link beside the chat on screen means its server's machine. Links to this dashboard itself do not. */

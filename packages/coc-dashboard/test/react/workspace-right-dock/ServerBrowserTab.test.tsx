@@ -12,21 +12,27 @@ import { readUnifiedPanelState } from '../../../src/react/features/repo-detail/u
 import { formatBrowserAnnotationChips, getBrowserAnnotationChips, resetBrowserAnnotationChipsForTest } from '../../../src/react/shared/file-path/browser-annotation-chips';
 import { subscribeWorkspaceDockReveal } from '../../../src/react/features/repo-detail/WorkspaceDockToggle';
 
-const mocks = vi.hoisted(() => ({ enabled: undefined as boolean | undefined, signIns: false, apps: false, outside: false, desktop: true, serverKind: 'ssh', shareSignIn: vi.fn() }));
+const mocks = vi.hoisted(() => ({ enabled: undefined as boolean | undefined, signIns: false, apps: false, outside: false, desktop: true, remote: true, serverKind: 'ssh', shareSignIn: vi.fn(), openExternal: vi.fn(), configListeners: new Set<() => void>() }));
 const api = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn(), resolve: vi.fn() }));
 vi.mock('../../../src/react/api/comments', () => ({ commentsApi: () => api }));
 vi.mock('../../../src/react/api/runtimeConfig', async importOriginal => ({
     ...await importOriginal<typeof import('../../../src/react/api/runtimeConfig')>(),
     fetchRuntimeConfig: () => mocks.enabled === undefined ? new Promise(() => {}) : Promise.resolve({ features: { browserControlEnabled: true, serverBrowserEnabled: mocks.enabled, browserShareSignInEnabled: mocks.signIns, browserAppPreviewEnabled: mocks.apps, browserOutsideSitesEnabled: mocks.outside } }),
 }));
-vi.mock('../../../src/react/api/serverChanges', () => ({ subscribeServerChanges: () => () => {}, subscribeServerConnected: () => () => {} }));
+vi.mock('../../../src/react/api/serverChanges', () => ({
+    subscribeServerChanges: (_client: unknown, _topic: string, listener: () => void) => {
+        mocks.configListeners.add(listener);
+        return () => { mocks.configListeners.delete(listener); };
+    },
+    subscribeServerConnected: () => () => {},
+}));
 vi.mock('../../../src/react/repos/cloneRouting', async importOriginal => ({
     ...await importOriginal<typeof import('../../../src/react/repos/cloneRouting')>(),
-    useCloneBaseUrl: () => 'http://127.0.0.1:4100',
+    useCloneBaseUrl: () => mocks.remote ? 'http://127.0.0.1:4100' : undefined,
 }));
 vi.mock('../../../src/react/repos/cloneRegistry', async importOriginal => ({
     ...await importOriginal<typeof import('../../../src/react/repos/cloneRegistry')>(),
-    resolveCloneRoute: () => ({ kind: 'remote', baseUrl: 'http://127.0.0.1:4100' }),
+    resolveCloneRoute: () => mocks.remote ? { kind: 'remote', baseUrl: 'http://127.0.0.1:4100' } : { kind: 'local' },
 }));
 vi.mock('../../../src/react/utils/serverRegistry', async importOriginal => ({
     ...await importOriginal<typeof import('../../../src/react/utils/serverRegistry')>(),
@@ -35,6 +41,7 @@ vi.mock('../../../src/react/utils/serverRegistry', async importOriginal => ({
 vi.mock('../../../src/react/shared/file-path/browser-bridge', async importOriginal => ({
     ...await importOriginal<typeof import('../../../src/react/shared/file-path/browser-bridge')>(),
     desktopBrowserBridge: () => (mocks.desktop ? { shareSignIn: mocks.shareSignIn } : undefined),
+    openUrlInSystemBrowser: mocks.openExternal,
 }));
 vi.mock('../../../src/react/features/repo-detail/unified-right-panel/UnifiedBrowserTab', () => ({
     UnifiedBrowserTab: ({ url, openElsewhere, shareSignIn }: { url?: string; openElsewhere?: (url: string) => boolean; shareSignIn?: () => Promise<void> }) => {
@@ -95,6 +102,7 @@ beforeEach(() => {
     mocks.apps = false;
     mocks.outside = false;
     mocks.desktop = true;
+    mocks.remote = true;
     mocks.serverKind = 'ssh';
     FakeSocket.all = [];
     viewId = `view-${++view}`;
@@ -123,16 +131,60 @@ describe('BrowserTab with a server browser', () => {
         expect(ws.sent.filter(message => message.type === 'open')).toHaveLength(2);
     });
 
-    it('keeps other addresses, and chats of servers without the setting, on this computer', async () => {
+    it('keeps other addresses, and local chats without the setting, on this computer', async () => {
         render(ui(<Tab viewId={viewId} url="https://example.com/" />));
         await socket();
         expect(screen.getByTestId('local-tab')).toHaveTextContent('https://example.com/');
         cleanup();
         FakeSocket.all = [];
         mocks.enabled = false;
+        render(ui(<Tab viewId={viewId} url="https://example.com/" />));
+        expect(screen.getByTestId('local-tab')).toHaveTextContent('https://example.com/');
+        cleanup();
+        mocks.remote = false;
         render(ui(<Tab viewId={viewId} url="http://localhost:3000/" />));
-        await waitFor(() => expect(screen.getByTestId('local-tab')).toBeInTheDocument());
+        expect(screen.getByTestId('local-tab')).toHaveTextContent('http://localhost:3000/');
+        expect(screen.queryByTestId('server-browser-off')).toBeNull();
         expect(FakeSocket.all).toHaveLength(0);
+    });
+
+    it('says another computer\'s browser is off instead of loading its localhost here, until asked to', async () => {
+        mocks.enabled = false;
+        render(ui(<Tab viewId={viewId} url="http://localhost:3000/" />));
+        expect(await screen.findByText('This page runs on devbox. To see it here, turn on Browser control and Run the browser on this server in devbox\'s Admin > Browser.')).toBeInTheDocument();
+        expect(screen.queryByTestId('local-tab')).toBeNull();
+        expect(screen.getByText('Open devbox\'s browser settings')).toHaveAttribute('href', 'http://127.0.0.1:4100/#admin/browser');
+        fireEvent.click(screen.getByText('Open on this computer'));
+        expect(screen.getByTestId('local-tab')).toHaveTextContent('http://localhost:3000/');
+        expect(mocks.openExternal).not.toHaveBeenCalled();
+    });
+
+    it('opens it in the system browser from the web dashboard, also without an open chat', async () => {
+        mocks.enabled = false;
+        mocks.desktop = false;
+        render(ui(<Tab viewId={viewId} url="http://localhost:3000/" />, <></>));
+        fireEvent.click(await screen.findByText('Open on this computer'));
+        expect(mocks.openExternal).toHaveBeenCalledWith('http://localhost:3000/');
+        expect(screen.getByTestId('server-browser-off')).toBeInTheDocument();
+        expect(screen.queryByTestId('local-tab')).toBeNull();
+    });
+
+    it('shows the message for a typed local address and opens the page once the browser is turned on', async () => {
+        mocks.enabled = false;
+        const Typed = () => {
+            const [url, setUrl] = useState<string>();
+            return <BrowserTab panelScope="scope" tabId="tab" viewId={viewId} sessionKey="ws" url={url} active visible
+                onNavigate={(_, next) => setUrl(next)} onPageState={onPageState} resolveCocPage={() => 'none'} />;
+        };
+        render(ui(<Typed />));
+        fireEvent.click(screen.getByTestId('local-tab'));
+        await screen.findByTestId('server-browser-off');
+        mocks.enabled = true;
+        act(() => mocks.configListeners.forEach(listener => listener()));
+        const ws = await tabSocket();
+        expect(screen.queryByTestId('local-tab')).toBeNull();
+        ws.receive({ type: 'tabs', tabs: [] });
+        expect(ws.sent).toEqual([{ type: 'open', tab: viewId, url: 'http://localhost:3000/' }]);
     });
 
     it('opens outside websites on the server only when it allows them', async () => {
@@ -172,6 +224,11 @@ describe('BrowserTab with a server browser', () => {
     it('loads a local address nowhere until the owning server has answered', () => {
         mocks.enabled = undefined;
         render(ui(<Tab viewId={viewId} url="http://localhost:3000/" />));
+        expect(screen.getByTestId('server-browser-pending')).toBeInTheDocument();
+        expect(screen.queryByTestId('local-tab')).toBeNull();
+        cleanup();
+        // A project's panel without an open chat waits too.
+        render(ui(<Tab viewId={viewId} url="http://localhost:3000/" />, <></>));
         expect(screen.getByTestId('server-browser-pending')).toBeInTheDocument();
         expect(screen.queryByTestId('local-tab')).toBeNull();
     });

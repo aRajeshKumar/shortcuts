@@ -37,6 +37,7 @@ vi.mock('../../../src/react/features/notes/NotesView', () => ({
     NotesView: () => <textarea aria-label="Note draft" defaultValue="Draft" />,
 }));
 vi.mock('../../../src/react/repos/cloneRegistry', () => ({
+    resolveCloneRoute: () => ({ kind: 'local' }),
     getCocClientForWorkspace: () => recordsClient({ listFiles: () => [] }),
     lookupCloneBaseUrl: () => null,
     subscribeCloneBaseUrl: () => () => {},

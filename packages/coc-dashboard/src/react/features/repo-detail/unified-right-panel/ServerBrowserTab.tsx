@@ -1,7 +1,8 @@
 import { browserApprovalSite } from '@plusplusoneplusplus/coc-shared/coc';
 import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
-import { useCocClient } from '../../../repos/cloneRouting';
-import { desktopBrowserBridge } from '../../../shared/file-path/browser-bridge';
+import { useCloneBaseUrl, useCocClient } from '../../../repos/cloneRouting';
+import { resolveCloneRoute } from '../../../repos/cloneRegistry';
+import { desktopBrowserBridge, openUrlInSystemBrowser } from '../../../shared/file-path/browser-bridge';
 import { BrowserAnnotationButton } from '../../../shared/file-path/BrowserAnnotationButton';
 import { useBrowserPageComments } from '../../../shared/file-path/useBrowserPageComments';
 import { getBrowserSearchEngine } from '../../../utils/config';
@@ -9,12 +10,13 @@ import { isMacPlatform } from '../../../utils/composerKeyboardShortcuts';
 import { isLoopbackUrl } from '../../../utils/isLoopbackUrl';
 import { AppPreviewBar } from './AppPreviewBar';
 import { BrowserAddressBar } from './BrowserAddressBar';
+import { BrowserOffMessage } from './BrowserOffMessage';
 import { NativeViewNavButtons, nativeViewToolbar, nativeViewToolbarButton } from './NativeViewTab';
 import { ServerBrowserView } from './ServerBrowserView';
 import { SimulatorPane } from './SimulatorPane';
 import { SimulatorPicker } from './SimulatorPicker';
-import { acquireServerBrowser, appViewId, bindServerBrowserPage, boundServerBrowserChat, closeServerBrowserPage, shownServerBrowserChat, signInServerName, subscribeShownServerBrowserChats, type ServerBrowserChat, type ServerBrowserConnection } from './serverBrowser';
-import { useServerBrowser } from './useServerBrowserChat';
+import { acquireServerBrowser, appViewId, bindServerBrowserPage, boundServerBrowserChat, closeServerBrowserPage, hasChatWithBrowserOff, isPageOpenedHere, setPageOpenedHere, shownServerBrowserChat, signInServerName, subscribeShownServerBrowserChats, type ServerBrowserChat, type ServerBrowserConnection } from './serverBrowser';
+import { useServerBrowser, useServerBrowserEnabled } from './useServerBrowserChat';
 import { serverBrowserAnnotation } from './serverBrowserAnnotation';
 import { UnifiedBrowserTab, type UnifiedBrowserTabProps } from './UnifiedBrowserTab';
 import { resolveTypedBrowserAddress } from './unifiedBrowserTabs';
@@ -24,13 +26,20 @@ import { tr } from '../../../../i18n';
 /**
  * A panel browser tab. While the chat beside the panel uses its server's own browser, local
  * addresses mean that server, so they open there; every other page opens on this computer. Where
- * there is no browser on this computer to open it, a server that opens outside websites does.
+ * there is no browser on this computer to open it, a server that opens outside websites does. A
+ * local address of another computer's tab never loads here unless the user asks for it.
  */
 export function BrowserTab({ panelScope, ...props }: UnifiedBrowserTabProps & { panelScope: string }) {
-    const { viewId, tabId, url, onNavigate } = props;
+    const { viewId, tabId, url, onNavigate, sessionKey } = props;
     const shown = useSyncExternalStore(subscribeShownServerBrowserChats, () => shownServerBrowserChat(panelScope));
+    useCloneBaseUrl(sessionKey); // The owning server can be registered after the tab shows.
+    const remote = resolveCloneRoute(sessionKey).kind !== 'local';
+    const ownerEnabled = useServerBrowserEnabled(remote ? sessionKey : undefined);
+    const chatBehind = useSyncExternalStore(subscribeShownServerBrowserChats, () => hasChatWithBrowserOff(panelScope, sessionKey));
+    // Until its chat knows the browser is on, the address would still load here.
+    const blocked = remote && (ownerEnabled !== true || chatBehind);
     // Follows addresses the user or the agent opened, not where a page on this computer redirected.
-    const [local, setLocal] = useState(() => isLoopbackUrl(url) || boundServerBrowserChat(viewId) !== undefined);
+    const [local, setLocal] = useState(() => !isPageOpenedHere(viewId) && (isLoopbackUrl(url) || boundServerBrowserChat(viewId) !== undefined));
     const start = useRef<string>();
     const chat = boundServerBrowserChat(viewId) ?? (local && shown?.state === 'on' ? shown.chat : undefined);
     useEffect(() => { if (local && chat) bindServerBrowserPage(viewId, chat); }, [local, chat, viewId]);
@@ -38,9 +47,19 @@ export function BrowserTab({ panelScope, ...props }: UnifiedBrowserTabProps & { 
     if (local && chat) {
         return <ServerBrowserTab {...props} key={viewId} chat={chat} start={start.current} onLeave={address => { start.current = undefined; closeServerBrowserPage(viewId); setLocal(false); onNavigate(tabId, address); }} />;
     }
-    // Loading the address here first would reach this computer's own local server.
-    if (local && shown?.state === 'unknown') return <div className="min-h-0 flex-1" data-testid="server-browser-pending" />;
     const bridge = desktopBrowserBridge();
+    if (local && blocked && ownerEnabled === false && url) {
+        return <BrowserOffMessage owner={sessionKey} viewId={viewId} url={url} active={props.active} visible={props.visible}
+            onOpen={address => { setLocal(isLoopbackUrl(address)); onNavigate(tabId, address); }}
+            onOpenHere={() => {
+                // The web dashboard cannot show the page itself.
+                if (!bridge) { void openUrlInSystemBrowser(url); return; }
+                setPageOpenedHere(viewId, true);
+                setLocal(false);
+            }} />;
+    }
+    // Loading the address here first would reach this computer's own local server.
+    if (local && (blocked || shown?.state === 'unknown')) return <div className="min-h-0 flex-1" data-testid="server-browser-pending" />;
     const shareSignIn = shown?.signIns && bridge?.shareSignIn && (async () => {
         const reply = await bridge.shareSignIn!(viewId, props.sessionKey, await signInServerName(shown.chat));
         if (!reply.ok) {
@@ -52,7 +71,11 @@ export function BrowserTab({ panelScope, ...props }: UnifiedBrowserTabProps & { 
         try { await connection.share(viewId, reply.url, reply.cookies); } finally { release(); }
     });
     return <UnifiedBrowserTab {...props} shareSignIn={shareSignIn || undefined} openElsewhere={address => {
-        if (!shown || !isLoopbackUrl(address) && (bridge || !shown.outside)) return false;
+        if (blocked && isLoopbackUrl(address)) {
+            // The page the user already chose to open here stays here.
+            if (isPageOpenedHere(viewId) && url && URL.canParse(url) && new URL(url).origin === new URL(address).origin) return false;
+        } else if (!shown || !isLoopbackUrl(address) && (bridge || !shown.outside)) return false;
+        setPageOpenedHere(viewId, false);
         start.current = address;
         setLocal(true);
         onNavigate(tabId, address);

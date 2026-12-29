@@ -77,6 +77,7 @@ vi.mock('../../../src/react/features/canvas/CanvasPanel', () => ({
 }));
 
 vi.mock('../../../src/react/repos/cloneRegistry', () => ({
+    resolveCloneRoute: () => ({ kind: 'local' }),
     subscribeCloneBaseUrl: () => () => {},
     getCocClientForWorkspace: () => recordsClient({ listFiles: () => [], createFile: () => ({ id: 'c1', title: 'c' }) }),
     lookupCloneBaseUrl: () => null,

@@ -20,6 +20,11 @@ const BROWSER_SETTINGS: ServerSettings<ServerBrowserSettings> = {
     }),
 };
 
+/** Whether the server that owns `ref` runs the browser itself; undefined until it answers. */
+export function useServerBrowserEnabled(ref: string | undefined): boolean | undefined {
+    return useServerSettings(ref, BROWSER_SETTINGS)?.enabled;
+}
+
 /** The chat's connection while the caller is on screen. */
 export function useServerBrowser(chat: ServerBrowserChat): ServerBrowserConnection | null {
     const [connection, setConnection] = useState<ServerBrowserConnection | null>(null);
@@ -52,8 +57,8 @@ export function useServerBrowserChat(workspaceId: string | undefined, routingRef
     ), [workspaceId, routingRef, processId]);
 
     useEffect(() => {
-        if (!scope || !chat || enabled === false) return;
-        return showServerBrowserChat({ scope, chat, state: enabled ? 'on' : 'unknown', signIns, apps, outside });
+        if (!scope || !chat) return;
+        return showServerBrowserChat({ scope, chat, state: enabled ? 'on' : enabled === false ? 'off' : 'unknown', signIns, apps, outside });
     }, [scope, chat, enabled, signIns, apps, outside]);
 
     useEffect(() => {

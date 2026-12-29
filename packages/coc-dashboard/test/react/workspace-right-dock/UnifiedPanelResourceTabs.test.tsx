@@ -86,6 +86,7 @@ vi.mock('../../../src/react/tasks/WorkspaceFileNoteEditorIO', () => ({
     createWorkspaceFileNoteEditorIO: () => ({ tag: 'workspace-file' }),
 }));
 vi.mock('../../../src/react/repos/cloneRegistry', () => ({
+    resolveCloneRoute: () => ({ kind: 'local' }),
     subscribeCloneBaseUrl: () => () => {},
     lookupCloneBaseUrl: () => null,
     getCocClientForWorkspace: () => recordsClient({ listFiles: () => [], createFile: () => ({ id: 'c1', title: 'c' }) }),

@@ -19,7 +19,8 @@ const mockCanvasesGet = vi.hoisted(() => vi.fn());
 // identity, so a fresh one per render would refetch forever.
 const mockClient = vi.hoisted(() => ({ fake: { getFile: (req: unknown) => mockCanvasesGet(req) } as Record<string, unknown>, client: null as unknown }));
 let recordsClientFor: (fake: Record<string, unknown>) => unknown;
-vi.mock('../../../src/react/repos/cloneRouting', () => ({
+vi.mock('../../../src/react/repos/cloneRouting', async importOriginal => ({
+    ...await importOriginal<typeof import('../../../src/react/repos/cloneRouting')>(),
     useCocClient: () => (mockClient.client ??= recordsClientFor(mockClient.fake)),
 }));
 // The other canvas types bring their own heavy stacks; the document preview is
@@ -47,6 +48,7 @@ import { openUnifiedPanelTab } from '../../../src/react/features/repo-detail/uni
 import { workspaceDockOpenStorageKey } from '../../../src/react/features/repo-detail/WorkspaceDockToggle';
 import { visibleTabs } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelTabsModel';
 import { recordRequest, recordsClient } from '../../helpers/canvas-rpc';
+import { registerCloneBaseUrls, resetCloneRegistryForTests } from '../../../src/react/repos/cloneRegistry';
 
 recordsClientFor = fake => recordsClient(fake);
 
@@ -184,6 +186,41 @@ describe('canvas embed → unified panel canvas tab', () => {
         expect(visibleTabs(readUnifiedPanelState('group-acme'), 'task-A')[0])
             .toMatchObject({ ownerWorkspaceId: 'ws-member', browserUrl: 'coc://artifact/canvas-9' });
         expect(visibleTabs(readUnifiedPanelState('ws-member'), 'task-A')).toHaveLength(0);
+    });
+
+    describe('extension page card', () => {
+        beforeEach(() => {
+            mockCanvasesGet.mockResolvedValue({ id: 'canvas-9', title: 'Board', type: 'copilot-extension', content: '{}' });
+        });
+
+        afterEach(() => {
+            resetCloneRegistryForTests();
+            delete (window as { cocDesktop?: unknown }).cocDesktop;
+        });
+
+        async function renderExtension(desktop: boolean) {
+            if (desktop) Object.assign(window, { cocDesktop: { extensionCanvas: {} } });
+            renderEmbed({ host: { workspaceId: 'ws-1', chatId: 'task-A' } });
+            await screen.findByTestId('canvas-embed-open-in-panel');
+        }
+
+        it('offers to open the page in the desktop app', async () => {
+            await renderExtension(true);
+            expect(screen.queryByText('Open in the CoC desktop app')).toBeNull();
+            await act(async () => { screen.getByRole('button', { name: 'Open the page' }).click(); });
+            expect(visibleTabs(readUnifiedPanelState('ws-1'), 'task-A')[0])
+                .toMatchObject({ browserUrl: 'coc://canvas/canvas-9', ownerWorkspaceId: 'ws-1' });
+        });
+
+        it.each([
+            ['a canvas on another server', true],
+            ['a plain browser', false],
+        ])('keeps the desktop app text for %s', async (_case, desktop) => {
+            if (desktop) registerCloneBaseUrls([{ workspaceId: 'ws-1', baseUrl: 'https://other.example' }]);
+            await renderExtension(desktop);
+            expect(screen.getByText('Open in the CoC desktop app')).toBeTruthy();
+            expect(screen.queryByRole('button', { name: 'Open the page' })).toBeNull();
+        });
     });
 
     it('shows no open action when no unified panel hosts the embed', async () => {

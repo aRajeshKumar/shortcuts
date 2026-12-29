@@ -3,6 +3,7 @@ import { parseDocumentId, ServerService } from '@plusplusoneplusplus/coc-api';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { parseCanvasReference, type CanvasReferenceOwner } from '@plusplusoneplusplus/coc-shared/coc';
 import { KustoView, parseKustoContent } from '../features/canvas/KustoView';
+import { useExtensionCanvasBridge } from '../features/canvas/CopilotExtensionCanvasView';
 import { withArtifactCsp } from '../features/canvas/HtmlArtifactView';
 import { ImageArtifactView } from '../features/canvas/ImageArtifactView';
 import { useCocClient } from '../repos/cloneRouting';
@@ -75,23 +76,13 @@ function CanvasDocumentPreview({ canvas }: { canvas: CanvasDoc }) {
 }
 
 /**
- * The embed's "open in panel" action.
+ * The embed's "open in panel" action, or null when there is nowhere to open it.
  *
- * Rendered only when a unified right panel is on screen for THIS embed's chat: elsewhere the inline preview is still
+ * Available only when a unified right panel is on screen for THIS embed's chat: elsewhere the inline preview is still
  * the only surface. The canvas is filed against the chat it was embedded in and the clone it was fetched from, so a
  * background transcript can never repoint the visible panel.
  */
-function CanvasEmbedOpenAction({
-    workspaceId,
-    canvasId,
-    title,
-    type,
-}: {
-    workspaceId: string;
-    canvasId: string;
-    title: string;
-    type: string;
-}) {
+function useCanvasEmbedOpen(workspaceId: string, canvasId: string, title: string, type: string): (() => void) | null {
     const { chatId } = useChatRenderContext();
     const owner = useWorkspaceOwner(workspaceId);
     const host = useCanvasTabHostForChat(chatId);
@@ -121,16 +112,21 @@ function CanvasEmbedOpenAction({
     const openInThread = host === null && thread !== null && isArtifactCanvasType(type);
     if (!openInThread && (host === null || input === null)) return null;
 
+    return () => {
+        if (host && input) openUnifiedPanelTab(host.workspaceId, input);
+        else thread?.({ artifactId: canvasId, title }, workspaceId);
+    };
+}
+
+/** An extension page never runs in the card; where it can be shown, the card offers to open it. */
+function ExtensionCanvasCardBody({ workspaceId, open }: { workspaceId: string; open: (() => void) | null }) {
+    const bridge = useExtensionCanvasBridge(workspaceId);
     return (
-        <button
-            type="button"
-            className="shrink-0 rounded px-1.5 py-1 text-[11px] text-[#657188] hover:bg-[#eef1f6] hover:text-[#172033] focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent dark:text-ink-dark-soft dark:hover:bg-raised-dark dark:hover:text-ink-dark"
-            onClick={() => (host && input ? openUnifiedPanelTab(host.workspaceId, input) : thread?.({ artifactId: canvasId, title }, workspaceId))}
-            data-testid="canvas-embed-open-in-panel"
-            title={tr('shared.openAsATabInThe')}
-        >
-            {tr('shared.openInPanel')}
-        </button>
+        <div className="p-3 text-xs text-ink-faint">
+            {bridge && open
+                ? <button type="button" className="rounded border px-3 py-1" onClick={open}>{tr('shared.openThePage')}</button>
+                : tr('shared.openInTheCoCDesktopApp')}
+        </div>
     );
 }
 
@@ -196,6 +192,7 @@ function CanvasEmbedContent({ workspaceId, canvasId, disclosureState, sourceOwne
     // A manual choice overrides the Kusto group default.
     const [userExpanded, setUserExpanded] = useState<boolean | null>(() => disclosureState?.expanded ?? null);
     const type = canvasTypeOf(canvas);
+    const open = useCanvasEmbedOpen(workspaceId, canvasId, canvas?.name ?? '', type);
     const isKusto = type === 'kusto';
     const summary = useMemo(() => isKusto && canvas ? kustoSummary(canvas) : null, [canvas, isKusto]);
     const register = group?.register;
@@ -278,8 +275,16 @@ function CanvasEmbedContent({ workspaceId, canvasId, disclosureState, sourceOwne
                         <span className="shrink-0 text-[10px] text-[#657188] dark:text-ink-dark-soft" data-testid="canvas-embed-kusto-summary">{summary}</span>
                     </>
                 )}
-                {canvas && (
-                    <CanvasEmbedOpenAction workspaceId={workspaceId} canvasId={canvasId} title={canvas.name} type={type} />
+                {canvas && open && (
+                    <button
+                        type="button"
+                        className="shrink-0 rounded px-1.5 py-1 text-[11px] text-[#657188] hover:bg-[#eef1f6] hover:text-[#172033] focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent dark:text-ink-dark-soft dark:hover:bg-raised-dark dark:hover:text-ink-dark"
+                        onClick={open}
+                        data-testid="canvas-embed-open-in-panel"
+                        title={tr('shared.openAsATabInThe')}
+                    >
+                        {tr('shared.openInPanel')}
+                    </button>
                 )}
             </div>
             {/* Keep iframe/editor state and the Kusto portal target alive across toggles. */}
@@ -295,7 +300,7 @@ function CanvasEmbedContent({ workspaceId, canvasId, disclosureState, sourceOwne
                 ) : !canvas ? (
                     <div className="p-3 text-xs text-ink-faint" data-testid="canvas-embed-loading">{tr('shared.loadingCanvas')}</div>
                 ) : type === 'copilot-extension' ? (
-                    <div className="p-3 text-xs text-ink-faint">{tr('shared.openInTheCoCDesktopApp')}</div>
+                    <ExtensionCanvasCardBody workspaceId={workspaceId} open={open} />
                 ) : type === 'excalidraw' ? (
                     <ExcalidrawPreview workspaceId={workspaceId} canvasId={canvasId} canvas={canvas} />
                 ) : type === 'image' ? (

@@ -59,6 +59,7 @@
     "code2": "code",
     "failedToLoadCanvasError": "Failed to load canvas: {{error}}",
     "openInTheCoCDesktopApp": "Open in the CoC desktop app",
+    "openThePage": "Open the page",
     "thisCanvasIsNotAnExcalidraw": "This canvas is not an Excalidraw diagram",
     "failedToLoadDiagram": "Failed to load diagram",
     "loadingDiagram": "Loading diagram…",

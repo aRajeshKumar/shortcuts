@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../../src/react/repos/cloneRouting', () => ({
     useCocClient: () => mocks.client,
+    useCloneBaseUrl: () => undefined,
 }));
 
 vi.mock('@excalidraw/excalidraw', () => ({

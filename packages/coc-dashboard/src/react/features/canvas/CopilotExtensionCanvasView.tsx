@@ -37,6 +37,17 @@ export function parseExtensionRuntimeReload(content: string): ExtensionRuntimeRe
     }
 }
 
+/** The desktop bridge when it can show this canvas's page: in the desktop app, with a canvas on this server. */
+export function useExtensionCanvasBridge(workspaceId: string, routingRef?: string | null): ExtensionCanvasBridge | undefined {
+    const ref = routingRef === null ? undefined : routingRef ?? workspaceId;
+    const baseUrl = useCloneBaseUrl(ref);
+    const owner = useWorkspaceOwner(ref);
+    const local = routingRef === null || (owner ? !owner.baseUrl
+        : !baseUrl && resolveCloneRoute(ref).kind === 'local');
+    return local ? (window as { cocDesktop?: { extensionCanvas?: ExtensionCanvasBridge } })
+        .cocDesktop?.extensionCanvas : undefined;
+}
+
 export function CopilotExtensionCanvasView({
     workspaceId, canvasId, routingRef, allowDesktopGuest = false, runtimeReload, onRegisterReload,
 }: {
@@ -48,14 +59,8 @@ export function CopilotExtensionCanvasView({
     /** The canvas header owns the Reload button; it stays disabled while the guest loads. */
     onRegisterReload?: (reload: (() => void) | null, options?: { disabled?: boolean }) => void;
 }) {
-    const ref = routingRef === null ? undefined : routingRef ?? workspaceId;
-    const baseUrl = useCloneBaseUrl(ref);
-    const owner = useWorkspaceOwner(ref);
-    const local = routingRef === null || (owner ? !owner.baseUrl
-        : !baseUrl && resolveCloneRoute(ref).kind === 'local');
-    const bridge = (window as { cocDesktop?: { extensionCanvas?: ExtensionCanvasBridge } })
-        .cocDesktop?.extensionCanvas;
-    const enabled = allowDesktopGuest && local && !!bridge;
+    const bridge = useExtensionCanvasBridge(workspaceId, routingRef);
+    const enabled = allowDesktopGuest && !!bridge;
     const hostRef = useRef<HTMLDivElement>(null);
     const [status, setStatus] = useState<'loading' | 'loaded' | 'failed'>('loading');
     const [error, setError] = useState<string>();

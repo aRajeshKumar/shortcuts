@@ -58,6 +58,7 @@
     "code2": "代码",
     "failedToLoadCanvasError": "无法加载画布：{{error}}",
     "openInTheCoCDesktopApp": "在 CoC 桌面应用中打开",
+    "openThePage": "打开页面",
     "thisCanvasIsNotAnExcalidraw": "此画布不是 Excalidraw 图表",
     "failedToLoadDiagram": "无法加载图表",
     "loadingDiagram": "正在加载图表…",

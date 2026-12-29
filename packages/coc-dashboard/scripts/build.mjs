@@ -11,7 +11,7 @@
  *   dist/ts.worker.js      (Monaco TypeScript worker)
  *   dist/canvas-vendor/*   (extension-canvas library globals)
  */
-import { mkdir, readFile, writeFile, rm } from 'fs/promises';
+import { copyFile, mkdir, readFile, writeFile, rm } from 'fs/promises';
 import { dirname } from 'path';
 import autoprefixer from 'autoprefixer';
 import * as esbuild from 'esbuild';
@@ -124,6 +124,9 @@ await buildTailwindBundle(
     'src/tailwind.css',
     'dist/bundle.css'
 );
+
+// The icon of the dashboard on a phone's Home Screen (iOS takes no SVG).
+await copyFile('src/apple-touch-icon.png', 'dist/apple-touch-icon.png');
 
 // ---------------------------------------------------------------------------
 // Recharts loads lazily in Kusto and uses the SPA React globals.

@@ -138,4 +138,12 @@ describe.skipIf(why !== undefined)(`the dashboard's pages and files${why ? ` (${
         expect(icon.body.toString()).toMatch(/^<svg /);
         expect([icon.headers['content-type'], icon.headers['cache-control']]).toEqual(['image/svg+xml', 'public, max-age=86400']);
     });
+
+    it('can be added to a phone\'s Home Screen as an app', async () => {
+        const page = (await ask(rust, '/')).body.toString();
+        expect(page).toContain('<meta name="apple-mobile-web-app-capable" content="yes">');
+        expect(page).toContain('<link rel="apple-touch-icon" href="/apple-touch-icon.png">');
+        const icon = await ask(rust, '/apple-touch-icon.png');
+        expect([icon.status, icon.headers['content-type']]).toEqual([200, 'image/png']);
+    });
 });

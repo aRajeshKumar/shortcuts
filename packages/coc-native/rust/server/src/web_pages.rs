@@ -462,6 +462,10 @@ impl Page<'_> {
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
     <title>CoC @ {name}</title>
     <link rel="icon" type="image/svg+xml" href="/icon.svg">
+    <!-- A phone's Home Screen opens it like an app, with its own icon -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <!-- highlight.js 11.9.0 — syntax highlighting (review editor) -->
     <link rel="stylesheet" href="{HIGHLIGHT}/styles/github.min.css" id="hljs-light">
     <link rel="stylesheet" href="{HIGHLIGHT}/styles/github-dark.min.css" id="hljs-dark" disabled>

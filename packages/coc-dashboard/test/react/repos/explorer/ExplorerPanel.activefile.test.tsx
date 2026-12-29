@@ -173,6 +173,27 @@ describe('ExplorerPanel — tracking the host active file (AC-06)', () => {
         expect(expandedPaths()).toContain('src');
     });
 
+    it('reveals the host\'s file from the reveal button, not a tab left over in the Explorer', async () => {
+        // A tab the full Explorer saved earlier, whose file no longer exists.
+        const full = render(<ExplorerPanel workspaceId={WS} />);
+        await waitFor(() => expect(screen.getByTestId('tree-node-readme.md')).toBeTruthy());
+        fireEvent.click(screen.getByTestId('tree-node-readme.md'));
+        full.unmount();
+        expect(localStorage.length).toBeGreaterThan(0);
+
+        const { rerender } = await renderColumn({ activeFilePath: 'src/app.ts' });
+        await waitFor(() => expect(selectedPath()).toBe('src/app.ts'));
+        // The host moves to a terminal tab; the button still knows the last file.
+        rerender(<ExplorerPanel workspaceId={WS} mode="sidebar" onOpenFile={vi.fn()} />);
+        fireEvent.click(screen.getByTestId('tree-node-docs'));
+        await waitFor(() => expect(selectedPath()).toBe('docs'));
+        fireEvent.click(screen.getByTestId('explorer-reveal-file-btn'));
+        await waitFor(() => expect(selectedPath()).toBe('src/app.ts'));
+
+        rerender(<ExplorerPanel workspaceId={WS} mode="sidebar" onOpenFile={vi.fn()} activeFilePath={null} />);
+        expect(screen.getByTestId('explorer-reveal-file-btn')).toBeDisabled();
+    });
+
     it('does not re-reveal on an unrelated re-render, so a manual collapse sticks', async () => {
         const { rerender } = await renderColumn({ activeFilePath: 'src/app.ts' });
         await waitFor(() => expect(screen.getByTestId('tree-node-src/app.ts')).toBeTruthy());

@@ -497,7 +497,13 @@ export function ExplorerPanel({
     }, [dirtyTabIds]);
 
     /** The file the editor area is showing, for "Reveal open file". */
-    const openFilePath = tabs.active?.kind === 'file' ? tabs.active.path : null;
+    // In a side panel the host owns the open files; tabs stored here are left over from the full Explorer.
+    // The host stops reporting on a non-file tab, so keep the last file it named.
+    const hostFileRef = useRef<{ owner: string; path: string | null }>({ owner: ownerKey, path: null });
+    if (hostFileRef.current.owner !== ownerKey) hostFileRef.current = { owner: ownerKey, path: null };
+    if (activeFilePath !== undefined) hostFileRef.current.path = activeFilePath;
+    const ownFilePath = tabs.active?.kind === 'file' ? tabs.active.path : null;
+    const openFilePath = navigatorMode ? hostFileRef.current.path : ownFilePath;
 
     // Which sidebar view is showing. Persisted per workspace, so the choice
     // survives a remount; the tree's own state is untouched while Search is up.

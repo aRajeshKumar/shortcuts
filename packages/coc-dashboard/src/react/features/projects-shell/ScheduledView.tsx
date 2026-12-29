@@ -482,8 +482,8 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
                                             >
                                                 {schedule.name}
                                             </a>
-                                            <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-ink-soft dark:text-ink-dark-soft">
-                                                <span className="truncate" title={describeScheduleNextRun(schedule)}>{scheduleWhen(schedule)} · {source.name}{schedule.targetType === 'script' ? ` ${tr('projects.script')}` : ''}</span>
+                                            <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-[12px] text-ink-soft dark:text-ink-dark-soft">
+                                                <span className="min-w-0 break-words" data-testid="projects-scheduled-timing" title={describeScheduleNextRun(schedule)}>{scheduleWhen(schedule)} · {source.name}{schedule.targetType === 'script' ? ` ${tr('projects.script')}` : ''}</span>
                                                 <ServerName source={source} testId="projects-scheduled-server" />
                                             </span>
                                         </div>

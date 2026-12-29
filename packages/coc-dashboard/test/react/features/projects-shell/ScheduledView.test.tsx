@@ -65,6 +65,18 @@ describe('ScheduledView', () => {
         cronList.mockResolvedValue([]);
     });
 
+    it('lets the complete timing and repo wrap beside the server without forcing a row height', async () => {
+        const item = schedule('daily', { cronTimeZone: 'UTC', nextRun: '2026-01-02T09:00:00Z' });
+        list.mockResolvedValue([item]);
+        render(<ScheduledView sources={[{ ...repo, name: 'shortcuts', serverLabel: 'computer' }]} />);
+        const timing = await screen.findByTestId('projects-scheduled-timing');
+        expect(timing.textContent).toBe(`${scheduleWhen(item)} · shortcuts`);
+        expect(timing.classList.contains('truncate')).toBe(false);
+        expect(timing.classList.contains('break-words')).toBe(true);
+        expect(timing.parentElement?.classList.contains('flex-wrap')).toBe(true);
+        expect(timing.parentElement?.contains(screen.getByTestId('projects-scheduled-server'))).toBe(true);
+    });
+
     it('describes when a wake-up fires', () => {
         const now = new Date(2026, 0, 1, 9, 0);
         expect(wakeupWhen(new Date(2026, 0, 1, 16, 30).toISOString(), now)).toMatch(/^Once at 4:30/);

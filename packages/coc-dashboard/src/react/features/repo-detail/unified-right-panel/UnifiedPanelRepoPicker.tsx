@@ -16,7 +16,7 @@
  * the strip, not a resize observer: the panel's width, not the viewport's, is what decides.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../../../ui/cn';
 import type { DockTarget } from '../WorkspaceDockToggle';
 import { useDismiss } from '../../../hooks/ui/useDismiss';
@@ -45,6 +45,18 @@ export function UnifiedPanelRepoPicker({
     const [cursor, setCursor] = useState(0);
     const rootRef = useRef<HTMLDivElement | null>(null);
     const triggerRef = useRef<HTMLButtonElement | null>(null);
+    const listRef = useRef<HTMLDivElement | null>(null);
+    const [alignRight, setAlignRight] = useState(false);
+
+    // The panel sits at the window's right edge: open the list leftward when it would run past the window.
+    useLayoutEffect(() => {
+        if (!open) return;
+        const list = listRef.current;
+        const root = rootRef.current;
+        if (!list || !root) return;
+        const left = root.getBoundingClientRect().left;
+        setAlignRight(left + list.offsetWidth > window.innerWidth - 8);
+    }, [open]);
 
     const selectable = targets.filter(option => option.disabled !== true);
 
@@ -128,11 +140,13 @@ export function UnifiedPanelRepoPicker({
 
             {open && (
                 <div
+                    ref={listRef}
                     role="listbox"
                     aria-label={tr('repoDetail.repository')}
                     data-testid="unified-panel-repo-picker-list"
                     className={cn(
-                        'absolute left-0 top-[35px] z-30 flex max-h-[300px] w-[220px] max-w-[70vw] flex-col overflow-y-auto',
+                        alignRight ? 'right-0' : 'left-0',
+                        'absolute top-[35px] z-30 flex max-h-[300px] w-[220px] max-w-[70vw] flex-col overflow-y-auto',
                         'rounded border border-[#c8c8c8] bg-white py-1 text-xs shadow-lg dark:border-line-dark dark:bg-panel-dark',
                     )}
                 >

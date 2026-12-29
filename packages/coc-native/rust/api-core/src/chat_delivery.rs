@@ -148,6 +148,17 @@ pub fn next_to_drain(obsolete: &Vec<bool>, cancelled: bool) -> (r: Option<usize>
 
 } // verus!
 
+/// Admission of a server message into a live turn. Stored card answers are
+/// deliberately absent: their delivery can never veto a message.
+pub fn join_live_message(
+    running: bool,
+    earlier_messages: bool,
+    compacting: bool,
+    waiting_call: bool,
+) -> bool {
+    running && !earlier_messages && !compacting && !waiting_call
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -325,6 +325,13 @@ fn ready(
         return Ok(Ok(Ready::Done(None)));
     }
     let mut answer_record = chat.prop("pendingAskUserAnswer");
+    crate::chat_delivery::answers::reconcile(&mut answer_record, &chat.prop("conversationTurns"));
+    if answers && answer_record != chat.prop("pendingAskUserAnswer") {
+        update(database, id, vec![("pendingAskUserAnswer", answer_record.clone())])?;
+    }
+    if answers && !answer_record.truthy() {
+        return Ok(Ok(Ready::Done(None)));
+    }
     let again = answers && answer_record.prop(GIVEN_TO) == Js::str(task);
     if answers {
         let entries = match answer_record.prop("answers") {

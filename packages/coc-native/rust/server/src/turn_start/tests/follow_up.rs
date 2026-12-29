@@ -464,3 +464,148 @@ async fn a_message_with_files_that_waited_over_a_restart_gives_the_agent_their_t
         assert!(!fruit.exists() && !long.exists(), "{provider}");
     }
 }
+
+#[tokio::test]
+async fn a_queued_answer_task_recovers_the_live_receipt_without_repeating_it() {
+    let server = server(answered());
+    let mut record = Js::from_value(&server.stored()["pendingAskUserAnswer"]);
+    record.set("steeringAttempt", Js::from_value(&json!({"id":"answer-1","start":0,"end":1})));
+    server.set(vec![("pendingAskUserAnswer", record)]);
+    let turn = json!({"role":"assistant","content":"Working","timestamp":"2026-01-02T00:00:00.000Z",
+        "timeline":[{"type":"steering","steeringId":"answer-1","timelineIndex":0,"timestamp":"2026-01-02T00:00:00.000Z"}]});
+    append_turn(&server.turns.0.database().unwrap(), CHAT, Js::from_value(&turn), "").unwrap();
+    let before = server.turns_of().len();
+    let resume = message("", json!({"context":{"askUserResume":true}}));
+    let task = server.start(resume, json!({})).await;
+    assert_eq!(server.run(&task).line().await, json!({"outcome":"done","result":null}));
+    assert_eq!(server.turns_of().len(), before);
+    assert!(server.stored().get("pendingAskUserAnswer").is_none());
+}
+
+#[tokio::test]
+async fn an_interrupted_answer_task_keeps_its_prefix_after_a_live_join() {
+    let server = server(answered());
+    let resume = message("", json!({"context":{"askUserResume":true}}));
+    let task = server.start(resume, json!({})).await;
+    let mut record = Js::from_value(&server.stored()["pendingAskUserAnswer"]);
+    record.set("given", Js::Num(1.0));
+    record.set("givenTo", Js::str(&task));
+    let content = crate::turn_prompt::answers_text(record.clone()).unwrap();
+    record.set(
+        "answers",
+        Js::from_value(&json!([
+            {"questionId":"q","answer":"Both","skipped":false},
+            {"questionId":"later","answer":"Joined","skipped":false}
+        ])),
+    );
+    record.set("steeringAttempt", Js::from_value(&json!({"id":"answer-later","start":1,"end":2})));
+    server.set(vec![("pendingAskUserAnswer", record)]);
+    let database = server.turns.0.database().unwrap();
+    append_turn(
+        &database,
+        CHAT,
+        Js::from_value(&json!({"role":"user","content":content,
+        "timestamp":"2026-01-02T00:00:00.000Z","timeline":[]})),
+        "",
+    )
+    .unwrap();
+    append_turn(
+        &database,
+        CHAT,
+        Js::from_value(&json!({"role":"assistant","content":"Working",
+        "timestamp":"2026-01-02T00:00:01.000Z","timeline":[{
+            "type":"steering","steeringId":"answer-later","timelineIndex":0,"timestamp":"2026-01-02T00:00:01.000Z"}]})),
+        "",
+    )
+    .unwrap();
+    let before = server.turns_of();
+    let mut running = server.run(&task);
+    let resumed = running.turn().await;
+    let turns = server.turns_of();
+    assert_eq!(turns, before, "resuming must reuse the answer's user turn");
+    let user = turns.iter().rev().find(|turn| turn["role"] == "user").unwrap();
+    let content = user["content"].as_str().unwrap();
+    assert!(content.contains("Both") && !content.contains("Joined"), "{user}");
+    assert_eq!(payload_of(&resumed)["historyCutoffTurnIndex"], user["turnIndex"]);
+    let stored = server.stored();
+    let left = &stored["pendingAskUserAnswer"];
+    assert_eq!(left["givenTo"], task);
+    assert_eq!(left["given"], 1);
+    assert_eq!(left["answers"].as_array().unwrap().len(), 1);
+    server.end(&mut running, json!({"outcome":"done"})).await;
+    assert!(server.stored().get("pendingAskUserAnswer").is_none());
+}
+
+#[tokio::test]
+async fn an_attempt_the_ending_turn_did_not_take_gets_the_next_turn() {
+    let server = server(answered());
+    let mut record = Js::from_value(&server.stored()["pendingAskUserAnswer"]);
+    record.set("steeringAttempt", Js::from_value(&json!({"id":"answer-late","start":0,"end":1})));
+    server.set(vec![("pendingAskUserAnswer", record)]);
+    let resume = message("", json!({"context":{"askUserResume":true}}));
+    let (mut running, _) = server.send(resume).await;
+    let turns = server.turns_of();
+    let user = turns.iter().rev().find(|turn| turn["role"] == "user").unwrap();
+    assert!(user["content"].as_str().unwrap().contains("Both"), "{user}");
+    assert!(server.stored()["pendingAskUserAnswer"].get("steeringAttempt").is_none());
+    server.end(&mut running, json!({"outcome":"done"})).await;
+    assert!(server.stored().get("pendingAskUserAnswer").is_none());
+}
+
+#[tokio::test]
+async fn finishing_a_join_does_not_restore_a_prefix_used_while_steering() {
+    for accepted in [true, false] {
+        let server = server(answered());
+        let resume = message("", json!({"context":{"askUserResume":true}}));
+        let (mut running, _) = server.send(resume).await;
+        let mut record = Js::from_value(&server.stored()["pendingAskUserAnswer"]);
+        record.set(
+            "answers",
+            Js::from_value(&json!([
+                {"questionId":"q","answer":"Both","skipped":false},
+                {"questionId":"later","answer":"Joined","skipped":false}
+            ])),
+        );
+        record.set(
+            "steeringAttempt",
+            Js::from_value(&json!({
+                "id":"answer-race","start":1,"end":2
+            })),
+        );
+        server.set(vec![("pendingAskUserAnswer", record)]);
+        // This is the real used_answers path, between storing the attempt and
+        // the provider's final write. It consumes only this task's prefix.
+        server.end(&mut running, json!({"outcome":"done"})).await;
+        let left = &server.stored()["pendingAskUserAnswer"];
+        assert_eq!(left["answers"].as_array().unwrap().len(), 1);
+        assert!(left.get("givenTo").is_none());
+        let database = server.turns.0.database().unwrap();
+        database
+            .transaction(|| {
+                crate::chat_delivery::answers::finish_attempt(
+                    &database,
+                    CHAT,
+                    "answer-race",
+                    accepted,
+                )
+            })
+            .unwrap();
+        let stored = server.stored();
+        if accepted {
+            assert!(stored.get("pendingAskUserAnswer").is_none(), "{stored}");
+        } else {
+            let left = &stored["pendingAskUserAnswer"];
+            assert_eq!(left["answers"][0]["answer"], "Joined");
+            assert!(left.get("givenTo").is_none());
+            assert!(left.get("steeringAttempt").is_none());
+        }
+        // A later retry must also leave an already-cleared record absent.
+        server.set(vec![("pendingAskUserAnswer", Js::Undef)]);
+        database
+            .transaction(|| {
+                crate::chat_delivery::answers::finish_attempt(&database, CHAT, "answer-race", true)
+            })
+            .unwrap();
+        assert!(server.stored().get("pendingAskUserAnswer").is_none());
+    }
+}

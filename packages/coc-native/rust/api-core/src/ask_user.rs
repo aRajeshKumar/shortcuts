@@ -44,6 +44,44 @@ pub fn matching_question(
     None
 }
 
+pub open spec fn answer_owner(i: int, given: int, lo: int, hi: int) -> int {
+    if i < given { 0 } else if lo <= i < hi { 1 } else { 2 }
+}
+
+pub open spec fn retained_index(i: int, lo: int, hi: int) -> int {
+    if i < lo { i } else { i - (hi - lo) }
+}
+
+/// Partition the original record into its running task's prefix, the joined
+/// window, and the next turn's suffix. A missing receipt removes nothing.
+/// The server drains exactly the returned range; the prefix and its owner stay.
+pub fn split_answers(total: usize, given: usize, start: usize, end: usize, receipt: bool) -> (r: (usize, usize))
+    requires given == start, start <= end <= total,
+    ensures
+        given == r.0 <= r.1 <= total,
+        receipt ==> r.0 == start && r.1 == end,
+        !receipt ==> r.0 == r.1,
+        // Every original answer has exactly one owner; none is lost.
+        forall|i: int| 0 <= i < total ==> {
+            let owner = #[trigger] answer_owner(i, given as int, r.0 as int, r.1 as int);
+            &&& (owner == 0) == (i < given)
+            &&& (owner == 1) == (r.0 <= i < r.1)
+            &&& (owner == 2) == (r.1 <= i)
+            &&& 0 <= owner <= 2
+        },
+        // Splicing cannot change the running task's prefix or reorder the tail.
+        forall|i: int| 0 <= i < given ==>
+            #[trigger] retained_index(i, r.0 as int, r.1 as int) == i,
+        forall|i: int, j: int| r.1 <= i < j < total ==>
+            given <= #[trigger] retained_index(i, r.0 as int, r.1 as int)
+                < #[trigger] retained_index(j, r.0 as int, r.1 as int)
+                < total - (r.1 - r.0),
+
+{
+    let _ = total;
+    if receipt { (start, end) } else { (given, given) }
+}
+
 /// A retry of the claiming task sees only its prefix. Every other task sees
 /// only the unclaimed suffix, including answers appended after an interruption.
 pub fn delivery_window(total: usize, given: Option<usize>, same_task: bool) -> (r: (usize, usize))

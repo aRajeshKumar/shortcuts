@@ -97,6 +97,7 @@ impl ChatDelivery {
     ) -> Result<Delivered, String> {
         let receipt = receipt(chat, key);
         let (held, contended) = self.locks.hold(chat).await;
+        self.try_answers_held(chat).await;
         let read = {
             let (chat, receipt) = (chat.to_owned(), receipt.clone());
             self.chats.transaction(move |database| {

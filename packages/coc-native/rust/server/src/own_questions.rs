@@ -4,8 +4,9 @@
 //!
 //! The answers are stored with the chat (`pendingAskUserAnswer`) in the
 //! transaction that takes the card away, so a card is answered once. A queued
-//! turn then hands the agent all that are stored; the next start queues it when
-//! this process ends before it could ([`answers_task`]).
+//! turn handles answers the running turn could not take. Posted answers first
+//! try the live turn; its steering receipt and delivered prefix prevent replay.
+//! The next start queues any remainder ([`answers_task`]).
 
 use std::sync::{Arc, OnceLock};
 
@@ -37,6 +38,7 @@ pub struct ChatQuestions {
     locks: ChatLocks,
     queues: OwnQueues,
     tools: Option<AgentTools>,
+    delivery: Option<ChatDelivery>,
     served: Arc<OnceLock<Registry>>,
 }
 
@@ -144,8 +146,12 @@ fn keep(database: &Database, chat: &str, batch: &str, given: &Given) -> Result<(
     let earlier = head.prop("pendingAskUserAnswer");
     let new = given.record.prop("answers");
     let mut all = list(earlier.prop("answers"));
+    let earlier_unclaimed = match earlier.prop("given") {
+        Js::Num(given) => given < all.len() as f64,
+        _ => !all.is_empty(),
+    };
     all.extend(list(new.clone()));
-    let record = match earlier {
+    let record = match &earlier {
         // It says how many of them a running turn was given.
         Js::Obj(_) => {
             let new = given.record.spread_entries();
@@ -153,7 +159,10 @@ fn keep(database: &Database, chat: &str, batch: &str, given: &Given) -> Result<(
         }
         _ => given.record.clone(),
     };
-    let record = record.spread(vec![("answers", Js::Arr(all))]);
+    let can_join =
+        given.asked.iter().all(|question| is(question, "detached") || access(question).is_some())
+            && (!earlier_unclaimed || earlier.prop("canJoin") == Js::Bool(true));
+    let record = record.spread(vec![("answers", Js::Arr(all)), ("canJoin", Js::Bool(can_join))]);
     let ask = |op, args| question_rule(op, args).map_err(|error| Fail::Failed(error.message));
     let notes = ask("askUser.notes", vec![("batchId", Js::str(batch)), ("answers", new)])?;
     let metadata = head.prop("metadata");
@@ -183,6 +192,7 @@ impl ChatQuestions {
             locks: stores.chat_delivery.as_ref().map(ChatDelivery::locks).unwrap_or_default(),
             queues: queues?,
             tools: stores.agent_tools.clone(),
+            delivery: stores.chat_delivery.clone(),
             served,
         })
     }
@@ -234,8 +244,16 @@ impl ChatQuestions {
             let kept = move |database: &Database, chat: &str| keep(database, chat, &card, &given);
             change_held(&self.chats, chat, kept).await?;
         }
+        if let Some(delivery) = &self.delivery {
+            delivery.try_answers_held(chat).await;
+        }
         // One that waits already hands over these too.
-        if !self.queues.continued(true).contains(chat) {
+        let left = change_held(&self.chats, chat, |database, chat| {
+            Ok(crate::running_work::head(database, chat)?
+                .is_some_and(|head| head.prop("pendingAskUserAnswer").truthy()))
+        })
+        .await?;
+        if left && !self.queues.continued(true).contains(chat) {
             self.queues.add(answers_task(chat, &head)).await??;
         }
         Ok(open)

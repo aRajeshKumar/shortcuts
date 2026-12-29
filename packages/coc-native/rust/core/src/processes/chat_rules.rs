@@ -172,7 +172,7 @@ fn rewind_guard(op: &Js) -> Result<Js, Refusal> {
 pub fn steer_refusal(message: &Js, running: &Js) -> Option<String> {
     let any = |key: &str| message.prop(key).prop("length").truthy();
     let set = |key: &str| message.prop(key).truthy();
-    let relay = message.prop("relayRequestId");
+    let kind = message.prop("deliveryKind");
     let provider = message.prop("provider");
     let reason = if any("images") {
         "has images"
@@ -184,8 +184,10 @@ pub fn steer_refusal(message: &Js, running: &Js) -> Option<String> {
         "has a resume target"
     } else if set("queuePriority") || set("respectQueueBarriers") {
         "has queue scheduling"
-    } else if relay != Js::Undef && relay.strict_eq(&message.prop("id")) {
-        // Server-owned reviews use their receipt as the message id.
+    } else if matches!(&kind, Js::Str(kind) if !matches!(kind.as_str(), "chat" | "reply"))
+        || message.prop("review").truthy()
+    {
+        // Receipts identify delivery, not the purpose of a message.
         "is a server-owned review"
     } else if message.prop("context").prop("browserDemo").truthy() {
         "has a review context"

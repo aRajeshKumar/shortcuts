@@ -100,6 +100,17 @@ pub fn waiting(chat: &Js, note: &Note, now: &str) -> Js {
         ("mode", Js::str(mode)),
         ("provider", session.prop("provider")),
     ]);
+    message.set(
+        "deliveryKind",
+        Js::str(match note.kind {
+            Kind::Chat { .. } => "chat",
+            Kind::Reply => "reply",
+            Kind::Timer => "timer",
+            Kind::Fix => "fix",
+            Kind::Peer => "peer",
+            Kind::Canvas => "canvas",
+        }),
+    );
     if note.source != Js::Undef {
         let from_chat = matches!(note.kind, Kind::Chat { .. });
         message.set(if from_chat { "relayFrom" } else { "context" }, note.source.clone());
@@ -381,7 +392,7 @@ mod tests {
         let mut message = waiting(&chat(), &note, "now");
         assert_eq!(
             message.to_json(),
-            r#"{"id":"cron:c:1","relayRequestId":"cron:c:1","content":"Look","createdAt":"now","mode":"autopilot","provider":"codex","context":{"source":"cron","cronId":"c"},"model":"m"}"#
+            r#"{"id":"cron:c:1","relayRequestId":"cron:c:1","content":"Look","createdAt":"now","mode":"autopilot","provider":"codex","deliveryKind":"timer","context":{"source":"cron","cronId":"c"},"model":"m"}"#
         );
         message.set("taskName", Js::str("[Cron] Look"));
         let task = task(&chat(), &message, "ws");

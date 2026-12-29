@@ -982,3 +982,165 @@ async fn a_queued_message_the_turn_does_not_take_stays_where_it_is() {
     assert_eq!(unknown, Ok(Err(coc_server::chat_delivery::NotSteered::Gone)));
     assert_eq!(setup.waiting(), ["m0", "m1"]);
 }
+
+impl Setup {
+    fn questions(
+        &self,
+        delivery: &coc_server::chat_delivery::ChatDelivery,
+    ) -> coc_server::own_answers::OwnAnswers {
+        let data = self.dir.path().join("data");
+        let config = data.join("config.yaml");
+        let settings = LiveConfig::default();
+        settings.open(config.to_str().unwrap(), Some(Js::from_value(&json!({})))).unwrap();
+        let stores = Stores {
+            chats: Some(self.chats.clone()),
+            queue: Some(coc_server::task_queues::TaskQueues::new(self.chats.clone())),
+            settings: Some(settings),
+            chat_delivery: Some(delivery.clone()),
+            ..Stores::default()
+        };
+        coc_server::own_answers::OwnAnswers::new(
+            stores,
+            Arc::default(),
+            (data.to_str().unwrap().into(), config.to_str().unwrap().into()),
+            "127.0.0.1".into(),
+            self.dir.path(),
+            Default::default(),
+        )
+        .unwrap()
+    }
+
+    fn card(&self, batch: &str) {
+        let pending = json!({"pendingAskUser":[{
+            "batchId":batch,"questionId":"q","question":"Which?","type":"text","detached":true
+        }]});
+        coc_native_core::store::process_ops::update_process_json(
+            &self.chats.get().unwrap(),
+            "chat",
+            &pending.to_string(),
+            &["pendingAskUser".into()],
+        )
+        .unwrap();
+    }
+
+    async fn answer_card(
+        &self,
+        own: &coc_server::own_answers::OwnAnswers,
+        batch: &str,
+        answer: &str,
+    ) {
+        self.card(batch);
+        let result = own
+            .answer(
+                "chat-act",
+                &json!({"act":"answer","chatId":"chat",
+            "args":{"batch":batch,"answers":[{"questionId":"q","answer":answer}]}}),
+            )
+            .await;
+        assert!(matches!(result, Some(Ok(_))), "{result:?}");
+    }
+
+    fn pending_answers(&self) -> Value {
+        let stored =
+            get_process_head_json(&self.chats.get().unwrap(), "chat", true).unwrap().unwrap();
+        serde_json::from_str::<Value>(&stored).unwrap()["pendingAskUserAnswer"].clone()
+    }
+}
+
+#[tokio::test]
+async fn posted_card_answers_join_once_even_while_a_pr_fix_waits() {
+    let setup = setup!("please stubbornly wait_agent");
+    let setup = &setup;
+    let delivery = setup.delivery();
+    let own = setup.questions(&delivery);
+    let fix = json!({"id":"fix","relayRequestId":"fix","content":"Fix PR","deliveryKind":"fix",
+        "queuePriority":"high","createdAt":"2026-01-01T00:00:00.000Z"});
+    edit_pending_messages(
+        &setup.chats.get().unwrap(),
+        "chat",
+        PendingMessageEdit::Append(&fix.to_string()),
+    )
+    .unwrap();
+    setup
+        .run(|_| async move {
+            setup.in_wait().await;
+            setup.answer_card(&own, "one", "First").await;
+            assert!(setup.pending_answers().is_null());
+            assert!(coc_native_core::store::queue::open_tasks_of(
+                &setup.chats.get().unwrap(),
+                "chat"
+            )
+            .unwrap()
+            .is_empty());
+            setup.answer_card(&own, "two", "Second").await;
+            assert!(setup.pending_answers().is_null());
+            assert!(coc_native_core::store::queue::open_tasks_of(
+                &setup.chats.get().unwrap(),
+                "chat"
+            )
+            .unwrap()
+            .is_empty());
+            assert_eq!(setup.waiting(), ["fix"]);
+            setup.turns.stop_turn("chat").await;
+        })
+        .await;
+    let log = setup.log();
+    let steers: Vec<_> = log
+        .lines()
+        .filter(|line| {
+            line.starts_with("turn/steer") && (line.contains("First") || line.contains("Second"))
+        })
+        .collect();
+    assert_eq!(steers.len(), 2, "{log}");
+    assert_eq!(steers.iter().filter(|line| line.contains("First")).count(), 1, "{log}");
+    assert_eq!(steers.iter().filter(|line| line.contains("Second")).count(), 1, "{log}");
+    assert!(steers[0].contains("First") && steers[1].contains("Second"), "{log}");
+    assert!(!setup.turns().iter().any(|turn| turn["content"].as_str() == Some("Answer received")));
+}
+
+#[tokio::test]
+async fn a_card_answer_after_the_turn_ends_stays_for_the_next_turn() {
+    let setup = setup!("hello there");
+    setup.run(|_| async {}).await;
+    let delivery = setup.delivery();
+    let own = setup.questions(&delivery);
+    setup.answer_card(&own, "late", "Later").await;
+    assert_eq!(setup.steers(), 0);
+    assert!(setup.pending_answers()["answers"].to_string().contains("Later"));
+}
+
+#[tokio::test]
+async fn automatic_delivery_does_not_pass_a_picture_with_a_plain_message() {
+    let setup = setup!("please wait_agent stubbornly");
+    let setup = &setup;
+    let picture = json!({"id":"picture","content":"Look at this","images":["data:image/png;base64,AA=="],
+        "createdAt":"2026-01-01T00:01:00.000Z"});
+    edit_pending_messages(
+        &setup.chats.get().unwrap(),
+        "chat",
+        PendingMessageEdit::Append(&picture.to_string()),
+    )
+    .unwrap();
+    setup.server_message("plain", false);
+    setup
+        .run(|_| async move {
+            setup.in_wait().await;
+            let queue = coc_server::task_queues::TaskQueues::new(setup.chats.clone());
+            let delivery = coc_server::chat_delivery::ChatDelivery::new(setup.chats.clone(), queue);
+            delivery.runs_turns(&setup.upstream, setup.turns.clone(), true);
+            // The interval's first tick is immediate, and both messages are old.
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            let log = setup.log();
+            let messages = log
+                .lines()
+                .filter(|line| {
+                    line.starts_with("turn/steer")
+                        && (line.contains("Look at this") || line.contains("Result plain"))
+                })
+                .count();
+            assert_eq!(messages, 0, "{log}");
+            assert_eq!(setup.waiting(), ["picture", "plain"]);
+            setup.turns.stop_turn("chat").await;
+        })
+        .await;
+}

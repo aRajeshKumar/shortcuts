@@ -219,12 +219,13 @@ impl ChatDelivery {
         if known.is_some() {
             return Ok(true);
         }
-        let takes = is_text(&chat_now.prop("status"), &["running"])
-            && waiting_messages(&chat_now).is_empty()
-            && !compacting(&chat_now)
-            && !self.work_of(chat).compacts
-            && !asks(&chat_now)
-            && !chat_now.prop("pendingAskUserAnswer").truthy();
+        self.try_answers_held(chat).await;
+        let takes = coc_api_core::chat_delivery::join_live_message(
+            is_text(&chat_now.prop("status"), &["running"]),
+            !waiting_messages(&chat_now).is_empty(),
+            compacting(&chat_now) || self.work_of(chat).compacts,
+            asks(&chat_now),
+        );
         if !takes {
             return Ok(false);
         }
@@ -315,6 +316,7 @@ impl ChatDelivery {
     ) -> Result<bool, String> {
         let _held = self.locks.hold(chat).await;
         loop {
+            self.try_answers_held(chat).await;
             let Some(Joinable { provider, .. }) = turns.joinable(chat) else { return Ok(false) };
             let read = {
                 let (chat, only) = (chat.to_owned(), only.clone());

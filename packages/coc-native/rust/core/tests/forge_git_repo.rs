@@ -645,35 +645,52 @@ mod wsl {
     }
 
     #[test]
-    fn the_default_branch_asks_the_five_questions_in_order() {
-        let recorder = Recorder::new(vec![Err("x"), Err("x"), Ok("refs/remotes/origin/trunk")]);
+    fn the_default_branch_distinguishes_missing_refs_from_failed_reads() {
+        let recorder =
+            Recorder::new(vec![Ok("refs/remotes/origin/HEAD refs/remotes/origin/trunk")]);
         let found = repo(&recorder).default_branch().unwrap().unwrap();
         assert_eq!((found.name.as_str(), found.from_remote), ("origin/trunk", true));
 
-        let recorder = Recorder::new(vec![Err("x"), Err("x"), Err("x"), Err("x"), Ok("abc")]);
+        let recorder = Recorder::new(vec![Ok("refs/heads/master ")]);
         let found = repo(&recorder).default_branch().unwrap().unwrap();
         assert_eq!((found.name.as_str(), found.from_remote), ("master", false));
-        let asked: Vec<Vec<String>> = (0..5).map(|i| recorder.call(i).error_args).collect();
         assert_eq!(
-            asked,
-            vec![
-                strings(&["rev-parse", "--verify", "origin/main"]),
-                strings(&["rev-parse", "--verify", "origin/master"]),
-                strings(&["symbolic-ref", "refs/remotes/origin/HEAD"]),
-                strings(&["rev-parse", "--verify", "main"]),
-                strings(&["rev-parse", "--verify", "master"]),
-            ]
+            recorder.call(0).error_args,
+            strings(&[
+                "for-each-ref",
+                "--format=%(refname) %(symref)",
+                "refs/remotes/origin",
+                "refs/heads"
+            ])
         );
-        let recorder = Recorder::new(vec![Err("x"); 5]);
+        let recorder = Recorder::new(vec![Ok("")]);
         assert_eq!(repo(&recorder).default_branch().unwrap(), None);
+        let recorder = Recorder::new(vec![Err("not a git repository")]);
+        assert!(repo(&recorder)
+            .default_branch()
+            .unwrap_err()
+            .to_string()
+            .contains("not a git repository"));
     }
 
     #[test]
     fn range_reads_go_through_the_cli() {
         let recorder = Recorder::new(vec![Ok("feature")]);
         assert_eq!(repo(&recorder).current_branch().unwrap().as_deref(), Some("feature"));
-        let recorder = Recorder::new(vec![Ok("")]);
+        let recorder = Recorder::new(vec![Ok("feature"), Ok("")]);
         assert_eq!(repo(&recorder).upstream_branch().unwrap(), None);
+        let recorder = Recorder::new(vec![Ok("feature"), Ok("origin/feature [gone]")]);
+        assert_eq!(repo(&recorder).upstream_branch().unwrap(), None);
+        let recorder = Recorder::new(vec![Ok("feature"), Ok("origin/feature [ahead 1]")]);
+        assert_eq!(repo(&recorder).upstream_branch().unwrap().as_deref(), Some("origin/feature"));
+        let unborn = "# branch.oid (initial)\n# branch.head main";
+        let recorder = Recorder::new(vec![Err("ambiguous argument 'HEAD'"), Ok(unborn)]);
+        assert_eq!(repo(&recorder).current_branch().unwrap(), None);
+        let recorder = Recorder::new(vec![Err("Not a valid object name HEAD"), Ok(unborn)]);
+        assert_eq!(repo(&recorder).merge_base("HEAD", "origin/main").unwrap(), None);
+        let broken = "# branch.oid (initial)\n# branch.head (unknown)";
+        let recorder = Recorder::new(vec![Err("broken HEAD"), Ok(broken)]);
+        assert!(repo(&recorder).current_branch().is_err());
         let recorder = Recorder::new(vec![Ok("12abc")]);
         assert_eq!(repo(&recorder).count_ahead("origin/main", "HEAD").unwrap(), 12.0);
         assert_eq!(
@@ -693,11 +710,26 @@ mod wsl {
         assert_eq!(recorder.call(0).error_args, strings(&["show", "HEAD:a/b.txt"]));
 
         // No upstream: the default branch, flagged as a fallback.
-        let recorder = Recorder::new(vec![Err("no upstream"), Ok("sha")]);
+        let recorder = Recorder::new(vec![Ok("feature"), Ok(""), Ok("refs/remotes/origin/main ")]);
         let resolved = repo(&recorder).resolve_base_ref(BaseMode::Upstream).unwrap();
         assert_eq!(resolved.base_ref.as_deref(), Some("origin/main"));
         assert_eq!(resolved.base_mode, BaseMode::DefaultBranch);
         assert!(resolved.base_mode_fallback);
+
+        let recorder = Recorder::new(vec![Ok("feature"), Err("cannot read refs")]);
+        assert!(repo(&recorder)
+            .resolve_base_ref(BaseMode::Upstream)
+            .unwrap_err()
+            .to_string()
+            .contains("cannot read refs"));
+        let recorder = Recorder::new(vec![Err("bad object")]);
+        assert!(repo(&recorder)
+            .merge_base("HEAD", "origin/main")
+            .unwrap_err()
+            .to_string()
+            .contains("bad object"));
+        let recorder = Recorder::new(vec![Err("")]);
+        assert_eq!(repo(&recorder).merge_base("HEAD", "origin/main").unwrap(), None);
     }
 
     #[test]

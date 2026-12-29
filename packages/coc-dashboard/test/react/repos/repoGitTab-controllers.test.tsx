@@ -83,7 +83,7 @@ import { useGitAutoRefresh, GIT_AUTO_REFRESH_INTERVAL_MS } from '../../../src/re
 import { useGitSkillActions } from '../../../src/react/features/git/repoGitTab/useGitSkillActions';
 import { useGitOperationPoller } from '../../../src/react/features/git/hooks/useGitOperationPoller';
 import { clearCommitsCache, getCommitsCache } from '../../../src/react/features/git/hooks/useCommitsCache';
-import { clearBranchRangeCache } from '../../../src/react/features/git/hooks/useBranchRangeCache';
+import { clearBranchRangeCache, getBranchRangeCache } from '../../../src/react/features/git/hooks/useBranchRangeCache';
 import type { GitCommitItem } from '../../../src/react/features/git/commits/CommitList';
 import type { RightPanelView } from '../../../src/react/features/git/repoGitTab/types';
 import { rememberKnownCommit, resetKnownCommitForTests } from '../../../src/react/features/git/repoGitTab/knownCommit';
@@ -125,6 +125,35 @@ beforeEach(() => {
 });
 
 describe('useRepoGitData', () => {
+    it('shows a comparison failure without claiming the branch is on base', async () => {
+        const git = clientFor(WS).git;
+        git.getBranchRange.mockRejectedValue(new Error('git merge-base HEAD main failed: missing object'));
+        const { bridge } = makeBridge();
+        const { result } = renderHook(() => useRepoGitData({ workspaceId: WS, selection: bridge }));
+        await waitFor(() => expect(result.current.loading).toBe(false));
+        expect(result.current.refreshError).toBe('git merge-base HEAD main failed: missing object');
+        expect(result.current.onDefaultBranch).toBe(false);
+        expect(result.current.branchRangeData).toBeNull();
+        expect(result.current.branchRangeFiles).toEqual([]);
+        expect(getBranchRangeCache(WS)).toBeUndefined();
+    });
+
+    it('drops a cached comparison when a background read fails', async () => {
+        const git = clientFor(WS).git;
+        const { bridge } = makeBridge();
+        const { result } = renderHook(() => useRepoGitData({ workspaceId: WS, selection: bridge }));
+        await waitFor(() => expect(result.current.loading).toBe(false));
+        expect(getBranchRangeCache(WS)).toBeDefined();
+        git.getBranchRange.mockRejectedValueOnce(new Error('git diff failed: missing blob'));
+        await act(async () => { await result.current.fetchBranchRange(true); });
+        expect(result.current.refreshError).toBe('git diff failed: missing blob');
+        expect(result.current.onDefaultBranch).toBe(false);
+        expect(getBranchRangeCache(WS)).toBeUndefined();
+        await act(async () => { await result.current.fetchBranchRange(true); });
+        expect(result.current.refreshError).toBeNull();
+        expect(result.current.onDefaultBranch).toBe(true);
+    });
+
     it('hydrates a slow initial read once without a competing empty search', async () => {
         vi.useFakeTimers();
         try {

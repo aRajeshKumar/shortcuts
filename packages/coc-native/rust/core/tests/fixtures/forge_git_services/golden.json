@@ -2375,8 +2375,15 @@
     "ref2": "nope"
    },
    "expected": {
-    "ok": null,
-    "logs": []
+    "throws": "git merge-base HEAD nope failed: ",
+    "logs": [
+     [
+      "error",
+      "Git",
+      "Failed to get merge base for HEAD..nope",
+      "git merge-base HEAD nope failed: "
+     ]
+    ]
    }
   },
   {
@@ -2397,8 +2404,15 @@
     "headRef": "HEAD"
    },
    "expected": {
-    "ok": 0,
-    "logs": []
+    "throws": "git rev-list --count nope..HEAD failed: ",
+    "logs": [
+     [
+      "error",
+      "Git",
+      "Failed to count commits ahead for nope..HEAD",
+      "git rev-list --count nope..HEAD failed: "
+     ]
+    ]
    }
   },
   {
@@ -2462,7 +2476,7 @@
     "headRef": "HEAD"
    },
    "expected": {
-    "ok": [],
+    "throws": "git --literal-pathspecs diff -M -C --no-color --abbrev=7 --src-prefix=a/ --dst-prefix=b/ --end-of-options nope...HEAD -- failed: fatal: bad revision 'nope...HEAD'",
     "logs": [
      [
       "error",
@@ -2703,7 +2717,7 @@
     "filePath": "a.txt"
    },
    "expected": {
-    "ok": "",
+    "throws": "git --literal-pathspecs diff -M -C --no-color --abbrev=7 --src-prefix=a/ --dst-prefix=b/ -U99999 --end-of-options nope...HEAD -- a.txt failed: fatal: bad revision 'nope...HEAD'",
     "logs": [
      [
       "error",
@@ -2776,7 +2790,7 @@
     "headRef": "HEAD"
    },
    "expected": {
-    "ok": "",
+    "throws": "git --literal-pathspecs diff -M -C --no-color --abbrev=7 --src-prefix=a/ --dst-prefix=b/ --end-of-options nope...HEAD -- failed: fatal: bad revision 'nope...HEAD'",
     "logs": [
      [
       "error",
@@ -2996,7 +3010,7 @@
    "repo": "plain",
    "input": {},
    "expected": {
-    "ok": "HEAD",
+    "throws": "git rev-parse --abbrev-ref HEAD failed: Could not find a git repository in '<plain>' or in any of its parents",
     "logs": [
      [
       "error",
@@ -3039,11 +3053,7 @@
     "baseMode": "upstream"
    },
    "expected": {
-    "ok": {
-     "baseRef": null,
-     "baseMode": "default-branch",
-     "baseModeFallback": true
-    },
+    "throws": "git rev-parse --verify origin/main failed: Could not find a git repository in '<plain>' or in any of its parents",
     "logs": [
      [
       "error",
@@ -3059,10 +3069,7 @@
    "repo": "plain",
    "input": {},
    "expected": {
-    "ok": {
-     "baseRef": null,
-     "baseMode": "default-branch"
-    },
+    "throws": "git rev-parse --verify origin/main failed: Could not find a git repository in '<plain>' or in any of its parents",
     "logs": [
      [
       "error",
@@ -3078,19 +3085,13 @@
    "repo": "plain",
    "input": {},
    "expected": {
-    "ok": null,
+    "throws": "git rev-parse --abbrev-ref HEAD failed: Could not find a git repository in '<plain>' or in any of its parents",
     "logs": [
      [
       "error",
       "Git",
       "Failed to get current branch",
       "git rev-parse --abbrev-ref HEAD failed: Could not find a git repository in '<plain>' or in any of its parents"
-     ],
-     [
-      "error",
-      "Git",
-      "Failed to resolve base ref",
-      "git rev-parse --verify origin/main failed: Could not find a git repository in '<plain>' or in any of its parents"
      ]
     ]
    }

@@ -611,7 +611,9 @@ async fn list_commits(
 
 async fn compare(repos: Repos, req: CompareRequest) -> Result<CompareResponse, Answer> {
     let repo = Repo::find(&repos, req.repo_id).await?;
-    let range = repo.read("branchRange", vec![("baseMode", base_mode(req.base))]).await?;
+    let range = repo
+        .read("branchRange", vec![("baseMode", base_mode(req.base)), ("refresh", Json::Bool(req.refresh))])
+        .await?;
     let base = if text(&range, "baseMode") == "upstream" {
         CompareBase::Upstream
     } else {

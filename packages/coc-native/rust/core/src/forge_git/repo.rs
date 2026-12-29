@@ -18,7 +18,7 @@ use coc_base::workspace::{translate_for_execution, ExecutionContext, Host};
 use crate::forge_git::transport::{Invocation, ProcessSpawner, Route, Spawner};
 use crate::forge_git::{parse_count, safe_directory};
 use crate::forge_utils::{is_js_space, js_trim};
-use crate::git::branch::current_branch_name;
+use crate::git::branch::{current_branch_name, head_is_unborn};
 use crate::git::commit::file_content_at_commit;
 use crate::git::log::{history_args, parse_history, read_history, Commit};
 use crate::git::range::{
@@ -394,10 +394,27 @@ impl<'a> RepoGit<'a> {
     /// The checked-out branch; `None` for a detached or unborn HEAD.
     pub fn current_branch(&self) -> RepoResult<Option<String>> {
         if self.is_wsl() {
-            let branch = self.exec_default(&["rev-parse", "--abbrev-ref", "HEAD"])?;
-            return Ok(Some(branch).filter(|b| !b.is_empty()));
+            return match self.exec_default(&["rev-parse", "--abbrev-ref", "HEAD"]) {
+                Ok(branch) => Ok(Some(branch).filter(|b| !b.is_empty())),
+                Err(_) if self.head_is_unborn() => Ok(None),
+                Err(error) => Err(error),
+            };
         }
         Ok(current_branch_name(Path::new(&self.repo_root))?)
+    }
+
+    /// Asked only after a read of HEAD failed; `false` when this fails too, so
+    /// that read's own error is the one reported.
+    fn head_is_unborn(&self) -> bool {
+        if !self.is_wsl() {
+            return matches!(head_is_unborn(Path::new(&self.repo_root)), Ok(true));
+        }
+        // A broken HEAD ref also has no commit, but is listed as `(unknown)`.
+        self.exec_default(&["status", "--porcelain=v2", "--branch", "--untracked-files=no"])
+            .is_ok_and(|status| {
+                status.lines().any(|line| line == "# branch.oid (initial)")
+                    && !status.lines().any(|line| line == "# branch.head (unknown)")
+            })
     }
 
     /// `origin/main`, `origin/master`, `origin/HEAD`'s target, then local
@@ -406,22 +423,32 @@ impl<'a> RepoGit<'a> {
         if !self.is_wsl() {
             return Ok(default_remote_branch(Path::new(&self.repo_root))?);
         }
-        for candidate in ["origin/main", "origin/master"] {
-            if self.exec_default(&["rev-parse", "--verify", candidate]).is_ok() {
-                return Ok(Some(DefaultBranch { name: candidate.into(), from_remote: true }));
-            }
-        }
-        if let Ok(head) = self.exec_default(&["symbolic-ref", "refs/remotes/origin/HEAD"]) {
-            if !head.is_empty() {
-                return Ok(Some(DefaultBranch {
-                    name: head.replacen("refs/remotes/", "", 1),
-                    from_remote: true,
-                }));
-            }
-        }
-        for candidate in ["main", "master"] {
-            if self.exec_default(&["rev-parse", "--verify", candidate]).is_ok() {
-                return Ok(Some(DefaultBranch { name: candidate.into(), from_remote: false }));
+        let refs = self.exec_default(&[
+            "for-each-ref",
+            "--format=%(refname) %(symref)",
+            "refs/remotes/origin",
+            "refs/heads",
+        ])?;
+        for (full, name, from_remote) in [
+            ("refs/remotes/origin/main", "origin/main", true),
+            ("refs/remotes/origin/master", "origin/master", true),
+            ("refs/remotes/origin/HEAD", "origin/HEAD", true),
+            ("refs/heads/main", "main", false),
+            ("refs/heads/master", "master", false),
+        ] {
+            if let Some(line) =
+                refs.lines().find(|line| line.split_whitespace().next() == Some(full))
+            {
+                if name == "origin/HEAD" {
+                    if let Some(target) = line.split_whitespace().nth(1) {
+                        return Ok(Some(DefaultBranch {
+                            name: target.strip_prefix("refs/remotes/").unwrap_or(target).into(),
+                            from_remote,
+                        }));
+                    }
+                } else {
+                    return Ok(Some(DefaultBranch { name: name.into(), from_remote }));
+                }
             }
         }
         Ok(None)
@@ -430,20 +457,39 @@ impl<'a> RepoGit<'a> {
     /// The current branch's upstream, e.g. `origin/feature`.
     pub fn upstream_branch(&self) -> RepoResult<Option<String>> {
         if self.is_wsl() {
+            let Some(branch) = self.current_branch()? else { return Ok(None) };
             let upstream = self.exec_default(&[
-                "rev-parse",
-                "--abbrev-ref",
-                "--symbolic-full-name",
-                "@{upstream}",
+                "for-each-ref",
+                "--format=%(upstream:short) %(upstream:track)",
+                &format!("refs/heads/{branch}"),
             ])?;
-            return Ok(Some(upstream).filter(|u| !u.is_empty()));
+            let mut fields = upstream.split_whitespace();
+            let name = fields.next().map(str::to_owned);
+            return Ok(name.filter(|_| fields.next() != Some("[gone]")));
         }
         Ok(upstream_branch(Path::new(&self.repo_root))?)
     }
 
     pub fn merge_base(&self, one: &str, two: &str) -> RepoResult<Option<String>> {
+        match self.read_merge_base(one, two) {
+            // An unborn HEAD has no history to share with anything.
+            Err(_) if one == "HEAD" && self.head_is_unborn() => Ok(None),
+            result => result,
+        }
+    }
+
+    fn read_merge_base(&self, one: &str, two: &str) -> RepoResult<Option<String>> {
         if self.is_wsl() {
-            let base = self.exec_default(&["merge-base", one, two])?;
+            let base = match self.exec_default(&["merge-base", one, two]) {
+                Ok(base) => base,
+                Err(RepoGitError::Git(error))
+                    if matches!(error.kind, GitErrorKind::Exit(Some(1)))
+                        && error.stderr.is_empty() =>
+                {
+                    return Ok(None);
+                }
+                Err(error) => return Err(error),
+            };
             return Ok(Some(base).filter(|b| !b.is_empty()));
         }
         Ok(merge_base(Path::new(&self.repo_root), one, two)?)
@@ -457,15 +503,14 @@ impl<'a> RepoGit<'a> {
         Ok(f64::from(count_commits_ahead(Path::new(&self.repo_root), base_ref, head_ref)?))
     }
 
-    /// The ref a range is measured against. On WSL a missing upstream or default branch
-    /// reads as absent, as older releases' swallowing helpers made it.
+    /// The ref a range is measured against; an absent ref is not a failed read.
     pub fn resolve_base_ref(&self, base_mode: BaseMode) -> RepoResult<BaseRefResolution> {
         if !self.is_wsl() {
             return Ok(resolve_base_ref(Path::new(&self.repo_root), base_mode)?);
         }
-        let default = || self.default_branch().ok().flatten().map(|branch| branch.name);
+        let default = || self.default_branch().map(|branch| branch.map(|branch| branch.name));
         if base_mode == BaseMode::Upstream {
-            if let Some(upstream) = self.upstream_branch().ok().flatten() {
+            if let Some(upstream) = self.upstream_branch()? {
                 return Ok(BaseRefResolution {
                     base_ref: Some(upstream),
                     base_mode: BaseMode::Upstream,
@@ -473,13 +518,13 @@ impl<'a> RepoGit<'a> {
                 });
             }
             return Ok(BaseRefResolution {
-                base_ref: default(),
+                base_ref: default()?,
                 base_mode: BaseMode::DefaultBranch,
                 base_mode_fallback: true,
             });
         }
         Ok(BaseRefResolution {
-            base_ref: default(),
+            base_ref: default()?,
             base_mode: BaseMode::DefaultBranch,
             base_mode_fallback: false,
         })

@@ -536,11 +536,10 @@ impl GitReads<'_> {
 
     // ── branch range ────────────────────────────────────────────────────────
 
-    /// The current branch's range; `None` when it has none or it could not be
-    /// read.
+    /// The current branch's range; `None` only when it has none.
     fn detect_range(&self, input: &Json) -> Result<Option<Json>, ReadError> {
-        let range = self.attempt("range.detectCommitRange", range_options(input))?;
-        Ok(range.ok().filter(Json::is_object))
+        let range = self.attempt("range.detectCommitRange", range_options(input))??;
+        Ok(Some(range).filter(Json::is_object))
     }
 
     /// The current branch against a base; `onDefaultBranch` when there is no
@@ -553,15 +552,9 @@ impl GitReads<'_> {
         if let Some(cached) = self.cached(&key) {
             return Ok(cached);
         }
-        let range = self.read_branch_range(input);
+        let range = self.read_branch_range(input)?;
         self.check_aborted()?;
-        Ok(match range {
-            Ok(range) => self.keep(key, range),
-            Err(_) => {
-                let branch = self.source.call("range.getCurrentBranch", obj(vec![]));
-                on_default_branch(branch.unwrap_or_else(|_| s("HEAD")))
-            }
-        })
+        Ok(self.keep(key, range))
     }
 
     fn read_branch_range(&self, input: &Json) -> Answer {
@@ -591,6 +584,7 @@ impl GitReads<'_> {
             ("baseSha", hash(base)),
             ("headSha", hash(head)),
         ];
+        // History and SHA decoration are optional; the comparison itself has already succeeded.
         let answer = with(range.clone(), "files", range_files(&range));
         Ok(extra.into_iter().fold(answer, |answer, (key, value)| match value {
             Some(value) => with(answer, key, value),
@@ -601,8 +595,8 @@ impl GitReads<'_> {
     fn branch_range_diff(&self, input: &Json) -> Answer {
         let Some(range) = self.detect_range(input)? else { return Ok(diff("")) };
         let request = obj(vec![("baseRef", s(text(&range, "baseRef"))), ("headRef", s("HEAD"))]);
-        let patch = self.attempt("range.getRangeDiff", request)?;
-        Ok(diff(patch.ok().as_ref().and_then(Json::as_str).unwrap_or_default()))
+        let patch = self.attempt("range.getRangeDiff", request)??;
+        Ok(diff(patch.as_str().unwrap_or_default()))
     }
 
     fn branch_range_file_diff(&self, input: &Json) -> Answer {
@@ -615,7 +609,7 @@ impl GitReads<'_> {
                     ("filePath", s(path.replace('\\', "/"))),
                     ("options", file_patch_options(input)),
                 ]);
-                self.attempt("patch.loadRangePatch", request)?.ok()
+                Some(self.attempt("patch.loadRangePatch", request)??)
             }
             None => None,
         };

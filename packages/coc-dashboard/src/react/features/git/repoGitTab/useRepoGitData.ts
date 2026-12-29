@@ -122,6 +122,7 @@ export function useRepoGitData({ workspaceId, selection, onInitialLoad }: UseRep
     const [error, setError] = useState<string | null>(null);
     const [retryKey, setRetryKey] = useState(0);
     const [refreshError, setRefreshError] = useState<string | null>(null);
+    const [branchRangeError, setBranchRangeError] = useState<string | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
     const [workingChangesRefreshKey, setWorkingChangesRefreshKey] = useState(0);
     const [lastRefreshedAt, setLastRefreshedAt] = useState<number | null>(null);
@@ -155,6 +156,10 @@ export function useRepoGitData({ workspaceId, selection, onInitialLoad }: UseRep
     const markRefreshed = useCallback(() => setLastRefreshedAt(Date.now()), []);
     const bumpWorkingChanges = useCallback(() => setWorkingChangesRefreshKey(k => k + 1), []);
     const retry = useCallback(() => setRetryKey(k => k + 1), []);
+    const updateRefreshError = useCallback((message: string | null) => {
+        setRefreshError(message);
+        setBranchRangeError(null);
+    }, []);
 
     const fetchRepoState = useCallback(() => {
         const request = ++repoStateRequestRef.current;
@@ -215,6 +220,7 @@ export function useRepoGitData({ workspaceId, selection, onInitialLoad }: UseRep
     baseModeRef.current = baseMode;
 
     const applyBranchRange = useCallback((entry: CachedBranchRange) => {
+        setBranchRangeError(null);
         setBranchRangeData(entry.data);
         setBranchRangeFiles(entry.files);
         setBranchName(entry.branchName);
@@ -244,10 +250,14 @@ export function useRepoGitData({ workspaceId, selection, onInitialLoad }: UseRep
                 applyBranchRange(entry);
                 return entry.data;
             })
-            .catch(() => {
+            .catch(err => {
                 if (request !== branchRequestRef.current) return null;
-                setOnDefaultBranch(true);
+                clearBranchRangeCache(workspaceId);
+                setBranchRangeError(err.message || tr('git.refreshFailed'));
+                setOnDefaultBranch(false);
                 setBranchRangeData(null);
+                setBranchRangeFiles([]);
+                setResolvedBaseRef(null);
                 return null as BranchRangeInfo | null;
             });
     }, [workspaceId, cloneClient, applyBranchRange]);
@@ -364,6 +374,7 @@ export function useRepoGitData({ workspaceId, selection, onInitialLoad }: UseRep
         setRefreshing(false);
         refreshingRef.current = false;
         setRefreshError(null);
+        setBranchRangeError(null);
         // Served from cache: show it at once and re-read in the background, so
         // a prefetched or long-unvisited repo never stays stale.
         const fromCache = !!getCommitsCache(workspaceId) && !!getBranchRangeCache(workspaceId, baseModeRef.current);
@@ -393,7 +404,8 @@ export function useRepoGitData({ workspaceId, selection, onInitialLoad }: UseRep
     return {
         commits, unpushedCount, commitsUpstream, hasMore, isLoadingMore, loadMore,
         searchQuery, setSearchQuery,
-        loading, error, retry, refreshing, refreshError, setRefreshError,
+        loading, error, retry, refreshing, refreshError: branchRangeError ?? refreshError,
+        setRefreshError: updateRefreshError,
         branchRangeData, branchRangeFiles, resolvedBaseRef, onDefaultBranch,
         branchName, setBranchName, ahead, behind, baseMode, setBaseModeAndRefetch,
         repoState, fetchRepoState, lastRefreshedAt, workingChangesRefreshKey,

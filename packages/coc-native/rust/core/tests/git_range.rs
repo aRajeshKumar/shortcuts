@@ -318,11 +318,11 @@ fn merge_base_is_absent_for_unrelated_histories() {
 }
 
 #[test]
-fn merge_base_is_absent_for_a_revision_that_names_nothing() {
+fn merge_base_rejects_a_revision_that_names_nothing() {
     let (dir, first) = repo_with_history();
     set_remote_ref(dir.path(), "origin/main", &first);
 
-    assert_eq!(merge_base(dir.path(), "HEAD", "origin/nope").expect("resolves"), None);
+    assert!(merge_base(dir.path(), "HEAD", "origin/nope").is_err());
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -354,9 +354,9 @@ fn ahead_count_is_zero_when_the_base_is_head() {
 }
 
 #[test]
-fn ahead_count_is_zero_for_a_revision_that_names_nothing() {
+fn ahead_count_rejects_a_revision_that_names_nothing() {
     let (dir, _) = repo_with_history();
-    assert_eq!(count_commits_ahead(dir.path(), "origin/nope", "HEAD").expect("resolves"), 0);
+    assert!(count_commits_ahead(dir.path(), "origin/nope", "HEAD").is_err());
 }
 
 #[test]
@@ -368,4 +368,36 @@ fn ahead_count_covers_a_whole_unrelated_history() {
     let counted = count_commits_ahead(dir.path(), "origin/main", "HEAD").expect("resolves");
     assert_eq!(counted, git_count(dir.path(), "origin/main", "HEAD"));
     assert_eq!(counted, 3);
+}
+
+#[test]
+fn history_reads_reject_a_missing_commit_object() {
+    let (dir, first) = repo_with_history();
+    let parent = git_stdout(dir.path(), &["rev-parse", "HEAD~1"]);
+    let object = dir.path().join(".git/objects").join(&parent[..2]).join(&parent[2..]);
+    #[cfg(windows)]
+    #[allow(clippy::permissions_set_readonly_false)]
+    {
+        let mut permissions = std::fs::metadata(&object).unwrap().permissions();
+        permissions.set_readonly(false);
+        std::fs::set_permissions(&object, permissions).unwrap();
+    }
+    std::fs::remove_file(object).unwrap();
+    assert!(merge_base(dir.path(), "HEAD", &first).is_err());
+    assert!(count_commits_ahead(dir.path(), &first, "HEAD").is_err());
+}
+
+#[test]
+fn a_gone_upstream_counts_as_no_upstream() {
+    let (dir, first) = repo_with_history();
+    set_remote_ref(dir.path(), "origin/main", &first);
+    git(dir.path(), &["config", "remote.origin.url", "."]);
+    git(dir.path(), &["config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"]);
+    git(dir.path(), &["config", "branch.main.remote", "origin"]);
+    git(dir.path(), &["config", "branch.main.merge", "refs/heads/merged-and-deleted"]);
+
+    assert_eq!(upstream_branch(dir.path()).expect("resolves"), None);
+    let resolved = resolve_base_ref(dir.path(), BaseMode::Upstream).expect("resolves");
+    assert_eq!(resolved.base_ref.as_deref(), Some("origin/main"));
+    assert!(resolved.base_mode_fallback);
 }

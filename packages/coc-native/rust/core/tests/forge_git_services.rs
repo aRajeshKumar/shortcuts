@@ -43,6 +43,103 @@ fn git(cwd: &str, args: &[String], allow_fail: bool) -> String {
 }
 
 #[test]
+fn range_reads_reject_a_folder_that_is_not_a_repository() {
+    let dir = tempfile::tempdir().unwrap();
+    let cwd = dir.path().to_str().unwrap();
+    let repo = RepoGit::new(cwd, Route::Host, &ProcessSpawner, None, Host::current());
+    let service = GitServices::new(&repo, Arc::new(AtomicBool::new(false)));
+    let input = Json::parse(
+        r#"{"baseRef":"main","headRef":"HEAD","ref1":"HEAD","ref2":"main","filePath":"a.txt"}"#,
+    )
+    .unwrap();
+    for op in [
+        "range.getCurrentBranch",
+        "range.resolveBaseRef",
+        "range.detectCommitRange",
+        "range.getMergeBase",
+        "range.countCommitsAhead",
+        "range.getChangedFiles",
+        "range.getDiffStats",
+        "range.getFileDiff",
+        "range.getRangeDiff",
+    ] {
+        let error = service.call(op, &input).unwrap_err();
+        assert!(error.starts_with("git "), "{op}: {error}");
+        assert!(error.contains("failed: "), "{op}: {error}");
+        assert!(error.to_lowercase().contains("git repository"), "{op}: {error}");
+    }
+}
+
+#[test]
+fn an_unborn_head_has_nothing_to_compare() {
+    let dir = tempfile::tempdir().unwrap();
+    let cwd = dir.path().to_str().unwrap();
+    let run = |args: &[&str]| {
+        git(cwd, &args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>(), false)
+    };
+    run(&["init", "-q", "-b", "main"]);
+    run(&["config", "user.name", "Test"]);
+    run(&["config", "user.email", "test@example.com"]);
+    // A commit no local branch points at, as after fetching into a fresh repository.
+    let tree = run(&["write-tree"]);
+    let commit = run(&["commit-tree", tree.trim(), "-m", "remote"]);
+    run(&["update-ref", "refs/remotes/origin/main", commit.trim()]);
+
+    let repo = RepoGit::new(cwd, Route::Host, &ProcessSpawner, None, Host::current());
+    let service = GitServices::new(&repo, Arc::new(AtomicBool::new(false)));
+    let input = Json::parse(r#"{"baseRef":"origin/main"}"#).unwrap();
+    assert_eq!(service.call("range.detectCommitRange", &input).unwrap(), Json::Null);
+}
+
+#[test]
+fn range_reads_reject_a_missing_blob_instead_of_returning_no_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let cwd = root.to_str().unwrap();
+    let run = |args: &[&str]| {
+        git(cwd, &args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>(), false)
+    };
+    run(&["init", "-q", "-b", "main"]);
+    run(&["config", "user.name", "Test"]);
+    run(&["config", "user.email", "test@example.com"]);
+    run(&["config", "commit.gpgsign", "false"]);
+    std::fs::write(root.join("a.txt"), "before\n").unwrap();
+    run(&["add", "a.txt"]);
+    run(&["commit", "-qm", "base"]);
+    run(&["checkout", "-qb", "feature"]);
+    std::fs::write(root.join("a.txt"), "after\n").unwrap();
+    run(&["add", "a.txt"]);
+    run(&["commit", "-qm", "change"]);
+    let blob = run(&["rev-parse", "HEAD:a.txt"]);
+    let blob = blob.trim();
+    let object = root.join(".git/objects").join(&blob[..2]).join(&blob[2..]);
+    #[cfg(windows)]
+    #[allow(clippy::permissions_set_readonly_false)]
+    {
+        let mut permissions = std::fs::metadata(&object).unwrap().permissions();
+        permissions.set_readonly(false);
+        std::fs::set_permissions(&object, permissions).unwrap();
+    }
+    std::fs::remove_file(object).unwrap();
+
+    let repo = RepoGit::new(cwd, Route::Host, &ProcessSpawner, None, Host::current());
+    let service = GitServices::new(&repo, Arc::new(AtomicBool::new(false)));
+    let input = Json::parse(r#"{"baseRef":"main","headRef":"HEAD","filePath":"a.txt"}"#).unwrap();
+    for op in [
+        "range.detectCommitRange",
+        "range.getChangedFiles",
+        "range.getDiffStats",
+        "range.getFileDiff",
+        "range.getRangeDiff",
+    ] {
+        let error = service.call(op, &input).unwrap_err();
+        assert!(error.starts_with("git "), "{op}: {error}");
+        assert!(error.contains("failed: "), "{op}: {error}");
+        assert!(error.contains(blob), "{op}: {error}");
+    }
+}
+
+#[test]
 fn renamed_files_are_unstaged_as_pairs_and_discard_all_restores_head() {
     for (old, new, edit) in [
         ("old.txt", "new.txt", false),
@@ -567,7 +664,14 @@ fn git_services_match_the_typescript() {
         };
         actual.push(("logs".into(), normalize(&logs, &roots, "message", loose)));
         let actual = Json::Obj(actual);
-        let expected = normalize(step.get("expected").unwrap(), &roots, "", loose);
+        let expected = step.get("expected").unwrap();
+        // New gix refusals pin the command, not dependency-specific error wording.
+        let prefix_only = expected
+            .get("throws")
+            .and_then(Json::as_str)
+            .is_some_and(|error| error.ends_with(" failed: "));
+        let actual = normalize(&actual, &roots, "", loose || prefix_only);
+        let expected = normalize(expected, &roots, "", loose || prefix_only);
         assert_eq!(
             actual.stringify(),
             expected.stringify(),

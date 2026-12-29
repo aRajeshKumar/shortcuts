@@ -96,8 +96,10 @@ fn shorten_ref(full_name: &str) -> String {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /// Whether a ref exists, without caring what it points at.
-fn has_ref(repo: &gix::Repository, full_name: &str) -> bool {
-    repo.find_reference(full_name).is_ok()
+fn has_ref(repo: &gix::Repository, full_name: &str) -> Result<bool, GitError> {
+    repo.try_find_reference(full_name)
+        .map(|reference| reference.is_some())
+        .map_err(|error| repo_error(&["rev-parse", "--verify", full_name], error))
 }
 
 /// Find the repository's default branch in an already-open repository.
@@ -106,54 +108,71 @@ fn has_ref(repo: &gix::Repository, full_name: &str) -> bool {
 /// then whatever `refs/remotes/origin/HEAD` points at, then local `main`, then
 /// local `master`. Each step used to be a `rev-parse --verify` child process; they
 /// are ref lookups now.
-fn find_default_branch(repo: &gix::Repository) -> Option<DefaultBranch> {
+fn find_default_branch(repo: &gix::Repository) -> Result<Option<DefaultBranch>, GitError> {
     for candidate in ["main", "master"] {
-        if has_ref(repo, &format!("refs/remotes/origin/{candidate}")) {
-            return Some(DefaultBranch { name: format!("origin/{candidate}"), from_remote: true });
+        if has_ref(repo, &format!("refs/remotes/origin/{candidate}"))? {
+            return Ok(Some(DefaultBranch {
+                name: format!("origin/{candidate}"),
+                from_remote: true,
+            }));
         }
     }
 
     // `git symbolic-ref` fails on a ref that resolves straight to an object, so
     // a non-symbolic `origin/HEAD` is not an answer here either.
-    if let Ok(reference) = repo.find_reference("refs/remotes/origin/HEAD") {
+    if let Some(reference) = repo
+        .try_find_reference("refs/remotes/origin/HEAD")
+        .map_err(|error| repo_error(&["symbolic-ref", "refs/remotes/origin/HEAD"], error))?
+    {
         if let gix::refs::TargetRef::Symbolic(name) = reference.target() {
             let full_name = name.as_bstr().to_string();
             let short = full_name.strip_prefix("refs/remotes/").unwrap_or(&full_name);
-            return Some(DefaultBranch { name: short.to_string(), from_remote: true });
+            return Ok(Some(DefaultBranch { name: short.to_string(), from_remote: true }));
         }
     }
 
     for candidate in ["main", "master"] {
-        if has_ref(repo, &format!("refs/heads/{candidate}")) {
-            return Some(DefaultBranch { name: candidate.to_string(), from_remote: false });
+        if has_ref(repo, &format!("refs/heads/{candidate}"))? {
+            return Ok(Some(DefaultBranch { name: candidate.to_string(), from_remote: false }));
         }
     }
 
-    None
+    Ok(None)
 }
 
 /// The current branch's upstream in an already-open repository.
-fn find_upstream(repo: &gix::Repository) -> Option<String> {
-    let head_ref = repo.head_ref().ok()??;
-    let upstream = head_ref.remote_tracking_ref_name(gix::remote::Direction::Fetch)?.ok()?;
-    Some(shorten_ref(&upstream.as_ref().as_bstr().to_string()))
+fn find_upstream(repo: &gix::Repository) -> Result<Option<String>, GitError> {
+    let args = ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"];
+    let Some(head_ref) = repo.head_ref().map_err(|error| repo_error(&args, error))? else {
+        return Ok(None);
+    };
+    let Some(upstream) = head_ref.remote_tracking_ref_name(gix::remote::Direction::Fetch) else {
+        return Ok(None);
+    };
+    let upstream = upstream.map_err(|error| repo_error(&args, error))?;
+    let full_name = upstream.as_ref().as_bstr().to_string();
+    // A deleted remote branch leaves the configuration behind without its tracking ref.
+    if !has_ref(repo, &full_name)? {
+        return Ok(None);
+    }
+    Ok(Some(shorten_ref(&full_name)))
 }
 
 /// Find the repository's default branch.
 pub fn default_remote_branch(repo_root: &Path) -> Result<Option<DefaultBranch>, GitError> {
     let repo = open(repo_root, &["rev-parse", "--verify", "origin/main"])?;
-    Ok(find_default_branch(&repo))
+    find_default_branch(&repo)
 }
 
 /// The current branch's upstream, e.g. `origin/my-feature`.
 ///
-/// `None` for a branch with no upstream configured and for a detached HEAD —
-/// both are the "no tracking branch" the caller already treated as absent
+/// `None` for a branch with no upstream configured, one whose tracking ref is
+/// gone, and for a detached HEAD — all are the "no tracking branch" the caller already treated as absent
 /// rather than as a failure.
 pub fn upstream_branch(repo_root: &Path) -> Result<Option<String>, GitError> {
     let args = ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"];
     let repo = open(repo_root, &args)?;
-    Ok(find_upstream(&repo))
+    find_upstream(&repo)
 }
 
 /// Resolve the ref a range should be measured against.
@@ -168,7 +187,7 @@ pub fn resolve_base_ref(
     let repo = open(repo_root, &["rev-parse", "--verify", "origin/main"])?;
 
     if base_mode == BaseMode::Upstream {
-        if let Some(upstream) = find_upstream(&repo) {
+        if let Some(upstream) = find_upstream(&repo)? {
             return Ok(BaseRefResolution {
                 base_ref: Some(upstream),
                 base_mode: BaseMode::Upstream,
@@ -176,14 +195,14 @@ pub fn resolve_base_ref(
             });
         }
         return Ok(BaseRefResolution {
-            base_ref: find_default_branch(&repo).map(|branch| branch.name),
+            base_ref: find_default_branch(&repo)?.map(|branch| branch.name),
             base_mode: BaseMode::DefaultBranch,
             base_mode_fallback: true,
         });
     }
 
     Ok(BaseRefResolution {
-        base_ref: find_default_branch(&repo).map(|branch| branch.name),
+        base_ref: find_default_branch(&repo)?.map(|branch| branch.name),
         base_mode: BaseMode::DefaultBranch,
         base_mode_fallback: false,
     })
@@ -194,40 +213,51 @@ pub fn resolve_base_ref(
 // ─────────────────────────────────────────────────────────────────────────────
 
 /// The best merge base between two revisions, or `None` when there is none.
-///
-/// A revision that names nothing is `None` too: `git merge-base` exited
-/// non-zero for it and the caller logged and carried on with a null.
 pub fn merge_base(repo_root: &Path, one: &str, two: &str) -> Result<Option<String>, GitError> {
-    let repo = open(repo_root, &["merge-base", one, two])?;
-    let (Ok(one), Ok(two)) = (repo.rev_parse_single(one), repo.rev_parse_single(two)) else {
-        return Ok(None);
-    };
-    Ok(repo.merge_base(one.detach(), two.detach()).ok().map(|id| id.detach().to_string()))
+    let args = ["merge-base", one, two];
+    let repo = open(repo_root, &args)?;
+    let one = repo.rev_parse_single(one).map_err(|error| repo_error(&args, error))?;
+    let two = repo.rev_parse_single(two).map_err(|error| repo_error(&args, error))?;
+    match repo.merge_base(one.detach(), two.detach()) {
+        Ok(id) => Ok(Some(id.detach().to_string())),
+        Err(gix::repository::merge_base::Error::NotFound { .. }) => {
+            // The merge-base graph can skip missing objects; absence is valid only for readable histories.
+            let mut walk = repo
+                .rev_walk([one.detach(), two.detach()])
+                .all()
+                .map_err(|error| repo_error(&args, error))?;
+            walk.try_for_each(|commit| {
+                commit.map(|_| ()).map_err(|error| repo_error(&args, error))
+            })?;
+            Ok(None)
+        }
+        Err(error) => Err(repo_error(&args, error)),
+    }
 }
 
 /// How many commits `head_ref` has that `base_ref` does not.
 ///
-/// Mirrors `git rev-list --count <base>..<head>`. An unresolvable ref counts zero,
-/// matching older releases' `parseInt(...) || 0` on a failed command.
+/// Mirrors `git rev-list --count <base>..<head>`, including failures to read history.
 pub fn count_commits_ahead(
     repo_root: &Path,
     base_ref: &str,
     head_ref: &str,
 ) -> Result<u32, GitError> {
-    let repo = open(repo_root, &["rev-list", "--count", &format!("{base_ref}..{head_ref}")])?;
-    let (Ok(base), Ok(head)) = (repo.rev_parse_single(base_ref), repo.rev_parse_single(head_ref))
-    else {
-        return Ok(0);
-    };
+    let range = format!("{base_ref}..{head_ref}");
+    let args = ["rev-list", "--count", &range];
+    let repo = open(repo_root, &args)?;
+    let base = repo.rev_parse_single(base_ref).map_err(|error| repo_error(&args, error))?;
+    let head = repo.rev_parse_single(head_ref).map_err(|error| repo_error(&args, error))?;
 
     // Counting only, so the cheapest ordering wins — nothing here looks at the
     // sequence the commits come back in.
-    let walk = repo
+    let mut walk = repo
         .rev_walk(Some(head.detach()))
         .with_hidden(Some(base.detach()))
         .sorting(gix::revision::walk::Sorting::BreadthFirst)
-        .all();
-
-    let Ok(walk) = walk else { return Ok(0) };
-    Ok(walk.filter(Result::is_ok).count() as u32)
+        .all()
+        .map_err(|error| repo_error(&args, error))?;
+    walk.try_fold(0, |count, commit| {
+        commit.map(|_| count + 1).map_err(|error| repo_error(&args, error))
+    })
 }

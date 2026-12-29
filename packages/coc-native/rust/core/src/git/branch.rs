@@ -336,7 +336,7 @@ pub fn current_branch_name(repo_root: &Path) -> Result<Option<String>, GitError>
     let repo = open(repo_root, &args)?;
 
     // Unborn: `rev-parse --abbrev-ref HEAD` fails rather than naming the ref.
-    if repo.head_id().is_err() {
+    if repo.head().map_err(|error| repo_error(&args, error))?.is_unborn() {
         return Ok(None);
     }
 
@@ -346,6 +346,14 @@ pub fn current_branch_name(repo_root: &Path) -> Result<Option<String>, GitError>
 
     let name = shorten_ref(&head_ref.name().as_bstr().to_string());
     Ok((name != "HEAD").then_some(name))
+}
+
+/// Whether HEAD names a branch that has no commit yet.
+pub fn head_is_unborn(repo_root: &Path) -> Result<bool, GitError> {
+    let args = ["rev-parse", "--verify", "HEAD"];
+    let repo = open(repo_root, &args)?;
+    let head = repo.head().map_err(|error| repo_error(&args, error))?;
+    Ok(head.is_unborn())
 }
 
 /// Read every `branch.<name>.remote` and `branch.<name>.merge` value for HEAD.

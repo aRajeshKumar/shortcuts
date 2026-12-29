@@ -897,12 +897,12 @@ impl<'a> GitServices<'a> {
         Path::new(self.root()).exists()
     }
 
-    fn current_branch(&self) -> String {
+    fn current_branch(&self) -> Result<String, String> {
         match self.repo.current_branch() {
-            Ok(branch) => branch.filter(|b| !b.is_empty()).unwrap_or_else(|| "HEAD".into()),
+            Ok(branch) => Ok(branch.filter(|b| !b.is_empty()).unwrap_or_else(|| "HEAD".into())),
             Err(error) => {
                 self.log("Failed to get current branch", Some(&error.to_string()));
-                "HEAD".into()
+                Err(error.to_string())
             }
         }
     }
@@ -933,28 +933,28 @@ impl<'a> GitServices<'a> {
         }
     }
 
-    fn merge_base(&self, one: &str, two: &str) -> Option<String> {
+    fn merge_base(&self, one: &str, two: &str) -> Result<Option<String>, String> {
         match self.repo.merge_base(one, two) {
-            Ok(base) => base,
+            Ok(base) => Ok(base),
             Err(error) => {
                 self.log(
                     format!("Failed to get merge base for {one}..{two}"),
                     Some(&error.to_string()),
                 );
-                None
+                Err(error.to_string())
             }
         }
     }
 
-    fn count_ahead(&self, base: &str, head: &str) -> f64 {
+    fn count_ahead(&self, base: &str, head: &str) -> Result<f64, String> {
         match self.repo.count_ahead(base, head) {
-            Ok(count) => count,
+            Ok(count) => Ok(count),
             Err(error) => {
                 self.log(
                     format!("Failed to count commits ahead for {base}..{head}"),
                     Some(&error.to_string()),
                 );
-                0.0
+                Err(error.to_string())
             }
         }
     }
@@ -996,21 +996,33 @@ impl<'a> GitServices<'a> {
             }
             Err(error) => {
                 self.check_aborted()?;
+                let error = self.diff_error(error);
                 self.log(format!("Failed to get range metadata for {base}...{head}"), Some(&error));
-                Ok((Vec::new(), 0.0, 0.0))
+                Err(error)
             }
         }
     }
 
+    /// `git diff` outside a repository compares plain files and complains about
+    /// the revisions; report that the folder is not a repository instead.
+    fn diff_error(&self, error: String) -> String {
+        match self.repo.current_branch() {
+            Err(cause) if cause.to_string().to_lowercase().contains("git repository") => {
+                cause.to_string()
+            }
+            _ => error,
+        }
+    }
+
     /// `(baseRef, baseMode, fallback)`.
-    fn resolve_base_ref(&self, mode: &str) -> (Option<String>, &'static str, bool) {
+    fn resolve_base_ref(&self, mode: &str) -> Result<(Option<String>, &'static str, bool), String> {
         match self.repo.resolve_base_ref(BaseMode::from_name(mode)) {
             Ok(resolved) => {
-                (resolved.base_ref, resolved.base_mode.as_str(), resolved.base_mode_fallback)
+                Ok((resolved.base_ref, resolved.base_mode.as_str(), resolved.base_mode_fallback))
             }
             Err(error) => {
                 self.log("Failed to resolve base ref", Some(&error.to_string()));
-                (None, "default-branch", mode == "upstream")
+                Err(error.to_string())
             }
         }
     }
@@ -1031,15 +1043,15 @@ impl<'a> GitServices<'a> {
         if !self.root_exists() {
             return Ok(Json::Null);
         }
-        let branch = self.current_branch();
+        let branch = self.current_branch()?;
         self.check_aborted()?;
-        let (base_ref, base_mode, fallback) = self.resolve_base_ref(mode);
+        let (base_ref, base_mode, fallback) = self.resolve_base_ref(mode)?;
         self.check_aborted()?;
         let Some(base_ref) = base_ref else { return Ok(Json::Null) };
-        let merge_base = self.merge_base("HEAD", &base_ref);
+        let merge_base = self.merge_base("HEAD", &base_ref)?;
         self.check_aborted()?;
         let Some(merge_base) = merge_base else { return Ok(Json::Null) };
-        let count = self.count_ahead(&base_ref, "HEAD");
+        let count = self.count_ahead(&base_ref, "HEAD")?;
         self.check_aborted()?;
         if count == 0.0 && base_mode != "upstream" {
             return Ok(Json::Null);
@@ -1091,8 +1103,9 @@ impl<'a> GitServices<'a> {
             Ok(patch) => Ok(s(patch.content.raw)),
             Err(error) => {
                 self.check_aborted()?;
+                let error = self.diff_error(error);
                 self.log(format!("Failed to get file diff for {file}"), Some(&error));
-                Ok(s(""))
+                Err(error)
             }
         }
     }
@@ -1112,8 +1125,9 @@ impl<'a> GitServices<'a> {
             Ok(patch) => Ok(s(patch.content.raw)),
             Err(error) => {
                 self.check_aborted()?;
+                let error = self.diff_error(error);
                 self.log(format!("Failed to get range diff for {base}...{head}"), Some(&error));
-                Ok(s(""))
+                Err(error)
             }
         }
     }
@@ -1160,13 +1174,13 @@ impl<'a> GitServices<'a> {
             }
             "wt.getCommitContext" => self.get_commit_context()?,
             "wt.commitChanges" => self.commit_changes(&t("message")),
-            "range.getCurrentBranch" => s(self.current_branch()),
+            "range.getCurrentBranch" => s(self.current_branch()?),
             "range.getDefaultRemoteBranch" => self.default_remote_branch(),
             "range.getUpstreamBranch" => self.upstream_branch(),
             "range.getMergeBase" => {
-                self.merge_base(&t("ref1"), &t("ref2")).map_or(Json::Null, Json::Str)
+                self.merge_base(&t("ref1"), &t("ref2"))?.map_or(Json::Null, Json::Str)
             }
-            "range.countCommitsAhead" => n(self.count_ahead(&t("baseRef"), &t("headRef"))),
+            "range.countCommitsAhead" => n(self.count_ahead(&t("baseRef"), &t("headRef"))?),
             "range.getChangedFiles" => {
                 Json::Arr(self.range_metadata(&t("baseRef"), &t("headRef"))?.0)
             }
@@ -1177,7 +1191,7 @@ impl<'a> GitServices<'a> {
             }
             "range.resolveBaseRef" => {
                 let mode = opt_text(input, "baseMode").unwrap_or_else(|| "default-branch".into());
-                Self::base_ref_json(self.resolve_base_ref(&mode))
+                Self::base_ref_json(self.resolve_base_ref(&mode)?)
             }
             "range.detectCommitRange" => {
                 let mode = options

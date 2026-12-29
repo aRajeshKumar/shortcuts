@@ -158,6 +158,65 @@ async fn answers_a_repos_reads_without_asking_others() {
 }
 
 #[tokio::test]
+async fn comparison_and_diff_report_git_failures() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let folder = root.to_string_lossy().trim_start_matches(r"\\?\").to_owned();
+    let (node, _) = fake_node(folder.clone());
+    let (registry, stores) = front(node);
+    let data = tempfile::tempdir().unwrap();
+    open_chats(&stores, data.path(), &folder).await;
+    for (method, body) in [
+        ("Compare", r#"{"repoId":"r","refresh":true}"#),
+        ("Diff", r#"{"repoId":"r","path":"a.txt","compare":"COMPARE_BASE_DEFAULT_BRANCH"}"#),
+    ] {
+        let Answer::Error(error) = call(&registry, method, body).await else {
+            panic!("{method} concealed a git failure");
+        };
+        assert!(error.message.contains("git "), "{error:?}");
+        assert!(error.message.to_lowercase().contains("git repository"), "{error:?}");
+        assert!(error.message.contains("failed: "), "{error:?}");
+    }
+
+    git(&root, &["init", "-q", "-b", "main"]);
+    std::fs::write(root.join("a.txt"), "before\n").unwrap();
+    git(&root, &["add", "a.txt"]);
+    git(&root, &["commit", "-qm", "base"]);
+    let Answer::Message(_) = call(&registry, "Compare", r#"{"repoId":"r"}"#).await else {
+        panic!("a repository with no own commits must still compare successfully");
+    };
+    git(&root, &["checkout", "-qb", "feature"]);
+    std::fs::write(root.join("a.txt"), "after\n").unwrap();
+    git(&root, &["add", "a.txt"]);
+    git(&root, &["commit", "-qm", "change"]);
+    let output =
+        Command::new("git").current_dir(&root).args(["rev-parse", "HEAD:a.txt"]).output().unwrap();
+    assert!(output.status.success());
+    let blob = String::from_utf8(output.stdout).unwrap();
+    let blob = blob.trim();
+    let object = root.join(".git/objects").join(&blob[..2]).join(&blob[2..]);
+    #[cfg(windows)]
+    #[allow(clippy::permissions_set_readonly_false)]
+    {
+        let mut permissions = std::fs::metadata(&object).unwrap().permissions();
+        permissions.set_readonly(false);
+        std::fs::set_permissions(&object, permissions).unwrap();
+    }
+    std::fs::remove_file(object).unwrap();
+    for (method, body) in [
+        ("Compare", r#"{"repoId":"r","refresh":true}"#),
+        ("Diff", r#"{"repoId":"r","path":"a.txt","compare":"COMPARE_BASE_DEFAULT_BRANCH"}"#),
+    ] {
+        let Answer::Error(error) = call(&registry, method, body).await else {
+            panic!("{method} concealed a missing object");
+        };
+        assert!(error.message.contains("git "), "{error:?}");
+        assert!(error.message.contains("failed: "), "{error:?}");
+        assert!(error.message.contains(blob), "{error:?}");
+    }
+}
+
+#[tokio::test]
 async fn answers_the_recorded_operations_once_their_store_is_open() {
     let dir = tempfile::tempdir().unwrap();
     git(dir.path(), &["init", "-q"]);

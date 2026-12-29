@@ -320,6 +320,15 @@ describe('PopOutGitReviewShell selected-file rendering', () => {
         mocks.getPrDiff.mockResolvedValue(PR_DIFF);
     });
 
+    it('shows the git error instead of an empty branch comparison', async () => {
+        window.history.pushState({}, '', '/?workspace=ws1#popout/git-review/branch-range');
+        const message = 'git rev-parse --abbrev-ref HEAD failed: Could not find a git repository';
+        mocks.getBranchRange.mockRejectedValueOnce(new Error(message));
+        render(<PopOutGitReviewShell />);
+        expect(await screen.findByText(message)).toBeTruthy();
+        expect(screen.queryByTestId('branch-range-review')).toBeNull();
+    });
+
     it.each(['%ZZ', 'pr/100%'])('recovers from a malformed review link %s', async part => {
         window.history.replaceState(null, '', `/?workspace=ws1#popout/git-review/${part}`);
         mocks.getCommit.mockResolvedValue({ hash: 'abc123', shortHash: 'abc123', subject: 'Fix app', parentHashes: [] });

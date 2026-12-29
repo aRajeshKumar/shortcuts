@@ -899,7 +899,7 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
     const chatProps = {
         onOpenProcess: onOpenProcess ?? ((id: string) => { window.location.hash = remoteChatHash(project.selectionId, linkId, id); }),
         ...(onUnavailable ? { unavailableAction: { kind: 'close' as const, onClick: onUnavailable } } : {}),
-        ...(embedded ? { standalone: true, hideHeader: true, onHeaderMetadataChange, fileLinksCover: true } : {}),
+        ...(embedded ? { standalone: true, hideHeader: true, onHeaderMetadataChange } : {}),
     };
     const { chats, error, reload } = useRemoteProjectChats(project.workspaceId, project.baseUrl);
     const chat = chats?.find(c => c.id === linkId) ?? null;

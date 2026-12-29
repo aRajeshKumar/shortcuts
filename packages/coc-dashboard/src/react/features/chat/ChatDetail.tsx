@@ -234,14 +234,9 @@ export interface ChatDetailProps {
      * route to the list or landing page). Delete is offered only when set.
      */
     onChatDeleted?: (taskId: string) => void;
-    /**
-     * Open file links full width over the conversation (a narrow panel thread), with ‹ back to the same spot, instead
-     * of splitting off a side column.
-     */
-    fileLinksCover?: boolean;
 }
 
-export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sourceBaseUrl, onOpenProcess, isPopOut = false, openNotePath, variant = 'inline', standalone = false, title, hideModeSelector = false, allowedModes, readOnly = false, pendingPrefix, onClearPendingPrefix, onProcessLoaded, onStartFreshSameContext, startingFreshSameContext = false, searchHighlightQuery, targetTurnIndex, hideHeader = false, workspaceClosed = false, onHeaderMetadataChange, hidePlanBanners = false, onNotFound, unavailableAction, onChatDeleted, fileLinksCover = false }: ChatDetailProps) {
+export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sourceBaseUrl, onOpenProcess, isPopOut = false, openNotePath, variant = 'inline', standalone = false, title, hideModeSelector = false, allowedModes, readOnly = false, pendingPrefix, onClearPendingPrefix, onProcessLoaded, onStartFreshSameContext, startingFreshSameContext = false, searchHighlightQuery, targetTurnIndex, hideHeader = false, workspaceClosed = false, onHeaderMetadataChange, hidePlanBanners = false, onNotFound, unavailableAction, onChatDeleted }: ChatDetailProps) {
     // Per-clone REST client: a remote clone's chat reads/writes go to its own server; a local clone keeps the default
     // origin client. All process/queue/notes/canvas/skill calls below are scoped to this chat's workspace.
     const routedClient = useCocClient(workspaceId);
@@ -580,7 +575,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         unifiedPanelHost, unifiedPanelHostRef, resolvableWorkspacesRef, openCommitInPanel, openFileRef,
         explorerOpen, onToggleExplorer, sidePanels,
     } = useChatSidePanels({
-        taskId, workspaceId, sourceSelectionId, canvasPid, turns, workspaceRootPath, chatTitle, fileLinksCover, addToast,
+        taskId, workspaceId, sourceSelectionId, canvasPid, turns, workspaceRootPath, addToast,
     });
     useBrowserControlScope(unifiedPanelHost || isPopOut ? browserRoutingRef : null, unifiedPanelHost?.workspaceId);
     const ownApp = useServerBrowserChat(browserWorkspaceId, browserRoutingRef, processId);

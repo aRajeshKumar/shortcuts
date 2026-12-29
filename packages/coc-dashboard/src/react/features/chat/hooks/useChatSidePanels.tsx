@@ -7,7 +7,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getSpaCocClientErrorMessage } from '../../../api/cocClient';
 import { useApp } from '../../../contexts/AppContext';
 import { useBreakpoint } from '../../../hooks/ui/useBreakpoint';
-import { useHistoryStep } from '../../../hooks/ui/useHistoryStep';
 import { useResizablePanel } from '../../../hooks/ui/useResizablePanel';
 import { useWorkspacesWithRemote } from '../../../repos/workspacesWithRemote';
 import { projectFileTabInput, routeProjectFileLinkNow } from '../../../shared/project-files/projectFileLinks';
@@ -37,13 +36,10 @@ export interface ChatSidePanelsOptions {
     canvasPid: string | null | undefined;
     turns: ClientConversationTurn[];
     workspaceRootPath: string;
-    chatTitle?: string;
-    /** File links cover the conversation instead of opening beside it. */
-    fileLinksCover: boolean;
     addToast: ReturnType<typeof useToast>['addToast'];
 }
 
-export function useChatSidePanels({ taskId, workspaceId, sourceSelectionId, canvasPid, turns, workspaceRootPath, chatTitle, fileLinksCover, addToast }: ChatSidePanelsOptions) {
+export function useChatSidePanels({ taskId, workspaceId, sourceSelectionId, canvasPid, turns, workspaceRootPath, addToast }: ChatSidePanelsOptions) {
     const { state: appState, dispatch: appDispatch } = useApp();
     const sandboxFileLinkOrigin = useSandboxFileLinkOrigin();
     const [sandboxFileNotice, setSandboxFileNotice] = useState<{ origin: NonNullable<typeof sandboxFileLinkOrigin>; targets: Awaited<ReturnType<typeof resolveSandboxFileLinkTargets>> } | null>(null);
@@ -306,53 +302,7 @@ export function useChatSidePanels({ taskId, workspaceId, sourceSelectionId, canv
     const sourceCanvasTree = useSourceCanvasTree(
         sourceCanvasFileRef?.kind === 'dir' ? sourceCanvasFileRef : null,
     );
-    // A panel thread is too narrow to split: the file covers the conversation (kept mounted underneath, so ‹ returns
-    // to the same scroll spot) unless the user asked for it beside the chat.
-    const [fileBeside, setFileBeside] = useState(false);
-    useEffect(() => { if (!sourceCanvas.isOpen) setFileBeside(false); }, [sourceCanvas.isOpen]);
-    const fileCovers = fileLinksCover && !fileBeside && !isMobile && sourceCanvas.isOpen && !!sourceCanvasFileRef;
-    // Back and Escape dismiss the file before the thread under it.
-    useHistoryStep(fileCovers, sourceCanvas.close);
-    useEffect(() => {
-        if (!fileCovers) return;
-        const onKey = (event: KeyboardEvent) => {
-            if (event.key !== 'Escape' || event.defaultPrevented) return;
-            const target = event.target;
-            if (target instanceof Element && target.closest('input, textarea, select, [contenteditable="true"], .monaco-editor')) return;
-            sourceCanvas.close();
-        };
-        window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
-    }, [fileCovers, sourceCanvas.close]);
-    const sourceCanvasCover = fileCovers && sourceCanvasFileRef ? (
-        <div className="absolute inset-0 z-20 flex min-h-0 flex-col bg-white dark:bg-page-dark" data-testid="chat-file-step">
-            <div className="flex flex-none items-center gap-1.5 border-b border-line px-2 py-1 text-[12px] text-ink-soft dark:border-[#2b2b2b] dark:text-ink-dark-soft">
-                <button type="button" onClick={sourceCanvas.close} aria-label={tr('chat.backToTheThread')} data-testid="chat-file-step-back"
-                    className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-[#ececec] dark:hover:bg-hover-dark">
-                    <span aria-hidden="true" className="text-[15px] leading-none">‹</span>
-                    <span className="truncate">{chatTitle || tr('chat.thread')}</span>
-                </button>
-                <span className="flex-1" />
-                <button type="button" onClick={() => setFileBeside(true)} data-testid="chat-file-step-beside"
-                    className="hidden flex-none rounded-md px-1.5 py-0.5 hover:bg-[#ececec] lg:block dark:hover:bg-hover-dark">
-                    {tr('chat.openBeside')}
-                </button>
-            </div>
-            <div className="min-h-0 flex-1">
-                <SourceCanvasPanel
-                    fileRef={sourceCanvasFileRef}
-                    wsId={sourceCanvasWsId}
-                    workspaceRootPath={workspaceRootPath}
-                    content={sourceCanvasContent}
-                    tree={sourceCanvasTree}
-                    onNavigate={sourceCanvas.open}
-                    sourceFiles={conversationSourceFiles}
-                    onClose={sourceCanvas.close}
-                />
-            </div>
-        </div>
-    ) : null;
-    const sourceCanvasColumn = (sourceCanvas.isOpen && sourceCanvasFileRef && !fileCovers) ? (
+    const sourceCanvasColumn = (sourceCanvas.isOpen && sourceCanvasFileRef) ? (
         <SourceCanvasDock
             fileRef={sourceCanvasFileRef}
             wsId={sourceCanvasWsId}
@@ -435,7 +385,7 @@ export function useChatSidePanels({ taskId, workspaceId, sourceSelectionId, canv
                     }} onDismiss={() => setSandboxFileNotice(null)} />
                 </div>
             )}
-            {sourceCanvasColumn}{whisperDiffColumn}{sourceCanvasCover}
+            {sourceCanvasColumn}{whisperDiffColumn}
         </>,
     };
 }

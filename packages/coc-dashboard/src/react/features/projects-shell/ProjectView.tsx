@@ -940,7 +940,7 @@ function ProjectThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
                     {open.linkId && project
                         ? <RemoteChatPane key={open.id} project={project} linkId={open.linkId} processId={open.processId} embedded headerActions={headerActions} onHeaderMetadataChange={setOpenMeta} onOpenProcess={openProcess} onUnavailable={back} projectRepos={members ?? []} />
                         : <ChatDetail key={open.id} taskId={open.id} workspaceId={openWorkspace}
-                            sourceBaseUrl={baseUrl} sourceSelectionId={selection} onOpenProcess={openProcess} standalone hideHeader onHeaderMetadataChange={setOpenMeta} fileLinksCover unavailableAction={{ kind: 'close', onClick: back }} />}
+                            sourceBaseUrl={baseUrl} sourceSelectionId={selection} onOpenProcess={openProcess} standalone hideHeader onHeaderMetadataChange={setOpenMeta} unavailableAction={{ kind: 'close', onClick: back }} />}
                     </ChatArtifactOpenerProvider>
                     </CanvasTabGuestProvider>
                 </UnifiedPanelHostProvider>

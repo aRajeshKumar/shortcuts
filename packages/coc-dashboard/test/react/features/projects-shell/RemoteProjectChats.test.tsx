@@ -51,6 +51,17 @@ vi.mock('../../../../src/react/features/chat/ChatDetail', async () => {
     };
 });
 
+// The real branch-range loader runs; only the git answers and the diff view below it are stand-ins.
+const gitCompare = vi.hoisted(() => vi.fn());
+vi.mock('../../../../src/react/features/git/gitService', () => ({ gitService: () => ({ compare: gitCompare }) }));
+vi.mock('../../../../src/react/features/git/branches/BranchRangeOverview', () => ({
+    BranchRangeOverview: (props: { workspaceId: string; attachmentDestinationId?: string; files?: { path: string }[] }) => (
+        <div data-testid="branch-range-content" data-ws={props.workspaceId} data-route={props.attachmentDestinationId}>
+            {props.files?.map(file => file.path).join(',')}
+        </div>
+    ),
+}));
+
 import {
     RemoteChatPane,
     RemoteChatRows,
@@ -67,6 +78,7 @@ import {
     remoteChatNote,
     runServerLabel,
 } from '../../../../src/react/features/projects-shell/RemoteProjectChats';
+import { registerCloneBaseUrls } from '../../../../src/react/repos/cloneRegistry';
 import { resetRemoteConnectionStoreForTests, setRemoteServerStatuses } from '../../../../src/react/features/remote-shell/remoteConnectionStatus';
 import { buildProjectSections, parseShellRoute, remoteChatHash } from '../../../../src/react/features/projects-shell/projectsModel';
 
@@ -620,6 +632,64 @@ describe('RemoteChatPane', () => {
         fireEvent.click(screen.getByTestId('projects-sandbox-result-dismiss'));
         expect(screen.queryByTestId('projects-sandbox-pr-results')).toBeNull();
         expect(sandboxRpc.createSandboxPullRequests).toHaveBeenCalledWith({ id: 'sb1' }, REMOTE);
+    });
+
+    describe('branch changes', () => {
+        // The sandbox's own workspace is not registered; its server is, through any other workspace on it.
+        beforeEach(() => registerCloneBaseUrls([{ workspaceId: 'ws-other', baseUrl: REMOTE, serverId: 'srv' }]));
+        afterEach(() => registerCloneBaseUrls([]));
+        const compareAnswer = (over: object = {}) => ({
+            onBase: false, branch: 'coc/work', baseRef: 'origin/main', headRef: 'coc/work', baseSha: 'a1', headSha: 'b2', mergeBase: 'a1',
+            commitCount: 1, additions: 2, deletions: 0, fileCount: 1, files: [{ path: 'src/x.ts', status: 'M', additions: 2, deletions: 0 }], commits: [], ...over,
+        });
+
+        it("compares the repo checkout inside the sandbox, on the server that runs it, not the sandbox folder", async () => {
+            listed(chat());
+            sandboxRpc.getSandbox.mockResolvedValue({ sandbox: { repoDetails: [{ name: 'app', readOnly: false }, { name: 'docs', readOnly: true }] } });
+            gitCompare.mockResolvedValue(compareAnswer());
+            render(<RemoteChatPane project={project} linkId="rc1" />);
+            fireEvent.click(await screen.findByTestId('projects-sandbox-branch-changes-open'));
+            const content = await screen.findByTestId('branch-range-content');
+            expect(content).toHaveAttribute('data-ws', 'sandbox-sb1/app');
+            expect(content.getAttribute('data-route')).toContain('remote:srv:');
+            expect(content).toHaveTextContent('src/x.ts');
+            expect(gitCompare).toHaveBeenCalledWith({ repoId: 'sandbox-sb1/app', base: expect.anything() });
+            expect(screen.queryByTestId('projects-sandbox-branch-repo-app')).toBeNull();
+        });
+
+        it('lets the user pick between several writable repos', async () => {
+            listed(chat());
+            sandboxRpc.getSandbox.mockResolvedValue({ sandbox: { repoDetails: [{ name: 'app' }, { name: 'lib' }] } });
+            gitCompare.mockResolvedValue(compareAnswer());
+            render(<RemoteChatPane project={project} linkId="rc1" />);
+            fireEvent.click(await screen.findByTestId('projects-sandbox-branch-changes-open'));
+            fireEvent.click(await screen.findByTestId('projects-sandbox-branch-repo-lib'));
+            await waitFor(() => expect(screen.getByTestId('branch-range-content')).toHaveAttribute('data-ws', 'sandbox-sb1/lib'));
+        });
+
+        it('says so when a repo has no changes, and when the checkout is gone', async () => {
+            listed(chat());
+            sandboxRpc.getSandbox.mockResolvedValue({ sandbox: { repoDetails: [{ name: 'app' }] } });
+            gitCompare.mockResolvedValue(compareAnswer({ onBase: true, files: [] }));
+            const { unmount } = render(<RemoteChatPane project={project} linkId="rc1" />);
+            fireEvent.click(await screen.findByTestId('projects-sandbox-branch-changes-open'));
+            expect(await screen.findByText('app has no branch changes.')).toBeInTheDocument();
+            unmount();
+
+            gitCompare.mockRejectedValue(new Error('repo sandbox-sb1/app not found'));
+            render(<RemoteChatPane project={project} linkId="rc1" />);
+            fireEvent.click(await screen.findByTestId('projects-sandbox-branch-changes-open'));
+            expect(await screen.findByText(/checkout is gone/)).toBeInTheDocument();
+            expect(screen.queryByText(/repo sandbox-sb1\/app not found/)).toBeNull();
+        });
+
+        it('says the checkout is gone when the sandbox lists no repos', async () => {
+            listed(chat());
+            sandboxRpc.getSandbox.mockResolvedValue({ sandbox: { repoDetails: [] } });
+            render(<RemoteChatPane project={project} linkId="rc1" />);
+            fireEvent.click(await screen.findByTestId('projects-sandbox-branch-changes-open'));
+            expect(await screen.findByTestId('projects-sandbox-branch-changes-gone')).toBeInTheDocument();
+        });
     });
 
     it('closing resolves the thread and parks the sandbox, keeping the chat in the project', async () => {

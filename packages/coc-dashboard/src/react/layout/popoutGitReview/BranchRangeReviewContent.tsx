@@ -16,9 +16,13 @@ export interface BranchRangeReviewContentProps {
     workspaceId: string;
     baseMode?: GitRangeBaseMode;
     attachmentDestinationId?: string;
+    /** Shown instead of the generic message when the branch has nothing to compare. */
+    emptyMessage?: string;
+    /** Shown instead of the server's error when the repo is gone. */
+    notFoundMessage?: string;
 }
 
-export function BranchRangeReviewContent({ workspaceId, baseMode = 'default-branch', attachmentDestinationId }: BranchRangeReviewContentProps) {
+export function BranchRangeReviewContent({ workspaceId, baseMode = 'default-branch', attachmentDestinationId, emptyMessage, notFoundMessage }: BranchRangeReviewContentProps) {
     const [range, setRange] = useState<BranchRangeInfo | null>(null);
     const [files, setFiles] = useState<FileChange[]>([]);
     const [loading, setLoading] = useState(true);
@@ -41,10 +45,10 @@ export function BranchRangeReviewContent({ workspaceId, baseMode = 'default-bran
                 if (entry.data) setRange(entry.data);
                 setFiles(entry.files.map(file => ({ ...file, additions: file.additions ?? 0, deletions: file.deletions ?? 0 })));
             })
-            .catch((err: Error) => { if (!cancelled) setError(err.message); })
+            .catch((err: Error) => { if (!cancelled) setError(notFoundMessage && /not found/i.test(err.message) ? notFoundMessage : err.message); })
             .finally(() => { if (!cancelled) setLoading(false); });
         return () => { cancelled = true; };
-    }, [workspaceId, baseMode, attachmentDestinationId]);
+    }, [workspaceId, baseMode, attachmentDestinationId, notFoundMessage]);
 
     if (loading) {
         return (
@@ -57,7 +61,7 @@ export function BranchRangeReviewContent({ workspaceId, baseMode = 'default-bran
     if (error || !range) {
         return (
             <div className="flex items-center justify-center flex-1 text-xs text-danger dark:text-danger-dark">
-                {error || tr('layout.noBranchRangeDataAvailable')}
+                {error || emptyMessage || tr('layout.noBranchRangeDataAvailable')}
             </div>
         );
     }

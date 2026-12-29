@@ -49,6 +49,7 @@ import { tr } from '../../../i18n';
 import { copyText } from '../../utils/format';
 import { SandboxFileLinkOriginProvider } from '../../shared/file-path/SandboxFileLinkOrigin';
 import { sandboxFileLinkOrigin } from './threadArtifacts';
+import { SandboxBranchChangesDialog } from './SandboxBranchChanges';
 
 export const REMOTE_CHATS_REFRESH_MS = 5000;
 /**
@@ -694,6 +695,8 @@ function SandboxActions({ project, chat, onChanged, onMove, header, slot }: { pr
     const [busy, setBusy] = useState<'pr' | 'apply' | 'close' | 'add' | null>(null);
     const [summary, setSummary] = useState<(SandboxResultSummary & { kind: 'pr' | 'apply' | 'add' }) | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const [viewingBranch, setViewingBranch] = useState(false);
+    const branchRoute = sandboxChatRoute(project, chat);
     const remote = sandboxRpc(chat.baseUrl || undefined);
     useEffect(() => {
         if (!summary || summary.problems.length > 0) return;
@@ -793,6 +796,7 @@ function SandboxActions({ project, chat, onChanged, onMove, header, slot }: { pr
             { label: prLabel, testId: 'projects-sandbox-pr', title: tr('projects.openOrUpdateAPullRequest'), onSelect: () => void createPrs() },
             ...chat.pullRequests.map(pr => ({ label: tr('projects.openRepoPr', { repo: pr.repo }), testId: 'projects-sandbox-pr-link', title: pr.url, onSelect: () => { window.open(pr.url, '_blank', 'noopener,noreferrer'); } })),
         ] : []),
+        ...(branchRoute && compact ? [{ label: tr('git.branchChanges'), testId: 'projects-sandbox-branch-changes-open', title: tr('projects.viewThreadBranchChanges'), onSelect: () => setViewingBranch(true) }] : []),
         ...chat.availableRepos.map(name => ({ label: tr('projects.addName', { name }), testId: `projects-sandbox-add-${name}`, title: tr('projects.checkOutNameInThisSandbox', { name }), onSelect: () => void addRepo(name) })),
         ...(isLocalSandboxChat(chat) ? [{ label: tr('projects.applyToMyFolders'), testId: 'projects-sandbox-apply', title: tr('projects.squashThisChatsCommitsIntoYour'), onSelect: () => void apply() }] : []),
         ...(onMove ? [{ label: tr('projects.moveToAnotherComputer'), testId: 'projects-sandbox-move', onSelect: onMove }] : []),
@@ -804,6 +808,12 @@ function SandboxActions({ project, chat, onChanged, onMove, header, slot }: { pr
             {(status || (compact && busy === 'pr')) && <span role="status" className="whitespace-nowrap text-[12px]">{status ?? prLabel}</span>}
             {!compact && chat.pullRequests.map(pr => <PrLinkChip key={pr.url} url={pr.url} name={pr.repo} testId="projects-sandbox-pr-link"
                 autoFix={chat.chatId ? { baseUrl: chat.baseUrl || undefined, workspaceId: chat.workspaceId, processId: chat.chatId } : undefined} />)}
+            {!compact && branchRoute && (
+                <button type="button" onClick={() => setViewingBranch(true)} data-testid="projects-sandbox-branch-changes-open" title={tr('projects.viewThreadBranchChanges')}
+                    className="h-[24px] flex-none whitespace-nowrap rounded-md border border-line px-2.5 text-[12.5px] font-medium hover:bg-[#ececec] dark:border-line-dark dark:hover:bg-hover-dark">
+                    {tr('git.branchChanges')}
+                </button>
+            )}
             {!compact && (
                 <button type="button" onClick={() => void createPrs()} disabled={busy !== null} data-testid="projects-sandbox-pr"
                     className="h-[24px] flex-none whitespace-nowrap rounded-md bg-[#1e1e1e] px-2.5 text-[12.5px] font-semibold text-white disabled:opacity-40 dark:bg-[#e0e0e0] dark:text-[#1e1e1e]">
@@ -851,6 +861,7 @@ function SandboxActions({ project, chat, onChanged, onMove, header, slot }: { pr
                     <span>{error}</span>
                 </div>
             )}
+            {viewingBranch && branchRoute && <SandboxBranchChangesDialog sandboxId={chat.sandboxId} workspaceId={chat.workspaceId} baseUrl={chat.baseUrl || undefined} routingTarget={branchRoute.selectionId} onClose={() => setViewingBranch(false)} />}
             <SandboxCloseConfirmDialog check={confirmClose} onConfirm={() => void closeAskingTasks(true)} onCancel={() => setConfirmClose(null)} />
         </div>
     );

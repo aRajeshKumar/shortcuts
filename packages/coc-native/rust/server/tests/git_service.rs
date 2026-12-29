@@ -16,6 +16,7 @@ use coc_native_core::forge_git::repo::RepoGit;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::chat_bindings::{BoundTo, ChatBindings};
+use coc_native_core::store::documents::Documents;
 use coc_native_core::store::process_ops::{
     get_process_head_json, insert_process_json, register_workspace_json,
 };
@@ -824,4 +825,61 @@ async fn a_reorder_with_text_in_a_commit_id_queues_nothing() {
     let running = store.call("get_running", r#"{"workspaceId":"r"}"#).unwrap();
     assert!(running.contains(r#""result":[]"#), "{running}");
     assert!(queued.try_recv().is_err(), "a task was queued");
+}
+
+/// A sandbox's folder holds one checkout per repo and is no repo itself: each checkout answers as
+/// `sandbox-<id>/<name>`, and one that is not there is not found.
+#[tokio::test]
+async fn compares_the_checkouts_inside_a_sandbox() {
+    let sandbox = tempfile::tempdir().unwrap();
+    let root = sandbox.path().canonicalize().unwrap();
+    let folder =
+        |name: &str| root.join(name).to_string_lossy().trim_start_matches(r"\\?\").to_owned();
+    for name in ["app", "lib"] {
+        let repo = root.join(name);
+        std::fs::create_dir(&repo).unwrap();
+        git(&repo, &["init", "-q", "-b", "main"]);
+        std::fs::write(repo.join("a.txt"), "one\n").unwrap();
+        git(&repo, &["add", "-A"]);
+        git(&repo, &["commit", "-q", "-m", "first"]);
+    }
+    // Only `app` has work on its branch.
+    let app = root.join("app");
+    git(&app, &["checkout", "-q", "-b", "coc/s1"]);
+    std::fs::write(app.join("b.txt"), "two\n").unwrap();
+    git(&app, &["add", "-A"]);
+    git(&app, &["commit", "-q", "-m", "work"]);
+
+    let (node, _seen) = fake_node(root.to_string_lossy().into_owned());
+    let (registry, stores) = front(node.clone());
+    let data = tempfile::tempdir().unwrap();
+    let database = open_chats(&stores, data.path(), &root.to_string_lossy()).await;
+    let record = json!({
+        "id": "s1", "status": "ready", "branch": "coc/s1", "workspaceId": "sandbox-s1",
+        "rootPath": root.to_string_lossy(),
+        "repos": [
+            { "name": "app", "path": folder("app"), "readOnly": false },
+            { "name": "lib", "path": folder("lib"), "readOnly": false },
+        ],
+    });
+    Documents::new(database.clone(), "sandboxes")
+        .unwrap()
+        .put("_server", "s1", &record.to_string(), 0)
+        .unwrap();
+
+    let changed = message(call(&registry, "Compare", r#"{"repoId":"sandbox-s1/app"}"#).await);
+    assert!(changed.contains(r#""branch":"coc/s1""#), "{changed}");
+    assert!(changed.contains(r#""commitCount":1"#), "{changed}");
+    assert!(changed.contains(r#""path":"b.txt""#), "{changed}");
+    assert!(!changed.contains(r#""onBase":true"#), "{changed}");
+
+    let untouched = message(call(&registry, "Compare", r#"{"repoId":"sandbox-s1/lib"}"#).await);
+    assert!(untouched.contains(r#""onBase":true"#), "{untouched}");
+
+    for gone in ["sandbox-s1/missing", "sandbox-s2/app"] {
+        let body = format!(r#"{{"repoId":"{gone}"}}"#);
+        let answer = call(&registry, "Compare", &body).await;
+        let Answer::Error(error) = answer else { panic!("{gone} not refused: {answer:?}") };
+        assert_eq!(error.code, Code::NotFound, "{gone}");
+    }
 }

@@ -513,6 +513,16 @@ impl RemoteServers {
         let silence = self.inner.options.silence.as_millis() as f64;
         let mut health = self.runtime().counted(&id, health, silence);
         let before = self.runtime_of(server);
+        if kind == "devtunnel" && health.prop("status") == Js::str("online") {
+            let tunnel = text(server, "tunnelId");
+            let identity = filled(&health, "serverIdentity");
+            if let Err(message) = self.verify_tunnel_identity(&tunnel, identity.as_deref()) {
+                self.reject_tunnel(&tunnel, &health.prop("effectiveUrl"), &message);
+                health.set("status", Js::str("offline"));
+                health.set("serverIdentity", Js::Undef);
+                health.set("error", Js::Str(message));
+            }
+        }
         if kind == "ssh" {
             let gone = |error: &str| {
                 Js::obj(vec![

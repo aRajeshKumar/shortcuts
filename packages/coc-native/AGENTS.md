@@ -54,7 +54,7 @@ The CoC server and its command line (`coc-server`), its rules and stores, and a 
 - Filesystem and network work runs off the Node thread and supports cancellation.
 - Golden fixtures (`rust/core/tests/fixtures/**/golden.json`) pin behavior that callers depend on. Regenerate them only for a deliberate change.
 - `rust/core/src/child_process.rs` is the only place that spawns and kills supervised children. Kills reach the whole process tree.
-- `rust/core/src/remote_connectors/` is sans-IO: the SSH and Dev Tunnel connectors in `rust/server/src/remote_servers/` spawn, poll health and own timers, and apply the ordered effects the cores return.
+- `rust/core/src/remote_connectors/` is sans-IO: the SSH and Dev Tunnel connectors in `rust/server/src/remote_servers/` spawn, poll health and own timers, and apply the ordered effects the cores return. Dev Tunnel port selection and identity admission use the Verus-proved rules in `rust/api-core/src/tunnel_routing.rs`; never guess a local forwarding port.
 - Bump `INDEX_SCHEMA_VERSION` when symbol extraction or its tables change.
 
 ### Git

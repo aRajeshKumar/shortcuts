@@ -167,8 +167,9 @@ async fn an_agents_wakeup_fires_from_here() {
     let later = json!({ "prompt": "Later", "delay": "1h", "model": "m" });
     let later = server.call("queue_a", "scheduleWakeup", later).await;
     assert!(server.node_got().is_empty());
-    let id = later["wakeupId"].as_str().unwrap();
-    let row = cron::get_wakeup(&server.database, id).unwrap().unwrap();
+    let later_id = later["wakeupId"].as_str().unwrap();
+    assert_eq!(later["replacedWakeupId"], Value::Null);
+    let row = cron::get_wakeup(&server.database, later_id).unwrap().unwrap();
     assert_eq!((row.status.as_str(), row.model.as_deref()), ("pending", Some("m")));
     assert_eq!(row.workspace_id.as_deref(), Some("group-p"));
     let due = date_parse(&row.fires_at) - now_ms();
@@ -176,7 +177,9 @@ async fn an_agents_wakeup_fires_from_here() {
 
     let soon = json!({ "prompt": "Go on", "delay": "1s" });
     let soon = server.call("queue_a", "scheduleWakeup", soon).await;
-    let id = soon["wakeupId"].as_str().unwrap();
+    let id = soon["wakeupId"].as_str().unwrap().to_owned();
+    assert_eq!(soon["replacedWakeupId"], later_id);
+    assert_eq!(cron::get_wakeup(&server.database, later_id).unwrap().unwrap().status, "cancelled");
     let mut asked = Vec::new();
     for _ in 0..500 {
         asked.extend(server.node_got());
@@ -189,6 +192,48 @@ async fn an_agents_wakeup_fires_from_here() {
     let chat: Value = serde_json::from_str(&chat).unwrap();
     assert_eq!(chat["pendingMessages"][0]["id"], format!("wakeup:{id}"));
     assert!(asked.iter().any(|asked| asked == "queue-change"), "{asked:?}");
+
+    // The first wake-up is already waiting behind the running turn. Its
+    // replacement becomes the one waiting message, rather than piling up.
+    let next = server
+        .call("queue_a", "scheduleWakeup", json!({ "prompt": "Newest", "delay": "1s" }))
+        .await;
+    assert_eq!(next["replacedWakeupId"], id);
+    let next_id = next["wakeupId"].as_str().unwrap();
+    for _ in 0..500 {
+        let chat = get_process_json(&server.database, "queue_a").unwrap().unwrap();
+        let chat: Value = serde_json::from_str(&chat).unwrap();
+        let messages = chat["pendingMessages"].as_array().unwrap();
+        if messages.len() == 1 && messages[0]["id"] == format!("wakeup:{next_id}") {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("the newest wake-up did not replace the waiting message");
+}
+
+#[tokio::test]
+async fn agents_wakeups_are_replaced_per_chat() {
+    let server = start().await;
+    let first_a =
+        server.call("queue_a", "scheduleWakeup", json!({ "prompt": "A1", "delay": "1h" })).await;
+    let first_b =
+        server.call("queue_b", "scheduleWakeup", json!({ "prompt": "B1", "delay": "1h" })).await;
+    let second_a =
+        server.call("queue_a", "scheduleWakeup", json!({ "prompt": "A2", "delay": "2h" })).await;
+
+    let (a1, b1) = (first_a["wakeupId"].as_str().unwrap(), first_b["wakeupId"].as_str().unwrap());
+    assert_eq!(second_a["replacedWakeupId"], a1);
+    assert_eq!(cron::get_wakeup(&server.database, a1).unwrap().unwrap().status, "cancelled");
+    assert_eq!(cron::get_wakeup(&server.database, b1).unwrap().unwrap().status, "pending");
+    assert_eq!(
+        cron::pending_wakeups(&server.database)
+            .unwrap()
+            .into_iter()
+            .map(|wakeup| wakeup.process_id)
+            .collect::<Vec<_>>(),
+        ["queue_b", "queue_a"]
+    );
 }
 
 #[tokio::test]

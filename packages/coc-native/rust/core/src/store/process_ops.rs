@@ -152,6 +152,8 @@ pub enum PendingMessageEdit<'a> {
     Append(&'a str),
     /// The message's id.
     Remove(&'a str),
+    /// Replace messages whose ids start with the prefix with this message.
+    ReplacePrefix(&'a str, &'a str),
 }
 
 /// Edit a process's `pendingMessages` in one transaction; the messages left,
@@ -173,6 +175,14 @@ pub fn edit_pending_messages(
                     Object::parse(message).and_then(|m| m.get("id").and_then(decode_string));
                 stored.as_deref() != Some(id)
             }),
+            PendingMessageEdit::ReplacePrefix(prefix, message) => {
+                messages.retain(|message| {
+                    let stored =
+                        Object::parse(message).and_then(|m| m.get("id").and_then(decode_string));
+                    stored.as_deref().is_none_or(|id| !id.starts_with(prefix))
+                });
+                messages.push(message);
+            }
         }
         let messages = array(messages.into_iter().map(str::to_owned));
         let updates = format!("{{\"pendingMessages\":{messages}}}");

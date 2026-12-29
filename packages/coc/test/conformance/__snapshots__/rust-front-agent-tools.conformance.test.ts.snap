@@ -500,7 +500,7 @@ exports[`agent tools > and the answers are as in the snapshot 1`] = `
         "name": "update_checklist",
       },
       {
-        "description": "Schedule a one-shot delayed follow-up: after the delay, the prompt is sent into this conversation as a new message. Minimum delay is 1 second.",
+        "description": "Schedule a one-shot delayed follow-up. A new call replaces this conversation's pending wakeup; \`replacedWakeupId\` in the result names it, or is null. After the delay, the prompt is sent as a new message. Minimum delay is 1 second.",
         "inputSchema": {
           "properties": {
             "delay": {
@@ -2099,7 +2099,7 @@ saved: ![screenshot](<<dir>/data/repos/<project>/browser-screenshots/<chat>/<sho
   {
     "content": [
       {
-        "text": "{"scheduled":true,"wakeupId":"<wakeup>","delayMs":3600000,"firesAt":"<time>"}",
+        "text": "{"scheduled":true,"wakeupId":"<wakeup>","replacedWakeupId":null,"delayMs":3600000,"firesAt":"<time>"}",
         "type": "text",
       },
     ],

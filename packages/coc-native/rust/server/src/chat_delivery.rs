@@ -572,8 +572,13 @@ impl ChatDelivery {
             if let Some(name) = &name {
                 waiting.set("taskName", name.clone());
             }
-            let waiting = PendingMessageEdit::Append(&waiting.to_json());
-            edit_pending_messages(database, &chat, waiting)?;
+            let waiting = waiting.to_json();
+            let edit = if receipt.starts_with("wakeup:wakeup_") {
+                PendingMessageEdit::ReplacePrefix("wakeup:wakeup_", &waiting)
+            } else {
+                PendingMessageEdit::Append(&waiting)
+            };
+            edit_pending_messages(database, &chat, edit)?;
             let mut stored = json!({ "chatId": chat });
             if matches!(kind, Kind::Chat { .. } | Kind::Peer) {
                 stored["wakes"] = true.into();

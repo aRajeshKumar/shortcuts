@@ -12,7 +12,7 @@
 
 ## Behavior
 
-- Entries persist in SQLite and are re-armed after a restart. An overdue wakeup fires once. Timers that are due together (those overdue at the start) hand their messages over earliest due first, each holding that order until the chat has its message, for 2 s at most (`timer_lane.rs`). A message reaches its chat exactly once across restarts (`chat_delivery.rs`).
+- Entries persist in SQLite and are re-armed after a restart. Each chat has one pending user wakeup; scheduling another replaces it, including a wakeup message already waiting behind a running turn. An overdue wakeup fires once. Timers that are due together (those overdue at the start) hand their messages over earliest due first, each holding that order until the chat has its message, for 2 s at most (`timer_lane.rs`). A message reaches its chat exactly once across restarts (`chat_delivery.rs`).
 - A trigger reads the pull request itself and writes the fix request to the chat. After every turn the server also binds the pull requests that the chat opened, and arms auto-fix for a project thread's (`services/opened_pull_requests.rs`).
 - A cron tick is skipped while its chat is running. The cron pauses when the chat failed or was cancelled, or after repeated failures.
 - Crons expire after three days by default and are capped per server.

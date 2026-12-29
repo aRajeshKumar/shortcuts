@@ -398,6 +398,31 @@ async fn a_wakeup_fires_once_and_says_how_it_went() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn only_the_latest_user_wakeup_of_an_old_pile_fires_after_restart() {
+    let server = start(|database| {
+        for (id, created, due) in [
+            ("wakeup_oldest", -3.0 * MINUTE, -3.0 * MINUTE),
+            ("wakeup_middle", -2.0 * MINUTE, -2.0 * MINUTE),
+            ("wakeup_latest", -MINUTE, -MINUTE),
+        ] {
+            let row = WakeupRecord {
+                id: id.to_owned(),
+                process_id: "chat-pile".to_owned(),
+                created_at: iso(now_ms() + created),
+                fires_at: iso(now_ms() + due),
+                ..wakeup(id, due)
+            };
+            cron::insert_wakeup(database, &row).unwrap();
+        }
+    })
+    .await;
+    server.until_told("wakeup-fired wakeup_latest").await;
+    assert_eq!(server.fired_ids(), ["wakeup_latest"]);
+    assert_eq!(server.wakeup("wakeup_oldest").status, "cancelled");
+    assert_eq!(server.wakeup("wakeup_middle").status, "cancelled");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn only_the_current_restart_resume_fires() {
     let server = start(|database| {
         let resume = |id: &str| json!({ "workspaceId": "ws", "restartResume": { "wakeupId": id, "firesAt": iso(now_ms()), "attempt": 1 } });

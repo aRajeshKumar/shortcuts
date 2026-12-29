@@ -112,7 +112,11 @@ impl BoundHost<'_> {
                     failure_reason: None,
                     workspace_id: text(first, "workspaceId"),
                 };
-                done(timers.add_wakeup(wakeup, first.prop("delayMs").to_number()).await)
+                match timers.add_wakeup(wakeup, first.prop("delayMs").to_number()).await {
+                    Ok(Some(replaced)) => Ok(Js::Str(replaced)),
+                    Ok(None) => Ok(Js::Null),
+                    Err(error) => Err(ToolError::new(error)),
+                }
             }
             _ => return None,
         })

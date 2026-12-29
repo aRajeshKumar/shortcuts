@@ -6,11 +6,15 @@
 //! schema (in-memory test databases included), and add `crons.workspace_id`
 //! to databases created before crons recorded their workspace.
 
+use std::collections::HashSet;
+
 use super::sql::{optional_text, positional, text, text_column};
 use crate::sqlite::{Database, Error, Parameters, Result, Row, Value};
 
 /// Most crons that may be active at once, server-wide.
 pub const MAX_ACTIVE_CRONS: i64 = 50;
+/// Wake-ups created by the `scheduleWakeup` tool.
+pub const USER_WAKEUP_PREFIX: &str = "wakeup_";
 
 /// One `crons` row. Counters and the interval are JavaScript numbers.
 #[derive(Clone, Debug, PartialEq)]
@@ -330,6 +334,45 @@ pub fn insert_wakeup(database: &Database, wakeup: &WakeupRecord) -> Result<()> {
             ("workspaceId", optional_text(wakeup.workspace_id.as_deref())),
         ]))?;
     Ok(())
+}
+
+/// Insert a user wake-up after cancelling every pending user wake-up of the
+/// same chat. Returns the cancelled ids, newest first.
+pub fn replace_pending_user_wakeup(
+    database: &Database,
+    wakeup: &WakeupRecord,
+) -> Result<Vec<String>> {
+    let replaced: Vec<String> = wakeups_by_process(database, &wakeup.process_id)?
+        .into_iter()
+        .filter(|row| row.status == "pending" && row.id.starts_with(USER_WAKEUP_PREFIX))
+        .map(|row| row.id)
+        .collect();
+    for id in &replaced {
+        cancel_wakeup(database, id)?;
+    }
+    insert_wakeup(database, wakeup)?;
+    Ok(replaced)
+}
+
+/// Cancel all but the newest pending user wake-up of each chat. This repairs
+/// duplicate rows left by servers that allowed wake-ups to accumulate.
+pub fn cancel_superseded_pending_user_wakeups(database: &Database) -> Result<Vec<String>> {
+    let mut pending: Vec<WakeupRecord> = pending_wakeups(database)?
+        .into_iter()
+        .filter(|row| row.id.starts_with(USER_WAKEUP_PREFIX))
+        .collect();
+    pending.sort_by(|left, right| {
+        right.created_at.cmp(&left.created_at).then_with(|| right.id.cmp(&left.id))
+    });
+    let mut chats = HashSet::new();
+    let mut cancelled = Vec::new();
+    for wakeup in pending {
+        if !chats.insert(wakeup.process_id) {
+            cancel_wakeup(database, &wakeup.id)?;
+            cancelled.push(wakeup.id);
+        }
+    }
+    Ok(cancelled)
 }
 
 pub fn get_wakeup(database: &Database, id: &str) -> Result<Option<WakeupRecord>> {

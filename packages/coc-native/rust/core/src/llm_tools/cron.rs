@@ -216,10 +216,11 @@ pub(super) async fn schedule_wakeup(args: &Js, ctx: &Js, host: &impl Host) -> To
         ("model", args.prop("model")),
         ("workspaceId", workspace_id),
     ]);
-    host.call("wakeup.enqueue", vec![wakeup]).await?;
+    let replaced = host.call("wakeup.enqueue", vec![wakeup]).await?;
     Ok(Js::obj(vec![
         ("scheduled", Js::Bool(true)),
         ("wakeupId", id),
+        ("replacedWakeupId", if matches!(&replaced, Js::Str(_)) { replaced } else { Js::Null }),
         ("delayMs", Js::Num(delay_ms)),
         ("firesAt", Js::Str(iso(now_ms(ctx) + delay_ms)?)),
     ]))

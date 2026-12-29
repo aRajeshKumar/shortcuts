@@ -156,6 +156,7 @@ impl ChatTimers {
             cron::ensure_wakeups_table(database)?;
             let cutoff = iso(now_ms() - WAKEUP_RETENTION_MS)?;
             cron::prune_terminal_wakeups(database, &cutoff)?;
+            cron::cancel_superseded_pending_user_wakeups(database)?;
             Ok((cron::active_crons(database)?, cron::pending_wakeups(database)?))
         });
         match read.await {
@@ -242,8 +243,26 @@ impl ChatTimers {
     }
 
     /// Add a wake-up that is due in `delay_ms`.
-    pub async fn add_wakeup(&self, wakeup: WakeupRecord, delay_ms: f64) -> Result<(), String> {
-        self.add_wakeup_when(wakeup, delay_ms, |_| Ok(true)).await.map(drop)
+    pub async fn add_wakeup(
+        &self,
+        mut wakeup: WakeupRecord,
+        delay_ms: f64,
+    ) -> Result<Option<String>, String> {
+        (wakeup.created_at, wakeup.fires_at) = wakeup_times(now_ms(), delay_ms)?;
+        let id = wakeup.id.clone();
+        let replaced = self
+            .0
+            .chats
+            .transaction(move |database| {
+                cron::ensure_wakeups_table(database)?;
+                cron::replace_pending_user_wakeup(database, &wakeup)
+            })
+            .await?;
+        for old in &replaced {
+            self.0.clocks.clear(&Timer::Wakeup(old.clone()));
+        }
+        self.changed(Timer::Wakeup(id)).await?;
+        Ok(replaced.into_iter().next())
     }
 
     /// Add it if `store`, in the same transaction, says so; whether it did.

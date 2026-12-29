@@ -404,8 +404,11 @@ impl Apps {
             return Err(OFF.into());
         }
         let place = self.chat(chat).await?;
-        let folder = place.folder.clone().filter(|_| place.known && !place.done);
-        let folder = folder.ok_or("This thread is closed, so its app can't run")?;
+        if place.done {
+            return Err("This thread is resolved or archived, so its app can't run".into());
+        }
+        let folder = place.folder.clone().filter(|_| place.known);
+        let folder = folder.ok_or("This thread has no folder, so its app can't run")?;
         if !Path::new(&folder).is_dir() {
             return Err(format!("The thread's folder is not on this machine: {folder}"));
         }

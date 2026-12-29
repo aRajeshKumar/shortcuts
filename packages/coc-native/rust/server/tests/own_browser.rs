@@ -6,6 +6,7 @@ use std::sync::Arc;
 use coc_native_core::comments::page_store::PageCommentStore;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::store::chat_pads::ChatPads;
+use coc_native_core::store::conversation::touch_process;
 use coc_native_core::store::process_ops::{insert_process_json, update_process_json};
 use coc_server::inner_calls::answered_by;
 use coc_server::own_answers::OwnAnswers;
@@ -127,6 +128,14 @@ async fn a_chats_app_needs_its_workspace_and_its_folder() {
     assert_eq!(setup.chat("ws", "c1").await, open);
     assert_eq!(setup.chat("other", "c1").await, unknown);
     assert_eq!(setup.chat("ws", "gone").await, unknown);
+    // A resolved chat is done until it runs again.
+    let resolved = json!({ "resolved": true, "at": "2026-01-02T00:00:00.000Z" });
+    let metadata = json!({ "workspaceId": "ws", "threadResolution": resolved });
+    setup.change(json!({ "metadata": metadata })).await;
+    assert_eq!(setup.chat("ws", "c1").await["done"], true);
+    let database = setup.stores.chats.as_ref().unwrap().get().unwrap();
+    touch_process(&database, "c1", "2026-01-03T00:00:00.000Z", None).unwrap();
+    assert_eq!(setup.chat("ws", "c1").await["done"], false);
     setup.change(json!({ "archived": true })).await;
     assert_eq!(setup.chat("ws", "c1").await["done"], true);
     // Saved, so known here at once.

@@ -253,15 +253,29 @@ impl Server {
         (answer, kept.map(|link| serde_json::from_str(&link).unwrap()))
     }
 
-    /// Waits for the link to the other server.
+    /// Waits for both other servers to answer over their links.
     async fn linked(&self) {
         *self.there.answer.lock().unwrap() =
             Some(json!({ "refused": { "status": 429, "message": "full" } }));
+        *self.spare_there.answer.lock().unwrap() =
+            Some(json!({ "refused": { "status": 429, "message": "full" } }));
+        self.front.store("remote_servers/health", json!({ "id": self.spare })).await;
         for n in 0..500 {
             let (answer, _) = self.ask(&format!("rcwait{n}"), "there").await;
             if answer == json!({ "status": 429, "message": "full" }) {
-                self.there.asked.lock().unwrap().clear();
-                return;
+                let links = self.front.stores.peer_channel.as_ref().unwrap();
+                let spare =
+                    links.request("spare", THREAD_START, "{}", Duration::from_secs(1)).await;
+                let spare = spare
+                    .ok()
+                    .flatten()
+                    .and_then(|answer| serde_json::from_str::<Value>(&answer).ok());
+                if spare == Some(json!({ "refused": { "status": 429, "message": "full" } })) {
+                    self.there.asked.lock().unwrap().clear();
+                    self.spare_there.asked.lock().unwrap().clear();
+                    *self.spare_there.answer.lock().unwrap() = None;
+                    return;
+                }
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }

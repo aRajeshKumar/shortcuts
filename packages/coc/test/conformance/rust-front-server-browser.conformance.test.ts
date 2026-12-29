@@ -943,7 +943,7 @@ exec '${executable}' --no-sandbox --no-proxy-server --ignore-certificate-errors 
         await server.configure({ 'browserControl.appPreviewEnabled': true });
         await server.run({ action: 'tabs' }, { chat: 'app2' });
         await server.resolve('app2');
-        expect((await server.app({ action: 'start', command: 'node app.js' }, 'app2')).error).toContain('closed');
+        expect((await server.app({ action: 'start', command: 'node app.js' }, 'app2')).error).toContain('resolved or archived');
         await server.configure({ 'browserControl.appPreviewEnabled': false });
         viewer.close();
         other.close();

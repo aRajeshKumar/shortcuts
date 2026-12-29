@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use coc_native_core::comments::page_store::PageCommentStore;
 use coc_native_core::ralph::json::Js;
+use coc_native_core::sandboxes::chats::is_resolved;
 use coc_native_core::store::chat_pads::ChatPads;
 use coc_native_core::store::process_ops::get_process_head_json;
 use serde_json::{json, Value};
@@ -119,8 +120,7 @@ impl OwnBrowser {
         if metadata.prop("workspaceId") != Js::str(workspace) {
             return Ok(unknown);
         }
-        let resolved = metadata.prop("threadResolution").prop("resolved") == Js::Bool(true);
-        let done = resolved || record.prop("archived") == Js::Bool(true);
+        let done = is_resolved(&record) || record.prop("archived") == Js::Bool(true);
         let own = record.prop("workingDirectory");
         let folder = if own.is_nullish() { root } else { Some(own.js_string()) };
         let mut answer = json!({

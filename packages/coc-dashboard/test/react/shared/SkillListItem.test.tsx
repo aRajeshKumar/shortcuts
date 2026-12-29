@@ -87,11 +87,12 @@ describe('SkillListItem (shared)', () => {
         expect(toggle.disabled).toBe(true);
     });
 
-    it('shows delete button by default (opacity-0 class)', () => {
+    it('shows delete on focus and on devices without hover', () => {
         renderItem();
         const btn = screen.getByTestId('skill-delete-btn-test-skill');
         expect(btn).toBeTruthy();
-        expect(btn.className).toContain('opacity-0');
+        expect(btn.className).toContain('[@media(hover:hover)]:opacity-0');
+        expect(btn.className).toContain('focus:opacity-100');
     });
 
     describe('two-step delete', () => {

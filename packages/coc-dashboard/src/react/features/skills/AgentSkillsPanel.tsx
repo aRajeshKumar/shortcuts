@@ -308,6 +308,7 @@ export function AgentSkillsPanel({
                     workspaceId={workspaceId}
                     resolveClient={resolveClient}
                     onClose={() => setShowInstallDialog(false)}
+                    onChanged={() => { void controller.refresh(); }}
                     onInstalled={() => {
                         setShowInstallDialog(false);
                         void controller.refresh();

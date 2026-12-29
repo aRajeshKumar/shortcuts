@@ -3,17 +3,19 @@ import { AgentSkillsIcons as I } from './agent-skills-icons';
 import { useSkillInstallController } from './useSkillInstallController';
 import type { WorkspaceSkillsClientResolver } from './useWorkspaceSkillsController';
 import { tr } from '../../../i18n';
+import { ReplaceSkillsDialog } from './skillInstall';
 
 export interface InstallSkillsDialogProps {
     workspaceId: string;
     resolveClient: WorkspaceSkillsClientResolver;
     onClose: () => void;
     onInstalled: () => void;
+    onChanged?: () => void;
 }
 
-export function InstallSkillsDialog({ workspaceId, resolveClient, onClose, onInstalled }: InstallSkillsDialogProps) {
+export function InstallSkillsDialog({ workspaceId, resolveClient, onClose, onInstalled, onChanged }: InstallSkillsDialogProps) {
     const { addToast } = useGlobalToast();
-    const controller = useSkillInstallController({ workspaceId, resolveClient, onInstalled, notify: addToast });
+    const controller = useSkillInstallController({ workspaceId, resolveClient, onInstalled, onChanged, notify: addToast });
 
     return (
         <div
@@ -21,6 +23,10 @@ export function InstallSkillsDialog({ workspaceId, resolveClient, onClose, onIns
             onClick={event => { if (event.target === event.currentTarget) {onClose();} }}
             data-testid="install-skills-dialog"
         >
+            <ReplaceSkillsDialog
+                names={controller.pendingSkills?.filter(skill => skill.alreadyExists).map(skill => skill.name) ?? []}
+                onAnswer={controller.answerReplace}
+            />
             <div className="agent-skills-redesign-modal agent-skills-redesign">
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderBottom: '1px solid var(--ask-border)' }}>
                     <h3 style={{ fontSize: 14, fontWeight: 600, margin: 0 }}>{tr('skills.installSkills2')}</h3>
@@ -33,17 +39,18 @@ export function InstallSkillsDialog({ workspaceId, resolveClient, onClose, onIns
                     <div style={{ fontSize: 11, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--ask-text-3)', marginBottom: 8 }}>{tr('skills.source')}</div>
                     <div style={{ display: 'flex', gap: 16 }}>
                         <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 13 }}>
-                            <input type="radio" value="bundled" checked={controller.source === 'bundled'} onChange={() => controller.selectSource('bundled')} />
+                            <input type="radio" value="bundled" checked={controller.source === 'bundled'} disabled={controller.installing || controller.scanning} onChange={() => controller.selectSource('bundled')} />
                             {tr('skills.builtInSkills')}
                         </label>
                         <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 13 }}>
-                            <input type="radio" value="github" checked={controller.source === 'github'} onChange={() => controller.selectSource('github')} />
+                            <input type="radio" value="github" checked={controller.source === 'github'} disabled={controller.installing || controller.scanning} onChange={() => controller.selectSource('github')} />
                             {tr('skills.gitHubUrl')}
                         </label>
                     </div>
                 </div>
 
                 <div style={{ flex: 1, overflowY: 'auto', padding: '12px 16px' }}>
+                    {controller.installError && <div role="alert" style={{ whiteSpace: 'pre-wrap', color: 'var(--ask-danger)' }}>{controller.installError}</div>}
                     {controller.source === 'bundled' ? (
                         controller.loadingBundled ? (
                             <div className="ask-loading">{tr('skills.loadingBundledSkills')}</div>
@@ -59,6 +66,7 @@ export function InstallSkillsDialog({ workspaceId, resolveClient, onClose, onIns
                                             type="checkbox"
                                             id={`bundled-${skill.name}`}
                                             checked={controller.selectedBundled.has(skill.name)}
+                                            disabled={controller.installing}
                                             onChange={event => controller.toggleBundled(skill.name, event.target.checked)}
                                             style={{ marginTop: 3 }}
                                         />
@@ -83,12 +91,12 @@ export function InstallSkillsDialog({ workspaceId, resolveClient, onClose, onIns
                                         value={controller.githubUrl}
                                         onChange={event => controller.setGithubUrl(event.target.value)}
                                         placeholder="https://github.com/owner/repo/tree/main/skills"
-                                        disabled={controller.scanning}
+                                        disabled={controller.scanning || controller.installing}
                                         onKeyDown={event => { if (event.key === 'Enter' && controller.githubUrl) {void controller.scan();} }}
                                         data-testid="github-url-input"
                                         style={{ flex: 1, padding: '6px 8px', borderRadius: 'var(--ask-radius-sm)', border: '1px solid var(--ask-border)', background: 'var(--ask-surface)', color: 'var(--ask-text)', fontSize: 12, outline: 'none' }}
                                     />
-                                    <button type="button" className="ask-btn ask-sm" onClick={() => void controller.scan()} disabled={!controller.githubUrl || controller.scanning} data-testid="scan-btn">
+                                    <button type="button" className="ask-btn ask-sm" onClick={() => void controller.scan()} disabled={!controller.githubUrl || controller.scanning || controller.installing} data-testid="scan-btn">
                                         {controller.scanning ? '…' : tr('skills.scan')}
                                     </button>
                                 </div>
@@ -102,6 +110,7 @@ export function InstallSkillsDialog({ workspaceId, resolveClient, onClose, onIns
                                                 type="checkbox"
                                                 id={`github-${skill.name}`}
                                                 checked={controller.selectedGithub.has(skill.name)}
+                                                disabled={controller.installing}
                                                 onChange={event => controller.toggleGithub(skill.name, event.target.checked)}
                                                 style={{ marginTop: 3 }}
                                             />

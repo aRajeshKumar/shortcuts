@@ -106,7 +106,7 @@ export function SkillListItem({
                         </span>
                     ) : (
                         <button
-                            className="opacity-0 group-hover:opacity-100 text-ink-soft dark:text-ink-dark-faint hover:text-red-600 dark:hover:text-red-400 transition-opacity text-base leading-none"
+                            className="[@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus:opacity-100 text-ink-soft dark:text-ink-dark-faint hover:text-red-600 dark:hover:text-red-400 transition-opacity text-base leading-none"
                             title={tr('shared.deleteName', { name: skill.name })}
                             onClick={() => onSetDeleteConfirm(true)}
                             data-testid={`${testIdPrefix}-delete-btn-${skill.name}`}

@@ -83,8 +83,9 @@ describe('SkillsBundledPanel', () => {
         mockFetchApi.mockRejectedValueOnce(new Error('Network error'));
         render(<SkillsBundledPanel />);
         await waitFor(() => {
-            expect(screen.getByText('0 skill(s) available')).toBeTruthy();
+            expect(screen.getByRole('alert').textContent).toContain('Network error');
         });
+        expect(screen.queryByText('0 skill(s) available')).toBeNull();
     });
 
     // ── Selection ───────────────────────────────────────────────────
@@ -109,7 +110,7 @@ describe('SkillsBundledPanel', () => {
     it('installs selected skills and refreshes list on success', async () => {
         mockFetchApi
             .mockResolvedValueOnce({ skills: [makeSkill('alpha'), makeSkill('beta')] }) // initial load
-            .mockResolvedValueOnce(undefined) // install POST
+            .mockResolvedValueOnce({ installed: 1, details: [{ name: 'alpha', success: true, action: 'installed' }] }) // install POST
             .mockResolvedValueOnce({ skills: [makeSkill('beta')] }); // reload
         render(<SkillsBundledPanel />);
         await waitFor(() => {
@@ -120,7 +121,7 @@ describe('SkillsBundledPanel', () => {
         await waitFor(() => {
             expect(mockFetchApi).toHaveBeenCalledWith('/skills/install', expect.objectContaining({
                 method: 'POST',
-                body: JSON.stringify({ source: 'bundled', skills: ['alpha'], replace: true }),
+                body: JSON.stringify({ source: 'bundled', skills: ['alpha'], replace: false }),
             }));
         });
         // After reload, alpha is gone
@@ -143,15 +144,80 @@ describe('SkillsBundledPanel', () => {
         // Selection persists after error
         await waitFor(() => {
             expect(screen.getByText('Install Selected (1)')).toBeTruthy();
+            expect(screen.getByRole('alert').textContent).toContain('500');
         });
+    });
+
+    it.each([false, true])('confirms existing selected skills and installs others when replacement is %s', async replace => {
+        mockFetchApi
+            .mockResolvedValueOnce({ skills: [makeSkill('old', { alreadyExists: true }), makeSkill('new')] })
+            .mockResolvedValueOnce({ details: [{ name: 'new', success: true, action: 'installed' }] });
+        if (replace) mockFetchApi.mockResolvedValueOnce({ details: [{ name: 'old', success: true, action: 'replaced' }] });
+        mockFetchApi.mockResolvedValueOnce({ skills: [makeSkill('old', { alreadyExists: true }), makeSkill('new', { alreadyExists: true })] });
+        render(<SkillsBundledPanel />);
+        await screen.findByTestId('skills-bundled-item-old');
+        fireEvent.click(screen.getByTestId('skills-bundled-item-old').querySelector('input')!);
+        fireEvent.click(screen.getByTestId('skills-bundled-item-new').querySelector('input')!);
+        fireEvent.click(screen.getByText('Install Selected (2)'));
+        expect(await screen.findByText(/current files for these skills: old/)).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: replace ? 'Yes' : 'No' }));
+        await waitFor(() => expect(mockFetchApi).toHaveBeenCalledWith('/skills/install', expect.objectContaining({
+            body: JSON.stringify({ source: 'bundled', skills: ['new'], replace: false }),
+        })));
+        await waitFor(() => expect(mockFetchApi.mock.calls.filter(call => call[0] === '/skills/install')).toHaveLength(replace ? 2 : 1));
+        if (replace) {
+            expect(mockFetchApi).toHaveBeenCalledWith('/skills/install', expect.objectContaining({
+                body: JSON.stringify({ source: 'bundled', skills: ['old'], replace: true }),
+            }));
+        } else {
+            await screen.findByText('Install Selected (1)');
+        }
+    });
+
+    it('replaces a selected existing skill when it is the only selection', async () => {
+        mockFetchApi
+            .mockResolvedValueOnce({ skills: [makeSkill('old', { alreadyExists: true })] })
+            .mockResolvedValueOnce({ details: [{ name: 'old', success: true, action: 'replaced' }] })
+            .mockResolvedValueOnce({ skills: [makeSkill('old', { alreadyExists: true })] });
+        render(<SkillsBundledPanel />);
+        fireEvent.click((await screen.findByTestId('skills-bundled-item-old')).querySelector('input')!);
+        fireEvent.click(screen.getByText('Install Selected (1)'));
+        fireEvent.click(await screen.findByRole('button', { name: 'Yes' }));
+        await waitFor(() => expect(mockFetchApi).toHaveBeenCalledWith('/skills/install', expect.objectContaining({
+            body: JSON.stringify({ source: 'bundled', skills: ['old'], replace: true }),
+        })));
+    });
+
+    it('shows failed and skipped reasons and retains only unsuccessful selected skills', async () => {
+        mockFetchApi
+            .mockResolvedValueOnce({ skills: [makeSkill('a'), makeSkill('b'), makeSkill('c')] })
+            .mockResolvedValueOnce({ details: [
+                { name: 'a', success: true, action: 'installed' },
+                { name: 'b', success: false, action: 'failed', reason: 'permission denied' },
+                { name: 'c', success: false, action: 'skipped', reason: 'already exists' },
+            ] })
+            .mockResolvedValueOnce({ skills: [makeSkill('a', { alreadyExists: true }), makeSkill('b'), makeSkill('c')] });
+        render(<SkillsBundledPanel />);
+        await screen.findByTestId('skills-bundled-item-a');
+        for (const name of ['a', 'b', 'c']) fireEvent.click(screen.getByTestId(`skills-bundled-item-${name}`).querySelector('input')!);
+        fireEvent.click(screen.getByText('Install Selected (3)'));
+        await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('b: permission denied'));
+        expect(screen.getByRole('alert').textContent).toContain('c: already exists');
+        expect(screen.getByText('Install Selected (2)')).toBeTruthy();
     });
 
     // ── Install All ─────────────────────────────────────────────────
 
+    it('disables Install All when every bundled skill is installed', async () => {
+        mockFetchApi.mockResolvedValueOnce({ skills: [makeSkill('alpha', { alreadyExists: true })] });
+        render(<SkillsBundledPanel />);
+        expect((await screen.findByTestId('skills-install-all-btn') as HTMLButtonElement).disabled).toBe(true);
+    });
+
     it('installs all bundled skills and refreshes list', async () => {
         mockFetchApi
-            .mockResolvedValueOnce({ skills: [makeSkill('alpha'), makeSkill('beta')] }) // initial load
-            .mockResolvedValueOnce(undefined) // install POST
+            .mockResolvedValueOnce({ skills: [makeSkill('alpha', { alreadyExists: true }), makeSkill('beta')] }) // initial load
+            .mockResolvedValueOnce({ installed: 1, details: [{ name: 'beta', success: true, action: 'installed' }] }) // install POST
             .mockResolvedValueOnce({ skills: [] }); // reload (all installed)
         render(<SkillsBundledPanel />);
         await waitFor(() => {
@@ -161,7 +227,7 @@ describe('SkillsBundledPanel', () => {
         await waitFor(() => {
             expect(mockFetchApi).toHaveBeenCalledWith('/skills/install', expect.objectContaining({
                 method: 'POST',
-                body: JSON.stringify({ source: 'bundled', replace: true }),
+                body: JSON.stringify({ source: 'bundled', skills: ['beta'], replace: false }),
             }));
         });
     });
@@ -181,7 +247,7 @@ describe('SkillsBundledPanel', () => {
         });
         // Resolve to clean up
         mockFetchApi.mockResolvedValueOnce({ skills: [] });
-        resolveInstall(undefined);
+        resolveInstall({ installed: 1, details: [{ name: 'alpha', success: true, action: 'installed' }] });
     });
 
     // ── Source tab switching ─────────────────────────────────────────
@@ -288,7 +354,7 @@ describe('SkillsBundledPanel', () => {
         });
         fireEvent.click(screen.getByText('Scan'));
         await waitFor(() => {
-            expect(screen.getByText('Scan failed')).toBeTruthy();
+            expect(screen.getByText('Network error')).toBeTruthy();
         });
     });
 
@@ -312,12 +378,40 @@ describe('SkillsBundledPanel', () => {
 
     // ── Install from URL ────────────────────────────────────────────
 
+    it.each([
+        ['GitHub URL', 'https://github.com/user/repo'],
+        ['ClawHub', 'clawhub.ai/owner/skill-name'],
+        ['Local Path', '/path/to/skills or ./my-skill'],
+    ])('protects existing skills and retains source after a failed %s install', async (tab, placeholder) => {
+        const old = { name: 'old', path: '/old', alreadyExists: true };
+        const fresh = { name: 'fresh', path: '/fresh' };
+        mockFetchApi
+            .mockResolvedValueOnce({ skills: [] })
+            .mockResolvedValueOnce({ skills: [old, fresh] })
+            .mockResolvedValueOnce({ details: [{ name: 'fresh', success: false, action: 'failed', reason: 'disk full' }] });
+        render(<SkillsBundledPanel />);
+        fireEvent.click(await screen.findByText(tab));
+        const input = screen.getByPlaceholderText(placeholder) as HTMLInputElement;
+        fireEvent.change(input, { target: { value: 'source' } });
+        fireEvent.click(screen.getByText('Scan'));
+        await screen.findByText('old');
+        fireEvent.click(screen.getByText('Install All'));
+        expect(await screen.findByText(/current files for these skills: old/)).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'No' }));
+        await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('fresh: disk full'));
+        expect(input.value).toBe('source');
+        expect(screen.getByText('old')).toBeTruthy();
+        expect(mockFetchApi).toHaveBeenCalledWith('/skills/install', expect.objectContaining({
+            body: JSON.stringify({ url: 'source', skillsToInstall: [fresh], replace: false }),
+        }));
+    });
+
     it('installs skills discovered from URL scan', async () => {
         const scannedSkills = [{ name: 'remote-a' }, { name: 'remote-b' }];
         mockFetchApi
             .mockResolvedValueOnce({ skills: [] }) // initial load
             .mockResolvedValueOnce({ skills: scannedSkills }) // scan result
-            .mockResolvedValueOnce(undefined) // install POST
+            .mockResolvedValueOnce({ installed: 2, details: scannedSkills.map(s => ({ name: s.name, success: true, action: 'installed' })) }) // install POST
             .mockResolvedValueOnce({ skills: [] }); // reload after install
         render(<SkillsBundledPanel />);
         await waitFor(() => {
@@ -338,7 +432,7 @@ describe('SkillsBundledPanel', () => {
                 body: JSON.stringify({
                     url: 'https://github.com/user/skills',
                     skillsToInstall: scannedSkills,
-                    replace: true,
+                    replace: false,
                 }),
             }));
         });
@@ -349,7 +443,7 @@ describe('SkillsBundledPanel', () => {
         mockFetchApi
             .mockResolvedValueOnce({ skills: [] }) // initial load
             .mockResolvedValueOnce({ skills: scannedSkills }) // scan result
-            .mockResolvedValueOnce(undefined) // install POST
+            .mockResolvedValueOnce({ installed: 1, details: [{ name: 'remote-a', success: true, action: 'installed' }] }) // install POST
             .mockResolvedValueOnce({ skills: [] }); // reload after install
         render(<SkillsBundledPanel />);
         await waitFor(() => {

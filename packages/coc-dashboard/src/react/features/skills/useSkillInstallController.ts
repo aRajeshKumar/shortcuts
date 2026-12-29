@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { DiscoveredSkill, InstallSkillsRequest, ScanSkillsResponse } from '@plusplusoneplusplus/coc-shared/coc';
+import type { DiscoveredSkill, ScanSkillsResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import type { SkillsNotification, WorkspaceSkillsClientResolver } from './useWorkspaceSkillsController';
 import { installSkills, listBundledSkills, scanSkills } from './skillExtensions';
+import { installSelectedSkills, skillInstallRequest } from './skillInstall';
 import { tr } from '../../../i18n';
 
 export type InstallSource = 'bundled' | 'github';
@@ -11,6 +12,7 @@ export interface SkillInstallControllerOptions {
     workspaceId: string;
     resolveClient: WorkspaceSkillsClientResolver;
     onInstalled: () => void;
+    onChanged?: () => void;
     notify?: SkillsNotification;
 }
 
@@ -18,6 +20,7 @@ export function useSkillInstallController({
     workspaceId,
     resolveClient,
     onInstalled,
+    onChanged,
     notify,
 }: SkillInstallControllerOptions) {
     const [source, setSource] = useState<InstallSource>('bundled');
@@ -25,12 +28,14 @@ export function useSkillInstallController({
     const [selectedBundled, setSelectedBundled] = useState<Set<string>>(new Set());
     const [loadingBundled, setLoadingBundled] = useState(false);
     const [bundledError, setBundledError] = useState('');
-    const [githubUrl, setGithubUrl] = useState('');
+    const [githubUrl, setGithubUrlState] = useState('');
     const [scanResult, setScanResult] = useState<ScanSkillsResponse | null>(null);
     const [scanning, setScanning] = useState(false);
     const [scanError, setScanError] = useState('');
     const [selectedGithub, setSelectedGithub] = useState<Set<string>>(new Set());
     const [installing, setInstalling] = useState(false);
+    const [installError, setInstallError] = useState('');
+    const [pendingSkills, setPendingSkills] = useState<DiscoveredSkill[] | null>(null);
     const scopeGeneration = useRef(0);
     const bundledGeneration = useRef(0);
     const scanGeneration = useRef(0);
@@ -38,10 +43,12 @@ export function useSkillInstallController({
     const resolveClientRef = useRef(resolveClient);
     const notifyRef = useRef(notify);
     const onInstalledRef = useRef(onInstalled);
+    const onChangedRef = useRef(onChanged);
 
     notifyRef.current = notify;
     resolveClientRef.current = resolveClient;
     onInstalledRef.current = onInstalled;
+    onChangedRef.current = onChanged;
 
     useEffect(() => {
         scopeGeneration.current += 1;
@@ -52,11 +59,13 @@ export function useSkillInstallController({
         setBundledSkills([]);
         setSelectedBundled(new Set());
         setBundledError('');
-        setGithubUrl('');
+        setGithubUrlState('');
         setScanResult(null);
         setScanError('');
         setSelectedGithub(new Set());
         setInstalling(false);
+        setInstallError('');
+        setPendingSkills(null);
         return () => {
             scopeGeneration.current += 1;
             bundledGeneration.current += 1;
@@ -116,6 +125,15 @@ export function useSkillInstallController({
         });
     }, []);
 
+    const setGithubUrl = useCallback((url: string) => {
+        scanGeneration.current += 1;
+        setGithubUrlState(url);
+        setScanResult(null);
+        setScanError('');
+        setSelectedGithub(new Set());
+        setScanning(false);
+    }, []);
+
     const scan = useCallback(async () => {
         const requestGeneration = ++scanGeneration.current;
         const requestScope = scopeGeneration.current;
@@ -143,36 +161,43 @@ export function useSkillInstallController({
         }
     }, [githubUrl, workspaceId]);
 
-    const install = useCallback(async () => {
+    const performInstall = useCallback(async (skills: DiscoveredSkill[], replace: boolean) => {
         const requestGeneration = ++installGeneration.current;
         const requestScope = scopeGeneration.current;
-        const request: InstallSkillsRequest = source === 'bundled'
-            ? { source: 'bundled', skills: [...selectedBundled] }
-            : {
-                source: 'github',
-                url: githubUrl,
-                skillsToInstall: scanResult?.skills.filter(skill => selectedGithub.has(skill.name)) ?? [],
-            };
+        setPendingSkills(null);
+        setInstallError('');
         setInstalling(true);
         try {
-            const result = await installSkills(resolveClientRef.current(workspaceId), workspaceId, request);
+            const result = await installSelectedSkills(skills, replace, (group, overwrite) =>
+                installSkills(resolveClientRef.current(workspaceId), workspaceId, skillInstallRequest(source, group, overwrite, githubUrl)));
             if (requestGeneration !== installGeneration.current || requestScope !== scopeGeneration.current) {return;}
-            if (result.failed > 0) {
-                notifyRef.current?.(tr('skills.installedSkillSInstalledFailedFailed', { installed: result.installed, failed: result.failed }), 'error');
+            if (result.errors.length) setInstallError(result.errors.join('\n'));
+            if (source === 'bundled') {
+                setSelectedBundled(current => new Set([...current].filter(name => !result.installed.has(name))));
             } else {
-                notifyRef.current?.(tr('skills.installedSkillSInstalledSuccessfully', { installed: result.installed }), 'success');
+                setSelectedGithub(current => new Set([...current].filter(name => !result.installed.has(name))));
             }
-            onInstalledRef.current();
-        } catch (error) {
-            if (requestGeneration === installGeneration.current && requestScope === scopeGeneration.current) {
-                notifyRef.current?.(getSpaCocClientErrorMessage(error, tr('skills.installationFailed')), 'error');
+            if (result.installed.size === skills.length) {
+                notifyRef.current?.(tr('skills.installedSkillSInstalledSuccessfully', { installed: result.installed.size }), 'success');
+                onInstalledRef.current();
+            } else if (result.installed.size) {
+                onChangedRef.current?.();
             }
         } finally {
             if (requestGeneration === installGeneration.current && requestScope === scopeGeneration.current) {
                 setInstalling(false);
             }
         }
-    }, [githubUrl, scanResult, selectedBundled, selectedGithub, source, workspaceId]);
+    }, [githubUrl, source, workspaceId]);
+
+    const install = useCallback(() => {
+        const skills = source === 'bundled'
+            ? bundledSkills.filter(skill => selectedBundled.has(skill.name))
+            : (scanResult?.skills ?? []).filter(skill => selectedGithub.has(skill.name));
+        if (!skills.length) return;
+        if (skills.some(skill => skill.alreadyExists)) setPendingSkills(skills);
+        else return performInstall(skills, false);
+    }, [source, bundledSkills, selectedBundled, scanResult, selectedGithub, performInstall]);
 
     return {
         source,
@@ -191,6 +216,9 @@ export function useSkillInstallController({
         toggleGithub,
         scan,
         installing,
+        installError,
+        pendingSkills,
+        answerReplace: (replace: boolean) => { if (pendingSkills) void performInstall(pendingSkills, replace); },
         install,
         canInstall: source === 'bundled' ? selectedBundled.size > 0 : selectedGithub.size > 0,
         selectedCount: source === 'bundled' ? selectedBundled.size : selectedGithub.size,

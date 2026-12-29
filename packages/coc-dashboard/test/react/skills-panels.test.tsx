@@ -43,7 +43,7 @@ describe('skills admin panels over ExtensionService', () => {
         fireEvent.click(within(item).getByRole('checkbox'));
         fireEvent.click(screen.getByText('Install Selected (1)'));
 
-        await waitFor(() => expect(calls('InstallExtension')).toContainEqual({ kind: SKILL, source: 'bundled', names: ['impl'], replace: true }));
+        await waitFor(() => expect(calls('InstallExtension')).toContainEqual({ kind: SKILL, source: 'bundled', names: ['impl'] }));
         expect(calls('InstallExtension')[0]).toEqual({ kind: SKILL, source: 'bundled', dryRun: true });
     });
 
@@ -68,7 +68,7 @@ describe('skills admin panels over ExtensionService', () => {
         await screen.findByText('review');
         fireEvent.click(screen.getByText('Install All'));
 
-        await waitFor(() => expect(calls('InstallExtension')).toContainEqual({ kind: SKILL, source: url, names: ['review'], replace: true }));
+        await waitFor(() => expect(calls('InstallExtension')).toContainEqual({ kind: SKILL, source: url, names: ['review'] }));
         expect(calls('InstallExtension')).toContainEqual({ kind: SKILL, source: url, dryRun: true });
     });
 

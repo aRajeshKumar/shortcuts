@@ -20,7 +20,7 @@ function createClient() {
         skills: {
             listBundledSkills: vi.fn().mockResolvedValue([]),
             scanSkills: vi.fn(),
-            installSkills: vi.fn().mockResolvedValue({ installed: 1, skipped: 0, failed: 0, details: [] }),
+            installSkills: vi.fn().mockResolvedValue({ installed: 1, skipped: 0, failed: 0, details: [{ name: 'one', success: true, action: 'installed' }] }),
         },
         preferences: {},
     };
@@ -103,11 +103,69 @@ describe('useSkillInstallController', () => {
         await act(async () => { await result.current.install(); });
 
         expect(client.skills.installSkills).toHaveBeenCalledWith('ws', {
-            source: 'github',
             url: 'https://github.com/org/skills',
             skillsToInstall: [{ name: 'one', path: '/one' }],
+            replace: false,
         });
         expect(notify).toHaveBeenCalledWith('1 skill(s) installed successfully', 'success');
         expect(onInstalled).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks before replacing and keeps failed or declined skills selected', async () => {
+        const client = createClient();
+        const onInstalled = vi.fn();
+        const onChanged = vi.fn();
+        client.skills.listBundledSkills.mockResolvedValue([
+            { name: 'old', path: '/old', alreadyExists: true },
+            { name: 'new', path: '/new' },
+        ]);
+        client.skills.installSkills.mockResolvedValue({
+            details: [{ name: 'new', success: false, action: 'skipped', reason: 'changed on disk' }],
+        });
+        const { result } = renderHook(() => useSkillInstallController({
+            workspaceId: 'ws', resolveClient: () => client as any, onInstalled, onChanged,
+        }));
+        await waitFor(() => expect(result.current.selectedBundled.has('new')).toBe(true));
+        act(() => result.current.toggleBundled('old', true));
+        act(() => { void result.current.install(); });
+        expect(result.current.pendingSkills?.map(skill => skill.name)).toEqual(['old', 'new']);
+        expect(client.skills.installSkills).not.toHaveBeenCalled();
+        act(() => result.current.answerReplace(false));
+        await waitFor(() => expect(result.current.installError).toContain('new: changed on disk'));
+        expect(client.skills.installSkills).toHaveBeenCalledWith('ws', { source: 'bundled', skills: ['new'], replace: false });
+        expect(result.current.selectedBundled.size).toBe(2);
+        expect(onInstalled).not.toHaveBeenCalled();
+        expect(onChanged).not.toHaveBeenCalled();
+    });
+
+    it('replaces only the confirmed repo skills and reports partial failures', async () => {
+        const client = createClient();
+        const onInstalled = vi.fn();
+        const onChanged = vi.fn();
+        client.skills.scanSkills.mockResolvedValue({ success: true, skills: [
+            { name: 'old', path: '/old', alreadyExists: true },
+            { name: 'new', path: '/new' },
+        ] });
+        client.skills.installSkills
+            .mockResolvedValueOnce({ details: [{ name: 'new', success: true, action: 'installed' }] })
+            .mockResolvedValueOnce({ details: [{ name: 'old', success: false, action: 'failed', reason: 'read-only' }] });
+        const { result } = renderHook(() => useSkillInstallController({
+            workspaceId: 'ws', resolveClient: () => client as any, onInstalled, onChanged,
+        }));
+        act(() => { result.current.selectSource('github'); result.current.setGithubUrl('source'); });
+        await act(async () => { await result.current.scan(); });
+        act(() => { void result.current.install(); });
+        act(() => result.current.answerReplace(true));
+        await waitFor(() => expect(result.current.installError).toContain('old: read-only'));
+        expect(client.skills.installSkills).toHaveBeenNthCalledWith(1, 'ws', {
+            url: 'source', skillsToInstall: [{ name: 'new', path: '/new' }], replace: false,
+        });
+        expect(client.skills.installSkills).toHaveBeenNthCalledWith(2, 'ws', {
+            url: 'source', skillsToInstall: [{ name: 'old', path: '/old', alreadyExists: true }], replace: true,
+        });
+        expect([...result.current.selectedGithub]).toEqual(['old']);
+        expect(result.current.githubUrl).toBe('source');
+        expect(onInstalled).not.toHaveBeenCalled();
+        expect(onChanged).toHaveBeenCalledOnce();
     });
 });

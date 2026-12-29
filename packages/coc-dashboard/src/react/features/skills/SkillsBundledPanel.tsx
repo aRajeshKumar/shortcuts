@@ -5,6 +5,8 @@ import { Button } from '../../ui';
 import type { DiscoveredSkill, ScanSkillsResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { useAdminServer } from '../../admin/adminTarget';
 import { installSkills, listBundledSkills, scanSkills } from './skillExtensions';
+import { getSpaCocClientErrorMessage } from '../../api/cocClient';
+import { installSelectedSkills, ReplaceSkillsDialog, skillInstallRequest } from './skillInstall';
 import { tr } from '../../../i18n';
 import { Tr } from '../../../i18n/Tr';
 
@@ -18,12 +20,16 @@ export function SkillsBundledPanel() {
     const [sourceInput, setSourceInput] = useState('');
     const [scanResult, setScanResult] = useState<ScanSkillsResponse | null>(null);
     const [scanning, setScanning] = useState(false);
+    const [loadError, setLoadError] = useState('');
+    const [installError, setInstallError] = useState('');
+    const [pendingSkills, setPendingSkills] = useState<DiscoveredSkill[] | null>(null);
 
     const loadBundled = useCallback(() => {
         setLoading(true);
+        setLoadError('');
         listBundledSkills(adminServer.client, '')
             .then(setBundledSkills)
-            .catch(() => {})
+            .catch(error => setLoadError(getSpaCocClientErrorMessage(error, tr('skills.failedToLoadBundledSkills'))))
             .finally(() => setLoading(false));
     }, [adminServer]);
 
@@ -38,32 +44,33 @@ export function SkillsBundledPanel() {
         });
     }, []);
 
-    const handleInstallBundled = useCallback(async () => {
-        const names = Array.from(selectedBundled);
-        if (names.length === 0) return;
+    const performInstall = useCallback(async (skills: DiscoveredSkill[], replace: boolean, source: 'bundled' | 'github') => {
+        setPendingSkills(null);
         setInstalling(true);
+        setInstallError('');
         try {
-            await installSkills(adminServer.client, '', { source: 'bundled', skills: names, replace: true });
-            setSelectedBundled(new Set());
-            loadBundled();
-        } catch {
-            // ignore
+            const result = await installSelectedSkills(skills, replace, (group, overwrite) =>
+                installSkills(adminServer.client, '', skillInstallRequest(source, group, overwrite, sourceInput)));
+            setInstallError(result.errors.join('\n'));
+            if (source === 'bundled') {
+                setSelectedBundled(current => new Set([...current].filter(name => !result.installed.has(name))));
+            } else if (result.installed.size === skills.length) {
+                setScanResult(null);
+                setSourceInput('');
+            } else {
+                setScanResult(current => current && { ...current, skills: current.skills.filter(skill => !result.installed.has(skill.name)) });
+            }
+            if (result.installed.size) loadBundled();
         } finally {
             setInstalling(false);
         }
-    }, [adminServer, selectedBundled, loadBundled]);
+    }, [adminServer, loadBundled, sourceInput]);
 
-    const handleInstallAllBundled = useCallback(async () => {
-        setInstalling(true);
-        try {
-            await installSkills(adminServer.client, '', { source: 'bundled', replace: true });
-            loadBundled();
-        } catch {
-            // ignore
-        } finally {
-            setInstalling(false);
-        }
-    }, [adminServer, loadBundled]);
+    const requestInstall = useCallback((skills: DiscoveredSkill[]) => {
+        if (!skills.length) return;
+        if (skills.some(skill => skill.alreadyExists)) setPendingSkills(skills);
+        else void performInstall(skills, false, installSource === 'bundled' ? 'bundled' : 'github');
+    }, [installSource, performInstall]);
 
     const handleScanUrl = useCallback(async () => {
         if (!sourceInput.trim()) return;
@@ -72,27 +79,12 @@ export function SkillsBundledPanel() {
         try {
             const result = await scanSkills(adminServer.client, '', sourceInput);
             setScanResult(result);
-        } catch {
-            setScanResult({ success: false, error: tr('skills.scanFailed'), skills: [] });
+        } catch (error) {
+            setScanResult({ success: false, error: getSpaCocClientErrorMessage(error, tr('skills.scanFailed')), skills: [] });
         } finally {
             setScanning(false);
         }
     }, [adminServer, sourceInput]);
-
-    const handleInstallFromUrl = useCallback(async () => {
-        if (!scanResult?.skills?.length) return;
-        setInstalling(true);
-        try {
-            await installSkills(adminServer.client, '', { url: sourceInput, skillsToInstall: scanResult.skills, replace: true });
-            setScanResult(null);
-            setSourceInput('');
-            loadBundled();
-        } catch {
-            // ignore
-        } finally {
-            setInstalling(false);
-        }
-    }, [adminServer, scanResult, sourceInput, loadBundled]);
 
     if (loading) {
         return <div className="p-4 text-sm text-ink-faint">{tr('skills.loadingGallery')}</div>;
@@ -100,46 +92,56 @@ export function SkillsBundledPanel() {
 
     return (
         <div className="p-3 flex flex-col gap-4">
+            {loadError && <div role="alert" className="text-xs text-danger-bright">{loadError}</div>}
+            {installError && <div role="alert" className="text-xs text-danger-bright whitespace-pre-wrap">{installError}</div>}
+            <ReplaceSkillsDialog
+                names={pendingSkills?.filter(skill => skill.alreadyExists).map(skill => skill.name) ?? []}
+                onAnswer={replace => { if (pendingSkills) void performInstall(pendingSkills, replace, installSource === 'bundled' ? 'bundled' : 'github'); }}
+            />
             <div className="flex items-center justify-end">
-                <Button variant="ghost" size="sm" onClick={loadBundled} disabled={loading} title={tr('skills.refreshGallery')} data-testid="skills-gallery-refresh-btn">
+                <Button variant="ghost" size="sm" onClick={loadBundled} disabled={loading || installing || scanning} title={tr('skills.refreshGallery')} data-testid="skills-gallery-refresh-btn">
                     <Tr k="skills.refresh" tags={{ span: <span className={loading ? 'inline-block animate-spin' : 'inline-block'} /> }} /></Button>
             </div>
             {/* Source toggle */}
             <div className="flex items-center gap-2">
                 <button
                     className={`text-xs px-3 py-1.5 rounded ${installSource === 'bundled' ? 'bg-accent text-white' : 'bg-panel dark:bg-line-dark text-ink dark:text-ink-dark'}`}
+                    disabled={installing || scanning}
                     onClick={() => setInstallSource('bundled')}
                 >
                     {tr('skills.builtInSkills2')}
                 </button>
                 <button
                     className={`text-xs px-3 py-1.5 rounded ${installSource === 'github' ? 'bg-accent text-white' : 'bg-panel dark:bg-line-dark text-ink dark:text-ink-dark'}`}
+                    disabled={installing || scanning}
                     onClick={() => { setInstallSource('github'); setScanResult(null); setSourceInput(''); }}
                 >
                     {tr('skills.gitHubUrl')}
                 </button>
                 <button
                     className={`text-xs px-3 py-1.5 rounded ${installSource === 'clawhub' ? 'bg-accent text-white' : 'bg-panel dark:bg-line-dark text-ink dark:text-ink-dark'}`}
+                    disabled={installing || scanning}
                     onClick={() => { setInstallSource('clawhub'); setScanResult(null); setSourceInput(''); }}
                 >
                     {tr('skills.clawHub')}
                 </button>
                 <button
                     className={`text-xs px-3 py-1.5 rounded ${installSource === 'local' ? 'bg-accent text-white' : 'bg-panel dark:bg-line-dark text-ink dark:text-ink-dark'}`}
+                    disabled={installing || scanning}
                     onClick={() => { setInstallSource('local'); setScanResult(null); setSourceInput(''); }}
                 >
                     {tr('skills.localPath')}
                 </button>
             </div>
 
-            {installSource === 'bundled' && (
+            {installSource === 'bundled' && !loadError && (
                 <div>
                     <div className="flex items-center justify-between mb-2">
                         <div className="text-xs text-ink-faint">{tr('skills.countSkillSAvailable', { count: bundledSkills.length })}</div>
                         <button
                             className="text-xs px-2 py-1 bg-accent text-white rounded disabled:opacity-50"
-                            disabled={installing}
-                            onClick={handleInstallAllBundled}
+                            disabled={installing || !bundledSkills.some(skill => !skill.alreadyExists)}
+                            onClick={() => requestInstall(bundledSkills.filter(skill => !skill.alreadyExists))}
                             data-testid="skills-install-all-btn"
                         >
                             {tr('skills.installAll')}
@@ -151,6 +153,7 @@ export function SkillsBundledPanel() {
                                 <input
                                     type="checkbox"
                                     checked={selectedBundled.has(skill.name)}
+                                    disabled={installing}
                                     onChange={() => toggleBundled(skill.name)}
                                     className="accent-accent"
                                 />
@@ -174,7 +177,7 @@ export function SkillsBundledPanel() {
                         <button
                             className="mt-2 text-xs px-3 py-1.5 bg-accent text-white rounded disabled:opacity-50"
                             disabled={installing}
-                            onClick={handleInstallBundled}
+                            onClick={() => requestInstall(bundledSkills.filter(skill => selectedBundled.has(skill.name)))}
                         >
                             {tr('skills.installSelectedSize', { size: selectedBundled.size })}
                         </button>
@@ -188,13 +191,14 @@ export function SkillsBundledPanel() {
                         <input
                             type="text"
                             value={sourceInput}
-                            onChange={(e) => setSourceInput(e.target.value)}
+                            disabled={scanning || installing}
+                            onChange={(e) => { setSourceInput(e.target.value); setScanResult(null); }}
                             placeholder={installSource === 'local' ? '/path/to/skills or ./my-skill' : installSource === 'clawhub' ? 'clawhub.ai/owner/skill-name' : 'https://github.com/user/repo'}
                             className="flex-1 text-sm px-2 py-1.5 border border-line dark:border-line-dark rounded bg-white dark:bg-page-dark text-ink dark:text-ink-dark"
                         />
                         <button
                             className="text-xs px-3 py-1.5 bg-accent text-white rounded disabled:opacity-50"
-                            disabled={scanning || !sourceInput.trim()}
+                            disabled={scanning || installing || !sourceInput.trim()}
                             onClick={handleScanUrl}
                         >
                             {scanning ? tr('skills.scanning') : tr('skills.scan')}
@@ -216,7 +220,7 @@ export function SkillsBundledPanel() {
                             <button
                                 className="mt-2 text-xs px-3 py-1.5 bg-accent text-white rounded disabled:opacity-50"
                                 disabled={installing}
-                                onClick={handleInstallFromUrl}
+                                onClick={() => requestInstall(scanResult.skills)}
                             >
                                 {tr('skills.installAll')}
                             </button>

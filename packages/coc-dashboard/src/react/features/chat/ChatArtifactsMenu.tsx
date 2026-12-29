@@ -29,9 +29,11 @@ export interface ChatArtifactsMenuProps {
     chatId: string | undefined;
     planPath?: string;
     files?: { filePath: string }[];
+    openRequest?: number;
+    hideTrigger?: boolean;
 }
 
-export function ChatArtifactsMenu({ turns, workspaceId, chatId, planPath, files }: ChatArtifactsMenuProps) {
+export function ChatArtifactsMenu({ turns, workspaceId, chatId, planPath, files, openRequest, hideTrigger }: ChatArtifactsMenuProps) {
     const artifacts = useMemo(() => scanTurnsForArtifacts(turns), [turns]);
     const referenceCount = (planPath ? 1 : 0) + deduplicateReferenceFiles(planPath, files).length;
     // Most chats have neither; they mount nothing past the scan.
@@ -44,11 +46,13 @@ export function ChatArtifactsMenu({ turns, workspaceId, chatId, planPath, files 
             chatId={chatId}
             planPath={planPath}
             files={files}
+            openRequest={openRequest}
+            hideTrigger={hideTrigger}
         />
     );
 }
 
-function ArtifactsMenu({ artifacts, referenceCount, workspaceId, chatId, planPath, files }: Omit<ChatArtifactsMenuProps, 'turns'> & {
+function ArtifactsMenu({ artifacts, referenceCount, workspaceId, chatId, planPath, files, openRequest = 0, hideTrigger = false }: Omit<ChatArtifactsMenuProps, 'turns'> & {
     artifacts: ChatArtifactRef[];
     referenceCount: number;
 }) {
@@ -60,6 +64,10 @@ function ArtifactsMenu({ artifacts, referenceCount, workspaceId, chatId, planPat
     const panelRef = useRef<HTMLDivElement>(null);
     const { isMobile } = useBreakpoint();
     const total = artifacts.length + referenceCount;
+
+    useEffect(() => {
+        if (openRequest > 0) setOpen(true);
+    }, [openRequest]);
 
     const updatePlacement = useCallback(() => {
         const rect = rootRef.current?.getBoundingClientRect();
@@ -121,7 +129,7 @@ function ArtifactsMenu({ artifacts, referenceCount, workspaceId, chatId, planPat
 
     return (
         <div ref={rootRef} className="relative inline-flex flex-shrink-0 items-center">
-            <button
+            {!hideTrigger && <button
                 type="button"
                 className={cn(
                     'inline-flex items-center gap-1 rounded border border-transparent px-2 py-[3px] text-xs transition-colors',
@@ -140,7 +148,7 @@ function ArtifactsMenu({ artifacts, referenceCount, workspaceId, chatId, planPat
                     {total}
                 </span>
                 <span className="text-[9px] opacity-70" aria-hidden="true">▾</span>
-            </button>
+            </button>}
             {open && isMobile && (
                 <BottomSheet isOpen onClose={() => setOpen(false)} title={tr('chat.artifactsTotal', { total })}>
                     <div data-testid="chat-artifacts-menu">{list}</div>

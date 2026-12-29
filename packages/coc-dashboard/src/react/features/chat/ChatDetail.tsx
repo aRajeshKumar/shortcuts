@@ -338,6 +338,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             });
     }, [client, scopedOwner, processDetails]);
     const [copied, setCopied] = useState(false);
+    const [agentMenuRequest, setAgentMenuRequest] = useState(0);
     const [selectedMode, setSelectedMode] = useState<ChatMode>('ask');
     const [skills, setSkills] = useState<SkillItem[]>([]);
     const [pendingQueue, setPendingQueue] = useState<QueuedMessage[]>([]);
@@ -2114,6 +2115,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     onToggleArchive={conversationArchive.available && !readOnly ? conversationArchive.toggleArchive : undefined}
                     onDelete={onChatDeleted && conversationArchive.available && !readOnly ? () => setDeleteDialog({ pending: false, error: null }) : undefined}
                     cleanupBlocked={cleanupBlocked}
+                    onOpenAgents={hasSubAgents && !loading && !isPending && variant !== 'floating' ? () => setAgentMenuRequest(n => n + 1) : undefined}
                     viewToggle={hasSubAgents && !loading && !isPending && variant !== 'floating'
                         ? (
                             <AgentTreeMenu
@@ -2122,6 +2124,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                                 mapOpen={effectiveNav.kind === 'map'}
                                 onSelectAgent={handleSelectAgent}
                                 onOpenMap={handleOpenMap}
+                                openRequest={agentMenuRequest}
+                                hideTrigger={isMobile}
                             />
                         )
                         : undefined}

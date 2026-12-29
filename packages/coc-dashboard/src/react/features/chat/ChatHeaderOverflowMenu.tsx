@@ -11,7 +11,7 @@ export interface OverflowMenuItem {
     /** Originating row/control, suitable for restoring focus after an action dialog. */
     onClick: (origin?: HTMLElement) => void;
     /** Rendered as a distinct inline element instead of a menu row */
-    render?: () => ReactNode;
+    render?: (close: () => void) => ReactNode;
     /** Consecutive items with the same group render together; a separator divides groups. */
     group?: string;
     /** Visible heading at the start of a group. */
@@ -237,7 +237,7 @@ export function ChatHeaderOverflowMenu({ items, wsId, contextTargetRef, ariaLabe
                                 <Fragment key={item.key}>
                                     {separator}
                                     <div role="none" className="px-1.5 py-0.5">
-                                        {item.render()}
+                                        {item.render(() => closeMenu(false))}
                                     </div>
                                 </Fragment>
                             );
@@ -290,7 +290,7 @@ export function ChatHeaderOverflowMenu({ items, wsId, contextTargetRef, ariaLabe
                         >
                             {info.map(item => (
                                 <div key={item.key} data-testid={`overflow-info-${item.key}`} className="min-w-0">
-                                    {item.render ? item.render() : item.label}
+                                    {item.render ? item.render(() => closeMenu(false)) : item.label}
                                 </div>
                             ))}
                         </div>

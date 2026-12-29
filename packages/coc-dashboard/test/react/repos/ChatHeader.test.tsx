@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 // --- Hoisted mocks ---
 const { mockContainerWidth, mockBreakpoint } = vi.hoisted(() => ({
@@ -50,9 +50,9 @@ vi.mock('../../../src/react/features/chat/ChatStatusPill', () => ({
 }));
 
 vi.mock('../../../src/react/features/chat/ChatArtifactsMenu', () => ({
-    ChatArtifactsMenu: ({ planPath, files }: any) => {
+    ChatArtifactsMenu: ({ planPath, files, hideTrigger, openRequest }: any) => {
         const total = (planPath ? 1 : 0) + (files?.length ?? 0);
-        return total > 0 ? <span data-testid="chat-artifacts-menu-slot">Artifacts ({total})</span> : null;
+        return total > 0 ? <span data-testid="chat-artifacts-menu-slot" data-hidden={hideTrigger ? 'true' : 'false'} data-request={openRequest}>Artifacts ({total})</span> : null;
     },
 }));
 
@@ -119,6 +119,8 @@ vi.mock('../../../src/react/features/chat/ChatHeaderOverflowMenu', () => ({
 
 import { ChatHeader, type ChatHeaderProps } from '../../../src/react/features/chat/ChatHeader';
 import { ChatHeaderExtraActionsProvider, withExtraActions } from '../../../src/react/features/chat/ChatHeaderExtraActions';
+import { ProjectThreadBar } from '../../../src/react/features/projects-shell/ProjectView';
+import { ProjectsNavMenuContext } from '../../../src/react/features/projects-shell/ProjectsNavMenu';
 
 function defaultProps(overrides: Partial<ChatHeaderProps> = {}): ChatHeaderProps {
     return {
@@ -654,6 +656,32 @@ describe('ChatHeader', () => {
             expect(screen.getByTestId('chat-header-actions').className).not.toContain('w-full');
             expect(screen.queryByTestId('copy-conversation-btn')).toBeNull();
             expect(screen.getByTestId('overflow-menu').dataset.keys).toContain('copy-conversation');
+        });
+
+        it('puts phone actions in the overflow and keeps their callbacks usable', () => {
+            setTier('narrow');
+            mockContainerWidth.width = 375;
+            mockBreakpoint.isMobile = true;
+            const agents = vi.fn();
+            const explorer = vi.fn();
+            const title = 'Research Copilot SDK computer use on Mac and Windows';
+            render(<ProjectsNavMenuContext.Provider value={{ open: false, inboxCount: 0, onOpen: vi.fn(), host: () => () => {} }}>
+                <div style={{ width: 375 }}>
+                    <ProjectThreadBar project={{ selectionId: 'group-p', workspaceId: 'group-p', name: 'CoC', kind: 'group', icon: 'code', color: 'blue' }} title={title} onBack={vi.fn()} />
+                    <ChatHeader {...defaultProps({ title, onOpenAgents: agents, onToggleExplorer: explorer })} />
+                </div>
+            </ProjectsNavMenuContext.Provider>);
+            expect(screen.getByTestId('projects-thread-bar-title')).toHaveTextContent(title);
+            expect(screen.getByTestId('projects-thread-bar-title').className).not.toContain('truncate');
+            expect(screen.queryByTestId('projects-thread-bar-project')).toBeNull();
+            expect(screen.getByTestId('chat-artifacts-menu-slot').dataset.hidden).toBe('true');
+            expect(screen.queryByTestId('chat-explorer-toggle-btn')).toBeNull();
+            fireEvent.click(screen.getByTestId('overflow-item-artifacts'));
+            expect(screen.getByTestId('chat-artifacts-menu-slot').dataset.request).toBe('1');
+            fireEvent.click(screen.getByTestId('overflow-item-agents'));
+            fireEvent.click(screen.getByTestId('overflow-item-explorer'));
+            expect(agents).toHaveBeenCalledOnce();
+            expect(explorer).toHaveBeenCalledOnce();
         });
 
         it('keeps the action group inline (single row, not wrapped) at wide and medium', () => {

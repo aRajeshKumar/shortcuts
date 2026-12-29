@@ -17,6 +17,8 @@ export interface AgentTreeMenuProps {
     mapOpen: boolean;
     onSelectAgent: (agentId: string | null) => void;
     onOpenMap: () => void;
+    openRequest?: number;
+    hideTrigger?: boolean;
 }
 
 function Chevron({ open }: { open: boolean }) {
@@ -93,7 +95,7 @@ function anyRunning(node: AgentRunNode): boolean {
     return node.status === 'running' || (node.children || []).some(anyRunning);
 }
 
-export function AgentTreeMenu({ root, selectedAgentId, mapOpen, onSelectAgent, onOpenMap }: AgentTreeMenuProps) {
+export function AgentTreeMenu({ root, selectedAgentId, mapOpen, onSelectAgent, onOpenMap, openRequest = 0, hideTrigger = false }: AgentTreeMenuProps) {
     const [open, setOpen] = useState(false);
     const rootRef = useRef(root);
     const [expanded, setExpanded] = useState<Set<string>>(() => defaultExpandedIds(root, selectedAgentId));
@@ -101,6 +103,10 @@ export function AgentTreeMenu({ root, selectedAgentId, mapOpen, onSelectAgent, o
     const wrapRef = useRef<HTMLDivElement>(null);
     const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
     const pendingFocusIdRef = useRef<string | null>(null);
+
+    useEffect(() => {
+        if (openRequest > 0) setOpen(true);
+    }, [openRequest]);
 
     useEffect(() => {
         rootRef.current = root;
@@ -214,7 +220,7 @@ export function AgentTreeMenu({ root, selectedAgentId, mapOpen, onSelectAgent, o
 
     return (
         <div ref={wrapRef} className="relative inline-flex" data-testid="agent-tree">
-            <button
+            {!hideTrigger && <button
                 type="button"
                 data-testid="agent-tree-trigger"
                 aria-haspopup="tree"
@@ -240,11 +246,12 @@ export function AgentTreeMenu({ root, selectedAgentId, mapOpen, onSelectAgent, o
                 </span>
                 {hasLiveRun && <span className="h-1.5 w-1.5 rounded-full bg-blue-500 animate-pulse" data-testid="agent-tree-live-dot" />}
                 <Chevron open={open} />
-            </button>
+            </button>}
             {open && (
                 <div
                     data-testid="agent-tree-popover"
-                    className="absolute right-0 top-[calc(100%+6px)] z-30 flex min-w-[360px] flex-col overflow-hidden rounded-lg border border-line bg-white shadow-lg dark:border-line-dark dark:bg-panel-dark"
+                    className={cn('z-[10004] flex flex-col overflow-hidden rounded-lg border border-line bg-white shadow-lg dark:border-line-dark dark:bg-panel-dark',
+                        hideTrigger ? 'fixed inset-x-2 top-14' : 'absolute right-0 top-[calc(100%+6px)] min-w-[360px]')}
                 >
                     <div role="tree" aria-label={tr('chat.agentRuns')} className="max-h-[340px] overflow-y-auto py-1">
                         {rows.map((row, index) => {

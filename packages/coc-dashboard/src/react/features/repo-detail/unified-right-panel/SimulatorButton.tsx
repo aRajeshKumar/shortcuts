@@ -18,13 +18,13 @@ export interface SimulatorButtonProps {
 }
 
 /** Opens the simulator from a chat's header, where the chat's server has simulators. */
-export function SimulatorButton({ chat, openApp, className }: SimulatorButtonProps & { className: string }) {
+export function SimulatorButton({ chat, openApp, className, menuItem = false }: SimulatorButtonProps & { className: string; menuItem?: boolean }) {
     const connection = useServerBrowser(chat);
-    return connection && <WhereThereAre connection={connection} openApp={openApp} className={className} />;
+    return connection && <WhereThereAre connection={connection} openApp={openApp} className={className} menuItem={menuItem} />;
 }
 
-function WhereThereAre({ connection, openApp, className }: { connection: ServerBrowserConnection; openApp(): void; className: string }) {
+function WhereThereAre({ connection, openApp, className, menuItem }: { connection: ServerBrowserConnection; openApp(): void; className: string; menuItem: boolean }) {
     const { apps, simulators } = useSyncExternalStore(connection.subscribe, connection.getSnapshot);
     if (!apps || !simulators) return null;
-    return <button type="button" className={className} aria-label={tr('repoDetail.simulator')} title={tr('repoDetail.simulator')} data-testid="chat-simulator-btn" onClick={openApp}><SimulatorIcon /></button>;
+    return <button type="button" role={menuItem ? 'menuitem' : undefined} className={className} aria-label={tr('repoDetail.simulator')} title={tr('repoDetail.simulator')} data-testid="chat-simulator-btn" onClick={openApp}><SimulatorIcon />{menuItem && <span>{tr('repoDetail.simulator')}</span>}</button>;
 }

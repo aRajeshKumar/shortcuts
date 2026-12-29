@@ -41,6 +41,16 @@ function openMenu(props: Partial<Parameters<typeof AgentTreeMenu>[0]> = {}) {
 }
 
 describe('AgentTreeMenu', () => {
+    it('opens from the phone overflow request without showing its header trigger', () => {
+        const select = vi.fn();
+        const props = { root: baseTree(), selectedAgentId: null, mapOpen: false, onSelectAgent: select, onOpenMap: vi.fn(), hideTrigger: true };
+        const { rerender } = render(<AgentTreeMenu {...props} openRequest={0} />);
+        expect(screen.queryByTestId('agent-tree-trigger')).toBeNull();
+        rerender(<AgentTreeMenu {...props} openRequest={1} />);
+        fireEvent.click(screen.getByTestId('agent-tree-row-b'));
+        expect(select).toHaveBeenCalledWith('b');
+    });
+
     it('opens a real ARIA tree with indented parent/child rows', () => {
         openMenu();
         expect(screen.getByRole('tree', { name: 'Agent runs' })).toBeTruthy();

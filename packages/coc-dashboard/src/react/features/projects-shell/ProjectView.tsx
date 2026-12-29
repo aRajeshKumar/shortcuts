@@ -1256,24 +1256,24 @@ export function ProjectThreadBar({ project, title, onBack, onOpenPanel, actionsR
     /** On phones: where a sandbox thread puts its actions, so they need no row of their own. */
     actionsRef?: (element: HTMLDivElement | null) => void;
 }) {
-    // On phones this is the page's top row: the menu joins it, and the chat's own header below names the thread.
+    // On phones this is the page's top row; the back button already identifies the project.
     const navMenu = useHostedNavMenu();
     const { over, dropProps } = useThreadDrop(onDropThread);
     return (
-        <nav {...dropProps} aria-label={tr('projects.thread')} className={cn('flex min-w-0 flex-none items-center gap-1.5 border-b border-[#e5e5e5] text-[13px] dark:border-[#2b2b2b]', navMenu ? 'h-11 px-1' : 'h-9 px-2.5', over && THREAD_DROP_HIGHLIGHT)} data-testid="projects-thread-bar" data-sandbox-actions-row>
+        <nav {...dropProps} aria-label={tr('projects.thread')} className={cn('flex min-w-0 flex-none items-center gap-1.5 border-b border-[#e5e5e5] text-[13px] dark:border-[#2b2b2b]', navMenu ? 'min-h-11 px-1 py-1' : 'h-9 px-2.5', over && THREAD_DROP_HIGHLIGHT)} data-testid="projects-thread-bar" data-sandbox-actions-row>
             {navMenu && <NavMenuButton menu={navMenu} />}
             <button type="button" onClick={onBack} aria-label={tr('projects.backToNameChat', { name: project.name })} title={tr('projects.backToNameChatEsc', { name: project.name })} data-testid="projects-thread-bar-back"
                 className="flex h-7 w-7 max-md:h-9 max-md:w-9 flex-none items-center justify-center rounded-md text-[#555] hover:bg-[#eaeaea] dark:text-[#b0b0b0] dark:hover:bg-[#2f2f2f]">
                 <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M13 8H3.5M7.5 3.5 3 8l4.5 4.5" /></svg>
             </button>
-            <button type="button" onClick={onBack} data-testid="projects-thread-bar-project"
+            {!navMenu && <button type="button" onClick={onBack} data-testid="projects-thread-bar-project"
                 className="flex min-w-0 flex-none items-center gap-1.5 rounded-md px-1 py-0.5 text-ink-soft max-md:min-h-9 max-md:shrink max-md:text-[14px] hover:bg-[#eaeaea] hover:text-ink dark:text-ink-dark-soft dark:hover:bg-[#2f2f2f] dark:hover:text-[#e0e0e0]">
                 <ProjectIcon icon={project.icon} color={project.color} size="sm" />
                 <span className={cn('truncate', !navMenu && 'max-w-[160px]')}>{project.name}</span>
-            </button>
+            </button>}
             {!navMenu && <span aria-hidden="true" className="flex-none text-[#9a9a9a]">›</span>}
-            <span className={navMenu ? 'sr-only' : 'min-w-0 truncate font-medium text-ink dark:text-[#e0e0e0]'} aria-current="page" data-testid="projects-thread-bar-title">{title || tr('projects.thread')}</span>
-            {(onOpenPanel || actionsRef) && <span className="flex-1" />}
+            <span className={cn('min-w-0 font-medium text-ink dark:text-[#e0e0e0]', navMenu ? 'flex-1 break-words line-clamp-2' : 'truncate')} title={title || tr('projects.thread')} aria-current="page" data-testid="projects-thread-bar-title">{title || tr('projects.thread')}</span>
+            {!navMenu && (onOpenPanel || actionsRef) && <span className="flex-1" />}
             {actionsRef && <div ref={actionsRef} className="flex flex-none items-center gap-1.5 empty:hidden" />}
             {onOpenPanel && <NarrowPanelButton onOpen={onOpenPanel} />}
         </nav>

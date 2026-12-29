@@ -57,7 +57,8 @@ vi.mock('../../../../src/react/features/projects-shell/useSeenMap', () => ({ use
 vi.mock('../../../../src/react/features/projects-shell/useThreadPrBindings', () => ({ useThreadPrBindings: () => new Map() }));
 
 import { AppProvider } from '../../../../src/react/contexts/AppContext';
-import { ProjectView, centerSandboxPanelChat } from '../../../../src/react/features/projects-shell/ProjectView';
+import { ProjectView, ProjectThreadBar, centerSandboxPanelChat } from '../../../../src/react/features/projects-shell/ProjectView';
+import { ProjectsNavMenuContext } from '../../../../src/react/features/projects-shell/ProjectsNavMenu';
 
 const project: ShellProject = { selectionId: 'group-p', workspaceId: 'group-p', name: 'Platform', kind: 'group', icon: 'code', color: 'blue' };
 
@@ -84,6 +85,21 @@ function renderView(props: { taskId?: string | null; remoteChatId?: string | nul
 }
 
 describe('Projects look — thread in the center column', () => {
+    it('shows a long thread title instead of the project name in the phone top bar', () => {
+        const title = 'Research Copilot SDK computer use on Mac and Windows';
+        const back = vi.fn();
+        render(<ProjectsNavMenuContext.Provider value={{ open: false, inboxCount: 0, onOpen: vi.fn(), host: () => () => {} }}>
+            <ProjectThreadBar project={project} title={title} onBack={back} />
+        </ProjectsNavMenuContext.Provider>);
+        const label = screen.getByTestId('projects-thread-bar-title');
+        expect(label.textContent).toBe(title);
+        expect(label.className).not.toContain('sr-only');
+        expect(label.className).not.toContain('truncate');
+        expect(screen.queryByTestId('projects-thread-bar-project')).toBeNull();
+        fireEvent.click(screen.getByTestId('projects-thread-bar-back'));
+        expect(back).toHaveBeenCalledOnce();
+    });
+
     it('shows no bar on the project chat itself', async () => {
         renderView({});
         await screen.findByTestId('mock-chat-detail-queue_o1');

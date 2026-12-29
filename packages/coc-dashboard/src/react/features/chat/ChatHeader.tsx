@@ -24,6 +24,8 @@ import {
 } from './icons/ChatMenuIcons';
 import { SimulatorButton, type SimulatorButtonProps } from '../repo-detail/unified-right-panel/SimulatorButton';
 import { tr } from '../../../i18n';
+import { scanTurnsForArtifacts } from '../../utils/conversationScan';
+import { deduplicateReferenceFiles } from '../../ui/ReferenceList';
 
 /**
  * Shared icon-button class for the right-side chat header actions.
@@ -100,6 +102,7 @@ export interface ChatHeaderProps {
     startingFreshSameContext?: boolean;
     /** Optional control rendered at the start of the right-side action area (e.g. the Thread/Agents view toggle). */
     viewToggle?: ReactNode;
+    onOpenAgents?: () => void;
     /**
      * Extra metadata rows forwarded to the conversation-metadata popover, shown after its standard rows. Used by
      * read-only surfaces (e.g. native CLI sessions) to surface fields with no built-in slot — repository, branch,
@@ -358,6 +361,7 @@ export function ChatHeader({
     onStartFreshSameContext,
     startingFreshSameContext = false,
     viewToggle,
+    onOpenAgents,
     metadataExtraRows,
     app,
     isPinned = false,
@@ -373,6 +377,7 @@ export function ChatHeader({
     const { isMobile } = useBreakpoint();
     const { isFloating } = useFloatingChats();
     const [copiedHtml, setCopiedHtml] = useState(false);
+    const [artifactsRequest, setArtifactsRequest] = useState(0);
     const containerRef = useRef<HTMLDivElement>(null);
     const { tier } = useContainerWidth(containerRef, { wideThreshold: CHAT_HEADER_WIDE_THRESHOLD });
 
@@ -430,6 +435,8 @@ export function ChatHeader({
     const extraActions = useChatHeaderExtraActions();
     const accessory = useChatHeaderAccessory();
     const panelToggle = useChatHeaderPanelToggle();
+    const hasArtifacts = useMemo(() => scanTurnsForArtifacts(turns).length > 0
+        || !!planPath || deduplicateReferenceFiles(planPath, createdFiles).length > 0, [turns, planPath, createdFiles]);
     const overflowItems = useMemo(() => withExtraActions(buildOverflowItems(tier, {
         task,
         loading,
@@ -462,7 +469,13 @@ export function ChatHeader({
         cleanupBlocked,
         onCopy: oneRow ? copyConversation : undefined,
         copied,
-    }), extraActions ? extraActions(taskId) : []), [extraActions, isPinned, pinPending, onTogglePin, onShowPad, isArchived, archivePending, onToggleArchive, onDelete, cleanupBlocked, oneRow, copied, tier, task, loading, turns, isPending, variant, isPopOut, isMobile, taskId, copiedHtml, onFloat, onPopOut, isFloating, onToggleSelecting, isSelecting, onFork, forking, onStartFreshSameContext, startingFreshSameContext]); // eslint-disable-line react-hooks/exhaustive-deps
+    }), [
+        ...(oneRow && hasArtifacts ? [{ key: 'artifacts', label: tr('chat.artifacts'), onClick: () => setArtifactsRequest(n => n + 1) }] : []),
+        ...(oneRow && onOpenAgents ? [{ key: 'agents', label: tr('chat.agents'), onClick: onOpenAgents }] : []),
+        ...(oneRow && onToggleExplorer ? [{ key: 'explorer', label: explorerOpen ? tr('chat.hideFileExplorer') : tr('chat.browseWorkspaceFiles'), onClick: onToggleExplorer }] : []),
+        ...(oneRow && app ? [{ key: 'simulator', label: tr('repoDetail.simulator'), onClick: () => {}, render: (close: () => void) => <SimulatorButton {...app} openApp={() => { app.openApp(); close(); }} menuItem className="flex min-h-10 w-full items-center gap-2.5 px-2 text-left text-ink dark:text-ink-dark" /> }] : []),
+        ...(extraActions ? extraActions(taskId) : []),
+    ]), [extraActions, isPinned, pinPending, onTogglePin, onShowPad, isArchived, archivePending, onToggleArchive, onDelete, cleanupBlocked, oneRow, hasArtifacts, onOpenAgents, onToggleExplorer, explorerOpen, app, copied, tier, task, loading, turns, isPending, variant, isPopOut, isMobile, taskId, copiedHtml, onFloat, onPopOut, isFloating, onToggleSelecting, isSelecting, onFork, forking, onStartFreshSameContext, startingFreshSameContext]); // eslint-disable-line react-hooks/exhaustive-deps
 
     return (
         <div
@@ -536,7 +549,7 @@ export function ChatHeader({
                 )}
                 <BotManagementBadge control={metadataProcess?.botControl} compact={!isWide} />
                 {/* Artifacts + references in one list, at every width. */}
-                <ChatArtifactsMenu turns={turns} workspaceId={wsId} chatId={taskId} planPath={planPath} files={createdFiles} />
+                <ChatArtifactsMenu turns={turns} workspaceId={wsId} chatId={taskId} planPath={planPath} files={createdFiles} hideTrigger={oneRow} openRequest={artifactsRequest} />
             </div>
 
             {/* Right side — never shrinks. In the narrow tier it wraps onto a full second row and right-aligns its
@@ -564,9 +577,9 @@ export function ChatHeader({
                     `.chat-header .actions` `gap:2px` in the mockup). `flex-wrap` lets the cluster wrap to a second
                     line on extremely narrow mobile widths instead of horizontally overflowing. */}
                 <div className="inline-flex items-center gap-0.5 flex-wrap justify-end flex-shrink-0">
-                {app && <SimulatorButton {...app} className={ICON_BTN_CLASS} />}
+                {app && !oneRow && <SimulatorButton {...app} className={ICON_BTN_CLASS} />}
                 {/* Explorer toggle — persistent across header widths. */}
-                {onToggleExplorer && (
+                {onToggleExplorer && !oneRow && (
                     <button
                         title={explorerOpen ? tr('chat.hideFileExplorer') : tr('chat.browseWorkspaceFiles')}
                         aria-pressed={explorerOpen}

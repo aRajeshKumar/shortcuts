@@ -208,6 +208,16 @@ describe('links to a chat\'s artifacts', () => {
 const planTurn = writeTurn({ artifactId: 'plan-1', title: 'Rollout plan', kind: 'markdown', revision: 1 });
 
 describe('ChatArtifactsMenu', () => {
+    it('opens the phone sheet when requested from the overflow menu', () => {
+        mockBreakpoint.isMobile = true;
+        const props = { turns: [], workspaceId: 'ws-1', chatId: 'task-A', planPath: '/plans/plan.md', hideTrigger: true };
+        const { rerender } = withHost(null, <ChatArtifactsMenu {...props} openRequest={0} />);
+        expect(screen.queryByTestId('chat-artifacts-button')).toBeNull();
+        rerender(<UnifiedPanelHostProvider host={null}><ChatArtifactsMenu {...props} openRequest={1} /></UnifiedPanelHostProvider>);
+        expect(screen.getByTestId('bottomsheet-mock')).toBeTruthy();
+        expect(screen.getByTestId('chat-artifacts-menu')).toBeTruthy();
+    });
+
     it('previews an image in the header menu using the chat workspace', async () => {
         const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
             file: { name: 'Screenshot', document: { format: 'image', mimeType: 'image/png' } },

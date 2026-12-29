@@ -10,7 +10,7 @@ import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { useContainerWidth, type ContainerWidthTier } from './hooks/useContainerWidth';
 import { useFloatingChats } from '../../contexts/FloatingChatsContext';
 import { ChatHeaderOverflowMenu, type OverflowMenuItem } from './ChatHeaderOverflowMenu';
-import { useChatHeaderAccessory, useChatHeaderExtraActions, withExtraActions } from './ChatHeaderExtraActions';
+import { useChatHeaderAccessory, useChatHeaderExtraActions, useChatHeaderPanelToggle, withExtraActions } from './ChatHeaderExtraActions';
 import type { ClientConversationTurn } from '../../types/dashboard';
 import { CronBadge } from './CronBadge';
 import { ProviderBadge, getTaskProviderBadgeProvider } from './ProviderBadge';
@@ -32,7 +32,7 @@ import { tr } from '../../../i18n';
  *   - Rounded 4px corners, muted resting color, surface-2 hover bg + fg-strong text
  *   - Disabled state preserves the existing 40% opacity contract used across the SPA
  */
-const ICON_BTN_CLASS =
+export const ICON_BTN_CLASS =
     'inline-flex items-center justify-center w-[26px] h-[26px] [@media(pointer:coarse)]:w-9 [@media(pointer:coarse)]:h-9 rounded text-ink-faint '
     + 'hover:text-ink dark:hover:text-ink-dark '
     + 'hover:bg-hover dark:hover:bg-raised-dark '
@@ -425,6 +425,7 @@ export function ChatHeader({
 
     const extraActions = useChatHeaderExtraActions();
     const accessory = useChatHeaderAccessory();
+    const panelToggle = useChatHeaderPanelToggle();
     const overflowItems = useMemo(() => withExtraActions(buildOverflowItems(tier, {
         task,
         loading,
@@ -626,6 +627,7 @@ export function ChatHeader({
                 </button>}
                 {/* Overflow menu — HTML, PDF, Select, and Metadata always via overflow */}
                 <ChatHeaderOverflowMenu items={overflowItems} wsId={wsId} />
+                {panelToggle}
                 </div>
             </div>
 

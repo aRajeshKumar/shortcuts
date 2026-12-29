@@ -26,6 +26,17 @@ export function withExtraActions(items: OverflowMenuItem[], extra: readonly Over
     return at === -1 ? [...items, ...rows] : [...items.slice(0, at), ...rows, ...items.slice(at)];
 }
 
+const ChatHeaderPanelToggleContext = createContext<ReactNode>(null);
+
+/** Lets a host view put its side panel's show/hide button at the right end of the chat header. */
+export function ChatHeaderPanelToggleProvider({ toggle, children }: { toggle: ReactNode; children: ReactNode }) {
+    return <ChatHeaderPanelToggleContext.Provider value={toggle}>{children}</ChatHeaderPanelToggleContext.Provider>;
+}
+
+export function useChatHeaderPanelToggle(): ReactNode {
+    return useContext(ChatHeaderPanelToggleContext);
+}
+
 const ChatHeaderAccessoryContext = createContext<ReactNode>(null);
 
 /** Lets a host view put a small badge after the chat title (the Projects look shows where the chat runs). */

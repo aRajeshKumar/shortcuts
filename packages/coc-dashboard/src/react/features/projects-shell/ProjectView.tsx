@@ -17,6 +17,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'r
 import type { MouseEvent as ReactMouseEvent, MutableRefObject } from 'react';
 import { useContainerWidth } from '../chat/hooks/useContainerWidth';
 import { ChatDetail } from '../chat/ChatDetail';
+import { ICON_BTN_CLASS } from '../chat/ChatHeader';
 import { releaseBackgroundReads } from '../../api/backgroundReads';
 import { RelayThreadProvider, type RelayThreadHost, type RelayThreadQuestions, type RelayThreadRef } from '../chat/conversation/relayThreadContext';
 import { NewChatArea } from '../chat/NewChatArea';
@@ -33,14 +34,14 @@ import { NewThreadButton, RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnP
 import { WorkspaceOwnerContext } from '../../repos/workspaceOwnerContext';
 import { cn, Dialog } from '../../ui';
 import { THREAD_DROP_HIGHLIGHT, useThreadDrop } from './threadDrag';
-import { ChatHeaderAccessoryProvider, ChatHeaderExtraActionsProvider, type ChatHeaderExtraActions } from '../chat/ChatHeaderExtraActions';
+import { ChatHeaderAccessoryProvider, ChatHeaderExtraActionsProvider, ChatHeaderPanelToggleProvider, type ChatHeaderExtraActions } from '../chat/ChatHeaderExtraActions';
 import { MoveIcon } from '../chat/icons/ChatMenuIcons';
 import { CanvasPanel } from '../canvas/CanvasPanel';
 import { UnifiedRightPanel, type UnifiedPanelHostTab } from '../repo-detail/unified-right-panel/UnifiedRightPanel';
 import { CanvasTabGuestProvider, UnifiedPanelHostProvider, useUnifiedPanelHost } from '../repo-detail/unified-right-panel/unifiedPanelHost';
 import { useWorkspaceDock } from '../repo-detail/useWorkspaceDock';
 import { useViewportWidth } from '../../hooks/ui/useViewportWidth';
-import { DockToggleIcon, setWorkspaceDockOpen, subscribeWorkspaceDockReveal } from '../repo-detail/WorkspaceDockToggle';
+import { DockToggleIcon, setWorkspaceDockOpen, subscribeWorkspaceDockReveal, useDockOpen, workspaceDockOpenStorageKey } from '../repo-detail/WorkspaceDockToggle';
 import { closeOwnerFileTabs } from '../repo-detail/unified-right-panel/unifiedPanelStore';
 import { repoGroupDockTargets } from '../../repos/repoGroupDockTargets';
 import { useApp } from '../../contexts/AppContext';
@@ -1217,6 +1218,18 @@ function NarrowPanelButton({ onOpen }: { onOpen: () => void }) {
     );
 }
 
+/** In a plain or repo chat's header, where the panel sits beside the chat: shows or hides it. */
+function PanelToggleButton({ workspaceId }: { workspaceId: string }) {
+    const [open, toggle] = useDockOpen(workspaceDockOpenStorageKey(workspaceId));
+    const label = tr(open ? 'repoDetail.hideRightPanel' : 'repoDetail.showRightPanel');
+    return (
+        <button type="button" onClick={toggle} aria-label={label} aria-expanded={open} title={label} data-testid="projects-panel-toggle"
+            className={cn(ICON_BTN_CLASS, open && 'bg-hover text-accent dark:bg-raised-dark dark:text-accent-dark')}>
+            <DockToggleIcon />
+        </button>
+    );
+}
+
 /**
  * Above a thread opened in a project's center column (where the project chat
  * normally is): which project it belongs to, its title, and a way back.
@@ -1886,9 +1899,11 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
                                 <RunLocationIcon location={projectRunLocation(scope.kind === 'project' ? scope.project : null)} focusable testId="chat-header-location" />
                                 {!wide && !showsThread && !repoProject && <NarrowPanelButton onOpen={openNarrowPanel} />}
                             </>}>
+                                <ChatHeaderPanelToggleProvider toggle={wide && !hasThreads ? <PanelToggleButton workspaceId={workspaceId} /> : null}>
                                 <ChatDetail key={`${selection}|${taskId}|${chatWorkspace}`} taskId={taskId} workspaceId={chatWorkspace} sourceBaseUrl={baseUrl} sourceSelectionId={selection} onOpenProcess={id => { window.location.hash = chatHash(selection, id); }}
                                     unavailableAction={{ kind: 'new', onClick: () => { window.location.hash = NEW_GLOBAL_CHAT_HASH; } }}
                                     onChatDeleted={() => { window.location.hash = newChatHash(selection); }} />
+                                </ChatHeaderPanelToggleProvider>
                             </ChatHeaderAccessoryProvider>}
                           </>
                         : scope.kind === 'project' && scope.project.kind === 'group'

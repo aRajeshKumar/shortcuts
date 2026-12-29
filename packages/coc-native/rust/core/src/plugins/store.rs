@@ -14,8 +14,8 @@ use std::sync::{Mutex, PoisonError};
 use super::github::{PluginHost, Repo};
 use super::manifest::{read_marketplace, read_plugin_manifest};
 use super::spec::{
-    cache_dir, classify_plugin_spec, data_dir, entry_dir, parse_marketplace_spec,
-    DIRECT_MARKETPLACE,
+    cache_dir, classify_plugin_spec, data_dir, entry_dir, marketplace_repo_path,
+    parse_marketplace_spec, DIRECT_MARKETPLACE,
 };
 use super::state::{
     browse, drop_plugin, plugin_record, read_state, set_enabled, stage_outline, update_plan,
@@ -295,7 +295,7 @@ impl PluginStore {
             let repo = Repo::from_json(&from);
             let (sha, login) = repo.resolve_sha(ctx.host, str_at(&from, "ref"))?;
             let dir = staged.insert(self.stage()?);
-            self.extract(ctx, &repo, &sha, &dir.0, None)?;
+            self.extract(ctx, &repo, &sha, &dir.0, str_at(&from, "path"))?;
             fetched = Some((sha, login));
             read_marketplace(&dir.0)?
         };
@@ -563,7 +563,7 @@ impl PluginStore {
                 copy_tree(&folder, &staged.0, true).map_err(PluginError::other)?;
                 source = obj(vec![
                     ("kind", Json::Str("marketplace".into())),
-                    ("path", Json::Str(rel.to_owned())),
+                    ("path", Json::Str(marketplace_repo_path(market, rel))),
                     ("sha", Json::Str(sha.clone())),
                 ]);
                 dir = self.place_in_cache(marketplace, name, &sha, staged)?;

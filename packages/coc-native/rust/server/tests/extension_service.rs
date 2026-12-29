@@ -189,6 +189,33 @@ async fn reads_the_plugin_store_for_projects_and_sandboxes() {
     assert_eq!(error.code, Code::FailedPrecondition);
 }
 
+#[tokio::test]
+async fn lists_the_selected_marketplace_folder_and_ref() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("plugins")).unwrap();
+    let (registry, _) = front(dir.path(), true).await;
+    for (path, reference, expected) in [
+        ("", "main", "acme/catalog#main"),
+        (".github", "", "acme/catalog:.github"),
+        (".github", "main", "acme/catalog:.github#main"),
+    ] {
+        let state = json!({
+            "marketplaces": [{
+                "name": "nested", "source": {
+                    "kind": "github", "host": "github.com", "owner": "acme", "repo": "catalog",
+                    "path": path, "ref": reference,
+                }, "catalog": [],
+            }],
+        });
+        std::fs::write(dir.path().join("plugins/state.json"), state.to_string()).unwrap();
+        let answer =
+            call(&registry, "ListExtensions", json!({ "kinds": ["EXTENSION_KIND_MARKETPLACE"] }))
+                .await
+                .unwrap();
+        assert_eq!(answer["extensions"][0]["source"], expected);
+    }
+}
+
 /// The error comes before any request to GitHub, with or without other accounts.
 #[tokio::test]
 async fn a_download_never_replaces_the_chosen_account() {

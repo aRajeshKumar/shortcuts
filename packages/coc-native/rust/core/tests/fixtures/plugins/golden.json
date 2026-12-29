@@ -2729,8 +2729,13 @@
       "cwd": "/",
       "home": "/home/u",
       "result": {
-        "error": "Not a marketplace source: acme/m:sub. Use owner/repo, owner/repo#ref, a GitHub URL or a local folder.",
-        "name": "PluginInputError"
+        "ok": {
+          "kind": "github",
+          "host": "github.com",
+          "owner": "acme",
+          "repo": "m",
+          "path": "sub"
+        }
       }
     },
     {

@@ -156,6 +156,197 @@ fn specs_links_keys_and_risk() {
 }
 
 #[test]
+fn subfolder_marketplace_specs() {
+    for input in ["https://github.com/acme/catalog/tree/main/.github", "acme/catalog:.github#main"]
+    {
+        let parsed = spec::parse_marketplace_spec(input, ".", ".").unwrap();
+        let actual: Value = serde_json::from_str(&parsed.stringify()).unwrap();
+        assert_eq!(
+            actual,
+            json!({
+                "kind": "github", "host": "github.com", "owner": "acme",
+                "repo": "catalog", "ref": "main", "path": ".github"
+            })
+        );
+    }
+}
+
+mod subfolder_marketplaces {
+    use super::*;
+    use coc_native_core::peer_channel::wire::gzip;
+    use coc_native_core::plugins::github::{HttpAnswer, PluginHost, RepoToken};
+    use coc_native_core::plugins::store::{Context, PluginStore};
+
+    struct Host {
+        sha: String,
+        archive: Vec<u8>,
+    }
+
+    impl Host {
+        fn new(commit: char, manifest: Option<&str>) -> Self {
+            let mut files = vec![
+                ("repo/marketplace.json", r#"{"name":"wrong-root","plugins":[]}"#),
+                ("repo/.github/plugins/tool/plugin.json", r#"{"name":"tool"}"#),
+                ("repo/.github/plugins/tool/commands/go.md", "go"),
+                ("repo/.github-other/marketplace.json", r#"{"name":"wrong-sibling"}"#),
+            ];
+            if let Some(manifest) = manifest {
+                files.push(("repo/.github/marketplace.json", manifest));
+            }
+            let mut tar = Vec::new();
+            for (name, body) in files {
+                let mut header = [0u8; 512];
+                header[..name.len()].copy_from_slice(name.as_bytes());
+                header[100..108].copy_from_slice(b"0000644\0");
+                header[124..136].copy_from_slice(format!("{:011o}\0", body.len()).as_bytes());
+                header[148..156].fill(b' ');
+                header[156] = b'0';
+                header[257..263].copy_from_slice(b"ustar\0");
+                let checksum: u32 = header.iter().map(|b| u32::from(*b)).sum();
+                header[148..156].copy_from_slice(format!("{checksum:06o}\0 ").as_bytes());
+                tar.extend(header);
+                tar.extend(body.as_bytes());
+                tar.resize(tar.len().next_multiple_of(512), 0);
+            }
+            tar.extend([0; 1024]);
+            Self { sha: commit.to_string().repeat(40), archive: gzip(&tar).unwrap() }
+        }
+    }
+
+    impl PluginHost for Host {
+        fn token(&self, remote: &str) -> Result<RepoToken, PluginError> {
+            assert_eq!(remote, "https://github.com/acme/catalog");
+            Ok(RepoToken::default())
+        }
+
+        fn get(&self, url: &str, _: &[(&str, String)]) -> Result<HttpAnswer, PluginError> {
+            let base = "https://api.github.com/repos/acme/catalog";
+            let body = if url == format!("{base}/commits/main") {
+                json!({ "sha": self.sha }).to_string().into_bytes()
+            } else if url == format!("{base}/tarball/{}", self.sha) {
+                self.archive.clone()
+            } else {
+                panic!("Unexpected request: {url}");
+            };
+            Ok(HttpAnswer { status: 200, body: Some(body) })
+        }
+    }
+
+    fn run(store: &PluginStore, host: &Host, op: &str, args: Value) -> Result<Json, PluginError> {
+        let cwd = std::env::current_dir().unwrap();
+        let cwd = cwd.to_str().unwrap();
+        let context = Context { host, cwd, home: cwd, now: "2026-01-01T00:00:00.000Z" };
+        store.run(op, &Json::parse(&args.to_string()).unwrap(), &context)
+    }
+
+    fn value(json: &Json) -> Value {
+        serde_json::from_str(&json.stringify()).unwrap()
+    }
+
+    const CATALOG: &str =
+        r#"{"name":"nested","plugins":[{"name":"tool","source":"./plugins/tool"}]}"#;
+
+    #[test]
+    fn add_preview_install_refresh_and_update_keep_the_selected_folder() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("store");
+        let store = PluginStore::new(root.to_str().unwrap());
+        let first = Host::new('a', Some(CATALOG));
+        let market = run(
+            &store,
+            &first,
+            "addMarketplace",
+            json!({ "spec": "https://github.com/acme/catalog/tree/main/.github" }),
+        )
+        .unwrap();
+        assert_eq!(value(&market)["source"]["path"], ".github");
+        assert_eq!(value(&market)["name"], "nested");
+        let extracted = root.join("marketplaces/nested");
+        assert!(extracted.join("plugins/tool/commands/go.md").exists());
+        assert!(!extracted.join(".github").exists());
+        assert!(!extracted.join(".github-other").exists());
+        let entry = &value(&market)["catalog"][0];
+        let source = Json::parse(&entry["source"].to_string()).unwrap();
+        assert_eq!(
+            spec::plugin_source_url(&source, Some(&market)).unwrap(),
+            format!("https://github.com/acme/catalog/tree/{}/.github/plugins/tool", first.sha)
+        );
+        let preview = run(&store, &first, "preview", json!({ "id": "tool@nested" })).unwrap();
+        assert_eq!(value(&preview)["components"]["commands"], json!(["go"]));
+        let plugin = run(&store, &first, "install", json!({ "spec": "tool@nested" })).unwrap();
+        let installed = value(&plugin);
+        assert_eq!(installed["source"]["path"], ".github/plugins/tool");
+        assert!(Path::new(installed["dir"].as_str().unwrap()).join("commands/go.md").exists());
+        assert_eq!(
+            spec::plugin_source_url(plugin.get("source").unwrap(), Some(&market)),
+            spec::plugin_source_url(&source, Some(&market))
+        );
+        let download = temp.path().join("download");
+        let download_source = json!({
+            "host": "github.com", "owner": "acme", "repo": "catalog",
+            "sha": first.sha, "path": installed["source"]["path"]
+        });
+        run(&store, &first, "download", json!({ "source": download_source, "dir": download }))
+            .unwrap();
+        assert_eq!(fs::read_to_string(download.join("commands/go.md")).unwrap(), "go");
+
+        // A new store must follow the persisted ref and folder, not the repo root.
+        let store = PluginStore::new(root.to_str().unwrap());
+        let second = Host::new('b', Some(CATALOG));
+        let refreshed =
+            run(&store, &second, "refreshMarketplace", json!({ "name": "nested" })).unwrap();
+        assert_eq!(value(&refreshed)["source"], value(&market)["source"]);
+        assert_eq!(value(&refreshed)["sha"], second.sha);
+        run(&store, &second, "update", json!({ "id": "tool@nested" })).unwrap();
+        let state: Value =
+            serde_json::from_str(&fs::read_to_string(root.join("state.json")).unwrap()).unwrap();
+        let updated = &state["plugins"][0];
+        assert_eq!(updated["source"]["sha"], second.sha);
+        assert_eq!(updated["source"]["path"], ".github/plugins/tool");
+        assert!(Path::new(updated["dir"].as_str().unwrap()).join("commands/go.md").exists());
+    }
+
+    #[test]
+    fn a_subfolder_requires_its_own_valid_marketplace_manifest() {
+        for manifest in [None, Some(r#"{"name":"invalid/name","plugins":[]}"#)] {
+            let temp = tempfile::tempdir().unwrap();
+            let store = PluginStore::new(temp.path().to_str().unwrap());
+            let host = Host::new('a', manifest);
+            let error = run(
+                &store,
+                &host,
+                "addMarketplace",
+                json!({ "spec": "acme/catalog:.github#main" }),
+            )
+            .unwrap_err();
+            assert_eq!(error.kind, PluginErrorKind::Input);
+            assert!(
+                error.message.contains("No marketplace file found")
+                    || error.message.contains("has no valid \"name\""),
+                "{}",
+                error.message
+            );
+            assert!(!temp.path().join("state.json").exists());
+            assert_eq!(fs::read_dir(temp.path().join("tmp")).unwrap().count(), 0);
+
+            let valid = Host::new('a', Some(CATALOG));
+            run(&store, &valid, "addMarketplace", json!({ "spec": "acme/catalog:.github#main" }))
+                .unwrap();
+            let before = fs::read(temp.path().join("state.json")).unwrap();
+            assert!(run(
+                &store,
+                &Host::new('b', manifest),
+                "refreshMarketplace",
+                json!({ "name": "nested" }),
+            )
+            .is_err());
+            assert_eq!(fs::read(temp.path().join("state.json")).unwrap(), before);
+            assert!(temp.path().join("marketplaces/nested/plugins/tool/commands/go.md").exists());
+        }
+    }
+}
+
+#[test]
 fn records_and_browse() {
     for c in cases("record") {
         let a = &c["args"];

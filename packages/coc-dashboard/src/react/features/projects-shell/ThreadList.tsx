@@ -273,9 +273,9 @@ function isLocalChat(item: ThreadItem): boolean {
     return !item.linkId;
 }
 
-/** Resolve / Reopen is offered once a thread has stopped. */
+/** Resolve / Reopen is offered once a thread has stopped or waits on the user. */
 export function canResolve(item: ThreadItem): boolean {
-    return item.resolved === true || item.state === 'done' || item.state === 'failed' || item.state === 'cancelled' || !!item.upNext?.held;
+    return item.resolved === true || item.state === 'done' || item.state === 'failed' || item.state === 'cancelled' || item.state === 'needs-you' || !!item.upNext?.held;
 }
 
 /** A row's ⋯ menu items, in Claude app order (pure, for tests). */

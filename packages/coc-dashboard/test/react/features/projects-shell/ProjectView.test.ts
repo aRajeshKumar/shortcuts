@@ -55,6 +55,12 @@ describe('panelThreads', () => {
         expect(items.map(canResolve)).toEqual([true, false, true, true]);
     });
 
+    it('offers Resolve to a thread that waits on the user, but not to one that works', () => {
+        const base = { id: 't', title: 'T', time: '' } as never;
+        expect(canResolve({ ...(base as object), state: 'needs-you' } as never)).toBe(true);
+        expect(canResolve({ ...(base as object), state: 'working' } as never)).toBe(false);
+    });
+
     it('shows the latest reply as the status line', () => {
         const live = buildChats([
             { id: 'c1', title: 'Add retry', promptPreview: 'Add retry to checkout', lastReplyPreview: '## Done **Retry** added', status: 'completed', startTime: '2026-12-10T10:00:00Z' },

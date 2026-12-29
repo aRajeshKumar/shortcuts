@@ -124,6 +124,14 @@ async fn a_repos_pull_requests_are_those_of_its_remote() {
     let repos: Value = serde_json::from_str(&get_workspaces_json(&database).unwrap()).unwrap();
     assert_eq!(repos[0]["remoteUrl"], REMOTE);
     assert!(pull_request_scope(&setup.node, "x").await.unwrap().is_none());
+
+    // A repo with no checkout here is read by its URL, from a provider's host only.
+    let url = "https://github.com/example/elsewhere";
+    let scope = pull_request_scope(&setup.node, url).await.unwrap().unwrap();
+    assert_eq!(scope.accounts.context.unwrap().remote_url, url);
+    assert_eq!(scope.storage_origin_id, "gh_example_elsewhere");
+    let other = "https://example.com/github.com/example/elsewhere";
+    assert!(pull_request_scope(&setup.node, other).await.unwrap().is_none());
 }
 
 #[tokio::test]

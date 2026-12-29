@@ -140,7 +140,8 @@ impl OwnPages {
         }))
     }
 
-    /// Null for an unknown repo.
+    /// Null for an unknown repo. A repo with no checkout here (a project's URL
+    /// repo, a sandbox's) is named by its URL.
     async fn pull_requests(&self, id: &str) -> Result<Value, String> {
         let (data_dir, repo_id) = (self.data_dir.clone(), id.to_owned());
         let remotes = self.remotes.clone();
@@ -148,7 +149,13 @@ impl OwnPages {
             let remote_url = remote_of(database, &remotes, &repo).map_err(message)?;
             pull_request_scope(&data_dir, repo_id, remote_url, &repo.prop("rootPath"))
         });
-        Ok(scope.await?.unwrap_or_default())
+        match scope.await? {
+            Some(scope) => Ok(scope),
+            None if is_provider_url(id) => {
+                pull_request_scope(&self.data_dir, id.to_owned(), id.to_owned(), &Js::str(""))
+            }
+            None => Ok(Value::Null),
+        }
     }
 
     /// `pr-watch-repo`: the repo `origin` of a watch's workspace. A sandbox's
@@ -228,6 +235,14 @@ fn pull_request_scope(
     scope["localPath"] = json!(folder.js_string());
     scope["storageOriginId"] = json!(origin);
     Ok(scope)
+}
+
+/// The host must match exactly: the account's token is sent for this URL.
+fn is_provider_url(url: &str) -> bool {
+    let host = url.strip_prefix("https://").and_then(|rest| rest.split('/').next());
+    host.is_some_and(|host| {
+        matches!(host, "github.com" | "dev.azure.com") || host.ends_with(".visualstudio.com")
+    })
 }
 
 fn repo_id(body: &Value) -> Option<&str> {

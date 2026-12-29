@@ -2,9 +2,9 @@
  * A pull request on a thread row, like the Claude app's: the PR's state icon, `#12`, a state pill (Open / Draft /
  * Merged / Closed) and its live CI state ("Checks passing", "2 failing", "Checks running"). The pill shows the PR's
  * current state even when the row's last message is old ("PR is still open"). Detail and checks load through a
- * registered workspace whose remote is the PR's repo, cached page-wide by the link chip cache; with no such
- * workspace, or while loading or after a failed read, the pill shows the sandbox host's last reported state outlined,
- * or "Checking…" / "Unknown" when there is none.
+ * registered workspace whose remote is the PR's repo, else by the repo's URL, cached page-wide by the link chip cache;
+ * while loading or after a failed read, the pill shows the sandbox host's last reported state outlined, or
+ * "Checking…" / "Unknown" when there is none.
  */
 import { Fragment, useEffect, useState } from 'react';
 import type { PullRequestCheck } from '@plusplusoneplusplus/coc-shared/coc';
@@ -87,20 +87,29 @@ function useMinuteTick(): number {
     return tick;
 }
 
-/** Where a row PR's live detail comes from: its cache key (null with no matching workspace) and loader. */
+/** Where a row PR's live detail comes from: its cache key (null with no workspace or URL to read by) and loader. */
 export function threadPrSource(pr: ThreadPrRef, repos: readonly RepoData[]): { key: string | null; number?: string; repo: RepoData | null; load: () => Promise<ThreadPrData> } {
     const ref = pr.url ? parsePrLinkHref(pr.url) : null;
     const number = pr.number ?? (ref ? String(ref.number) : undefined);
     const repo = pr.workspaceId
         ? repos.find(r => r?.workspace?.id === pr.workspaceId) ?? null
-        : ref ? findWorkspaceForPr(ref, repos) : null;
+        : ref ? findWorkspaceForPr(ref, repos) ?? urlRepo(ref.url) : null;
     const key = repo && number ? `thread-pr:${resolveRepoOriginScope(repo).originId}:${number}` : null;
     return { key, ...(number ? { number } : {}), repo, load: () => loadThreadPr(repo as RepoData, number as string) };
 }
 
 /**
+ * A repo with no registered workspace (a project's URL-only repo, or one only a sandbox clones), named by its URL,
+ * which the server accepts in place of a workspace ID.
+ */
+function urlRepo(prUrl: string): RepoData {
+    const url = prUrl.replace(/\/(pull|pullrequest)\/\d+.*$/i, '');
+    return { workspace: { id: url, remoteUrl: url } } as RepoData;
+}
+
+/**
  * Where the state a row PR shows comes from: `live` (read from GitHub / Azure DevOps by this dashboard), `stored`
- * (the sandbox host's last report, while the live read is loading, failed, or has no registered workspace),
+ * (the sandbox host's last report, while the live read is loading, failed, or has no repo to read by),
  * `checking` (loading, nothing stored) or `unknown` (nothing to show).
  */
 export type ThreadPrStateSource = 'live' | 'stored' | 'checking' | 'unknown';
@@ -114,7 +123,7 @@ export interface ThreadPrStatus {
     note?: string;
 }
 
-/** The state a row PR shows, from its live entry (null: no registered workspace for its repo) and stored state. */
+/** The state a row PR shows, from its live entry (null: nothing to read it by) and stored state. */
 export function threadPrStatus(entry: LinkChipEntry<ThreadPrData> | null, stored?: PrChipState): ThreadPrStatus {
     if (entry?.status === 'ready') return { state: entry.value.state, source: 'live', label: PR_CHIP_STATE_LABELS[entry.value.state] };
     const loading = entry?.status === 'loading';

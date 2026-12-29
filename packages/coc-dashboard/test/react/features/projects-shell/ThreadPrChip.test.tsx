@@ -89,21 +89,31 @@ describe('ThreadPrChip', () => {
         expect(screen.queryByTestId('projects-thread-pr-ci')).toBeNull();
     });
 
-    it('stays a plain link when the PR\'s repo is not registered', () => {
+    it('reads a PR of an unregistered repo by the repo\'s URL', async () => {
+        getForOrigin.mockResolvedValue({ id: '3', number: 3, title: 'Elsewhere', status: 'open', url: 'https://github.com/other/repo/pull/3', sourceBranch: 'a', targetBranch: 'main' });
+        getChecksForOrigin.mockResolvedValue({ checks: [] });
+        render(<ThreadPrChip pr={{ url: 'https://github.com/other/repo/pull/3', name: 'other' }} />);
+        await waitFor(() => expect(screen.getByTestId('projects-thread-pr').getAttribute('data-state')).toBe('open'));
+        expect(screen.getByTestId('projects-thread-pr-state').getAttribute('data-source')).toBe('live');
+        expect(getForOrigin).toHaveBeenCalledWith('gh_other_repo', '3', { workspaceId: 'https://github.com/other/repo' });
+    });
+
+    it('stays a plain link when an unregistered repo cannot be read', async () => {
+        getForOrigin.mockRejectedValue(new Error('Repo not found'));
         render(<ThreadPrChip pr={{ url: 'https://github.com/other/repo/pull/3', name: 'other' }} />);
         const chip = screen.getByTestId('projects-thread-pr');
-        expect(chip.textContent).toBe('#3Unknown');
+        await waitFor(() => expect(chip.textContent).toBe('#3Unknown'));
         expect(chip.getAttribute('data-state')).toBe('');
         expect(screen.getByTestId('projects-thread-pr-state').getAttribute('data-source')).toBe('unknown');
         expect(chip.getAttribute('aria-label')).toBe('other #3 · Unknown (live status unavailable)');
-        expect(getForOrigin).not.toHaveBeenCalled();
     });
 
-    it('shows a sandbox PR\'s stored state when live detail is unavailable', () => {
+    it('shows a sandbox PR\'s stored state when live detail is unavailable', async () => {
+        getForOrigin.mockRejectedValue(new Error('Repo not found'));
         render(<ThreadPrChip pr={{ url: 'https://github.com/other/repo/pull/4', name: 'other', state: 'merged' }} />);
         const chip = screen.getByTestId('projects-thread-pr');
         expect(chip.getAttribute('data-state')).toBe('merged');
-        expect(chip.getAttribute('aria-label')).toBe('other #4 · Merged (last reported, live status unavailable)');
+        await waitFor(() => expect(chip.getAttribute('aria-label')).toBe('other #4 · Merged (last reported, live status unavailable)'));
         const pill = screen.getByTestId('projects-thread-pr-state');
         expect(pill.textContent).toBe('Merged');
         expect(pill.getAttribute('data-source')).toBe('stored');
@@ -210,12 +220,13 @@ describe('ThreadPrChip hover card', () => {
         expect(screen.getByTestId('pr-card-ci').textContent).toBe('Checks running');
     });
 
-    it('shows the repo and last reported state when the PR\'s repo is not registered', async () => {
+    it('shows the repo and last reported state when an unregistered repo cannot be read', async () => {
+        getForOrigin.mockRejectedValue(new Error('Repo not found'));
         render(<ThreadPrChip pr={{ url: 'https://github.com/other/repo/pull/4', name: 'repo', state: 'merged' }} />);
         fireEvent.mouseEnter(screen.getByTestId('pr-hover-trigger'));
         const card = await screen.findByTestId('link-chip-pr-card', {}, { timeout: 2000 });
         expect(card).toHaveTextContent('other/repo #4');
-        expect(card).toHaveTextContent("isn't added to CoC");
+        await waitFor(() => expect(screen.getByTestId('link-chip-pr-card')).toHaveTextContent('unavailable right now'));
         expect(screen.getByTestId('pr-card-state').textContent).toBe('Merged');
         expect(screen.queryByTestId('pr-card-ci')).toBeNull();
     });

@@ -49,6 +49,88 @@ async function gotoBackupPage(): Promise<void> {
     await act(async () => { fireEvent.click(await screen.findByTestId('admin-tab-data')); });
 }
 
+describe('AdminPanel page scrolling', () => {
+    beforeEach(() => {
+        mockFetch.mockImplementation(() => Promise.resolve(new Response(
+            JSON.stringify({ resolved: {}, sources: {}, models: [], effortTiers: {}, defaults: {} }),
+            { headers: { 'content-type': 'application/json' } },
+        )));
+    });
+
+    it('resets the main pane on page changes without moving the sidebar list', async () => {
+        await act(async () => { renderWithProviders(); });
+        await gotoSettingsSubTab('appearance');
+        const main = screen.getByRole('main');
+        const sidebar = document.querySelector<HTMLElement>('.ar-sidebar-nav')!;
+        sidebar.scrollTop = 120;
+
+        for (const testId of ['settings-subtab-features', 'admin-tab-server']) {
+            main.scrollTop = 600;
+            await act(async () => { fireEvent.click(screen.getByTestId(testId)); });
+            expect(screen.getByRole('main')).toBe(main);
+            expect(main.scrollTop).toBe(0);
+            expect(sidebar.scrollTop).toBe(120);
+        }
+    });
+
+    it('keeps the main pane position on same-page renders and setting changes', async () => {
+        const view = renderWithProviders();
+        await gotoSettingsSubTab('appearance');
+        await screen.findByTestId('tool-compactness-compact');
+        const main = screen.getByRole('main');
+        main.scrollTop = 450;
+
+        await act(async () => {
+            view.rerender(<AppProvider><AdminPanel /></AppProvider>);
+        });
+        expect(main.scrollTop).toBe(450);
+
+        await gotoSettingsSubTab('appearance');
+        expect(main.scrollTop).toBe(450);
+        await act(async () => { fireEvent.click(screen.getByTestId('tool-compactness-full')); });
+        expect(main.scrollTop).toBe(450);
+    });
+
+    it('still scrolls to the requested section after changing pages through a section link', async () => {
+        function OpenModelsSection() {
+            const { dispatch } = useApp();
+            return (
+                <button type="button" data-testid="open-models-section" onClick={() => {
+                    window.location.hash = '#admin/models?section=effort-tiers';
+                    // The dashboard router selects the Admin page for this hash.
+                    dispatch({ type: 'SET_ADMIN_SUB_TAB', tab: 'models' });
+                }}>Open models section</button>
+            );
+        }
+
+        const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
+        const scrollIntoView = vi.fn(function (this: HTMLElement) {
+            const main = this.closest('main');
+            if (main) main.scrollTop = 240;
+        });
+        Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scrollIntoView });
+        try {
+            await act(async () => {
+                render(<AppProvider><OpenModelsSection /><AdminPanel /></AppProvider>);
+            });
+            await gotoSettingsSubTab('appearance');
+            const main = screen.getByRole('main');
+            main.scrollTop = 600;
+
+            await act(async () => { fireEvent.click(screen.getByTestId('open-models-section')); });
+            const section = await screen.findByTestId('provider-effort-tiers-section');
+            await waitFor(() => {
+                expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+                expect(document.activeElement).toBe(section);
+                expect(main.scrollTop).toBe(240);
+            });
+        } finally {
+            if (original) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', original);
+            else Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+        }
+    });
+});
+
 describe('AdminPanel', () => {
     it('renders configuration section with editable fields', async () => {
         mockFetch.mockImplementation((url: string) => {

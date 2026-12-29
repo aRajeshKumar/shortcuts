@@ -1,7 +1,7 @@
 /** AdminPanel — full admin page replacing vanilla admin.ts. */
 
 import { readEffortTierSettingsTarget } from './openConfiguration';
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { useApp } from '../contexts/AppContext';
 import { SHOW_WELCOME_TUTORIAL } from '../featureFlags';
@@ -138,6 +138,7 @@ export function AdminPanel() {
     const searching = parseSettingsQuery(settingsQuery).length > 0;
     const searchInputRef = useRef<HTMLInputElement>(null);
     const searchResultsRef = useRef<HTMLDivElement>(null);
+    const mainRef = useRef<HTMLElement>(null);
     const [searchMatchCount, setSearchMatchCount] = useState(0);
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {
@@ -695,6 +696,11 @@ export function AdminPanel() {
         settingsSubTab,
     });
 
+    // Reset before page effects scroll to a section requested by a deep link.
+    useLayoutEffect(() => {
+        if (mainRef.current) mainRef.current.scrollTop = 0;
+    }, [activeNavKey]);
+
     return (
         // Bounded, non-scrolling outer container: `.admin-redesign` fills the
         // dialog body and clips, so only `.ar-main` scrolls.
@@ -763,7 +769,7 @@ export function AdminPanel() {
                 </aside>
 
                 {/* ── Main pane ── */}
-                <main className={`ar-main${isToolEmbedded ? ' ar-main--embed' : ''}`}>
+                <main ref={mainRef} className={`ar-main${isToolEmbedded ? ' ar-main--embed' : ''}`}>
                     <header className="ar-topbar">
                         <nav className="ar-breadcrumb" aria-label={tr('admin.breadcrumb')}>
                             {searching ? (

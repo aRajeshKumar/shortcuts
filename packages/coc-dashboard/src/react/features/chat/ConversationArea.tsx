@@ -21,6 +21,7 @@ import { shouldInjectStreamingPlaceholder } from './streaming-placeholder';
 import { PreviousMessageButton } from './conversation/PreviousMessageButton';
 import { NewMessagesButton, countUnread, useNewMessagesJump } from './conversation/NewMessagesButton';
 import { useMessageNavigation } from './hooks/useMessageNavigation';
+import { usePhoneScrollKeyboardDismiss } from './hooks/usePhoneScrollKeyboardDismiss';
 import { useConversationSearchHighlight } from './hooks/useConversationSearchHighlight';
 import { PendingTaskInfoPanel } from '../../queue/PendingTaskInfoPanel';
 import { cn } from '../../ui/cn';
@@ -358,6 +359,7 @@ export function ConversationArea({
     historyPaging,
 }: ConversationAreaProps) {
     const [showArchived, setShowArchived] = useState(false);
+    const keyboardDismiss = usePhoneScrollKeyboardDismiss();
     const turnsInOrder = useMemo(() => [...turns].sort(compareConversationTurns), [turns]);
     const recordOwners = useMemo(() => reportedCanvasOwners(turnsInOrder, scanTurnsForArtifacts(turnsInOrder).map(ref => ref.artifactId)), [turnsInOrder]);
     // The AI's progress checklist (update_checklist): the latest list, shown once after the turns.
@@ -446,7 +448,8 @@ export function ConversationArea({
                 data-testid="activity-chat-conversation"
                 className={conversationScrollClass(variant)}
                 style={historyPaging ? { overflowAnchor: 'none' } : undefined}
-                onScroll={pinScrollLeft}
+                {...keyboardDismiss}
+                onScroll={event => { pinScrollLeft(event); keyboardDismiss.onScroll(event); }}
             >
             {!loading && !isPending && historyPaging?.history && (
                 <>

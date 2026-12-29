@@ -21,12 +21,13 @@ function renderHeader(onBack = vi.fn(), onOpenArtifact = vi.fn()) {
 }
 
 describe('ThreadPanelHeader', () => {
-    it('shows the full title, labeled stage, pull request and full-width link', () => {
+    it('keeps the title on one line with its full text available, labeled stage, pull request and full-width link', () => {
         renderHeader();
         const title = screen.getByTestId('projects-panel-thread-title');
         expect(title.textContent).toBe('Build the login form');
         expect(title.getAttribute('title')).toBe('Build the login form');
-        expect(title.className).not.toContain('truncate');
+        expect(title.className).toContain('truncate');
+        expect(title.parentElement?.parentElement?.className).not.toContain('flex-wrap');
         expect(screen.getByRole('img', { name: 'Idle' }).getAttribute('title')).toBe('Idle');
         expect(screen.getByTestId('projects-thread-pr').getAttribute('href')).toBe('https://github.com/o/r/pull/12');
         expect(screen.getByTestId('projects-panel-open-full').getAttribute('href')).toBe('#repos/p/chats/t1');

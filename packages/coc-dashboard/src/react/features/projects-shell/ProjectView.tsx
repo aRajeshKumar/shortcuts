@@ -1232,7 +1232,7 @@ export function ProjectThreadBar({ project, title, onBack, onOpenPanel, actionsR
     // On phones this is the page's top row: the menu joins it, and the chat's own header below names the thread.
     const navMenu = useHostedNavMenu();
     return (
-        <nav aria-label={tr('projects.thread')} className={cn('flex flex-none items-center gap-1.5 border-b border-[#e5e5e5] text-[13px] dark:border-[#2b2b2b]', navMenu ? 'h-11 px-1' : 'h-9 px-2.5')} data-testid="projects-thread-bar">
+        <nav aria-label={tr('projects.thread')} className={cn('flex min-w-0 flex-none items-center gap-1.5 border-b border-[#e5e5e5] text-[13px] dark:border-[#2b2b2b]', navMenu ? 'h-11 px-1' : 'h-9 px-2.5')} data-testid="projects-thread-bar" data-sandbox-actions-row>
             {navMenu && <NavMenuButton menu={navMenu} />}
             <button type="button" onClick={onBack} aria-label={tr('projects.backToNameChat', { name: project.name })} title={tr('projects.backToNameChatEsc', { name: project.name })} data-testid="projects-thread-bar-back"
                 className="flex h-7 w-7 max-md:h-9 max-md:w-9 flex-none items-center justify-center rounded-md text-[#555] hover:bg-[#eaeaea] dark:text-[#b0b0b0] dark:hover:bg-[#2f2f2f]">

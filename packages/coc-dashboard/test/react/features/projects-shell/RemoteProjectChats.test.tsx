@@ -825,32 +825,35 @@ describe('RemoteChatPane in the thread panel header', () => {
     afterEach(() => { vi.unstubAllGlobals(); });
 
     /** The panel header row with its actions slot, `width` px wide. */
-    function headerSlot(width: number): HTMLDivElement {
+    function headerSlot(width: number, panel = true): HTMLDivElement {
         const row = document.createElement('div');
+        row.dataset.sandboxActionsRow = '';
         row.getBoundingClientRect = () => ({ width } as DOMRect);
+        const container = panel ? document.createElement('div') : row;
         const slot = document.createElement('div');
         slot.dataset.testid = 'header-slot';
-        row.appendChild(slot);
+        container.appendChild(slot);
+        if (panel) row.appendChild(container);
         document.body.appendChild(row);
         return slot;
     }
 
     it('puts the sandbox actions into the header row instead of a second row, without repeating the location', async () => {
         listed(chat({ pullRequests: [{ repo: 'app', url: 'https://github.com/o/app/pull/1' }] }));
-        const slot = headerSlot(800);
+        const slot = headerSlot(900);
         render(<RemoteChatPane project={project} linkId="rc1" embedded headerActions={slot} />);
         await screen.findByTestId('chat-detail');
         expect(slot).toContainElement(screen.getByTestId('projects-sandbox-pr'));
         expect(slot).toContainElement(screen.getByTestId('projects-sandbox-pr-link'));
         expect(slot).toContainElement(screen.getByTestId('projects-sandbox-more'));
         expect(screen.queryByTestId('projects-remote-chat-location')).toBeNull();
-        slot.parentElement?.remove();
+        slot.closest('[data-sandbox-actions-row]')?.remove();
     });
 
     it('folds Create PRs and the PR chips into the ⋯ menu when the header is narrow', async () => {
         vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
         listed(chat({ pullRequests: [{ repo: 'app', url: 'https://github.com/o/app/pull/1' }] }));
-        const slot = headerSlot(320);
+        const slot = headerSlot(500);
         render(<RemoteChatPane project={project} linkId="rc1" embedded headerActions={slot} />);
         await screen.findByTestId('chat-detail');
         await waitFor(() => expect(screen.queryByTestId('projects-sandbox-pr')).toBeNull());
@@ -861,7 +864,64 @@ describe('RemoteChatPane in the thread panel header', () => {
         expect(screen.getByTestId('projects-sandbox-pr')).toHaveTextContent('Update PRs');
         fireEvent.click(screen.getByTestId('projects-sandbox-pr-link'));
         expect(open).toHaveBeenCalledWith('https://github.com/o/app/pull/1', '_blank', 'noopener,noreferrer');
-        slot.parentElement?.remove();
+        slot.closest('[data-sandbox-actions-row]')?.remove();
+    });
+
+    it('measures the whole row on resize without changing the threshold when controls fold', async () => {
+        let resize: ResizeObserverCallback = () => {};
+        const observe = vi.fn();
+        vi.stubGlobal('ResizeObserver', class {
+            constructor(callback: ResizeObserverCallback) { resize = callback; }
+            observe = observe;
+            disconnect() {}
+        });
+        listed(chat({ pullRequests: [{ repo: 'app', url: 'https://github.com/o/app/pull/1' }] }));
+        const slot = headerSlot(500);
+        const row = slot.closest('[data-sandbox-actions-row]')!;
+        let width = 500;
+        row.getBoundingClientRect = () => ({ width } as DOMRect);
+        render(<RemoteChatPane project={project} linkId="rc1" embedded headerActions={slot} />);
+        await screen.findByTestId('chat-detail');
+        expect(observe).toHaveBeenCalledWith(row);
+        expect(screen.queryByTestId('projects-sandbox-pr')).toBeNull();
+        fireEvent.click(screen.getByTestId('projects-sandbox-more'));
+        expect(screen.getByTestId('projects-sandbox-branch-changes-open')).toBeInTheDocument();
+        fireEvent.click(screen.getByTestId('projects-sandbox-more'));
+        width = 900;
+        act(() => resize([], {} as ResizeObserver));
+        expect(screen.getByTestId('projects-sandbox-pr')).toBeInTheDocument();
+        expect(screen.getByTestId('projects-sandbox-branch-changes-open')).toBeInTheDocument();
+        width = 500;
+        act(() => resize([], {} as ResizeObserver));
+        expect(screen.queryByTestId('projects-sandbox-pr')).toBeNull();
+        row.remove();
+    });
+
+    it('folds actions in the phone thread bar too', async () => {
+        vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+        listed(chat({ pullRequests: [{ repo: 'app', url: 'https://github.com/o/app/pull/1' }] }));
+        const slot = headerSlot(500, false);
+        render(<RemoteChatPane project={project} linkId="rc1" headerActions={slot} />);
+        await screen.findByTestId('chat-detail');
+        expect(screen.queryByTestId('projects-sandbox-pr')).toBeNull();
+        fireEvent.click(screen.getByTestId('projects-sandbox-more'));
+        expect(screen.getByTestId('projects-sandbox-pr')).toBeInTheDocument();
+        slot.closest('[data-sandbox-actions-row]')?.remove();
+    });
+
+    it('reserves room for additional pull request chips', async () => {
+        vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+        listed(chat({ pullRequests: [
+            { repo: 'app', url: 'https://github.com/o/app/pull/1' },
+            { repo: 'lib', url: 'https://github.com/o/lib/pull/2' },
+        ] }));
+        const slot = headerSlot(900);
+        render(<RemoteChatPane project={project} linkId="rc1" embedded headerActions={slot} />);
+        await screen.findByTestId('chat-detail');
+        expect(screen.queryByTestId('projects-sandbox-pr')).toBeNull();
+        fireEvent.click(screen.getByTestId('projects-sandbox-more'));
+        expect(screen.getAllByTestId('projects-sandbox-pr-link')).toHaveLength(2);
+        slot.closest('[data-sandbox-actions-row]')?.remove();
     });
 
     it('offers no Start again for a lost chat without a saved brief, and lets the user copy its title', async () => {
@@ -883,7 +943,7 @@ describe('RemoteChatPane in the thread panel header', () => {
         render(<RemoteChatPane project={project} linkId="rc1" embedded headerActions={slot} />);
         expect(slot).toContainElement(await screen.findByTestId('projects-remote-forget'));
         expect(screen.queryByTestId('projects-remote-chat-location')).toBeNull();
-        slot.parentElement?.remove();
+        slot.closest('[data-sandbox-actions-row]')?.remove();
     });
 });
 

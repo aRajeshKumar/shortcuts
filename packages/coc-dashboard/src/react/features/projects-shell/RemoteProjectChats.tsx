@@ -662,24 +662,25 @@ function SandboxMoreMenu({ items, disabled }: { items: Array<{ label: string; te
     );
 }
 
-/** Below this header width, PR chips and Create PRs move into the ⋯ menu. */
-export const SANDBOX_ACTIONS_COMPACT_PX = 440;
+// Reserve room for the title and fixed header icons, plus the bounded action buttons and one PR chip.
+const SANDBOX_ACTIONS_COMPACT_PX = 860;
+const EXTRA_PR_WIDTH = 186;
 
 /**
- * Whether the row holding `slot` is narrower than SANDBOX_ACTIONS_COMPACT_PX, kept up to date as the panel is
- * resized.
+ * The threshold depends on the whole row and the number of bounded chips, not on the visible controls:
+ * switching to the menu must not change the width being measured.
  */
-function useCompactRow(slot: HTMLElement | null | undefined): boolean {
+function useCompactRow(slot: HTMLElement | null | undefined, prCount: number): boolean {
     const [compact, setCompact] = useState(false);
     useEffect(() => {
-        const row = slot?.parentElement;
+        const row = slot?.closest('[data-sandbox-actions-row]');
         if (!row || typeof ResizeObserver === 'undefined') { setCompact(false); return; }
-        const measure = () => setCompact(row.getBoundingClientRect().width < SANDBOX_ACTIONS_COMPACT_PX);
+        const measure = () => setCompact(row.getBoundingClientRect().width < SANDBOX_ACTIONS_COMPACT_PX + Math.max(0, prCount - 1) * EXTRA_PR_WIDTH);
         measure();
         const observer = new ResizeObserver(measure);
         observer.observe(row);
         return () => observer.disconnect();
-    }, [slot]);
+    }, [slot, prCount]);
     return compact;
 }
 
@@ -691,7 +692,7 @@ function useCompactRow(slot: HTMLElement | null | undefined): boolean {
  * something does.
  */
 function SandboxActions({ project, chat, onChanged, onMove, header, slot }: { project: ShellProject; chat: SandboxThread; onChanged: () => void; onMove?: () => void; header: ReactNode; slot?: HTMLElement | null }) {
-    const compact = useCompactRow(slot);
+    const compact = useCompactRow(slot, chat.pullRequests.length);
     const [busy, setBusy] = useState<'pr' | 'apply' | 'close' | 'add' | null>(null);
     const [summary, setSummary] = useState<(SandboxResultSummary & { kind: 'pr' | 'apply' | 'add' }) | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -805,18 +806,18 @@ function SandboxActions({ project, chat, onChanged, onMove, header, slot }: { pr
     const status = busy === 'apply' ? tr('projects.applying') : busy === 'close' ? tr('projects.closing') : busy === 'add' ? tr('projects.addingRepo') : null;
     const controls = (
         <div className="flex flex-none items-center gap-1.5 text-[12px] text-ink-soft dark:text-ink-dark-soft" data-testid="projects-sandbox-controls">
-            {(status || (compact && busy === 'pr')) && <span role="status" className="whitespace-nowrap text-[12px]">{status ?? prLabel}</span>}
+            {(status || (compact && busy === 'pr')) && <span role="status" className="max-w-[72px] truncate text-[12px]" title={status ?? prLabel}>{status ?? prLabel}</span>}
             {!compact && chat.pullRequests.map(pr => <PrLinkChip key={pr.url} url={pr.url} name={pr.repo} testId="projects-sandbox-pr-link"
                 autoFix={chat.chatId ? { baseUrl: chat.baseUrl || undefined, workspaceId: chat.workspaceId, processId: chat.chatId } : undefined} />)}
             {!compact && branchRoute && (
                 <button type="button" onClick={() => setViewingBranch(true)} data-testid="projects-sandbox-branch-changes-open" title={tr('projects.viewThreadBranchChanges')}
-                    className="h-[24px] flex-none whitespace-nowrap rounded-md border border-line px-2.5 text-[12.5px] font-medium hover:bg-[#ececec] dark:border-line-dark dark:hover:bg-hover-dark">
+                    className="h-[24px] max-w-[140px] flex-none truncate rounded-md border border-line px-2.5 text-[12.5px] font-medium hover:bg-[#ececec] dark:border-line-dark dark:hover:bg-hover-dark">
                     {tr('git.branchChanges')}
                 </button>
             )}
             {!compact && (
                 <button type="button" onClick={() => void createPrs()} disabled={busy !== null} data-testid="projects-sandbox-pr"
-                    className="h-[24px] flex-none whitespace-nowrap rounded-md bg-[#1e1e1e] px-2.5 text-[12.5px] font-semibold text-white disabled:opacity-40 dark:bg-[#e0e0e0] dark:text-[#1e1e1e]">
+                    title={prLabel} className="h-[24px] max-w-[120px] flex-none truncate rounded-md bg-[#1e1e1e] px-2.5 text-[12.5px] font-semibold text-white disabled:opacity-40 dark:bg-[#e0e0e0] dark:text-[#1e1e1e]">
                     {prLabel}
                 </button>
             )}

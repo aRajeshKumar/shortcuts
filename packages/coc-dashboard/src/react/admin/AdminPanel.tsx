@@ -16,6 +16,7 @@ import './admin-redesign.css';
 import { PromptsPanel } from './PromptsPanel';
 import { ProviderTokensSection } from './ProviderTokensSection';
 import { AccountsSection } from './accounts/AccountsSection';
+import { AdminNavIcon } from './AdminNavIcon';
 import { SettingsCard } from './SettingsCard';
 import { BrowserSectionNav, DesktopBrowserPreferences } from './DesktopBrowserPreferences';
 import { DesktopExecutablePaths } from './DesktopExecutablePaths';
@@ -740,7 +741,7 @@ export function AdminPanel() {
                                             aria-current={isActive ? 'page' : undefined}
                                             title={item.label}
                                         >
-                                            <span className="ar-nav-icon" aria-hidden="true">{item.icon}</span>
+                                            <span className="ar-nav-icon" aria-hidden="true"><AdminNavIcon itemKey={item.key} glyph={item.icon} /></span>
                                             <span className="ar-nav-label">{item.label}</span>
                                         </button>
                                     );
@@ -823,7 +824,7 @@ export function AdminPanel() {
                                                 className="ar-btn ar-btn-secondary ar-btn-sm"
                                                 onClick={() => handleNavItemClick(item)}
                                             >
-                                                <span aria-hidden="true">{item.icon}</span> {item.label}
+                                                <span aria-hidden="true"><AdminNavIcon itemKey={item.key} glyph={item.icon} /></span> {item.label}
                                             </button>
                                         ))}
                                     </nav>
@@ -908,15 +909,14 @@ export function AdminPanel() {
                         </div>
                     ) : (
                         <div className="ar-page">
-                            {activePageDescription && (
-                                <header className="ar-page-header">
-                                    <div className="ar-page-header-row">
-                                        <div>
-                                            <p className="ar-page-desc">{activePageDescription}</p>
-                                        </div>
+                            <header className="ar-page-header" data-testid="admin-page-header">
+                                <div className="ar-page-header-row">
+                                    <div>
+                                        <h1 className="ar-page-title">{activeTabLabel}</h1>
+                                        {activePageDescription && <p className="ar-page-desc">{activePageDescription}</p>}
                                     </div>
-                                </header>
-                            )}
+                                </div>
+                            </header>
 
                             <FeatureTip tipId="admin-intro" className="mb-4" />
 

@@ -68,15 +68,16 @@ describe('HTML artifacts in the panel', () => {
         expect(screen.queryByTestId('canvas-panel-preview')).toBeNull();
     });
 
-    it('shows highlighted source on the Source tab', () => {
-        render(body(record({ content: '<h1>Hello</h1>' }), 'preview', 'source'));
+    it('edits HTML in Monaco with the html language on the Source tab', () => {
+        render(body(record({ content: '<p>x</p>' }), 'preview', 'source'));
         expect(screen.queryByTestId('html-artifact-frame')).toBeNull();
-        expect(screen.getByTestId('html-artifact-source-view')).toHaveTextContent('<h1>Hello</h1>');
+        expect(screen.getByTestId('monaco')).toHaveAttribute('data-language', 'html');
     });
 
-    it('edits HTML in Monaco with the html language', () => {
+    it('keeps the rendered page when another canvas left the panel in edit mode', () => {
         render(body(record({ content: '<p>x</p>' }), 'edit'));
-        expect(screen.getByTestId('monaco')).toHaveAttribute('data-language', 'html');
+        expect(screen.getByTestId('html-artifact-frame')).toBeTruthy();
+        expect(screen.queryByTestId('monaco')).toBeNull();
     });
 });
 

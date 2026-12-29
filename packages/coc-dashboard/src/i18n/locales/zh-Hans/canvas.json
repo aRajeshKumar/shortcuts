@@ -12,7 +12,6 @@
     "reloadThisExtensionThisRestartsIts": "重新加载此扩展？这会重启它在此对话中的共享运行时。页面中未保存的输入可能会丢失，已保存的实例输入和会话文件会保留。此扩展的其他已打开画布也会刷新。正在运行的操作会先完成再重新加载，操作不会重放。",
     "openInTheCoCDesktopApp": "在 CoC 桌面应用中打开",
     "loadingExtensionCanvas": "正在加载扩展画布…",
-    "sandboxedScriptsRunWithoutNetworkOr": "沙盒化：脚本运行时无法访问网络或 CoC",
     "unsupportedImageType": "不支持的图片类型。",
     "resetZoom": "重置缩放",
     "pickAYColumnToDraw": "选择一个 Y 列来绘制图表。",

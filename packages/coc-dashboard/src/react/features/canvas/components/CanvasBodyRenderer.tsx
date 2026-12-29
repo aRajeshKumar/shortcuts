@@ -171,7 +171,8 @@ export function CanvasBodyRenderer({
             />
         );
     }
-    if (!viewingVersion && mode === 'edit' && (kind.isCode || kind.isHtml)) {
+    // HTML ignores `mode`: its Source surface is the editor.
+    if (!viewingVersion && (kind.isHtml ? htmlSurface === 'source' : mode === 'edit' && kind.isCode)) {
         return (
             <div className="h-full min-h-[200px]" data-testid="canvas-panel-code-editor">
                 <MonacoFileEditor
@@ -182,7 +183,7 @@ export function CanvasBodyRenderer({
             </div>
         );
     }
-    if (!viewingVersion && mode === 'edit') {
+    if (!viewingVersion && mode === 'edit' && !kind.isHtml) {
         return (
             <textarea
                 className="w-full h-full min-h-[200px] text-xs p-3 bg-transparent resize-none font-mono outline-none"

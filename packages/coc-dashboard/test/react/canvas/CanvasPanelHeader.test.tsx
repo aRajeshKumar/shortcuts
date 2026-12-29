@@ -133,24 +133,17 @@ describe('CanvasPanelHeader on a narrow and a wide panel', () => {
         expect(screen.getByTestId('canvas-panel-heading').contains(screen.getByTestId('canvas-panel-title'))).toBe(true);
     });
 
-    it('puts HTML safety and surface controls in the single header row', () => {
+    it('gives HTML only the Source/Rendered controls, with no Preview/Edit pair', () => {
         const onHtmlSurfaceChange = vi.fn();
         renderHeader({ kind: { ...kind, isHtml: true }, onHtmlSurfaceChange });
         const heading = screen.getByTestId('canvas-panel-heading');
         const header = heading.parentElement!;
-        expect(header.contains(screen.getByTestId('html-artifact-notice'))).toBe(true);
+        expect(screen.queryByTestId('canvas-panel-mode-preview')).toBeNull();
+        expect(screen.queryByTestId('canvas-panel-mode-edit')).toBeNull();
         expect(header.contains(screen.getByTestId('html-artifact-source'))).toBe(true);
         expect(header.contains(screen.getByTestId('html-artifact-rendered'))).toBe(true);
         fireEvent.click(screen.getByTestId('html-artifact-source'));
         expect(onHtmlSurfaceChange).toHaveBeenCalledWith('source');
-    });
-
-    it('keeps the HTML safety notice accessible as a compact icon when narrow', () => {
-        width = 375;
-        renderHeader({ kind: { ...kind, isHtml: true } });
-        const notice = screen.getByTestId('html-artifact-notice');
-        expect(notice.getAttribute('aria-label')).toBe('Sandboxed: scripts run without network or CoC access');
-        expect(notice.querySelector('svg')).toBeTruthy();
     });
 
     it('moves host actions into the same overflow on a narrow panel', () => {

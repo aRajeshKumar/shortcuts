@@ -12,7 +12,6 @@
     "reloadThisExtensionThisRestartsIts": "Reload this extension? This restarts its shared runtime in this conversation. Unsaved page input may be lost. Saved instance input and session files are kept. Other open canvases from this extension will refresh too. Running actions finish before reload. Actions are not replayed.",
     "openInTheCoCDesktopApp": "Open in the CoC desktop app",
     "loadingExtensionCanvas": "Loading extension canvas…",
-    "sandboxedScriptsRunWithoutNetworkOr": "Sandboxed: scripts run without network or CoC access",
     "unsupportedImageType": "Unsupported image type.",
     "resetZoom": "Reset zoom",
     "pickAYColumnToDraw": "Pick a Y column to draw a chart.",

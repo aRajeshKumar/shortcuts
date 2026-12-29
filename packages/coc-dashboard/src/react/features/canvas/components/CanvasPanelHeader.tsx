@@ -82,7 +82,8 @@ export function CanvasPanelHeader({
     const iconBtn = narrow ? `${ICON_BTN_CLASS} ${tap}` : ICON_BTN_CLASS;
     const canExport = !!canvas && !isCopilotExtension;
     const canShare = !!share && !viewingVersion;
-    const hasModeToggle = !viewingVersion && !kind.isExcalidraw && !kind.isKusto && !kind.isImage && !isCopilotExtension;
+    // HTML edits from its Source surface, so it needs no Preview/Edit pair.
+    const hasModeToggle = !viewingVersion && !kind.isExcalidraw && !kind.isKusto && !kind.isImage && !kind.isHtml && !isCopilotExtension;
     const menuItems: OverflowMenuItem[] = [];
     if (narrow) menuItems.push(...headerOverflowItems);
     if (narrow && hasModeToggle) {
@@ -295,28 +296,11 @@ export function CanvasPanelHeader({
                     </button>
                 </div>
             )}
-            {kind.isHtml && (viewingVersion || mode === 'preview') && (
-                <>
-                    <span
-                        className={narrow
-                            ? 'inline-flex h-[26px] w-[26px] shrink-0 items-center justify-center text-ink-faint'
-                            : 'min-w-0 max-w-[240px] truncate text-[10px] text-ink-faint'}
-                        title={tr('canvas.sandboxedScriptsRunWithoutNetworkOr')}
-                        aria-label={narrow ? tr('canvas.sandboxedScriptsRunWithoutNetworkOr') : undefined}
-                        data-testid="html-artifact-notice"
-                    >
-                        {narrow ? (
-                            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                                <rect x="3.5" y="7" width="9" height="6.5" rx="1.5" stroke="currentColor" />
-                                <path d="M5.5 7V5.25a2.5 2.5 0 015 0V7" stroke="currentColor" strokeLinecap="round" />
-                            </svg>
-                        ) : tr('canvas.sandboxedScriptsRunWithoutNetworkOr')}
-                    </span>
-                    <div className="flex shrink-0 overflow-hidden rounded-md border border-line dark:border-line-dark">
-                        {htmlSurfaceTab('source', tr('canvas.source'))}
-                        {htmlSurfaceTab('rendered', tr('canvas.rendered'))}
-                    </div>
-                </>
+            {kind.isHtml && (
+                <div className="flex shrink-0 overflow-hidden rounded-md border border-line dark:border-line-dark">
+                    {htmlSurfaceTab('source', tr('canvas.source'))}
+                    {htmlSurfaceTab('rendered', tr('canvas.rendered'))}
+                </div>
             )}
             {narrow && canExport && exporter.exportStatus && (
                 <span className="text-[10px] text-ink-faint px-1" data-testid="canvas-panel-export-status">{exporter.exportStatus}</span>

@@ -31,7 +31,8 @@ const jobs = Object.entries(loadWorkflow().jobs).map(([name, job]) => ({
     linux: runsOnLinux(job),
     steps: expandedSteps(job).map((step) => ({ step, text: dump([step], { lineWidth: -1 }) })),
 }));
-const parseSteps = (job) => job.steps.map(({ text }) => text);
+const parseSteps = (job) => job.steps.map(({ text }) => text.includes("scripts/ci/apt-install.sh")
+    ? `${text}\n${readFileSync(new URL("./ci/apt-install.sh", import.meta.url), "utf8")}` : text);
 /** The `run` script of the first step in `jobName` whose name matches. */
 function runOf(jobName, name) {
     const found = jobs.find((job) => job.name === jobName).steps.find(({ step }) => name.test(step.name ?? ""));
@@ -173,13 +174,13 @@ for (const failures of [0, 1, 2, 3]) {
     });
 }
 
-function runZstdSetup(updateFailures = 0, installFailures = 0) {
+function runZstdSetup(updateFailures = 0, installFailures = 0, hang = false) {
     const script = runOf("e2e", /^Install zstd for cache archive compatibility$/);
     const dir = mkdtempSync(join(tmpdir(), "e2e-zstd-"));
     try {
         const stateFile = join(dir, "state.json");
         const logFile = join(dir, "calls.jsonl");
-        writeFileSync(stateFile, JSON.stringify({ updateFailures, installFailures, ready: false }));
+        writeFileSync(stateFile, JSON.stringify({ updateFailures, installFailures, ready: false, hang }));
         writeFileSync(logFile, "");
         const stub = `#!/usr/bin/env node
 const fs = require('node:fs');
@@ -194,12 +195,30 @@ if (command === 'update') {
     if (!state.ready && args.includes('APT::Update::Error-Mode=any')) code = 100;
 } else if (!state.ready || state.installFailures-- > 0) code = 100;
 fs.writeFileSync(process.env.STATE_FILE, JSON.stringify(state));
-process.exit(code);
+if (state.hang) {
+    state.hang = false;
+    state.dirty = true;
+    fs.writeFileSync(process.env.STATE_FILE, JSON.stringify(state));
+    setInterval(() => {}, 1000);
+} else process.exit(code);
 `;
         writeFileSync(join(dir, "apt-get"), stub);
         writeFileSync(join(dir, "sleep"), `#!/usr/bin/env node
 require('node:fs').appendFileSync(process.env.LOG_FILE, JSON.stringify(['sleep', ...process.argv.slice(2)]) + '\\n');
 `);
+        writeFileSync(join(dir, "dpkg"), `#!/usr/bin/env node
+const fs = require('node:fs');
+const state = JSON.parse(fs.readFileSync(process.env.STATE_FILE, 'utf8'));
+if (state.dirty) {
+    fs.appendFileSync(process.env.LOG_FILE, JSON.stringify(['repair']) + '\\n');
+    state.dirty = false;
+    fs.writeFileSync(process.env.STATE_FILE, JSON.stringify(state));
+}
+`);
+        chmodSync(join(dir, "dpkg"), 0o755);
+        // Use real GNU timeout with a short budget so a hanging apt is killed.
+        writeFileSync(join(dir, "timeout"), "#!/bin/sh\nshift 2\nexec /usr/bin/timeout --kill-after=0.1s 2s \"$@\"\n");
+        chmodSync(join(dir, "timeout"), 0o755);
         chmodSync(join(dir, "apt-get"), 0o755);
         chmodSync(join(dir, "sleep"), 0o755);
         const result = spawnSync("sh", ["-e", "-c", script], {
@@ -214,7 +233,7 @@ require('node:fs').appendFileSync(process.env.LOG_FILE, JSON.stringify(['sleep',
     }
 }
 
-const skipShell = process.platform === "win32" ? "apt bootstrap runs in Linux containers" : false;
+const skipShell = process.platform !== "linux" ? "apt bootstrap requires Linux and GNU timeout" : false;
 
 test("zstd setup succeeds without sleeping when mirrors are available", { skip: skipShell }, () => {
     const { status, calls } = runZstdSetup();
@@ -240,7 +259,17 @@ for (const [phase, updateFailures, installFailures] of [["update", 10, 0], ["ins
         const { status, calls } = runZstdSetup(updateFailures, installFailures);
         assert.equal(status, 1);
         assert.equal(calls.filter(([command]) => command === phase).length, 3);
-        assert.deepEqual(calls.filter(([command]) => command === "sleep"), [["sleep", "10"], ["sleep", "20"]]);
+        assert.deepEqual(calls.filter(([command]) => command === "sleep"), [["sleep", "2"], ["sleep", "4"]]);
         if (phase === "update") assert.equal(calls.filter(([command]) => command === "install").length, 0);
     });
 }
+
+test("zstd setup kills a hanging first attempt and succeeds on the second", { skip: skipShell }, () => {
+    const { status, calls } = runZstdSetup(0, 0, true);
+    assert.equal(status, 0);
+    assert.deepEqual(calls.map(([command]) => command), ["update", "sleep", "repair", "update", "install"]);
+    for (const call of calls.filter(([command]) => !["sleep", "repair"].includes(command))) {
+        assert.ok(call.includes("Acquire::http::Timeout=15"));
+        assert.ok(call.includes("Acquire::https::Timeout=15"));
+    }
+});

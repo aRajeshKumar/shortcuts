@@ -58,6 +58,23 @@ describe('buildAwaySummary', () => {
         expect(summary.lead).toBe('1 finished and 1 needs you.');
     });
 
+    it('shows only a two-line failure reason and drops a request ID clipped by the preview', () => {
+        const failure = 'Error: Copilot SDK error: Copilot session error: You have exceeded your monthly quota (Request ID: abc-123)\nRetry next month.';
+        const summary = buildAwaySummary([
+            result(1, 10, ci('failed', { reason: failure })),
+            result(2, 20, { title: 'Docs', outcome: 'completed', summary: 'Done', thread: { threadId: 't3' } }),
+        ], T0, T0 + 3600_000)!;
+        expect(summary.rows[0].line).toBe('You have exceeded your monthly quota');
+        expect(summary.rows[0].updates[0].text).toBe(failure);
+
+        const clipped = `Error: Copilot SDK error: Copilot session error: You have exceeded your monthly quota (Request ID: ${'x'.repeat(200)})\nRetry next month.`;
+        const clippedSummary = buildAwaySummary([
+            result(1, 10, ci('failed', { reason: clipped })),
+            result(2, 20, { title: 'Docs', outcome: 'completed', summary: 'Done', thread: { threadId: 't3' } }),
+        ], T0, T0 + 3600_000)!;
+        expect(clippedSummary.rows[0].line).toBe('You have exceeded your monthly quota');
+    });
+
     it('stops at a message the user typed, at the return time, and at a reply still streaming', () => {
         expect(buildAwaySummary([result(1, 10, ci('completed')), typed(2, 11), result(3, 12, ci('completed'))], T0, T0 + 3600_000)).toBeNull();
         expect(buildAwaySummary(turns, T0 + 5 * 60_000, T0 + 15 * 60_000)).toBeNull();

@@ -146,9 +146,18 @@ fn restart_state(metadata: &Value) -> Value {
 
 fn plain_failure(value: &Value) -> Value {
     let Some(message) = value.as_str().filter(|s| !s.is_empty()) else { return value.clone() };
+    let wrapper = Regex::with_flags(
+        r"^(?:Error:\s*)?(?:Copilot SDK error|Copilot session error|Execution failed):\s*",
+        "i",
+    )
+    .expect("valid chat failure wrapper");
+    let mut plain = message;
+    while let Some(hit) = wrapper.find(plain) {
+        plain = &plain[hit.end()..];
+    }
     let re = Regex::with_flags(r"^\s*(?:Error:\s*)?(?:[\w .-]*? error:\s*)?Working directory\s+(.+?)\s+does not exist or is not a directory\.?\s*$", "i").expect("valid sandbox error");
-    if let Some(hit) = re.find(message) {
-        let directory = &message[hit.group(1).unwrap()];
+    if let Some(hit) = re.find(plain) {
+        let directory = &plain[hit.group(1).unwrap()];
         if Regex::with_flags(r"[\\/]sandboxes[\\/]sb[0-9a-f]+(?:[\\/]|$)", "i")
             .expect("valid sandbox path")
             .find(directory)
@@ -157,7 +166,7 @@ fn plain_failure(value: &Value) -> Value {
             return Value::String(SANDBOX_CLOSED.into());
         }
     }
-    value.clone()
+    Value::String(plain.into())
 }
 
 fn tool_status(name: &Value, args: &Value) -> Value {

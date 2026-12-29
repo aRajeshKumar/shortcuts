@@ -8,6 +8,7 @@
 import { parseThreadResultPayload, THREAD_RESULT_PREFIX, threadResultEntries } from '@plusplusoneplusplus/coc-shared/coc';
 import { isTypedTurn, relayPreview } from './relayMessages';
 import type { RelayThreadRef } from './relayThreadContext';
+import { statusLine } from '../../projects-shell/projectsModel';
 import { locale, tr } from '../../../../i18n';
 
 export type AwayGroup = 'needsYou' | 'done' | 'working';
@@ -212,7 +213,7 @@ export function buildAwaySummary(
         row.group = awayGroup(latest?.outcome);
         // What the thread said last: a run's result over a pull request event.
         const said = [...row.updates].reverse().find(u => u.outcome !== 'running' && u.text) ?? latest;
-        const line = relayPreview(said?.text);
+        const line = statusLine(relayPreview(said?.text));
         if (line) row.line = line;
     }
     const order = (group: AwayGroup) => AWAY_GROUPS.indexOf(group);

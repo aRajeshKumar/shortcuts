@@ -36,3 +36,22 @@ fn draft_limit_counts_utf8_bytes_and_folder_limit_counts_utf16_units() {
         "first second"
     );
 }
+
+#[test]
+fn chat_failure_drops_only_leading_provider_wrappers() {
+    let raw =
+        "Error: Copilot SDK error: Copilot session error: You have exceeded your monthly quota";
+    assert_eq!(
+        call("plainChatFailure", &json!([raw])).unwrap(),
+        "You have exceeded your monthly quota"
+    );
+    let missing = "Error: Copilot SDK error: Working directory /work/app does not exist or is not a directory.";
+    assert_eq!(
+        call("plainChatFailure", &json!([missing])).unwrap(),
+        "Working directory /work/app does not exist or is not a directory."
+    );
+    let ordinary_error = "Error: rate limited";
+    assert_eq!(call("plainChatFailure", &json!([ordinary_error])).unwrap(), ordinary_error);
+    let ordinary = "The reply mentioned Copilot SDK error: but did not fail.";
+    assert_eq!(call("plainChatFailure", &json!([ordinary])).unwrap(), ordinary);
+}

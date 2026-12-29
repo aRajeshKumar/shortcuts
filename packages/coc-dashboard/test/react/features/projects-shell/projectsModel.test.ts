@@ -341,7 +341,13 @@ describe('statusLine', () => {
         expect(statusLine(undefined)).toBe('');
         expect(statusLine('Error: Copilot SDK error: Working directory /Users/me/.coc/sandboxes/sb2e6889b7f881 does not exist or is not a directory.'))
             .toBe("This thread's sandbox was closed. Start a new thread to continue.");
+        expect(statusLine('Error: Copilot SDK error: Copilot session error: You have exceeded your monthly quota (Request ID: abc-123)'))
+            .toBe('You have exceeded your monthly quota');
+        expect(statusLine('Error: Copilot SDK error: Copilot session error: You have exceeded your monthly quota (Request ID: abc…'))
+            .toBe('You have exceeded your monthly quota');
         expect(statusLine('Plain text stays')).toBe('Plain text stays');
+        expect(statusLine('A reply mentioning Copilot SDK error: stays intact (Request ID: not-diagnostic)'))
+            .toBe('A reply mentioning Copilot SDK error: stays intact');
     });
 });
 

@@ -5,7 +5,7 @@ export { SANDBOX_CLOSED_MESSAGE } from './generated-runtime-types';
 /** `Error: Copilot SDK error: Working directory <sandbox folder> does not exist or is not a directory.` */
 const MISSING_SANDBOX_DIRECTORY = /^\s*(?:Error:\s*)?(?:[\w .-]*? error:\s*)?Working directory\s+(.+?)\s+does not exist or is not a directory\.?\s*$/i;
 const SANDBOX_FOLDER = /[\\/]sandboxes[\\/]sb[0-9a-f]+(?:[\\/]|$)/i;
-const CHAT_FAILURE_WRAPPER = /^(?:Copilot SDK error|Copilot session error|Execution failed):\s*/i;
+const CHAT_FAILURE_WRAPPER = /^(?:Error:\s*)?(?:Copilot SDK error|Copilot session error|Execution failed):\s*/i;
 
 /** A chat failure without repeated provider wrappers, with plain wording for an old closed-sandbox failure. */
 export function plainChatFailure<T extends string | undefined | null>(text: T): T | string {

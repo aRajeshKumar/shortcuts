@@ -843,6 +843,7 @@ export function statusLine(preview: string | undefined): string {
         .replace(/(\*\*|__)/g, '')
         .replace(/(^|\s)#{1,6}\s+/g, '$1')
         .replace(/^\s*(?:[-*>]|\d+\.)\s+/, '')
+        .replace(/\s*\(Request ID:[^)]*\)?\s*$/i, '')
         .replace(/\s+/g, ' ')
         .trim();
 }

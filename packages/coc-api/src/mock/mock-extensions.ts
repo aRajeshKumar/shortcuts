@@ -71,7 +71,7 @@ export function createMockExtensionService(
     data: MockExtensions, skills: MockSkillExtensions, mcp: MockMcpExtensions = createMockMcp(defaultMockMcp()),
     prompts: MockPromptExtensions = createMockPrompts(),
     llmTools: MockLlmToolExtensions = createMockLlmTools(),
-): Omit<ServiceImpl<typeof ExtensionService>, 'queryModel'> {
+): Omit<ServiceImpl<typeof ExtensionService>, 'queryModel' | 'createProviderSignIn' | 'getProviderSignIn' | 'deleteProviderSignIn'> {
     const e = data.enablement;
     const view = (x: Extension, projectId: string, chatId: string) => {
         const out = clone(ExtensionSchema, x);

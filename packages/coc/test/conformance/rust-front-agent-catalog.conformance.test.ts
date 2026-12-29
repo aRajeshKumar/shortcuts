@@ -13,6 +13,7 @@ import { createHash } from 'crypto';
 import { gzipSync } from 'zlib';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { fromJson } from '@bufbuild/protobuf';
+import { Code } from '@connectrpc/connect';
 import { ValueSchema } from '@bufbuild/protobuf/wkt';
 import { ExtensionKind, ExtensionService, ServerService, SettingScopeKind, SettingService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { writeFakeProgram } from '../helpers/fake-program';
@@ -141,6 +142,74 @@ describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped
         const failed = await post<Listed>('listExtensions', { ...PROVIDERS, providerQuota: true, refresh: true });
         expect(failed.extensions[0].agentProvider.quota?.error).toBe('not signed in');
     }, 60_000);
+
+    /** Copilot's terminal app, whose `login` ends as the file `login` says. */
+    const LOGIN = `
+        const fs = require('fs'), path = require('path');
+        const file = name => path.join(__dirname, name);
+        const end = (said, code) => { console.log(said); process.exit(code); };
+        if (process.argv.slice(2).join(' ') !== 'login --device-code' || !process.stdout.isTTY) {end('wrong start', 2);}
+        fs.appendFileSync(file('logins.log'), process.pid + '\\n');
+        console.log('To authenticate, visit https://github.com/login/device and enter code ABCD-1234');
+        console.log('Waiting for authorization...');
+        const poll = setInterval(() => {
+            if (!fs.existsSync(file('login'))) {return;}
+            clearInterval(poll);
+            const [how, who] = fs.readFileSync(file('login'), 'utf8').split(' ');
+            if (how === 'denied') {end('Login failed: Error: Unexpected error: access_denied', 1);}
+            process.stdout.write('System keychain unavailable. Store token in plaintext config file? (y/N) ');
+            process.stdin.once('data', answer => {
+                if (answer.toString().trim() !== 'y') {end('Login succeeded, but the token was not saved.', 1);}
+                fs.writeFileSync(file('copilot-env.json'), JSON.stringify({ FAKE_COPILOT_AUTH: 'user' }));
+                end('Signed in successfully as ' + who + '.', 0);
+            });
+        }, 50);
+    `;
+
+    it('signs in to Copilot with a code', async () => {
+        fs.writeFileSync(path.join(root, 'login.cjs'), LOGIN);
+        writeFakeProgram(path.join(dir, 'home/.coc/agents/copilot-1.0.0/node_modules/@github', `copilot-${PLATFORM}`, 'copilot'), path.join(root, 'login.cjs'));
+        const answer = path.join(root, 'login');
+        const logins = () => fs.readFileSync(path.join(root, 'logins.log'), 'utf8').trim().split('\n');
+        type SignIn = { id: string; state: string; userCode?: string; verificationUri?: string; expiresAt?: string; error?: string; account?: object };
+        const start = async () => (await post<{ signIn: SignIn }>('createProviderSignIn', { provider: 'copilot' })).signIn;
+        const get = async (id: string) => (await post<{ signIn: SignIn }>('getProviderSignIn', { id })).signIn;
+        const reach = async (id: string, state: string) => {
+            await expect.poll(async () => (await get(id)).state, { timeout: 30_000 }).toBe(`ACCOUNT_SIGN_IN_STATE_${state}`);
+            return get(id);
+        };
+
+        const first = await start();
+        const waiting = await reach(first.id, 'WAITING');
+        expect(waiting).toMatchObject({ provider: 'copilot', userCode: 'ABCD-1234', verificationUri: 'https://github.com/login/device' });
+        expect(Number(waiting.expiresAt)).toBeGreaterThan(Date.now());
+        // A second page follows the same one.
+        expect((await start()).id).toBe(first.id);
+        await post('deleteProviderSignIn', { id: first.id });
+        expect(await reach(first.id, 'FAILED')).toMatchObject({ error: 'Sign-in was cancelled.' });
+        const [pid] = logins();
+        const runs = () => { try { process.kill(Number(pid), 0); return true; } catch { return false; } };
+        await expect.poll(runs, { timeout: 10_000 }).toBe(false);
+
+        const ends = async (how: string) => {
+            const { id } = await start();
+            await reach(id, 'WAITING');
+            fs.writeFileSync(answer, how);
+            await expect.poll(async () => (await get(id)).state, { timeout: 30_000 }).toMatch(/DONE|FAILED/);
+            fs.rmSync(answer);
+            return get(id);
+        };
+        const { error } = await ends('denied');
+        expect(error).toBe('Sign-in was denied on GitHub.');
+        expect((await ends('ok other')).error).toBe('other signed in, but Copilot uses someone.');
+        const done = await ends('ok someone');
+        expect(done).toEqual({ id: done.id, provider: 'copilot', state: 'ACCOUNT_SIGN_IN_STATE_DONE', account: { name: 'someone', source: 'sign-in' } });
+        expect(logins()).toHaveLength(4);
+
+        await expect(ext().getProviderSignIn({ id: 'none' })).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(ext().deleteProviderSignIn({ id: 'none' })).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(ext().createProviderSignIn({ provider: 'claude' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    }, 120_000);
 
     it('lists whose account each one uses', async () => {
         const accounts = async (env: Record<string, string>) => {

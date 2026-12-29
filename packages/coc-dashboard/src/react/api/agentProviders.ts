@@ -4,7 +4,7 @@
  * caller holds.
  */
 
-import { ExtensionKind, type EffortTier, type Extension, type ProviderAccount } from '@plusplusoneplusplus/coc-api';
+import { AccountSignInState, ExtensionKind, type EffortTier, type Extension, type ProviderAccount, type ProviderSignIn } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from './coc-client';
 import type { AgentProviderStatus, AgentProvidersResponse, ModelQueryRequest, ProviderEffortTiersResponse, ProviderInstallStatus, ProviderModelQueryResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { Code, ConnectError } from '@connectrpc/connect';
@@ -27,6 +27,14 @@ type EffortTiersInput = Partial<Record<EffortTierKey, { model: string; reasoning
 
 export type ProviderAccounts = Record<string, ProviderAccount>;
 
+export interface ProviderSignInSession {
+    id: string;
+    status: { state: 'starting' | 'checking' }
+        | { state: 'waiting'; userCode: string; verificationUri: string; expiresAt: number }
+        | { state: 'done'; account: ProviderAccount }
+        | { state: 'failed'; error: string };
+}
+
 export interface AgentProvidersApi {
     /** Every provider, turned off or not, with its live status. */
     list(): Promise<AgentProvidersResponse>;
@@ -38,6 +46,10 @@ export interface AgentProvidersApi {
     queryModel(provider: string, request: ModelQueryRequest): Promise<ProviderModelQueryResponse>;
     /** The account of each provider that is turned on, by provider id. Starts their tools; an older server names none. */
     accounts(): Promise<ProviderAccounts>;
+    /** Starts signing in to a provider with a code, or answers the sign-in to it that runs. */
+    signIn(provider: string): Promise<ProviderSignInSession>;
+    getSignIn(id: string): Promise<ProviderSignInSession>;
+    cancelSignIn(id: string): Promise<void>;
     /** Each provider's own SDK check, turned-off providers too, by provider id. */
     sdkAvailability(): Promise<Record<string, { available: boolean; error?: string }>>;
 }
@@ -59,6 +71,18 @@ export function toProviderStatus(x: Extension): AgentProviderStatus {
         ...(p && INSTALL_STATUSES.has(p.installStatus) ? { installStatus: p.installStatus as ProviderInstallStatus } : {}),
         ...(p?.toolVersion ? { toolVersion: p.toolVersion } : {}),
     };
+}
+
+function toSignIn(signIn: ProviderSignIn | undefined): ProviderSignInSession {
+    if (!signIn) {throw new Error(tr('admin.theServerDidNotAnswerA'));}
+    const { id, state, account, error, userCode, verificationUri, expiresAt } = signIn;
+    switch (state) {
+        case AccountSignInState.WAITING: return { id, status: { state: 'waiting', userCode, verificationUri, expiresAt: Number(expiresAt) } };
+        case AccountSignInState.CHECKING: return { id, status: { state: 'checking' } };
+        case AccountSignInState.DONE: return { id, status: { state: 'done', account: account! } };
+        case AccountSignInState.FAILED: return { id, status: { state: 'failed', error } };
+        default: return { id, status: { state: 'starting' } };
+    }
 }
 
 function toTierMap(raw: Record<string, EffortTier>) {
@@ -91,6 +115,10 @@ export function agentProvidersApi(client: Pick<CocClient, 'options'>): AgentProv
             return Object.fromEntries((await statuses({ providerAccounts: true }))
                 .flatMap(x => x.agentProvider?.account ? [[keyOf(x), x.agentProvider.account]] : []));
         },
+
+        signIn: provider => call(target, async c => toSignIn((await c.createProviderSignIn({ provider })).signIn)),
+        getSignIn: id => call(target, async c => toSignIn((await c.getProviderSignIn({ id })).signIn)),
+        cancelSignIn: id => call(target, async c => { await c.deleteProviderSignIn({ id }); }),
 
         async sdkAvailability() {
             return Object.fromEntries((await statuses({ checkSdk: true }))

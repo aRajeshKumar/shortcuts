@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use coc_api::v1::{
-    AgentProvider, Effort, EffortTier, Extension, ExtensionKind, ListExtensionsRequest,
+    AgentProvider, CreateProviderSignInRequest, CreateProviderSignInResponse, Effort, EffortTier, Extension, ExtensionKind, ListExtensionsRequest,
     ListExtensionsResponse, Model, ProviderAccount, ProviderQuota, QueryModelRequest, QueryModelResponse,
     QuotaSnapshot, UpdateExtensionRequest,
 };
@@ -32,6 +32,8 @@ use crate::freehand;
 use crate::live_config;
 use crate::npm_registry::{self, Platform, Registry};
 use crate::one_shot::{OneShots, Question};
+use crate::prompt_completion::PromptCompletion;
+use crate::provider_sign_ins::{ProviderSignIns, COPILOT};
 use crate::rpc::{self, Upstream};
 
 const PREFIX: &str = "provider:";
@@ -390,6 +392,27 @@ impl Providers {
             _ => self.models(provider).await,
         }
     }
+}
+
+/// Start signing in to a provider, or answer the sign-in to it that runs.
+pub(crate) async fn sign_in(
+    node: Upstream,
+    catalog: AgentCatalog,
+    sign_ins: ProviderSignIns,
+    completion: Option<PromptCompletion>,
+    req: CreateProviderSignInRequest,
+) -> Result<CreateProviderSignInResponse, Answer> {
+    let id = known(&req.provider)?;
+    if id != COPILOT {
+        return Err(invalid(&format!("CoC can't sign in to {id}")));
+    }
+    let launch = Providers::ask(&node, &catalog, false).await?.provider(id)?.launch.clone();
+    let refused = |error: String| ConnectError::new(Code::FailedPrecondition, error);
+    if let Some(error) = &launch.error {
+        return Err(refused(error.clone()).into());
+    }
+    let sign_in = sign_ins.start_copilot(launch, catalog, completion).map_err(refused)?;
+    Ok(CreateProviderSignInResponse { sign_in: Some(sign_in) })
 }
 
 /// `id`, unless it is empty or no provider's.

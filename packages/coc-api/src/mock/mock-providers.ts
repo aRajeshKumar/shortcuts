@@ -1,7 +1,8 @@
 import { clone, create, type MessageInitShape } from '@bufbuild/protobuf';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import { ExtensionKind, ExtensionSchema, type ExtensionService, type Extension } from '../gen/coc/v1/extension_pb';
-import { EffortTierSchema, ModelSchema, ProviderAccountSchema, ProviderQuotaSchema, type AgentProviderSchema, type EffortTier, type Model } from '../gen/coc/v1/provider_pb';
+import { AccountSignInState } from '../gen/coc/v1/account_pb';
+import { EffortTierSchema, ModelSchema, ProviderAccountSchema, ProviderQuotaSchema, ProviderSignInSchema, type AgentProviderSchema, type EffortTier, type Model, type ProviderSignIn } from '../gen/coc/v1/provider_pb';
 
 /** A mock agent provider: what the fixtures hold. */
 export interface MockProvider {
@@ -18,7 +19,7 @@ const TIER_KEYS = ['very-low', 'low', 'medium', 'high'];
 const PATHS = ['agent_provider.enabled_models', 'agent_provider.model_efforts', 'agent_provider.effort_tiers'];
 
 type Inner = Pick<ServiceImpl<typeof ExtensionService>, 'listExtensions' | 'getExtension' | 'installExtension' | 'updateExtension' | 'deleteExtension'>;
-type Methods = Inner & Pick<ServiceImpl<typeof ExtensionService>, 'queryModel'>;
+type Methods = Inner & Pick<ServiceImpl<typeof ExtensionService>, 'queryModel' | 'createProviderSignIn' | 'getProviderSignIn' | 'deleteProviderSignIn'>;
 
 /**
  * ExtensionService's agent providers (EXTENSION_KIND_PROVIDER) over the mock
@@ -29,6 +30,11 @@ export function createMockProviders(providers: MockProvider[], defaultProvider: 
     const disabledModels = new Map<string, Set<string>>();
     const modelEfforts = new Map<string, Record<string, string>>();
     const effortTiers = new Map<string, Record<string, EffortTier>>();
+    let signIn: ProviderSignIn | undefined;
+    const signInOf = (id: string) => {
+        if (!signIn || signIn.id !== id) {throw new ConnectError('unknown sign-in', Code.NotFound);}
+        return signIn;
+    };
     const byId = (id: string) => {
         const found = providers.find(p => p.id === id);
         if (!found) {throw new ConnectError(`unknown provider ${id}`, Code.NotFound);}
@@ -110,6 +116,25 @@ export function createMockProviders(providers: MockProvider[], defaultProvider: 
         deleteExtension: (req, context) => {
             if (isProviderId(req.id)) {throw new ConnectError('providers are built in; turn one off in settings instead', Code.InvalidArgument);}
             return inner.deleteExtension(req, context);
+        },
+        createProviderSignIn: (req) => {
+            if (req.provider !== 'copilot') {throw new ConnectError(`CoC can't sign in to ${req.provider}`, Code.InvalidArgument);}
+            signIn = create(ProviderSignInSchema, {
+                id: crypto.randomUUID(), provider: req.provider, state: AccountSignInState.WAITING,
+                userCode: 'ABCD-1234', verificationUri: 'https://github.com/login/device', expiresAt: BigInt(Date.now() + 15 * 60_000),
+            });
+            return { signIn };
+        },
+        // The first look at it finds it approved.
+        getProviderSignIn: (req) => {
+            const { id, provider } = signInOf(req.id);
+            signIn = create(ProviderSignInSchema, { id, provider, state: AccountSignInState.DONE, account: { name: 'octocat', source: 'sign-in' } });
+            return { signIn };
+        },
+        deleteProviderSignIn: (req) => {
+            signInOf(req.id);
+            signIn = undefined;
+            return {};
         },
         queryModel: (req) => {
             byId(req.provider);

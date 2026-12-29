@@ -271,6 +271,8 @@ struct Warm {
     scopes: WarmScopes,
     /// By key, with the generation the start belongs to.
     starts: HashMap<String, (u64, Start)>,
+    /// A CLI of this generation or an older one takes no further turn.
+    outdated: Option<u64>,
     /// Wakes for the next idle CLI.
     timer: Option<JoinHandle<()>>,
 }
@@ -326,6 +328,7 @@ impl CopilotClis {
             warm: Mutex::new(Warm {
                 scopes: WarmScopes::new(ttl, pinned),
                 starts: HashMap::new(),
+                outdated: None,
                 timer: None,
             }),
             trust: Mutex::new(()),
@@ -458,6 +461,20 @@ impl CopilotClis {
                 .map_err(|error| error.to_string())??;
         }
         Ok(())
+    }
+
+    /// Let no CLI that runs now take another turn, as the sign-in has changed. One
+    /// in a turn ends with it.
+    pub async fn renew(&self) {
+        let keys: Vec<String> = {
+            let mut warm = lock(&self.0.warm);
+            warm.outdated = warm.starts.values().map(|(generation, _)| *generation).max();
+            warm.starts.keys().cloned().collect()
+        };
+        for key in keys {
+            // Refused for one in a turn, which `release` ends.
+            let _ = self.evict_idle(&key).await;
+        }
     }
 
     /// Stop every parked CLI. One in a turn ends with this process.
@@ -638,6 +655,8 @@ impl CliLease {
         let Some(key) = self.key else { return stop(self.conn).await };
         let action = {
             let mut warm = lock(&self.clis.0.warm);
+            let generation = warm.starts.get(&key).map(|(generation, _)| *generation);
+            let keep = keep && generation > warm.outdated;
             let (action, changes) = warm.scopes.release(&key, keep, self.clis.now());
             self.clis.tell(changes);
             self.clis.schedule(&mut warm);

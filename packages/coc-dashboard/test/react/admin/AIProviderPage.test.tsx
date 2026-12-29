@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
     applyRuntimeConfigPatch: vi.fn(),
     fetchRemoteServers: vi.fn(),
     remoteAccounts: vi.fn(),
-    api: { accounts: vi.fn(), list: vi.fn(), sdkAvailability: vi.fn(), installProvider: vi.fn(), getProviderInstallStatus: vi.fn() },
+    api: { accounts: vi.fn(), list: vi.fn(), sdkAvailability: vi.fn(), installProvider: vi.fn(), getProviderInstallStatus: vi.fn(), signIn: vi.fn(), getSignIn: vi.fn(), cancelSignIn: vi.fn() },
 }));
 vi.mock('../../../src/react/api/settings', async original => ({ ...await original<object>(), updateServerConfig: mocks.updateServerConfig, checkClaudeProxy: mocks.checkClaudeProxy }));
 vi.mock('../../../src/react/api/agentProviders', async original => ({ ...await original<object>(), agentProvidersApi: (client: { options: { baseUrl?: string } }) =>
@@ -306,6 +306,78 @@ describe('accounts', () => {
         await show();
         await click('provider-open-copilot');
         expect(screen.getByTestId('provider-account-copilot').textContent).toBe(text);
+    });
+
+    describe('signing in to Copilot', () => {
+        const session = (status: object) => ({ id: 's', status });
+        const waiting = session({ state: 'waiting', userCode: 'ABCD-1234', verificationUri: 'https://github.com/login/device', expiresAt: Date.now() + 600_000 });
+        const step = () => within(screen.getByTestId('provider-sign-in-copilot')).getAllByRole('listitem').find(item => item.hasAttribute('aria-current'))?.textContent;
+        const poll = () => act(async () => { await vi.advanceTimersByTimeAsync(2_100); });
+        beforeEach(() => {
+            vi.useFakeTimers({ shouldAdvanceTime: true });
+            mocks.api.accounts.mockResolvedValue({ copilot: account(''), claude: account('') });
+            mocks.api.signIn.mockResolvedValue(session({ state: 'starting' }));
+            mocks.api.cancelSignIn.mockResolvedValue(undefined);
+        });
+
+        it('goes from the code to the checked account', async () => {
+            await show();
+            expect(screen.queryByTestId('btn-sign-in-claude')).toBeNull();
+            await click('btn-sign-in-copilot');
+            expect(step()).toBe('1Get a code');
+            expect(screen.getByTestId('provider-sign-in-copilot')).toHaveTextContent('keeps the sign-in in a plain file');
+            expect(mocks.api.signIn).not.toHaveBeenCalled();
+            await click('provider-sign-in-start');
+            expect(mocks.api.signIn).toHaveBeenCalledWith('copilot');
+            mocks.api.getSignIn.mockResolvedValue(waiting);
+            await poll();
+            expect(step()).toBe('2Approve on GitHub');
+            expect(screen.getByTestId('device-code')).toHaveTextContent('ABCD-1234');
+            mocks.api.getSignIn.mockResolvedValue(session({ state: 'checking' }));
+            await poll();
+            expect(step()).toBe('3Check the account');
+            mocks.api.getSignIn.mockResolvedValue(session({ state: 'done', account: account('sign-in', 'octocat') }));
+            mocks.api.accounts.mockResolvedValue({ copilot: account('sign-in', 'octocat') });
+            await poll();
+            expect(screen.queryByTestId('provider-sign-in-copilot')).toBeNull();
+            expect(addToast).toHaveBeenCalledWith('Signed in as octocat', 'success');
+            expect(status('copilot').textContent).toBe('Ready · octocat');
+            expect(mocks.fetchProviderQuota).toHaveBeenLastCalledWith(expect.anything(), true);
+        });
+
+        it('says why it failed and starts again', async () => {
+            mocks.api.signIn.mockRejectedValueOnce(new Error('refused')).mockResolvedValue(waiting);
+            mocks.api.getSignIn.mockResolvedValue(session({ state: 'failed', error: 'The code expired. Start again.' }));
+            await show();
+            await click('btn-sign-in-copilot');
+            await click('provider-sign-in-start');
+            expect(screen.getByRole('alert')).toHaveTextContent('refused');
+            await click('provider-sign-in-start');
+            expect(screen.queryByRole('alert')).toBeNull();
+            await poll();
+            expect(screen.getByRole('alert')).toHaveTextContent('The code expired. Start again.');
+            expect(step()).toBe('1Get a code');
+        });
+
+        it('changes the account, and stops when cancelled', async () => {
+            mocks.api.accounts.mockResolvedValue({ copilot: account('gh-cli', 'octocat') });
+            mocks.api.signIn.mockResolvedValue(waiting);
+            await show();
+            expect(screen.queryByTestId('btn-sign-in-copilot')).toBeNull();
+            await click('provider-open-copilot');
+            await click('btn-change-account-copilot');
+            await click('provider-sign-in-start');
+            await click('device-code-cancel');
+            expect(mocks.api.cancelSignIn).toHaveBeenCalledWith('s');
+            expect(screen.queryByTestId('provider-sign-in-copilot')).toBeNull();
+        });
+
+        it('is not offered when the environment decides the account', async () => {
+            mocks.api.accounts.mockResolvedValue({ copilot: account('environment', 'octocat', { variable: 'GH_TOKEN' }) });
+            await show();
+            await click('provider-open-copilot');
+            expect(screen.queryByTestId('btn-change-account-copilot')).toBeNull();
+        });
     });
 
     it('asks again on Refresh and after a provider is turned on', async () => {

@@ -204,6 +204,25 @@ async fn a_parked_cli_stops_when_idle_unless_pinned() {
 }
 
 #[tokio::test]
+async fn no_cli_from_before_a_sign_in_takes_another_turn() {
+    let setup = setup(node!(), &[]);
+    let (parked, running) = (setup.warm("parked").await, setup.warm("running").await);
+    let (parked_conn, running_conn) = (Arc::clone(parked.conn()), Arc::clone(running.conn()));
+    parked.release(true).await;
+    setup.clis.renew().await;
+    assert!(parked_conn.is_closed());
+    assert!(!running_conn.is_closed(), "its turn goes on");
+    running.release(true).await;
+    assert!(running_conn.is_closed());
+    // One that started since is kept as ever.
+    let new = setup.warm("running").await;
+    let new_conn = Arc::clone(new.conn());
+    new.release(true).await;
+    assert!(!new_conn.is_closed());
+    setup.clis.evict("running").await;
+}
+
+#[tokio::test]
 async fn a_start_that_cannot_work_says_why_and_leaves_nothing() {
     let setup = setup(node!(), &[]);
     let request = |folder: &str| CliRequest {

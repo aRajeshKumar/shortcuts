@@ -3,7 +3,8 @@
 //! built-in prompts (`built_in_prompts`), a repo's language servers
 //! (`language_servers`), skills with the folders they are read from (`skills`),
 //! a repo's MCP servers (`mcp_servers`) and the sign-ins to them (`mcp_auth`),
-//! and the agent providers (`agent_providers`).
+//! and the agent providers (`agent_providers`) with the sign-ins to them
+//! (`provider_sign_ins`).
 //!
 //! The rules are `coc_native_core`'s. Which data directory and which live settings
 //! apply is asked for on every call ([`Context`]).
@@ -17,8 +18,9 @@
 //! server's (`forwarded`).
 
 use coc_api::v1::{
-    DeleteExtensionRequest, DeleteExtensionResponse, Extension, ExtensionKind, ExtensionSetting,
-    GetExtensionRequest, GetExtensionResponse, InstallExtensionRequest, InstallExtensionResponse,
+    DeleteExtensionRequest, DeleteExtensionResponse, DeleteProviderSignInRequest,
+    DeleteProviderSignInResponse, Extension, ExtensionKind, ExtensionSetting,
+    GetExtensionRequest, GetExtensionResponse, GetProviderSignInRequest, GetProviderSignInResponse, InstallExtensionRequest, InstallExtensionResponse,
     ListExtensionsRequest, ListExtensionsResponse, LlmTool, LlmToolParam, LlmToolPolicy,
     UpdateExtensionRequest, UpdateExtensionResponse,
 };
@@ -92,10 +94,29 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
             Ok(InstallExtensionResponse { extension: Some(extension), ..Default::default() })
         }
     });
-    let (ask_node, models) = (node.clone(), OneShots::default());
+    let (ask_node, of, models) = (node.clone(), catalog.clone(), OneShots::default());
     registry.register_unary("coc.v1.ExtensionService/QueryModel", move |req| {
-        agent_providers::query_model(ask_node.clone(), catalog.clone(), models.clone(), req)
+        agent_providers::query_model(ask_node.clone(), of.clone(), models.clone(), req)
     });
+    if let Some(sign_ins) = &stores.provider_sign_ins {
+        let (of, ask_node) = (sign_ins.clone(), node.clone());
+        let (providers, completion) = (catalog.clone(), stores.prompt_completion.clone());
+        registry.register_unary("coc.v1.ExtensionService/CreateProviderSignIn", move |req| {
+            let (node, providers) = (ask_node.clone(), providers.clone());
+            agent_providers::sign_in(node, providers, of.clone(), completion.clone(), req)
+        });
+        let unknown = || Answer::from(ConnectError::new(Code::NotFound, "unknown sign-in"));
+        let of = sign_ins.clone();
+        registry.register_unary("coc.v1.ExtensionService/GetProviderSignIn", move |req: GetProviderSignInRequest| {
+            let sign_in = of.get(&req.id).ok_or_else(unknown);
+            async { Ok(GetProviderSignInResponse { sign_in: Some(sign_in?) }) }
+        });
+        let of = sign_ins.clone();
+        registry.register_unary("coc.v1.ExtensionService/DeleteProviderSignIn", move |req: DeleteProviderSignInRequest| {
+            let found = of.cancel(&req.id);
+            async move { if found { Ok(DeleteProviderSignInResponse {}) } else { Err(unknown()) } }
+        });
+    }
     let delete_node = node.clone();
     registry.register_unary("coc.v1.ExtensionService/DeleteExtension", move |req| {
         delete_extension(delete_node.clone(), mcp.clone(), skills.clone(), req)

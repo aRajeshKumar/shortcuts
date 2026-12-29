@@ -77,6 +77,8 @@ enum AccountSignInState {
   ACCOUNT_SIGN_IN_STATE_WAITING = 2;
   ACCOUNT_SIGN_IN_STATE_DONE = 3;
   ACCOUNT_SIGN_IN_STATE_FAILED = 4;
+  // Approved; its account is being checked. Only for a ProviderSignIn.
+  ACCOUNT_SIGN_IN_STATE_CHECKING = 5;
 }
 
 // A device-code sign-in in progress (GitHub OAuth or `az login`).

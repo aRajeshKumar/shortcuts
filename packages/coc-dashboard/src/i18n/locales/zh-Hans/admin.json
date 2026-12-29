@@ -1050,5 +1050,16 @@
     "accountFromEnvironment": "来自 CoC 的环境变量",
     "updateCoCToSeeAccounts": "更新该计算机上的 CoC 以查看其账户",
     "accountsOnYourOtherComputers": "其他计算机上的账户",
-    "computer": "计算机"
+    "computer": "计算机",
+    "changeAccount": "更换账户",
+    "checkingTheAccount": "已批准。正在检查账户…",
+    "stepGetACode": "获取代码",
+    "stepApproveOnGitHub": "在 GitHub 上批准",
+    "stepCheckTheAccount": "检查账户",
+    "signInToName": "登录 {{name}}",
+    "signInToNameOnComputer": "在 {{computer}} 上登录 {{name}}",
+    "firstSignInDownloads": "首次登录时，CoC 会下载 {{name}} 用来登录的程序，可能需要一分钟。",
+    "nextCoCChecksTheAccount": "请确认 GitHub 页面上显示的是您要用的账户。接下来 CoC 会自动检查账户。",
+    "codeToEnterOnGitHub": "您会得到一个短代码，在这台计算机或手机上的 GitHub 页面输入。",
+    "signInKeptInAFile": "在没有钥匙串的计算机上，{{name}} 会把登录信息保存在普通文件中。"
 }

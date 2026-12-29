@@ -241,10 +241,15 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
         void loadQuota(true);
     }, [loadStatuses, loadAccounts, loadQuota]);
 
+    const signedIn = useCallback((login: string) => {
+        addToast(tr('admin.signedInAsLogin', { login }), 'success');
+        refresh();
+    }, [addToast, refresh]);
+
     return {
         settings, update, setProviderEnabled, saving, restartPending,
         availability, installStatuses, installErrors, toolVersions, accounts, install,
-        quotaData, quotaLoading, quotaError, refresh, testProxy,
+        quotaData, quotaLoading, quotaError, refresh, signedIn, testProxy,
         hydrate,
     };
 }

@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package coc.v1;
 
+import "coc/v1/account.proto";
+
 // Agent providers and their models, served by ExtensionService
 // (EXTENSION_KIND_PROVIDER).
 
@@ -69,6 +71,24 @@ message ProviderAccount {
   string variable = 3;
   // Set when the account could not be read; the other fields are then empty.
   string error = 4;
+}
+
+// A sign-in to a provider with a code, which the provider's own tool runs on
+// this server. It is gone when the server restarts.
+message ProviderSignIn {
+  string id = 1;
+  // "copilot".
+  string provider = 2;
+  // FAILED: `error` says why, and the account of before is still in use.
+  AccountSignInState state = 3;
+  // WAITING: the code to enter at `verification_uri`.
+  string user_code = 4;
+  string verification_uri = 5;
+  // Milliseconds since the epoch.
+  int64 expires_at = 6;
+  // DONE: the account that chats use from now on.
+  ProviderAccount account = 7;
+  string error = 8;
 }
 
 // A provider account's quota, from the server's quota cache.

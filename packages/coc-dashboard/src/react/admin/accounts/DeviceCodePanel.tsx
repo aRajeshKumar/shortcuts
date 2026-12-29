@@ -9,7 +9,7 @@ const POLL_MS = 2000;
 
 interface DeviceSession {
     id: string;
-    status: { state: 'waiting'; userCode: string; verificationUri: string; expiresAt: number } | { state: 'starting' | 'done' | 'failed' };
+    status: { state: 'waiting'; userCode: string; verificationUri: string; expiresAt: number } | { state: 'starting' | 'checking' | 'done' | 'failed' };
 }
 
 /**
@@ -73,7 +73,7 @@ export function DeviceCodePanel<S extends DeviceSession>({ api, session, onDone,
                         </form>
                     </>}
                     <div className="ar-hint">{tr('admin.waitingForApprovalTheCodeExpires', { expiresAt: Math.ceil(secondsLeft(status.expiresAt, now) / 60) })}</div>
-                </> : <div className="ar-hint">{tr('admin.startingSignIn')}</div>}
+                </> : <div className="ar-hint">{status.state === 'checking' ? tr('admin.checkingTheAccount') : tr('admin.startingSignIn')}</div>}
             </div>
             <div className="ar-control" style={{ gap: 6 }}>
                 {status.state === 'waiting' && status.userCode && (

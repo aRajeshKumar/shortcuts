@@ -30,6 +30,7 @@ use crate::phone_ports::PhonePorts;
 use crate::pr_watches::PrWatches;
 use crate::project_replies::ProjectReplies;
 use crate::prompt_completion::PromptCompletion;
+use crate::provider_sign_ins::ProviderSignIns;
 use crate::remote_servers::RemoteServers;
 use crate::running_work::RunningWork;
 use crate::sandboxes::Sandboxes;
@@ -84,6 +85,7 @@ pub struct Stores {
     pub mcp_client: Option<McpClients>,
     pub mcp_sign_ins: Option<McpSignIns>,
     pub agent_catalog: Option<AgentCatalog>,
+    pub provider_sign_ins: Option<ProviderSignIns>,
     /// With `agent_catalog`.
     pub transforms: Option<Transforms>,
     /// With `agent_catalog` and the chat database.
@@ -255,6 +257,7 @@ impl Stores {
             canvas_extensions: Some(canvas_extensions),
             prompt_completion: Some(PromptCompletion::new(chats.clone(), agent_catalog.clone())),
             agent_catalog: Some(agent_catalog),
+            provider_sign_ins: Some(ProviderSignIns::default()),
             remote_servers: Some(remote_servers),
             mcp_sign_ins: Some(McpSignIns::default()),
             peer_channel: Some(peer_channel),

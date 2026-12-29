@@ -1064,5 +1064,16 @@
     "accountFromEnvironment": "From CoC's environment",
     "updateCoCToSeeAccounts": "Update CoC there to see its accounts",
     "accountsOnYourOtherComputers": "Accounts on your other computers",
-    "computer": "Computer"
+    "computer": "Computer",
+    "changeAccount": "Change account",
+    "checkingTheAccount": "Approved. Checking the account…",
+    "stepGetACode": "Get a code",
+    "stepApproveOnGitHub": "Approve on GitHub",
+    "stepCheckTheAccount": "Check the account",
+    "signInToName": "Sign in to {{name}}",
+    "signInToNameOnComputer": "Sign in to {{name}} on {{computer}}",
+    "firstSignInDownloads": "The first time, CoC downloads the program that {{name}} signs in with. That can take a minute.",
+    "nextCoCChecksTheAccount": "Check that GitHub's page names the account you want. Next, CoC checks the account by itself.",
+    "codeToEnterOnGitHub": "You'll get a short code to enter on GitHub, on this computer or your phone.",
+    "signInKeptInAFile": "On a computer without a keychain, {{name}} keeps the sign-in in a plain file."
 }

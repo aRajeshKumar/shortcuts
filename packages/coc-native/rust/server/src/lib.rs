@@ -117,6 +117,7 @@ pub mod pr_watches;
 mod project_clones;
 pub mod project_replies;
 pub mod prompt_completion;
+pub mod provider_sign_ins;
 pub mod proxy;
 mod proxy_check;
 mod pull_request_lookup;
@@ -473,6 +474,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         if let Some(terminals) = &stores.chat_terminals {
                             terminals.connect(&node);
                             terminals.run_agents(&turns_here.turns, &local);
+                        }
+                        if let Some(sign_ins) = &stores.provider_sign_ins {
+                            sign_ins.connect(&turns_here.copilot);
                         }
                         if let Some(servers) = &stores.language_servers {
                             servers.connect(&node);

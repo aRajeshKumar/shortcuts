@@ -456,6 +456,15 @@ impl PromptCompletion {
         reply.ok().map(|reply| reply.text)
     }
 
+    /// Let the CLI kept for this go, as the sign-in has changed.
+    pub(crate) async fn renew(&self) {
+        let kept = self.0.cli.lock().await.take();
+        // One that answers now goes with its answer.
+        if let Some(cli) = kept.and_then(Arc::into_inner) {
+            cli.stop().await;
+        }
+    }
+
     /// The CLI kept for this, started when there is none that runs.
     async fn cli(&self, node: &Upstream) -> Result<Arc<CopilotCli>, String> {
         let mut kept = self.0.cli.lock().await;

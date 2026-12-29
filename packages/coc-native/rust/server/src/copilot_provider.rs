@@ -303,6 +303,16 @@ impl CopilotProvider {
         Self { clis, chats, home, shared, questions, wsl, terminals: Terminals::default() }
     }
 
+    /// The program that signs in: the terminal app, installed the first time.
+    pub(crate) async fn sign_in_program(&self) -> Result<PathBuf, String> {
+        terminal::program(&self.home, &self.clis.version().await?).await
+    }
+
+    /// The account has changed: [`CopilotClis::renew`].
+    pub(crate) async fn renew(&self) {
+        self.clis.renew().await;
+    }
+
     /// A CLI in `folder` for one job alone.
     async fn cli_in(&self, folder: &str) -> Result<CliLease, String> {
         let wsl = self.wsl.find("copilot", folder).await?;

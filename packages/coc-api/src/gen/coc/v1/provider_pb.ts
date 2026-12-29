@@ -4,13 +4,15 @@
 
 import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { AccountSignInState } from "./account_pb";
+import { file_coc_v1_account } from "./account_pb";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file coc/v1/provider.proto.
  */
 export const file_coc_v1_provider: GenFile = /*@__PURE__*/
-  fileDesc("ChVjb2MvdjEvcHJvdmlkZXIucHJvdG8SBmNvYy52MSKSBgoNQWdlbnRQcm92aWRlchIRCglhdmFpbGFibGUYASABKAgSGgoSdW5hdmFpbGFibGVfcmVhc29uGAIgASgJEh0KBm1vZGVscxgDIAMoCzINLmNvYy52MS5Nb2RlbBIVCg1kZWZhdWx0X21vZGVsGAQgASgJEg4KBmxvY2tlZBgFIAEoCBIWCg5pbnN0YWxsX3N0YXR1cxgGIAEoCRIVCg1pbnN0YWxsX2Vycm9yGAcgASgJEikKBXF1b3RhGAggASgLMhUuY29jLnYxLlByb3ZpZGVyUXVvdGFIAIgBARIVCg1zZGtfYXZhaWxhYmxlGAkgASgIEhEKCXNka19lcnJvchgKIAEoCRIWCg5lbmFibGVkX21vZGVscxgLIAMoCRI+Cg1tb2RlbF9lZmZvcnRzGAwgAygLMicuY29jLnYxLkFnZW50UHJvdmlkZXIuTW9kZWxFZmZvcnRzRW50cnkSPAoMZWZmb3J0X3RpZXJzGA0gAygLMiYuY29jLnYxLkFnZW50UHJvdmlkZXIuRWZmb3J0VGllcnNFbnRyeRJLChRlZmZvcnRfdGllcl9kZWZhdWx0cxgOIAMoCzItLmNvYy52MS5BZ2VudFByb3ZpZGVyLkVmZm9ydFRpZXJEZWZhdWx0c0VudHJ5EhQKDHRvb2xfdmVyc2lvbhgPIAEoCRItCgdhY2NvdW50GBAgASgLMhcuY29jLnYxLlByb3ZpZGVyQWNjb3VudEgBiAEBGjMKEU1vZGVsRWZmb3J0c0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEaRgoQRWZmb3J0VGllcnNFbnRyeRILCgNrZXkYASABKAkSIQoFdmFsdWUYAiABKAsyEi5jb2MudjEuRWZmb3J0VGllcjoCOAEaTQoXRWZmb3J0VGllckRlZmF1bHRzRW50cnkSCwoDa2V5GAEgASgJEiEKBXZhbHVlGAIgASgLMhIuY29jLnYxLkVmZm9ydFRpZXI6AjgBQggKBl9xdW90YUIKCghfYWNjb3VudCJQCg9Qcm92aWRlckFjY291bnQSDAoEbmFtZRgBIAEoCRIOCgZzb3VyY2UYAiABKAkSEAoIdmFyaWFibGUYAyABKAkSDQoFZXJyb3IYBCABKAkiSAoNUHJvdmlkZXJRdW90YRIoCglzbmFwc2hvdHMYASADKAsyFS5jb2MudjEuUXVvdGFTbmFwc2hvdBINCgVlcnJvchgCIAEoCSLUAQoNUXVvdGFTbmFwc2hvdBIMCgR0eXBlGAEgASgJEhEKCXVubGltaXRlZBgCIAEoCBIVCg11c2VkX3JlcXVlc3RzGAMgASgBEhwKFGVudGl0bGVtZW50X3JlcXVlc3RzGAQgASgBEhwKFHJlbWFpbmluZ19wZXJjZW50YWdlGAUgASgBEioKInVzYWdlX2FsbG93ZWRfd2l0aF9leGhhdXN0ZWRfcXVvdGEYBiABKAgSDwoHb3ZlcmFnZRgHIAEoARISCgpyZXNldF9kYXRlGAggASgJIvIBCgVNb2RlbBIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEh8KB2VmZm9ydHMYAyADKAsyDi5jb2MudjEuRWZmb3J0EhYKDmRlZmF1bHRfZWZmb3J0GAQgASgJEg8KB2VuYWJsZWQYBSABKAgSHQoVY29udGV4dF93aW5kb3dfdG9rZW5zGAYgASgDEhkKEW1heF9wcm9tcHRfdG9rZW5zGAcgASgDEg4KBnZpc2lvbhgIIAEoCBIaChJiaWxsaW5nX211bHRpcGxpZXIYCSABKAESHwoXbG9uZ19jb250ZXh0X21heF90b2tlbnMYCiABKAMiIgoGRWZmb3J0EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkiOwoKRWZmb3J0VGllchINCgVtb2RlbBgBIAEoCRIOCgZlZmZvcnQYAiABKAkSDgoGc291cmNlGAMgASgJIlgKEVF1ZXJ5TW9kZWxSZXF1ZXN0EhAKCHByb3ZpZGVyGAEgASgJEg4KBnByb21wdBgCIAEoCRINCgVtb2RlbBgDIAEoCRISCgp0aW1lb3V0X21zGAQgASgFIl4KElF1ZXJ5TW9kZWxSZXNwb25zZRIQCghyZXNwb25zZRgBIAEoCRINCgVtb2RlbBgCIAEoCRISCgpzZXNzaW9uX2lkGAMgASgJEhMKC2R1cmF0aW9uX21zGAQgASgDYgZwcm90bzM");
+  fileDesc("ChVjb2MvdjEvcHJvdmlkZXIucHJvdG8SBmNvYy52MSKSBgoNQWdlbnRQcm92aWRlchIRCglhdmFpbGFibGUYASABKAgSGgoSdW5hdmFpbGFibGVfcmVhc29uGAIgASgJEh0KBm1vZGVscxgDIAMoCzINLmNvYy52MS5Nb2RlbBIVCg1kZWZhdWx0X21vZGVsGAQgASgJEg4KBmxvY2tlZBgFIAEoCBIWCg5pbnN0YWxsX3N0YXR1cxgGIAEoCRIVCg1pbnN0YWxsX2Vycm9yGAcgASgJEikKBXF1b3RhGAggASgLMhUuY29jLnYxLlByb3ZpZGVyUXVvdGFIAIgBARIVCg1zZGtfYXZhaWxhYmxlGAkgASgIEhEKCXNka19lcnJvchgKIAEoCRIWCg5lbmFibGVkX21vZGVscxgLIAMoCRI+Cg1tb2RlbF9lZmZvcnRzGAwgAygLMicuY29jLnYxLkFnZW50UHJvdmlkZXIuTW9kZWxFZmZvcnRzRW50cnkSPAoMZWZmb3J0X3RpZXJzGA0gAygLMiYuY29jLnYxLkFnZW50UHJvdmlkZXIuRWZmb3J0VGllcnNFbnRyeRJLChRlZmZvcnRfdGllcl9kZWZhdWx0cxgOIAMoCzItLmNvYy52MS5BZ2VudFByb3ZpZGVyLkVmZm9ydFRpZXJEZWZhdWx0c0VudHJ5EhQKDHRvb2xfdmVyc2lvbhgPIAEoCRItCgdhY2NvdW50GBAgASgLMhcuY29jLnYxLlByb3ZpZGVyQWNjb3VudEgBiAEBGjMKEU1vZGVsRWZmb3J0c0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEaRgoQRWZmb3J0VGllcnNFbnRyeRILCgNrZXkYASABKAkSIQoFdmFsdWUYAiABKAsyEi5jb2MudjEuRWZmb3J0VGllcjoCOAEaTQoXRWZmb3J0VGllckRlZmF1bHRzRW50cnkSCwoDa2V5GAEgASgJEiEKBXZhbHVlGAIgASgLMhIuY29jLnYxLkVmZm9ydFRpZXI6AjgBQggKBl9xdW90YUIKCghfYWNjb3VudCJQCg9Qcm92aWRlckFjY291bnQSDAoEbmFtZRgBIAEoCRIOCgZzb3VyY2UYAiABKAkSEAoIdmFyaWFibGUYAyABKAkSDQoFZXJyb3IYBCABKAki0wEKDlByb3ZpZGVyU2lnbkluEgoKAmlkGAEgASgJEhAKCHByb3ZpZGVyGAIgASgJEikKBXN0YXRlGAMgASgOMhouY29jLnYxLkFjY291bnRTaWduSW5TdGF0ZRIRCgl1c2VyX2NvZGUYBCABKAkSGAoQdmVyaWZpY2F0aW9uX3VyaRgFIAEoCRISCgpleHBpcmVzX2F0GAYgASgDEigKB2FjY291bnQYByABKAsyFy5jb2MudjEuUHJvdmlkZXJBY2NvdW50Eg0KBWVycm9yGAggASgJIkgKDVByb3ZpZGVyUXVvdGESKAoJc25hcHNob3RzGAEgAygLMhUuY29jLnYxLlF1b3RhU25hcHNob3QSDQoFZXJyb3IYAiABKAki1AEKDVF1b3RhU25hcHNob3QSDAoEdHlwZRgBIAEoCRIRCgl1bmxpbWl0ZWQYAiABKAgSFQoNdXNlZF9yZXF1ZXN0cxgDIAEoARIcChRlbnRpdGxlbWVudF9yZXF1ZXN0cxgEIAEoARIcChRyZW1haW5pbmdfcGVyY2VudGFnZRgFIAEoARIqCiJ1c2FnZV9hbGxvd2VkX3dpdGhfZXhoYXVzdGVkX3F1b3RhGAYgASgIEg8KB292ZXJhZ2UYByABKAESEgoKcmVzZXRfZGF0ZRgIIAEoCSLyAQoFTW9kZWwSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIfCgdlZmZvcnRzGAMgAygLMg4uY29jLnYxLkVmZm9ydBIWCg5kZWZhdWx0X2VmZm9ydBgEIAEoCRIPCgdlbmFibGVkGAUgASgIEh0KFWNvbnRleHRfd2luZG93X3Rva2VucxgGIAEoAxIZChFtYXhfcHJvbXB0X3Rva2VucxgHIAEoAxIOCgZ2aXNpb24YCCABKAgSGgoSYmlsbGluZ19tdWx0aXBsaWVyGAkgASgBEh8KF2xvbmdfY29udGV4dF9tYXhfdG9rZW5zGAogASgDIiIKBkVmZm9ydBIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJIjsKCkVmZm9ydFRpZXISDQoFbW9kZWwYASABKAkSDgoGZWZmb3J0GAIgASgJEg4KBnNvdXJjZRgDIAEoCSJYChFRdWVyeU1vZGVsUmVxdWVzdBIQCghwcm92aWRlchgBIAEoCRIOCgZwcm9tcHQYAiABKAkSDQoFbW9kZWwYAyABKAkSEgoKdGltZW91dF9tcxgEIAEoBSJeChJRdWVyeU1vZGVsUmVzcG9uc2USEAoIcmVzcG9uc2UYASABKAkSDQoFbW9kZWwYAiABKAkSEgoKc2Vzc2lvbl9pZBgDIAEoCRITCgtkdXJhdGlvbl9tcxgEIAEoA2IGcHJvdG8z", [file_coc_v1_account]);
 
 /**
  * An agent provider's own fields on its Extension (the provider id is the
@@ -198,6 +200,71 @@ export const ProviderAccountSchema: GenMessage<ProviderAccount> = /*@__PURE__*/
   messageDesc(file_coc_v1_provider, 1);
 
 /**
+ * A sign-in to a provider with a code, which the provider's own tool runs on
+ * this server. It is gone when the server restarts.
+ *
+ * @generated from message coc.v1.ProviderSignIn
+ */
+export type ProviderSignIn = Message<"coc.v1.ProviderSignIn"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * "copilot".
+   *
+   * @generated from field: string provider = 2;
+   */
+  provider: string;
+
+  /**
+   * FAILED: `error` says why, and the account of before is still in use.
+   *
+   * @generated from field: coc.v1.AccountSignInState state = 3;
+   */
+  state: AccountSignInState;
+
+  /**
+   * WAITING: the code to enter at `verification_uri`.
+   *
+   * @generated from field: string user_code = 4;
+   */
+  userCode: string;
+
+  /**
+   * @generated from field: string verification_uri = 5;
+   */
+  verificationUri: string;
+
+  /**
+   * Milliseconds since the epoch.
+   *
+   * @generated from field: int64 expires_at = 6;
+   */
+  expiresAt: bigint;
+
+  /**
+   * DONE: the account that chats use from now on.
+   *
+   * @generated from field: coc.v1.ProviderAccount account = 7;
+   */
+  account?: ProviderAccount | undefined;
+
+  /**
+   * @generated from field: string error = 8;
+   */
+  error: string;
+};
+
+/**
+ * Describes the message coc.v1.ProviderSignIn.
+ * Use `create(ProviderSignInSchema)` to create a new message.
+ */
+export const ProviderSignInSchema: GenMessage<ProviderSignIn> = /*@__PURE__*/
+  messageDesc(file_coc_v1_provider, 2);
+
+/**
  * A provider account's quota, from the server's quota cache.
  *
  * @generated from message coc.v1.ProviderQuota
@@ -221,7 +288,7 @@ export type ProviderQuota = Message<"coc.v1.ProviderQuota"> & {
  * Use `create(ProviderQuotaSchema)` to create a new message.
  */
 export const ProviderQuotaSchema: GenMessage<ProviderQuota> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 2);
+  messageDesc(file_coc_v1_provider, 3);
 
 /**
  * One quota category, for example "chat" or "premium_interactions".
@@ -279,7 +346,7 @@ export type QuotaSnapshot = Message<"coc.v1.QuotaSnapshot"> & {
  * Use `create(QuotaSnapshotSchema)` to create a new message.
  */
 export const QuotaSnapshotSchema: GenMessage<QuotaSnapshot> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 3);
+  messageDesc(file_coc_v1_provider, 4);
 
 /**
  * @generated from message coc.v1.Model
@@ -351,7 +418,7 @@ export type Model = Message<"coc.v1.Model"> & {
  * Use `create(ModelSchema)` to create a new message.
  */
 export const ModelSchema: GenMessage<Model> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 4);
+  messageDesc(file_coc_v1_provider, 5);
 
 /**
  * @generated from message coc.v1.Effort
@@ -373,7 +440,7 @@ export type Effort = Message<"coc.v1.Effort"> & {
  * Use `create(EffortSchema)` to create a new message.
  */
 export const EffortSchema: GenMessage<Effort> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 5);
+  messageDesc(file_coc_v1_provider, 6);
 
 /**
  * @generated from message coc.v1.EffortTier
@@ -404,7 +471,7 @@ export type EffortTier = Message<"coc.v1.EffortTier"> & {
  * Use `create(EffortTierSchema)` to create a new message.
  */
 export const EffortTierSchema: GenMessage<EffortTier> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 6);
+  messageDesc(file_coc_v1_provider, 7);
 
 /**
  * @generated from message coc.v1.QueryModelRequest
@@ -440,7 +507,7 @@ export type QueryModelRequest = Message<"coc.v1.QueryModelRequest"> & {
  * Use `create(QueryModelRequestSchema)` to create a new message.
  */
 export const QueryModelRequestSchema: GenMessage<QueryModelRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 7);
+  messageDesc(file_coc_v1_provider, 8);
 
 /**
  * @generated from message coc.v1.QueryModelResponse
@@ -472,5 +539,5 @@ export type QueryModelResponse = Message<"coc.v1.QueryModelResponse"> & {
  * Use `create(QueryModelResponseSchema)` to create a new message.
  */
 export const QueryModelResponseSchema: GenMessage<QueryModelResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 8);
+  messageDesc(file_coc_v1_provider, 9);
 

@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import { createConnectRouter, ConnectError, Code } from '@connectrpc/connect';
+import { AccountSignInState } from '../src/gen/coc/v1/account_pb';
 import type { DescService } from '@bufbuild/protobuf';
 import { CompareBase,
     API_VERSION, ChatKind, ChatService, ChatState, ProjectService, ServerService, createCocClient, createCocTransport,
@@ -290,6 +291,11 @@ describe('mock CoC server', () => {
             .toMatchObject({ model: 'sonnet', effort: 'low', source: 'config' });
         await expect(update({ effortTiers: { low: { model: 'nope' } } }, ['agent_provider.effort_tiers'])).rejects.toMatchObject({ code: Code.InvalidArgument });
         expect((await ext.queryModel({ provider: 'claude', prompt: 'hi' })).response).toContain('hi');
+        const { signIn } = await ext.createProviderSignIn({ provider: 'copilot' });
+        expect(signIn).toMatchObject({ state: AccountSignInState.WAITING, userCode: 'ABCD-1234' });
+        expect((await ext.getProviderSignIn({ id: signIn!.id })).signIn).toMatchObject({ state: AccountSignInState.DONE, account: { name: 'octocat' } });
+        await ext.deleteProviderSignIn({ id: signIn!.id });
+        await expect(ext.getProviderSignIn({ id: signIn!.id })).rejects.toMatchObject({ code: Code.NotFound });
         await expect(ext.getExtension({ id: 'provider:nope' })).rejects.toMatchObject({ code: Code.NotFound });
     });
 

@@ -18,6 +18,7 @@ import { AdminSeg, AdminToggle } from './adminControls';
 import { useAdminDirtyGuard } from './adminTarget';
 import { PROVIDER_IDS, parsePercentInput, routerQuotaInput, type NormalizedAutoProviderRoutingConfig } from './autoRoutingConfig';
 import { modelsSettingsHash, openConfiguration } from './openConfiguration';
+import { ProviderSignInPanel } from './ProviderSignInPanel';
 import { accountName, accountOrigin, isSignedOut, OtherComputerAccounts } from './providerAccounts';
 import type { AdminProviderSettings } from './useAdminProviderSettings';
 import { useAdminSaveShortcut } from './useAdminSaveShortcut';
@@ -351,7 +352,7 @@ function ProviderConnection({ proxy, onTest }: { proxy: ReturnType<typeof usePro
 }
 
 function ProviderRow({ id, providers, children }: { id: Provider; providers: AdminProviderSettings; children?: ReactNode }) {
-    const { settings, setProviderEnabled, installStatuses, toolVersions, install, quotaData } = providers;
+    const { settings, setProviderEnabled, installStatuses, toolVersions, install, quotaData, signedIn } = providers;
     const [open, setOpen] = useState(false);
     const name = PROVIDER_LABELS[id];
     const status = rowStatus(id, providers);
@@ -359,6 +360,9 @@ function ProviderRow({ id, providers, children }: { id: Provider; providers: Adm
     const quotas = shownQuotas(id, quota);
     const installStatus = installStatuses[id];
     const account = providers.accounts[id];
+    const [signingIn, setSigningIn] = useState(false);
+    // A token in the environment decides the account, whoever signs in.
+    const canSignIn = id === 'copilot' && !!account && ['', 'sign-in', 'gh-cli'].includes(account.source);
     const canInstall = (id === 'codex' || id === 'claude') && (installStatus === 'not-installed' || installStatus === 'install-failed');
     const showDetail = status.tone === 'warn' && status.detail;
 
@@ -378,6 +382,9 @@ function ProviderRow({ id, providers, children }: { id: Provider; providers: Adm
                 </button>
                 <UsageBars quotas={quotas} />
                 <div className="aip-row-action">
+                    {canSignIn && isSignedOut(account) && !signingIn && (
+                        <button type="button" className="ar-btn ar-btn-primary ar-btn-sm" onClick={() => setSigningIn(true)} data-testid={`btn-sign-in-${id}`}>{tr('projects.signIn')}</button>
+                    )}
                     {id === 'copilot' ? <span className="aip-provider-meta">{tr('admin.alwaysOn')}</span>
                         : installStatus === 'installing' ? <Spinner size="sm" />
                             : canInstall ? (<>
@@ -392,6 +399,10 @@ function ProviderRow({ id, providers, children }: { id: Provider; providers: Adm
                 </div>
             </div>
             {showDetail && <div className="aip-row-problem" data-testid={`provider-problem-${id}`}>{status.detail}</div>}
+            {signingIn && (
+                <ProviderSignInPanel provider={id} name={name} onClose={() => setSigningIn(false)}
+                    onDone={({ name: login }) => { setSigningIn(false); signedIn(login); }} />
+            )}
             {open && (
                 <div className="aip-row-body">
                     {account && (
@@ -400,6 +411,11 @@ function ProviderRow({ id, providers, children }: { id: Provider; providers: Adm
                                 {accountName(account)}
                                 {accountOrigin(account) && <div className="aip-provider-meta">{accountOrigin(account)}</div>}
                             </div>
+                            {canSignIn && !isSignedOut(account) && !signingIn && (
+                                <button type="button" className="ar-btn ar-btn-secondary ar-btn-sm" onClick={() => setSigningIn(true)} data-testid={`btn-change-account-${id}`}>
+                                    {account.error ? tr('projects.signIn') : tr('admin.changeAccount')}
+                                </button>
+                            )}
                         </Field>
                     )}
                     {children}

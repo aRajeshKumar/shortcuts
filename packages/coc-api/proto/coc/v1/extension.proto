@@ -132,6 +132,16 @@ service ExtensionService {
   rpc UpdateMcpAuthRequest(UpdateMcpAuthRequestRequest) returns (UpdateMcpAuthRequestResponse);
   rpc DeleteMcpAuthRequest(DeleteMcpAuthRequestRequest) returns (DeleteMcpAuthRequestResponse);
 
+  // Signs in to an agent provider ("copilot") with a code; poll
+  // GetProviderSignIn. The one that runs already is answered again. Its account
+  // takes the place of the one before when it is DONE, and a chat uses it from
+  // its next message on. FailedPrecondition: a token in the server's environment
+  // decides the account.
+  rpc CreateProviderSignIn(CreateProviderSignInRequest) returns (CreateProviderSignInResponse);
+  rpc GetProviderSignIn(GetProviderSignInRequest) returns (GetProviderSignInResponse);
+  // Cancels a sign-in in progress.
+  rpc DeleteProviderSignIn(DeleteProviderSignInRequest) returns (DeleteProviderSignInResponse);
+
   // Language servers of a repo: its stored config (definitions, search
   // paths, turned-off ids) with the presets layered in, what it can install,
   // and the live sessions. Only the config is stored; sessions live in memory.
@@ -662,6 +672,28 @@ message DeleteMcpAuthRequestRequest {
 }
 
 message DeleteMcpAuthRequestResponse {}
+
+message CreateProviderSignInRequest {
+  string provider = 1;
+}
+
+message CreateProviderSignInResponse {
+  ProviderSignIn sign_in = 1;
+}
+
+message GetProviderSignInRequest {
+  string id = 1;
+}
+
+message GetProviderSignInResponse {
+  ProviderSignIn sign_in = 1;
+}
+
+message DeleteProviderSignInRequest {
+  string id = 1;
+}
+
+message DeleteProviderSignInResponse {}
 
 // A repo's language servers. Definitions are JSON objects in the
 // language-servers.json shape (id, displayName, command, args, languages,

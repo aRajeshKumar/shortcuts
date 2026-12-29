@@ -262,8 +262,10 @@ describe('ThreadPrList', () => {
         await waitFor(() => expect(screen.getByTestId('projects-thread-merged-prs').textContent).toBe('2 merged'));
         expect(screen.getAllByTestId('projects-thread-pr').map(c => c.textContent)).toEqual(['#9Open']);
 
-        fireEvent.click(screen.getByTestId('projects-thread-merged-prs'));
-        const rows = screen.getAllByTestId('projects-thread-merged-pr');
+        // Hovering the chip opens the list.
+        expect(screen.queryByTestId('projects-thread-merged-prs-list')).toBeNull();
+        fireEvent.mouseEnter(screen.getByTestId('projects-thread-merged-prs-hover'));
+        const rows = await screen.findAllByTestId('projects-thread-merged-pr');
         expect(rows).toHaveLength(2);
         expect(rows[0].getAttribute('href')).toBe('https://github.com/o/r/pull/7');
         expect(rows[0].textContent).toContain('PR 7');

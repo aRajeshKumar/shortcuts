@@ -6,7 +6,7 @@
  * workspace, or while loading or after a failed read, the pill shows the sandbox host's last reported state outlined,
  * or "Checking…" / "Unknown" when there is none.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { PullRequestCheck } from '@plusplusoneplusplus/coc-shared/coc';
 import { useReposOptional } from '../../contexts/ReposContext';
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
@@ -22,7 +22,6 @@ import { LivePrCardContent } from '../../shared/link-chips/LivePrCard';
 import { ciLabel, prMergeInfo, type PrMergeInfo } from '../../shared/link-chips/prStatusModel';
 import { findWorkspaceForPr, loadLinkChip, readLinkChip, useLinkChip, useLinkChipsVersion, type LinkChipEntry } from '../../shared/link-chips/linkChipData';
 import { PR_CHIP_STATE_LABELS, parsePrLinkHref, prChipState, type PrChipState } from '../../shared/link-chips/linkChipModel';
-import { useDismiss } from '../../hooks/ui/useDismiss';
 import { locale, tr } from '../../../i18n';
 
 /** A PR shown on a row: by URL (sandbox threads), or by workspace and number (a local chat's bound PR). */
@@ -258,50 +257,20 @@ export function ThreadPrList({ prs }: { prs: Array<{ key: string; ref: ThreadPrR
     );
 }
 
-const POPOVER_WIDTH = 360;
-
+/** "N merged": hover (or click, or focus) lists the merged PRs with their title, repo, number and size. */
 function MergedPrsChip({ entries }: { entries: ThreadPrEntry[] }) {
-    const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
-    const buttonRef = useRef<HTMLButtonElement>(null);
-    const panelRef = useRef<HTMLDivElement>(null);
-    const open = pos !== null;
-    const toggle = (event: React.MouseEvent) => {
-        event.stopPropagation();
-        if (open) { setPos(null); return; }
-        const rect = buttonRef.current?.getBoundingClientRect();
-        if (!rect) return;
-        setPos({ top: rect.bottom + 4, left: Math.max(8, Math.min(rect.left, window.innerWidth - POPOVER_WIDTH - 8)) });
-    };
-    // Flip above the chip when the list would run off the bottom.
-    useLayoutEffect(() => {
-        if (!open || !panelRef.current || !buttonRef.current) return;
-        const height = panelRef.current.offsetHeight;
-        const rect = buttonRef.current.getBoundingClientRect();
-        if (rect.bottom + 4 + height > window.innerHeight - 8) setPos(p => (p ? { ...p, top: Math.max(8, rect.top - 4 - height) } : p));
-    }, [open]);
-    useDismiss(open, [panelRef, buttonRef], () => setPos(null), { returnFocusTo: buttonRef });
-    useEffect(() => {
-        if (!open) return;
-        const onResize = () => setPos(null);
-        window.addEventListener('resize', onResize);
-        return () => window.removeEventListener('resize', onResize);
-    }, [open]);
     return (
-        <>
-            <button ref={buttonRef} type="button" onClick={toggle} aria-haspopup="dialog" aria-expanded={open} data-testid="projects-thread-merged-prs"
-                title={tr('projects.countMergedPullRequests', { count: entries.length })}
+        <HoverCard testId="projects-thread-merged-prs-hover" openOnClick className="inline-flex flex-none" card={() => (
+            <div role="group" aria-label={tr('projects.mergedPullRequests')} data-testid="projects-thread-merged-prs-list" className="w-[360px] max-w-full max-h-[60vh] overflow-y-auto">
+                {entries.map(e => <MergedPrRow key={e.key} entry={e} />)}
+            </div>
+        )}>
+            <button type="button" data-testid="projects-thread-merged-prs"
                 className="inline-flex items-center gap-1 text-[11.5px] text-ink-soft underline-offset-2 hover:underline dark:text-ink-dark-soft">
                 <span className={PR_STATE_COLORS.merged}><PrStateIcon state="merged" /></span>
                 <span className="underline">{tr('projects.countMerged', { count: entries.length })}</span>
             </button>
-            {open && (
-                <div ref={panelRef} role="dialog" aria-label={tr('projects.mergedPullRequests')} data-testid="projects-thread-merged-prs-list"
-                    style={{ position: 'fixed', top: pos.top, left: pos.left, width: POPOVER_WIDTH }}
-                    className="z-[1002] max-h-[60vh] overflow-y-auto rounded-[10px] border border-line-strong bg-white p-1 shadow-xl dark:border-line-dark dark:bg-panel-dark">
-                    {entries.map(e => <MergedPrRow key={e.key} entry={e} />)}
-                </div>
-            )}
-        </>
+        </HoverCard>
     );
 }
 

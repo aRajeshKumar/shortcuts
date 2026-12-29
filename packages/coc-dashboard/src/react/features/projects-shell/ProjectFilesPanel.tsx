@@ -86,7 +86,10 @@ export function ProjectFilesPanel({ project, instructions, canEdit, chatId = nul
     useHistoryStep(preview !== null, closePreview);
     const [folder, setFolder] = useState('');
     const [listing, setListing] = useState<ProjectFilesListing | null>(null);
-    const [error, setError] = useState<string | null>(null);
+    const [listingError, setListingError] = useState<string | null>(null);
+    const [actionError, setActionError] = useState<string | null>(null);
+    const [providersError, setProvidersError] = useState<string | null>(null);
+    const [copiesError, setCopiesError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const [renaming, setRenaming] = useState<string | null>(null);
     const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
@@ -104,12 +107,12 @@ export function ProjectFilesPanel({ project, instructions, canEdit, chatId = nul
             const next = await listProjectFiles(groupId, target, baseUrl);
             if (seq !== loadSeq.current) return;
             setListing(next);
-            setError(null);
+            setListingError(null);
         } catch (err) {
             if (seq !== loadSeq.current) return;
             // A folder that went away (deleted or moved by an agent): back to the top.
             if (target) setFolder('');
-            else setError(getSpaCocClientErrorMessage(err, tr('projects.couldNotLoadProjectFiles')));
+            else setListingError(getSpaCocClientErrorMessage(err, tr('projects.couldNotLoadProjectFiles')));
         }
     }, [groupId, baseUrl, folder]);
 
@@ -123,45 +126,56 @@ export function ProjectFilesPanel({ project, instructions, canEdit, chatId = nul
     useEffect(() => {
         let live = true;
         listFileProviders(baseUrl).then(next => { if (live) setProviders(next); },
-            err => { if (live) setError(getSpaCocClientErrorMessage(err, tr('projects.couldNotLoadFiles'))); });
+            err => { if (live) setProvidersError(getSpaCocClientErrorMessage(err, tr('projects.couldNotLoadFiles'))); });
         return () => { live = false; };
     }, [baseUrl]);
     const reload = useRef(load);
     reload.current = load;
     useEffect(() => {
-        const read = () => refreshProjectFileCopies(groupId, '', baseUrl).then(() => reload.current(),
-            err => { if (!sharingUnavailable(err)) setError(getSpaCocClientErrorMessage(err, tr('projects.couldNotUpdateTheCopies'))); });
+        const read = () => refreshProjectFileCopies(groupId, '', baseUrl).then(() => {
+            setCopiesError(null);
+            return reload.current();
+        }, err => { if (!sharingUnavailable(err)) setCopiesError(getSpaCocClientErrorMessage(err, tr('projects.couldNotUpdateTheCopies'))); });
         return startLiveRead({ read, everyMs: REFRESH_COPIES_MS }).stop;
     }, [groupId, baseUrl]);
 
     /** Run a change, then reload; errors show under the section. */
-    const act = async (work: () => Promise<unknown>, failure: string) => {
+    const act = async (work: () => Promise<unknown>, failure: string | (() => string), formatFailure?: (message: string) => string) => {
         setBusy(true);
-        setError(null);
+        setActionError(null);
         try {
             await work();
         } catch (err) {
-            setError(getSpaCocClientErrorMessage(err, failure));
+            const message = getSpaCocClientErrorMessage(err, typeof failure === 'string' ? failure : failure());
+            setActionError(formatFailure ? formatFailure(message) : message);
         } finally {
             setBusy(false);
-            void load();
+            void reload.current();
         }
     };
 
-    const upload = (files: FileList | File[], into: string, pin = false) => act(async () => {
-        for (const file of Array.from(files)) {
-            const entry = await uploadProjectFile(groupId, into, file, baseUrl);
-            if (pin) await pinProjectFile(groupId, entry.path, true, baseUrl);
-        }
-    }, tr('projects.couldNotUpload'));
+    const upload = (files: FileList | File[], into: string, pin = false, preservePaths = false) => {
+        let currentFile = '';
+        let pinning = false;
+        return act(async () => {
+            for (const file of Array.from(files)) {
+                currentFile = preservePaths ? file.webkitRelativePath || file.name : file.name;
+                const destination = preservePaths ? [into, parentOf(currentFile)].filter(Boolean).join('/') : into;
+                pinning = false;
+                const entry = await uploadProjectFile(groupId, destination, file, baseUrl);
+                if (pin) {
+                    pinning = true;
+                    await pinProjectFile(groupId, entry.path, true, baseUrl);
+                }
+            }
+        }, () => tr(pinning ? 'projects.couldNotPinTheFile' : 'projects.couldNotUpload'),
+        message => pinning ? message : tr('projects.uploadFileFailed', { name: currentFile, error: message }));
+    };
 
-    /** A chosen folder, with the folders in it. */
-    const uploadFolder = (files: FileList) => act(async () => {
-        for (const file of Array.from(files)) {
-            const into = [folder, parentOf(file.webkitRelativePath)].filter(Boolean).join('/');
-            await uploadProjectFile(groupId, into, file, baseUrl);
-        }
-    }, tr('projects.couldNotUpload'));
+    const changeFolder = (next: string) => {
+        if (next !== folder) setActionError(null);
+        setFolder(next);
+    };
 
     const addItems: RowMenuItem[] = [
         { id: 'upload', label: tr('projects.uploadFromDevice'), icon: icon('M8 10.5v-8m0 0-3 3m3-3 3 3M2.5 10v3.5h11V10'), items: [
@@ -202,7 +216,7 @@ export function ProjectFilesPanel({ project, instructions, canEdit, chatId = nul
     const openInBrowser = (p: string) => window.open(projectFileUrl(groupId, p, baseUrl), '_blank', 'noopener');
     const openFile = (p: string) => {
         if (!listing?.root || isUnsupportedWorkspacePreviewFile(p)) { openInBrowser(p); return; }
-        if (!isSafeProjectFileRelativePath(p)) { setError(tr('projects.invalidProjectFilePath')); return; }
+        if (!isSafeProjectFileRelativePath(p)) { setActionError(tr('projects.invalidProjectFilePath')); return; }
         const root = listing.root.replace(/\\/g, '/').replace(/\/+$/, '');
         const input = projectFileTabInput({
             kind: 'project-file', relativePath: p, absolutePath: `${root}/${p}`,
@@ -334,17 +348,17 @@ export function ProjectFilesPanel({ project, instructions, canEdit, chatId = nul
                             <input ref={uploadInput} type="file" multiple hidden data-testid="projects-files-input"
                                 onChange={e => { if (e.target.files?.length) void upload(e.target.files, folder); e.target.value = ''; }} />
                             <input ref={folderInput} type="file" hidden data-testid="projects-files-folder-input" {...{ webkitdirectory: '' }}
-                                onChange={e => { if (e.target.files?.length) void uploadFolder(e.target.files); e.target.value = ''; }} />
+                                onChange={e => { if (e.target.files?.length) void upload(e.target.files, folder, false, true); e.target.value = ''; }} />
                         </span>
                     )}
                 </div>
                 <p className={cn('m-0', MUTED)}>{tr('projects.sharedByEveryThreadAndKept')}</p>
                 <nav aria-label={tr('projects.folder')} className="flex flex-wrap items-center gap-1 text-[12px]" data-testid="projects-files-crumbs">
-                    <button type="button" onClick={() => setFolder('')} className={cn('hover:underline', !folder && 'font-semibold')}>{tr('projects.files')}</button>
+                    <button type="button" onClick={() => changeFolder('')} className={cn('hover:underline', !folder && 'font-semibold')}>{tr('projects.files')}</button>
                     {crumbs.map((part, i) => (
                         <span key={i} className="flex items-center gap-1">
                             <span className="text-[#8a8a8a]">/</span>
-                            <button type="button" onClick={() => setFolder(crumbs.slice(0, i + 1).join('/'))}
+                            <button type="button" onClick={() => changeFolder(crumbs.slice(0, i + 1).join('/'))}
                                 className={cn('hover:underline', i === crumbs.length - 1 && 'font-semibold')}>{part}</button>
                         </span>
                     ))}
@@ -357,7 +371,7 @@ export function ProjectFilesPanel({ project, instructions, canEdit, chatId = nul
                             onCancel={() => setNewFolder(null)}
                             onSubmit={name => { setNewFolder(null); void act(() => createProjectFolder(groupId, folder ? `${folder}/${name}` : name, baseUrl), tr('projects.couldNotCreateTheFolder')); }} />
                     )}
-                    {listing === null && !error && <div className={cn('px-1 py-2', MUTED)}>{tr('common.loading')}</div>}
+                    {listing === null && !listingError && <div className={cn('px-1 py-2', MUTED)}>{tr('common.loading')}</div>}
                     {listing && listing.entries.length === 0 && (
                         <div className={cn('rounded-lg border border-dashed border-[#d4d4d4] px-3 py-3 dark:border-line-dark', MUTED)} data-testid="projects-files-empty">
                             {folder ? tr('projects.thisFolderIsEmpty') : tr('projects.noFilesYetUploadOrDrop')}
@@ -384,7 +398,7 @@ export function ProjectFilesPanel({ project, instructions, canEdit, chatId = nul
                             onDragStart={e => { e.dataTransfer.setData(PROJECT_FILE_DRAG_TYPE, entry.path); e.dataTransfer.effectAllowed = 'copy'; }}
                             className="group flex items-center gap-2 border-b border-[#eeeeee] px-1 py-1.5 last:border-b-0 hover:bg-panel [@media(hover:none)]:relative [@media(hover:none)]:pr-12 [@media(pointer:coarse)]:relative [@media(pointer:coarse)]:pr-12 dark:border-[#2b2b2b] dark:hover:bg-hover-dark-soft">
                             <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                                onClick={() => entry.isDir ? setFolder(entry.path) : openFile(entry.path)}>
+                                onClick={() => entry.isDir ? changeFolder(entry.path) : openFile(entry.path)}>
                                 <span aria-hidden="true" className="flex w-4 flex-none justify-center">{entry.isDir ? '📁' : !entry.source ? '📄' : entry.source.documentId ? artifactIcon() : CLOUD}</span>
                                 <span className="flex min-w-0 flex-col">
                                     <span className="truncate text-[12.5px]">
@@ -401,7 +415,10 @@ export function ProjectFilesPanel({ project, instructions, canEdit, chatId = nul
                         </div>
                     ))}
                 </div>
-                {error && <div role="alert" className="text-[12px] text-[#dc2626]">{error}</div>}
+                {listingError && <div role="alert" className="text-[12px] text-[#dc2626]">{listingError}</div>}
+                {actionError && <div role="alert" className="text-[12px] text-[#dc2626]">{actionError}</div>}
+                {providersError && <div role="alert" className="text-[12px] text-[#dc2626]">{providersError}</div>}
+                {copiesError && <div role="alert" className="text-[12px] text-[#dc2626]">{copiesError}</div>}
                 {picking === 'artifact' ? <ArtifactPicker {...picked} /> : picking && <StorageFilePicker provider={picking} {...picked} />}
             </section>
 

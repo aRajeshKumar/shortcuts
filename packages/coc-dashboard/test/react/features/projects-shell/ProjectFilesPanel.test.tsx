@@ -4,7 +4,7 @@
 
 import { timestampNow } from '@bufbuild/protobuf/wkt';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 
 const service = vi.hoisted(() => ({
     listProjectFiles: vi.fn(),
@@ -32,7 +32,7 @@ vi.mock('../../../../src/react/api/shares', () => ({ sharesRpc: () => shares, sh
 vi.mock('../../../../src/react/features/projects-shell/ArtifactsView', async original => ({ ...await original<object>(), loadAllArtifacts }));
 vi.mock('../../../../src/react/api/cocClient', async original => ({
     ...await original<object>(),
-    getSpaCocClientErrorMessage: (_err: unknown, fallback: string) => fallback,
+    getSpaCocClientErrorMessage: (err: unknown, fallback: string) => err instanceof Error ? err.message : fallback,
 }));
 
 import { ProjectFilesPanel, PROJECT_FILE_DRAG_TYPE } from '../../../../src/react/features/projects-shell/ProjectFilesPanel';
@@ -292,6 +292,105 @@ describe('ProjectFilesPanel', () => {
         await waitFor(() => expect(service.createProjectFolder).toHaveBeenCalledWith('group-a', 'drafts', undefined));
     });
 
+    it('keeps an action error through reloads until the next action', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+            service.createProjectFolder.mockRejectedValueOnce(new Error('reports already exists'));
+            render(<ProjectFilesPanel project={project} canEdit />);
+            await screen.findAllByTestId('projects-file-row');
+            add('new-folder');
+            const input = screen.getByTestId('projects-files-folder-name');
+            fireEvent.change(input, { target: { value: 'reports' } });
+            const before = service.listProjectFiles.mock.calls.length;
+            fireEvent.keyDown(input, { key: 'Enter' });
+            expect((await screen.findByRole('alert')).textContent).toBe('reports already exists');
+            await waitFor(() => expect(service.listProjectFiles.mock.calls.length).toBeGreaterThan(before));
+            expect(screen.getByRole('alert').textContent).toBe('reports already exists');
+
+            const calls = service.listProjectFiles.mock.calls.length;
+            await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+            expect(service.listProjectFiles.mock.calls.length).toBeGreaterThan(calls);
+            expect(screen.getByRole('alert').textContent).toBe('reports already exists');
+            await act(async () => { fireEvent.focus(window); });
+            expect(screen.getByRole('alert').textContent).toBe('reports already exists');
+            service.refreshProjectFileCopies.mockRejectedValueOnce(undefined);
+            await act(async () => { await vi.advanceTimersByTimeAsync(300_000); });
+            expect(screen.getByText('reports already exists')).toBeTruthy();
+            expect(screen.getByText('Could not update the copies.')).toBeTruthy();
+            await act(async () => { await vi.advanceTimersByTimeAsync(300_000); });
+            expect(screen.queryByText('Could not update the copies.')).toBeNull();
+            expect(screen.getByText('reports already exists')).toBeTruthy();
+
+            add('new-folder');
+            const next = screen.getByTestId('projects-files-folder-name');
+            fireEvent.change(next, { target: { value: 'drafts' } });
+            fireEvent.keyDown(next, { key: 'Enter' });
+            await waitFor(() => expect(service.createProjectFolder).toHaveBeenCalledTimes(2));
+            await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('clears an action error when opening another folder', async () => {
+        service.createProjectFolder.mockRejectedValueOnce(new Error('reports already exists'));
+        render(<ProjectFilesPanel project={project} canEdit />);
+        await screen.findAllByTestId('projects-file-row');
+        add('new-folder');
+        const input = screen.getByTestId('projects-files-folder-name');
+        fireEvent.change(input, { target: { value: 'reports' } });
+        fireEvent.keyDown(input, { key: 'Enter' });
+        await screen.findByRole('alert');
+        fireEvent.click(within(rowFor('specs')).getByText('specs'));
+        expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('shows an upload failure after navigating to another folder', async () => {
+        let rejectUpload!: (error: Error) => void;
+        service.uploadProjectFile.mockReturnValueOnce(new Promise((_resolve, reject) => { rejectUpload = reject; }));
+        render(<ProjectFilesPanel project={project} canEdit />);
+        await screen.findAllByTestId('projects-file-row');
+        const file = new File(['x'], 'report.txt');
+        fireEvent.change(screen.getByTestId('projects-files-input'), { target: { files: [file] } });
+        service.listProjectFiles.mockResolvedValue(listing({ path: 'specs', entries: [] }));
+        fireEvent.click(within(rowFor('specs')).getByText('specs'));
+        await waitFor(() => expect(service.listProjectFiles).toHaveBeenLastCalledWith('group-a', 'specs', undefined));
+        await act(async () => { rejectUpload(new Error('disk full')); });
+        expect(screen.getByRole('alert').textContent).toBe('Could not upload report.txt: disk full');
+        await waitFor(() => expect(service.listProjectFiles).toHaveBeenLastCalledWith('group-a', 'specs', undefined));
+    });
+
+    it('keeps an action error when a missing folder returns to the top', async () => {
+        render(<ProjectFilesPanel project={project} canEdit />);
+        await screen.findAllByTestId('projects-file-row');
+        fireEvent.click(within(rowFor('specs')).getByText('specs'));
+        await waitFor(() => expect(service.listProjectFiles).toHaveBeenLastCalledWith('group-a', 'specs', undefined));
+        service.createProjectFolder.mockRejectedValueOnce(new Error('folder missing'));
+        service.listProjectFiles.mockImplementation(async (_group: string, folder: string) => {
+            if (folder === 'specs') throw new Error('folder missing');
+            return listing();
+        });
+        add('new-folder');
+        const input = screen.getByTestId('projects-files-folder-name');
+        fireEvent.change(input, { target: { value: 'reports' } });
+        fireEvent.keyDown(input, { key: 'Enter' });
+        await waitFor(() => expect(service.listProjectFiles).toHaveBeenLastCalledWith('group-a', '', undefined));
+        expect(screen.getByRole('alert').textContent).toBe('folder missing');
+    });
+
+    it.each([false, true])('names the failed file and stops uploading (folder: %s)', async folderUpload => {
+        const files = ['first.txt', 'second.txt', 'third.txt'].map(name => new File(['x'], name));
+        if (folderUpload) {
+            for (const file of files) Object.defineProperty(file, 'webkitRelativePath', { value: `docs/${file.name}` });
+        }
+        service.uploadProjectFile.mockReset().mockResolvedValueOnce({ path: 'first.txt' }).mockRejectedValueOnce(new Error('disk full'));
+        render(<ProjectFilesPanel project={project} canEdit />);
+        await screen.findAllByTestId('projects-file-row');
+        fireEvent.change(screen.getByTestId(folderUpload ? 'projects-files-folder-input' : 'projects-files-input'), { target: { files } });
+        expect((await screen.findByRole('alert')).textContent).toBe(`Could not upload ${folderUpload ? 'docs/' : ''}second.txt: disk full`);
+        expect(service.uploadProjectFile).toHaveBeenCalledTimes(2);
+    });
+
     it('uploads picked files, and pins files dropped on the pin zone', async () => {
         render(<ProjectFilesPanel project={project} canEdit />);
         await screen.findAllByTestId('projects-file-row');
@@ -303,6 +402,15 @@ describe('ProjectFilesPanel', () => {
         const dropped = new File(['x'], 'ref.md');
         fireEvent.drop(screen.getByTestId('projects-pin-drop'), { dataTransfer: { files: [dropped], types: ['Files'], getData: () => '' } });
         await waitFor(() => expect(service.pinProjectFile).toHaveBeenCalledWith('group-a', 'ref.md', true, undefined));
+    });
+
+    it('does not report an upload failure when pinning an uploaded file fails', async () => {
+        service.pinProjectFile.mockRejectedValueOnce(undefined);
+        render(<ProjectFilesPanel project={project} canEdit />);
+        await screen.findAllByTestId('projects-file-row');
+        const file = new File(['x'], 'ref.md');
+        fireEvent.drop(screen.getByTestId('projects-pin-drop'), { dataTransfer: { files: [file], types: ['Files'], getData: () => '' } });
+        expect((await screen.findByRole('alert')).textContent).toBe('Could not pin the file.');
     });
 
     it('pins a project file row dragged onto the pin zone', async () => {
@@ -326,9 +434,36 @@ describe('ProjectFilesPanel', () => {
     });
 
     it('shows an error when the listing fails', async () => {
-        service.listProjectFiles.mockReset().mockRejectedValue(new Error('down'));
+        service.listProjectFiles.mockReset().mockRejectedValue(undefined);
         render(<ProjectFilesPanel project={project} canEdit />);
         expect((await screen.findByRole('alert')).textContent).toBe('Could not load project files.');
+        service.listProjectFiles.mockResolvedValue(listing());
+        fireEvent.focus(window);
+        await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+        expect(await screen.findAllByTestId('projects-file-row')).toHaveLength(2);
+    });
+
+    it('shows loading alongside a non-listing error', async () => {
+        service.listProjectFiles.mockReturnValue(new Promise(() => {}));
+        service.listFileProviders.mockRejectedValue(undefined);
+        render(<ProjectFilesPanel project={project} canEdit />);
+        expect((await screen.findByRole('alert')).textContent).toBe('Could not load the files.');
+        expect(screen.getByText('Loading…')).toBeTruthy();
+    });
+
+    it.each([
+        ['providers', 'Could not load the files.'],
+        ['copies', 'Could not update the copies.'],
+    ])('keeps a %s error after a successful listing refresh', async (source, message) => {
+        if (source === 'providers') service.listFileProviders.mockRejectedValue(undefined);
+        else service.refreshProjectFileCopies.mockRejectedValue(undefined);
+        render(<ProjectFilesPanel project={project} canEdit />);
+        expect((await screen.findByRole('alert')).textContent).toBe(message);
+        await screen.findAllByTestId('projects-file-row');
+        const calls = service.listProjectFiles.mock.calls.length;
+        fireEvent.focus(window);
+        await waitFor(() => expect(service.listProjectFiles.mock.calls.length).toBeGreaterThan(calls));
+        expect(screen.getByRole('alert').textContent).toBe(message);
     });
 
     it('uploads a folder with the folders in it, from the menu beside "Upload from device"', async () => {
@@ -404,7 +539,7 @@ describe('ProjectFilesPanel', () => {
             expect(shares.listStorageFiles).toHaveBeenLastCalledWith({ accountId: 'me', query: 'an' });
             rows.forEach(row => fireEvent.click(within(row).getByRole('checkbox')));
             fireEvent.click(screen.getByTestId('projects-storage-picker-submit'));
-            expect((await screen.findByRole('alert')).textContent).toBe('Could not add.');
+            expect((await screen.findByRole('alert')).textContent).toBe('taken');
             expect(screen.getAllByRole('checkbox').map(box => (box as HTMLInputElement).checked)).toEqual([false, true]);
         });
 

@@ -157,6 +157,7 @@
     "newProjectName": "新项目名称",
     "couldNotLoadProjectFiles": "无法加载项目文件。",
     "couldNotUpload": "无法上传。",
+    "uploadFileFailed": "无法上传 {{name}}：{{error}}",
     "invalidProjectFilePath": "项目文件路径无效。",
     "openInANewBrowserTab": "在新的浏览器标签页中打开",
     "pin": "固定",

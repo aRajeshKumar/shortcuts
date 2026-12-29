@@ -158,6 +158,7 @@
     "newProjectName": "New project name",
     "couldNotLoadProjectFiles": "Could not load project files.",
     "couldNotUpload": "Could not upload.",
+    "uploadFileFailed": "Could not upload {{name}}: {{error}}",
     "invalidProjectFilePath": "Invalid project file path.",
     "openInANewBrowserTab": "Open in a new browser tab",
     "pin": "Pin",

@@ -788,10 +788,37 @@ describe('RemoteChatPane', () => {
         listed(chat({ sandboxState: SandboxState.PARKED, unpushedCommits: 1 }));
         render(<RemoteChatPane project={project} linkId="rc1" />);
         const restore = await screen.findByTestId('projects-sandbox-restore');
-        // One compact row: the closed note and its Restore button share it.
-        expect(screen.getByTestId('projects-remote-note').parentElement).toBe(restore.closest('[data-testid="projects-sandbox-restore-bar"]')?.parentElement?.parentElement);
+        expect(screen.getByTestId('projects-remote-chat-location-hover').parentElement).toContainElement(restore);
+        expect(screen.getByTestId('projects-remote-notice')).toContainElement(screen.getByTestId('projects-remote-note'));
+        expect(screen.getByTestId('projects-remote-notice').querySelector('button')).toBeNull();
         fireEvent.click(restore);
         await waitFor(() => expect(sandboxRpc.updateSandbox).toHaveBeenCalledWith({ sandbox: { id: 'sb1', state: SandboxState.READY }, updateMask: { paths: ['state'] } }, REMOTE));
+    });
+
+    it('puts Restore in the icon row without an empty notice', async () => {
+        listed(chat({ sandboxState: SandboxState.PARKED }));
+        render(<RemoteChatPane project={project} linkId="rc1" />);
+        const restore = await screen.findByTestId('projects-sandbox-restore');
+        expect(screen.getByTestId('projects-remote-chat-location-hover').parentElement).toContainElement(restore);
+        expect(screen.queryByTestId('projects-remote-notice')).toBeNull();
+    });
+
+    it('shows the full restore error below the header', async () => {
+        listed(chat({ sandboxState: SandboxState.PARKED }));
+        let rejectRestore!: (error: Error) => void;
+        sandboxRpc.updateSandbox.mockImplementationOnce(() => new Promise((_, reject) => { rejectRestore = reject; }));
+        render(<RemoteChatPane project={project} linkId="rc1" />);
+        const restore = await screen.findByTestId('projects-sandbox-restore');
+        fireEvent.click(restore);
+        expect(restore).toBeDisabled();
+        expect(restore).toHaveTextContent('Restoring…');
+        const error = 'Restore failed: the saved branch could not be fetched.\nPlease check access to the repository.';
+        await act(async () => rejectRestore(new Error(error)));
+        expect(await screen.findByRole('alert')).toHaveTextContent(/Restore failed: the saved branch could not be fetched/);
+        expect(screen.getByRole('alert').textContent).toBe(error);
+        expect(screen.getByTestId('projects-remote-notice')).toContainElement(screen.getByRole('alert'));
+        expect(screen.getByTestId('projects-remote-notice').querySelector('button')).toBeNull();
+        expect(restore).toBeEnabled();
     });
 
     it.each([[SandboxState.PARKED, 'true'], [SandboxState.READY, 'false']])('tells the chat whether its workspace is closed (sandbox state %s)', async (sandboxState, closed) => {
@@ -831,6 +858,17 @@ describe('RemoteChatPane in the thread panel header', () => {
         document.body.appendChild(row);
         return slot;
     }
+
+    it('puts Restore in the phone header slot without an extra row', async () => {
+        listed(chat({ sandboxState: SandboxState.PARKED }));
+        const slot = headerSlot(375, false);
+        const { unmount } = render(<RemoteChatPane project={project} linkId="rc1" headerActions={slot} />);
+        expect(slot).toContainElement(await screen.findByTestId('projects-sandbox-restore'));
+        expect(screen.queryByTestId('projects-remote-chat-location')).toBeNull();
+        expect(screen.queryByTestId('projects-remote-notice')).toBeNull();
+        unmount();
+        slot.closest('[data-sandbox-actions-row]')?.remove();
+    });
 
     it('puts the sandbox actions into the header row instead of a second row, without repeating the location', async () => {
         listed(chat({ pullRequests: [{ repo: 'app', url: 'https://github.com/o/app/pull/1' }] }));

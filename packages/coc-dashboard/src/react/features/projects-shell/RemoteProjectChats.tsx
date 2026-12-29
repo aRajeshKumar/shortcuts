@@ -553,28 +553,24 @@ export function applyOutcome(result: SandboxApplyResult): string {
 
 /** Create PRs / Apply / Discard for a ready sandbox, sent straight to the server that runs it. */
 /** Brings a parked sandbox back from its kept branches. */
-function RestoreSandbox({ chat, onChanged }: { chat: SandboxThread; onChanged: () => void }) {
+function RestoreSandbox({ chat, onChanged, onError }: { chat: SandboxThread; onChanged: () => void; onError: (error: string | null) => void }) {
     const [busy, setBusy] = useState(false);
-    const [error, setError] = useState<string | null>(null);
     const restore = async () => {
         setBusy(true);
-        setError(null);
+        onError(null);
         try {
             await sandboxRpc(chat.baseUrl || undefined).updateSandbox({ sandbox: { id: chat.sandboxId, state: SandboxState.READY }, updateMask: { paths: ['state'] } });
             onChanged();
         } catch (err) {
-            setError(getSpaCocClientErrorMessage(err, tr('projects.couldNotRestoreTheSandbox')));
+            onError(getSpaCocClientErrorMessage(err, tr('projects.couldNotRestoreTheSandbox')));
         } finally {
             setBusy(false);
         }
     };
     return (
-        <span className="flex flex-none items-center gap-2" data-testid="projects-sandbox-restore-bar">
-            {error && <span role="alert" className="text-[#dc2626]">{error}</span>}
-            <button type="button" disabled={busy} onClick={() => void restore()} data-testid="projects-sandbox-restore" className="whitespace-nowrap rounded border border-line-strong px-2 py-px hover:bg-panel disabled:opacity-50 dark:border-[#3a3a3a] dark:hover:bg-hover-dark-soft">
-                {busy ? tr('projects.restoring') : tr('projects.restoreSandbox')}
-            </button>
-        </span>
+        <button type="button" disabled={busy} onClick={() => void restore()} data-testid="projects-sandbox-restore" className="flex-none whitespace-nowrap px-1 text-[12px] text-ink-soft hover:underline disabled:opacity-50 dark:text-ink-dark-soft">
+            {busy ? tr('projects.restoring') : tr('projects.restoreSandbox')}
+        </button>
     );
 }
 
@@ -921,6 +917,7 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
     const owned = !project.baseUrl;
     const moving = useThreadMove(project.workspaceId, owned ? chat : null, reload);
     const [choosing, setChoosing] = useState(false);
+    const [restoreError, setRestoreError] = useState<string | null>(null);
     const [forgetError, setForgetError] = useState<string | null>(null);
     if (chats === null && !error) return <div className="p-6 text-[13px] text-ink-soft dark:text-ink-dark-soft" data-testid="projects-remote-chat-view">{tr('common.loading')}</div>;
     if (!chat) {
@@ -972,6 +969,7 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
     const canForget = owned && (chat.state === SandboxThreadState.FAILED || chat.chatLost || chat.sandboxState === SandboxState.REMOVED);
     const canStartAgain = owned && chat.chatLost && !!chat.brief;
     const canRestore = owned && chat.state === SandboxThreadState.STARTED && chat.online && reachable && chat.sandboxState === SandboxState.PARKED;
+    const restoreButton = canRestore && <RestoreSandbox chat={chat} onChanged={reload} onError={setRestoreError} />;
     const startAgainButton = canStartAgain && (
         <button type="button" onClick={() => void startAgain()} data-testid="projects-remote-start-again" className="flex-none whitespace-nowrap px-1 text-[12px] font-medium text-[#0078d4] hover:underline">{tr('projects.startAgain')}</button>
     );
@@ -980,31 +978,32 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
             {showActions
                 ? <SandboxActions project={project} chat={chat} onChanged={reload} onMove={moving.enabled ? () => setChoosing(true) : undefined} header={where} slot={slot} />
                 : slot
-                ? canForget && createPortal(
+                ? (canForget || canRestore) && createPortal(
                     <>
+                        {restoreButton}
                         {startAgainButton}
-                        <button type="button" onClick={() => void forget()} data-testid="projects-remote-forget" className="flex-none whitespace-nowrap px-1 text-[12px] text-ink-soft hover:text-[#dc2626] dark:text-ink-dark-soft">{tr('projects.removeFromProject')}</button>
+                        {canForget && <button type="button" onClick={() => void forget()} data-testid="projects-remote-forget" className="flex-none whitespace-nowrap px-1 text-[12px] text-ink-soft hover:text-[#dc2626] dark:text-ink-dark-soft">{tr('projects.removeFromProject')}</button>}
                     </>,
                     slot,
                 )
                 : (
                     <div className="flex min-w-0 flex-none items-center gap-2 border-b border-line px-4 py-1.5 text-[12px] text-ink-soft dark:border-[#2b2b2b] dark:text-ink-dark-soft">
                         {where}
-                        {canForget && (
+                        {(canForget || canRestore) && (
                             <span className="ml-auto flex flex-none items-center gap-3">
+                                {restoreButton}
                                 {startAgainButton}
-                                <button type="button" onClick={() => void forget()} data-testid="projects-remote-forget" className="flex-none whitespace-nowrap hover:text-[#dc2626]">{tr('projects.removeFromProject')}</button>
+                                {canForget && <button type="button" onClick={() => void forget()} data-testid="projects-remote-forget" className="flex-none whitespace-nowrap hover:text-[#dc2626]">{tr('projects.removeFromProject')}</button>}
                             </span>
                         )}
                     </div>
                 )}
             {moving.move && <ThreadMoveBar key={moving.move.id} projectId={project.workspaceId} move={moving.move} onChanged={() => void moving.reload()} />}
             {choosing && <MoveThreadDialog projectId={project.workspaceId} thread={chat} onClose={() => setChoosing(false)} onStarted={() => void moving.reload()} />}
-            {/* The note and the Restore button share one compact row: the text takes the room, the button sits at its end. */}
-            {(note || canRestore) && (
-                <div className="flex flex-none items-center gap-3 border-b border-line bg-[#f7f7f7] px-4 py-1 text-[12px] leading-snug text-ink-soft dark:border-[#2b2b2b] dark:bg-[#1f1f1f] dark:text-ink-dark-soft">
+            {(note || restoreError) && (
+                <div data-testid="projects-remote-notice" className="flex flex-none flex-col gap-1 border-b border-line bg-[#f7f7f7] px-4 py-1 text-[12px] leading-snug text-ink-soft dark:border-[#2b2b2b] dark:bg-[#1f1f1f] dark:text-ink-dark-soft">
                     {note && <div role="status" data-testid="projects-remote-note" className="min-w-0 flex-1 [overflow-wrap:anywhere]"><SkillErrorLink message={note} /></div>}
-                    {canRestore && <span className="ml-auto flex-none"><RestoreSandbox chat={chat} onChanged={reload} /></span>}
+                    {restoreError && <div role="alert" className="w-full whitespace-pre-wrap [overflow-wrap:anywhere] text-danger">{restoreError}</div>}
                 </div>
             )}
             {owned && chat.chatLost && !chat.brief && chat.title && (

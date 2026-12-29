@@ -10,6 +10,7 @@ use super::project_threads::links::{date_ms, given};
 use crate::llm_tools::{is, items, or, some, when, ToolResult};
 use crate::processes::up_next::{self, Hold};
 use crate::ralph::json::Js;
+use crate::shared_chat::plain_title_text;
 use crate::{shared_helpers, shared_runtime};
 
 /// The run is still going, or waits for its turn.
@@ -162,9 +163,13 @@ pub fn row(chat: &Js) -> Js {
     let list = up_next::list(chat);
     let hold = up_next::shown_hold(&list, &status.js_string());
     let up_next = up_next::previews(&list);
+    let title = match or(chat.prop("customTitle"), chat.prop("title")) {
+        Js::Str(title) => some(Js::str(plain_title_text(&title))),
+        title => some(title),
+    };
     let mut row = given(vec![
         ("processId", chat.prop("id")),
-        ("title", some(or(chat.prop("customTitle"), chat.prop("title")))),
+        ("title", title),
         ("status", status),
         ("promptPreview", some(chat.prop("promptPreview"))),
         ("parentProcessId", some(chat.prop("parentProcessId"))),

@@ -205,12 +205,16 @@ fn chat_event(op: &Js, kind: &str, body: Js) -> Js {
     let (chat, project) = (op.prop("chat"), op.prop("project"));
     let is_project_chat = chat.prop("workspaceId") == project.prop("id")
         && project.prop("orchestratorProcessId") == chat.prop("id");
+    let title = crate::shared_chat::plain_title_text(&first_text(
+        &chat,
+        &["customTitle", "title", "promptPreview"],
+    ));
     Js::obj(vec![
         ("projectId", project.prop("id")),
         ("projectName", project.prop("name")),
         ("chatId", chat.prop("id")),
         ("kind", Js::str(kind)),
-        ("title", line_or(&first_text(&chat, &["customTitle", "title", "promptPreview"]), "Chat")),
+        ("title", line_or(&title, "Chat")),
         ("body", body),
         ("projectChat", Js::Bool(is_project_chat)),
     ])

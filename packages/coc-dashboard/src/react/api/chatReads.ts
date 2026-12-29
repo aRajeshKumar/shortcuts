@@ -199,7 +199,7 @@ export function chatReads(client: CocClient) {
             call(async () => {
                 if (!query.q.trim()) {return [];}
                 const res = await chats.searchChats({ query: query.q, projectId: query.workspace ?? '', limit: TITLES_LIMIT }, { signal: options?.signal });
-                return res.results.flatMap(({ chat, messageId, snippet }) => (chat && !messageId && inTitle(chat.title, snippet) ? [{
+                return res.results.flatMap(({ chat, messageId, snippet }) => (chat && !messageId && (!snippet || inTitle(chat.title, snippet)) ? [{
                     processId: chat.id, role: '', snippet: '', rank: 0, processTitle: chat.title, promptPreview: '',
                     processStatus: chat.state === ChatState.WORKING ? 'running' : chat.state === ChatState.FAILED ? 'failed' : 'completed', processType: '',
                     workspaceId: query.workspace || chat.repoId || chat.projectId || GLOBAL_WORKSPACE_ID, startTime: iso(chat.createdAt) ?? '',

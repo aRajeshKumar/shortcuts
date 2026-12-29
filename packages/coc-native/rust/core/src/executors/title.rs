@@ -3,7 +3,7 @@
 //! cleanup of its answer. Text is UTF-16 code units, so a cut lands where
 //! JavaScript's `substring` cut, lone surrogates included.
 
-use crate::shared_chat::visible_prompt_text;
+use crate::shared_chat::{plain_title, visible_prompt_text};
 use crate::skills::parse::js_trim;
 
 /// Longest script title (`SCRIPT_TITLE_MAX_LEN`), in UTF-16 units.
@@ -144,7 +144,7 @@ pub fn clean_title(text: &[u16]) -> Vec<u16> {
         }
         _ => text,
     };
-    text.to_vec()
+    plain_title(text)
 }
 
 /// Parse the structured title response. A provider that returns the legacy

@@ -11,6 +11,7 @@ use coc_native_core::copilot::request::is_model_unavailable_error;
 use coc_native_core::executors::js_trim;
 use coc_native_core::messaging::control::{validate, Claim};
 use coc_native_core::ralph::json::Js;
+use coc_native_core::shared_chat::plain_title_text;
 use coc_native_core::shared_runtime;
 use coc_native_core::usage_cost::{conversation_cost_estimate, CostTurn};
 use prost_types::Timestamp;
@@ -113,6 +114,10 @@ impl Entry<'_> {
         text(self.record, key).to_owned()
     }
 
+    fn own_title(&self, key: &str) -> String {
+        plain_title_text(text(self.record, key))
+    }
+
     fn time(&self, key: &str) -> Read<Option<Timestamp>> {
         date_if_set(self.record, key).map(|at| at.map(timestamp))
     }
@@ -199,12 +204,12 @@ impl Entry<'_> {
             pinned_at: self.time("pinnedAt")?,
             bot_control,
             prompt_preview: self.own("promptPreview"),
-            custom_title: self.own("customTitle"),
+            custom_title: self.own_title("customTitle"),
             last_message_preview: self.own("lastMessagePreview"),
             session_category: self.own_or_noted("sessionCategory"),
             parent_process_id: self.own("parentProcessId"),
             mode: self.own_or_noted("mode"),
-            generated_title: self.own("title"),
+            generated_title: self.own_title("title"),
             last_event_at: self.time("lastEventAt")?,
             activity_at: self.time("activityAt")?,
             last_reply_preview: self.own("lastReplyPreview"),
@@ -316,7 +321,7 @@ impl Entry<'_> {
             task_group: object(meta, "taskGroup").map_or(Ok(None), task_group)?,
             bot_control,
             prompt_preview: self.own("promptPreview"),
-            custom_title: self.own("customTitle"),
+            custom_title: self.own_title("customTitle"),
             last_message_preview: self.own("lastMessagePreview"),
             parent_process_id: self.own("parentProcessId"),
             mode: text_or_empty(meta, "mode")?.to_owned(),
@@ -340,7 +345,7 @@ impl Entry<'_> {
             pinned_at: self.time("pinnedAt")?,
             bot_control,
             prompt_preview: self.own("promptPreview"),
-            custom_title: self.own("customTitle"),
+            custom_title: self.own_title("customTitle"),
             last_message_preview: self.own("lastMessagePreview"),
             execution_mode: execution_mode.unwrap_or_default().to_owned(),
             session_category: self.own("sessionCategory"),

@@ -9,7 +9,7 @@ use coc_native_core::store::schema;
 /// `(id, workspace, custom title, title, prompt, last message, archived, last active)`
 type Chat<'a> = (&'a str, &'a str, &'a str, &'a str, &'a str, &'a str, i64, &'a str);
 
-const CHATS: [Chat<'static>; 8] = [
+const CHATS: [Chat<'static>; 9] = [
     ("old-repo", "repo-1", "", "Fix the 50% off_banner bug", "", "", 0, "2025-01-01T00:00:00Z"),
     ("decoy", "repo-1", "", "Fix the 500 offXbanner bug", "", "", 0, "2026-12-01T00:00:00Z"),
     (
@@ -27,6 +27,16 @@ const CHATS: [Chat<'static>; 8] = [
     ("cyrillic", "repo-2", "", "Привет мир", "", "", 0, "2026-09-01T00:00:00Z"),
     ("preview", "repo-2", "", "Something else", "", "the zebra answer", 0, "2026-08-01T00:00:00Z"),
     ("new-repo", "repo-2", "", "Fix the banner again", "", "", 0, "2026-12-10T00:00:00Z"),
+    (
+        "backticks",
+        "repo-2",
+        "",
+        "Locate `encodeWav16` Definition",
+        "",
+        "",
+        0,
+        "2026-07-01T00:00:00Z",
+    ),
 ];
 
 fn open() -> Database {
@@ -98,6 +108,7 @@ fn the_title_shown_is_the_one_matched() {
     // Cyrillic folds only in the caller's own test: SQL lets it through.
     assert!(titles(&database, "ПРИВЕТ", None).contains(&"cyrillic".to_owned()));
     assert!(titles(&database, "zebra", None).is_empty());
+    assert_eq!(titles(&database, "encodeWav16 Definition", None), ["backticks"]);
 }
 
 #[test]

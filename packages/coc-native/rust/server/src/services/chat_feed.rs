@@ -17,6 +17,7 @@ use coc_native_core::project_activity;
 use coc_native_core::project_activity::chats::ProjectChats;
 use coc_native_core::project_activity::feed::{ChatFeed, FeedError};
 use coc_native_core::ralph::json::Js;
+use coc_native_core::shared_chat::plain_title_text;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::process::get_seen_map;
 use coc_native_core::store::process_index::heads_json;
@@ -92,7 +93,13 @@ fn row_of(chat: &Js, seen: Option<&str>, shows_bot: bool) -> Read<Js> {
     let metadata = chat.prop("metadata");
     let time = |key: &str| -> Read<Js> { Ok(date_if_set(chat, key)?.map_or(Js::Undef, Js::Num)) };
     let (ended, active) = (time("endTime")?, time("lastEventAt")?);
-    let title = [text(chat, "title"), text(chat, "promptPreview"), entry.id];
+    let generated = plain_title_text(text(chat, "title"));
+    let prompt = plain_title_text(text(chat, "promptPreview"));
+    let title = [generated.as_str(), prompt.as_str(), entry.id];
+    let custom = match chat.prop("customTitle") {
+        Js::Str(title) => Js::str(plain_title_text(&title)),
+        custom => custom,
+    };
     let bot = if shows_bot { bot_control(&entry) } else { None };
     let mut row = Js::obj(vec![("id", Js::str(entry.id))]);
     if let Some(bot) = bot {
@@ -103,7 +110,7 @@ fn row_of(chat: &Js, seen: Option<&str>, shows_bot: bool) -> Read<Js> {
         ("status", chat.prop("status")),
         ("title", Js::str(title.into_iter().find(|title| !title.is_empty()).unwrap_or_default())),
         ("promptPreview", chat.prop("promptPreview")),
-        ("customTitle", chat.prop("customTitle")),
+        ("customTitle", custom),
         ("lastMessagePreview", chat.prop("lastMessagePreview")),
         ("startTime", time("startTime")?),
         ("endTime", ended.clone()),
@@ -508,5 +515,26 @@ impl ChatQueue {
             reader.answer(&project)
         })
         .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn chat(fields: &str) -> Js {
+        Js::parse(&format!(
+            r#"{{"id":"chat","status":"completed","metadata":{{"workspaceId":"repo"}}{fields}}}"#
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_feed_row_omits_a_missing_custom_title_and_preserves_plain_title_text() {
+        let untitled = row_of(&chat(""), None, false).unwrap();
+        assert_eq!(untitled.prop("customTitle"), Js::Undef);
+
+        let titled = row_of(&chat(r#","customTitle":" Mine ""#), None, false).unwrap();
+        assert_eq!(titled.prop("customTitle"), Js::str(" Mine "));
     }
 }

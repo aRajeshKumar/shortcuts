@@ -536,7 +536,7 @@ async fn a_search_finds_old_chats_by_title_in_repos_projects_and_outside_any() {
     front.open(data.path()).await;
     let database = Database::open(data.path().join("processes.db"), false).unwrap();
     for (id, workspace, title, active, archived, reply) in [
-        ("repo-old", "repo-1", "Quarterly ledger cleanup", "2024-01-05", false, "nothing here"),
+        ("repo-old", "repo-1", "Quarterly `ledger` cleanup", "2024-01-05", false, "nothing here"),
         ("project-old", "group-p", "Ledger of the project", "2024-01-04", false, "nothing here"),
         ("global-old", "global-workspace-00", "The LEDGER outside", "2024-01-03", false, "nothing"),
         ("both", "repo-1", "ledger in both", "2024-01-02", false, "the ledger again"),
@@ -569,13 +569,15 @@ async fn a_search_finds_old_chats_by_title_in_repos_projects_and_outside_any() {
             let field = |key: &str| hit[key].as_str().unwrap_or_default().to_owned();
             (
                 hit["chat"]["id"].as_str().unwrap().to_owned(),
+                hit["chat"]["title"].as_str().unwrap_or_default().to_owned(),
                 field("messageId"),
+                field("snippet"),
                 field("rawSnippet"),
             )
         });
         found.collect::<Vec<_>>()
     };
-    let ids = |found: &[(String, String, String)]| {
+    let ids = |found: &[(String, String, String, String, String)]| {
         found.iter().map(|(id, ..)| id.clone()).collect::<Vec<_>>()
     };
 
@@ -585,12 +587,19 @@ async fn a_search_finds_old_chats_by_title_in_repos_projects_and_outside_any() {
         ["repo-old", "project-old", "global-old", "both", "message-only"],
         "titles first, one row a chat, no archived chat"
     );
-    assert!(found[..4].iter().all(|(_, message, _)| message.is_empty()), "{found:?}");
-    let (_, message, snippet) = &found[4];
+    assert_eq!(found[0].1, "Quarterly ledger cleanup");
+    assert!(
+        found[..4]
+            .iter()
+            .all(|(_, _, message, snippet, _)| message.is_empty() && snippet.is_empty()),
+        "{found:?}"
+    );
+    let (_, _, message, _, snippet) = &found[4];
     assert_eq!(message, "t1");
     assert!(snippet.contains("<mark>ledger</mark>"), "{snippet}");
 
     assert_eq!(ids(&search("ledger", "repo-1").await), ["repo-old", "both"]);
+    assert_eq!(ids(&search("ledger cleanup", "").await), ["repo-old"]);
     assert_eq!(ids(&search("ledger", "group-p").await), ["project-old"]);
     assert_eq!(ids(&search("LEDGER OUT", "global-workspace-00").await), ["global-old"]);
 

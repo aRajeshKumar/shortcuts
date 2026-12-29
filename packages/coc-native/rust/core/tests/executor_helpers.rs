@@ -382,6 +382,8 @@ fn generated_title_cleanup_preserves_inner_punctuation() {
         ("Wait..", "Wait."),
         ("Wait...", "Wait"),
         ("...", ""),
+        ("Locate `encodeWav16` Definition.", "Locate encodeWav16 Definition"),
+        ("```", ""),
     ] {
         assert_eq!(
             title::clean_title(&answer.encode_utf16().collect::<Vec<_>>()),

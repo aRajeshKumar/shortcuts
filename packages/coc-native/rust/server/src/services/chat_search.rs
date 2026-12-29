@@ -166,7 +166,8 @@ fn best(
 ) -> Vec<(ChatSearchResult, String)> {
     let titles = titles.iter().filter_map(|id| {
         let (chat, _) = rows.get(id)?;
-        Some((id, String::new(), around(&chat.title, query)?, None))
+        around(&chat.title, query)?;
+        Some((id, String::new(), Snippet::default(), None))
     });
     let messages = hits.iter().filter(|hit| rows.contains_key(&hit.process_id)).map(|hit| {
         let message = format!("t{}", hit.turn_index);

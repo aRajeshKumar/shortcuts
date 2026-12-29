@@ -16,6 +16,7 @@ use crate::llm_tools::{is, items, now_ms, or, some, trimmed, when, Host, ToolErr
 use crate::ralph::json::Js;
 use crate::sandbox_manager::key_of;
 use crate::sandbox_repo_url;
+use crate::shared_chat::plain_title_text;
 
 /// How long a sandbox with no pull request may sit with no chat activity
 /// before it is closed to free its slot. Long enough that a chat between turns
@@ -98,7 +99,10 @@ pub async fn close_check(args: &Js, host: &impl Host) -> ToolResult {
         let all = chats_of(&record, host).await?;
         for chat in items(&all).iter().filter(|chat| !chats::is_superseded(chat)) {
             let title = or(chat.prop("customTitle"), chat.prop("title"));
-            let title = some(or(title, chat.prop("promptPreview")));
+            let title = match or(title, chat.prop("promptPreview")) {
+                Js::Str(title) => some(Js::str(plain_title_text(&title))),
+                title => some(title),
+            };
             let row = |last: (&str, Js)| {
                 given(vec![("processId", chat.prop("id")), ("title", title.clone()), last])
             };

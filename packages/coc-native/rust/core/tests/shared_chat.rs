@@ -18,6 +18,39 @@ fn prompt_visibility_strips_only_leading_instructions_and_trailing_files() {
 }
 
 #[test]
+fn display_titles_are_plain_text_for_existing_records_and_prompt_fallbacks() {
+    assert_eq!(plain_title_text(" Mine "), " Mine ");
+    assert_eq!(
+        plain_title_text("Locate `encodeWav16` Definition"),
+        "Locate encodeWav16 Definition"
+    );
+    assert_eq!(
+        chat_display_title(
+            &text("Locate `encodeWav16` Definition"),
+            &text("generated"),
+            &text("prompt")
+        ),
+        text("Locate encodeWav16 Definition")
+    );
+    assert_eq!(
+        chat_display_title(&text("```"), &text("Use `encodeWav16`"), &text("prompt")),
+        text("Use encodeWav16")
+    );
+    assert_eq!(
+        chat_display_title(&text(""), &text(""), &text("Find `encodeWav16` callers")),
+        text("Find encodeWav16 callers")
+    );
+    assert_eq!(
+        chat_display_title(
+            &text(""),
+            &text(""),
+            &text("<attached_file name=\"`encodeWav16`.rs\">\ncode\n</attached_file>")
+        ),
+        text("encodeWav16.rs")
+    );
+}
+
+#[test]
 fn trailing_file_blocks_do_not_swallow_text_after_an_earlier_block() {
     let typed = "<attached_file name=\"x.txt\" size=\"2\">\nhi\n</attached_file>";
     let own = "MY OWN WORDS";

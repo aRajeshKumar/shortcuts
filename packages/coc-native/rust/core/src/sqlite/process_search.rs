@@ -124,7 +124,8 @@ impl ChatText {
     fn column(self) -> &'static str {
         match self {
             ChatText::Title => {
-                "COALESCE(NULLIF(trim(custom_title), ''), NULLIF(trim(title), ''), prompt_preview, '')"
+                "replace(COALESCE(NULLIF(trim(custom_title), ''), NULLIF(trim(title), ''), \
+                 prompt_preview, ''), '`', '')"
             }
             ChatText::Preview => "COALESCE(last_message_preview, '')",
         }

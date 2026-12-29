@@ -38,7 +38,7 @@ const brief = (text: string) => text.length > 1500 ? `${text.length} characters,
  */
 export function expectLogged(log: unknown): void {
     if (process.platform !== 'win32') {
-        expect(onAnyMachine(log)).toMatchSnapshot();
+        expect.soft(onAnyMachine(log)).toMatchSnapshot();
         return;
     }
     const { snapshotState, currentTestName } = expect.getState();

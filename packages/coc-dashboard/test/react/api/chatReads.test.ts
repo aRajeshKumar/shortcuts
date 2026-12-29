@@ -113,7 +113,7 @@ describe('chatReads on ChatService', () => {
     it('searchTitles asks the per-chat search inside one workspace and keeps only the chats whose title matched', async () => {
         fetchMock.mockImplementation(async (input: unknown) => (urlOf(input).endsWith('/SearchChats')
             ? json({ results: [
-                { chat: { id: 't', title: 'Fix Unique3 export', state: 'CHAT_STATE_FAILED', createdAt: '2026-12-15T10:00:00Z' }, snippet: 'Fix Unique3 export' },
+                { chat: { id: 't', title: 'Fix Unique3 export', state: 'CHAT_STATE_FAILED', createdAt: '2026-12-15T10:00:00Z' }, snippet: '' },
                 { chat: { id: 'm', title: 'Other' }, messageId: 't1', snippet: 'about unique3', rawSnippet: 'about <mark>unique3</mark>', turnIndex: 1 },
                 { chat: { id: 'p', title: 'Elsewhere' }, snippet: 'last Unique3' },
             ] })

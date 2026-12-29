@@ -161,15 +161,34 @@ pub fn attached_file_blocks(text: &[u16]) -> Vec<AttachedFileBlock> {
         .collect()
 }
 
+/// Plain text for a title: Markdown code delimiters have no meaning in title surfaces.
+pub fn plain_title(title: &[u16]) -> Vec<u16> {
+    let title: Vec<u16> =
+        trim(title).iter().copied().filter(|&unit| unit != u16::from(b'`')).collect();
+    trim(&title).to_vec()
+}
+
+pub fn plain_title_text(title: &str) -> String {
+    if !title.contains('`') {
+        return title.to_owned();
+    }
+    String::from_utf16_lossy(&plain_title(&title.encode_utf16().collect::<Vec<_>>()))
+}
+
 pub fn chat_display_title(custom_title: &[u16], title: &[u16], prompt_preview: &[u16]) -> Vec<u16> {
-    for candidate in
-        [trim(custom_title).to_vec(), trim(title).to_vec(), visible_prompt_text(prompt_preview)]
-    {
+    for candidate in [
+        plain_title(custom_title),
+        plain_title(title),
+        plain_title(&visible_prompt_text(prompt_preview)),
+    ] {
         if !candidate.is_empty() {
             return candidate;
         }
     }
-    attached_file_blocks(prompt_preview).into_iter().next().map_or_else(Vec::new, |f| f.name)
+    attached_file_blocks(prompt_preview)
+        .into_iter()
+        .next()
+        .map_or_else(Vec::new, |f| plain_title(&f.name))
 }
 
 pub fn build_prompt_preview(text: &[u16]) -> Vec<u16> {

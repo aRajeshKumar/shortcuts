@@ -84,6 +84,32 @@ fn operations_match_the_typescript() {
     assert!(wrong.is_empty(), "{} differ:\n{first}", wrong.len());
 }
 
+#[test]
+fn a_sandbox_thread_title_is_plain_text() {
+    let args = Js::parse(
+        r#"{"chats":[
+            {"id":"named","title":"Locate `encodeWav16` Definition","status":"completed"},
+            {"id":"untitled","status":"completed"}
+        ]}"#,
+    )
+    .unwrap();
+    let rows =
+        ready("chats.rows", args, &FixedHost::new(Js::Undef)).expect("sandbox rows are read");
+    let Js::Arr(rows) = rows else { panic!("sandbox rows are not a list") };
+    assert_eq!(rows[0].prop("title"), Js::str("Locate encodeWav16 Definition"));
+    assert_eq!(rows[1].prop("title"), Js::Undef);
+}
+
+#[test]
+fn a_close_check_leaves_an_untitled_chat_untitled() {
+    let args =
+        Js::parse(r#"{"record":{"status":"ready","workspaceId":"sandbox","repos":[]}}"#).unwrap();
+    let answers = Js::parse(r#"{"chats":[{"id":"untitled","status":"running"}]}"#).unwrap();
+    let result = ready("host.closeCheck", args, &FixedHost::new(answers)).unwrap();
+    let Js::Arr(running) = result.prop("running") else { panic!("running is not a list") };
+    assert_eq!(running[0].prop("title"), Js::Undef);
+}
+
 fn path(parts: &Path) -> String {
     parts.to_string_lossy().into_owned()
 }

@@ -3,6 +3,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TerminalPanelProps } from '../../../src/react/features/terminal/TerminalPanel';
+import type { TerminalSessionInfo } from '../../../src/react/features/terminal/hooks/useTerminalWebSocket';
 
 const terminals = vi.hoisted(() => ({ shown: [] as TerminalPanelProps[] }));
 vi.mock('../../../src/react/features/terminal/TerminalPanel', async () => {
@@ -49,14 +50,18 @@ afterEach(() => {
 });
 
 describe('a chat\'s own terminal', () => {
-    it('opens from the menu of a Codex chat, on that chat', async () => {
-        publish('one', 'codex');
-        publish('two', 'codex');
+    it.each(['codex', 'copilot'])('opens from the menu of a chat of %s, on that chat', async provider => {
+        publish('one', provider);
+        publish('two', provider);
         const view = render(panel('one'));
         await openMenu();
         await userEvent.click(screen.getByTestId('unified-panel-open-chat-terminal'));
         expect(screen.getByTestId('agent-terminal')).toHaveTextContent(/^process-one$/);
         expect(terminals.shown[0]).toMatchObject({ workspaceId: WS });
+        // Until it is there.
+        expect(screen.getByText(/^Starting the terminal/)).toBeInTheDocument();
+        act(() => terminals.shown[0].onServerSessionCreated?.({} as TerminalSessionInfo));
+        expect(screen.queryByText(/^Starting the terminal/)).not.toBeInTheDocument();
         // Again shows the same one.
         await openMenu();
         await userEvent.click(screen.getByTestId('unified-panel-open-chat-terminal'));

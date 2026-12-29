@@ -38,7 +38,7 @@ export interface TerminalSessionInfo {
 export type TerminalServerMessage =
     | { type: 'terminal-created'; session: TerminalSessionInfo }
     | { type: 'terminal-output'; sessionId: string; data: string }
-    | { type: 'terminal-exit'; sessionId: string; exitCode: number; signal?: number }
+    | { type: 'terminal-exit'; sessionId: string; exitCode: number; signal?: number; /** Why CoC ended it. */ reason?: string }
     | { type: 'terminal-error'; sessionId: string | null; message: string }
     | { type: 'terminal-replay'; sessionId: string; data: string; truncated: boolean }
     /** The agent's terminal went on to another session (`/new`), whose chat is `chatId`. */

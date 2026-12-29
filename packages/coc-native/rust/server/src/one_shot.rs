@@ -192,7 +192,7 @@ impl OneShots {
             false => "reject",
         };
         let (lines, mut told) = mpsc::unbounded_channel();
-        let run = Run::new(cli, self.copilot.clone(), request, lines, None);
+        let run = Run::new(cli, self.copilot.clone(), request, lines, None, None);
         // It ends the session in the CLI, also when nobody waits any more.
         tokio::spawn(Arc::clone(&run).drive());
         let result = async {

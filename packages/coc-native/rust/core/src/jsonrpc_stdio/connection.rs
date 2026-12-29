@@ -11,13 +11,15 @@
 //! [`Event::Closed`] comes last and once, after the process exited and its
 //! output drained (at most [`DRAIN_GRACE`]); it fails every pending request.
 //! [`Connection::spawn_listening`] talks to the child over a WebSocket the child
-//! listens on; everything else is the same.
+//! listens on; everything else is the same. [`Connection::joined`] has a socket
+//! that a running program opened, and no child.
 //! [`Connection::dispose`] closes without an event and kills the tree.
 
 use std::collections::HashSet;
 use std::io::{self, Read, Write};
 use std::marker::PhantomData;
-use std::process::{ChildStdin, Stdio};
+use std::net::{Shutdown, TcpStream};
+use std::process::Stdio;
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
@@ -195,6 +197,46 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl<P: Protocol> Inner<P> {
+    /// With the lines to write.
+    fn new(
+        on_events: impl Fn(Vec<ProtocolEvent<P>>) + Send + Sync + 'static,
+    ) -> (Arc<Self>, mpsc::Receiver<Vec<u8>>) {
+        let (writer, lines) = mpsc::channel::<Vec<u8>>();
+        let inner = Self {
+            state: Mutex::new(State {
+                closed: None,
+                next_id: 1,
+                pending: HashSet::new(),
+                writer: Some(writer),
+                framing: P::FRAMING,
+            }),
+            callback: Mutex::new(Some(Box::new(on_events))),
+            stderr: Mutex::new(String::new()),
+            address: Mutex::new(None),
+        };
+        (Arc::new(inner), lines)
+    }
+
+    /// Hand on what `from` says until it ends.
+    fn read(&self, mut from: impl Read) {
+        let mut chunk = vec![0u8; 64 * 1024];
+        macro_rules! split {
+            ($splitter:expr) => {{
+                let mut splitter = $splitter;
+                while let Ok(read @ 1..) = from.read(&mut chunk) {
+                    self.on_lines(splitter.push(&chunk[..read]));
+                }
+                splitter
+            }};
+        }
+        match P::FRAMING {
+            Framing::Trimmed => drop(split!(LineSplitter::new())),
+            Framing::Readline => self.on_lines(split!(ReadlineSplitter::new()).finish()),
+            Framing::Lsp => drop(split!(LspSplitter::new())),
+            Framing::ContentLength => drop(split!(ContentLengthSplitter::new())),
+        }
+    }
+
     fn emit(&self, events: Vec<ProtocolEvent<P>>) {
         if events.is_empty() {
             return;
@@ -284,10 +326,17 @@ fn ending_with_this_process(child: &std::process::Child) -> io::Result<()> {
     unsafe { job.add(child.as_raw_handle()) }
 }
 
+/// What is at the other end.
+enum Peer {
+    Child(Supervised),
+    /// A program that connected by itself, by its process id.
+    Joined(TcpStream, u32),
+}
+
 /// A live connection. Dropping it disposes it.
 pub struct Connection<P: Protocol> {
     inner: Arc<Inner<P>>,
-    child: Supervised,
+    peer: Peer,
     protocol: PhantomData<P>,
 }
 
@@ -347,19 +396,7 @@ impl<P: Protocol> Connection<P> {
         let stdout = child.stdout.take();
         let stderr = child.stderr.take();
 
-        let (writer, lines) = mpsc::channel::<Vec<u8>>();
-        let inner = Arc::new(Inner::<P> {
-            state: Mutex::new(State {
-                closed: None,
-                next_id: 1,
-                pending: HashSet::new(),
-                writer: Some(writer),
-                framing: P::FRAMING,
-            }),
-            callback: Mutex::new(Some(Box::new(on_events))),
-            stderr: Mutex::new(String::new()),
-            address: Mutex::new(None),
-        });
+        let (inner, lines) = Inner::<P>::new(on_events);
 
         let spawn_thread = |role: &str, body: Box<dyn FnOnce() + Send>| {
             thread::Builder::new().name(format!("{}-{role}", P::NAME)).spawn(body).map_err(failed)
@@ -395,41 +432,14 @@ impl<P: Protocol> Connection<P> {
         } else if let Some(stdin) = stdin {
             spawn_thread("writer", Box::new(move || write_lines(stdin, lines)))?;
         }
-        if let Some(mut stdout) = stdout {
+        if let Some(stdout) = stdout {
             readers += 1;
             let inner = Arc::clone(&inner);
             let done = done_sender.clone();
             spawn_thread(
                 "stdout",
                 Box::new(move || {
-                    let mut chunk = vec![0u8; 64 * 1024];
-                    match P::FRAMING {
-                        Framing::Trimmed => {
-                            let mut splitter = LineSplitter::new();
-                            while let Ok(read @ 1..) = stdout.read(&mut chunk) {
-                                inner.on_lines(splitter.push(&chunk[..read]));
-                            }
-                        }
-                        Framing::Readline => {
-                            let mut splitter = ReadlineSplitter::new();
-                            while let Ok(read @ 1..) = stdout.read(&mut chunk) {
-                                inner.on_lines(splitter.push(&chunk[..read]));
-                            }
-                            inner.on_lines(splitter.finish());
-                        }
-                        Framing::Lsp => {
-                            let mut splitter = LspSplitter::new();
-                            while let Ok(read @ 1..) = stdout.read(&mut chunk) {
-                                inner.on_lines(splitter.push(&chunk[..read]));
-                            }
-                        }
-                        Framing::ContentLength => {
-                            let mut splitter = ContentLengthSplitter::new();
-                            while let Ok(read @ 1..) = stdout.read(&mut chunk) {
-                                inner.on_lines(splitter.push(&chunk[..read]));
-                            }
-                        }
-                    }
+                    inner.read(stdout);
                     let _ = done.send(());
                 }),
             )?;
@@ -480,11 +490,39 @@ impl<P: Protocol> Connection<P> {
             },
         )
         .map_err(failed)?;
-        Ok(Self { inner, child, protocol: PhantomData })
+        Ok(Self { inner, peer: Peer::Child(child), protocol: PhantomData })
+    }
+
+    /// Talk to the program `pid` over the socket it opened. The connection is
+    /// closed, with `reason`, once the socket is; the program is not ended by it.
+    pub fn joined(
+        stream: TcpStream,
+        pid: u32,
+        reason: &str,
+        on_events: impl Fn(Vec<ProtocolEvent<P>>) + Send + Sync + 'static,
+    ) -> io::Result<Self> {
+        stream.set_nodelay(true)?;
+        let (read, write) = (stream.try_clone()?, stream.try_clone()?);
+        let (inner, lines) = Inner::<P>::new(on_events);
+        let connection = Self { inner, peer: Peer::Joined(stream, pid), protocol: PhantomData };
+        let name = |role: &str| thread::Builder::new().name(format!("{}-{role}", P::NAME));
+        name("writer").spawn(move || write_lines(write, lines))?;
+        let (inner, reason) = (Arc::clone(&connection.inner), reason.to_owned());
+        name("socket").spawn(move || {
+            inner.read(read);
+            if inner.close(&reason) {
+                inner.emit(vec![Event::Closed { reason }]);
+            }
+            lock(&inner.callback).take();
+        })?;
+        Ok(connection)
     }
 
     pub fn pid(&self) -> u32 {
-        self.child.pid()
+        match &self.peer {
+            Peer::Child(child) => child.pid(),
+            Peer::Joined(_, pid) => *pid,
+        }
     }
 
     /// Where a child that listens can be reached (`ws://…`), once it is.
@@ -494,12 +532,18 @@ impl<P: Protocol> Connection<P> {
 
     /// Whether the supervised child has not yet been reaped.
     pub fn process_running(&self) -> bool {
-        self.child.running()
+        match &self.peer {
+            Peer::Child(child) => child.running(),
+            Peer::Joined(..) => self.closed_reason().is_none(),
+        }
     }
 
-    /// Wait until the supervised child has exited.
+    /// Wait until the supervised child, if there is one, has exited.
     pub fn wait_for_exit(&self, timeout: Duration) -> Result<(), String> {
-        self.child.wait(timeout)
+        match &self.peer {
+            Peer::Child(child) => child.wait(timeout),
+            Peer::Joined(..) => Ok(()),
+        }
     }
 
     /// Why the connection closed, once it has.
@@ -556,7 +600,9 @@ impl<P: Protocol> Connection<P> {
     /// Signal the child's tree without closing the connection: its exit
     /// still arrives as the closed event. A no-op once it exited.
     pub fn kill(&self, signal: i32) {
-        self.child.kill(signal);
+        if let Peer::Child(child) = &self.peer {
+            child.kill(signal);
+        }
     }
 
     /// Close the child's stdin (EOF) without closing the connection: a
@@ -568,11 +614,15 @@ impl<P: Protocol> Connection<P> {
 
     /// Close with [`Protocol::DISPOSED_REASON`] (no event; pending requests
     /// are the caller's to fail), stop all events, and `SIGTERM` the child's
-    /// process group (its tree on Windows) if it is still running.
+    /// process group (its tree on Windows) if it is still running. A program that
+    /// joined only loses the connection.
     pub fn dispose(&self) {
         self.inner.close(P::DISPOSED_REASON);
         lock(&self.inner.callback).take();
-        self.child.kill(child_process::SIGTERM);
+        match &self.peer {
+            Peer::Child(child) => child.kill(child_process::SIGTERM),
+            Peer::Joined(stream, _) => drop(stream.shutdown(Shutdown::Both)),
+        }
     }
 }
 
@@ -620,7 +670,7 @@ fn follow_socket<P: Protocol>(
     Ok(())
 }
 
-fn write_lines(mut stdin: ChildStdin, lines: mpsc::Receiver<Vec<u8>>) {
+fn write_lines(mut stdin: impl Write, lines: mpsc::Receiver<Vec<u8>>) {
     for line in lines {
         if stdin.write_all(&line).and_then(|()| stdin.flush()).is_err() {
             // The child stopped reading; its exit reports why.

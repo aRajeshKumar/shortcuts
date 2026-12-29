@@ -2,7 +2,7 @@
 // Content-Length framed JSON-RPC 2.0 on stdio, like vscode-jsonrpc.
 //
 // Requests it answers:
-//   connect            -> { protocolVersion: 3, argv }   (argv = its own args)
+//   connect            -> { protocolVersion: 3, version, argv }   (argv = its own args)
 //   echo               -> params
 //   fail               -> error { code: -32001, message: 'nope', data: { why: 1 } }
 //   fail_bare          -> error {}   (no code, no message)
@@ -21,7 +21,7 @@
 //
 // Sessions, for scripted chat turns (coc's Copilot turn parity test):
 //   session.create / session.resume -> { sessionId, workspacePath }; resuming
-//                         `missing` fails
+//                         `missing` fails, and `denied` as if the person said no
 //   session.send       -> { messageId }, then the turn's `session.event`s,
 //                         scripted by the prompt (see `turn` below); a send
 //                         with mode `immediate` during a waiting turn steers it
@@ -182,9 +182,9 @@ function completePrompt(session, sessionId, prompt) {
 }
 
 /** The scripted turn for `prompt`. */
-function turn(sessionId, prompt, attachments = []) {
+function turn(sessionId, prompt, attachments = [], clientTurnId = undefined) {
     const session = sessions.get(sessionId);
-    event(sessionId, 'user.message', { content: prompt });
+    event(sessionId, 'user.message', { messageId: `u-${eventIds}`, content: prompt, clientTurnId });
     if (session.model === 'gone-model') {
         event(sessionId, 'session.error', { errorType: 'model', message: 'Model "gone-model" is not available' });
         return;
@@ -402,6 +402,10 @@ function onSession(id, method, params) {
                 write({ jsonrpc: '2.0', id, error: { code: -32002, message: 'Session not found: missing' } });
                 return;
             }
+            if (method === 'session.resume' && sessionId === 'denied') {
+                write({ jsonrpc: '2.0', id, error: { code: -32000, message: 'Extension "plugin:coc:chat" was denied permission access and will not be loaded.' } });
+                return;
+            }
             sessions.set(sessionId, { model: params.model, mcpServers: params.mcpServers, waiting: false, shells: [], permission: undefined });
             write({ jsonrpc: '2.0', id, result: { sessionId, workspacePath: `/ws/${sessionId}` } });
             return;
@@ -409,7 +413,7 @@ function onSession(id, method, params) {
             write({ jsonrpc: '2.0', id, result: { messageId: `m-${eventIds}` } });
             if (session.waiting && params.mode === 'immediate') {
                 session.waiting = false;
-                event(sessionId, 'user.message', { content: params.displayPrompt ?? params.prompt, transformedContent: params.prompt });
+                event(sessionId, 'user.message', { messageId: `u-${eventIds}`, content: params.displayPrompt ?? params.prompt, transformedContent: params.prompt, clientTurnId: params.clientTurnId });
                 event(sessionId, 'assistant.turn_end', { turnId: '0' });
                 if (params.prompt.endsWith('say nothing')) saysNothing(sessionId);
                 else reply(sessionId, `steered: ${params.prompt}`);
@@ -421,7 +425,7 @@ function onSession(id, method, params) {
                 return;
             }
             turn(sessionId, loopReply(params.prompt)
-                ?? (process.env.FAKE_COPILOT_LAST_LINE ? withoutGoal(params.prompt.split('\n\n<repo_group_context>')[0].trimEnd().split('\n').pop()) : params.prompt), params.attachments);
+                ?? (process.env.FAKE_COPILOT_LAST_LINE ? withoutGoal(params.prompt.split('\n\n<repo_group_context>')[0].trimEnd().split('\n').pop()) : params.prompt), params.attachments, params.clientTurnId);
             return;
         case 'session.abort':
             write({ jsonrpc: '2.0', id, result: {} });
@@ -433,6 +437,9 @@ function onSession(id, method, params) {
             return;
         case 'session.detach':
             write({ jsonrpc: '2.0', id, result: { success: true } });
+            return;
+        case 'session.mode.get':
+            write({ jsonrpc: '2.0', id, result: 'plan' });
             return;
         case 'session.model.list':
             if (!process.env.FAKE_COPILOT_SILENT_MODEL_LIST) write({ jsonrpc: '2.0', id, result: { success: true } });
@@ -527,7 +534,7 @@ function onMessage(message) {
     const { id, method, params } = message;
     switch (method) {
         case 'connect':
-            write({ jsonrpc: '2.0', id, result: { protocolVersion: 3, argv: process.argv.slice(2) } });
+            write({ jsonrpc: '2.0', id, result: { protocolVersion: 3, version: '1.0.0', argv: process.argv.slice(2) } });
             break;
         case 'echo':
             write({ jsonrpc: '2.0', id, result: params });
@@ -601,6 +608,9 @@ function onMessage(message) {
         }
         case 'runtime.shutdown':
             for (const [sessionId, session] of sessions) {if (session.waiting) {reply(sessionId, 'half');}}
+            write({ jsonrpc: '2.0', id, result: {} });
+            break;
+        case 'sessions.close':
             write({ jsonrpc: '2.0', id, result: {} });
             break;
         case 'env':

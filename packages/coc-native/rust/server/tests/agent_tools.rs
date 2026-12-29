@@ -217,6 +217,8 @@ async fn tools_belong_to_the_running_turn() {
     server.front.store("agent_tools/end", json!({ "id": "r", "turn": "one" })).await;
     let ended = "error: The turn has ended; cannot call tool \"react\"";
     assert_eq!(agent.call("react", thumb()).await, ended);
+    let (_, listed) = agent.post("/list", json!({})).await;
+    assert_eq!(listed["tools"][0]["name"], "react");
 
     // The next turn keeps the address and token; the last turn's end comes late.
     let next = json!({ "id": "r", "turn": "two", "tools": [tool("react", json!({}))] });

@@ -204,7 +204,7 @@ export function artifactIdOfAddress(url: string | undefined): string | null {
 export function cocAddressLabel(address: CocAddress): string {
     if (address.kind === 'settings') return tr('common.settings');
     if (address.kind === 'terminal') return tr('repoDetail.terminal');
-    if (address.kind === 'chat-terminal') return tr('repoDetail.codexTerminal');
+    if (address.kind === 'chat-terminal') return tr('repoDetail.agentTerminal');
     if (address.kind === 'canvas') return tr('repoDetail.canvas');
     if (address.kind === 'artifact') return tr('repoDetail.artifact');
     if (address.kind === 'notes') return tr('repoDetail.notes');

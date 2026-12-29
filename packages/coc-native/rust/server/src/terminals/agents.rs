@@ -1,6 +1,7 @@
 //! An agent's own terminal beside its chat ([`ChatTurns::terminal`]), one per
 //! chat: every page that opens it sees the same one. It ends with its program,
-//! when a page closes it, and [`UNWATCHED`] after the last page has left.
+//! when a page closes it, and [`UNWATCHED`] after the last page has left. One that
+//! runs the chat's turns itself (Copilot's) ends no reply: it stays until that is done.
 //! Nothing of it is saved. What a person writes there is sent to the chat. Once
 //! they write in another session of the agent (`/new`), the terminal is the one of
 //! that session's chat, and the pages are told (`terminal-chat`).
@@ -11,6 +12,7 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use serde_json::{json, Value};
+use tokio::sync::oneshot;
 
 use super::{attach, error, reply, size, Program, State, Terminals, INHERITED_VARS};
 use crate::chat_delivery::ChatLocks;
@@ -23,6 +25,8 @@ use coc_native_core::terminal_sessions::TerminalRegistry;
 pub(super) const SOCKET_PATH: &str = "/ws/chat-terminal";
 /// How long one runs that no page shows.
 const UNWATCHED: Duration = Duration::from_secs(5 * 60);
+/// How often a terminal that no page shows is asked whether its reply is done.
+const WORKING_POLL: Duration = Duration::from_secs(1);
 
 /// What the agents' terminals are opened with.
 #[derive(Default)]
@@ -38,6 +42,10 @@ pub(super) struct App {
     chat: String,
     /// Counts the times a page came or left.
     visits: u64,
+    /// It runs the chat's turns.
+    runs_turns: bool,
+    /// Why it had to end, for the page.
+    pub(super) end_reason: Option<String>,
     _held: Box<dyn Send>,
 }
 
@@ -67,8 +75,8 @@ impl Agents {
 }
 
 /// The program as a terminal of a page runs it.
-fn program(app: TerminalApp) -> (Program, Box<dyn Send>) {
-    let TerminalApp { command, args, mut env, cwd, held } = app;
+fn program(app: TerminalApp) -> (Program, Box<dyn Send>, Option<oneshot::Receiver<String>>) {
+    let TerminalApp { command, args, mut env, cwd, held, end } = app;
     if !cfg!(windows) {
         let own = |name: &str| INHERITED_VARS.contains(&name) || ["PWD", "TERM"].contains(&name);
         env.retain(|(name, _)| !own(name));
@@ -77,7 +85,7 @@ fn program(app: TerminalApp) -> (Program, Box<dyn Send>) {
     }
     env.retain(|(name, _)| name != "COLORTERM");
     env.push(("COLORTERM".into(), "truecolor".into()));
-    (Program { file: command, args, cwd, env }, held)
+    (Program { file: command, args, cwd, env }, held, end)
 }
 
 /// The session of the terminal that runs for `chat`.
@@ -175,13 +183,18 @@ impl Terminals {
                 let writer = Arc::clone(&writer);
                 Box::pin(async move { writer.send(&written).await })
             });
-            let (program, held) = program(turns.terminal(&repo, &chat, heard).await?);
+            let (program, held, end) = program(turns.terminal(&repo, &chat, heard).await?);
             let mut state = self.state();
             state.registry.get_or_insert_with(|| TerminalRegistry::new(None, None, None));
             let id = self.start(&mut state, &repo, program, size)?;
-            let app = App { chat: chat.clone(), visits: 0, _held: held };
+            let runs_turns = end.is_some();
+            let app =
+                App { chat: chat.clone(), visits: 0, runs_turns, end_reason: None, _held: held };
             state.apps.insert(id.clone(), app);
             show(&mut state, &id, false);
+            if let Some(end) = end {
+                tokio::spawn(self.clone().end_when_told(id, end));
+            }
             Ok::<_, String>(())
         };
         if let Err(message) = started.await {
@@ -199,19 +212,62 @@ impl Terminals {
                 }
                 None => continue,
             };
-            let terminals = self.clone();
-            tokio::spawn(async move {
-                tokio::time::sleep(UNWATCHED).await;
-                let unwatched = {
-                    let state = terminals.state();
-                    let shown = state.clients.values().any(|client| client.sessions.contains(&id));
-                    !shown && state.apps.get(&id).is_some_and(|app| app.visits == visits)
-                };
-                if unwatched {
-                    let _ = tokio::task::spawn_blocking(move || terminals.destroy(&id)).await;
-                }
-            });
+            tokio::spawn(self.clone().end_unwatched(id, visits, UNWATCHED));
         }
+    }
+
+    /// End the terminal once its agent says so.
+    async fn end_when_told(self, id: String, end: oneshot::Receiver<String>) {
+        let Ok(reason) = end.await else { return };
+        if !reason.is_empty() {
+            if let Some(app) = self.state().apps.get_mut(&id) {
+                app.end_reason = Some(reason);
+            }
+        }
+        let _ = tokio::task::spawn_blocking(move || self.destroy(&id)).await;
+    }
+
+    /// End a terminal `after` a while, unless a page came since its visit `visits`.
+    async fn end_unwatched(self, id: String, visits: u64, after: Duration) {
+        tokio::time::sleep(after).await;
+        loop {
+            let working = {
+                let state = self.state();
+                let shown = state.clients.values().any(|client| client.sessions.contains(&id));
+                match state.apps.get(&id) {
+                    Some(app) if !shown && app.visits == visits => self.works(app),
+                    _ => return,
+                }
+            };
+            if !working {
+                break;
+            }
+            tokio::time::sleep(WORKING_POLL).await;
+        }
+        let _ = tokio::task::spawn_blocking(move || self.destroy(&id)).await;
+    }
+
+    /// Whether the terminal writes a reply of its chat.
+    fn works(&self, app: &App) -> bool {
+        let turns = self.agents.as_ref().and_then(|agents| agents.turns.get());
+        app.runs_turns && turns.is_some_and(|turns| turns.runs(&app.chat))
+    }
+
+    /// A page closed the terminal, which is not ended yet if it writes a reply.
+    /// Whether that is so.
+    pub(super) fn closed_agent(&self, client: u64, id: &str) -> bool {
+        let mut state = self.state();
+        let Some(app) = state.apps.get_mut(id) else { return false };
+        if !self.works(app) {
+            return false;
+        }
+        app.visits += 1;
+        let visits = app.visits;
+        if let Some(client) = state.clients.get_mut(&client) {
+            client.sessions.remove(id);
+        }
+        tokio::spawn(self.clone().end_unwatched(id.to_owned(), visits, Duration::ZERO));
+        true
     }
 }
 
@@ -237,13 +293,23 @@ mod tests {
             env: vec![("PATH".into(), std::env::var("PATH").unwrap()), ("TERM".into(), "x".into())],
             cwd: "/".into(),
             held: Box::new(Tell(told)),
+            end: None,
         };
-        let (program, held) = program(app);
+        let (program, held, _) = program(app);
         assert!(program.env.contains(&("TERM".into(), "xterm-256color".into())));
         let mut state = terminals.state();
         state.registry.get_or_insert_with(|| TerminalRegistry::new(None, None, None));
         let id = terminals.start(&mut state, "ws", program, (80, 24)).unwrap();
-        state.apps.insert(id.clone(), App { chat: "chat".into(), visits: 0, _held: held });
+        state.apps.insert(
+            id.clone(),
+            App {
+                chat: "chat".into(),
+                visits: 0,
+                runs_turns: false,
+                end_reason: None,
+                _held: held,
+            },
+        );
         (id, gone)
     }
 
@@ -262,6 +328,26 @@ mod tests {
         let (_, gone) = open(&terminals, "exit 3");
         gone.recv_timeout(Duration::from_secs(20)).unwrap();
         assert!(running(&terminals.state(), "chat").is_none());
+    }
+
+    #[tokio::test]
+    async fn an_agent_that_ends_its_terminal_says_why() {
+        let terminals = Terminals::of_agents();
+        let (id, gone) = open(&terminals, "read x");
+        let (send, mut told) = tokio::sync::mpsc::unbounded_channel();
+        let page = super::super::Client { send, sessions: [id.clone()].into() };
+        terminals.state().clients.insert(1, page);
+        let (end, ended) = oneshot::channel();
+        end.send("It was refused.".to_owned()).unwrap();
+        terminals.clone().end_when_told(id.clone(), ended).await;
+        gone.recv_timeout(Duration::from_secs(20)).unwrap();
+        let message = told.recv().await.unwrap();
+        let message: Value = serde_json::from_str(message.to_text().unwrap()).unwrap();
+        assert_eq!(
+            (&message["type"], &message["sessionId"]),
+            (&json!("terminal-exit"), &json!(id))
+        );
+        assert_eq!(message["reason"], "It was refused.");
     }
 
     #[tokio::test]

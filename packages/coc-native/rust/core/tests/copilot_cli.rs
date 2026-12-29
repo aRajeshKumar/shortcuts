@@ -100,7 +100,7 @@ fn frames_outbound_messages_with_their_byte_length() {
 fn connects_and_round_trips_requests() {
     let Some(cli) = Cli::start() else { return };
     let connect = cli.call("connect", Some("{}")).unwrap();
-    assert_eq!(connect, json!({ "protocolVersion": 3, "argv": HEADLESS_ARGS }));
+    assert_eq!(connect, json!({ "protocolVersion": 3, "version": "1.0.0", "argv": HEADLESS_ARGS }));
     let params = r#"{"z":1,"a":[1.50,"ünï"]}"#;
     let id = cli.connection.request("echo", Some(params)).unwrap();
     // The CLI's own text reaches the caller, key order kept.

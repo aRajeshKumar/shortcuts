@@ -301,13 +301,15 @@ impl AgentTools {
         Ok(registration)
     }
 
-    /// The turn has ended: its tools can't be called any more. Does nothing
-    /// once the next turn's are offered.
+    /// The turn has ended: its tools can't be called any more. They stay listed for
+    /// an agent that asks between turns, as one in its own terminal does. Does
+    /// nothing once the next turn's are offered.
     pub fn end(&self, id: &str, turn: &str) {
         if let Some(registration) = lock(&self.0.registrations).get(id) {
             let mut offered = lock(&registration.offered);
             if offered.turn.as_deref() == Some(turn) {
-                *offered = Offered::default();
+                offered.turn = None;
+                offered.stop.cancel();
             }
         }
     }

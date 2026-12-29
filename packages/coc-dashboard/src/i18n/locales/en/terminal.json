@@ -16,6 +16,7 @@
     "noTerminalsOpen": "No terminals open",
     "clickToCreateATerminal": "Click + to create a terminal",
     "openAgain": "Open again",
+    "startingAgent": "Starting the terminal. The first time, this can take a minute.",
     "paste": "Paste",
     "copyAllOutput": "Copy all output",
     "selectAll": "Select all",

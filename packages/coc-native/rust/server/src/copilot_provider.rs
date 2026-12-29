@@ -1,6 +1,12 @@
 //! Copilot as a chat turn's [`Provider`]: a prepared turn on a CLI of
 //! coc-server's own ([`crate::copilot_clis`]), with the questions the CLI asks
 //! answered here.
+//!
+//! With `chat.agentTerminal` on, a chat can go on in Copilot's own terminal app
+//! ([`terminal`]): its turns run there while it is open, and a message written
+//! there has its turn in the chat like any other.
+
+mod terminal;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -18,14 +24,16 @@ use tokio::time::Instant;
 use crate::agent_git;
 use crate::chat_database::ChatDatabase;
 use crate::chat_turns::{
-    send_options, CocTools, CompactError, Compaction, Event, Links, McpTokens, Prepared, Provider,
-    Reply, Rewind, Steer,
+    send_options, CocTools, CompactError, Compaction, Event, Heard, Links, McpTokens, Prepared,
+    Provider, Reply, Rewind, Steer, TerminalApp,
 };
 use crate::copilot_clis::{CliLease, CliRequest, CopilotClis};
+use crate::copilot_provider::terminal::{Join, Joined, Terminals};
 use crate::copilot_request::{self, cli_request, run_request};
-use crate::copilot_run::{Run, Shared, Writes};
+use crate::copilot_run::{OnTerminal, Run, Shared, Writes};
 use crate::copilot_turns::Conn;
 use crate::one_shot::{OneShots, Question, Reply as Answer, STUCK};
+use crate::terminal_messages::Messages;
 use crate::turn_guard::Guard;
 use crate::turn_writes;
 use crate::wsl_agent::{copilot_files, host_images, WslAgent, WslAgents};
@@ -35,6 +43,9 @@ const TEAMS_SERVER: &str = "Microsoft Teams";
 /// How long a call of a CoC tool may take: the CLI's longest timer. One that asks
 /// the user waits for the answer.
 const TOOL_CALL_TIMEOUT_MS: u32 = i32::MAX as u32;
+/// The reply to a message of the terminal that Copilot read in the turn before
+/// its own could start.
+const JOINED_EARLIER: &str = "Copilot read this message while it wrote the reply above.";
 
 /// Runs chat turns on Copilot.
 #[derive(Clone)]
@@ -45,6 +56,7 @@ pub struct CopilotProvider {
     shared: Shared,
     questions: OneShots,
     wsl: WslAgents,
+    terminals: Terminals,
 }
 
 /// CoC's tools as the CLI takes them.
@@ -170,7 +182,12 @@ impl Answers {
     }
 }
 
-async fn steer(run: &Arc<Run>, steer: Steer, wsl: Option<&WslAgent>) {
+async fn steer(run: &Arc<Run>, steer: Steer, wsl: Option<&WslAgent>, terminal: Option<&Messages>) {
+    // One that joined the turn in the terminal is there already.
+    if terminal.is_some_and(|all| all.take(&run.session_id(), &steer.text, Some(false)).is_some()) {
+        let _ = steer.taken.send(true);
+        return;
+    }
     let mut message = json!({ "prompt": steer.text });
     if !steer.attachments.is_empty() {
         let attachments = Value::Array(steer.attachments);
@@ -248,19 +265,42 @@ async fn on_session(
     answer
 }
 
+const COMPACT: &str = "session.history.compact";
+
+/// Shorten the history of the terminal's session.
+async fn compact_there(conn: &Conn, session: &str, asked: &Compaction) -> Result<Js, String> {
+    let instructions = Js::opt_str(asked.instructions.as_deref());
+    let params = vec![("sessionId", Js::str(session)), ("customInstructions", instructions)];
+    let answer = conn.call(COMPACT, &Js::obj(params).stringify().unwrap_or_default()).await?;
+    let answer = Js::parse(&answer).unwrap_or(Js::Undef);
+    agent_rules::run("copilot.compactResult", &Js::obj(vec![("answer", answer)]))
+}
+
 /// Shorten the session's history on `conn`.
 async fn compact(conn: &Conn, compaction: &Compaction) -> Result<Js, String> {
     let instructions = Js::opt_str(compaction.instructions.as_deref());
     let params = vec![("customInstructions", instructions)];
     let session = &compaction.session_id;
-    let answer = on_session(conn, session, "session.history.compact", params).await?;
+    let answer = on_session(conn, session, COMPACT, params).await?;
     agent_rules::run("copilot.compactResult", &Js::obj(vec![("answer", answer)]))
+}
+
+const ENDED_EARLY: &str = "Copilot SDK error: the turn ended early";
+
+/// `reply`, with the text there was if it failed.
+fn whole(live: &turn_writes::LiveTurn, mut reply: Reply) -> Reply {
+    if reply.error.is_some() && reply.text.is_empty() {
+        if let Js::Str(text) = live.live().prop("content") {
+            reply.text = text;
+        }
+    }
+    reply
 }
 
 impl CopilotProvider {
     pub fn new(clis: CopilotClis, chats: ChatDatabase, home: PathBuf, wsl: WslAgents) -> Self {
         let (shared, questions) = (Shared::default(), OneShots::default());
-        Self { clis, chats, home, shared, questions, wsl }
+        Self { clis, chats, home, shared, questions, wsl, terminals: Terminals::default() }
     }
 
     /// A CLI in `folder` for one job alone.
@@ -313,6 +353,7 @@ impl CopilotProvider {
         links: Links,
         approve: bool,
         wsl: Option<Arc<WslAgent>>,
+        terminal: Option<Messages>,
     ) -> Option<Reply> {
         let Links { events, mut steers, cancel, guard, mcp_tokens, .. } = links;
         let answers = Answers { approve, guard, mcp_tokens, events: events.clone() };
@@ -332,9 +373,12 @@ impl CopilotProvider {
                     match message {
                         Some(message) => {
                             let (run, wsl) = (Arc::clone(run), wsl.clone());
+                            let terminal = terminal.clone();
                             // Not one of `tasks`: the CLI may take the message and end
                             // the turn at once, and its answer must still be heard.
-                            tokio::spawn(async move { steer(&run, message, wsl.as_deref()).await });
+                            tokio::spawn(async move {
+                                steer(&run, message, wsl.as_deref(), terminal.as_ref()).await;
+                            });
                         }
                         None => steerable = false,
                     }
@@ -401,6 +445,38 @@ impl Provider for CopilotProvider {
             Ok(request) => request,
             Err(message) => return failed(message),
         };
+        // While Copilot's terminal shows the chat, it goes on there.
+        let chat = &turn.ask.turn.process_id;
+        let session = turn.settings.session_id.as_deref().unwrap_or_default();
+        let terminal = match self.terminals.of(chat) {
+            Some(open) => tokio::select! {
+                joined = open.joined(session) => joined,
+                () = links.cancel.cancelled() => return failed("Request aborted".into()),
+            },
+            None => None,
+        };
+        let said = self.terminals.messages.take(session, turn.ask.text(), None);
+        if said.as_ref().is_some_and(|said| said.starts.is_none()) {
+            let joined = JOINED_EARLIER.to_owned();
+            return Reply { text: joined, error: None, ..failed(String::new()) };
+        }
+        let writes = Writes { live: Arc::clone(&live), database };
+        let cancel = links.cancel.clone();
+        let approve = turn.settings.approve_permissions;
+        if let Some(Joined { conn, session }) = terminal {
+            // One of its own, from while the terminal was on another session.
+            self.clis.evict(chat).await;
+            let on = OnTerminal { session, message: said.and_then(|said| said.starts) };
+            let (run, mut lines) =
+                copilot_request::start(&conn, &self.shared, request, Some(writes), Some(on));
+            let messages = Some(self.terminals.messages.clone());
+            let reply = Self::follow(&run, &mut lines, links, approve, wsl, messages).await;
+            if run.was_stopped() {
+                // In the terminal, if not here.
+                cancel.cancel();
+            }
+            return whole(&live, reply.unwrap_or_else(|| failed(ENDED_EARLY.into())));
+        }
         let cli = match self.clis.acquire(&asked).await {
             Ok(cli) => cli,
             // A CLI that cannot start cannot resume either.
@@ -409,23 +485,20 @@ impl Provider for CopilotProvider {
             }
             Err(message) => return failed(format!("Copilot SDK error: {message}")),
         };
-        let writes = Writes { live: Arc::clone(&live), database };
-        let (run, mut lines) = copilot_request::start(&cli, &self.shared, request, Some(writes));
-        let cancel = links.cancel.clone();
-        let approve = turn.settings.approve_permissions;
-        let reply = Self::follow(&run, &mut lines, links, approve, wsl).await;
-        let mut reply =
-            reply.unwrap_or_else(|| failed("Copilot SDK error: the turn ended early".into()));
-        if reply.error.is_some() && reply.text.is_empty() {
-            if let Js::Str(text) = live.live().prop("content") {
-                reply.text = text;
-            }
-        }
+        let (run, mut lines) =
+            copilot_request::start(cli.conn(), &self.shared, request, Some(writes), None);
+        let reply = Self::follow(&run, &mut lines, links, approve, wsl, None).await;
+        let reply = whole(&live, reply.unwrap_or_else(|| failed(ENDED_EARLY.into())));
         cli.release(reply.error.is_none() && !cancel.is_cancelled()).await;
         reply
     }
 
     async fn compact(&self, compaction: &Compaction) -> Result<Js, CompactError> {
+        if let Some(open) = self.terminals.of(&compaction.chat) {
+            if let Some(Joined { conn, session }) = open.joined(&compaction.session_id).await {
+                return Ok(compact_there(&conn, &session, compaction).await?);
+            }
+        }
         // The chat's own CLI if it still runs, else one for this alone.
         let cli = match self.clis.parked(&compaction.chat) {
             Some(cli) => cli,
@@ -468,12 +541,54 @@ impl Provider for CopilotProvider {
         asked.await.ok().flatten().ok_or_else(late)?
     }
 
+    async fn terminal(
+        &self,
+        chat: &str,
+        turn: Option<&Prepared>,
+        heard: Heard,
+    ) -> Result<Option<TerminalApp>, String> {
+        // It never joins a CLI that runs: it takes its place.
+        let Some(turn) = turn else { return Ok(None) };
+        if self.wsl.find("copilot", &turn.settings.working_directory).await?.is_some() {
+            return Err("Copilot's terminal can't be opened for a folder in WSL yet.".into());
+        }
+        let session = turn.settings.session_id.clone().filter(|id| !id.is_empty());
+        let session =
+            session.ok_or("Send a message first: Copilot has no session for this chat yet.")?;
+        let version = self.clis.version().await?;
+        let program = terminal::program(&self.home, &version).await?;
+        let (request, asked) = self.request(turn, None)?;
+        let launch = self.clis.terminal(&asked, &program, &session).await?;
+        let held = self.terminals.begin(chat);
+        self.clis.evict_idle(chat).await.map_err(|_| {
+            "The agent is working where a terminal can't join it. Open the terminal when the reply is done."
+        })?;
+        let join = Join { request, shared: self.shared.clone() };
+        self.terminals.app(held, join, heard, launch).await.map(Some)
+    }
+
+    fn has_message(&self, session: &str, text: &str) -> bool {
+        self.terminals.messages.is_there(session, text)
+    }
+
+    async fn let_go(&self, chat: &str) -> Result<(), String> {
+        // The app has left the session when it is on another one.
+        let there = self.terminals.of(chat).map(|_| ());
+        there.ok_or_else(|| "Copilot's terminal has ended.".to_owned())
+    }
+
+    fn hand_over(&self, from: &str, to: &str, session: &str) -> Result<(), String> {
+        self.terminals.hand_over(from, to, session)
+    }
+
     async fn leave(&self, chat: &str) {
+        self.terminals.leave(chat).await;
         self.clis.evict(chat).await;
     }
 
     async fn leave_many(&self, chats: &[&str]) -> Result<(), String> {
         for key in chats {
+            self.terminals.leave(key).await;
             self.clis.evict_idle(key).await?;
         }
         Ok(())

@@ -22,6 +22,7 @@ use serde_json::{json, Value};
 use tokio::sync::{oneshot, watch};
 
 use super::{lock, now_ms, number, render, Run};
+use crate::copilot_turns::{typed, OWN_MESSAGE};
 
 /// How long after `assistant.turn_end` a turn counts as over.
 const TURN_END_GRACE_MS: f64 = 2000.0;
@@ -38,6 +39,8 @@ pub(super) struct State {
     pub(super) opened: bool,
     pub(super) detached: bool,
     pub(super) cancelled: bool,
+    /// The mode of the terminal, which the turn runs in another one.
+    pub(super) mode_before: Option<Js>,
     /// A cancel aborts the session itself.
     pub(super) stoppable: bool,
     /// The abort a cancel started; the session is detached after it.
@@ -74,6 +77,8 @@ struct Turn {
     usage: Option<(f64, String)>,
     last_todos: String,
     todo_snapshots: u32,
+    /// The next message of the terminal is the one that began the turn.
+    begun_there: bool,
     /// Closes once the CLI has the prompt.
     prompted: watch::Receiver<()>,
     end: oneshot::Sender<Result<Ended, String>>,
@@ -180,13 +185,23 @@ impl Run {
                 usage: None,
                 last_todos: String::new(),
                 todo_snapshots: 0,
+                begun_there: self.goes_on(),
                 prompted,
                 end,
             });
         }
+        if let Some(on) = &self.terminal {
+            let conn = self.conn.upgrade();
+            if !conn.is_some_and(|conn| conn.take_over(self, on.message.as_deref())) {
+                return Err("Copilot's terminal has ended".into());
+            }
+        }
         let run = Arc::clone(self);
         self.tokio.spawn(async move {
             let _sending = sending;
+            if run.goes_on() {
+                return;
+            }
             let mut message = vec![
                 ("prompt", run.request.prop("prompt")),
                 ("attachments", run.request.prop("attachments")),
@@ -194,6 +209,7 @@ impl Run {
             if streaming {
                 message.push(("mode", run.request.prop("deliveryMode")));
             }
+            message.extend(run.own_message());
             if let Err(error) = run.call("session.send", message).await {
                 run.fail_turn(&error);
             }
@@ -234,7 +250,7 @@ impl Run {
         if !taken {
             return false;
         }
-        let params = vec![
+        let mut params = vec![
             ("prompt", message.prop("prompt")),
             ("attachments", message.prop("attachments")),
             ("mode", Js::str("immediate")),
@@ -242,6 +258,7 @@ impl Run {
             // command to the background and tell the model not to respond.
             ("displayPrompt", Js::str("")),
         ];
+        params.extend(self.own_message());
         if self.call("session.send", params).await.is_ok() {
             return true;
         }
@@ -253,14 +270,30 @@ impl Run {
         false
     }
 
+    /// Whether the turn began in the terminal.
+    pub(super) fn goes_on(&self) -> bool {
+        self.terminal.as_ref().is_some_and(|on| on.message.is_some())
+    }
+
+    /// What tells a message of CoC from one that a person wrote in the terminal.
+    fn own_message(&self) -> Option<(&'static str, Js)> {
+        let id = || format!("{OWN_MESSAGE}{}", uuid::Uuid::new_v4());
+        self.terminal.as_ref().map(|_| ("clientTurnId", Js::Str(id())))
+    }
+
     // ── Events ──────────────────────────────────────────────────────────────
 
-    /// One `session.event`, on the CLI's reader thread.
-    pub(crate) fn on_event(self: &Arc<Self>, event: &Json) {
+    /// One `session.event`, on the CLI's reader thread. Whether a turn that runs
+    /// has it.
+    pub(crate) fn on_event(self: &Arc<Self>, event: &Json) -> bool {
         let kind = event.get("type").and_then(Json::as_str).unwrap_or_default();
         let mut state = lock(&self.state);
         if state.detached {
-            return;
+            return false;
+        }
+        if self.terminal.is_some() && kind == "abort" && !state.cancelled {
+            // Stopped in the terminal.
+            state.cancelled = true;
         }
         if kind == "permission.requested" {
             let data = to_js(event.get("data"));
@@ -270,9 +303,11 @@ impl Run {
         } else if kind == "mcp.oauth_required" {
             drop(state);
             self.on_oauth_required(to_js(event.get("data")));
-            return;
+            return true;
         }
-        let Some(turn) = &mut state.turn else { return };
+        let Some(turn) = &mut state.turn else { return false };
+        let written = self.terminal.is_some() && typed(event).is_some();
+        let joins = written && !std::mem::take(&mut turn.begun_there);
         if let Some(progress) = &mut turn.autopilot {
             let (event, sub_agent) = autopilot_event(event);
             if progress.observe(event, sub_agent).is_some() {
@@ -281,6 +316,9 @@ impl Run {
         }
         match &mut turn.reader {
             Reader::Streaming(turn) => {
+                if joins {
+                    turn.steer_started();
+                }
                 let actions = turn.push(event, now_ms());
                 self.apply(&mut state, actions);
             }
@@ -307,6 +345,7 @@ impl Run {
                 _ => {}
             },
         }
+        true
     }
 
     /// A nudged Autopilot turn did nothing: no more nudges in this request.
@@ -526,7 +565,12 @@ impl Run {
             json!({ "activeTools": active }),
         );
         let run = Arc::clone(self);
-        self.tokio.spawn(async move { drop(run.detach().await) });
+        self.tokio.spawn(async move {
+            if run.terminal.is_some() {
+                let _ = run.call("session.abort", Vec::new()).await;
+            }
+            drop(run.detach().await);
+        });
         let actions = machine.fail(&message);
         self.apply(state, actions);
     }

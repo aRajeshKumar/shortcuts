@@ -161,7 +161,7 @@ export function openMenuActions(input: OpenMenuActionsInput): OpenMenuAction[] {
     const actions: OpenMenuAction[] = [
         { id: 'terminal', label: tr('repoDetail.newTerminal'), ...repoGate },
     ];
-    if (input.chatTerminalAvailable) actions.push({ id: 'chat-terminal', label: tr('repoDetail.codexTerminal') });
+    if (input.chatTerminalAvailable) actions.push({ id: 'chat-terminal', label: tr('repoDetail.agentTerminal') });
     if (!isRepoGroupWorkspaceId(input.targetWorkspaceId)) {
         actions.push({ id: 'explorer', label: tr('repoDetail.explorer'), ...repoGate });
     }

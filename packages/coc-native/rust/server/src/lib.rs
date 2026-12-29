@@ -160,6 +160,7 @@ pub mod teams_own_commands;
 pub mod teams_reactions;
 pub mod teams_replies;
 pub mod teams_sign_in;
+mod terminal_messages;
 pub mod terminals;
 pub mod thread_results;
 pub mod thread_runs;

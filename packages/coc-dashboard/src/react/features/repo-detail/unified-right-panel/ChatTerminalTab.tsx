@@ -16,9 +16,11 @@ const TERMINALS_ON: ServerSettings<boolean> = {
     of: features => features?.terminalEnabled !== false && features?.chatAgentTerminalEnabled === true,
 };
 
+const PROVIDERS = ['codex', 'copilot'];
+
 /** Whether the agent of the chat on screen can be opened in its own terminal. */
 export function useChatTerminalAvailable(owner: ChatAutomationOwner | null, provider: string | undefined): boolean {
-    const asked = owner !== null && provider === 'codex';
+    const asked = owner !== null && provider !== undefined && PROVIDERS.includes(provider);
     return useServerSettings(asked ? owner.ownerRoutingRef ?? owner.ownerWorkspaceId : undefined, TERMINALS_ON) === true;
 }
 
@@ -34,6 +36,7 @@ export function ChatTerminalTab({ page, active }: ChatTerminalTabProps) {
 
 function ChatTerminal({ page, active, processId }: ChatTerminalTabProps & { processId: string }) {
     const [run, setRun] = useState(1);
+    const [startedRun, setStartedRun] = useState(0);
     const [endedRun, setEndedRun] = useState(0);
     const [, setPanel] = useUnifiedPanelState(page.scopeWorkspaceId);
     const ended = endedRun === run;
@@ -45,7 +48,7 @@ function ChatTerminal({ page, active, processId }: ChatTerminalTabProps & { proc
     };
     return (
         <div className="flex h-full min-h-0 flex-col" data-testid="chat-terminal">
-            <div className="min-h-0 flex-1">
+            <div className="relative min-h-0 flex-1">
                 <TerminalPanel
                     key={run}
                     sessionId={`chat-${processId}`}
@@ -56,10 +59,16 @@ function ChatTerminal({ page, active, processId }: ChatTerminalTabProps & { proc
                     focusRequest={run}
                     readOnly={ended}
                     onRestart={reopen}
+                    onServerSessionCreated={() => setStartedRun(run)}
                     onExit={() => setEndedRun(run)}
                     onOpenFailed={() => setEndedRun(run)}
                     onChatChange={goTo}
                 />
+                {startedRun !== run && !ended && (
+                    <div className="absolute inset-x-0 top-0 p-3 text-xs text-gray-500 dark:text-gray-400">
+                        {tr('terminal.startingAgent')}
+                    </div>
+                )}
             </div>
             {ended && (
                 <div className="flex justify-center border-t border-gray-200 p-2 dark:border-gray-700">

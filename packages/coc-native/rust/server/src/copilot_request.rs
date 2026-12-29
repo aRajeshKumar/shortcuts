@@ -14,8 +14,9 @@ use coc_native_core::transcripts::json::Json;
 use serde_json::{Map, Value};
 use tokio::sync::mpsc;
 
-use crate::copilot_clis::{CliLease, CliRequest};
-use crate::copilot_run::{Run, Shared, Writes};
+use crate::copilot_clis::CliRequest;
+use crate::copilot_run::{OnTerminal, Run, Shared, Writes};
+use crate::copilot_turns::Conn;
 
 /// A turn's limit when its options give none.
 const DEFAULT_TIMEOUT_MS: f64 = 8.0 * 60.0 * 60.0 * 1000.0;
@@ -123,16 +124,18 @@ pub fn run_request(options: &Js, tools: Option<&CocTools>, home: &Path) -> Js {
     request
 }
 
-/// Run a turn on `cli`. Its lines are those of the `run` operation, `done`
-/// last; `shared` is the same for every turn of the process.
+/// Run a turn on `conn`, the terminal app's with `terminal`. Its lines are those
+/// of the `run` operation, `done` last; `shared` is the same for every turn of the
+/// process.
 pub(crate) fn start(
-    cli: &CliLease,
+    conn: &Arc<Conn>,
     shared: &Shared,
     request: Js,
     writes: Option<Writes>,
+    terminal: Option<OnTerminal>,
 ) -> (Arc<Run>, mpsc::UnboundedReceiver<Vec<Value>>) {
     let (lines, out) = mpsc::unbounded_channel();
-    let run = Run::new(cli.conn(), shared.clone(), request, lines, writes);
+    let run = Run::new(conn, shared.clone(), request, lines, writes, terminal);
     tokio::spawn(Arc::clone(&run).drive());
     (run, out)
 }
@@ -256,7 +259,7 @@ mod tests {
             let cli = setup.clis.acquire(&cli_request(&options)).await.unwrap();
             pids.push(cli.pid());
             let request = run_request(&options, None, setup.home.path());
-            let (_run, mut lines) = start(&cli, &shared, request, None);
+            let (_run, mut lines) = start(cli.conn(), &shared, request, None, None);
             let mut result = Value::Null;
             while result.is_null() {
                 for line in lines.recv().await.unwrap() {

@@ -12,6 +12,10 @@
 //! sign-in, the tool inventory). Every line goes out through [`Run::emit`]; the
 //! chat's reply ([`Writes`]) goes into its live turn at the same moment.
 //!
+//! On the session of Copilot's own terminal app ([`OnTerminal`]) a run opens and
+//! detaches nothing: [`Run::join_terminal`] did the set-up once, and the session
+//! stays with the app.
+//!
 //! - `turn`: the session's events, the timers and the todos.
 //! - `auth`: MCP servers that need a sign-in.
 //! - `shells`: Stop, and the shell commands a turn leaves behind.
@@ -78,6 +82,14 @@ pub(crate) struct Writes {
     pub(crate) database: Database,
 }
 
+/// The session of Copilot's own terminal app, for a run on it.
+pub(crate) struct OnTerminal {
+    pub(crate) session: String,
+    /// The message written there that began the turn: nothing is sent, and the
+    /// app's model and mode stay.
+    pub(crate) message: Option<String>,
+}
+
 /// One turn in progress.
 pub(crate) struct Run {
     conn: Weak<Conn>,
@@ -86,6 +98,7 @@ pub(crate) struct Run {
     plan: SessionPlan,
     lines: mpsc::UnboundedSender<Vec<Value>>,
     writes: Option<Writes>,
+    terminal: Option<OnTerminal>,
     /// The reply's rows being stored; the turn ends after them.
     flushes: Mutex<JoinSet<()>>,
     tokio: tokio::runtime::Handle,
@@ -146,6 +159,7 @@ impl Run {
         request: Js,
         lines: mpsc::UnboundedSender<Vec<Value>>,
         writes: Option<Writes>,
+        terminal: Option<OnTerminal>,
     ) -> Arc<Self> {
         let win32 = cfg!(windows) && !request.prop("inWsl").truthy();
         Arc::new(Self {
@@ -156,6 +170,7 @@ impl Run {
             request,
             lines,
             writes,
+            terminal,
             flushes: Mutex::default(),
             tokio: tokio::runtime::Handle::current(),
             clock: Instant::now(),
@@ -204,7 +219,7 @@ impl Run {
         text(&self.request.prop(key))
     }
 
-    fn session_id(&self) -> String {
+    pub(crate) fn session_id(&self) -> String {
         lock(&self.state).session_id.clone()
     }
 
@@ -261,6 +276,10 @@ impl Run {
     async fn detach(&self) -> Result<(), String> {
         let _one = self.detaching.lock().await;
         if lock(&self.state).detached {
+            return Ok(());
+        }
+        if self.terminal.is_some() {
+            lock(&self.state).detached = true;
             return Ok(());
         }
         let mut answer = Js::Undef;
@@ -326,6 +345,11 @@ impl Run {
             None => None,
         };
         let ended = self.turn(&mut effective_model).await;
+        // What the person writes in the terminal goes in the mode it shows.
+        let mode = lock(&self.state).mode_before.take();
+        if let Some(mode) = mode {
+            let _ = self.call("session.mode.set", vec![("mode", mode)]).await;
+        }
         let flushes = std::mem::take(&mut *lock(&self.flushes));
         flushes.join_all().await;
         let result = match ended {
@@ -365,6 +389,19 @@ impl Run {
         self.emit(json!({ "kind": "done", "result": render(&result) }));
     }
 
+    /// Take the terminal app's session for the chat, with the chat's set-up.
+    pub(crate) async fn join_terminal(&self, session: &str) -> Result<(), String> {
+        lock(&self.state).session_id = session.to_owned();
+        self.request_session("session.resume", session).await?;
+        self.apply_directory_policy().await?;
+        self.isolate_plugins().await
+    }
+
+    /// Whether the turn was stopped, here or in the terminal.
+    pub(crate) fn was_stopped(&self) -> bool {
+        lock(&self.state).cancelled
+    }
+
     fn check_cancelled(&self) -> Result<(), String> {
         if lock(&self.state).cancelled {
             Err(ABORTED.into())
@@ -375,15 +412,28 @@ impl Run {
 
     async fn turn(self: &Arc<Self>, effective_model: &mut Option<String>) -> Result<Js, String> {
         self.check_cancelled()?;
-        if let Some(refused) = self.open_session().await? {
-            return Ok(refused);
+        let goes_on = self.goes_on();
+        if let Some(on) = &self.terminal {
+            let mut state = lock(&self.state);
+            state.session_id.clone_from(&on.session);
+            state.opened = true;
+        } else {
+            if let Some(refused) = self.open_session().await? {
+                return Ok(refused);
+            }
+            self.apply_directory_policy().await?;
+            self.isolate_plugins().await?;
         }
-        self.apply_directory_policy().await?;
-        self.isolate_plugins().await?;
         self.emit(json!({ "kind": "session", "sessionId": self.session_id() }));
-        self.watch_sign_ins();
-        self.list_models().await;
-        if self.plan.set_model_after_create {
+        if self.terminal.is_none() {
+            self.watch_sign_ins();
+            self.list_models().await;
+        }
+        let set_model = match self.terminal {
+            Some(_) => !goes_on && self.flag("model"),
+            None => self.plan.set_model_after_create,
+        };
+        if set_model {
             let params = ["reasoningEffort", "contextTier"]
                 .into_iter()
                 .filter(|key| self.flag(key))
@@ -403,8 +453,12 @@ impl Run {
             let _ = self.abort_with_shells(self.call("session.abort", Vec::new())).await;
             return Err(ABORTED.into());
         }
-        let mode = self.field("mode");
+        let mode = self.field("mode").filter(|_| !goes_on);
         if let Some(mode) = &mode {
+            if self.terminal.is_some() {
+                let before = self.call("session.mode.get", Vec::new()).await?;
+                lock(&self.state).mode_before = Some(before);
+            }
             self.call("session.mode.set", vec![("mode", Js::str(mode))]).await?;
         }
         if mode.as_deref() == Some("autopilot") {
@@ -417,17 +471,18 @@ impl Run {
 
         let model = self.field("model");
         let is_default = self.flag("modelIsDefault");
-        if lock(&self.shared.fallback).start_on_auto(model.as_deref(), is_default) {
+        if !goes_on && lock(&self.shared.fallback).start_on_auto(model.as_deref(), is_default) {
             self.switch_to_auto(effective_model).await?;
         }
         let ended = match self.run_turn().await {
             Err(error)
-                if lock(&self.shared.fallback).retry_on_auto(
-                    model.as_deref(),
-                    is_default,
-                    effective_model.as_deref(),
-                    &error,
-                ) =>
+                if !goes_on
+                    && lock(&self.shared.fallback).retry_on_auto(
+                        model.as_deref(),
+                        is_default,
+                        effective_model.as_deref(),
+                        &error,
+                    ) =>
             {
                 // The turn never started on a default model the account lost.
                 self.check_cancelled()?;

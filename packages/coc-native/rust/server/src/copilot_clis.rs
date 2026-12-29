@@ -281,6 +281,8 @@ struct Inner {
     evictions: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// One writer of the trusted folders at a time.
     trust: Mutex<()>,
+    /// The version of the CLI, once one has started.
+    version: std::sync::OnceLock<String>,
     began: Instant,
     warmth: Warmth,
 }
@@ -327,6 +329,7 @@ impl CopilotClis {
                 timer: None,
             }),
             trust: Mutex::new(()),
+            version: std::sync::OnceLock::new(),
             evictions: Mutex::new(HashMap::new()),
             began: Instant::now(),
             warmth,
@@ -504,11 +507,63 @@ impl CopilotClis {
             let launch = settings.start_in(wsl, &request.env).await?;
             return connect(launch, Some(Arc::clone(wsl))).await;
         }
+        // First: the folder may go into the file that this reads.
+        let token = self.stored_token().await?;
+        let cwd = self.folder(request)?;
+        let launch = settings.launch(cwd.as_deref(), &request.env, token.as_deref())?;
+        connect(launch, None).await
+    }
+
+    /// The version of the CLI that chats run on.
+    pub(crate) async fn version(&self) -> Result<String, String> {
+        if let Some(version) = self.0.version.get() {
+            return Ok(version.clone());
+        }
+        let conn = connect(self.0.settings.launch(None, &Env::new(), None)?, None).await?;
+        let version = conn.version().to_owned();
+        stop(conn).await;
+        if version.is_empty() {
+            return Err("The Copilot CLI did not say its version.".into());
+        }
+        Ok(self.0.version.get_or_init(|| version).clone())
+    }
+
+    /// How the terminal app `program` starts on `session`, in place of the CLI that
+    /// `request` asks for.
+    pub(crate) async fn terminal(
+        &self,
+        request: &CliRequest,
+        program: &Path,
+        session: &str,
+    ) -> Result<CopilotSpawnOptions, String> {
+        let settings = &self.0.settings;
+        let token = self.stored_token().await?;
+        let cwd = self.folder(request)?;
+        let (_, mut env) = settings.start(&request.env, None);
+        unset(&mut env, "COPILOT_RUNTIME_PROCESS_FILE_LOGGING");
+        // CoC's part of it is an extension.
+        set(&mut env, "COPILOT_CLI_ENABLED_FEATURE_FLAGS", "EXTENSIONS");
+        if let Some(token) = &token {
+            set(&mut env, "COPILOT_GITHUB_TOKEN", token);
+        }
+        Ok(CopilotSpawnOptions {
+            command: program.to_string_lossy().into_owned(),
+            // In autopilot it refuses CoC's extension without asking the person. The
+            // chat's own mode is set with its next message.
+            args: ["--no-auto-update", "--mode=interactive", &format!("--resume={session}")]
+                .map(str::to_owned)
+                .to_vec(),
+            cwd,
+            env: Some(env.into_iter().collect()),
+        })
+    }
+
+    /// The folder `request` works in, which the CLI trusts from now on.
+    fn folder(&self, request: &CliRequest) -> Result<Option<String>, String> {
+        let settings = &self.0.settings;
         let cwd = request.working_directory.as_deref().filter(|cwd| !cwd.is_empty());
         let cwd = cwd.map(host_folder).transpose()?;
-        let cwd = cwd.as_deref();
-        let token = self.stored_token().await?;
-        if let Some(cwd) = cwd {
+        if let Some(cwd) = cwd.as_deref() {
             if !Path::new(cwd).is_dir() {
                 return Err(format!(
                     "Working directory {cwd} does not exist or is not a directory"
@@ -520,7 +575,7 @@ impl CopilotClis {
                 eprintln!("[coc-server] Copilot's trusted folders were not updated: {error}");
             }
         }
-        connect(settings.launch(cwd, &request.env, token.as_deref())?, None).await
+        Ok(cwd)
     }
 
     /// The token the CLI kept in its config file, when it is the sign-in to
@@ -618,25 +673,31 @@ async fn connect(
             }
         }
     });
-    let params = json!({
-        "entra": { "clientId": MICROSOFT_CLIENT_ID },
-        "supportedTaskKinds": ["agent", "client", "shell"],
-    });
-    let agreed = conn.call("connect", &params.to_string()).await.and_then(|answer| {
-        let answer: Value = serde_json::from_str(&answer).unwrap_or_default();
-        let version = &answer["protocolVersion"];
-        if version.as_u64() == Some(PROTOCOL_VERSION) {
-            return Ok(());
+    match agree(&conn, json!({ "entra": { "clientId": MICROSOFT_CLIENT_ID } })).await {
+        Ok(version) => {
+            conn.set_version(version);
+            Ok(conn)
         }
-        Err(format!("Copilot CLI speaks protocol {version}; CoC needs {PROTOCOL_VERSION}"))
-    });
-    match agreed {
-        Ok(()) => Ok(conn),
         Err(message) => {
             conn.dispose().await;
             Err(message)
         }
     }
+}
+
+/// Agree on the protocol, with `params` for this connection. Answers the CLI's
+/// version.
+pub(crate) async fn agree(conn: &Conn, mut params: Value) -> Result<String, String> {
+    params["supportedTaskKinds"] = json!(["agent", "client", "shell"]);
+    let answer = conn.call("connect", &params.to_string()).await?;
+    let answer: Value = serde_json::from_str(&answer).unwrap_or_default();
+    let protocol = &answer["protocolVersion"];
+    if protocol.as_u64() != Some(PROTOCOL_VERSION) {
+        return Err(format!(
+            "Copilot CLI speaks protocol {protocol}; CoC needs {PROTOCOL_VERSION}"
+        ));
+    }
+    Ok(answer["version"].as_str().unwrap_or_default().to_owned())
 }
 
 /// The token of the account the CLI on `conn` works with.

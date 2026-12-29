@@ -16,6 +16,7 @@
     "noTerminalsOpen": "没有打开的终端",
     "clickToCreateATerminal": "点击 + 创建终端",
     "openAgain": "重新打开",
+    "startingAgent": "正在启动终端。首次启动可能需要一分钟。",
     "paste": "粘贴",
     "copyAllOutput": "复制所有输出",
     "selectAll": "全选",

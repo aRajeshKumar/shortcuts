@@ -750,7 +750,7 @@
     "thisRepositoryIsUnavailable": "此仓库不可用。",
     "selectARepositoryFirst": "请先选择仓库。",
     "newTerminal": "新建终端",
-    "codexTerminal": "Codex 终端",
+    "agentTerminal": "智能体终端",
     "openAChatToUseItsTerminal": "打开对话以使用其终端",
     "workItems": "工作项",
     "web": "网页",

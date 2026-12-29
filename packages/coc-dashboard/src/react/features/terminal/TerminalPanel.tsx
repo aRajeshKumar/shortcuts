@@ -149,6 +149,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
                     term.write(msg.data);
                     break;
                 case 'terminal-exit':
+                    if (msg.reason) term.write(`\r\n\x1b[31m[${msg.reason}]\x1b[0m`);
                     term.write('\r\n\x1b[90m[Process exited]\x1b[0m\r\n');
                     onExit?.(msg.exitCode);
                     break;

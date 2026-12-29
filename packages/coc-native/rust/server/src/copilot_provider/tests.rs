@@ -15,7 +15,7 @@ use crate::turn_guard::tests::Answers as Approves;
 use crate::turn_guard::{Approvals, Decision};
 use crate::turns::Turn;
 
-const WAIT: Duration = Duration::from_secs(20);
+pub(super) const WAIT: Duration = Duration::from_secs(20);
 
 macro_rules! host {
     () => {
@@ -25,6 +25,7 @@ macro_rules! host {
         }
     };
 }
+pub(super) use host;
 
 struct Token;
 
@@ -35,24 +36,24 @@ impl McpTokens for Token {
     }
 }
 
-struct Host {
-    clis: Setup,
+pub(super) struct Host {
+    pub(super) clis: Setup,
     chats: ChatDatabase,
-    provider: CopilotProvider,
-    data: tempfile::TempDir,
+    pub(super) provider: CopilotProvider,
+    pub(super) data: tempfile::TempDir,
 }
 
 /// A turn in progress.
-struct Running {
+pub(super) struct Running {
     reply: tokio::task::JoinHandle<Reply>,
     events: mpsc::UnboundedReceiver<Event>,
-    steers: mpsc::UnboundedSender<Steer>,
-    cancel: CancellationToken,
+    pub(super) steers: mpsc::UnboundedSender<Steer>,
+    pub(super) cancel: CancellationToken,
     approver: Arc<Approves>,
 }
 
 impl Host {
-    fn new(node: String) -> Self {
+    pub(super) fn new(node: String) -> Self {
         Self::with_env(node, &[])
     }
 
@@ -85,7 +86,7 @@ impl Host {
         Self { clis, chats, provider, data }
     }
 
-    fn turn(&self, prompt: &str) -> Prepared {
+    pub(super) fn turn(&self, prompt: &str) -> Prepared {
         let turn = Turn {
             queue: 1,
             task_id: "task".into(),
@@ -120,7 +121,7 @@ impl Host {
         }
     }
 
-    fn start(&self, turn: Prepared, decision: Decision) -> Running {
+    pub(super) fn start(&self, turn: Prepared, decision: Decision) -> Running {
         self.chats.live_turns().begin("chat");
         let (events, sent) = mpsc::unbounded_channel();
         let (steers, steered) = mpsc::unbounded_channel();
@@ -147,12 +148,12 @@ impl Host {
         Running { reply, events: sent, steers, cancel, approver }
     }
 
-    async fn run(&self, turn: Prepared) -> (Reply, Vec<Event>) {
+    pub(super) async fn run(&self, turn: Prepared) -> (Reply, Vec<Event>) {
         self.start(turn, Decision::Deny).end().await
     }
 
     /// The parameters of each `method` the CLI got.
-    fn sent(&self, method: &str) -> Vec<Value> {
+    pub(super) fn sent(&self, method: &str) -> Vec<Value> {
         let log = std::fs::read_to_string(self.data.path().join("cli.log")).unwrap_or_default();
         let messages = log.lines().map(|line| serde_json::from_str::<Value>(line).unwrap());
         messages.filter(|m| m["method"] == method).map(|m| m["params"].clone()).collect()
@@ -160,7 +161,7 @@ impl Host {
 }
 
 impl Running {
-    async fn end(mut self) -> (Reply, Vec<Event>) {
+    pub(super) async fn end(mut self) -> (Reply, Vec<Event>) {
         drop(self.steers);
         let reply = tokio::time::timeout(WAIT, self.reply).await.expect("an end").unwrap();
         let mut events = Vec::new();
@@ -171,7 +172,7 @@ impl Running {
     }
 
     /// Wait until the provider's session exists.
-    async fn session(&mut self) {
+    pub(super) async fn session(&mut self) {
         while !matches!(self.events.recv().await.expect("a session"), Event::Session(_)) {}
     }
 }

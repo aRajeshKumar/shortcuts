@@ -133,6 +133,14 @@ describe('TerminalPanel scrollback replay (AC-03)', function () {
         expect(mocks.write.mock.calls.map(function (c) { return c[0]; })).toEqual(['old', 'new']);
     });
 
+    it('says why the server ended the terminal', function () {
+        renderPanel();
+
+        mocks.onMessage!({ type: 'terminal-exit', sessionId: 'server-1', exitCode: 0, reason: 'It was refused.' });
+
+        expect(mocks.write.mock.calls.map(function (c) { return c[0]; }).join('')).toContain('[It was refused.]');
+    });
+
     it('resets the existing screen before replay, including the truncation marker', function () {
         renderPanel();
         mocks.onMessage!({ type: 'terminal-output', sessionId: 'server-1', data: 'old' });

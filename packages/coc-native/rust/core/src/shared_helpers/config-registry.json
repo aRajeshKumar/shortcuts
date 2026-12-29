@@ -243,7 +243,7 @@
         "badge": "experimental",
         "dependsOn": "terminal.enabled",
         "group": "aiModes",
-        "hint": "Open Codex's own terminal beside a chat, from the + menu of the right panel. Both are the same session: what you type on one side shows on the other. Codex chats only for now.",
+        "hint": "Open the agent's own terminal beside a chat, from the + menu of the right panel. Both are the same session: what you type on one side shows on the other. Codex and Copilot chats for now.",
         "label": "Agent terminal beside a chat",
         "order": 48.5,
         "tab": "chat",

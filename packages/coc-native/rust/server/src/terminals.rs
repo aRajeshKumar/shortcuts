@@ -411,6 +411,9 @@ impl Terminals {
                 if let Some(signal) = exit.signal {
                     message["signal"] = signal.into();
                 }
+                if let Some(reason) = state.apps.get(id).and_then(|app| app.end_reason.as_ref()) {
+                    message["reason"] = reason.as_str().into();
+                }
                 state.tell(id, &message);
                 for client in state.clients.values_mut() {
                     client.sessions.remove(id);
@@ -600,6 +603,9 @@ impl Terminals {
                 }
             }
             "terminal-close" => {
+                if self.closed_agent(client, id) {
+                    return;
+                }
                 self.destroy(id);
                 if let Some(client) = self.state().clients.get_mut(&client) {
                     client.sessions.remove(id);

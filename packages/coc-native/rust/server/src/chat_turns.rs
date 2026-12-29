@@ -405,6 +405,9 @@ pub struct TerminalApp {
     pub cwd: String,
     /// Keeps what the app works on; to be dropped once the app has ended.
     pub held: Box<dyn Send>,
+    /// Set when the app itself runs the chat's turns: says when it has to end, and
+    /// why if the person has to know.
+    pub end: Option<oneshot::Receiver<String>>,
 }
 
 const NO_TERMINAL: &str = "This agent's own terminal can't be opened beside a chat yet.";

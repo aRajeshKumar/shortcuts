@@ -92,12 +92,12 @@ use crate::chat_turns::{
 use crate::codex_turns::{start_turn, Out, TurnHandle, TurnStart};
 use crate::one_shot::{OneShots, Question, Reply as Answer};
 use crate::proxy_check::{self, Problem};
+use crate::terminal_messages::Messages;
 use crate::turn_guard::Guard;
 use crate::turn_writes;
 use crate::wsl_agent::{host_folder, host_images, WslAgent, WslAgents};
 
 use clients::{CodexClients, Launch, Lease, Thread};
-use terminal::Terminals;
 
 /// How often the rollout is read during a turn.
 pub const USAGE_POLL: Duration = Duration::from_millis(3000);
@@ -260,7 +260,7 @@ pub struct CodexProvider {
     wsl: WslAgents,
     /// How long a wait for nothing runs before it is told so.
     idle_wait: Duration,
-    terminals: Terminals,
+    terminals: Messages,
 }
 
 /// The thread config of CoC's tools.
@@ -438,7 +438,7 @@ struct Turn<'a> {
     tools_told: bool,
     chats: ChatDatabase,
     chat: String,
-    terminals: Terminals,
+    terminals: Messages,
     waiting: Waiting,
     idle_wait: Duration,
 }
@@ -784,7 +784,7 @@ impl CodexProvider {
             clients: CodexClients::new(ttl, pinned, chats.warmth().clone()),
             chats,
             questions: OneShots::default(),
-            terminals: Terminals::default(),
+            terminals: Messages::default(),
             wsl,
         }
     }
@@ -1078,7 +1078,7 @@ impl Provider for CodexProvider {
     ) -> Result<Option<TerminalApp>, String> {
         let Some(turn) = turn else {
             let Some(lease) = self.clients.join(chat) else { return Ok(None) };
-            return self.terminals.app(lease, heard).map(Some);
+            return terminal::app(&self.terminals, lease, heard).map(Some);
         };
         let setup = self.setup(turn).await?;
         if setup.wsl.is_some() {
@@ -1101,7 +1101,7 @@ impl Provider for CodexProvider {
             return Err(message);
         }
         lease.set_thread(Thread { id: Some(session), spawn: codex, options });
-        self.terminals.app(lease, heard).map(Some)
+        terminal::app(&self.terminals, lease, heard).map(Some)
     }
 
     fn has_message(&self, session: &str, text: &str) -> bool {

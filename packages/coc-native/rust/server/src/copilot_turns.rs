@@ -6,13 +6,19 @@
 //! detaching; [`Conn::follow`] gives a run what the CLI sends while it lasts.
 //! [`Conn::dispose`] kills the CLI's process tree.
 //!
+//! Copilot's own terminal app gives its session over a socket instead
+//! ([`Conn::joined`]). What happens there outside a chat's turn is kept for the turn
+//! that takes it over ([`Outside`]).
+//!
 //! Nothing here logs what messages carry; nothing is resent; every CLI stops with
 //! this process.
 
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::collections::{HashMap, VecDeque};
+use std::net::TcpStream;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
+use coc_native_core::codex::client::Said;
 use coc_native_core::copilot::connection::DISPOSED_REASON;
 use coc_native_core::copilot::{CopilotConnection, CopilotEvent, CopilotSpawnOptions};
 use coc_native_core::jsonrpc_stdio::Event;
@@ -27,12 +33,86 @@ use crate::wsl_agent::WslAgent;
 /// Gets a request's result as JSON text, or the error's message.
 type Waiter = oneshot::Sender<Result<String, String>>;
 
+/// Begins the ids of the messages that CoC sends (`clientTurnId`).
+pub(crate) const OWN_MESSAGE: &str = "coc-";
+/// Why a connection to the terminal app is over.
+const TERMINAL_CLOSED: &str = "Copilot's terminal was closed or went on to another session";
+/// How many turns that no chat took over are kept.
+const MAX_KEPT: usize = 8;
+
+/// The message a person wrote in the terminal, when `event` is one: its id and
+/// text.
+pub(crate) fn typed(event: &Json) -> Option<(&str, &str)> {
+    if event.get("type").and_then(Json::as_str) != Some("user.message") {
+        return None;
+    }
+    let data = event.get("data")?;
+    let set = |of: &Json, key: &str| !matches!(of.get(key), None | Some(Json::Null));
+    let own = field_str(Some(data), "clientTurnId").is_some_and(|id| id.starts_with(OWN_MESSAGE));
+    let automatic = matches!(data.get("isAutopilotContinuation"), Some(Json::Bool(true)));
+    // Other messages are of skills, sub-agents and schedules.
+    if own || automatic || set(data, "source") || set(event, "agentId") {
+        return None;
+    }
+    let text = field_str(Some(data), "content").filter(|text| !text.trim().is_empty())?;
+    Some((field_str(Some(data), "messageId")?, text))
+}
+
+/// A turn that a message of the terminal began, with its events so far.
+struct OutsideTurn {
+    message: String,
+    events: Vec<Json>,
+    over: bool,
+}
+
+/// The session of the terminal app, and what happens there outside a chat's turn.
+struct Outside {
+    session: String,
+    turns: Mutex<VecDeque<OutsideTurn>>,
+    /// Hears of each message written there, on the connection's thread.
+    hear: Box<dyn Fn(Said) + Send + Sync>,
+}
+
+impl Outside {
+    /// An event of the session, for the run that follows it if one does.
+    fn on_event(&self, routes: &Routes, event: &Json) {
+        // Held to the end: no run takes over meanwhile.
+        let mut turns = lock(&self.turns);
+        let mut starts = None;
+        if !routes.run(Some(&self.session)).is_some_and(|run| run.on_event(event)) {
+            let goes_on = turns.back().is_some_and(|turn| !turn.over);
+            if let Some((message, _)) = typed(event).filter(|_| !goes_on) {
+                starts = Some(message.to_owned());
+                if turns.len() == MAX_KEPT {
+                    turns.pop_front();
+                }
+                let message = message.to_owned();
+                turns.push_back(OutsideTurn { message, events: Vec::new(), over: false });
+            }
+            if let Some(turn) = turns.back_mut().filter(|turn| !turn.over) {
+                turn.events.push(event.clone());
+                turn.over = event.get("type").and_then(Json::as_str) == Some("session.idle");
+            }
+        }
+        if let Some((id, text)) = typed(event) {
+            (self.hear)(Said {
+                id: id.to_owned(),
+                thread: self.session.clone(),
+                text: text.trim().to_owned(),
+                starts,
+            });
+        }
+    }
+}
+
 /// Where a connection's messages go: answers by request id, and the sessions
 /// that runs follow. Everything else goes to who started the CLI.
 #[derive(Default)]
 struct Routes {
     waiters: Mutex<HashMap<u32, Waiter>>,
     sessions: Mutex<HashMap<String, Arc<Run>>>,
+    /// Set for the terminal app.
+    outside: Option<Outside>,
 }
 
 impl Routes {
@@ -59,9 +139,19 @@ pub(crate) struct Conn {
     routes: Arc<Routes>,
     /// What runs the CLI in a WSL distribution, when it is not on this computer.
     wsl: Option<Arc<WslAgent>>,
+    version: OnceLock<String>,
 }
 
 impl Conn {
+    /// The CLI's version, once it has agreed on the protocol.
+    pub(crate) fn version(&self) -> &str {
+        self.version.get().map_or("", String::as_str)
+    }
+
+    pub(crate) fn set_version(&self, version: String) {
+        let _ = self.version.set(version);
+    }
+
     /// Start the CLI; `lines` gets what no run asked for.
     pub(crate) async fn start(
         options: CopilotSpawnOptions,
@@ -77,7 +167,47 @@ impl Conn {
         })
         .await
         .map_err(|error| error.to_string())??;
-        Ok(Arc::new(Conn { connection, routes, wsl }))
+        Ok(Arc::new(Conn { connection, routes, wsl, version: OnceLock::new() }))
+    }
+
+    /// The connection that the terminal app `pid` opened with `session`; `hear` gets
+    /// each message written there, on the connection's thread.
+    pub(crate) fn joined(
+        stream: TcpStream,
+        pid: u32,
+        session: &str,
+        hear: impl Fn(Said) + Send + Sync + 'static,
+        lines: impl Fn(Vec<Value>) + Send + Sync + 'static,
+    ) -> Result<Arc<Conn>, String> {
+        let outside =
+            Outside { session: session.to_owned(), turns: Mutex::default(), hear: Box::new(hear) };
+        let routes = Arc::new(Routes { outside: Some(outside), ..Routes::default() });
+        let callback_routes = Arc::clone(&routes);
+        let hand_on = move |batch| hand_on(batch, &callback_routes, &lines);
+        let connection = CopilotConnection::joined(stream, pid, TERMINAL_CLOSED, hand_on)
+            .map_err(|error| error.to_string())?;
+        Ok(Arc::new(Conn { connection, routes, wsl: None, version: OnceLock::new() }))
+    }
+
+    /// Give `run` the terminal's session: with `message`, the turn that this one
+    /// began there, from its start; otherwise a turn that runs. `false` when the
+    /// message's turn is not known.
+    pub(crate) fn take_over(&self, run: &Arc<Run>, message: Option<&str>) -> bool {
+        let Some(outside) = &self.routes.outside else { return false };
+        let mut turns = lock(&outside.turns);
+        let at = turns.iter().position(|turn| match message {
+            Some(message) => turn.message == message,
+            None => !turn.over,
+        });
+        let turn = at.and_then(|at| turns.remove(at));
+        if message.is_some() && turn.is_none() {
+            return false;
+        }
+        for event in turn.iter().flat_map(|turn| &turn.events) {
+            run.on_event(event);
+        }
+        self.follow(&outside.session, Arc::clone(run));
+        true
     }
 
     pub(crate) fn pid(&self) -> u32 {
@@ -180,10 +310,20 @@ fn hand_on(batch: Vec<CopilotEvent>, routes: &Routes, lines: &impl Fn(Vec<Value>
 fn route(event: CopilotEvent, routes: &Routes) -> Option<Value> {
     Some(match event {
         Event::Notification { method, params } => {
-            if method == "session.event" && !lock(&routes.sessions).is_empty() {
+            if method == "session.event"
+                && (routes.outside.is_some() || !lock(&routes.sessions).is_empty())
+            {
                 let parsed = Some(params.as_str()).and_then(Json::parse);
-                if let Some(run) = routes.run(field_str(parsed.as_ref(), "sessionId")) {
-                    if let Some(event) = parsed.as_ref().and_then(|parsed| parsed.get("event")) {
+                let session = field_str(parsed.as_ref(), "sessionId");
+                let event = parsed.as_ref().and_then(|parsed| parsed.get("event"));
+                if let Some(outside) = &routes.outside {
+                    if let Some(event) = event.filter(|_| session == Some(&*outside.session)) {
+                        outside.on_event(routes, event);
+                    }
+                    return None;
+                }
+                if let Some(run) = routes.run(session) {
+                    if let Some(event) = event {
                         run.on_event(event);
                     }
                     return None;

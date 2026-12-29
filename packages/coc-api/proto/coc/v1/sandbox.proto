@@ -700,6 +700,9 @@ message CreateSandboxThreadRequest {
   string time_zone = 10;
   // As SandboxFirstChat.chat_style.
   string chat_style = 11;
+  // One sandbox host for this thread: `local` or a registered server id.
+  // Empty follows the project's Local/Remote choice.
+  string server_id = 12;
 }
 
 message RestartSandboxThreadRequest {

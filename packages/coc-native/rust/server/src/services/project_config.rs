@@ -39,6 +39,7 @@ use super::{decode, encode, Answer, Code, Codec, ConnectError, Registry};
 const SCHEMA_URL: &str = "https://raw.githubusercontent.com/plusplusoneplusplus/shortcuts/main/packages/coc-api/schema/project-config.v1.json";
 /// `Project.run_server_id` of a sandbox on this server.
 const LOCAL_SANDBOX: &str = "local";
+const AUTO_SANDBOX: &str = "remote";
 const PLUGIN_ID: &str = "plugin:";
 /// The most repos one `CreateContextItems` takes.
 const REPOS_PER_ADD: usize = 50;
@@ -257,6 +258,7 @@ impl Here {
         let place = match &*project.run_server_id {
             "" => None,
             LOCAL_SANDBOX => Some(Place::LocalSandbox(true)),
+            AUTO_SANDBOX => Some(Place::Remote(true)),
             id => {
                 let server = self.servers.iter().find(|server| server.id == id);
                 match server.filter(|server| !server.server_identity.is_empty()) {
@@ -443,6 +445,7 @@ fn plan(
     let mut run_server_id = String::new();
     match config.run_place.as_ref().and_then(|place| place.place.as_ref()) {
         Some(Place::LocalSandbox(_)) => run_server_id = LOCAL_SANDBOX.to_owned(),
+        Some(Place::Remote(_)) => run_server_id = AUTO_SANDBOX.to_owned(),
         Some(Place::Server(wanted)) => {
             let same = |server: &&RemoteServer| server.server_identity == wanted.identity;
             match here.servers.iter().find(same) {

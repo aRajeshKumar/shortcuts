@@ -869,7 +869,7 @@ exports[`Rust front turn prompt of claude > with a first message in a project 1`
       "#7",
       "#8",
       "#29 You are this project's orchestrator. You cannot edit files, run commands or open pull requests: those tools are removed from this chat.
-Your read-only restriction applies to this chat only, not to del… 16753 characters",
+Your read-only restriction applies to this chat only, not to del… 16771 characters",
       "#19",
     ],
   },
@@ -2105,7 +2105,7 @@ exports[`Rust front turn prompt of codex > with a first message in a project 1`]
       "#0",
       "#1",
       "#30 You are this project's orchestrator. You cannot edit files, run commands or open pull requests: those tools are removed from this chat.
-Your read-only restriction applies to this chat only, not to del… 16753 characters",
+Your read-only restriction applies to this chat only, not to del… 16771 characters",
       "#16",
       "#4",
       "#5",
@@ -3435,7 +3435,7 @@ exports[`Rust front turn prompt of copilot > with a first message in a project 1
       "#7",
       "#8",
       "#29 You are this project's orchestrator. You cannot edit files, run commands or open pull requests: those tools are removed from this chat.
-Your read-only restriction applies to this chat only, not to del… 16753 characters",
+Your read-only restriction applies to this chat only, not to del… 16771 characters",
       "#19",
     ],
   },

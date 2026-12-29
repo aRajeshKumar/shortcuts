@@ -134,6 +134,7 @@ pub(in super::super) fn task_spec(params: &Js) -> Js {
         ("autoCompact", given("autoCompact")),
         ("autoProviderRouting", when(auto, Js::obj(vec![("requested", Js::Bool(true))]))),
         ("spawnedFromProcessId", given("spawnedFromProcessId")),
+        ("projectThread", given("projectThread")),
         ("messagingOrigin", given("messagingOrigin")),
     ]);
     Js::obj(vec![
@@ -219,8 +220,8 @@ impl<H: Host> Send<'_, H> {
         }
         if orchestrator && is(&self.arg("mode"), "ralph") {
             return Ok(not_started(
-                "Project orchestrator threads must run in a sandbox; mode ralph is only \
-                 available in place.",
+                "Project orchestrator Ralph threads are unavailable; start a normal Local thread \
+                 or use repos/server for a sandbox thread.",
             ));
         }
         if has(self.args, "repos") || has(self.args, "server") {
@@ -233,7 +234,7 @@ impl<H: Host> Send<'_, H> {
             tier: self.effort_tier.clone(),
         };
         if !orchestrator {
-            return self.create_chat(choice).await;
+            return self.create_chat(choice, false).await;
         }
         // A thread the orchestrator starts without naming a provider, model or
         // tier uses the project's default thread model (project settings).
@@ -252,6 +253,16 @@ impl<H: Host> Send<'_, H> {
                 }
             }
         }
+        let run_on = if can(self.ctx, "runOn") {
+            self.call("projects.runOn", vec![self.workspace.clone()]).await?
+        } else {
+            // Older hosts had no Local/Remote setting and always placed
+            // orchestrator threads in a local sandbox.
+            Js::str(LOCAL_SERVER)
+        };
+        if !run_on.truthy() {
+            return self.create_chat(choice, true).await;
+        }
         if !can(self.ctx, "threads") {
             return Ok(not_started(
                 "Project sandbox threads are unavailable; no thread was started.",
@@ -259,7 +270,7 @@ impl<H: Host> Send<'_, H> {
         }
         let request = self.thread_request(&choice, true, compact);
         let start = async {
-            if let Some(busy) = self.host_busy(true).await? {
+            if let Some(busy) = self.host_busy(&run_on).await? {
                 return Ok(busy);
             }
             Ok(match self.call("threads.start", vec![request]).await {
@@ -322,8 +333,8 @@ impl<H: Host> Send<'_, H> {
                  Azure DevOps URLs.",
             ));
         }
-        let server = self.arg("server");
-        if server != Js::Undef && trimmed(&server).is_empty() {
+        let explicit_server = self.arg("server");
+        if explicit_server != Js::Undef && trimmed(&explicit_server).is_empty() {
             return Ok(error_result(
                 "server must be `local` or a server id from list_remote_servers.",
             ));
@@ -333,6 +344,19 @@ impl<H: Host> Send<'_, H> {
         if !can(self.ctx, "threads") || !self.known_chat() {
             return project_only();
         }
+        let saved = if explicit_server == Js::Undef && can(self.ctx, "runOn") {
+            self.call("projects.runOn", vec![self.workspace.clone()]).await?
+        } else {
+            Js::Undef
+        };
+        let busy_target = first_set(vec![saved.clone(), Js::str(LOCAL_SERVER)]);
+        // A saved Remote/server choice stays in the project so startPlace can
+        // apply automatic fallback. Only an explicit server, or the Local
+        // default with nothing saved, is named in the request.
+        let server = first_set(vec![
+            explicit_server.clone(),
+            when(explicit_server == Js::Undef && !saved.truthy(), Js::str(LOCAL_SERVER)),
+        ]);
         let choice = Selection {
             provider: self.provider.clone(),
             model: self.model.clone(),
@@ -353,8 +377,8 @@ impl<H: Host> Send<'_, H> {
         let start = async {
             // An explicit server is the caller's choice; only default
             // placement checks the machine's load.
-            if server == Js::Undef {
-                if let Some(busy) = self.host_busy(orchestrator).await? {
+            if explicit_server == Js::Undef {
+                if let Some(busy) = self.host_busy(&busy_target).await? {
                     return Ok(busy);
                 }
             }
@@ -373,31 +397,23 @@ impl<H: Host> Send<'_, H> {
         PLACEMENT.hold(&self.workspace.js_string(), start).await
     }
 
-    /// A new sandbox thread placed by default (the project's "Run chats on",
-    /// else this machine for an orchestrator) is not started while that
-    /// machine is busy; the refusal names the machines with room. `None` to go
-    /// ahead, also when the load is unknown: the check never blocks on missing
-    /// data.
-    async fn host_busy(&self, orchestrator: bool) -> Result<Option<Js>, super::ToolError> {
-        let mut target = when(orchestrator, Js::str(LOCAL_SERVER));
-        if can(self.ctx, "runOn") {
-            let chosen = self.call("projects.runOn", vec![self.workspace.clone()]).await?;
-            target = first_set(vec![chosen, target]);
-        }
-        if !target.truthy() || !can(self.ctx, "servers") {
+    /// A legacy project pinned to local sandboxes is not started while this
+    /// machine is busy. Automatic Remote placement handles capacity itself.
+    async fn host_busy(&self, target: &Js) -> Result<Option<Js>, super::ToolError> {
+        if !is(target, LOCAL_SERVER) || !can(self.ctx, "servers") {
             return Ok(None);
         }
         let rows = self.call("servers.list", vec![]).await.unwrap_or(Js::Undef);
         let rows = items(&rows);
         let machine = |row: &Js| row.prop("sandboxes").prop("machine");
-        let Some(row) = rows.iter().find(|row| row.prop("id") == target) else { return Ok(None) };
+        let Some(row) = rows.iter().find(|row| row.prop("id") == *target) else { return Ok(None) };
         let busy = machine(row).prop("busy");
         if !busy.truthy() {
             return Ok(None);
         }
         let has_room = |row: &&Js| {
             let machine = machine(row);
-            row.prop("id") != target
+            row.prop("id") != *target
                 && is(&row.prop("connection"), "online")
                 && is(&row.prop("sandboxes").prop("state"), "ok")
                 && machine.truthy()
@@ -437,7 +453,7 @@ impl<H: Host> Send<'_, H> {
     }
 
     /// A chat in place, here or on another server.
-    async fn create_chat(&self, mut choice: Selection) -> ToolResult {
+    async fn create_chat(&self, mut choice: Selection, project_thread: bool) -> ToolResult {
         let title = self.arg("title");
         if title != Js::Undef && trimmed(&title).is_empty() {
             return Ok(error_result("Invalid title: must be a non-empty string when provided."));
@@ -446,9 +462,13 @@ impl<H: Host> Send<'_, H> {
         if utf16_len(trimmed(&title)) > MAX_TITLE {
             return Ok(error_result("Invalid title: exceeds 80 characters."));
         }
-        let place = match place(&self.arg("workspaceId"), self.ctx, self.host).await? {
-            Ok(place) => place,
-            Err(message) => return Ok(error_result(message)),
+        let place = if project_thread {
+            Place::Local(self.workspace.clone())
+        } else {
+            match place(&self.arg("workspaceId"), self.ctx, self.host).await? {
+                Ok(place) => place,
+                Err(message) => return Ok(error_result(message)),
+            }
         };
         if let Place::Local(workspace) = &place {
             let refusal =
@@ -467,7 +487,8 @@ impl<H: Host> Send<'_, H> {
         }
         // An explicit model wins over any tier; new chats default to medium.
         choice.tier = when(!choice.model.truthy(), first_set(vec![choice.tier, Js::str("medium")]));
-        let mode = first_set(vec![self.arg("mode"), Js::str("ask")]);
+        let default_mode = if project_thread { "autopilot" } else { "ask" };
+        let mode = first_set(vec![self.arg("mode"), Js::str(default_mode)]);
         let spec = Js::obj(vec![
             ("mode", mode),
             ("content", Js::str(self.content.as_str())),
@@ -475,7 +496,9 @@ impl<H: Host> Send<'_, H> {
             ("title", title),
         ]);
         match place {
-            Place::Local(workspace) => self.create_here(spec, workspace, choice).await,
+            Place::Local(workspace) => {
+                self.create_here(spec, workspace, choice, project_thread).await
+            }
             Place::Remote { server, workspace } => {
                 self.create_remote(spec, server, workspace, choice).await
             }
@@ -496,7 +519,13 @@ impl<H: Host> Send<'_, H> {
         Ok((concrete_provider(parent.prop("provider")), when(matches!(effort, Js::Str(_)), effort)))
     }
 
-    async fn create_here(&self, spec: Js, workspace: Js, choice: Selection) -> ToolResult {
+    async fn create_here(
+        &self,
+        spec: Js,
+        workspace: Js,
+        choice: Selection,
+        project_thread: bool,
+    ) -> ToolResult {
         let server = self.ctx.prop("serverIdentity");
         if !server.truthy() {
             return Ok(error_result(
@@ -559,6 +588,7 @@ impl<H: Host> Send<'_, H> {
             ("effortTier", resolved.tier),
             // Lets the chat list nest the new chat under the calling one.
             ("spawnedFromProcessId", self.parent.clone()),
+            ("projectThread", when(project_thread, Js::Bool(true))),
             ("messagingOrigin", origin.clone()),
         ]));
         let started = self.call("chats.start", vec![task, self.grill_id()]).await?;
@@ -575,7 +605,11 @@ impl<H: Host> Send<'_, H> {
             self.call("jobs.track", vec![job]).await?;
         }
         let link = chat_link(&server, &workspace, &process)?;
-        Ok(Js::obj(vec![("processId", process), ("openLink", link)]))
+        Ok(Js::obj(vec![
+            ("processId", process.clone()),
+            ("openLink", link),
+            ("resultDelivery", when(project_thread, tracked_reply(process))),
+        ]))
     }
 
     /// Launch a Ralph session with the chat's text as its goal.

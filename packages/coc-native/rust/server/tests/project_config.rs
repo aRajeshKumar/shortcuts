@@ -281,6 +281,29 @@ async fn an_import_into_a_project_keeps_only_the_repos_the_file_leaves_out() {
 }
 
 #[tokio::test]
+async fn run_places_keep_their_saved_compatibility_meaning() {
+    let server = Server::start(false).await;
+    for (run_place, run_server_id) in [
+        (json!(null), ""),
+        (json!({ "remote": true }), "remote"),
+        (json!({ "localSandbox": true }), "local"),
+        (json!({ "server": { "name": "Mini", "identity": "mini-identity" } }), "s1"),
+    ] {
+        let mut file = json!({ "version": 1, "name": format!("Place {run_server_id}") });
+        if !run_place.is_null() {
+            file["runPlace"] = run_place.clone();
+        }
+        let made = server.done(IMPORT, json!({ "json": file.to_string() })).await;
+        let saved = made["project"].get("runServerId").unwrap_or(&Value::Null);
+        let expected = if run_server_id.is_empty() { Value::Null } else { json!(run_server_id) };
+        assert_eq!(saved, &expected);
+        let exported = server.export(made["project"]["id"].as_str().unwrap()).await;
+        let exported: Value = serde_json::from_str(exported["json"].as_str().unwrap()).unwrap();
+        assert_eq!(exported.get("runPlace").unwrap_or(&Value::Null), &run_place);
+    }
+}
+
+#[tokio::test]
 async fn what_this_computer_lacks_is_said_and_left_out() {
     let server = Server::start(true).await;
     // A checkout without the pinned file.

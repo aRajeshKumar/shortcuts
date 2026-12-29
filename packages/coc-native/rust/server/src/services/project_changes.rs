@@ -40,6 +40,8 @@ use crate::sandboxes::Sandboxes;
 
 /// `LOCAL_SANDBOX_SERVER_ID`: chats run in a sandbox on this server.
 const LOCAL_SANDBOX: &str = "local";
+/// Pick an online remote sandbox host when each thread starts.
+const AUTO_SANDBOX: &str = "remote";
 
 /// Fields UpdateProject may write.
 const UPDATABLE: [&str; 20] = [
@@ -135,7 +137,7 @@ impl Changes {
 
     async fn rules(&self, run_server: &str) -> Result<Rules, Answer> {
         let rules = Rules::ask(&self.node).await?;
-        let known = ["", LOCAL_SANDBOX].contains(&run_server)
+        let known = ["", LOCAL_SANDBOX, AUTO_SANDBOX].contains(&run_server)
             || rules.server_ids.iter().any(|id| id == run_server);
         match known {
             true => Ok(rules),

@@ -684,7 +684,7 @@ export interface StartRemoteProjectChatRequest {
     parentProcessId?: string;
     /** Repos to check out instead of the project's members: GitHub or Azure DevOps URLs. */
     repos?: SandboxRepoRequest[];
-    /** Machine to run on instead of the project's "Run chats on": `local` or a remote server id. */
+    /** Explicit sandbox machine: `local` or a remote server id. */
     serverId?: string;
     /** Images (`img_…` ids) from the `parentProcessId` chat to attach to the first message. */
     imageIds?: string[];

@@ -13,6 +13,8 @@
 //!
 //!   then, whatever its status, 3. the plan file: a chat in `ask` mode that
 //!   wrote a `.plan.md` keeps its path (`metadata.planFilePath`).
+//! - A project thread running in its folders reports the finished run to its
+//!   orchestrator through `thread_results`.
 //! - A later turn: 1. the compaction, when it completed and nobody stopped
 //!   it; 2. the messages that waited, unless the chat was stopped; 3. the pull
 //!   request watch that sent the message hears whether the turn went well
@@ -43,7 +45,7 @@ use coc_native_core::ralph::json::Js;
 use coc_native_core::sandbox_manager::date_parse;
 use coc_native_core::sqlite::{Database, Error};
 use coc_native_core::store::process_ops::{
-    append_turn_at, change_process_json, edit_pending_messages, get_process_json,
+    append_turn_at, change_process_json, edit_pending_messages, get_process_json, get_turns_json,
     PendingMessageEdit,
 };
 use coc_native_core::transcripts::json::Json;
@@ -53,7 +55,9 @@ use crate::chat_database::ChatDatabase;
 use crate::chat_delivery::{ChatDelivery, ChatLocks};
 use crate::pr_watches::PrWatches;
 use crate::rpc::{self, Upstream};
+use crate::services::sandbox_reads::rule;
 use crate::task_queues::TaskQueues;
+use crate::thread_results::ThreadResults;
 use crate::turns::Turn;
 use crate::watch_checks::WatchChecks;
 
@@ -75,6 +79,7 @@ struct Inner {
     watches: PrWatches,
     /// Reads a pull request again for a fix that waited; made with the first turn.
     checks: OnceLock<WatchChecks>,
+    results: OnceLock<ThreadResults>,
     /// The chats being named now.
     naming: title::Busy,
 }
@@ -97,8 +102,12 @@ impl TurnAfter {
         watches: PrWatches,
     ) -> Self {
         let locks = delivery.locks();
-        let (checks, naming) = (OnceLock::new(), title::Busy::default());
-        Self(Arc::new(Inner { chats, queues, locks, watches, checks, naming }))
+        let (checks, results, naming) = (OnceLock::new(), OnceLock::new(), title::Busy::default());
+        Self(Arc::new(Inner { chats, queues, locks, watches, checks, results, naming }))
+    }
+
+    pub fn thread_results(&self, results: ThreadResults) {
+        let _ = self.0.results.set(results);
     }
 
     /// Do what follows the turn of `task` that ended as `ended`, in this order.
@@ -121,6 +130,83 @@ impl TurnAfter {
                 task.process_id
             );
         }
+        if let Err(error) = self.report_project_thread(task).await {
+            eprintln!(
+                "[coc-server] cannot report the local project thread {}: {error}",
+                task.process_id
+            );
+        }
+    }
+
+    async fn report_project_thread(&self, task: &Turn) -> Result<(), String> {
+        let Some(results) = self.0.results.get() else { return Ok(()) };
+        let (database, child, process) = (
+            self.0.chats.get().ok_or("the chat database is not open")?,
+            task.process_id.clone(),
+            task.process_id.clone(),
+        );
+        let fallback_title = process.clone();
+        let found = tokio::task::spawn_blocking(move || {
+            let child = get_process_json(&database, &child)?
+                .as_deref()
+                .and_then(Js::parse)
+                .unwrap_or(Js::Undef);
+            if !child.prop("metadata").prop("projectThread").truthy() {
+                return Ok(None);
+            }
+            let turns = get_turns_json(&database, &child.prop("id").js_string())?;
+            let turns = Js::parse(&turns).unwrap_or(Js::Arr(vec![]));
+            let parent_id = child.prop("parentProcessId");
+            let project = child.prop("metadata").prop("workspaceId");
+            if !parent_id.truthy() || !project.truthy() {
+                return Ok(None);
+            }
+            let parent = get_process_json(&database, &parent_id.js_string())?
+                .as_deref()
+                .and_then(Js::parse)
+                .unwrap_or(Js::Undef);
+            let same_project = parent.prop("metadata").prop("workspaceId") == project;
+            let orchestrator = parent.prop("metadata").prop("orchestrator").truthy();
+            if !same_project || !orchestrator {
+                return Ok(None);
+            }
+            let title = ["customTitle", "title", "promptPreview"]
+                .into_iter()
+                .map(|key| child.prop(key))
+                .find(Js::truthy)
+                .unwrap_or_else(|| Js::str(&fallback_title));
+            Ok::<_, Error>(Some((project, parent_id, title, child, turns)))
+        })
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())?;
+        let Some((project, parent, title, stored_process, turns)) = found else {
+            return Ok(());
+        };
+        let run =
+            rule("threads.localRun", Js::obj(vec![("process", stored_process), ("turns", turns)]))?;
+        if !run.truthy() {
+            return Ok(());
+        }
+        let mut report = Js::obj(vec![
+            ("projectId", project.clone()),
+            ("parentProcessId", parent),
+            ("key", Js::str(&task.task_id)),
+            (
+                "link",
+                Js::obj(vec![
+                    ("id", Js::str(&process)),
+                    ("serverId", Js::str("local")),
+                    ("workspaceId", project),
+                    ("processId", Js::str(&process)),
+                    ("title", title),
+                ]),
+            ),
+        ]);
+        for (key, value) in run.spread_entries() {
+            report.set(&key, value);
+        }
+        results.offer_local(&report).await.map(|_| ()).map_err(|error| error.message)
     }
 
     /// Give the next message that waits in `chat` its turn in `queue`.

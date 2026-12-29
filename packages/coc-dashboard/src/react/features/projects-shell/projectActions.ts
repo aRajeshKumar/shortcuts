@@ -3,7 +3,7 @@
  * group; attaching a local folder registers it as a workspace first, then adds it to the group.
  */
 
-import { LOCAL_SANDBOX_SERVER_ID, type WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
+import type { WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { ChatMode, ChatService, type Project } from '@plusplusoneplusplus/coc-api';
 import { getCocClientFor } from '../../api/cocClient';
 import { createRpcClient, rpcTargetForBaseUrl } from '../../api/rpc';
@@ -33,15 +33,13 @@ export async function registerFolder(folderPath: string, baseUrl?: string): Prom
 }
 
 /**
- * Create a project (a repo group) with the given members; members may be empty. A project on this server runs its
- * chats in sandboxes here by default, each chat in its own worktrees; Run chats on can switch it back to the folders.
+ * Create a project (a repo group) with the given members; members may be empty. With no saved run location, its new
+ * threads use the project folders on the owning computer.
  */
 export async function createProject(name: string, members: string[], baseUrl?: string): Promise<WorkspaceInfo> {
     const trimmed = name.trim();
     if (!trimmed) throw new Error(tr('projects.enterAProjectName'));
-    const project = await createRepoGroup({
-        name: trimmed, repoIds: members, ...(baseUrl ? {} : { runServerId: LOCAL_SANDBOX_SERVER_ID }),
-    }, baseUrl);
+    const project = await createRepoGroup({ name: trimmed, repoIds: members }, baseUrl);
     return projectWorkspace(project, baseUrl);
 }
 

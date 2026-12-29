@@ -6,7 +6,9 @@
 
 use crate::common::queue::Queue;
 use crate::common::{node_answering, NodeAnswer, Seen};
+use coc_native_core::sandboxes::run_reports;
 use coc_native_core::sqlite::Database;
+use coc_native_core::store::documents::Documents;
 use coc_native_core::store::process_ops::{
     edit_pending_messages, get_process_json, insert_process_json, PendingMessageEdit,
 };
@@ -20,6 +22,7 @@ use coc_server::pr_watches::PrWatches;
 use coc_server::rpc::Upstream;
 use coc_server::services::pull_request_cache::now_ms;
 use coc_server::task_queues::TaskQueues;
+use coc_server::thread_results::ThreadResults;
 use coc_server::turn_after::{Ended, Naming, TurnAfter};
 use coc_server::turns::Turn;
 use serde_json::{json, Value};
@@ -59,11 +62,263 @@ async fn start(fields: Value, turns: Value) -> Setup {
     let queues = TaskQueues::new(chats.clone());
     let queue = Queue::new(&queues);
     queue.change("open", json!([100]));
-    let (node, seen) = node_answering([("queue-change", taking(&queue))]);
+    let context = json!({ "queue": 1, "global": {}, "commands": [], "botControl": false });
+    let (node, seen) = node_answering([
+        ("queue-context", NodeAnswer::from(context)),
+        ("queue-change", taking(&queue)),
+    ]);
     let delivery = ChatDelivery::new(chats.clone(), queues.clone());
     let watches = PrWatches::new(chats.clone(), delivery.clone());
-    let after = TurnAfter::new(chats, queues, &delivery, watches);
+    let after = TurnAfter::new(chats.clone(), queues, &delivery, watches);
+    let results = ThreadResults::new(chats, delivery);
+    results.start(node.clone());
+    after.thread_results(results);
     Setup { after, node, seen, queue, database, _data: data }
+}
+
+#[tokio::test]
+async fn a_local_project_thread_reports_back_to_its_orchestrator() {
+    let parent = "queue_parent";
+    let setup = start(
+        json!({
+            "parentProcessId": parent,
+            "metadata": {
+                "type": "chat", "workspaceId": "group-p", "mode": "autopilot", "provider": "codex",
+                "projectThread": true,
+            },
+            "endTime": "2026-12-24T09:01:00.000Z",
+            "title": "Local work",
+        }),
+        json!([user(0, "Do it", json!({ "source": "chat" })), assistant(1, json!([]))]),
+    )
+    .await;
+    let orchestrator = json!({
+        "id": parent, "type": "chat", "status": "completed", "promptPreview": "",
+        "startTime": iso(now_ms()), "workingDirectory": "/repo", "sdkSessionId": "parent",
+        "metadata": {
+            "type": "chat", "workspaceId": "group-p", "mode": "ask", "provider": "codex",
+            "orchestrator": true,
+        },
+    });
+    insert_process_json(&setup.database, &orchestrator.to_string(), "[]").unwrap();
+
+    setup.done(&first()).await;
+
+    let parent = get_process_json(&setup.database, parent).unwrap().unwrap();
+    let parent: Value = serde_json::from_str(&parent).unwrap();
+    let messages = parent["pendingMessages"].as_array().unwrap();
+    assert_eq!(messages.len(), 1, "{parent}");
+    assert!(messages[0]["content"].as_str().unwrap().contains("Local work"));
+    assert!(messages[0]["content"].as_str().unwrap().contains("\"outcome\":\"completed\""));
+}
+
+#[tokio::test]
+async fn a_dream_child_of_the_orchestrator_is_not_a_project_thread_result() {
+    let parent = "queue_parent";
+    let setup = start(
+        json!({
+            "parentProcessId": parent,
+            "metadata": {
+                "type": "chat", "workspaceId": "group-p", "mode": "autopilot",
+                "provider": "codex", "dream": { "id": "dream-1" },
+            },
+            "title": "Dream",
+        }),
+        json!([user(0, "Imagine", json!({}))]),
+    )
+    .await;
+    let orchestrator = json!({
+        "id": parent, "type": "chat", "status": "completed", "promptPreview": "",
+        "startTime": iso(now_ms()), "workingDirectory": "/repo", "sdkSessionId": "parent",
+        "metadata": {
+            "type": "chat", "workspaceId": "group-p", "mode": "ask", "provider": "codex",
+            "orchestrator": true,
+        },
+    });
+    insert_process_json(&setup.database, &orchestrator.to_string(), "[]").unwrap();
+
+    setup.done(&first()).await;
+
+    let parent = get_process_json(&setup.database, parent).unwrap().unwrap();
+    let parent: Value = serde_json::from_str(&parent).unwrap();
+    assert!(parent["pendingMessages"].as_array().is_none_or(Vec::is_empty), "{parent}");
+}
+
+#[tokio::test]
+async fn a_local_project_thread_result_retries_after_an_offer_failure_and_restart() {
+    let data = tempfile::tempdir().unwrap();
+    let chats = ChatDatabase::default();
+    chats.open(data.path().to_str().unwrap()).unwrap();
+    let database = chats.get().unwrap();
+    let parent = json!({
+        "id": "queue_parent", "type": "chat", "status": "completed", "promptPreview": "",
+        "startTime": iso(now_ms()), "workingDirectory": "/repo", "sdkSessionId": "parent",
+        "metadata": {
+            "type": "chat", "workspaceId": "group-p", "mode": "ask", "provider": "codex",
+            "orchestrator": true,
+        },
+    });
+    insert_process_json(&database, &parent.to_string(), "[]").unwrap();
+    let queues = TaskQueues::new(chats.clone());
+    let queue = Queue::new(&queues);
+    queue.change("open", json!([100]));
+    let context = json!({ "queue": 1, "global": {}, "commands": [], "botControl": false });
+    let (node, seen) = node_answering([
+        ("queue-context", NodeAnswer::from(context)),
+        ("queue-change", taking(&queue)),
+    ]);
+    let delivery = ChatDelivery::new(chats.clone(), queues);
+    let report = coc_native_core::ralph::json::Js::parse(
+        &json!({
+            "projectId": "group-p", "parentProcessId": "queue_parent", "key": "task-1",
+            "outcome": "completed", "summary": "Done",
+            "link": {
+                "id": "queue_child", "serverId": "local", "workspaceId": "group-p",
+                "processId": "queue_child", "title": "Local work",
+            },
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let first = ThreadResults::new(chats.clone(), delivery.clone());
+    assert!(first.offer_local(&report).await.is_err());
+    let pending = Documents::new(database.clone(), "local-project-thread-reports").unwrap();
+    assert_eq!(pending.list_everywhere().unwrap().len(), 1);
+
+    let restarted = ThreadResults::new(chats, delivery);
+    restarted.start(node);
+    for _ in 0..250 {
+        if pending.list_everywhere().unwrap().is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert!(pending.list_everywhere().unwrap().is_empty(), "{:?}", seen.lock().unwrap());
+    let parent = get_process_json(&database, "queue_parent").unwrap().unwrap();
+    let parent: Value = serde_json::from_str(&parent).unwrap();
+    let messages = parent["pendingMessages"].as_array().unwrap();
+    assert_eq!(messages.len(), 1, "{parent}");
+    assert!(messages[0]["content"].as_str().unwrap().contains("Local work"));
+}
+
+fn local_report() -> coc_native_core::ralph::json::Js {
+    coc_native_core::ralph::json::Js::parse(
+        &json!({
+            "projectId": "group-p", "parentProcessId": "queue_parent", "key": "task-1",
+            "outcome": "completed", "summary": "Done",
+            "link": {
+                "id": "queue_child", "serverId": "local", "workspaceId": "group-p",
+                "processId": "queue_child", "title": "Local work",
+            },
+        })
+        .to_string(),
+    )
+    .unwrap()
+}
+
+struct ResultSetup {
+    results: ThreadResults,
+    database: Database,
+    documents: Documents,
+    node: Upstream,
+    _data: tempfile::TempDir,
+}
+
+async fn result_setup(parent: bool, start_results: bool) -> ResultSetup {
+    let data = tempfile::tempdir().unwrap();
+    let chats = ChatDatabase::default();
+    chats.open(data.path().to_str().unwrap()).unwrap();
+    let database = chats.get().unwrap();
+    if parent {
+        let orchestrator = json!({
+            "id": "queue_parent", "type": "chat", "status": "completed", "promptPreview": "",
+            "startTime": iso(now_ms()), "workingDirectory": "/repo", "sdkSessionId": "parent",
+            "metadata": { "workspaceId": "group-p", "orchestrator": true },
+        });
+        insert_process_json(&database, &orchestrator.to_string(), "[]").unwrap();
+    }
+    let queues = TaskQueues::new(chats.clone());
+    let queue = Queue::new(&queues);
+    queue.change("open", json!([100]));
+    let context = json!({ "queue": 1, "global": {}, "commands": [], "botControl": false });
+    let (node, _) = node_answering([
+        ("queue-context", NodeAnswer::from(context)),
+        ("queue-change", taking(&queue)),
+    ]);
+    let delivery = ChatDelivery::new(chats.clone(), queues);
+    let results = ThreadResults::new(chats, delivery);
+    if start_results {
+        results.start(node.clone());
+    }
+    let documents = Documents::new(database.clone(), "local-project-thread-reports").unwrap();
+    ResultSetup { results, database, documents, node, _data: data }
+}
+
+#[tokio::test]
+async fn concurrent_local_result_offers_post_one_message() {
+    let setup = result_setup(true, true).await;
+    let report = local_report();
+    let (one, two) =
+        tokio::join!(setup.results.offer_local(&report), setup.results.offer_local(&report));
+    one.unwrap();
+    two.unwrap();
+    let parent: Value =
+        serde_json::from_str(&get_process_json(&setup.database, "queue_parent").unwrap().unwrap())
+            .unwrap();
+    assert_eq!(parent["pendingMessages"].as_array().unwrap().len(), 1, "{parent}");
+}
+
+#[tokio::test]
+async fn terminal_and_unreadable_local_reports_leave_no_ledger_record() {
+    let setup = result_setup(false, true).await;
+    let outcome = setup.results.offer_local(&local_report()).await.unwrap();
+    assert_eq!(outcome.prop("state"), coc_native_core::ralph::json::Js::str("failed"));
+    assert!(setup.documents.list_everywhere().unwrap().is_empty());
+
+    setup.documents.put("group-p", "bad", "{", now_ms() as i64).unwrap();
+    for _ in 0..250 {
+        if setup.documents.list_everywhere().unwrap().is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert!(setup.documents.list_everywhere().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_delivered_local_report_left_in_the_ledger_is_not_posted_again() {
+    let setup = result_setup(true, false).await;
+    let report = local_report();
+    let receipt = run_reports::receipt(&report);
+    let message = json!({ "content": "already delivered", "relayRequestId": receipt });
+    edit_pending_messages(
+        &setup.database,
+        "queue_parent",
+        PendingMessageEdit::Append(&message.to_string()),
+    )
+    .unwrap();
+    setup
+        .documents
+        .put(
+            "group-p",
+            &run_reports::receipt(&report),
+            &report.stringify().unwrap(),
+            now_ms() as i64,
+        )
+        .unwrap();
+
+    setup.results.start(setup.node);
+    for _ in 0..250 {
+        if setup.documents.list_everywhere().unwrap().is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert!(setup.documents.list_everywhere().unwrap().is_empty());
+    let parent: Value =
+        serde_json::from_str(&get_process_json(&setup.database, "queue_parent").unwrap().unwrap())
+            .unwrap();
+    assert_eq!(parent["pendingMessages"].as_array().unwrap().len(), 1, "{parent}");
 }
 
 fn task(payload: &Value) -> Turn {

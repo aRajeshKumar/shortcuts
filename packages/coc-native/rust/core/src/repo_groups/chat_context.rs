@@ -141,7 +141,12 @@ pub fn project(
     }
     if run_on.truthy() {
         let server = run_on.prop("serverId").js_string();
-        sections.push(format!("New threads run in sandboxes on server `{server}` (the project's \"Run chats on\"; `local` is this computer)."));
+        let where_ = match server.as_str() {
+            "local" => "in sandboxes on this computer".to_owned(),
+            "remote" => "in sandboxes on available connected machines".to_owned(),
+            server => format!("in sandboxes, trying server `{server}` first"),
+        };
+        sections.push(format!("New threads run {where_} (the project's Remote choice)."));
     }
     sections.extend(instructions_section(&group.prop("instructions")));
     // These chats run in the project's folder, which holds the files folder:

@@ -59,6 +59,48 @@ fn operations_match_the_typescript() {
 }
 
 #[test]
+fn saved_run_places_keep_their_local_or_remote_meaning() {
+    let place = |saved: Option<&str>, named: Option<&str>| {
+        let mut request = json!({ "content": "Go" });
+        if let Some(named) = named {
+            request["serverId"] = json!(named);
+        }
+        let mut group = json!({ "id": "g" });
+        if let Some(saved) = saved {
+            group["runOn"] = json!({ "serverId": saved });
+        }
+        thread("startPlace", json!({ "request": request, "group": group }))
+    };
+    assert_eq!(place(None, None)["refusal"]["status"], 400);
+    assert_eq!(
+        place(Some("local"), None),
+        json!({
+            "content": "Go", "mode": "autopilot", "serverId": "local",
+        })
+    );
+    assert_eq!(
+        place(Some("remote"), None),
+        json!({
+            "content": "Go", "mode": "autopilot", "serverId": "remote",
+            "autoRoute": { "tried": [] },
+        })
+    );
+    assert_eq!(
+        place(Some("build-box"), None),
+        json!({
+            "content": "Go", "mode": "autopilot", "serverId": "remote",
+            "autoRoute": { "preferredServerId": "build-box", "tried": [] },
+        })
+    );
+    assert_eq!(
+        place(Some("build-box"), Some("named-box")),
+        json!({
+            "content": "Go", "mode": "autopilot", "serverId": "named-box",
+        })
+    );
+}
+
+#[test]
 fn a_thread_starts_with_the_chat_style_of_its_request() {
     let chat = |style: Value| {
         let request = json!({ "content": "Go", "chatStyle": style });
@@ -804,6 +846,58 @@ fn a_run_the_user_asked_for_says_so() {
         args["process"]["upNext"] = json!({ "tasks": [], "current": current });
         assert_eq!(thread("endedRun", args.clone()), result);
     }
+}
+
+#[test]
+fn local_runs_use_the_sandbox_quiet_waiting_and_blocked_rules() {
+    let end = "2026-12-25T14:03:00.000Z";
+    let process = |turns: Value| {
+        let stored = turns.clone();
+        thread(
+            "localRun",
+            json!({
+                "process": {
+                    "id": "c1", "status": "completed", "endTime": end,
+                    "conversationTurns": stored,
+                },
+                "turns": turns,
+            }),
+        )
+    };
+    let user = talk(&[("user", "My own follow-up", json!({})), ("assistant", "Done", json!({}))]);
+    assert_eq!(process(user), Value::Null);
+
+    let asked = talk(&[
+        ("user", "Go on", json!({ "source": "chat" })),
+        ("assistant", "Which one?", json!({})),
+    ]);
+    let waiting = thread(
+        "localRun",
+        json!({
+            "process": {
+                "id": "c1", "status": "completed", "endTime": end,
+                "pendingAskUser": { "batchId": "q1", "questions": [{ "question": "Which?" }] },
+            },
+            "turns": asked,
+        }),
+    );
+    assert_eq!((&waiting["outcome"], &waiting["askBatchId"]), (&json!("waiting"), &json!("q1")));
+
+    let current = json!({ "state": "blocked", "relayFrom": { "source": "chat" }, "turn": 2 });
+    let blocked = thread(
+        "localRun",
+        json!({
+            "process": {
+                "id": "c1", "status": "completed", "endTime": end,
+                "upNext": { "tasks": [], "current": current },
+            },
+            "turns": talk(&[
+                ("user", "Go on", json!({ "source": "chat" })),
+                ("assistant", "Need access", json!({})),
+            ]),
+        }),
+    );
+    assert_eq!(blocked["needsUser"], true);
 }
 
 #[test]

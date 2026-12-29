@@ -1204,6 +1204,7 @@ pub fn ended_run(args: &Js) -> Js {
         ]);
         return finished_run(&args);
     }
+
     // Read apart, both reads must agree.
     let stands = match (standing(&process, &chat, ended), standing(&after, &chat, ended)) {
         (Some(now), Some(then)) if now == then => now,
@@ -1235,6 +1236,47 @@ pub fn ended_run(args: &Js) -> Js {
             when(failed && error.truthy(), given(vec![("reply", Js::str("")), ("error", error)]))
         }
     }
+}
+
+/// A finished in-place project thread run, using the same quiet, question and
+/// blocked-task rules as a sandbox run. Undefined means it stays quiet.
+pub fn local_run(args: &Js) -> Js {
+    let (process, turns) = (args.prop("process"), args.prop("turns"));
+    let result = ended_run(&Js::obj(vec![
+        ("process", process.clone()),
+        ("chat", process.clone().spread(vec![("processId", process.prop("id"))])),
+        ("turns", turns),
+    ]));
+    if !result.truthy() {
+        return Js::Undef;
+    }
+    let questions = process.prop("pendingAskUser").prop("questions");
+    let question_count = items(&questions).len();
+    if question_count > 0 {
+        let questions = if question_count == 1 {
+            "a question".into()
+        } else {
+            format!("{question_count} questions")
+        };
+        return given(vec![
+            ("outcome", Js::str("waiting")),
+            ("askBatchId", some(process.prop("pendingAskUser").prop("batchId"))),
+            ("summary", result.prop("reply")),
+            (
+                "reason",
+                Js::Str(format!("Waiting for the user's answer to {questions} in the thread.")),
+            ),
+        ]);
+    }
+    if quiet::by_user(&result.prop("asked")) && !result.prop("blocked").truthy() {
+        return Js::Undef;
+    }
+    given(vec![
+        ("outcome", process.prop("status")),
+        ("summary", result.prop("reply")),
+        ("reason", some(result.prop("error"))),
+        ("needsUser", when(result.prop("blocked").truthy(), Js::Bool(true))),
+    ])
 }
 
 /// Whether the chat as stored in `process` still stands at the run that

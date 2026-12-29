@@ -147,54 +147,33 @@ describe('remoteChatNote / remoteChatLabel', () => {
 describe('RunOnPicker', () => {
     beforeEach(() => { serversList.mockReset(); request.mockReset(); resetProjectRpc(); });
 
-    it('lists this computer and remote servers, and saves the choice', async () => {
-        serversList.mockResolvedValue([{ id: 'srv', label: 'Build box', status: 'online' }, { id: 'old', label: 'Old', status: 'offline' }]);
+    it('defaults to Local and saves Remote as automatic placement', async () => {
         request.mockResolvedValue({ id: 'group-a', name: 'A', members: [] });
         const onChanged = vi.fn();
         render(<RunOnPicker project={project} runServerId='' onChanged={onChanged} />);
         const select = screen.getByTestId('projects-run-on-select') as HTMLSelectElement;
         await waitFor(() => expect(select.disabled).toBe(false));
-        expect([...select.options].map(o => o.textContent)).toEqual(['This computer, in sandboxes', 'This computer, in the project folders', 'Build box', 'Old (offline)']);
-        expect(select.value).toBe('');
-        fireEvent.change(select, { target: { value: 'srv' } });
-        await waitFor(() => expect(onChanged).toHaveBeenCalled());
-        expect(projectRpcFake.updateProject).toHaveBeenCalledWith({ project: { id: 'group-a', runServerId: 'srv' }, updateMask: { paths: ['run_server_id'] } }, undefined);
-    });
-
-    it('clears the choice and keeps an unknown server visible', async () => {
-        serversList.mockResolvedValue([]);
-        request.mockResolvedValue({});
-        render(<RunOnPicker project={project} runServerId='gone' onChanged={() => {}} />);
-        const select = screen.getByTestId('projects-run-on-select') as HTMLSelectElement;
-        await waitFor(() => expect(select.disabled).toBe(false));
-        expect(select.value).toBe('gone');
-        expect([...select.options].map(o => o.textContent)).toContain('gone (not connected)');
-        fireEvent.change(select, { target: { value: '' } });
-        await waitFor(() => expect(projectRpcFake.updateProject).toHaveBeenCalledWith({ project: { id: 'group-a', runServerId: '' }, updateMask: { paths: ['run_server_id'] } }, undefined));
-    });
-});
-
-describe('RunOnPicker with local sandboxes', () => {
-    beforeEach(() => { serversList.mockReset(); request.mockReset(); resetProjectRpc(); });
-
-    it('shows and saves this computer in sandboxes', async () => {
-        serversList.mockResolvedValue([]);
-        request.mockResolvedValue({});
-        render(<RunOnPicker project={project} runServerId='' onChanged={() => {}} />);
-        const select = screen.getByTestId('projects-run-on-select') as HTMLSelectElement;
-        await waitFor(() => expect(select.disabled).toBe(false));
-        fireEvent.change(select, { target: { value: 'local' } });
-        await waitFor(() => expect(projectRpcFake.updateProject).toHaveBeenCalledWith({ project: { id: 'group-a', runServerId: 'local' }, updateMask: { paths: ['run_server_id'] } }, undefined));
-    });
-
-    it('does not mark local as an unknown server', async () => {
-        serversList.mockResolvedValue([]);
-        render(<RunOnPicker project={project} runServerId='local' onChanged={() => {}} />);
-        const select = screen.getByTestId('projects-run-on-select') as HTMLSelectElement;
-        await waitFor(() => expect(select.disabled).toBe(false));
+        expect([...select.options].map(o => o.textContent)).toEqual(['Local', 'Remote']);
         expect(select.value).toBe('local');
-        expect([...select.options].map(o => o.textContent)).not.toContain('local (not connected)');
-        expect(screen.getByTestId('projects-run-on')).toHaveTextContent('its own sandbox here');
+        expect(screen.getByTestId('projects-run-on')).toHaveTextContent("Uses the project's existing folders");
+        fireEvent.change(select, { target: { value: 'remote' } });
+        await waitFor(() => expect(onChanged).toHaveBeenCalled());
+        expect(projectRpcFake.updateProject).toHaveBeenCalledWith({ project: { id: 'group-a', runServerId: 'remote' }, updateMask: { paths: ['run_server_id'] } }, undefined);
+    });
+
+    it.each([
+        ['remote', 'own sandbox on an available connected machine'],
+        ['local', 'own sandbox on this computer'],
+        ['saved-server', 'own sandbox on an available connected machine'],
+    ])('shows the saved %s choice as Remote without rewriting it', async (runServerId, hint) => {
+        render(<RunOnPicker project={project} runServerId={runServerId} onChanged={() => {}} />);
+        const select = screen.getByTestId('projects-run-on-select') as HTMLSelectElement;
+        expect(select.value).toBe('remote');
+        expect(screen.getByTestId('projects-run-on')).toHaveTextContent(hint);
+        expect(projectRpcFake.updateProject).not.toHaveBeenCalled();
+
+        fireEvent.change(select, { target: { value: 'local' } });
+        await waitFor(() => expect(projectRpcFake.updateProject).toHaveBeenCalledWith({ project: { id: 'group-a', runServerId: '' }, updateMask: { paths: ['run_server_id'] } }, undefined));
     });
 });
 
@@ -232,8 +211,8 @@ describe('RemoteComposer', () => {
             expect(screen.getByText('bb, in its own new sandbox')).toBeInTheDocument();
             act(() => { setRemoteServerStatuses([{ serverId: 'bb', label: 'Build box', status: 'online' }]); });
             expect(screen.getByText('Build box, in its own new sandbox')).toBeInTheDocument();
-            expect(runServerLabel('bb', [])).toBe('Build box');
-            expect(runServerLabel('cc', [])).toBe('cc');
+            expect(runServerLabel('bb', [])).toBe('an available connected machine');
+            expect(runServerLabel('local', [])).toBe('this computer');
         } finally {
             resetRemoteConnectionStoreForTests();
         }

@@ -37,6 +37,7 @@ use crate::rpc::query_and_wait;
 
 /// The server id of the sandboxes on this server.
 pub const LOCAL: &str = "local";
+pub const AUTO: &str = "remote";
 pub const NO_THREADS: &str = "Sandbox threads are unavailable on this server";
 
 /// What storing a project's rows gave.

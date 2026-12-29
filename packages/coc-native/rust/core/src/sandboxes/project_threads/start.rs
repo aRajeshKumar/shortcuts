@@ -2,7 +2,7 @@
 //! chat is told, and the link that remembers it.
 
 use super::links::{filled, given, now_iso};
-use super::LOCAL_SERVER;
+use super::{AUTO_SERVER, LOCAL_SERVER};
 use crate::devtunnel::js::utf16_prefix;
 use crate::llm_tools::{is, items, some, trimmed, when, ToolError};
 use crate::ralph::json::Js;
@@ -24,7 +24,7 @@ fn repo_key(url: &str) -> String {
     parse(url).map_or_else(|_| crate::schedules::js_trim(url).to_owned(), |repo| key_of(&repo))
 }
 
-/// `{ content, mode, serverId, environmentId? }` for `{ request, group }`.
+/// `{ content, mode, serverId, autoRoute?, environmentId? }` for `{ request, group }`.
 pub fn place(args: &Js) -> Js {
     let (request, group) = (args.prop("request"), args.prop("group"));
     let content = request.prop("content");
@@ -37,18 +37,29 @@ pub fn place(args: &Js) -> Js {
     }
     let named = request.prop("serverId");
     let named = trimmed(&named);
-    let server =
-        if named.is_empty() { group.prop("runOn").prop("serverId") } else { Js::str(named) };
+    let saved = group.prop("runOn").prop("serverId");
+    let automatic = named.is_empty() && saved.truthy() && !is(&saved, LOCAL_SERVER);
+    let server = if !named.is_empty() {
+        Js::str(named)
+    } else if automatic {
+        Js::str(AUTO_SERVER)
+    } else {
+        saved.clone()
+    };
     if !server.truthy() {
         return refusal(400, "This project runs its chats in the project folder, not in sandboxes");
     }
     // Environments are this server's own: a remote host gets none.
     let environment = when(is(&server, LOCAL_SERVER), some(group.prop("environmentId")));
     let mode = if is(&request.prop("mode"), "ask") { "ask" } else { "autopilot" };
+    let preferred = when(automatic && !is(&saved, AUTO_SERVER), saved);
+    let auto_route =
+        when(automatic, given(vec![("preferredServerId", preferred), ("tried", Js::Arr(vec![]))]));
     given(vec![
         ("content", Js::str(content)),
         ("mode", Js::str(mode)),
         ("serverId", server),
+        ("autoRoute", auto_route),
         ("environmentId", environment),
     ])
 }
@@ -327,6 +338,7 @@ pub fn new_link(args: &Js, ctx: &Js) -> Result<Js, ToolError> {
         ("id", args.prop("id")),
         ("projectId", args.prop("projectId")),
         ("serverId", server),
+        ("autoRoute", some(args.prop("autoRoute"))),
         // Filled in once the server has made the sandbox.
         ("sandboxId", Js::str("")),
         ("workspaceId", Js::str("")),

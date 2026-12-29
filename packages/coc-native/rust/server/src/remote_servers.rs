@@ -198,6 +198,8 @@ struct Inner {
     sending: tokio::sync::Mutex<()>,
     /// A connection changed in a way only the rest of the server needs.
     moved: Notify,
+    /// The registered peers' identity or address may have changed.
+    peers_changed: Arc<Notify>,
 }
 
 /// The remote servers of this process.
@@ -225,6 +227,7 @@ impl RemoteServers {
                 tunnels: Mutex::default(),
                 sending: tokio::sync::Mutex::default(),
                 moved: Notify::new(),
+                peers_changed: Arc::default(),
             }),
         }
     }
@@ -337,12 +340,14 @@ impl RemoteServers {
     /// Only the rest of the server needs to know.
     fn moved(&self) {
         self.inner.moved.notify_one();
+        self.inner.peers_changed.notify_one();
     }
 
     /// The pages need to know too. Returns once the rest of the server has the new
     /// list.
     async fn changed(&self, id: &str, action: &str) {
         self.send(Some((id, action))).await;
+        self.inner.peers_changed.notify_one();
     }
 
     async fn send(&self, change: Option<(&str, &str)>) {
@@ -389,9 +394,53 @@ impl RemoteServers {
         listed
     }
 
+    /// Saved servers with their current connection, without starting the
+    /// background probes that a UI listing does.
+    pub(crate) fn placement_candidates(&self) -> Vec<Js> {
+        let servers = self.records().clone();
+        servers.iter().map(|server| self.decorate(server)).collect()
+    }
+
+    /// Wakes consumers that need the latest identity/address immediately.
+    pub(crate) fn changes(&self) -> Arc<Notify> {
+        Arc::clone(&self.inner.peers_changed)
+    }
+
     /// One server with its connection now; starts nothing.
     pub(crate) fn with_connection(&self, id: &str) -> Option<Js> {
         self.get(id).map(|server| self.decorate(&server))
+    }
+
+    /// One server after a bounded health check when its existing connection
+    /// has not identified itself yet. This never opens an SSH/tunnel link.
+    pub(crate) async fn checked_connection(
+        &self,
+        id: &str,
+        timeout: Duration,
+    ) -> Result<Js, String> {
+        let server = self.get(id).ok_or_else(|| "it is no longer registered".to_owned())?;
+        let current = self.decorate(&server);
+        if current.prop("effectiveUrl").truthy() && current.prop("serverIdentity").truthy() {
+            return Ok(current);
+        }
+        let kind = text(&server, "kind");
+        if kind != "url" || !current.prop("effectiveUrl").truthy() {
+            return Ok(current);
+        }
+        let probe = self.runtime().begin_probe(id);
+        let health = tokio::time::timeout(timeout, self.check(&server, probe, false))
+            .await
+            .map_err(|_| format!("its health check did not answer in {} s", timeout.as_secs()))?;
+        let mut checked = self.decorate(&server);
+        // A simultaneous background probe may supersede this one before it
+        // stores its answer. Its successful answer is still valid for this
+        // bounded placement attempt.
+        if health.prop("status") == Js::str("online") {
+            for key in ["serverIdentity", "effectiveUrl", "status"] {
+                checked.set(key, health.prop(key));
+            }
+        }
+        Ok(checked)
     }
 
     /// A server's connection now.

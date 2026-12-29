@@ -767,7 +767,7 @@ function ProjectThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     const sandbox = useRemoteProjectChats(group && project ? project.workspaceId : null, project?.baseUrl);
     // Starts a sandbox thread without the project chat: only where this project's own threads run in sandboxes.
     const newThread = group && project && !project.baseUrl && runServerId
-        ? <NewThreadButton project={project} serverId={runServerId === LOCAL_SANDBOX_SERVER_ID ? undefined : runServerId} serverLabel={runServerLabel(runServerId, sandbox.chats)} />
+        ? <NewThreadButton project={project} serverLabel={runServerLabel(runServerId, sandbox.chats)} />
         : null;
     const [resolutions, markChat] = chatResolutions;
     const [resolveTasks, setResolveTasks] = useState<ResolveTasksAsk | null>(null);
@@ -1426,7 +1426,7 @@ export function NewChatPane({ scope, chats, chatsLoad, choices }: { scope: ChatS
         <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="projects-new-chat-view">
             <div className="flex min-h-0 flex-1 flex-col">
                 {localGroup && runServerId
-                    ? <><div className="min-h-0 flex-1 overflow-y-auto">{hero}</div><RemoteComposer project={localGroup} serverId={runServerId === LOCAL_SANDBOX_SERVER_ID ? undefined : runServerId}
+                    ? <><div className="min-h-0 flex-1 overflow-y-auto">{hero}</div><RemoteComposer project={localGroup}
                         serverLabel={runServerLabel(runServerId, remote.chats)} /></>
                     : <NewChatArea key={scopeSelection(scope)} workspaceId={scopeWorkspace(scope)} sourceSelectionId={scopeSelection(scope)}
                         defaultAiSelection={models?.threads}

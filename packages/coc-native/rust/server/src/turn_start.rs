@@ -710,6 +710,7 @@ fn plan(database: &Database, config: &Js, task: &Js, folder: &str) -> Result<Pla
         ("autoCompact", auto_compact(config, &context, orchestrator, &now)),
         ("browserMode", flag(is_true(&context, "browserMode"))),
         ("orchestrator", flag(orchestrator)),
+        ("projectThread", flag(is_true(&context, "projectThread"))),
         ("workspaceId", Js::str(if workspace.is_empty() { repo } else { workspace })),
         ("provider", Js::str(named)),
         ("planFilePath", Js::opt_str(as_plan_file_path(payload_value["context"]["files"].get(0)))),

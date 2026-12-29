@@ -1,14 +1,13 @@
 /**
- * Sandboxes for local projects: a project can run each new chat in its own sandbox (a worktree of each repo's URL),
- * on this computer or on a remote CoC server ("Run chats on").
+ * Project sandbox threads: Remote gives each one a fresh worktree on an available connected CoC server. Older saved
+ * choices may try one server first, or keep all sandboxes on this computer.
  */
 
 import { useNewChatFocus } from '../chat/newChatFocus';
-import { fetchRemoteServers } from '../../utils/serverRegistry';
 import type { Repo } from '@plusplusoneplusplus/coc-api';
 import type { ChatHeaderMetadata } from '../chat/conversation/ChatMetadataButton';
 import { useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
-import { LOCAL_SANDBOX_SERVER_ID, type RemoteServer } from '@plusplusoneplusplus/coc-shared/coc';
+import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     SandboxApplyOutcome, SandboxPullRequestOutcome, SandboxPullRequestState, SandboxState, SandboxThreadState, ThreadMoveState,
     type RepoSandboxSetup, type SandboxApplyResult, type SandboxCloseCheck, type SandboxPullRequestResult, type SandboxThread,
@@ -30,7 +29,7 @@ import { ChatDetail } from '../chat/ChatDetail';
 import { WorkspaceOwnerContext, type WorkspaceOwner } from '../../repos/workspaceOwnerContext';
 import { projectHash, remoteChatHash, type ShellProject } from './projectsModel';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
-import { getRemoteServerEntry, useRemoteServerEntry } from '../remote-shell/remoteConnectionStatus';
+import { useRemoteServerEntry } from '../remote-shell/remoteConnectionStatus';
 import { RunLocationIcon, sandboxRunLocation } from './RunLocationIcon';
 import { PrLinkChip } from '../../shared/link-chips/PrLinkChip';
 import { parsePrLinkHref } from '../../shared/link-chips/linkChipModel';
@@ -167,18 +166,6 @@ export function useRemoteProjectChats(projectId: string | null, baseUrl?: string
     return { chats: state.chats, error: state.error, reload };
 }
 
-function useRemoteServers(): RemoteServer[] | null {
-    const [servers, setServers] = useState<RemoteServer[] | null>(null);
-    useEffect(() => {
-        let live = true;
-        fetchRemoteServers()
-            .then(list => { if (live) setServers(list); })
-            .catch(() => { if (live) setServers([]); });
-        return () => { live = false; };
-    }, []);
-    return servers;
-}
-
 /** Commits on the thread's sandbox branches that no remote branch has, while no open or merged pull request covers them; 0 when none. */
 export function unpushedCommitCount(chat: Pick<SandboxThread, 'unpushedCommits' | 'pullRequests' | 'sandboxState'>): number {
     if (chat.sandboxState === SandboxState.REMOVED || chat.pullRequests.some(pr => pr.state !== SandboxPullRequestState.CLOSED)) return 0;
@@ -234,25 +221,26 @@ export function sandboxChatRoute(project: Pick<ShellProject, 'baseUrl' | 'server
     return chat.baseUrl ? { baseUrl: chat.baseUrl, selectionId: buildRemoteCloneKey(chat.serverId, chat.workspaceId) } : null;
 }
 
-/** Help line under the Run chats on select. */
-export function runOnHint(serverId: string): string {
-    if (!serverId) return tr('projects.newChatsRunHereInThe');
-    if (serverId === LOCAL_SANDBOX_SERVER_ID) return tr('projects.eachNewChatGetsItsOwn');
-    return tr('projects.newChatsRunInASandbox');
+const AUTO_SANDBOX_SERVER_ID = 'remote';
+
+/** Help line under the Local or Remote choice. */
+export function runOnHint(runServerId: string): string {
+    if (runServerId === LOCAL_SANDBOX_SERVER_ID) return tr('projects.remoteThreadsStayOnThisComputer');
+    return runServerId ? tr('projects.remoteThreadsUseSandboxes') : tr('projects.localThreadsUseProjectFolders');
 }
 
 const SELECT = 'min-w-0 flex-1 rounded-md border border-[#d4d4d4] bg-white px-2 py-1 text-[12.5px] dark:border-line-dark dark:bg-panel-dark';
 
-/** "Run chats on": this computer, or one of the remote servers. Local projects only. */
+/** Where new threads run: in this project's folders, or in automatically placed sandboxes. */
 export function RunOnPicker({ project, runServerId, onChanged }: { project: ShellProject; runServerId: string; onChanged: () => void }) {
-    const servers = useRemoteServers();
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const value = runServerId;
-    const change = async (serverId: string) => {
+    const remote = !!runServerId;
+    const change = async (value: string) => {
         setBusy(true);
         setError(null);
         try {
+            const serverId = value === 'remote' ? AUTO_SANDBOX_SERVER_ID : '';
             await updateProject(project.workspaceId, { runServerId: serverId }, ['run_server_id']);
             onChanged();
         } catch (err) {
@@ -261,18 +249,15 @@ export function RunOnPicker({ project, runServerId, onChanged }: { project: Shel
             setBusy(false);
         }
     };
-    const known = !value || value === LOCAL_SANDBOX_SERVER_ID || (servers?.some(s => s.id === value) ?? true);
     return (
         <div className="flex flex-col gap-1.5 border-t border-line pt-3 dark:border-[#2b2b2b]" data-testid="projects-run-on">
-            <div className="text-[12.5px] font-semibold">{tr('projects.runChatsOn')}</div>
-            <select value={value} disabled={busy || servers === null} onChange={e => void change(e.target.value)} aria-label={tr('projects.runChatsOn')}
+            <div className="text-[12.5px] font-semibold">{tr('projects.newThreadsRun')}</div>
+            <select value={remote ? 'remote' : 'local'} disabled={busy} onChange={e => void change(e.target.value)} aria-label={tr('projects.newThreadsRun')}
                 data-testid="projects-run-on-select" className={SELECT}>
-                <option value={LOCAL_SANDBOX_SERVER_ID}>{tr('projects.thisComputerInSandboxes')}</option>
-                <option value="">{tr('projects.thisComputerInTheProjectFolders')}</option>
-                {!known && <option value={value}>{tr('projects.valueNotConnected', { value })}</option>}
-                {servers?.map(s => <option key={s.id} value={s.id}>{s.label || s.id}{s.status === 'online' ? '' : ` ${tr('projects.offline2')}`}</option>)}
+                <option value="local">{tr('projects.local')}</option>
+                <option value="remote">{tr('projects.remote')}</option>
             </select>
-            <p className="m-0 text-[11.5px] text-ink-soft dark:text-ink-dark-soft">{runOnHint(value)}</p>
+            <p className="m-0 text-[11.5px] text-ink-soft dark:text-ink-dark-soft">{runOnHint(runServerId)}</p>
             {error && <div role="alert" className="text-[12px] text-[#dc2626]">{error}</div>}
         </div>
     );
@@ -470,9 +455,9 @@ export function RemoteComposer({ project, serverId, serverLabel, onStarted, draf
 }
 
 /** The name of the machine that runs a project's threads, for the composer. */
-export function runServerLabel(runServerId: string, chats: readonly SandboxThread[] | null | undefined): string {
+export function runServerLabel(runServerId: string, _chats: readonly SandboxThread[] | null | undefined): string {
     if (runServerId === LOCAL_SANDBOX_SERVER_ID) return tr('projects.thisComputer');
-    return chats?.find(c => c.serverId === runServerId)?.serverLabel || getRemoteServerEntry(runServerId)?.label || runServerId;
+    return tr('projects.anAvailableConnectedMachine');
 }
 
 /** Drafts of the New thread dialog, kept per project while it is closed. */

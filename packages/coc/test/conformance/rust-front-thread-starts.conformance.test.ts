@@ -10,7 +10,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Code } from '@connectrpc/connect';
-import { ChatService, createCocClient, createCocTransport, ProjectService, RemoteServerKind, SandboxService, ServerService, SettingScopeKind, SettingService } from '@plusplusoneplusplus/coc-api';
+import { ChatService, createCocClient, createCocTransport, ProjectService, RemoteServerKind, SandboxService, SandboxThreadState, ServerService, SettingScopeKind, SettingService } from '@plusplusoneplusplus/coc-api';
 import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
@@ -81,7 +81,7 @@ describe.skipIf(why !== undefined)(`threads started on another server${why ? ` [
         for (const name of ['here', 'far']) {
             fs.mkdirSync(path.join(dir, name));
             fs.writeFileSync(path.join(dir, name, 'config.yaml'), 'skills:\n  autoUpdate: false\n  defaultSkills: []\n'
-                + 'sandboxes:\n  hostEnabled: true\n  prewarm: false\n  minFreeGb: 0\n  diskWarningMinFreeGb: 1\n');
+                + 'sandboxes:\n  hostEnabled: true\n  maxPerRepo: 20\n  prewarm: false\n  minFreeGb: 0\n  diskWarningMinFreeGb: 1\n');
         }
         [far, here] = await Promise.all([open('far'), open('here')]);
         await client(far).chats.updateQueue({ controls: { paused: true }, updateMask: { paths: ['paused'] } });
@@ -142,6 +142,29 @@ describe.skipIf(why !== undefined)(`threads started on another server${why ? ` [
         const { thread: last } = await client(here).sandboxes.createSandboxThread({ projectId: project, content: 'Go on', title: 'Back' });
         await startedOnce(last!.id, 'Back');
     }, 240_000);
+
+    it('queues while every connected sandbox host is full, then starts when room opens', async () => {
+        const setMax = (front: RustFront, max: number) => client(front).settings.updateSettings({
+            scope: { kind: SettingScopeKind.SERVER },
+            values: { 'sandboxes.maxSandboxes': { kind: { case: 'numberValue', value: max } } },
+        });
+        await setMax(far, 1);
+        const auto = (await client(here).projects.createProject({ name: 'Automatic', runServerId: 'remote' })).project!.id;
+        const group = path.join(dir, 'here', 'repos', auto, 'group.json');
+        fs.writeFileSync(group, JSON.stringify({ ...JSON.parse(fs.readFileSync(group, 'utf8')), remoteRepos: [{ url: URL_APP }] }));
+        const { thread } = await client(here).sandboxes.createSandboxThread({
+            projectId: auto, content: 'Wait for room', title: 'Queued for room',
+        });
+        expect(thread).toMatchObject({
+            state: SandboxThreadState.PREPARING,
+            serverId: 'remote',
+            error: expect.stringContaining('Waiting for a machine with a free sandbox'),
+        });
+        expect(madeFor('Queued for room')).toEqual([]);
+
+        await setMax(far, 10);
+        await startedOnce(thread!.id, 'Queued for room');
+    }, 120_000);
 
     it('says why a thread cannot start, and keeps nothing of it', async () => {
         const before = links();

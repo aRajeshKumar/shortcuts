@@ -21,6 +21,8 @@ use crate::ralph::json::Js;
 
 /// The server id of sandboxes on this computer.
 const LOCAL_SERVER: &str = "local";
+/// A project whose sandbox host is chosen when each thread starts.
+const AUTO_SERVER: &str = "remote";
 
 /// Run the operation `threads.<op>`.
 pub fn run(op: &str, args: &Js, ctx: &Js) -> ToolResult {
@@ -65,6 +67,7 @@ pub fn run(op: &str, args: &Js, ctx: &Js) -> ToolResult {
         }
         "finishedRun" => Ok(report::finished_run(args)),
         "endedRun" => Ok(report::ended_run(args)),
+        "localRun" => Ok(report::local_run(args)),
         "unreadRead" => report::unread_read(args, ctx),
         "nextUnread" => Ok(report::next_unread(args)),
         _ => Err(ToolError::new(format!("unknown sandbox operation threads.{op}"))),

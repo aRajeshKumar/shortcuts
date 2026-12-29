@@ -1,21 +1,23 @@
-//! Hands the finished runs of project threads to the chats that started them.
+//! Hands the finished runs of project threads, in sandboxes or project folders,
+//! to the chats that started them.
 //!
 //! What the chat reads, when results are held and posted together, and their
 //! receipts are core's `sandboxes::run_reports`. This reads the chat and puts the
-//! results into it through [`ChatDelivery`]. `services::sandbox_thread_reports`
-//! finds the runs and offers each one again until the chat has it, so held
-//! results come again after a restart.
+//! results into it through [`ChatDelivery`]. Sandbox reports retry from their
+//! link ledger; in-place project reports stay in a local ledger until delivered.
 //!
 //! A result that joins a running turn goes in with [`ChatDelivery::join`],
 //! which knows the turn; one that no turn takes waits in the chat as usual.
 
 use std::sync::{Arc, OnceLock};
 
+use coc_native_core::dreams::now_millis;
 use coc_native_core::llm_tools::{Host, HostFuture, ToolError, ToolResult};
 use coc_native_core::processes::waiting_message::{Kind, Note};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sandboxes::run_reports::{self, Reporter};
 use coc_native_core::sqlite::Error;
+use coc_native_core::store::documents::Documents;
 use coc_native_core::store::process_ops::get_process_head_json;
 use coc_native_core::store::queue::get_open_task_row;
 use coc_native_core::store::relay::user_turns;
@@ -25,6 +27,9 @@ use crate::chat_delivery::{ChatDelivery, Joining, Message, CANCELLED, STOPPED};
 use crate::internal::{ChannelError, ErrorCode};
 use crate::rpc::Upstream;
 
+const LOCAL_REPORTS: &str = "local-project-thread-reports";
+const RETRY_EVERY: std::time::Duration = std::time::Duration::from_secs(3);
+
 #[derive(Clone)]
 pub struct ThreadResults(Arc<Inner>);
 
@@ -33,6 +38,7 @@ struct Inner {
     delivery: ChatDelivery,
     reporter: Reporter,
     node: OnceLock<Upstream>,
+    offering: tokio::sync::Mutex<()>,
 }
 
 fn failed(error: ToolError) -> ChannelError {
@@ -42,18 +48,53 @@ fn failed(error: ToolError) -> ChannelError {
 impl ThreadResults {
     pub fn new(chats: ChatDatabase, delivery: ChatDelivery) -> Self {
         let (reporter, node) = (Reporter::default(), OnceLock::new());
-        Self(Arc::new(Inner { chats, delivery, reporter, node }))
+        Self(Arc::new(Inner {
+            chats,
+            delivery,
+            reporter,
+            node,
+            offering: tokio::sync::Mutex::new(()),
+        }))
     }
 
     /// The server has started.
     pub fn start(&self, node: Upstream) {
-        let _ = self.0.node.set(node);
+        if self.0.node.set(node).is_err() {
+            return;
+        }
+        let results = self.clone();
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(RETRY_EVERY).await;
+                if let Err(error) = results.retry_local().await {
+                    eprintln!(
+                        "[coc-server] retrying local project thread results failed: {}",
+                        error.message
+                    );
+                }
+            }
+        });
     }
 
     /// The outcome of offering the finished run `report` to the chat that
     /// started its thread. `context` is the live `batching` and `nowMs`.
     pub async fn offer(&self, report: &Js, context: &Js) -> Result<Js, ChannelError> {
         self.0.reporter.report(report, context, &self.host()?).await.map_err(failed)
+    }
+
+    /// Persist an in-place project thread's result before offering it. It stays
+    /// until delivered, so a failed offer or server restart tries it again.
+    pub async fn offer_local(&self, report: &Js) -> Result<Js, ChannelError> {
+        let project = report.prop("projectId").js_string();
+        let id = run_reports::receipt(report);
+        let text = report.stringify().ok_or_else(|| {
+            ChannelError::new(ErrorCode::Internal, "the local thread report is empty")
+        })?;
+        let documents = self.documents()?;
+        documents
+            .put(&project, &id, &text, now_millis())
+            .map_err(|error| ChannelError::new(ErrorCode::Internal, error.to_string()))?;
+        self.offer_saved(&documents, &project, &id).await
     }
 
     /// Every run of this round was offered; `context` also lists the
@@ -76,6 +117,73 @@ impl ThreadResults {
         let starting = || ChannelError::new(ErrorCode::Unavailable, "still starting");
         let node = self.0.node.get().ok_or_else(starting)?;
         Ok(Chats { chats: &self.0.chats, delivery: &self.0.delivery, node })
+    }
+
+    fn documents(&self) -> Result<Documents, ChannelError> {
+        let database = self.0.chats.get().ok_or_else(|| {
+            ChannelError::new(ErrorCode::Unavailable, "the chat database is not open")
+        })?;
+        Documents::new(database, LOCAL_REPORTS)
+            .map_err(|error| ChannelError::new(ErrorCode::Internal, error.to_string()))
+    }
+
+    async fn offer_saved(
+        &self,
+        documents: &Documents,
+        project: &str,
+        id: &str,
+    ) -> Result<Js, ChannelError> {
+        let _offering = self.0.offering.lock().await;
+        let text = documents
+            .get(project, id)
+            .map_err(|error| ChannelError::new(ErrorCode::Internal, error.to_string()))?;
+        let Some(text) = text else { return Ok(Js::obj(vec![("state", Js::str("reported"))])) };
+        let Some(report) = Js::parse(&text) else {
+            eprintln!("[coc-server] dropping unreadable local project thread result {id}");
+            documents
+                .delete(project, id)
+                .map_err(|error| ChannelError::new(ErrorCode::Internal, error.to_string()))?;
+            return Ok(Js::obj(vec![("state", Js::str("failed"))]));
+        };
+        let context = Js::obj(vec![
+            ("nowMs", Js::Num(now_millis() as f64)),
+            ("batching", Js::obj(vec![("enabled", Js::Bool(false))])),
+        ]);
+        let outcome = self.offer(&report, &context).await?;
+        let state = outcome.prop("state");
+        if state == Js::str("reported") || state == Js::str("failed") {
+            if state == Js::str("failed") {
+                eprintln!(
+                    "[coc-server] dropping undeliverable local project thread result {id}: {}",
+                    outcome.prop("reason").js_string()
+                );
+            }
+            documents
+                .delete(project, id)
+                .map_err(|error| ChannelError::new(ErrorCode::Internal, error.to_string()))?;
+        }
+        Ok(outcome)
+    }
+
+    async fn retry_local(&self) -> Result<(), ChannelError> {
+        let documents = self.documents()?;
+        let projects = documents
+            .list_workspace_ids()
+            .map_err(|error| ChannelError::new(ErrorCode::Internal, error.to_string()))?;
+        for project in projects {
+            let records = documents
+                .list(&project)
+                .map_err(|error| ChannelError::new(ErrorCode::Internal, error.to_string()))?;
+            for (id, _) in records {
+                if let Err(error) = self.offer_saved(&documents, &project, &id).await {
+                    eprintln!(
+                        "[coc-server] local project thread result {id} still waits: {}",
+                        error.message
+                    );
+                }
+            }
+        }
+        Ok(())
     }
 }
 

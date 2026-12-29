@@ -202,6 +202,9 @@
         },
         "server": {
           "$ref": "#/$defs/ProjectConfigServer"
+        },
+        "remote": {
+          "type": "boolean"
         }
       },
       "allOf": [
@@ -215,6 +218,11 @@
             {
               "required": [
                 "server"
+              ]
+            },
+            {
+              "required": [
+                "remote"
               ]
             }
           ]

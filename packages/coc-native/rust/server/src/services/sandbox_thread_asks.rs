@@ -12,10 +12,14 @@
 //! the link's or the sandbox's. The passes below take up what was left.
 
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
-use coc_api::v1::{GetSandboxRequest, GetSandboxResponse, Sandbox};
+use coc_api::v1::{
+    GetSandboxCapacityRequest, GetSandboxCapacityResponse, GetSandboxRequest, GetSandboxResponse,
+    Sandbox, SandboxCapacityState,
+};
 use coc_native_core::chat_tools::chat_image_attachments;
 use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::forge_utils::js_trim;
@@ -37,9 +41,9 @@ use super::sandbox_first_chats::{reason, task};
 use super::sandbox_messages::{items, text};
 use super::sandbox_reads::{rule, rule_at, Reads};
 use super::sandbox_results::THREADS;
-use super::sandbox_service::{blocking, GET_SANDBOX};
+use super::sandbox_service::{blocking, GET_CAPACITY, GET_SANDBOX};
 use super::sandbox_thread_reports::{self as reports, ThreadReports};
-use super::sandbox_threads::{parse_link, write, LOCAL};
+use super::sandbox_threads::{parse_link, write, AUTO, LOCAL};
 use super::sandbox_writes::{detached, refusal, Asked, NotMade};
 use super::{failed, Answer, Code};
 use crate::chat_database::ChatDatabase;
@@ -57,6 +61,7 @@ pub const THREAD_START: &str = "thread.start";
 /// A server answers while the checkout is still being made.
 const START_TIMEOUT: Duration = Duration::from_secs(60);
 const READ_TIMEOUT: Duration = Duration::from_secs(10);
+const CAPACITY_TIMEOUT: Duration = Duration::from_secs(3);
 const EVERY: Duration = Duration::from_secs(3);
 const THIS_COMPUTER: &str = "This computer";
 const RELAY_TITLE_MAX: usize = 120;
@@ -83,6 +88,8 @@ struct Inner {
     ready: OnceLock<Ready>,
     /// Threads whose server is being asked now.
     asking: Mutex<HashSet<String>>,
+    /// Threads whose next step is being found now.
+    stepping: Mutex<HashSet<String>>,
     /// A thread moved on.
     moved: Notify,
     /// A sandbox with a waiting first message is prepared.
@@ -145,6 +152,19 @@ enum Reply {
     Silent(String),
 }
 
+pub(super) enum AutoHost {
+    Ready(Js),
+    Full(Js),
+    Waiting(Js, String),
+    Unavailable(Refused),
+}
+
+enum AutoRoute {
+    Routed,
+    Waiting,
+    Unavailable,
+}
+
 /// Marks a thread as being asked for, until it is dropped.
 struct Asking<'a> {
     starts: &'a ThreadStarts,
@@ -154,6 +174,18 @@ struct Asking<'a> {
 impl Drop for Asking<'_> {
     fn drop(&mut self) {
         self.starts.asking().remove(self.id);
+    }
+}
+
+/// Marks a thread as being advanced, until its independently running step ends.
+struct Stepping {
+    starts: ThreadStarts,
+    id: String,
+}
+
+impl Drop for Stepping {
+    fn drop(&mut self) {
+        self.starts.stepping().remove(&self.id);
     }
 }
 
@@ -294,6 +326,7 @@ impl ThreadStarts {
             reports,
             ready: OnceLock::new(),
             asking: Mutex::default(),
+            stepping: Mutex::default(),
             moved: Notify::new(),
             prepared: Arc::default(),
         }))
@@ -350,6 +383,10 @@ impl ThreadStarts {
         self.0.asking.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn stepping(&self) -> std::sync::MutexGuard<'_, HashSet<String>> {
+        self.0.stepping.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     fn threads(&self) -> Result<Documents, String> {
         let database = self.0.parts.chats.get().ok_or("the chat database is not open yet")?;
         Documents::new(database, THREADS).map_err(|error| error.to_string())
@@ -360,6 +397,244 @@ impl ThreadStarts {
             return Some(Place::Here);
         }
         self.0.parts.servers.with_connection(server).map(Place::There)
+    }
+
+    /// Pick the first connected sandbox host with room, preferring the saved
+    /// server. A full host is returned only when every usable host is full.
+    pub(super) async fn auto_host(
+        &self,
+        preferred: &str,
+        tried: &HashSet<String>,
+    ) -> AutoHost {
+        let mut servers = self.0.parts.servers.placement_candidates();
+        let preferred_known = servers.iter().any(|server| text(&server.prop("id")) == preferred);
+        let preferred_tried = tried.contains(preferred);
+        let preferred_server =
+            servers.iter().find(|server| text(&server.prop("id")) == preferred).cloned();
+        let preferred_label = servers
+            .iter()
+            .find(|server| text(&server.prop("id")) == preferred)
+            .map(|server| text(&server.prop("label")));
+        servers.retain(|server| !tried.contains(&text(&server.prop("id"))));
+        servers.sort_by_key(|server| (text(&server.prop("id")) != preferred) as u8);
+        let registry = self.0.parts.servers.clone();
+        let links = self.0.parts.links.clone();
+        let checks = servers.into_iter().map(|server| {
+            let registry = registry.clone();
+            let links = links.clone();
+            async move {
+                let id = text(&server.prop("id"));
+                let checked = match registry.checked_connection(&id, CAPACITY_TIMEOUT).await {
+                    Ok(checked) => checked,
+                    Err(reason) => {
+                        return (server, None::<GetSandboxCapacityResponse>, Some(reason))
+                    }
+                };
+                if !checked.prop("effectiveUrl").truthy() {
+                    return (checked, None, Some("it has no reachable address".into()));
+                }
+                if !checked.prop("serverIdentity").truthy() {
+                    let health = text(&checked.prop("lastError"));
+                    let reason = if health.is_empty() {
+                        "it has no server identity".to_owned()
+                    } else {
+                        format!("its health check failed: {health}")
+                    };
+                    return (checked, None, Some(reason));
+                }
+                let identity = text(&checked.prop("serverIdentity"));
+                if !links.can_request(&identity) {
+                    return (
+                        checked,
+                        None,
+                        Some("its peer link is not dialled yet".into()),
+                    );
+                }
+                let client = match PeerClient::new(&links, &checked, CAPACITY_TIMEOUT) {
+                    Ok(client) => client,
+                    Err(error) => return (checked, None, Some(error.message)),
+                };
+                let request = GetSandboxCapacityRequest::default();
+                match client.call(GET_CAPACITY, &request).await {
+                    Ok(capacity) => (checked, Some(capacity), None),
+                    Err(error) => {
+                        let reason = if error.message.contains("no answer in time") {
+                            format!("no answer in {} s", CAPACITY_TIMEOUT.as_secs())
+                        } else {
+                            error.message
+                        };
+                        (checked, None, Some(reason))
+                    }
+                }
+            }
+        });
+        let checked: Vec<_> = join_all(checks).await;
+        let preferred_answered = checked.iter().any(|(server, capacity, _)| {
+            text(&server.prop("id")) == preferred && capacity.is_some()
+        });
+        let preferred_reason = checked.iter().find_map(|(server, _, reason)| {
+            (text(&server.prop("id")) == preferred).then(|| reason.clone()).flatten()
+        });
+        let mut preferred_refusal = if preferred.is_empty() {
+            None
+        } else if !preferred_known {
+            Some(Refused::new(
+                409,
+                "The remote server this project runs on is not registered any more",
+            ))
+        } else {
+            None
+        };
+        let mut full = None;
+        for (server, capacity) in checked.into_iter().filter_map(|(server, capacity, _)| {
+            capacity.map(|capacity| (server, capacity))
+        }) {
+            let id = text(&server.prop("id"));
+            let label = text(&server.prop("label"));
+            if id == preferred {
+                preferred_refusal = match capacity.state() {
+                    SandboxCapacityState::Off => Some(Refused::new(
+                        403,
+                        format!(
+                            "{label} does not host sandboxes (Admin > Sandboxes > Host sandboxes \
+                             for other servers is off)"
+                        ),
+                    )),
+                    SandboxCapacityState::LowDisk => Some(Refused::new(
+                        507,
+                        format!("{label} does not have enough disk space for another sandbox"),
+                    )),
+                    _ if !capacity.enabled => {
+                        Some(Refused::new(403, format!("{label} does not host sandboxes")))
+                    }
+                    _ => None,
+                };
+            }
+            match capacity.state() {
+                SandboxCapacityState::Full => {
+                    if full.is_none() {
+                        full = Some(server);
+                    }
+                }
+                SandboxCapacityState::Ok if capacity.enabled => return AutoHost::Ready(server),
+                _ => {}
+            }
+        }
+        full.map_or_else(
+            || {
+                let silent = preferred_known && !preferred_tried && !preferred_answered;
+                if silent {
+                    let label = preferred_label.as_deref().unwrap_or(preferred);
+                    AutoHost::Waiting(
+                        preferred_server.unwrap_or(Js::Undef),
+                        format!(
+                            "{label} has not answered yet, asking again: {}",
+                            preferred_reason
+                                .unwrap_or_else(|| "it gave no capacity answer".into())
+                        ),
+                    )
+                } else {
+                    AutoHost::Unavailable(preferred_refusal.unwrap_or_else(|| {
+                        Refused::new(
+                            409,
+                            "No connected machine with sandbox hosting turned on is available",
+                        )
+                    }))
+                }
+            },
+            AutoHost::Full,
+        )
+    }
+
+    fn auto_tried(link: &Js) -> HashSet<String> {
+        items(&link.prop("autoRoute").prop("tried")).iter().map(text).collect()
+    }
+
+    fn wait_error(&self, server: &str, refused: &Refused) -> Option<String> {
+        (refused.status == 429).then(|| {
+            let label =
+                self.place(server).map_or_else(|| "Remote".into(), |place| place.label());
+            format!("{label}: {}", refused.message)
+        })
+    }
+
+    async fn route_auto(
+        &self,
+        project: &str,
+        id: &str,
+        mut tried: HashSet<String>,
+        wait_if_unavailable: bool,
+        wait_error: Option<String>,
+    ) -> Result<AutoRoute, String> {
+        let link = self.link(project, id).await?;
+        let preferred = text(&link.prop("autoRoute").prop("preferredServerId"));
+        let selected = self.auto_host(&preferred, &tried).await;
+        match selected {
+            AutoHost::Ready(server) => {
+                let server_id = text(&server.prop("id"));
+                let identity = server.prop("serverIdentity");
+                let route = link.prop("autoRoute");
+                let tried = Js::Arr(tried.drain().map(Js::Str).collect());
+                let ask = link.prop("ask").spread(vec![("identity", identity)]);
+                let change = move |current: &Js| {
+                    let route = route.spread(vec![("tried", tried)]);
+                    Ok(Some(current.spread(vec![
+                        ("serverId", Js::Str(server_id)),
+                        ("autoRoute", route),
+                        ("ask", ask),
+                        ("error", Js::Undef),
+                    ])))
+                };
+                self.update(project, id, change).await?;
+                Ok(AutoRoute::Routed)
+            }
+            _ if wait_error.is_some() => {
+                self.queue_auto(project, id, wait_error.as_deref().unwrap_or_default()).await?;
+                Ok(AutoRoute::Waiting)
+            }
+            AutoHost::Full(_) => {
+                self.queue_auto(project, id, "Waiting for a machine with a free sandbox").await?;
+                Ok(AutoRoute::Waiting)
+            }
+            AutoHost::Waiting(_, error) => {
+                self.queue_auto(project, id, &error).await?;
+                Ok(AutoRoute::Waiting)
+            }
+            AutoHost::Unavailable(refused) if wait_if_unavailable => {
+                self.queue_auto(project, id, &refused.message).await?;
+                Ok(AutoRoute::Waiting)
+            }
+            AutoHost::Unavailable(_) => Ok(AutoRoute::Unavailable),
+        }
+    }
+
+    async fn queue_auto(&self, project: &str, id: &str, error: &str) -> Result<(), String> {
+        let error = error.to_owned();
+        let logged = error.clone();
+        let changed = Arc::new(AtomicBool::new(false));
+        let was_changed = Arc::clone(&changed);
+        let change = move |link: &Js| {
+            let route = link.prop("autoRoute").spread(vec![("tried", Js::Arr(vec![]))]);
+            let ask = link.prop("ask").spread(vec![("identity", Js::Undef)]);
+            let next = link.spread(vec![
+                ("serverId", Js::str(AUTO)),
+                ("autoRoute", route),
+                ("ask", ask),
+                ("error", Js::str(&error)),
+            ]);
+            if next == *link {
+                return Ok(None);
+            }
+            if link.prop("error") != Js::str(&error) {
+                was_changed.store(true, Ordering::Relaxed);
+            }
+            Ok(Some(next))
+        };
+        self.update(project, id, change).await?;
+        if changed.load(Ordering::Relaxed) {
+            eprintln!("[coc-server] thread {id} is still waiting: {logged}");
+        }
+        Ok(())
     }
 
     /// `change` of the link as it is stored now, in one step; nothing when the thread
@@ -413,14 +688,31 @@ impl ThreadStarts {
     /// Asks for the sandbox of a thread just stored. A thread its server
     /// refuses is forgotten.
     pub async fn ask_first(&self, project: &str, id: &str) -> Result<Option<Refused>, String> {
-        let refused = self.ask(project, id).await?;
-        if refused.is_some() {
+        loop {
+            let refused = self.ask(project, id).await?;
+            let Some(refused) = refused else { return Ok(None) };
+            let link = self.link(project, id).await?;
+            if link.prop("autoRoute").truthy() {
+                let mut tried = Self::auto_tried(&link);
+                let server = text(&link.prop("serverId"));
+                tried.insert(server.clone());
+                let wait_error = self.wait_error(&server, &refused);
+                match self
+                    .route_auto(project, id, tried, wait_error.is_some(), wait_error)
+                    .await?
+                {
+                    AutoRoute::Routed => continue,
+                    AutoRoute::Waiting => return Ok(None),
+                    AutoRoute::Unavailable => {}
+                }
+            }
             let (threads, of, thread) = (self.threads()?, project.to_owned(), id.to_owned());
-            let forgotten = move || threads.delete(&of, &thread).map_err(|error| error.to_string());
+            let forgotten =
+                move || threads.delete(&of, &thread).map_err(|error| error.to_string());
             blocking(forgotten).await?;
             self.tell(project, id).await?;
+            return Ok(Some(refused));
         }
-        Ok(refused)
     }
 
     /// Asks a thread's server for its sandbox and stores the answer; answers a
@@ -599,12 +891,18 @@ impl ThreadStarts {
             }
             Ok(waiting)
         });
-        let steps = waiting.await?.into_iter().map(|(project, id)| async move {
-            if let Err(error) = self.step(&project, &id).await {
-                eprintln!("[coc-server] thread {id} was not moved on: {error}");
+        for (project, id) in waiting.await? {
+            if !self.stepping().insert(id.clone()) {
+                continue;
             }
-        });
-        join_all(steps).await;
+            let starts = self.clone();
+            tokio::spawn(async move {
+                let _stepping = Stepping { starts: starts.clone(), id: id.clone() };
+                if let Err(error) = starts.step(&project, &id).await {
+                    eprintln!("[coc-server] thread {id} was not moved on: {error}");
+                }
+            });
+        }
         Ok(())
     }
 
@@ -644,6 +942,15 @@ impl ThreadStarts {
         if link.prop("state") != Js::str("preparing") {
             return Ok(());
         }
+        if link.prop("autoRoute").truthy() && link.prop("serverId") == Js::str(AUTO) {
+            let tried = Self::auto_tried(&link);
+            match self.route_auto(project, id, tried, true, None).await? {
+                AutoRoute::Routed => self.ask_auto_queued(project, id).await?,
+                AutoRoute::Waiting => {}
+                AutoRoute::Unavailable => {}
+            }
+            return Ok(());
+        }
         let place = self.place(&text(&link.prop("serverId")));
         let host = place.as_ref().map_or(Js::Undef, Place::described);
         let next = self.next(project, &link, &host, None, &Js::Undef).await?;
@@ -651,8 +958,14 @@ impl ThreadStarts {
         if next == "ask" {
             // On its own: a server slow to answer does not hold up the others.
             let (starts, project, id) = (self.clone(), project.to_owned(), id.to_owned());
+            let automatic = link.prop("autoRoute").truthy();
             tokio::spawn(async move {
-                if let Err(error) = starts.ask_again(&project, &id, place.label()).await {
+                let asked = if automatic {
+                    starts.ask_auto_queued(&project, &id).await
+                } else {
+                    starts.ask_again(&project, &id, place.label()).await
+                };
+                if let Err(error) = asked {
                     eprintln!("[coc-server] could not ask again for thread {id}: {error}");
                 }
             });
@@ -678,6 +991,28 @@ impl ThreadStarts {
         let Some(refused) = self.ask(project, id).await? else { return Ok(()) };
         let error = ("error", Js::Str(refused.message));
         self.answered(project, id, label, "refused", error).await
+    }
+
+    async fn ask_auto_queued(&self, project: &str, id: &str) -> Result<(), String> {
+        loop {
+            let Some(refused) = self.ask(project, id).await? else { return Ok(()) };
+            let link = self.link(project, id).await?;
+            let mut tried = Self::auto_tried(&link);
+            let server = text(&link.prop("serverId"));
+            tried.insert(server.clone());
+            let wait_error = self.wait_error(&server, &refused);
+            match self
+                .route_auto(project, id, tried, wait_error.is_some(), wait_error)
+                .await?
+            {
+                AutoRoute::Routed => continue,
+                AutoRoute::Waiting => return Ok(()),
+                AutoRoute::Unavailable => {
+                    let error = ("error", Js::Str(refused.message));
+                    return self.answered(project, id, "Remote".into(), "refused", error).await;
+                }
+            }
+        }
     }
 
     /// The sandbox as it is now; `Undef` when it is gone.

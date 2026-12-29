@@ -50,6 +50,7 @@ describe('project settings files', () => {
                 { setting: 'name', before: json('Old'), after: json('Platform') },
                 { setting: 'threadModel', after: json({ provider: 'claude', model: 'opus', effort: 'high' }) },
                 { setting: 'usageLimitAutoRetry', before: 'true' },
+                { setting: 'runPlace', before: '', after: json({ remote: true }) },
                 { setting: 'repos', item: 'https://github.com/acme/web.git', after: json({ url: 'https://github.com/acme/web.git', branch: 'main', readOnly: true }) },
                 { setting: 'environment', before: json({ name: 'Web build', variables: { PORT: '1' } }), after: json({ name: 'Web build', variables: { PORT: '2' } }) },
                 { setting: 'accounts', item: 'github.com', before: json('sam'), after: '' },
@@ -61,6 +62,7 @@ describe('project settings files', () => {
         expect(changes).toHaveTextContent('Platform (was Old)');
         expect(changes).toHaveTextContent('Claude · opus · high');
         expect(changes).toHaveTextContent('Default (was On)');
+        expect(changes).toHaveTextContent('Remote (was Local)');
         expect(changes).toHaveTextContent('acme/web · main · read-only');
         expect(changes).toHaveTextContent('Web build · PORT (edited)');
         expect(changes).toHaveTextContent('Automatic on github.com (was sam on github.com)');

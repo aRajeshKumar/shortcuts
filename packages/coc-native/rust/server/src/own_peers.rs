@@ -129,8 +129,12 @@ impl OwnPeers {
         tokio::spawn(async move {
             let mut last = None;
             let mut every = tokio::time::interval(RECONCILE);
+            let changed = servers.changes();
             loop {
-                every.tick().await;
+                tokio::select! {
+                    _ = every.tick() => {}
+                    _ = changed.notified() => {}
+                }
                 // Also starts the probes that find new identities.
                 let listed = Js::Arr(servers.list());
                 let op = Js::obj(vec![

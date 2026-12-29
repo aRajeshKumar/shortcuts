@@ -65,6 +65,8 @@ message ProjectConfigRunPlace {
     // A fresh sandbox on the project's own server; always true.
     bool local_sandbox = 1;
     ProjectConfigServer server = 2;
+    // A fresh sandbox on an available connected server; always true.
+    bool remote = 3;
   }
 }
 

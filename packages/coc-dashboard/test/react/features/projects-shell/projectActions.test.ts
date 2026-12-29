@@ -41,7 +41,7 @@ describe('projectActions', () => {
     it('creates an empty project as a repo group with no members', async () => {
         createRepoGroup.mockResolvedValue({ id: 'group-p', name: 'P' });
         await expect(createProject('  P  ', [])).resolves.toEqual({ id: 'group-p', name: 'P', rootPath: '', virtual: true });
-        expect(createRepoGroup).toHaveBeenCalledWith({ name: 'P', repoIds: [], runServerId: 'local' }, undefined);
+        expect(createRepoGroup).toHaveBeenCalledWith({ name: 'P', repoIds: [] }, undefined);
         expect(listRepos).toHaveBeenCalledWith({ ids: ['group-p'], all: true });
     });
 

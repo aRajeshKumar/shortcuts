@@ -504,7 +504,7 @@ impl Reporter {
         } else {
             let settings = Batching::from_js(&ctx.prop("batching"));
             let posted = self.0.lock().posted.remove(&receipt);
-            if posted || (settings.enabled && already_delivered(&parent, &receipt)) {
+            if posted || already_delivered(&parent, &receipt) {
                 return Ok(reported());
             }
             let status = parent.prop("status");

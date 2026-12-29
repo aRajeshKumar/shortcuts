@@ -959,7 +959,8 @@ async fn unreadable_remote_provider_list_leaves_the_thread_to_its_host() {
         .rpc(
             START,
             json!({
-                "projectId": "group-p1", "content": "Go", "provider": "unreadable"
+                "projectId": "group-p1", "content": "Go", "provider": "unreadable",
+                "serverId": "far",
             }),
         )
         .await;
@@ -975,7 +976,8 @@ async fn auto_provider_is_kept_for_the_host_without_a_provider_list_check() {
         .rpc(
             START,
             json!({
-                "projectId": "group-p1", "content": "Go", "provider": "auto"
+                "projectId": "group-p1", "content": "Go", "provider": "auto",
+                "serverId": "far",
             }),
         )
         .await;
@@ -1009,6 +1011,7 @@ async fn a_thread_on_another_server_takes_its_files_skills_and_first_message_alo
     let (front, _data, db) = starting_front(far(json!({})), extras).await;
     let request = json!({
         "projectId": "group-p1", "content": " Do it\nplease ", "provider": "codex",
+        "serverId": "far",
         "attachments": [{ "name": "a.txt", "data": "aGk=" }],
     });
     let answer = front.rpc(START, request).await;
@@ -1072,7 +1075,7 @@ async fn unavailable_provider_refuses_a_local_or_remote_thread_before_it_is_stor
         settings["runOn"]["serverId"] = json!(server);
         std::fs::write(group, settings.to_string()).unwrap();
         let request = json!({
-            "projectId": "group-p1", "content": "Go", "provider": "claude"
+            "projectId": "group-p1", "content": "Go", "provider": "claude", "serverId": server,
         });
         let answer = front.rpc(START, request).await;
         assert_eq!(answer["code"], "failed_precondition", "{answer}");
@@ -1093,25 +1096,34 @@ async fn unavailable_provider_refuses_a_local_or_remote_thread_before_it_is_stor
 async fn a_thread_that_cannot_start_says_why_and_leaves_nothing_behind() {
     let refused = |code: &str, message: &str| json!({ "code": code, "message": message });
     let none = json!({ "threads": true, "machine": "Desk", "host": "null" });
-    let unregistered = "The remote server this project runs on is not registered any more";
     let extras = json!({ "extras": "{}" });
     let off = json!({ "error": "Turn the skill off" });
-    for (known, extras, answer) in [
+    for (known, extras, server, answer) in [
         (
             json!({ "threads": false }),
             &extras,
+            None,
             refused("unavailable", "Sandbox threads are unavailable on this server"),
         ),
-        (none, &extras, refused("failed_precondition", unregistered)),
+        (
+            none,
+            &extras,
+            Some("far"),
+            refused("failed_precondition", "Server 'far' is not registered"),
+        ),
         (
             far(json!({ "reachable": false })),
             &extras,
+            Some("far"),
             refused("failed_precondition", "Laptop is offline"),
         ),
-        (far(json!({})), &off, refused("internal", "Turn the skill off")),
+        (far(json!({})), &off, Some("far"), refused("internal", "Turn the skill off")),
     ] {
         let (front, _data, db) = starting_front(known, extras.clone()).await;
-        let start = json!({ "projectId": "group-p1", "content": "Go" });
+        let mut start = json!({ "projectId": "group-p1", "content": "Go" });
+        if let Some(server) = server {
+            start["serverId"] = json!(server);
+        }
         assert_eq!(front.rpc(START, start).await, answer);
         assert!(stored_threads(&db).is_empty(), "{answer}");
     }

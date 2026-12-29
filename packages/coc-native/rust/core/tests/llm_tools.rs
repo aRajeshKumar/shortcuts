@@ -51,6 +51,83 @@ fn thread_context() -> Js {
     .unwrap()
 }
 
+#[test]
+fn a_local_project_orchestrator_starts_an_in_place_reporting_thread() {
+    let answers = Js::parse(
+        r#"{
+            "chats.isOrchestrator": true,
+            "chats.get": { "provider": "claude", "reasoningEffort": "high" },
+            "chats.start": { "taskId": "n1" },
+            "projects.runOn": null,
+            "projects.threadModel": null,
+            "providers.tier": { "model": "mid", "reasoningEffort": "low", "coerced": false }
+        }"#,
+    )
+    .unwrap();
+    let reads = [];
+    let host = GoldenHost { answers: &answers, reads: &reads, calls: Mutex::default() };
+    let args = Js::parse(r#"{"content":"Do it"}"#).unwrap();
+    let ctx = Js::parse(
+        r#"{
+            "workspaceId":"group-p","parentProcessId":"orch","serverIdentity":"here",
+            "can":{"threadModel":true,"runOn":true,"trackJobs":true,"validateProvider":true}
+        }"#,
+    )
+    .unwrap();
+    let result = run_ready("send_message", &args, &ctx, &host).unwrap().unwrap();
+    assert_eq!(result.prop("thread"), Js::str("queue_n1"));
+    assert_eq!(result.prop("resultDelivery").prop("status"), Js::str("tracked"));
+    let calls = host.calls.lock().unwrap();
+    assert!(calls.iter().any(|call| call.prop("op") == Js::str("chats.start")));
+    assert!(!calls.iter().any(|call| call.prop("op") == Js::str("threads.start")));
+    let started = calls.iter().find(|call| call.prop("op") == Js::str("chats.start")).unwrap();
+    let Js::Arr(started_args) = started.prop("args") else { panic!("chats.start args") };
+    let task = &started_args[0];
+    assert_eq!(task.prop("workspaceId"), Js::str("group-p"));
+    assert_eq!(task.prop("payload").prop("mode"), Js::str("autopilot"));
+    assert_eq!(task.prop("payload").prop("context").prop("spawnedFromProcessId"), Js::str("orch"));
+    assert_eq!(task.prop("payload").prop("context").prop("projectThread"), Js::Bool(true));
+}
+
+#[test]
+fn repos_only_keeps_saved_placement_automatic_and_defaults_to_local() {
+    for (saved, expected) in
+        [(Js::Null, Some("local")), (Js::str("remote"), None), (Js::str("build-box"), None)]
+    {
+        let answers = Js::obj(vec![
+            ("chats.isOrchestrator", Js::Bool(true)),
+            ("projects.runOn", saved),
+            ("servers.list", Js::Arr(vec![])),
+            (
+                "threads.start",
+                Js::obj(vec![("id", Js::str("rc1")), ("state", Js::str("preparing"))]),
+            ),
+        ]);
+        let reads = [];
+        let host = GoldenHost { answers: &answers, reads: &reads, calls: Mutex::default() };
+        let args = Js::parse(r#"{"content":"Do it","repos":[{"url":"https://github.com/o/app"}]}"#)
+            .unwrap();
+        let ctx = Js::parse(
+            r#"{
+                "workspaceId":"group-p","parentProcessId":"orch","serverIdentity":"here",
+                "can":{"runOn":true,"servers":true,"threads":true}
+            }"#,
+        )
+        .unwrap();
+        let result = run_ready("send_message", &args, &ctx, &host).unwrap().unwrap();
+        assert_eq!(result.prop("threadId"), Js::str("rc1"));
+        let calls = host.calls.lock().unwrap();
+        let start = calls.iter().find(|call| call.prop("op") == Js::str("threads.start")).unwrap();
+        let Js::Arr(args) = start.prop("args") else { panic!("threads.start args") };
+        assert_eq!(
+            args[0].prop("serverId"),
+            expected.map_or(Js::Undef, Js::str),
+            "{}",
+            args[0].stringify().unwrap()
+        );
+    }
+}
+
 struct ThreadHost {
     link: Js,
     calls: Mutex<Vec<Js>>,

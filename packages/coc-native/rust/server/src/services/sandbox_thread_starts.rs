@@ -30,8 +30,8 @@ use super::sandbox_messages::{items, text, thread_message};
 use super::sandbox_reads::{rule, rule_at, unreadable, Reads};
 use super::sandbox_results::THREADS;
 use super::sandbox_service::{blocking, invalid, is_sandbox_id};
-use super::sandbox_thread_asks::chat_images;
-use super::sandbox_threads::{LOCAL, NO_THREADS};
+use super::sandbox_thread_asks::{chat_images, AutoHost};
+use super::sandbox_threads::{AUTO, LOCAL, NO_THREADS};
 use super::sandbox_writes::{detached, refusal};
 use super::{failed, Answer, Code, ConnectError};
 
@@ -90,6 +90,7 @@ fn asked(request: CreateSandboxThreadRequest) -> Result<Js, Answer> {
         ("title", request.title),
         ("timeZone", request.time_zone),
         ("chatStyle", request.chat_style),
+        ("serverId", request.server_id),
     ];
     let options = options.into_iter().filter(|(_, value)| !value.is_empty());
     asked.extend(options.map(|(key, value)| (key, Js::Str(value))));
@@ -234,7 +235,35 @@ impl Reads {
         let group = blocking(move || Ok(read_group(&data_dir, &of, false))).await;
         let group = group.map_err(|error| failed(STARTING, error))?.unwrap_or(Js::Undef);
         let place = vec![("request", request.clone()), ("group", group.clone())];
-        let place = allowed(rule("threads.startPlace", Js::obj(place)))?;
+        let mut place = allowed(rule("threads.startPlace", Js::obj(place)))?;
+        let auto_route = place.prop("autoRoute");
+        let mut queued = false;
+        let mut queued_error = None;
+        if auto_route.truthy() {
+            let available = self
+                .ask_threads("sandbox-thread-host", json!({ "serverId": AUTO }))
+                .await?;
+            if available["threads"] != Value::Bool(true) {
+                return Err(ConnectError::new(Code::Unavailable, NO_THREADS).into());
+            }
+            let preferred = text(&auto_route.prop("preferredServerId"));
+            let tried = std::collections::HashSet::new();
+            let selected = self.starts()?.auto_host(&preferred, &tried).await;
+            let server = match selected {
+                AutoHost::Ready(server) => server,
+                AutoHost::Full(server) => {
+                    queued = true;
+                    server
+                }
+                AutoHost::Waiting(server, error) => {
+                    queued = true;
+                    queued_error = Some(error);
+                    server
+                }
+                AutoHost::Unavailable(refused) => return Err(refused.answer()),
+            };
+            place.set("serverId", server.prop("id"));
+        }
         let server = place.prop("serverId");
 
         let known = json!({ "serverId": server.js_string() });
@@ -266,15 +295,45 @@ impl Reads {
         // The name the server is told this one goes by.
         let machine = known["machine"].as_str().unwrap_or_default();
         host.set("machine", Js::str(machine));
-        let link = new_link(project, &id, &host, &place, plan, snapshot, extensions)?;
+        let mut link = new_link(project, &id, &host, &place, plan, snapshot, extensions)?;
+        if queued {
+            let ask = link.prop("ask").spread(vec![("identity", Js::Undef)]);
+            link.set("serverId", Js::str(AUTO));
+            link.set("ask", ask);
+            link.set(
+                "error",
+                Js::Str(
+                    queued_error
+                        .unwrap_or_else(|| "Waiting for a machine with a free sandbox".into()),
+                ),
+            );
+        }
 
         // On disk before the server hears of it: a stop at any point after
         // this leaves a thread to ask about again.
         self.put_thread(project, &id, &link).await?;
-        self.ask_for(project, &id).await?;
+        if queued {
+            eprintln!(
+                "[coc-server] thread {id} is still waiting: {}",
+                text(&link.prop("error"))
+            );
+        }
+        if !queued {
+            self.ask_for(project, &id).await?;
+        }
         let link = match self.thread(project, &id).await? {
             Js::Undef => link,
             stored => stored,
+        };
+        let final_server = text(&link.prop("serverId"));
+        let label = if final_server == AUTO {
+            Js::str("Remote")
+        } else if final_server == server.js_string() {
+            label
+        } else {
+            let known = json!({ "serverId": final_server });
+            let known = self.ask_threads("sandbox-thread-host", known).await?;
+            from_node(&known["host"])?.prop("label")
         };
         let shown = Js::obj(vec![("link", link), ("label", label)]);
         let row = rule("threads.publicLink", shown).map_err(|error| failed(STARTING, error))?;
@@ -504,6 +563,7 @@ fn new_link(
         ("id", Js::str(id)),
         ("projectId", Js::str(project)),
         ("serverId", place.prop("serverId")),
+        ("autoRoute", place.prop("autoRoute")),
         ("title", plan.repos.prop("title")),
         ("content", place.prop("content")),
         ("mode", place.prop("mode")),

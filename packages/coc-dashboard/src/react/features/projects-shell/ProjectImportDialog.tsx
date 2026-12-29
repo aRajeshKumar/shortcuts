@@ -26,7 +26,7 @@ const LABELS: Record<string, string> = {
     memberChatsInRepos: tr('projects.configRepoChats'),
     notifications: tr('projects.notifications'),
     environment: tr('projects.environment'),
-    runPlace: tr('projects.runChatsOn'),
+    runPlace: tr('projects.newThreadsRun'),
     repos: tr('projects.configRepos'),
     accounts: tr('projects.configAccounts'),
     plugins: tr('projects.plugins'),
@@ -36,7 +36,7 @@ const onOff = (on: boolean) => on ? tr('common.on') : tr('common.off');
 
 /** One value of the file in a few words; `json` is empty for the default. */
 function shown({ setting, item }: ProjectConfigChange, json: string): string {
-    if (!json) return setting === 'accounts' ? tr('projects.configAutomatic', { item }) : setting === 'plugins' ? tr('projects.configUnset', { item }) : tr('projects.configDefault');
+    if (!json) return setting === 'runPlace' ? tr('projects.local') : setting === 'accounts' ? tr('projects.configAutomatic', { item }) : setting === 'plugins' ? tr('projects.configUnset', { item }) : tr('projects.configDefault');
     const value = JSON.parse(json);
     switch (setting) {
         case 'instructions': return tr('projects.configCharacters', { characters: value.length.toLocaleString(locale) });
@@ -48,7 +48,7 @@ function shown({ setting, item }: ProjectConfigChange, json: string): string {
         case 'notifications': return ([['needsInput', tr('projects.configNeedsInput')], ['projectChat', tr('projects.orchestrator')], ['threads', tr('projects.threads')]] as const)
             .filter(([key]) => key in value).map(([key, label]) => `${label}: ${onOff(value[key])}`).join(', ');
         case 'environment': return [value.name, ...Object.keys(value.variables ?? {})].join(' · ');
-        case 'runPlace': return value.server ? value.server.name : tr('projects.configLocalSandbox');
+        case 'runPlace': return tr('projects.remote');
         case 'repos': return [repoName(item), value.branch, value.readOnly && tr('projects.configReadOnly'),
             value.note, ...(value.pinnedFiles ?? [])].filter(Boolean).join(' · ');
         case 'accounts': return tr('projects.configLoginOnHost', { login: value, host: item });
@@ -188,7 +188,7 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
 
 /** The label stands once for a list of repos, accounts or plugins. */
 function Change({ change, first }: { change: ProjectConfigChange; first: boolean }) {
-    const before = change.before && shown(change, change.before);
+    const before = (change.before || change.setting === 'runPlace') && shown(change, change.before);
     const after = shown(change, change.after);
     return (
         <>

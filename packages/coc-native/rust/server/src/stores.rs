@@ -226,6 +226,10 @@ impl Stores {
         .with_linked_plans(Some(linked_plans.clone()))
         .with_thread_moves(Some(thread_moves.clone()))
         .with_browsers(Some(browsers));
+        let turn_after =
+            TurnAfter::new(chats.clone(), queue.clone(), &delivery, pr_watches.clone());
+        let thread_results = ThreadResults::new(chats.clone(), delivery.clone());
+        turn_after.thread_results(thread_results.clone());
         Self {
             comments: Some(FileStore::default()),
             schedule_runs: Some(ScheduleRuns::new(chats.clone(), schedules.clone(), queue.clone())),
@@ -266,13 +270,8 @@ impl Stores {
                 delivery.clone(),
             )),
             dreams: Some(Dreams::new(chats.clone(), queue.clone())),
-            turn_after: Some(TurnAfter::new(
-                chats.clone(),
-                queue.clone(),
-                &delivery,
-                pr_watches.clone(),
-            )),
-            thread_results: Some(ThreadResults::new(chats.clone(), delivery.clone())),
+            turn_after: Some(turn_after),
+            thread_results: Some(thread_results),
             chat_timers: Some(chat_timers),
             chat_delivery: Some(delivery),
             pr_watches: Some(pr_watches),

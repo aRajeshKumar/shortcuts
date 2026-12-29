@@ -279,6 +279,13 @@ impl PeerLinks {
             })
     }
 
+    /// Whether a request can be attempted now: through a configured dial or a
+    /// live stream in either direction. The request's timeout handles a dial
+    /// that is still reconnecting.
+    pub(crate) fn can_request(&self, peer: &str) -> bool {
+        self.channel().is_ok_and(|channel| channel.dials(peer)) || self.can_send(peer)
+    }
+
     pub(crate) fn connections_changed(&self) -> Arc<Notify> {
         self.inner.connections_changed.clone()
     }

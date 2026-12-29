@@ -14,6 +14,7 @@ import { MarkdownView } from '../../../shared/MarkdownView';
 import { useInlineImageLightbox } from '../../../shared/useInlineImageLightbox';
 import { ToolCallView } from './tool-calls/ToolCallView';
 import { PadSetLine, isPadSetToolName } from './tool-calls/PadSetLine';
+import { RepoAddedDivider, addedRepoName } from './tool-calls/RepoAddedDivider';
 import { getResponseSize } from './tool-calls/toolCallRenderModel';
 import { JsonResponseView } from '../../../ui/JsonResponseView';
 import { isJsonResponse } from '../../../ui/json-utils';
@@ -1754,6 +1755,8 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
             return <PadSetLine key={toolId} tools={[toolCall]} />;
         }
 
+        if (addedRepoName(toolCall)) return <RepoAddedDivider key={toolId} tools={[toolCall]} />;
+
         // A message to another chat (send_message / cancel_thread) is a "Sent to …" row, not a tool card.
         if (isRelayToolName(toolCall.toolName)) {
             const item = assistantRelays.get(toolCall.id) ?? relayItemFromToolCall(toolCall);
@@ -2283,6 +2286,10 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                             !!c && c.kind === 'tool' && !!c.toolId
                             && !assistantRender.toolParentById.has(c.toolId)
                             && isPadSetToolName(assistantRender.toolById.get(c.toolId)?.toolName);
+                        const isTopLevelRepoAddedChunk = (c: (typeof displayChunks)[number] | undefined) =>
+                            !!c && c.kind === 'tool' && !!c.toolId
+                            && !assistantRender.toolParentById.has(c.toolId)
+                            && !!addedRepoName(assistantRender.toolById.get(c.toolId)!);
                         const isTopLevelRelayChunk = (c: (typeof displayChunks)[number] | undefined) =>
                             !!c && c.kind === 'tool' && !!c.toolId
                             && !assistantRender.toolParentById.has(c.toolId)
@@ -2301,6 +2308,18 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                                 chunkIndex--;
                                 flushContent();
                                 nodes.push(<RelayRow key={chunk.key} items={relayItems} wsId={wsId} />);
+                                continue;
+                            }
+                            if (isTopLevelRepoAddedChunk(chunk)) {
+                                // Repos added back to back read as one "Added a and b to this thread" separator.
+                                const repoTools: RenderToolCall[] = [];
+                                while (isTopLevelRepoAddedChunk(displayChunks[chunkIndex])) {
+                                    repoTools.push(assistantRender.toolById.get((displayChunks[chunkIndex] as { toolId: string }).toolId)!);
+                                    chunkIndex++;
+                                }
+                                chunkIndex--;
+                                flushContent();
+                                nodes.push(<RepoAddedDivider key={chunk.key} tools={repoTools} />);
                                 continue;
                             }
                             if (isTopLevelPadSetChunk(chunk)) {

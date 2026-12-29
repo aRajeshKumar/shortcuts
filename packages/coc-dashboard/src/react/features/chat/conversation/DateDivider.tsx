@@ -3,6 +3,7 @@
  * that starts a new day or follows a long pause.
  */
 
+import type React from 'react';
 import { locale, tr } from '../../../../i18n';
 
 /** A pause at least this long between turns starts a new dated section. */
@@ -53,8 +54,8 @@ const WAVES = {
     new: wave('%237a6ee8'),
 };
 
-/** A label between two wavy rules: dated dividers and the "New" unread divider. */
-export function WavyDivider({ label, title, tone = 'date', testId }: { label: string; title?: string; tone?: keyof typeof WAVES; testId: string }) {
+/** A label between two wavy rules: dated dividers and the "New" unread divider. `children` replaces the label text on screen (the label still names the separator). */
+export function WavyDivider({ label, title, tone = 'date', testId, children }: { label: string; title?: string; tone?: keyof typeof WAVES; testId: string; children?: React.ReactNode }) {
     const rule = <span aria-hidden className="h-1.5 flex-1" style={{ backgroundImage: WAVES[tone], backgroundRepeat: 'repeat-x' }} />;
     return (
         <div role="separator" aria-label={label} data-testid={testId}
@@ -62,7 +63,7 @@ export function WavyDivider({ label, title, tone = 'date', testId }: { label: st
                 ? 'my-4 flex items-center gap-3.5 text-[13px] text-accent dark:text-accent-dark'
                 : 'my-4 flex items-center gap-3.5 text-[13px] text-[#737373] dark:text-[#9a9a9a]'}>
             {rule}
-            <span className="whitespace-nowrap" title={title}>{label}</span>
+            <span className={children ? 'min-w-0 text-center' : 'whitespace-nowrap'} title={title}>{children ?? label}</span>
             {rule}
         </div>
     );

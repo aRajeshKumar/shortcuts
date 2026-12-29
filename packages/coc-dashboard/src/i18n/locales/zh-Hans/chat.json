@@ -1579,5 +1579,6 @@
     "upNextSteerTip": "将此任务交给正在运行的轮次",
     "upNextEdit": "编辑任务",
     "enterAddsToUpNext": "Enter 添加到“接下来” · 按住 Ctrl/Cmd 则引导",
-    "couldNotChangeUpNext": "无法更改“接下来”列表"
+    "couldNotChangeUpNext": "无法更改“接下来”列表",
+    "addedReposToThread": "已将 {{repos}} 添加到此线程"
 }

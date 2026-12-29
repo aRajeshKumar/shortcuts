@@ -1628,5 +1628,6 @@
     "upNextSteerTip": "Give this task to the running turn",
     "upNextEdit": "Edit task",
     "enterAddsToUpNext": "Enter adds to Up next · hold Ctrl/Cmd to steer",
-    "couldNotChangeUpNext": "Could not change the Up next list"
+    "couldNotChangeUpNext": "Could not change the Up next list",
+    "addedReposToThread": "Added {{repos}} to this thread"
 }

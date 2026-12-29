@@ -16,9 +16,15 @@ import { SandboxPullRequestState, SandboxState, SandboxThreadState } from '@plus
 import { sandboxThread, ts } from '../../../helpers/sandbox-rpc';
 import { groupProject } from '../../../helpers/project-rpc';
 import { updateProjectThreads } from '../../../../src/react/repos/repoGroupService';
+import { Code, ConnectError } from '@connectrpc/connect';
+import { getRepoGroup } from '../../../../src/react/repos/repoGroupService';
 
 const newlyCreated = vi.hoisted(() => ({ active: false, links: [] as SandboxThread[] }));
 const readUpNext = vi.hoisted(() => vi.fn());
+const getRememberedChat = vi.hoisted(() => vi.fn());
+vi.mock('../../../../src/react/api/chatRpc', () => ({
+    chatRpc: () => ({ getChat: getRememberedChat }),
+}));
 
 vi.mock('../../../../src/react/api/upNext', async importOriginal => ({
     ...(await importOriginal<object>()),
@@ -110,6 +116,7 @@ beforeEach(() => {
     newlyCreated.active = false;
     newlyCreated.links = [];
     vi.mocked(updateProjectThreads).mockReset().mockResolvedValue({});
+    getRememberedChat.mockReset();
     window.location.hash = '#repos/group-p/project';
     setWide(true);
 });
@@ -129,6 +136,79 @@ function renderProject(status?: { working: number; needsYou: number; queued: num
 }
 
 describe('Projects look — "View thread" in the orchestrator', () => {
+    it('closes a restored thread without going back to the previous project', async () => {
+        renderProject();
+        await screen.findByTestId('projects-panel-thread-row');
+        fireEvent.click(screen.getByTestId('projects-panel-thread-row'));
+        await screen.findByTestId('mock-remote-chat-pane');
+        for (const hash of ['#repos/group-other/project', '#repos/group-p/project?thread=sandbox%3Alink1']) {
+            act(() => {
+                window.history.replaceState(null, '', hash);
+                window.dispatchEvent(new HashChangeEvent('hashchange'));
+            });
+        }
+        await screen.findByTestId('mock-remote-chat-pane');
+        const go = vi.spyOn(window.history, 'go');
+        fireEvent.click(screen.getByTestId('projects-panel-back'));
+        expect(go).not.toHaveBeenCalled();
+        await waitFor(() => expect(window.location.hash).toBe('#repos/group-p/project'));
+        go.mockRestore();
+    });
+
+    it('clears a deleted remembered sandbox thread after the project has loaded', async () => {
+        window.location.hash = '#repos/group-p/project?thread=sandbox%3Adeleted';
+        render(<AppProvider><ProjectView scope={{ kind: 'project', project }} chats={[]} taskId={null} choices={[]}
+            restoredPanelThread={{ selectionId: 'group-p', threadId: 'sandbox:deleted' }} /></AppProvider>);
+        await waitFor(() => expect(window.location.hash).toBe('#repos/group-p/project'));
+        await screen.findByTestId('projects-panel-thread-row');
+    });
+
+    it('checks a remembered chat omitted from the list and clears only a missing chat', async () => {
+        getRememberedChat.mockRejectedValue(new ConnectError('Missing chat', Code.NotFound));
+        window.location.hash = '#repos/group-p/project?thread=queue_deleted';
+        render(<AppProvider><ProjectView scope={{ kind: 'project', project }} chats={[]} chatsTruncated taskId={null} choices={[]}
+            restoredPanelThread={{ selectionId: 'group-p', threadId: 'queue_deleted' }} /></AppProvider>);
+        await waitFor(() => expect(window.location.hash).toBe('#repos/group-p/project'));
+        expect(getRememberedChat).toHaveBeenCalledWith(expect.objectContaining({ id: 'queue_deleted' }));
+    });
+
+    it('keeps an older remembered chat when the server confirms its project', async () => {
+        getRememberedChat.mockResolvedValue({ chat: { id: 'queue_older', projectId: 'group-p' } });
+        window.location.hash = '#repos/group-p/project?thread=queue_older';
+        render(<AppProvider><ProjectView scope={{ kind: 'project', project }} chats={[]} chatsTruncated taskId={null} choices={[]}
+            restoredPanelThread={{ selectionId: 'group-p', threadId: 'queue_older' }} /></AppProvider>);
+        await waitFor(() => expect(getRememberedChat).toHaveBeenCalled());
+        expect(window.location.hash).toBe('#repos/group-p/project?thread=queue_older');
+    });
+
+    it('restores a listed sandbox thread without an extra chat read', async () => {
+        window.location.hash = '#repos/group-p/project?thread=sandbox%3Alink1';
+        render(<AppProvider><ProjectView scope={{ kind: 'project', project }} chats={[]} taskId={null} choices={[]}
+            restoredPanelThread={{ selectionId: 'group-p', threadId: 'sandbox:link1' }} /></AppProvider>);
+        await screen.findByTestId('mock-remote-chat-pane');
+        expect(window.location.hash).toBe('#repos/group-p/project?thread=sandbox%3Alink1');
+        expect(getRememberedChat).not.toHaveBeenCalled();
+    });
+
+    it('clears a remembered chat that was moved to a different project', async () => {
+        getRememberedChat.mockResolvedValue({ chat: { id: 'queue_moved', projectId: 'group-other' } });
+        window.location.hash = '#repos/group-p/project?thread=queue_moved';
+        render(<AppProvider><ProjectView scope={{ kind: 'project', project }} chats={[]} taskId={null} choices={[]}
+            restoredPanelThread={{ selectionId: 'group-p', threadId: 'queue_moved' }} /></AppProvider>);
+        await waitFor(() => expect(window.location.hash).toBe('#repos/group-p/project'));
+    });
+
+    it('does not clear a saved thread using an unfinished project read', async () => {
+        let finish!: (value: Awaited<ReturnType<typeof getRepoGroup>>) => void;
+        vi.mocked(getRepoGroup).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+        window.location.hash = '#repos/group-p/project?thread=sandbox%3Adeleted';
+        render(<AppProvider><ProjectView scope={{ kind: 'project', project }} chats={[]} taskId={null} choices={[]}
+            restoredPanelThread={{ selectionId: 'group-p', threadId: 'sandbox:deleted' }} /></AppProvider>);
+        expect(window.location.hash).toBe('#repos/group-p/project?thread=sandbox%3Adeleted');
+        await act(async () => finish(groupProject({ id: 'group-p', name: 'Platform', members: [], orchestratorProcessId: 'queue_o1', adoptedAt: '2026-12-01T00:00:00Z' })));
+        await waitFor(() => expect(window.location.hash).toBe('#repos/group-p/project'));
+    });
+
     it('opens a linked thread even when the wide panel was closed', async () => {
         window.localStorage.setItem('coc-projects-shell-panel-open', '0');
         window.location.hash = '#repos/group-p/chats?thread=queue_missing';

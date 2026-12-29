@@ -104,6 +104,7 @@ import {
     panelThreadFromHash,
     prLabel,
     projectHash,
+    shellRouteSelectionId,
     projectOwnChatHash,
     turnIndexFromHash,
     timeAgo,
@@ -121,6 +122,10 @@ import {
 } from './projectsModel';
 import type { ProjectStatus } from './projectStatus';
 import { chatRpc } from '../../api/chatRpc';
+import { Code, ConnectError } from '@connectrpc/connect';
+import { ChatView } from '@plusplusoneplusplus/coc-api';
+import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
+import type { RestoredPanelThread } from './useProjectPanelSelection';
 import { tr } from '../../../i18n';
 
 // Moved helpers, re-exported for existing importers.
@@ -696,20 +701,24 @@ function usePanelThread(): [string | null, (id: string | null) => void] {
     const [openId, setOpenIdState] = useState(() => panelThreadFromHash(window.location.hash));
     const pushed = useRef<string | null>(null);
     useEffect(() => {
-        const sync = () => setOpenIdState(panelThreadFromHash(window.location.hash));
+        const sync = () => {
+            if (pushed.current !== window.location.hash) pushed.current = null;
+            setOpenIdState(panelThreadFromHash(window.location.hash));
+        };
         window.addEventListener('hashchange', sync);
         return () => window.removeEventListener('hashchange', sync);
     }, []);
     const setOpenId = useCallback((id: string | null) => {
         const current = panelThreadFromHash(window.location.hash);
         if (id === current) return;
-        if (id === null && pushed.current === current) {
+        if (id === null && pushed.current === window.location.hash) {
             pushed.current = null;
             window.history.go(historyStepsToLeave());
             return;
         }
-        pushed.current = id;
-        window.location.hash = withPanelThread(window.location.hash, id);
+        const hash = withPanelThread(window.location.hash, id);
+        pushed.current = id ? hash : null;
+        window.location.hash = hash;
     }, []);
     return [openId, setOpenId];
 }
@@ -1646,6 +1655,7 @@ export interface ProjectViewProps {
     projectMenu?: ProjectHeaderMenu;
     /** The project's working / needs-you counts, for the narrow-screen Threads button. */
     status?: ProjectStatus;
+    restoredPanelThread?: RestoredPanelThread | null;
 }
 
 /**
@@ -1658,7 +1668,7 @@ export function centerSandboxPanelChat(link: Pick<SandboxThread, 'chatId' | 'ser
     return processId || link.chatId || null;
 }
 
-export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: linkedTaskId, choices, remoteChatId = null, remoteChatProcessId = null, projectMenu, status }: ProjectViewProps) {
+export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: linkedTaskId, choices, remoteChatId = null, remoteChatProcessId = null, projectMenu, status, restoredPanelThread }: ProjectViewProps) {
     const [panelOpen, setPanelOpen] = usePanelOpen();
     const listStatus = useProjectListStatus();
     const selection = scopeSelection(scope);
@@ -1687,6 +1697,42 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
     const showPanel = hasThreads || taskId !== null || linkedPanel;
     // A sandbox thread in the center: the panel follows its shown chat, so its links open there.
     const { chats: sandboxLinks, error: sandboxLinksError } = useRemoteProjectChats(groupScope ? groupScope.workspaceId : null, groupScope?.baseUrl);
+    const toast = useContext(ToastContext);
+    const checkedRestoration = useRef<RestoredPanelThread | null>(null);
+    useEffect(() => {
+        if (!restoredPanelThread || checkedRestoration.current === restoredPanelThread || restoredPanelThread.selectionId !== selection || !groupScope
+            || members === null || groupData.error || sandboxLinks === null || sandboxLinksError
+            || (chatsLoad && (!chatsLoad.loaded || chatsLoad.error))) return;
+        const { threadId } = restoredPanelThread;
+        const listed = panelThreads(chats, scope, null, { orchestratorId: projectChatId, sandbox: sandboxLinks });
+        if (projectThreadIdForChat(threadId, listed, sandboxLinks)) {
+            checkedRestoration.current = restoredPanelThread;
+            return;
+        }
+        let live = true;
+        const clear = () => {
+            if (!live || shellRouteSelectionId(window.location.hash) !== selection
+                || panelThreadFromHash(window.location.hash) !== threadId) return;
+            window.location.replace(withPanelThread(window.location.hash, null));
+        };
+        if (threadId.startsWith('sandbox:')) {
+            clear();
+        } else {
+            // A paged chat list cannot prove that an older thread was deleted.
+            chatRpc(getCocClientForWorkspace(selection)).getChat({ id: threadId, view: ChatView.RECORD })
+                .then(({ chat }) => {
+                    if (!live) return;
+                    if (!chat || chat.projectId !== groupScope.workspaceId) clear();
+                    else checkedRestoration.current = restoredPanelThread;
+                })
+                .catch(error => {
+                    if (!live) return;
+                    if (error instanceof ConnectError && error.code === Code.NotFound) clear();
+                    else toast?.addToast(getSpaCocClientErrorMessage(error, tr('projects.couldNotLoadRemoteChats')), 'error');
+                });
+        }
+        return () => { live = false; };
+    }, [restoredPanelThread, selection, groupScope, members, groupData.error, sandboxLinks, sandboxLinksError, chatsLoad, chats, scope, projectChatId, toast]);
     const centerSandbox = remoteChatId ? sandboxLinks?.find(c => c.id === remoteChatId) ?? null : null;
     const panelChatId = taskId ?? (remoteChatId ? centerSandboxPanelChat(centerSandbox, remoteChatProcessId) : orchestratorId);
     // Member repos' chats open against their own workspace.

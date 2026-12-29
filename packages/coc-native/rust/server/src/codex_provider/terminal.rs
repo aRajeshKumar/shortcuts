@@ -8,16 +8,17 @@ use tokio::runtime::Handle;
 use tokio::sync::mpsc;
 
 use super::clients::{Lease, Thread};
-use crate::chat_turns::{Heard, TerminalApp};
+use crate::chat_turns::{Heard, TerminalApp, Written};
 
 /// The variable the terminal reads the process's token from.
 const TOKEN_VAR: &str = "COC_CODEX_REMOTE_TOKEN";
 /// How many messages may wait for their chats.
 const MAX_WAITING: usize = 64;
 
-/// The messages written in terminals that their chats have not had yet.
+/// The messages written in terminals that their chats have not had yet, each with
+/// its thread: a terminal may go on to other threads, of other chats.
 #[derive(Clone, Default)]
-pub(super) struct Terminals(Arc<Mutex<Vec<(String, Said)>>>);
+pub(super) struct Terminals(Arc<Mutex<Vec<Said>>>);
 
 /// Whether `text`, as the chat gives it on, is the message `said`: open
 /// questions may be put before it.
@@ -28,35 +29,35 @@ fn is_it(said: &Said, text: &str) -> bool {
 }
 
 impl Terminals {
-    fn waiting(&self) -> MutexGuard<'_, Vec<(String, Said)>> {
+    fn waiting(&self) -> MutexGuard<'_, Vec<Said>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub fn is_there(&self, chat: &str, text: &str) -> bool {
-        self.waiting().iter().any(|(of, said)| of == chat && is_it(said, text))
+    pub fn is_there(&self, thread: &str, text: &str) -> bool {
+        self.waiting().iter().any(|said| said.thread == thread && is_it(said, text))
     }
 
     /// The message `text`, once: with `starts`, only one that started a turn of
     /// its own, or did not.
-    pub fn take(&self, chat: &str, text: &str, starts: Option<bool>) -> Option<Said> {
+    pub fn take(&self, thread: &str, text: &str, starts: Option<bool>) -> Option<Said> {
         let mut waiting = self.waiting();
-        let at = waiting.iter().position(|(of, said)| {
+        let at = waiting.iter().position(|said| {
             let wanted = starts.is_none_or(|starts| said.starts.is_some() == starts);
-            of == chat && wanted && is_it(said, text)
+            said.thread == thread && wanted && is_it(said, text)
         })?;
-        Some(waiting.remove(at).1)
+        Some(waiting.remove(at))
     }
 
-    fn put(&self, chat: &str, said: Said) {
+    fn put(&self, said: Said) {
         let mut waiting = self.waiting();
         if waiting.len() == MAX_WAITING {
             waiting.remove(0);
         }
-        waiting.push((chat.to_owned(), said));
+        waiting.push(said);
     }
 
     /// The terminal for the thread that `lease` has loaded.
-    pub fn app(&self, chat: &str, lease: Lease, heard: Heard) -> Result<TerminalApp, String> {
+    pub fn app(&self, lease: Lease, heard: Heard) -> Result<TerminalApp, String> {
         let client = lease.client();
         let held = Held { lease: Some(lease), runtime: Handle::current() };
         let lease = held.lease.as_ref().expect("just put there");
@@ -64,16 +65,17 @@ impl Terminals {
         let Thread { id, spawn, options } = lease.thread().ok_or(starting)?;
         let (thread, at) = id.zip(client.shared_at()).ok_or(starting)?;
         let (told, mut messages) = mpsc::unbounded_channel::<Said>();
-        let (terminals, of) = (self.clone(), chat.to_owned());
+        let terminals = self.clone();
         client.listen(Some(Box::new(move |said: Said| {
-            terminals.put(&of, said.clone());
+            terminals.put(said.clone());
             let _ = told.send(said);
         })));
-        let (terminals, chat) = (self.clone(), chat.to_owned());
+        let terminals = self.clone();
         tokio::spawn(async move {
-            while let Some(Said { id, text, .. }) = messages.recv().await {
-                if !heard(id, text.clone()).await {
-                    terminals.take(&chat, &text, None);
+            while let Some(Said { id, thread, text, .. }) = messages.recv().await {
+                let written = Written { name: id, session: thread.clone(), text: text.clone() };
+                if !heard(written).await {
+                    terminals.take(&thread, &text, None);
                 }
             }
         });

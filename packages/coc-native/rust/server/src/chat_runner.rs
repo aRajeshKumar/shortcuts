@@ -16,8 +16,9 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use coc_native_core::dreams::now_millis;
-use coc_native_core::store::process_ops::get_process_json;
+use coc_native_core::dreams::{iso_from_millis, now_millis};
+use coc_native_core::sqlite::{Database, Error};
+use coc_native_core::store::process_ops::{begin_session, chat_on_session, get_process_json};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::{broadcast, mpsc, oneshot, OwnedRwLockReadGuard, RwLock};
@@ -29,6 +30,7 @@ use crate::chat_scripts::{self, ChatScripts};
 use crate::chat_turns::{
     Ask, Event, Heard, Links, Prepared, Prompt, Provider, Reply, Settings, Steer, TerminalApp,
 };
+use crate::chats::new_chat_id;
 use crate::copilot_request::configured_servers;
 use crate::one_shot::{OneShots, Question};
 use crate::rpc::{self, Upstream};
@@ -73,6 +75,9 @@ pub type Providers = Vec<(&'static str, Arc<dyn Provider>)>;
 /// How long a stop waits for the turn's end to be stored: scripts that run
 /// after a turn may take longer.
 const STOP_WAIT: Duration = Duration::from_secs(5);
+
+/// How often a chat whose terminal went on is looked at, until its reply is stored.
+const STORED_POLL: Duration = Duration::from_millis(50);
 
 /// How a chat's turn is reached while its task runs.
 struct Running {
@@ -200,6 +205,16 @@ struct Begun {
     config: String,
 }
 
+/// `work` on `database`, off the async threads.
+async fn blocking<T: Send + 'static>(
+    database: &Database,
+    work: impl FnOnce(&Database) -> Result<T, Error> + Send + 'static,
+) -> Result<T, String> {
+    let database = database.clone();
+    let done = tokio::task::spawn_blocking(move || work(&database)).await;
+    done.map_err(|error| error.to_string())?.map_err(|error| error.to_string())
+}
+
 impl ChatTurns {
     pub fn new(
         chats: ChatDatabase,
@@ -316,7 +331,7 @@ impl ChatTurns {
             return Err("The chat belongs to a different workspace.".into());
         }
         let no_session = "Send a message first: the agent has no session for this chat yet.";
-        let name = turn_settings::session_provider(&stored)?.ok_or(no_session)?;
+        let (name, _) = turn_settings::chat_session(&stored)?.ok_or(no_session)?;
         let provider = self.0.provider(&name).ok_or("The chat's agent does not run here.")?;
         if let Some(app) = provider.terminal(chat, None, heard.clone()).await? {
             return Ok(app);
@@ -354,6 +369,58 @@ impl ChatTurns {
         let app = provider.terminal(chat, Some(&turn), heard).await;
         tools.end().await;
         app?.ok_or_else(|| "The agent's process has ended.".to_owned())
+    }
+
+    /// The chat of `session`, which the terminal of `chat` is on now: `chat` itself,
+    /// the one that has the session, or a new one like `chat` that begins with
+    /// `text`. Another one has the agent's process and the terminal from now on,
+    /// and `chat` a process of its own from its next turn on. Whoever calls keeps
+    /// other terminals of `chat` from opening meanwhile.
+    pub(crate) async fn chat_of_session(
+        &self,
+        chat: &str,
+        session: &str,
+        text: &str,
+    ) -> Result<String, String> {
+        let (name, own) = turn_settings::chat_session(&self.0.chat(chat).await?)?
+            .ok_or("The chat has no session any more.")?;
+        if own == session {
+            return Ok(chat.to_owned());
+        }
+        let provider = self.0.provider(&name).ok_or("The chat's agent does not run here.")?;
+        let (node, _) = self.0.node.get().ok_or("The CoC server is still starting.")?;
+        let database = turn_writes::database(&self.0.chats)?;
+        let (of, from) = (session.to_owned(), chat.to_owned());
+        let known = blocking(&database, move |database| chat_on_session(database, &from, &of));
+        let known = known.await?;
+        let change = if known.is_some() { "updated" } else { "added" };
+        let to = known.clone().unwrap_or_else(|| new_chat_id(now_millis()));
+        // Until the chat's last reply is stored.
+        loop {
+            while self.is_running(chat) || self.is_running(&to) {
+                tokio::time::sleep(STORED_POLL).await;
+            }
+            provider.leave(&to).await;
+            provider.let_go(chat).await?;
+            let running = self.0.running();
+            // A message of a chat's own may have begun a turn meanwhile.
+            if !running.contains_key(chat) && !running.contains_key(&to) {
+                provider.hand_over(chat, &to, session)?;
+                self.0.agent_tools.hand_over(chat, &to);
+                break;
+            }
+        }
+        if known.is_none() {
+            let (from, new) = (chat.to_owned(), to.clone());
+            let (session, text) = (session.to_owned(), text.to_owned());
+            let now = iso_from_millis(now_millis());
+            let begin = move |database: &Database| {
+                begin_session(database, &from, &new, &session, &text, &now)
+            };
+            blocking(&database, begin).await?;
+        }
+        rpc::send_event(node, "chat-changed", &json!({ "chatId": to, "change": change })).await;
+        Ok(to)
     }
 
     /// What runs the turns of the provider `name`, when they run here.
@@ -627,11 +694,11 @@ impl ChatRunner {
         };
         let mut ask = Ask::new(turn, chat)?;
         ask.turn.provider = ask.payload["provider"].as_str().unwrap_or_default().to_owned();
-        let has_message = |provider: String| {
-            let provider = self.turns.provider(&provider);
-            provider.is_some_and(|provider| provider.has_message(&ask.turn.process_id, ask.text()))
-        };
-        ask.from_terminal = turn_settings::session_provider(&ask.chat)?.is_some_and(has_message);
+        ask.from_terminal =
+            turn_settings::chat_session(&ask.chat)?.is_some_and(|(provider, session)| {
+                let provider = self.turns.provider(&provider);
+                provider.is_some_and(|provider| provider.has_message(&session, ask.text()))
+            });
         Ok(ask)
     }
 

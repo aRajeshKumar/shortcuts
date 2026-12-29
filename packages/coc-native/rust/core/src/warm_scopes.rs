@@ -324,6 +324,21 @@ impl WarmScopes {
         (removed.map(|entry| entry.generation), changes)
     }
 
+    /// The client of `from` is `to`'s from now on, with its holds and without its
+    /// pin. False, and nothing changes, when `from` has none or `to` has one.
+    pub fn rename(&mut self, from: &str, to: &str) -> (bool, Vec<StatusChange>) {
+        let mut changes = Vec::new();
+        if self.index(to).is_some() {
+            return (false, changes);
+        }
+        let Some(entry) = self.entry_mut(from) else { return (false, changes) };
+        entry.key = to.to_owned();
+        entry.pinned_at = None;
+        self.notify(from, &mut changes);
+        self.notify(to, &mut changes);
+        (true, changes)
+    }
+
     /// The earliest idle deadline, if any.
     pub fn next_deadline(&self) -> Option<f64> {
         self.entries.iter().filter_map(|entry| entry.idle_deadline).reduce(f64::min)

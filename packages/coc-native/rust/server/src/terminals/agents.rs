@@ -1,7 +1,9 @@
 //! An agent's own terminal beside its chat ([`ChatTurns::terminal`]), one per
 //! chat: every page that opens it sees the same one. It ends with its program,
 //! when a page closes it, and [`UNWATCHED`] after the last page has left.
-//! Nothing of it is saved. What a person writes there is sent to the chat.
+//! Nothing of it is saved. What a person writes there is sent to the chat. Once
+//! they write in another session of the agent (`/new`), the terminal is the one of
+//! that session's chat, and the pages are told (`terminal-chat`).
 
 use std::collections::HashSet;
 use std::sync::{Arc, OnceLock};
@@ -13,7 +15,7 @@ use serde_json::{json, Value};
 use super::{attach, error, reply, size, Program, State, Terminals, INHERITED_VARS};
 use crate::chat_delivery::ChatLocks;
 use crate::chat_runner::ChatTurns;
-use crate::chat_turns::{Heard, TerminalApp};
+use crate::chat_turns::{Heard, TerminalApp, Written};
 use crate::services::chat_service::SEND_MESSAGE;
 use crate::services::{Answer, Codec, Registry};
 use coc_native_core::terminal_sessions::TerminalRegistry;
@@ -41,7 +43,7 @@ pub(super) struct App {
 
 impl Agents {
     /// Send the chat what a person wrote in its terminal; whether it has it.
-    async fn send(&self, repo: &str, chat: &str, name: &str, text: &str) -> bool {
+    async fn send(&self, repo: &str, chat: &str, Written { name, text, .. }: &Written) -> bool {
         let send = self.served.get().and_then(|served| served.get()?.handler(SEND_MESSAGE));
         let Some(send) = send else { return false };
         let body = json!({
@@ -85,7 +87,53 @@ fn running(state: &State, chat: &str) -> Option<String> {
     apps.find(|(id, _)| registry.get(id).is_some()).map(|(id, _)| id.clone())
 }
 
+/// Where the messages of one terminal go.
+struct Writer {
+    terminals: Terminals,
+    agents: Arc<Agents>,
+    repo: String,
+    /// The chat the terminal is beside.
+    chat: tokio::sync::Mutex<String>,
+}
+
+impl Writer {
+    /// Send the message to the chat of its session.
+    async fn send(&self, written: &Written) -> bool {
+        let mut chat = self.chat.lock().await;
+        let Some(turns) = self.agents.turns.get() else { return false };
+        let to = {
+            let (_opening, _) = self.agents.opening.hold(&chat).await;
+            let to = turns.chat_of_session(&chat, &written.session, &written.text).await;
+            if let Some(to) = to.as_ref().ok().filter(|to| **to != *chat) {
+                self.terminals.now_of(&self.repo, &chat, to);
+            }
+            to
+        };
+        match to {
+            Ok(to) => *chat = to,
+            Err(error) => {
+                eprintln!("[coc-server] chat {chat}: its terminal's session has no chat: {error}");
+                return false;
+            }
+        }
+        self.agents.send(&self.repo, &chat, written).await
+    }
+}
+
 impl Terminals {
+    /// The terminal of the chat `from` is the one of `to` now.
+    fn now_of(&self, repo: &str, from: &str, to: &str) {
+        let mut state = self.state();
+        let Some(id) = running(&state, from) else { return };
+        if let Some(app) = state.apps.get_mut(&id) {
+            to.clone_into(&mut app.chat);
+        }
+        let moved = json!({
+            "type": "terminal-chat", "sessionId": id, "workspaceId": repo, "chatId": to,
+        });
+        state.tell(&id, &moved);
+    }
+
     pub fn of_agents() -> Self {
         Self { agents: Some(Arc::default()), ..Self::default() }
     }
@@ -117,10 +165,15 @@ impl Terminals {
         let started = async {
             let size = size(&asked, true)?;
             let turns = agents.turns.get().ok_or("The CoC server is still starting.")?;
-            let (sender, of) = (Arc::clone(&agents), (repo.clone(), chat.clone()));
-            let heard: Heard = Arc::new(move |name, text| {
-                let (sender, (repo, chat)) = (Arc::clone(&sender), of.clone());
-                Box::pin(async move { sender.send(&repo, &chat, &name, &text).await })
+            let writer = Arc::new(Writer {
+                terminals: self.clone(),
+                agents: Arc::clone(&agents),
+                repo: repo.clone(),
+                chat: tokio::sync::Mutex::new(chat.clone()),
+            });
+            let heard: Heard = Arc::new(move |written| {
+                let writer = Arc::clone(&writer);
+                Box::pin(async move { writer.send(&written).await })
             });
             let (program, held) = program(turns.terminal(&repo, &chat, heard).await?);
             let mut state = self.state();
@@ -209,6 +262,26 @@ mod tests {
         let (_, gone) = open(&terminals, "exit 3");
         gone.recv_timeout(Duration::from_secs(20)).unwrap();
         assert!(running(&terminals.state(), "chat").is_none());
+    }
+
+    #[tokio::test]
+    async fn a_terminal_that_went_on_is_the_other_chats() {
+        let terminals = Terminals::of_agents();
+        let (id, gone) = open(&terminals, "read x");
+        let (send, mut told) = tokio::sync::mpsc::unbounded_channel();
+        let page = super::super::Client { send, sessions: [id.clone()].into() };
+        terminals.state().clients.insert(1, page);
+        terminals.now_of("ws", "chat", "new");
+        let message: Value =
+            serde_json::from_str(told.recv().await.unwrap().to_text().unwrap()).unwrap();
+        let expected = json!({
+            "type": "terminal-chat", "sessionId": id, "workspaceId": "ws", "chatId": "new",
+        });
+        assert_eq!(message, expected);
+        assert_eq!(running(&terminals.state(), "new"), Some(id.clone()));
+        assert_eq!(running(&terminals.state(), "chat"), None);
+        tokio::task::spawn_blocking(move || terminals.destroy(&id)).await.unwrap();
+        gone.recv_timeout(Duration::from_secs(20)).unwrap();
     }
 
     #[tokio::test(start_paused = true)]

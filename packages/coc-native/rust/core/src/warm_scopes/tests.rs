@@ -299,3 +299,20 @@ fn keys_are_independent() {
     assert_eq!(path, AcquirePath::Cold);
     assert!(scopes.is_warm("copilot\0/repo") && !scopes.is_warm("codex\0/repo"));
 }
+
+#[test]
+fn a_renamed_client_keeps_its_holds_and_loses_its_pin() {
+    let mut scopes = WarmScopes::new(TTL, 2.0);
+    let generation = park(&mut scopes, "a", true, 0.0);
+    park(&mut scopes, "b", false, 0.0);
+    scopes.acquire("a", true, 1.0);
+    assert_eq!(scopes.rename("a", "b"), (false, vec![]), "b has one");
+    assert_eq!(scopes.rename("none", "c"), (false, vec![]));
+    let changes = vec![change("a", WarmStatus::Cold), change("c", WarmStatus::Active)];
+    assert_eq!(scopes.rename("a", "c"), (true, changes));
+    assert_eq!(scopes.release("c", true, 2.0).0, ReleaseAction::Park);
+    assert_eq!(scopes.take_due(2.0 + TTL), ["b", "c"]);
+    let (again, path, _) = scopes.acquire("c", false, 3.0);
+    assert_eq!((again, path), (generation, AcquirePath::Hit));
+    assert_eq!(scopes.acquire("a", false, 3.0).1, AcquirePath::Cold);
+}

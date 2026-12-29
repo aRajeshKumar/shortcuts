@@ -43,7 +43,10 @@ beforeEach(() => {
     terminals.shown = [];
     applyRuntimeConfigPatch({ terminalEnabled: true, chatAgentTerminalEnabled: true });
 });
-afterEach(cleanup);
+afterEach(() => {
+    cleanup();
+    location.hash = '';
+});
 
 describe('a chat\'s own terminal', () => {
     it('opens from the menu of a Codex chat, on that chat', async () => {
@@ -75,6 +78,34 @@ describe('a chat\'s own terminal', () => {
         await openMenu();
         expect(screen.getByTestId('unified-panel-open-terminal')).toBeInTheDocument();
         expect(screen.queryByTestId('unified-panel-open-chat-terminal')).not.toBeInTheDocument();
+    });
+
+    it('goes along to the chat of a session begun in it', async () => {
+        publish('one', 'codex');
+        const view = render(panel('one'));
+        await openMenu();
+        await userEvent.click(screen.getByTestId('unified-panel-open-chat-terminal'));
+        act(() => terminals.shown[0].onChatChange?.('new/one'));
+        expect(location.hash).toBe(`#repos/${WS}/activity/new%2Fone`);
+        expect(screen.queryByTestId('agent-terminal')).not.toBeInTheDocument();
+        // Until the page has the chat, it may name another process.
+        publishChatAutomationChat(WS, 'new/one', { ownerWorkspaceId: WS, processId: 'none', provider: 'codex' });
+        view.rerender(panel('new/one'));
+        act(() => terminals.shown.at(-1)?.onOpenFailed?.());
+        expect(screen.getByTestId('agent-terminal')).toHaveTextContent('none ended');
+        act(() => publish('new/one', 'codex'));
+        expect(screen.getByTestId('agent-terminal')).toHaveTextContent(/^process-new\/one$/);
+
+        // Back to the first chat, whose terminal was opened again since.
+        view.rerender(panel('one'));
+        await openMenu();
+        await userEvent.click(screen.getByTestId('unified-panel-open-chat-terminal'));
+        view.rerender(panel('new/one'));
+        location.hash = '';
+        act(() => terminals.shown.find(shown => shown.agentChatId === 'process-new/one')?.onChatChange?.('one'));
+        expect(location.hash).toBe(`#repos/${WS}/activity/one`);
+        view.rerender(panel('one'));
+        expect(screen.getAllByTestId('agent-terminal')).toHaveLength(1);
     });
 
     it.each(['onExit', 'onOpenFailed'] as const)('opens again after %s', async ended => {

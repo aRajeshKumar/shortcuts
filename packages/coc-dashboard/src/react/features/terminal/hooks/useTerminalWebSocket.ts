@@ -41,6 +41,8 @@ export type TerminalServerMessage =
     | { type: 'terminal-exit'; sessionId: string; exitCode: number; signal?: number }
     | { type: 'terminal-error'; sessionId: string | null; message: string }
     | { type: 'terminal-replay'; sessionId: string; data: string; truncated: boolean }
+    /** The agent's terminal went on to another session (`/new`), whose chat is `chatId`. */
+    | { type: 'terminal-chat'; sessionId: string; workspaceId: string; chatId: string }
     /**
      * Synthesized client-side (never sent by the server): a one-line status note for the user, e.g. the AC-07
      * fallback when a reattach finds the session gone and a fresh shell is spawned instead.

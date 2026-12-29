@@ -344,6 +344,23 @@ pub fn update_workspace_json(
     Ok(workspace::get_workspace_row(database, id)?.map(|row| domain::workspace_json(&row)))
 }
 
+/// The metadata of a chat that a session begun in its terminal has too.
+const SESSION_SETTINGS: [&str; 13] = [
+    "type",
+    "mode",
+    "provider",
+    "workspaceId",
+    "model",
+    "reasoningEffort",
+    "effortTier",
+    "afterEffortTier",
+    "customModelEffort",
+    "afterCustomModelEffort",
+    "browserMode",
+    "chatStyle",
+    "timeZone",
+];
+
 /// Options of [`fork_process`].
 #[derive(Clone, Debug, Default)]
 pub struct ForkOptions {
@@ -453,6 +470,55 @@ pub fn fork_process(
         get_process_json(database, new_id)?
             .ok_or_else(|| Error::InvalidArgument(format!("Forked process not found: {new_id}")))
     })
+}
+
+/// The chat in the workspace of `chat` that goes on with the provider's `session`.
+pub fn chat_on_session(database: &Database, chat: &str, session: &str) -> Result<Option<String>> {
+    let row = database
+        .prepare(
+            "SELECT id FROM processes WHERE sdk_session_id = ? AND workspace_id = \
+             (SELECT workspace_id FROM processes WHERE id = ?) ORDER BY start_time DESC LIMIT 1",
+        )
+        .get(&positional(vec![text(session), text(chat)]))?;
+    Ok(row.and_then(|row| text_column(&row, "id").map(str::to_owned)))
+}
+
+/// Create the chat `new_id` like `source_id`, with no messages yet, for a `session`
+/// that began with `first` in the terminal of `source_id`. What the source is
+/// set to comes along; what it is about or has done does not.
+pub fn begin_session(
+    database: &Database,
+    source_id: &str,
+    new_id: &str,
+    session: &str,
+    first: &str,
+    now: &str,
+) -> Result<()> {
+    let source = process::get_process_row(database, source_id)?
+        .ok_or_else(|| Error::InvalidArgument(format!("Source process not found: {source_id}")))?;
+    let mut metadata = metadata_object(&source);
+    metadata.entries.retain(|(key, _)| SESSION_SETTINGS.contains(&key.as_str()));
+    let preview = build_prompt_preview(&first.encode_utf16().collect::<Vec<_>>());
+    let mut row = Row::new();
+    for (name, value) in [
+        ("id", text(new_id)),
+        ("workspace_id", copied(&source, "workspace_id")),
+        ("type", copied(&source, "type")),
+        ("prompt_preview", Value::Text(String::from_utf16_lossy(&preview))),
+        ("status", text("completed")),
+        ("start_time", text(now)),
+        ("end_time", text(now)),
+        ("last_event_at", text(now)),
+        ("metadata", Value::Text(metadata.write())),
+        ("backend", copied(&source, "backend")),
+        ("working_directory", copied(&source, "working_directory")),
+        ("sdk_session_id", text(session)),
+        ("stale", Value::Integer(0)),
+        ("archived", Value::Integer(0)),
+    ] {
+        row.insert(name.into(), value);
+    }
+    process::insert_process(database, &row, &[])
 }
 
 /// Finish the move of `from` to its copy `to`, which [`fork_process`] made, in

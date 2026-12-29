@@ -47,6 +47,12 @@ static CHECKLIST_TOOL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(r"(?:^|__|-)(?:{names})$")).expect("a pattern")
 });
 
+/// An id for a chat that no task starts.
+pub(crate) fn new_chat_id(now: i64) -> String {
+    let random = uuid::Uuid::new_v4().simple().to_string();
+    format!("queue_{now}-{}", &random[..7])
+}
+
 /// What a chat's row needs of its workspace.
 #[derive(Default)]
 pub struct Workspace {

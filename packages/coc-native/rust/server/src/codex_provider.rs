@@ -44,7 +44,10 @@
 //!   that Codex's own terminal can work in the same session ([`terminal`]). A
 //!   message written there has its turn in the chat like any other, which takes
 //!   over what Codex already does; one that joined a reply is only stored. A
-//!   command is approved on either side, and Esc there is a stop.
+//!   command is approved on either side, and Esc there is a stop. A session begun
+//!   there (`/new`) gets a chat of its own with the process
+//!   ([`Provider::hand_over`]); the process starts with the thread config too, or
+//!   such a session would be without CoC's tools.
 //! - A chat of a sandbox in WSL has its process there ([`crate::wsl_agent`]),
 //!   on this computer's Codex config and sessions.
 //!
@@ -116,6 +119,10 @@ pub const NOTHING_TO_WAIT_FOR: &str =
 const JOINED_EARLIER: &str = "Codex read this message while it wrote the reply above.";
 /// How long a wait for nothing runs before it is told so (`COC_CODEX_IDLE_WAIT_MS`).
 const IDLE_WAIT_MS: f64 = 30_000.0;
+/// How long Codex may take to let go of a thread.
+const LEAVE_TIMEOUT: Duration = Duration::from_secs(15);
+/// The variable a shared process reads the token of CoC's tools from.
+const TOOLS_TOKEN_VAR: &str = "COC_LLM_TOOLS_TOKEN";
 /// How long the look for running sub-agents may take.
 const CHILDREN_TIMEOUT: Duration = Duration::from_secs(10);
 /// Variables a provider's process never gets: the owner switches are for this
@@ -287,6 +294,28 @@ fn thread_config(
         config.insert("mcp_servers".into(), servers);
     }
     Ok((!config.is_empty()).then(|| Value::Object(config).to_string()))
+}
+
+/// `config` as arguments of a process: what the sessions load with that Codex's
+/// own terminal begins there. The token of CoC's `tools` is not one of them.
+fn config_args(config: &str, tools: Option<&CocTools>) -> Vec<String> {
+    let mut config: Map<String, Value> = serde_json::from_str(config).unwrap_or_default();
+    config.remove("mcp_servers");
+    let mut settings: Vec<(String, Value)> = config.into_iter().collect();
+    if let Some(tools) = tools.filter(|tools| !tools.names.is_empty()) {
+        let mut server = tools_config(tools)[COC_LLM_TOOLS_MCP_SERVER_NAME].take();
+        server["http_headers"].take();
+        for (key, value) in server.as_object_mut().into_iter().flat_map(std::mem::take) {
+            settings.push((format!("mcp_servers.{COC_LLM_TOOLS_MCP_SERVER_NAME}.{key}"), value));
+        }
+        let headers =
+            format!("mcp_servers.{COC_LLM_TOOLS_MCP_SERVER_NAME}.env_http_headers.Authorization");
+        settings.push((headers, TOOLS_TOKEN_VAR.into()));
+    }
+    // JSON's strings, numbers and lists are TOML's.
+    let one_value = |value: &Value| !value.is_null() && !value.is_object();
+    let settings = settings.into_iter().filter(|(_, value)| one_value(value));
+    settings.flat_map(|(key, value)| ["-c".to_owned(), format!("{key}={value}")]).collect()
 }
 
 /// The input of a turn: text, or text and images.
@@ -506,8 +535,9 @@ impl Turn<'_> {
                 message = steers.recv(), if steerable => {
                     match message {
                         // It came from there.
-                        Some(message) if self.terminals.is_there(&self.chat, &message.text) => {
-                            let said = self.terminals.take(&self.chat, &message.text, Some(false));
+                        Some(message) if self.said_there(&message.text) => {
+                            let thread = self.thread.as_deref().unwrap_or_default();
+                            let said = self.terminals.take(thread, &message.text, Some(false));
                             let _ = message.taken.send(said.is_some());
                         }
                         Some(message) => {
@@ -609,6 +639,11 @@ impl Turn<'_> {
                 Out::Inventory | Out::Chunk(_) | Out::Tool(_) | Out::Ping => {}
             }
         }
+    }
+
+    /// Whether `text` is a message that the terminal gave Codex.
+    fn said_there(&self, text: &str) -> bool {
+        self.thread.as_ref().is_some_and(|thread| self.terminals.is_there(thread, text))
     }
 
     /// The one check, when the agent's wait changes or a message of the
@@ -721,6 +756,8 @@ struct Setup {
     wsl: Option<Arc<WslAgent>>,
     cwd: Option<String>,
     attachments: Vec<Value>,
+    /// How Codex starts, and how the process of the chat does.
+    codex: CodexAppServerSpawnOptions,
     spawn: CodexAppServerSpawnOptions,
     launch: Launch,
     config: Option<String>,
@@ -773,7 +810,7 @@ impl CodexProvider {
         if wsl.is_none() {
             launch.env.extend(agent_git::env_of(&self.chats));
         }
-        let spawn = launch.spawn(proxy, env.as_ref(), wsl.as_deref())?;
+        let mut spawn = launch.spawn(proxy, env.as_ref(), wsl.as_deref())?;
         let config = thread_config(settings, turn.tools.as_ref(), wsl.as_deref())?;
         let skills = find_effective_skills_folder(&turn.prompt.skill_directories);
         // As Codex opens them.
@@ -791,7 +828,14 @@ impl CodexProvider {
         };
         let shared = settings.terminal && settings.keep_warm && wsl.is_none();
         let launch = Launch { args: spawn.prefix_args.clone(), env, shared };
-        Ok(Setup { wsl, cwd, attachments, spawn, launch, config, skill_roots, options })
+        let codex = spawn.clone();
+        if let Some(config) = config.as_deref().filter(|_| shared) {
+            spawn.prefix_args.extend(config_args(config, turn.tools.as_ref()));
+            let token = turn.tools.as_ref().map(|tools| format!("Bearer {}", tools.token));
+            let env = spawn.env.get_or_insert_default();
+            env.extend(token.map(|token| (TOOLS_TOKEN_VAR.to_owned(), token)));
+        }
+        Ok(Setup { wsl, cwd, attachments, codex, spawn, launch, config, skill_roots, options })
     }
 
     /// The process for `turn`.
@@ -818,7 +862,8 @@ impl CodexProvider {
             Err(message) => return failed(message),
         };
         // The terminal gave Codex this message, so a turn that runs has it.
-        let said = self.terminals.take(&turn.ask.turn.process_id, turn.ask.text(), None);
+        let said = settings.session_id.as_deref();
+        let said = said.and_then(|session| self.terminals.take(session, turn.ask.text(), None));
         if said.as_ref().is_some_and(|said| said.starts.is_none()) {
             let joined = JOINED_EARLIER.to_owned();
             return Reply { text: joined, error: None, ..failed(String::new()) };
@@ -836,7 +881,7 @@ impl CodexProvider {
             // Another config would end the terminal's turn.
             setup.configure(&client);
         }
-        let Setup { wsl, cwd, attachments, spawn, options, .. } = setup;
+        let Setup { wsl, cwd, attachments, codex, spawn, options, .. } = setup;
         let model = options.model.clone();
         let guard = links.guard.clone();
         let message = turn.prompt.system_message.as_ref();
@@ -855,11 +900,7 @@ impl CodexProvider {
             rollout.compactions.begin(path.as_deref(), resumed);
         })
         .await;
-        lease.set_thread(Thread {
-            id: session.clone(),
-            spawn: spawn.clone(),
-            options: options.clone(),
-        });
+        lease.set_thread(Thread { id: session.clone(), spawn: codex, options: options.clone() });
         let start = TurnStart {
             spawn,
             thread_id: session.clone(),
@@ -1037,7 +1078,7 @@ impl Provider for CodexProvider {
     ) -> Result<Option<TerminalApp>, String> {
         let Some(turn) = turn else {
             let Some(lease) = self.clients.join(chat) else { return Ok(None) };
-            return self.terminals.app(chat, lease, heard).map(Some);
+            return self.terminals.app(lease, heard).map(Some);
         };
         let setup = self.setup(turn).await?;
         if setup.wsl.is_some() {
@@ -1053,18 +1094,31 @@ impl Provider for CodexProvider {
             return Err("Codex's terminal needs a Codex process that stays between replies: COC_WARM_CLIENT_TTL_MS is 0.".into());
         }
         setup.configure(&client);
-        let Setup { spawn, options, .. } = setup;
-        let load = client.load_thread(spawn.clone(), session.clone(), options.clone()).await;
+        let Setup { codex, spawn, options, .. } = setup;
+        let load = client.load_thread(spawn, session.clone(), options.clone()).await;
         if let Err(message) = load.unwrap_or_else(|_| Err("Codex's process has ended.".into())) {
             lease.release(false).await;
             return Err(message);
         }
-        lease.set_thread(Thread { id: Some(session), spawn, options });
-        self.terminals.app(chat, lease, heard).map(Some)
+        lease.set_thread(Thread { id: Some(session), spawn: codex, options });
+        self.terminals.app(lease, heard).map(Some)
     }
 
-    fn has_message(&self, chat: &str, text: &str) -> bool {
-        self.terminals.is_there(chat, text)
+    fn has_message(&self, session: &str, text: &str) -> bool {
+        self.terminals.is_there(session, text)
+    }
+
+    async fn let_go(&self, chat: &str) -> Result<(), String> {
+        let lease = self.clients.join(chat).ok_or("The chat's Codex process has ended.")?;
+        let thread = lease.thread().and_then(|thread| thread.id).unwrap_or_default();
+        let left = tokio::time::timeout(LEAVE_TIMEOUT, lease.client().leave_thread(thread)).await;
+        lease.release(true).await;
+        let left = left.map_err(|_| "Codex still works on the session before.")?;
+        left.unwrap_or(Ok(()))
+    }
+
+    fn hand_over(&self, from: &str, to: &str, session: &str) -> Result<(), String> {
+        self.clients.rename(from, to, session)
     }
 
     async fn leave(&self, chat: &str) {

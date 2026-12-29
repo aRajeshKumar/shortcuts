@@ -20,7 +20,15 @@ impl Terminal {
         stream.set_read_timeout(Some(WAIT)).unwrap();
         let request = ClientRequestBuilder::new(at.url.parse().unwrap())
             .with_header("Authorization", format!("Bearer {}", at.token));
-        Self(client(request, stream).expect("let in").0)
+        let mut terminal = Self(client(request, stream).expect("let in").0);
+        terminal.resume("t");
+        terminal
+    }
+
+    fn resume(&mut self, thread: &str) {
+        self.send(&format!(
+            r#"{{"id":4,"method":"thread/resume","params":{{"threadId":"{thread}"}}}}"#
+        ));
     }
 
     fn send(&mut self, message: &str) {
@@ -28,10 +36,23 @@ impl Terminal {
     }
 
     fn turn(&mut self, text: &str) {
+        self.turn_on("t", text);
+    }
+
+    fn turn_on(&mut self, thread: &str, text: &str) {
         let text = Json::Str(text.into()).stringify();
         self.send(&format!(
-            r#"{{"id":1,"method":"turn/start","params":{{"threadId":"t","input":[{{"type":"text","text":{text}}}]}}}}"#
+            r#"{{"id":1,"method":"turn/start","params":{{"threadId":"{thread}","input":[{{"type":"text","text":{text}}}]}}}}"#
         ));
+    }
+
+    /// `/new`: the id of the new session.
+    fn begin(&mut self) -> String {
+        self.send(r#"{"id":3,"method":"thread/start","params":{}}"#);
+        let started = self.until("thread/started");
+        self.send(r#"{"id":5,"method":"thread/unsubscribe","params":{"threadId":"t"}}"#);
+        let thread = started.get("params").and_then(|params| params.get("thread"));
+        thread.and_then(|thread| thread.get("id")).and_then(Json::as_str).unwrap().to_owned()
     }
 
     /// The next message of `method`.
@@ -70,7 +91,7 @@ fn adopt(client: &CodexClient, said: &Said, approval_policy: Option<&str>) -> Ru
             let _ = tx.send(output);
         }
     });
-    Run::new(client.adopt_turn("t".into(), turn, options, sink), rx)
+    Run::new(client.adopt_turn(said.thread.clone(), turn, options, sink), rx)
 }
 
 fn hear(said: &mpsc::Receiver<Said>) -> Said {
@@ -176,4 +197,53 @@ fn closing_the_process_forgets_where_it_was() {
     client.wait_closed().unwrap();
     assert_eq!(client.shared_at(), None);
     while terminal.0.read().is_ok() {}
+}
+
+#[test]
+fn a_new_session_of_the_terminal_is_heard_from_its_first_message() {
+    let Some(fake) = Fake::new() else { return };
+    let (client, mut terminal, said) = open(&fake);
+    let new = terminal.begin();
+    // It starts work before the client can hear of it.
+    terminal.turn_on(&new, "write slowly");
+    let first = hear(&said);
+    assert_eq!((first.thread.as_str(), first.text.as_str()), (new.as_str(), "write slowly"));
+    let taken = adopt(&client, &first, None);
+    let turn = first.starts.clone().unwrap();
+    terminal.send(&format!(
+        r#"{{"id":2,"method":"turn/interrupt","params":{{"threadId":"{new}","turnId":"{turn}"}}}}"#
+    ));
+    let (events, end) = taken.finish();
+    assert_eq!(end, Err(ABORTED.into()));
+    let deltas: Vec<_> =
+        events.iter().filter(|event| event.stringify().contains("a fox found")).collect();
+    assert!(!deltas.is_empty(), "what was written so far: {events:?}");
+    // It works as the chat's did.
+    assert_eq!(fake.count("thread/settings/update"), 1);
+    terminal.turn_on(&new, "again");
+    assert_eq!(hear(&said).thread, new);
+    let (events, end) = start(&client, &fake, Some(&new), "from the chat").finish();
+    assert_eq!((reply_text(&events), end), ("echo: from the chat".into(), Ok(())));
+
+    // The old one is left to others, and heard again once the terminal is back there.
+    assert_eq!(block(client.leave_thread("t".into())), Ok(()));
+    terminal.resume("t");
+    terminal.turn("back here");
+    let back = hear(&said);
+    assert_eq!((back.thread.as_str(), back.text.as_str()), ("t", "back here"));
+    assert_eq!(fake.count("spawn"), 1);
+}
+
+#[test]
+fn an_approval_of_a_new_session_that_is_already_open_can_be_answered() {
+    let Some(fake) = Fake::new() else { return };
+    let (client, mut terminal, said) = open(&fake);
+    let new = terminal.begin();
+    terminal.turn_on(&new, "approve this");
+    let first = hear(&said);
+    let taken = adopt(&client, &first, Some(ASKING_POLICY));
+    let approval = approval_id(&taken.approval());
+    client.answer_approval(taken.id, approval, true);
+    let (events, end) = taken.finish();
+    assert_eq!((reply_text(&events), end), ("decision:accept".into(), Ok(())));
 }

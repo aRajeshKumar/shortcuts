@@ -31,6 +31,7 @@ use super::{failed, Answer, Code, ConnectError, Registry};
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::values::timestamp;
 use crate::chat_messages::Read;
+use crate::chats::new_chat_id;
 use crate::rpc::{send_event, Upstream};
 
 pub const LIST: &str = "coc.v1.ChatService/ListCopilotCliSessions";
@@ -183,8 +184,7 @@ impl Sessions {
             return Ok(ImportCopilotCliSessionResponse { chat_id, created: false });
         }
         let now = now_millis();
-        let random = uuid::Uuid::new_v4().simple().to_string();
-        let chat_id = format!("queue_{now}-{}", &random[..7]);
+        let chat_id = new_chat_id(now);
         let chat = NewChat {
             id: chat_id.clone(),
             workspace_id: req.repo_id.clone(),

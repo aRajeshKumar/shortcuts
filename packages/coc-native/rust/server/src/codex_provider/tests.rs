@@ -17,7 +17,7 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::WebSocketStream;
 
 use super::*;
-use crate::chat_turns::{Ask, McpTokens, Prompt};
+use crate::chat_turns::{Ask, McpTokens, Prompt, Written};
 use crate::turn_guard::tests::Answers as Approves;
 use crate::turn_guard::{Approvals, Approver, Decision};
 use crate::turns::Turn as Task;
@@ -86,17 +86,21 @@ impl Host {
         };
         let chats = ChatDatabase::default();
         chats.open(&data.path().to_string_lossy()).unwrap();
-        let chat = json!({
-            "id": "chat", "type": "chat", "promptPreview": "Hi", "fullPrompt": "Hi",
-            "status": "running", "startTime": "2026-01-01T00:00:00.000Z",
-            "metadata": { "workspaceId": "w" },
-        });
+        let chat = |id: &str| {
+            json!({
+                "id": id, "type": "chat", "promptPreview": "Hi", "fullPrompt": "Hi",
+                "status": "running", "startTime": "2026-01-01T00:00:00.000Z",
+                "metadata": { "workspaceId": "w" },
+            })
+        };
         let turns = json!([{
             "role": "user", "content": "Hi", "timestamp": "2026-01-01T00:00:01.000Z",
             "turnIndex": 0, "timeline": [],
         }]);
         let database: Database = chats.get().unwrap();
-        insert_process_json(&database, &chat.to_string(), &turns.to_string()).unwrap();
+        for id in ["chat", "new"] {
+            insert_process_json(&database, &chat(id).to_string(), &turns.to_string()).unwrap();
+        }
         let provider = CodexProvider::new(launch, chats.clone(), WslAgents::for_process().unwrap());
         Self { chats, provider, data }
     }
@@ -148,13 +152,14 @@ impl Host {
         asks: Arc<dyn Approver>,
         approver: Arc<Approves>,
     ) -> Running {
-        self.chats.live_turns().begin("chat");
+        let chat = turn.ask.turn.process_id.clone();
+        self.chats.live_turns().begin(&chat);
         let (events, sent) = mpsc::unbounded_channel();
         let (steers, steered) = mpsc::unbounded_channel();
         let cancel = CancellationToken::new();
         let guard = Guard {
             enabled: turn.settings.guard_commands,
-            chat: "chat".into(),
+            chat,
             approvals: Approvals::default(),
             approver: turn.settings.attended.then_some(asks),
             events: events.clone(),
@@ -712,7 +717,9 @@ fn a_wait_that_names_agents_only_waits_unless_one_of_them_runs() {
 struct Typed {
     socket: WebSocketStream<TcpStream>,
     /// The messages that were given to the chat.
-    heard: mpsc::UnboundedReceiver<String>,
+    heard: mpsc::UnboundedReceiver<Written>,
+    /// The session it is on.
+    session: String,
     app: TerminalApp,
 }
 
@@ -728,8 +735,8 @@ impl Host {
     /// Open the terminal; the chat takes its messages if it `takes`.
     async fn terminal(&self, turn: Option<&Prepared>, takes: bool) -> Option<Typed> {
         let (told, heard) = mpsc::unbounded_channel();
-        let hear: Heard = Arc::new(move |_, text| {
-            let _ = told.send(text);
+        let hear: Heard = Arc::new(move |written| {
+            let _ = told.send(written);
             Box::pin(async move { takes })
         });
         let app = self.provider.terminal("chat", turn, hear).await.unwrap()?;
@@ -744,7 +751,10 @@ impl Host {
         let request = ClientRequestBuilder::new(url.parse().unwrap())
             .with_header("Authorization", format!("Bearer {token}"));
         let (socket, _) = tokio_tungstenite::client_async(request, stream).await.unwrap();
-        Some(Typed { socket, heard, app })
+        let mut typed = Typed { socket, heard, session: "thread-1".into(), app };
+        let params = json!({ "threadId": typed.session });
+        typed.send(json!({ "id": 2, "method": "thread/resume", "params": params })).await;
+        Some(typed)
     }
 }
 
@@ -759,15 +769,18 @@ impl Typed {
         let (method, params) = match into {
             Some(turn) => (
                 "turn/steer",
-                json!({ "threadId": "thread-1", "expectedTurnId": turn, "input": input }),
+                json!({ "threadId": self.session, "expectedTurnId": turn, "input": input }),
             ),
-            None => ("turn/start", json!({ "threadId": "thread-1", "input": input })),
+            None => ("turn/start", json!({ "threadId": self.session, "input": input })),
         };
         self.send(json!({ "id": 1, "method": method, "params": params })).await;
     }
 
     async fn hears(&mut self) -> String {
-        tokio::time::timeout(WAIT, self.heard.recv()).await.expect("a message").unwrap()
+        let written = tokio::time::timeout(WAIT, self.heard.recv()).await.expect("a message");
+        let Written { session, text, .. } = written.unwrap();
+        assert_eq!(session, self.session);
+        text
     }
 
     async fn until(&mut self, method: &str) -> Value {
@@ -794,12 +807,12 @@ async fn a_message_of_the_terminal_has_its_turn_in_the_chat() {
 
     terminal.write("typed there", None).await;
     assert_eq!(terminal.hears().await, "typed there");
-    assert!(host.provider.has_message("chat", "Open question\n\ntyped there"));
-    assert!(!host.provider.has_message("other", "typed there"));
+    assert!(host.provider.has_message("thread-1", "Open question\n\ntyped there"));
+    assert!(!host.provider.has_message("thread-2", "typed there"));
     let (reply, _) = host.run(host.shared("typed there", Some("thread-1"))).await;
     assert_eq!((reply.error, reply.text.as_str()), (None, "echo: typed there"));
     assert!(host.content().to_json().contains("echo: typed there"));
-    assert!(!host.provider.has_message("chat", "typed there"));
+    assert!(!host.provider.has_message("thread-1", "typed there"));
 
     // The chat's own message goes the same way, and is not told as the terminal's.
     let (reply, _) = host.run(host.shared("from the chat", Some("thread-1"))).await;
@@ -815,6 +828,84 @@ async fn a_message_of_the_terminal_has_its_turn_in_the_chat() {
 }
 
 #[tokio::test]
+async fn a_session_begun_in_the_terminal_goes_on_with_the_process_in_another_chat() {
+    let host = host!();
+    let shared = |chat: &str, prompt: &str, session: Option<&str>| {
+        let mut turn = host.shared(prompt, session);
+        turn.ask.turn.process_id = chat.into();
+        turn.tools = Some(CocTools {
+            url: format!("http://127.0.0.1:1/{chat}"),
+            token: "secret".into(),
+            names: vec!["react".into()],
+            overrides: Vec::new(),
+        });
+        turn
+    };
+    host.run(shared("chat", "hello", None)).await;
+    let mut terminal = host.terminal(None, true).await.unwrap();
+    assert!(!terminal.app.args.join(" ").contains("mcp_servers"), "{:?}", terminal.app.args);
+    terminal.send(json!({ "id": 3, "method": "thread/start", "params": {} })).await;
+    let started = terminal.until("thread/started").await;
+    let session = started["params"]["thread"]["id"].as_str().unwrap().to_owned();
+    let params = json!({ "threadId": "thread-1" });
+    terminal.send(json!({ "id": 4, "method": "thread/unsubscribe", "params": params })).await;
+    terminal.session.clone_from(&session);
+    terminal.write("first there", None).await;
+    assert_eq!(terminal.hears().await, "first there");
+    assert!(host.provider.has_message(&session, "first there"));
+
+    host.provider.let_go("chat").await.unwrap();
+    host.provider.hand_over("chat", "new", &session).unwrap();
+    assert!(host.provider.hand_over("chat", "new", &session).is_err());
+    let clients = &host.provider.clients;
+    assert!(!clients.is_warm("chat") && clients.is_warm("new"));
+    let new = |prompt: &str| {
+        let mut turn = shared("new", prompt, Some(&session));
+        // Its tools are where those of the first chat were.
+        turn.tools.as_mut().unwrap().url = "http://127.0.0.1:1/chat".into();
+        turn
+    };
+    assert_eq!(host.run(new("first there")).await.0.text, "echo: first there");
+    assert_eq!(host.run(new("from the chat")).await.0.text, "echo: from the chat");
+    assert_eq!(host.logged("spawn").len(), 1);
+
+    // The first chat goes on by itself.
+    let (reply, _) = host.run(shared("chat", "still here", Some("thread-1"))).await;
+    assert_eq!((reply.error, reply.text.as_str()), (None, "echo: still here"));
+    assert_eq!(host.logged("spawn").len(), 2);
+    // Its end leaves the process to the new one.
+    drop(terminal);
+    assert_eq!(host.run(new("again")).await.0.text, "echo: again");
+    assert_eq!(host.logged("spawn").len(), 2);
+}
+
+#[test]
+fn a_shared_process_starts_with_the_thread_config_but_no_token() {
+    let tools = CocTools {
+        url: "http://127.0.0.1:1/mcp".into(),
+        token: "secret".into(),
+        names: vec!["react".into()],
+        overrides: Vec::new(),
+    };
+    let config =
+        json!({ "model_auto_compact_token_limit": 9, "mcp_servers": tools_config(&tools) });
+    let args = config_args(&config.to_string(), Some(&tools));
+    let mut settings: Vec<&str> = args.iter().map(String::as_str).filter(|a| *a != "-c").collect();
+    settings.sort_unstable();
+    assert_eq!(
+        settings,
+        [
+            r#"mcp_servers.coc_llm_tools.enabled_tools=["react"]"#,
+            r#"mcp_servers.coc_llm_tools.env_http_headers.Authorization="COC_LLM_TOOLS_TOKEN""#,
+            "mcp_servers.coc_llm_tools.tool_timeout_sec=31536000",
+            r#"mcp_servers.coc_llm_tools.url="http://127.0.0.1:1/mcp""#,
+            "model_auto_compact_token_limit=9",
+        ]
+    );
+    assert_eq!(args.len(), 2 * settings.len());
+}
+
+#[tokio::test]
 async fn a_message_the_chat_did_not_take_is_not_kept() {
     let host = host!();
     let turn = host.shared("hello", None);
@@ -823,7 +914,7 @@ async fn a_message_the_chat_did_not_take_is_not_kept() {
     terminal.write("lost", None).await;
     terminal.hears().await;
     let gone = async {
-        while host.provider.has_message("chat", "lost") {
+        while host.provider.has_message("thread-1", "lost") {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
     };
@@ -837,8 +928,7 @@ async fn the_terminal_joins_and_stops_a_turn_of_the_chat() {
     running.session().await;
     let mut terminal = loop {
         // Until the turn is there to join.
-        match host.provider.terminal("chat", None, Arc::new(|_, _| Box::pin(async { true }))).await
-        {
+        match host.provider.terminal("chat", None, Arc::new(|_| Box::pin(async { true }))).await {
             Ok(Some(app)) => drop(app),
             _ => {
                 tokio::time::sleep(Duration::from_millis(10)).await;

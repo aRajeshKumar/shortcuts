@@ -24,7 +24,9 @@
 // FAKE_TURN_START_MS is how long `turn/start` waits for its answer, and
 // FAKE_INTERRUPT_MS how long `turn/interrupt` does.
 // Started with `--listen ws://...` it listens there instead (listen.mjs) and, as
-// Codex does, tells every client of an answered request (`serverRequest/resolved`).
+// Codex does, tells the clients of an answered request (`serverRequest/resolved`),
+// of new and closed threads and of threads that begin to work, and gives a client that
+// resumes a thread its newest turn and open question.
 // The loops CoC runs get loop-replies.cjs's answers.
 import readline from 'node:readline';
 import fs from 'node:fs';
@@ -41,7 +43,18 @@ log('spawn');
 const shared = process.argv.some(arg => arg.startsWith('ws://'));
 const write = shared ? listen(process.argv.at(-1), handle) : (msg) => process.stdout.write(JSON.stringify(msg) + '\n');
 const send = (msg) => write({ jsonrpc: '2.0', ...msg });
-const notify = (method, params) => send({ method, params });
+const newest = new Map(); // threadId -> its newest turn, as a client that resumes it gets it
+function notify(method, params) {
+    const turn = newest.get(params?.threadId);
+    if (method === 'turn/started') newest.set(params.threadId, { ...params.turn, items: [] });
+    if (method === 'item/started') turn?.items.push({ ...params.item, completedAtMs: null });
+    if (method === 'item/agentMessage/delta' && turn) turn.items.at(-1).text += params.delta;
+    if (method === 'item/completed' && turn) {
+        turn.items = [...turn.items.filter(item => item.id !== params.item.id), { ...params.item, completedAtMs: 1 }];
+    }
+    if (method === 'turn/completed' && turn) Object.assign(turn, params.turn);
+    send({ method, params });
+}
 let threadSeq = 0;
 let turnSeq = 0;
 let itemSeq = 0;
@@ -84,13 +97,16 @@ function usage(threadId, total) {
 /** Ask the client; the turn finishes when it answers. */
 function ask(threadId, turnId, text) {
     const id = `srv-${asked.size + 1}`;
-    asked.set(id, { threadId, turnId });
+    const request = ({ method, params }) => {
+        asked.set(id, { threadId, turnId, request: { id, method, params } });
+        send({ id, method, params });
+    };
     const base = { threadId, turnId, itemId: `exec-${id}` };
-    if (text.includes('patch')) return send({ id, method: 'item/fileChange/requestApproval', params: { ...base, reason: null } });
-    if (text.includes('mcp')) return send({ id, method: 'mcpServer/elicitation/request', params: { ...base, serverName: 'echo', mode: 'form', _meta: { codex_approval_kind: 'mcp_tool_call' } } });
-    if (text.includes('stdin')) return send({ id, method: 'item/commandExecution/requestApproval', params: { ...base, kind: 'writeStdin', command: 'cat' } });
-    if (text.includes('nocmd')) return send({ id, method: 'item/commandExecution/requestApproval', params: { ...base, command: null } });
-    send({ id, method: 'item/commandExecution/requestApproval', params: { ...base, command: "/bin/bash -lc 'dd if=/dev/zero of=/dev/null count=1'", cwd: '/tmp' } });
+    if (text.includes('patch')) return request({ method: 'item/fileChange/requestApproval', params: { ...base, reason: null } });
+    if (text.includes('mcp')) return request({ method: 'mcpServer/elicitation/request', params: { ...base, serverName: 'echo', mode: 'form', _meta: { codex_approval_kind: 'mcp_tool_call' } } });
+    if (text.includes('stdin')) return request({ method: 'item/commandExecution/requestApproval', params: { ...base, kind: 'writeStdin', command: 'cat' } });
+    if (text.includes('nocmd')) return request({ method: 'item/commandExecution/requestApproval', params: { ...base, command: null } });
+    request({ method: 'item/commandExecution/requestApproval', params: { ...base, command: "/bin/bash -lc 'dd if=/dev/zero of=/dev/null count=1'", cwd: '/tmp' } });
 }
 
 /** The user's message as Codex tells it. */
@@ -119,15 +135,29 @@ async function handle(msg) {
             // Each process counts from 1: the one that names a chat must not have the chat's id.
             const id = `${msg.params?.ephemeral ? 'side' : 'thread'}-${++threadSeq}`;
             loaded.add(id);
-            return send({ id: msg.id, result: { thread: { id } } });
+            send({ id: msg.id, result: { thread: { id } } });
+            if (shared) notify('thread/started', { thread: { id, ephemeral: msg.params?.ephemeral === true, forkedFromId: null, parentThreadId: null } });
+            return;
         }
         case 'thread/resume': {
             const { threadId } = msg.params;
             if (threadId === 'missing') return send({ id: msg.id, error: { code: -32600, message: 'thread not found' } });
             loaded.add(threadId);
-            send({ id: msg.id, result: { thread: { id: threadId } } });
+            const turn = msg.params.initialTurnsPage && newest.get(threadId);
+            send({ id: msg.id, result: { thread: { id: threadId }, initialTurnsPage: { data: turn ? [turn] : [] } } });
+            for (const open of asked.values()) if (shared && open?.threadId === threadId) write({ jsonrpc: '2.0', ...open.request }, msg.id);
             if (process.env.FAKE_RESUME_FRAMES) frames(process.env.FAKE_RESUME_FRAMES);
             else if (process.env.FAKE_RPC !== undefined) usage(threadId, 5000);
+            return;
+        }
+        case 'thread/settings/update':
+            return send({ id: msg.id, result: {} });
+        case 'thread/unsubscribe': {
+            const { threadId } = msg.params;
+            send({ id: msg.id, result: { status: 'unsubscribed' } });
+            if (!msg.last) return;
+            loaded.delete(threadId);
+            notify('thread/closed', { threadId });
             return;
         }
         case 'account/rateLimits/read': {
@@ -159,6 +189,7 @@ async function handle(msg) {
             if (!loaded.has(threadId)) return send({ id: msg.id, error: { code: -32600, message: 'thread not loaded' } });
             const turnId = `turn-${++turnSeq}`;
             send({ id: msg.id, result: { turn: { id: turnId, status: 'inProgress' } } });
+            if (shared) notify('thread/status/changed', { threadId, status: { type: 'active', activeFlags: [] } });
             notify('turn/started', { threadId, turn: { id: turnId, status: 'inProgress' } });
             const text = loops.loopReply(textOf(input))
                 ?? (process.env.FAKE_CODEX_LAST_LINE ? loops.withoutGoal(textOf(input).split('\n').at(-1)) : textOf(input));

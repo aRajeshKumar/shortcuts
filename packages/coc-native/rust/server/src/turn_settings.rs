@@ -138,11 +138,11 @@ fn active_session(chat: &Value) -> Result<Value, String> {
     Ok(value_of(&binding))
 }
 
-/// The provider whose session the chat goes on with, once it has one.
-pub(crate) fn session_provider(chat: &Value) -> Result<Option<String>, String> {
+/// The session the chat goes on with, once it has one: its provider and its id.
+pub(crate) fn chat_session(chat: &Value) -> Result<Option<(String, String)>, String> {
     let session = active_session(chat)?;
-    let provider = text(&session, "provider").filter(|_| text(&session, "sessionId").is_some());
-    Ok(provider.map(str::to_owned))
+    let session = text(&session, "provider").zip(text(&session, "sessionId"));
+    Ok(session.map(|(provider, id)| (provider.to_owned(), id.to_owned())))
 }
 
 /// The provider and its session come from the same record, and a session is

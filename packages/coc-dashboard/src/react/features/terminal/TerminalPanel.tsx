@@ -40,6 +40,8 @@ export interface TerminalPanelProps {
     onExit?: (code: number) => void;
     /** No session could be opened. */
     onOpenFailed?: () => void;
+    /** The agent went on in another chat, and the terminal with it. */
+    onChatChange?: (chatId: string) => void;
     onTitleChange?: (title: string) => void;
     onServerSessionCreated?: (session: TerminalSessionInfo) => void;
     onConnected?: () => void;
@@ -112,6 +114,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
     onRestart,
     onExit,
     onOpenFailed,
+    onChatChange,
     onTitleChange,
     onServerSessionCreated,
     onConnected,
@@ -152,6 +155,9 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
                 case 'terminal-error':
                     term.write(`\r\n\x1b[31m[Error: ${msg.message}]\x1b[0m\r\n`);
                     if (msg.sessionId === null) onOpenFailed?.();
+                    break;
+                case 'terminal-chat':
+                    onChatChange?.(msg.chatId);
                     break;
                 case 'terminal-notice':
                     // Client-side status line (AC-07 reattach fallback) — dim,

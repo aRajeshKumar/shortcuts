@@ -14,6 +14,7 @@ const MAX_KEPT: usize = 8;
 pub struct Said {
     /// Codex's id of the message.
     pub id: String,
+    pub thread: String,
     pub text: String,
     /// The turn it started, to take over with [`super::CodexClient::adopt_turn`];
     /// `None` when it joined one.
@@ -117,7 +118,44 @@ fn said(method: &str, params: &Json) -> Option<Said> {
     let text = message_text(item);
     (!text.is_empty()).then(|| Said {
         id: text_of(item, "id").unwrap_or_default().to_owned(),
+        thread: text_of(params, "threadId").unwrap_or_default().to_owned(),
         text,
         starts: None,
     })
+}
+
+/// The notifications that `turn` of a thread, as it is now, has come from.
+pub(super) fn so_far(thread_id: &str, turn: &Json) -> Vec<(&'static str, Json)> {
+    let turn_id = text_of(turn, "id").unwrap_or_default();
+    let of_turn = |key: &str, value: Json| {
+        Json::Obj(vec![
+            ("threadId".to_owned(), Json::Str(thread_id.into())),
+            ("turnId".to_owned(), Json::Str(turn_id.into())),
+            (key.to_owned(), value),
+        ])
+    };
+    let whole = || {
+        let thread = ("threadId".to_owned(), Json::Str(thread_id.into()));
+        Json::Obj(vec![thread, ("turn".to_owned(), turn.clone())])
+    };
+    let mut told = vec![("turn/started", whole())];
+    for item in turn.get("items").and_then(Json::as_array).unwrap_or(&[]) {
+        told.push(("item/started", of_turn("item", item.clone())));
+        if item.get("completedAtMs").is_some_and(Json::truthy) {
+            told.push(("item/completed", of_turn("item", item.clone())));
+        } else if let Some(text) = text_of(item, "text").filter(|text| !text.is_empty()) {
+            let mut delta = of_turn("delta", Json::Str(text.into()));
+            if let (Json::Obj(entries), Some(id)) = (&mut delta, item.get("id")) {
+                entries.push(("itemId".to_owned(), id.clone()));
+            }
+            // Only for a reply's text, not for a thought's.
+            if text_of(item, "type") == Some("agentMessage") {
+                told.push(("item/agentMessage/delta", delta));
+            }
+        }
+    }
+    if text_of(turn, "status") != Some("inProgress") {
+        told.push(("turn/completed", whole()));
+    }
+    told
 }

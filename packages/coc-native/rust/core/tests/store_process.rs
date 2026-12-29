@@ -509,3 +509,35 @@ fn a_finished_chat_moves_finished() {
     assert!(hand_over(&database, "done", "moved").unwrap());
     assert_eq!(chat_json(&database, "moved")["status"], "completed");
 }
+
+#[test]
+fn a_session_begun_in_a_chats_terminal_has_a_chat_like_it_without_what_it_did() {
+    let database = open();
+    let chat = json!({
+        "id": "src", "type": "chat", "promptPreview": "go", "fullPrompt": "go", "title": "Go",
+        "status": "completed", "startTime": AT, "sdkSessionId": "s1", "workingDirectory": "/w",
+        "metadata": {
+            "type": "chat", "workspaceId": "ws", "mode": "autopilot", "provider": "codex",
+            "model": "m", "liveStatus": { "text": "x" }, "goal": { "text": "ship it" },
+        },
+    });
+    process_ops::insert_process_json(&database, &chat.to_string(), "[]").unwrap();
+    seed(&database, "elsewhere", 1);
+    let on = |chat: &str, session| process_ops::chat_on_session(&database, chat, session).unwrap();
+    assert_eq!((on("src", "s1").as_deref(), on("src", "s2")), (Some("src"), None));
+
+    process_ops::begin_session(&database, "src", "new", "s2", "Try *this*", AT_PIN).unwrap();
+    assert_eq!(on("src", "s2").as_deref(), Some("new"));
+    assert_eq!(on("nope", "s2"), None);
+    let new = chat_json(&database, "new");
+    let expected = json!({
+        "type": "chat", "workspaceId": "ws", "mode": "autopilot", "provider": "codex", "model": "m",
+    });
+    assert_eq!(new["metadata"], expected);
+    assert_eq!(new["conversationTurns"], json!([]));
+    let shown = ["status", "sdkSessionId", "workingDirectory", "promptPreview", "startTime"];
+    let shown = shown.map(|key| new[key].as_str().unwrap_or_default());
+    assert_eq!(shown, ["completed", "s2", "/w", "Try *this*", AT_PIN]);
+    assert!(new["title"].is_null());
+    assert!(process_ops::begin_session(&database, "nope", "x", "s3", "", AT).is_err());
+}

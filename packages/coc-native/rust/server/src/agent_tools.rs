@@ -344,6 +344,16 @@ impl AgentTools {
         self.serve(chat, offered)
     }
 
+    /// The agent of `from` is the one of `to` from now on, under the address and
+    /// token it has.
+    pub(crate) fn hand_over(&self, from: &str, to: &str) {
+        let mut registrations = lock(&self.0.registrations);
+        let Some(moved) = registrations.remove(from) else { return };
+        if let Some(old) = registrations.insert(to.to_owned(), moved) {
+            self.0.bridge.unregister(&old.bridge.token);
+        }
+    }
+
     async fn answer(&self, offered: &Mutex<Offered>, request: HostRequest) -> Value {
         match request {
             HostRequest::List => {

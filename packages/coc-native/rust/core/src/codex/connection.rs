@@ -167,7 +167,9 @@ impl CodexAppServerSpawnOptions {
         let digest = digest.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
         let auth = ["ws://127.0.0.1:0", "--ws-auth", "capability-token", "--ws-token-sha256"];
         let args = [app_server, listen].into_iter().chain(auth).map(str::to_owned);
-        self.with_args(args.chain([digest]))
+        // A thread that every client has left is free for another process.
+        let leaves = ["-c", "thread_unload_delay_secs=1"].map(str::to_owned);
+        self.with_args(leaves.into_iter().chain(args).chain([digest]))
     }
 
     fn with_args(&self, own: impl IntoIterator<Item = String>) -> jsonrpc_stdio::SpawnOptions {

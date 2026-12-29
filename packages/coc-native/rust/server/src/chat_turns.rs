@@ -384,9 +384,18 @@ impl From<String> for CompactError {
     }
 }
 
-/// Hears each message that a person writes in a provider's own terminal, in
-/// order: the name it always has, and its text. Whether the chat has it then.
-pub type Heard = Arc<dyn Fn(String, String) -> BoxFuture<'static, bool> + Send + Sync>;
+/// A message that a person wrote in a provider's own terminal.
+#[derive(Clone, Debug)]
+pub struct Written {
+    /// The one it always has.
+    pub name: String,
+    /// The session it is in: the chat's, or another one the terminal went on to.
+    pub session: String,
+    pub text: String,
+}
+
+/// Hears each [`Written`] message, in order. Whether a chat has it then.
+pub type Heard = Arc<dyn Fn(Written) -> BoxFuture<'static, bool> + Send + Sync>;
 
 /// A provider's own terminal on a chat's session, ready to start.
 pub struct TerminalApp {
@@ -397,6 +406,8 @@ pub struct TerminalApp {
     /// Keeps what the app works on; to be dropped once the app has ended.
     pub held: Box<dyn Send>,
 }
+
+const NO_TERMINAL: &str = "This agent's own terminal can't be opened beside a chat yet.";
 
 /// Runs a prepared turn on one provider.
 #[async_trait]
@@ -419,13 +430,25 @@ pub trait Provider: Send + Sync {
         _turn: Option<&Prepared>,
         _heard: Heard,
     ) -> Result<Option<TerminalApp>, String> {
-        Err("This agent's own terminal can't be opened beside a chat yet.".to_owned())
+        Err(NO_TERMINAL.to_owned())
     }
 
-    /// Whether the agent of `chat` has the message `text` already, from its
+    /// Whether the agent has the message `text` of `session` already, from its
     /// own terminal.
-    fn has_message(&self, _chat: &str, _text: &str) -> bool {
+    fn has_message(&self, _session: &str, _text: &str) -> bool {
         false
+    }
+
+    /// Leave the session of `chat`, which runs no turn, to another process: its
+    /// terminal went on to another session.
+    async fn let_go(&self, _chat: &str) -> Result<(), String> {
+        Err(NO_TERMINAL.to_owned())
+    }
+
+    /// The process of `from`, with the terminal on it, is from now on the one of
+    /// `to`, whose session is `session`. Neither runs a turn.
+    fn hand_over(&self, _from: &str, _to: &str, _session: &str) -> Result<(), String> {
+        Err(NO_TERMINAL.to_owned())
     }
 
     /// Waits for what a stopped turn of the chat still ran when `run` replied:

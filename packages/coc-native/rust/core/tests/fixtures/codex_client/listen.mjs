@@ -1,6 +1,6 @@
 // `--listen ws://127.0.0.1:0` for the fake app-server: each text message is one
-// JSON-RPC message. Any number of clients may join; all of them get the
-// notifications and the server's requests, and one its own answers.
+// JSON-RPC message. Any number of clients may join; each gets its own answers, and
+// the notifications and requests of the threads it started, resumed or wrote on.
 import crypto from 'node:crypto';
 import http from 'node:http';
 
@@ -36,6 +36,8 @@ function reader(onText) {
 export function listen(digest, onMessage) {
     const clients = new Set();
     const asked = new Map(); // our name of a request -> { socket, id }
+    const hearing = new Map(); // threadId -> the clients that hear of it
+    const hear = (threadId, socket) => hearing.set(threadId, (hearing.get(threadId) ?? new Set()).add(socket));
     let seq = 0;
     const server = http.createServer();
     server.on('upgrade', (req, socket) => {
@@ -50,16 +52,27 @@ export function listen(digest, onMessage) {
             const message = JSON.parse(text);
             if (message.method && message.id !== undefined) {
                 const name = `c${++seq}`;
-                asked.set(name, { socket, id: message.id });
+                const threadId = message.params?.threadId;
+                asked.set(name, { socket, id: message.id, starts: message.method === 'thread/start' });
+                if (['thread/resume', 'turn/start', 'turn/steer'].includes(message.method)) hear(threadId, socket);
+                if (message.method === 'thread/unsubscribe') {
+                    hearing.get(threadId)?.delete(socket);
+                    message.last = !hearing.get(threadId)?.size;
+                }
                 message.id = name;
             }
             onMessage(message);
         }));
     });
     server.listen(0, '127.0.0.1', () => process.stderr.write(`codex app-server (WebSockets)\n  listening on: ws://127.0.0.1:${server.address().port}\n`));
-    return (message) => {
+    // With `asker`, our name of a request, `message` goes to who sent that alone.
+    return (message, asker) => {
+        if (asker) return asked.get(asker).socket.write(frame(JSON.stringify(message)));
         const to = message.method ? undefined : asked.get(message.id);
+        if (to?.starts && message.result) hear(message.result.thread.id, to.socket);
         if (to) return to.socket.write(frame(JSON.stringify({ ...message, id: to.id })));
-        for (const client of clients) client.write(frame(JSON.stringify(message)));
+        const everyone = /^thread\/(status\/changed|started|closed)$/.test(message.method);
+        const heard = everyone ? undefined : hearing.get(message.params?.threadId);
+        for (const client of heard ?? clients) client.write(frame(JSON.stringify(message)));
     };
 }

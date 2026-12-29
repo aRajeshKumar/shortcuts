@@ -31,6 +31,8 @@ struct Process {
     client: Arc<CodexClient>,
     wsl: Option<Arc<WslAgent>>,
     thread: Arc<Mutex<Option<Thread>>>,
+    /// Its warm key; `None` for a process of one turn alone.
+    key: Arc<Mutex<Option<String>>>,
 }
 
 /// What a process last opened the chat's thread with.
@@ -44,7 +46,7 @@ pub struct Thread {
 
 impl Process {
     fn new(client: CodexClient, wsl: Option<Arc<WslAgent>>) -> Self {
-        Self { client: Arc::new(client), wsl, thread: Arc::default() }
+        Self { client: Arc::new(client), wsl, thread: Arc::default(), key: Arc::default() }
     }
 }
 
@@ -83,8 +85,6 @@ pub struct CodexClients(Arc<Inner>);
 /// A client held for one turn; every one is [released](Self::release).
 pub struct Lease {
     clients: CodexClients,
-    /// The warm key; `None` for a process of this turn alone.
-    key: Option<String>,
     process: Process,
 }
 
@@ -162,7 +162,7 @@ impl CodexClients {
         let key = key.filter(|key| !key.is_empty());
         let Some(key) = key.filter(|_| lock(&self.0.warm).scopes.warming_enabled()) else {
             let process = Process::new(CodexClient::new(true), wsl);
-            return Ok(Lease { clients: self.clone(), key: None, process });
+            return Ok(Lease { clients: self.clone(), process });
         };
         let other = lock(&self.0.warm).starts.get(key).is_some_and(|(_, own, _)| own != launch);
         if other {
@@ -187,8 +187,9 @@ impl CodexClients {
             Ok(process) => {
                 if path == AcquirePath::Cold {
                     warm.scopes.cold_started(key, generation);
+                    *lock(&process.key) = Some(key.to_owned());
                 }
-                Ok(Lease { clients: self.clone(), key: Some(key.to_owned()), process })
+                Ok(Lease { clients: self.clone(), process })
             }
             Err(message) => {
                 if path == AcquirePath::Cold {
@@ -214,7 +215,25 @@ impl CodexClients {
         let (_, _, changes) = warm.scopes.acquire(key, false, self.now());
         self.tell(changes);
         self.schedule(&mut warm);
-        Some(Lease { clients: self.clone(), key: Some(key.to_owned()), process })
+        Some(Lease { clients: self.clone(), process })
+    }
+
+    /// The process of `from` is `to`'s from now on, where it works on the thread
+    /// `session`. `to` has none yet.
+    pub fn rename(&self, from: &str, to: &str, session: &str) -> Result<(), String> {
+        let mut warm = lock(&self.0.warm);
+        let (renamed, changes) = warm.scopes.rename(from, to);
+        self.tell(changes);
+        let start = renamed.then(|| warm.starts.remove(from)).flatten();
+        let start = start.ok_or("The chat's Codex process can't be moved to the new chat.")?;
+        if let Some(Ok(process)) = start.2.get() {
+            *lock(&process.key) = Some(to.to_owned());
+            if let Some(thread) = &mut *lock(&process.thread) {
+                thread.id = Some(session.to_owned());
+            }
+        }
+        warm.starts.insert(to.to_owned(), start);
+        Ok(())
     }
 
     /// Whether `key` has a process, parked or in a turn (tests).
@@ -324,18 +343,20 @@ impl Lease {
     /// The turn is over. `keep` parks a warm process for the chat's next
     /// turn: say it only after a turn that ended well and was not stopped.
     pub async fn release(self, keep: bool) {
-        let Some(key) = self.key else {
+        if lock(&self.process.key).is_none() {
             if let Err(error) = close(self.process).await {
                 eprintln!("[coc-server] could not end Codex client: {error}");
             }
             return;
-        };
-        let action = {
+        }
+        let (key, action) = {
             let mut warm = lock(&self.clients.0.warm);
+            // It may have been renamed since.
+            let key = lock(&self.process.key).clone().unwrap_or_default();
             let (action, changes) = warm.scopes.release(&key, keep, self.clients.now());
             self.clients.tell(changes);
             self.clients.schedule(&mut warm);
-            action
+            (key, action)
         };
         drop(self.process);
         if action == ReleaseAction::Evict {

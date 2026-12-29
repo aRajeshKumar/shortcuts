@@ -32,6 +32,8 @@
 //!   own turns wait until it is over. What Codex asks is left to the terminal
 //!   unless the client answers such questions, and one the terminal answered is
 //!   told as [`TurnOutput::Answered`].
+//!   A new session of the terminal (`/new`) gets the settings of the client's last
+//!   one, and is the client's thread too from its first message on.
 //! - With `idle_close`, the process stops whenever no turn runs.
 
 use std::collections::{HashMap, HashSet};
@@ -72,6 +74,10 @@ pub const CLOSED: &str = "Codex app-server closed";
 pub const CLIENT_CLOSED: &str = "Codex app-server client is closed";
 
 pub(crate) const CLIENT_INFO: &str = r#"{"clientInfo":{"name":"coc","title":"Copilot of Copilot","version":"0.1.0"},"capabilities":null}"#;
+
+/// The same for a shared process, whose settings of a thread can change and whose
+/// running turn can be read.
+const SHARED_CLIENT_INFO: &str = r#"{"clientInfo":{"name":"coc","title":"Copilot of Copilot","version":"0.1.0"},"capabilities":{"experimentalApi":true}}"#;
 
 /// Thread options, in the SDK's `ThreadOptions` vocabulary.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -144,6 +150,7 @@ enum Message {
     Ask(&'static str, String, oneshot::Sender<Result<String, String>>),
     Approve(TurnId, u64, bool),
     Listen(Option<Listener>),
+    LeaveThread(String, oneshot::Sender<Result<(), String>>),
     Close,
 }
 
@@ -218,6 +225,14 @@ impl CodexClient {
     /// it is replaced; `None` when no other client is there any more.
     pub fn listen(&self, listener: Option<Listener>) {
         self.send(Message::Listen(listener));
+    }
+
+    /// Let another process have `thread_id`, which nobody works on here; resolves
+    /// once this one has let go of it.
+    pub fn leave_thread(&self, thread_id: String) -> oneshot::Receiver<Result<(), String>> {
+        let (reply, rx) = oneshot::channel();
+        self.send(Message::LeaveThread(thread_id, reply));
+        rx
     }
 
     /// Hand `message` to the actor, or refuse it once the client is closed.
@@ -402,6 +417,10 @@ fn refuse(message: Message) {
         Message::Ask(_, _, reply) => {
             let _ = reply.send(Err(CLIENT_CLOSED.into()));
         }
+        // It has none any more.
+        Message::LeaveThread(_, reply) => {
+            let _ = reply.send(Ok(()));
+        }
         Message::Wire(..)
         | Message::Approve(..)
         | Message::SetThreadConfig(_)
@@ -441,6 +460,35 @@ fn roots_config_key(config: &Option<String>, roots: &[String]) -> String {
     key
 }
 
+/// Whether `thread` is a session somebody began, and neither a copy nor one of
+/// Codex's helpers.
+fn is_own_session(thread: &Json) -> bool {
+    let set = |key: &str| thread.get(key).is_some_and(Json::truthy);
+    !["ephemeral", "forkedFromId", "parentThreadId"].into_iter().any(set)
+}
+
+/// `thread/settings/update` of `thread_id` to `options`.
+fn settings_params(thread_id: &str, options: &ThreadOptions) -> String {
+    let mut entries = vec![("threadId".to_owned(), Json::Str(thread_id.into()))];
+    for (key, value) in [
+        ("model", &options.model),
+        ("effort", &options.reasoning_effort),
+        ("approvalPolicy", &options.approval_policy),
+    ] {
+        if let Some(value) = value.as_deref().filter(|value| !value.is_empty()) {
+            entries.push((key.to_owned(), Json::Str(value.into())));
+        }
+    }
+    let sandbox = match options.sandbox_mode.as_deref() {
+        Some("read-only") => "readOnly",
+        Some("workspace-write") => "workspaceWrite",
+        _ => "dangerFullAccess",
+    };
+    let sandbox = Json::Obj(vec![("type".to_owned(), Json::Str(sandbox.into()))]);
+    entries.push(("sandboxPolicy".to_owned(), sandbox));
+    Json::Obj(entries).stringify()
+}
+
 fn own_message_id() -> String {
     format!("{OWN_MESSAGE}{}", Uuid::new_v4())
 }
@@ -454,6 +502,10 @@ enum Purpose {
     TurnStart(TurnId),
     Steer(oneshot::Sender<bool>),
     Ask(oneshot::Sender<Result<String, String>>),
+    /// Hear of this thread, on which the terminal has started a turn.
+    Join(String),
+    Leave(String),
+    /// Its answer changes nothing.
     Interrupt,
 }
 
@@ -526,6 +578,12 @@ struct Actor {
     token: String,
     listener: Option<Listener>,
     outside: OutsideTurns,
+    /// The terminal's threads that the client does not hear of yet.
+    unheard: HashSet<String>,
+    /// Who waits for the process to let go of a thread.
+    leaving: HashMap<String, oneshot::Sender<Result<(), String>>>,
+    /// What the client last opened a thread with.
+    last_options: ThreadOptions,
     /// Turns that wait for the terminal's to end.
     held: Vec<TurnRequest>,
 }
@@ -559,6 +617,9 @@ impl Actor {
             token: String::new(),
             listener: None,
             outside: OutsideTurns::default(),
+            unheard: HashSet::new(),
+            leaving: HashMap::new(),
+            last_options: ThreadOptions::default(),
             held: Vec::new(),
         }
     }
@@ -641,6 +702,7 @@ impl Actor {
             }
             Message::Approve(turn, approval, allow) => self.answer_approval(turn, approval, allow),
             Message::Listen(listener) => self.listener = listener,
+            Message::LeaveThread(thread_id, reply) => self.leave_thread(thread_id, reply),
             Message::Close => self.close(),
         }
     }
@@ -684,7 +746,8 @@ impl Actor {
         };
         match spawned {
             Ok(connection) => {
-                let initialize = connection.request("initialize", Some(CLIENT_INFO));
+                let info = if self.shared.is_some() { SHARED_CLIENT_INFO } else { CLIENT_INFO };
+                let initialize = connection.request("initialize", Some(info));
                 self.live = Some(Live { connection, generation, ready: false, alive: true });
                 match initialize {
                     Ok(id) => self.track(
@@ -754,6 +817,10 @@ impl Actor {
         self.loaded.clear();
         self.active.lock().unwrap_or_else(|e| e.into_inner()).clear();
         self.outside.clear();
+        self.unheard.clear();
+        for (_, reply) in self.leaving.drain() {
+            let _ = reply.send(Ok(()));
+        }
         if let Some(shared) = &self.shared {
             *shared.lock().unwrap_or_else(|e| e.into_inner()) = None;
         }
@@ -923,7 +990,8 @@ impl Actor {
                     Purpose::Steer(reply) => {
                         let _ = reply.send(true);
                     }
-                    Purpose::Ask(_) | Purpose::Interrupt => {}
+                    Purpose::Join(thread_id) => self.on_joined(thread_id, &result),
+                    Purpose::Ask(_) | Purpose::Leave(_) | Purpose::Interrupt => {}
                 }
             }
         }
@@ -940,6 +1008,15 @@ impl Actor {
             }
             Purpose::Ask(reply) => {
                 let _ = reply.send(Err(reason.to_owned()));
+            }
+            // Tried again with the next turn there.
+            Purpose::Join(thread_id) => {
+                self.unheard.insert(thread_id);
+            }
+            Purpose::Leave(thread_id) => {
+                if let Some(reply) = self.leaving.remove(&thread_id) {
+                    let _ = reply.send(Err(reason.to_owned()));
+                }
             }
             Purpose::SkillRoots | Purpose::Interrupt => {}
         }
@@ -1122,6 +1199,77 @@ impl Actor {
         }
     }
 
+    /// Follow the threads that the terminal starts and opens.
+    fn see_threads(&mut self, method: &str, params: &Params) {
+        let Some(json) = params.as_deref().and_then(Json::parse) else { return };
+        let thread = json.get("thread");
+        let id = json.get("threadId").or_else(|| thread?.get("id")).and_then(Json::as_str);
+        let Some(id) = id.map(str::to_owned) else { return };
+        match method {
+            "thread/closed" => {
+                self.loaded.remove(&id);
+                if let Some(reply) = self.leaving.remove(&id) {
+                    let _ = reply.send(Ok(()));
+                }
+            }
+            "thread/started" => {
+                let is_new = self.listener.is_some() && thread.is_some_and(is_own_session);
+                // One of the client's own turns may be waiting for its thread.
+                let own = self.loaded.contains(&id)
+                    || self.turns.values().any(|turn| turn.thread_id.is_none());
+                if is_new && !own {
+                    let params = settings_params(&id, &self.last_options);
+                    self.unheard.insert(id);
+                    let purpose = Purpose::Interrupt;
+                    self.request("thread/settings/update", &params, purpose, REQUEST_TIMEOUT);
+                }
+            }
+            _ => {
+                let status = json.get("status").and_then(|status| status.get("type"));
+                let works = status.and_then(Json::as_str) == Some("active");
+                if works && self.listener.is_some() && self.unheard.remove(&id) {
+                    let latest = Json::Obj(vec![
+                        ("limit".to_owned(), Json::Num(1.0)),
+                        ("itemsView".to_owned(), Json::Str("full".into())),
+                    ]);
+                    let params = Json::Obj(vec![
+                        ("threadId".to_owned(), Json::Str(id.clone())),
+                        ("excludeTurns".to_owned(), Json::Bool(true)),
+                        ("initialTurnsPage".to_owned(), latest),
+                    ]);
+                    let (params, purpose) = (params.stringify(), Purpose::Join(id));
+                    self.request("thread/resume", &params, purpose, REQUEST_TIMEOUT);
+                }
+            }
+        }
+    }
+
+    /// The process tells the client of `thread_id` from now on: take in what its
+    /// newest turn has done so far.
+    fn on_joined(&mut self, thread_id: String, answer: &Json) {
+        self.loaded.insert(thread_id.clone());
+        let turns = answer.get("initialTurnsPage").and_then(|page| page.get("data"));
+        let Some(turn) = turns.and_then(Json::as_array).and_then(<[Json]>::first) else { return };
+        for (method, params) in outside::so_far(&thread_id, turn) {
+            self.on_notification(method, Some(params.stringify()));
+        }
+    }
+
+    fn leave_thread(&mut self, thread_id: String, reply: oneshot::Sender<Result<(), String>>) {
+        if !self.loaded.remove(&thread_id) {
+            let _ = reply.send(Ok(()));
+            return;
+        }
+        // The terminal may come back to it.
+        self.unheard.insert(thread_id.clone());
+        self.leaving.insert(thread_id.clone(), reply);
+        let mut params = String::from(r#"{"threadId":"#);
+        write_js_string(&mut params, &thread_id);
+        params.push('}');
+        let purpose = Purpose::Leave(thread_id);
+        self.request("thread/unsubscribe", &params, purpose, REQUEST_TIMEOUT);
+    }
+
     fn answer_approval(&mut self, id: TurnId, approval: u64, allow: bool) {
         let request = self.turns.get_mut(&id).and_then(|turn| turn.approvals.remove(&approval));
         if let (Some(request), Some(live)) = (request, &self.live) {
@@ -1132,6 +1280,9 @@ impl Actor {
     fn on_notification(&mut self, method: &str, params: Params) {
         if self.listener.is_some() || self.outside.any_runs() {
             self.see_others(method, &params);
+        }
+        if ["thread/started", "thread/status/changed", "thread/closed"].contains(&method) {
+            self.see_threads(method, &params);
         }
         let generation = self.generation;
         let mut ended = Vec::new();
@@ -1279,6 +1430,7 @@ impl Actor {
         turn.at_work = pid.map(|pid| at_work(pid, cfg!(unix)));
         let thread_id = turn.thread_id.clone();
         let options = turn.options.clone();
+        self.last_options.clone_from(&options);
         match thread_id {
             None => {
                 let mut entries = self.thread_params(&options);

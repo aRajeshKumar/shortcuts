@@ -6,6 +6,8 @@ import { isChatAgentTerminalEnabled } from '../../../utils/config';
 import { useChatAutomationChat } from './chatAutomationChats';
 import type { ChatAutomationOwner } from './chatAutomationModel';
 import type { CocPage } from './unifiedPanelAddresses';
+import { useUnifiedPanelState } from './unifiedPanelStore';
+import { moveChatTerminal } from './unifiedPanelTabsModel';
 import { useServerSettings, type ServerSettings } from './useServerSettings';
 import { tr } from '../../../../i18n';
 
@@ -20,28 +22,43 @@ export function useChatTerminalAvailable(owner: ChatAutomationOwner | null, prov
     return useServerSettings(asked ? owner.ownerRoutingRef ?? owner.ownerWorkspaceId : undefined, TERMINALS_ON) === true;
 }
 
-export function ChatTerminalTab({ page, active }: { page: Extract<CocPage, { kind: 'chat-terminal' }>; active: boolean }) {
+interface ChatTerminalTabProps {
+    page: Extract<CocPage, { kind: 'chat-terminal' }>;
+    active: boolean;
+}
+
+export function ChatTerminalTab({ page, active }: ChatTerminalTabProps) {
     const chat = useChatAutomationChat(page.scopeWorkspaceId, page.chatId);
+    return chat && <ChatTerminal key={chat.processId} processId={chat.processId} page={page} active={active} />;
+}
+
+function ChatTerminal({ page, active, processId }: ChatTerminalTabProps & { processId: string }) {
     const [run, setRun] = useState(1);
     const [endedRun, setEndedRun] = useState(0);
-    if (chat === null) return null;
+    const [, setPanel] = useUnifiedPanelState(page.scopeWorkspaceId);
     const ended = endedRun === run;
     const reopen = () => setRun(run + 1);
+    // `/new` in the terminal: follow it to the new chat.
+    const goTo = (chatId: string) => {
+        setPanel(panel => moveChatTerminal(panel, page.chatId, chatId));
+        if (active) location.hash = `#repos/${encodeURIComponent(page.scopeWorkspaceId)}/activity/${encodeURIComponent(chatId)}`;
+    };
     return (
         <div className="flex h-full min-h-0 flex-col" data-testid="chat-terminal">
             <div className="min-h-0 flex-1">
                 <TerminalPanel
                     key={run}
-                    sessionId={`chat-${chat.processId}`}
+                    sessionId={`chat-${processId}`}
                     workspaceId={page.ownerWorkspaceId}
                     routingRef={page.ownerRoutingRef}
-                    agentChatId={chat.processId}
+                    agentChatId={processId}
                     isActive={active}
                     focusRequest={run}
                     readOnly={ended}
                     onRestart={reopen}
                     onExit={() => setEndedRun(run)}
                     onOpenFailed={() => setEndedRun(run)}
+                    onChatChange={goTo}
                 />
             </div>
             {ended && (

@@ -648,6 +648,17 @@ export function updateBrowserTab(
     return { ...state, workspaceTabs };
 }
 
+/** The terminal of the agent of chat `from` is chat `to`'s now: its tab moves there, in place of one `to` has. */
+export function moveChatTerminal(state: UnifiedPanelState, from: string, to: string): UnifiedPanelState {
+    const url = formatCocAddress({ kind: 'chat-terminal' });
+    const tabOf = (chatId: string) => state.workspaceTabs.find(tab => tab.browserUrl === url && tab.browserChatId === chatId);
+    const [tab, old] = [tabOf(from), tabOf(to)];
+    if (!tab || from === to) return state;
+    const cleared = old ? closeTab(state, old.id) : state;
+    const workspaceTabs = cleared.workspaceTabs.map(entry => (entry.id === tab.id ? { ...entry, browserChatId: to } : entry));
+    return withActive({ ...cleared, workspaceTabs }, to, tab.id);
+}
+
 /** What `openPreviewTab` needs. Preview is a file-tab notion, so no `kind`. */
 export type OpenUnifiedPreviewTabInput = Omit<OpenUnifiedTabInput, 'kind'>;
 

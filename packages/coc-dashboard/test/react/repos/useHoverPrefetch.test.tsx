@@ -60,7 +60,7 @@ describe('useHoverPrefetch', () => {
         act(() => result.current.queue.dispatch({ type: 'SELECT_QUEUE_TASK', id: 'queue_a', repoId: 'ws-1' }));
         await hover(result);
         expect(client.workspaces.history).toHaveBeenCalledWith('ws-1', { limit: 100, offset: 0 }, undefined);
-        expect(client.processes.get).toHaveBeenCalledWith('queue_a', { workspace: 'ws-1', turnsLimit: 30 }, { priority: 'low' });
+        expect(client.processes.get).toHaveBeenCalledWith('queue_a', { workspace: 'ws-1', turnsLimit: 50 }, { priority: 'low' });
         expect(result.current.queue.state.repoHistoryMap?.['ws-1']).toMatchObject({ items: [{ id: 'queue_a' }], hasMore: true });
         expect(result.current.app.state.conversationCache['queue_a']).toMatchObject({ paged: true, turns: [{ content: 'hi' }] });
     });

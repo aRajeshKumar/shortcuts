@@ -807,7 +807,7 @@ describe('ChatDetail shared paged hydration', () => {
         pagedFetch(props.mode);
         render(<Wrap><ChatDetail taskId="queue_paged" workspaceId="ws-local" {...props} /></Wrap>);
         await waitFor(() => expect(screen.getByText('latest-199')).toBeTruthy());
-        expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/processes/queue_paged?workspace=ws-local&turnsLimit=30'))).toBe(true);
+        expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/processes/queue_paged?workspace=ws-local&turnsLimit=50'))).toBe(true);
         await waitFor(() => expect(intersect).toBeDefined());
         await act(async () => intersect?.());
         await waitFor(() => expect(screen.getByText('older-140')).toBeTruthy());
@@ -983,7 +983,7 @@ describe('ChatDetail owner WebSocket refresh batching', () => {
     const workspaceId = 'ws-fixture';
     function ownerFixture(baseUrl?: string, mode = 'ask') {
         const owner = { workspaceId, selectionId: baseUrl ? 'remote:fixture:ws-fixture' : workspaceId, baseUrl };
-        const detailUrl = `${baseUrl ?? ''}/api/processes/${processId}?workspace=${workspaceId}&turnsLimit=30`;
+        const detailUrl = `${baseUrl ?? ''}/api/processes/${processId}?workspace=${workspaceId}&turnsLimit=50`;
         const data = (content: string) => ({
             process: makeProcess({
                 id: processId, workspaceId, metadata: { mode, sessionId: 'fixture-session' },

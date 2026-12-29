@@ -1,6 +1,6 @@
 /** Generated from coc-native's Rust bindings by build:native:core. Do not edit. */
 
-export const PAGE_TURNS = 30;
+export const PAGE_TURNS = 50;
 
 export const PROMPT_PREVIEW_MAX_LENGTH = 80;
 

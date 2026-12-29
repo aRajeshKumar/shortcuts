@@ -19,13 +19,12 @@ import { useResolveCloneBaseUrl } from './cloneRouting';
 import type { RepoData } from './repoGrouping';
 import { chatReads } from '../api/chatReads';
 import { listRepoChatHistory } from '../features/chat/repoChatRows';
+import { PAGE_TURNS } from '@plusplusoneplusplus/coc-shared/history-paging';
 
 /** How long the pointer must rest before prefetching (skips pass-by hovers). */
 export const HOVER_PREFETCH_DELAY_MS = 150;
 /** A workspace prefetched this recently is not prefetched again. */
 export const HOVER_PREFETCH_FRESH_MS = 30_000;
-/** Same page size as the conversation's latest page in ChatDetail. */
-const LATEST_PAGE_TURNS = 30;
 
 const TERMINAL_STATUSES = new Set(['completed', 'failed', 'cancelled']);
 
@@ -98,7 +97,7 @@ export function useHoverPrefetch(): (target: HoverPrefetchTarget) => HoverPrefet
         // non-virtual workspace (owner-scoped keys need the owner's paging probe).
         const local = !client.options?.baseUrl && selectionId === workspaceId && !isVirtualWorkspaceId(workspaceId);
         if (!local || !chatId || !isQueueProcessId(chatId)) return;
-        void chatReads(client).get(chatId, { workspace: workspaceId, turnsLimit: LATEST_PAGE_TURNS }, { priority: 'low' })
+        void chatReads(client).get(chatId, { workspace: workspaceId, turnsLimit: PAGE_TURNS }, { priority: 'low' })
             .then(data => {
                 const process = data?.process;
                 // A running chat is still changing; only settled chats are cached.

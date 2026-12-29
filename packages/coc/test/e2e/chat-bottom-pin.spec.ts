@@ -224,12 +224,12 @@ test.describe('chat opens pinned to the newest message', () => {
             // Three pages of messages come while the page is closed.
             await page.goto('about:blank');
             const now = Date.now() + 1000;
-            await seedConversationTurns(serverUrl, chatId, Array.from({ length: 80 }, (_, i) => ({
+            await seedConversationTurns(serverUrl, chatId, Array.from({ length: 120 }, (_, i) => ({
                 type: 'assistant' as const, content: `Update ${i}.`, timestamp: new Date(now + i).toISOString(),
             })));
             await page.goto(`${serverUrl}/#repos/${encodeURIComponent(wsId)}/activity/${encodeURIComponent(chatId)}`);
             const button = page.getByTestId('new-messages-btn');
-            await expect(button).toHaveText('30+ new messages', { timeout: 15_000 });
+            await expect(button).toHaveText('50+ new messages', { timeout: 15_000 });
             await expect(button).toBeVisible();
             await expect.poll(() => gap(page)).toBe(0);
             await button.click();

@@ -158,10 +158,10 @@ describe('owner-scoped conversation history paging', () => {
     });
     it('bounds cached live appends to the latest paired page', async () => {
         await mount();
-        expect(current.cacheTurns(turns(140, 201))).toHaveLength(31);
-        expect(current.cacheTurns(turns(140, 201))[0].turnIndex).toBe(170);
-        expect(current.cacheTurns(turns(140, 202))).toHaveLength(30);
-        expect(current.cacheTurns(turns(140, 202))[0].turnIndex).toBe(172);
+        expect(current.cacheTurns(turns(140, 221))).toHaveLength(PAGE_TURNS + 1);
+        expect(current.cacheTurns(turns(140, 221))[0].turnIndex).toBe(170);
+        expect(current.cacheTurns(turns(140, 222))).toHaveLength(PAGE_TURNS);
+        expect(current.cacheTurns(turns(140, 222))[0].turnIndex).toBe(172);
     });
     it('deduplicates concurrent intersections and prepends without duplicates while restoring the visible offset', async () => {
         await mount();
@@ -177,7 +177,7 @@ describe('owner-scoped conversation history paging', () => {
         await act(async () => pending.resolve({ ...page(140, 170), turns: [...turns(140, 170), ...turns(170, 171)] }));
         expect(sc.querySelectorAll('[data-turn-index]')).toHaveLength(60);
         expect(anchor.getBoundingClientRect().top).toBe(offset);
-        expect(cache).toHaveLength(PAGE_TURNS);
+        expect(cache).toHaveLength(30);
         expect(cache[0].turnIndex).toBe(170);
         expect(screen.queryByRole('button', { name: /earlier/i })).toBeNull();
     });
@@ -233,7 +233,7 @@ describe('owner-scoped conversation history paging', () => {
         vi.useFakeTimers();
         list.mockImplementation((_id, options) => Promise.resolve(page(Math.max(0, options.beforeTurnIndex - PAGE_TURNS), options.beforeTurnIndex)));
         await act(async () => { void current.navigateToTurn(5); });
-        expect(list.mock.calls.map(call => call[1].beforeTurnIndex)).toEqual([170, 140, 110, 80, 50, 20]);
+        expect(list.mock.calls.map(call => call[1].beforeTurnIndex)).toEqual([170, 120, 70, 20]);
         await act(async () => vi.advanceTimersByTime(20));
         const target = document.querySelector('[data-turn-index="5"]')!;
         expect(target.classList.contains('minimap-highlight-pulse')).toBe(true);
@@ -379,7 +379,7 @@ describe('owner-scoped conversation history paging', () => {
         await waitFor(() => expect(screen.getByText('message-5')).toBeTruthy());
         list.mockImplementation((_id, options) => Promise.resolve(page(Math.max(0, options.beforeTurnIndex - PAGE_TURNS), options.beforeTurnIndex)));
         await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Go to turn #5' })));
-        expect(list).toHaveBeenCalledTimes(6);
+        expect(list).toHaveBeenCalledTimes(4);
     });
     it('surfaces independent pin read failures and clears the error after recovery', async () => {
         pinned.mockRejectedValueOnce(new Error('offline'));

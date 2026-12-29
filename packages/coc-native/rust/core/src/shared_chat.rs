@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 
 use regress::Regex;
 
-pub const PAGE_TURNS: u32 = 30;
+pub const PAGE_TURNS: u32 = 50;
 pub const PROMPT_PREVIEW_MAX_LENGTH: usize = 80;
 pub const ASK_USER_RESUME_BLOCK_TAG: &str = "coc-ask-user-resume";
 pub const RALPH_INSTRUCTIONS_BLOCK_TAG: &str = "coc-ralph-instructions";

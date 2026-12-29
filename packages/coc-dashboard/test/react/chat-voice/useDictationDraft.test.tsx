@@ -50,12 +50,18 @@ describe('useDictationDraft', () => {
         expect(c.value()).toBe('Hello.');
     });
 
-    it('appends after text the user typed while dictating', () => {
+    it('keeps an edit made during a live phrase and adds only the words spoken after it', () => {
         const c = setup('');
-        act(() => c.api().onPartial('hello'));
-        c.type('hello there!');
-        act(() => c.api().onTranscript('Hello.'));
-        expect(c.value()).toBe('hello there! Hello.');
+        act(() => c.api().onActiveChange(true));
+        act(() => c.api().onPartial('please check'));
+        c.type('please check!');
+        act(() => c.api().onPartial('Please check the'));
+        expect(c.value()).toBe('please check! the');
+        act(() => c.api().onTranscript('Please check the build.'));
+        expect(c.value()).toBe('please check! the build.');
+        act(() => c.api().onTranscript('Then ship.'));
+        act(() => c.api().onFinal('Please check the build. Then ship.'));
+        expect(c.value()).toBe('please check! the build. Then ship.');
     });
 
     it('marks where dictated text starts while dictation runs', () => {

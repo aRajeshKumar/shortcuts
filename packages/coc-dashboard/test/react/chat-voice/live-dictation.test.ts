@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { MAX_PHRASE_MS, PhraseSegmenter, replaceLiveText, levelBar, chunkLevels, LEVELS_PER_CHUNK, SILENCE_RMS, dictationPrompt, finalPassAudio, chatContextText } from '../../../src/react/features/chat/voice/live-dictation';
+import { MAX_PHRASE_MS, PhraseSegmenter, replaceLiveText, levelBar, chunkLevels, LEVELS_PER_CHUNK, SILENCE_RMS, dictationPrompt, finalPassAudio, chatContextText, previewDue, wordsAfter } from '../../../src/react/features/chat/voice/live-dictation';
 
 const RATE = 16000;
 /** 100 ms of audio at the given level. */
@@ -29,7 +29,7 @@ describe('PhraseSegmenter', () => {
 
     it('drops most of the silence before speech, keeping a short lead-in', () => {
         const seg = new PhraseSegmenter(RATE);
-        for (let i = 0; i < 20; i++) seg.push(chunk(0));
+        for (let i = 0; i < 20; i++) seg.push(chunk(0.001));
         seg.push(chunk(0.2));
         // 300 ms lead-in + the loud chunk.
         expect(seg.durationMs).toBe(400);
@@ -39,7 +39,8 @@ describe('PhraseSegmenter', () => {
         const seg = new PhraseSegmenter(RATE);
         let ended = false;
         let n = 0;
-        while (!ended && n < 1000) { ended = seg.push(chunk(0.2)); n++; }
+        // Short gaps between words, never long enough to end the phrase.
+        while (!ended && n < 1000) { ended = seg.push(chunk(n % 5 === 0 ? 0.001 : 0.2)); n++; }
         expect(ended).toBe(true);
         expect(n * 100).toBe(MAX_PHRASE_MS);
     });
@@ -50,6 +51,86 @@ describe('PhraseSegmenter', () => {
         seg.push(chunk(0.2));
         expect(seg.peek().length).toBe(2 * RATE / 10);
         expect(seg.durationMs).toBe(200);
+    });
+});
+
+describe('PhraseSegmenter with background noise', () => {
+    /** Pushes `ms` of audio and returns when (in ms) each phrase ended, taking it. */
+    const feed = (seg: PhraseSegmenter, level: number, ms: number) => {
+        const ends: number[] = [];
+        for (let t = 100; t <= ms; t += 100) {
+            if (seg.push(chunk(level))) { ends.push(t); seg.take(); }
+        }
+        return ends;
+    };
+    /** Syllables with short dips to the background. */
+    const speak = (seg: PhraseSegmenter, speech: number, background: number) => {
+        for (let i = 0; i < 20; i++) expect(seg.push(chunk(i % 5 === 4 ? background : speech))).toBe(false);
+    };
+
+    it.each([0.001, 0.013, 0.02])('ends the phrase soon after speech over noise at %s, then sends nothing', noise => {
+        const seg = new PhraseSegmenter(RATE);
+        feed(seg, noise, 1000);
+        speak(seg, 0.1, noise);
+        // The last dip of `speak` already counts towards the pause.
+        expect(feed(seg, noise, 60_000)).toEqual([600]);
+        expect(seg.hasSpeech).toBe(false);
+    });
+
+    it.each([0.013, 0.02])('takes noise alone at %s for noise, and keeps only the latest of it', noise => {
+        const seg = new PhraseSegmenter(RATE);
+        for (let i = 0; i < 5; i++) seg.push(chunk(0)); // the start-tone guard
+        expect(feed(seg, noise, 60_000)).toEqual([]);
+        expect(seg.durationMs).toBe(MAX_PHRASE_MS);
+        expect(seg.take()).toMatchObject({ hasSpeech: false, noiseOnly: true });
+    });
+
+    it('hears quiet speech in a quiet room', () => {
+        const seg = new PhraseSegmenter(RATE);
+        feed(seg, 0.002, 1000);
+        feed(seg, 0.013, 500);
+        expect(seg.hasSpeech).toBe(true);
+        expect(feed(seg, 0.002, 1000)).toEqual([700]);
+    });
+
+    it.each([0.001, 0.02])('keeps speech that starts with the first chunk (noise %s)', noise => {
+        const seg = new PhraseSegmenter(RATE);
+        feed(seg, 0.1, 1000);
+        let out: ReturnType<PhraseSegmenter['take']> | undefined;
+        for (let i = 0; i < 7; i++) if (seg.push(chunk(noise))) out = seg.take();
+        expect(out?.hasSpeech).toBe(true);
+        expect(out?.samples.length).toBe(17 * RATE / 10);
+    });
+
+    it('does not take a short clip with no quiet moment for noise', () => {
+        const seg = new PhraseSegmenter(RATE);
+        feed(seg, 0.1, 1000);
+        expect(seg.take().noiseOnly).toBe(false);
+    });
+});
+
+describe('previewDue', () => {
+    it('asks again only after more speech arrived', () => {
+        const seg = new PhraseSegmenter(RATE);
+        seg.push(chunk(0.001));
+        for (let i = 0; i < 5; i++) seg.push(chunk(0.2));
+        expect(previewDue(seg, 0)).toBe(true);
+        const mark = seg.speechMark;
+        seg.push(chunk(0.001));
+        seg.push(chunk(0.001));
+        expect(previewDue(seg, mark)).toBe(false);
+        seg.push(chunk(0.2));
+        expect(previewDue(seg, mark)).toBe(true);
+    });
+});
+
+describe('wordsAfter', () => {
+    it('returns the words past those already heard, even when they were reworded', () => {
+        expect(wordsAfter('', 'hello')).toBe('hello');
+        expect(wordsAfter('please check', 'Please check, the build.')).toBe('the build.');
+        expect(wordsAfter('open the get hub', 'open the GitHub page')).toBe('page');
+        expect(wordsAfter('please check', 'Please check.')).toBe('');
+        expect(wordsAfter('请检查', '请检查构建')).toBe('构建');
     });
 });
 

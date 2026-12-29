@@ -225,6 +225,7 @@ describe('VoiceDictationButton live preview', () => {
                     processor.onaudioprocess!({ inputBuffer: { getChannelData: () => new Float32Array(1600).fill(level) } });
                 }
             });
+            speak(0.001, 1); // the room before the first word
             speak(0.2, 8); // 800 ms of speech
             await act(async () => { await vi.advanceTimersByTimeAsync(1100); });
             await waitFor(() => expect(onPartial).toHaveBeenCalledWith('hello'));
@@ -253,7 +254,7 @@ describe('VoiceDictationButton live preview', () => {
             const btn = screen.getByTestId('t-voice-btn');
             await act(async () => { fireEvent.click(btn); });
             act(() => {
-                for (let i = 0; i < 8; i++) processor.onaudioprocess!({ inputBuffer: { getChannelData: () => new Float32Array(1600).fill(0.2) } });
+                for (let i = 0; i < 8; i++) processor.onaudioprocess!({ inputBuffer: { getChannelData: () => new Float32Array(1600).fill(i ? 0.2 : 0.001) } });
             });
             await act(async () => { await vi.advanceTimersByTimeAsync(2500); });
             expect(fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/TranscribeVoice')).length).toBeGreaterThan(0);

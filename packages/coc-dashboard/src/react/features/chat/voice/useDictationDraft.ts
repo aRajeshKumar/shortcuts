@@ -19,7 +19,7 @@ export interface DictationControl {
     stop: () => Promise<boolean>;
     isActive: () => boolean;
 }
-import { replaceLiveText } from './live-dictation';
+import { replaceLiveText, wordsAfter } from './live-dictation';
 import { fixDictation, recordDictationFix } from './useVoiceDictation';
 import { tr } from '../../../../i18n';
 
@@ -27,7 +27,12 @@ import { tr } from '../../../../i18n';
 export const LISTENING_PLACEHOLDER = tr('chat.listening');
 
 export function useDictationDraft(getDraft: () => string, setDraft: (next: string) => void, getChatContext?: () => string) {
-    const suffixRef = useRef('');
+    /**
+     * The phrase being spoken: the words we can still replace at the end of the draft (`suffix`), its latest
+     * transcript (`heard`), and how much of it the user took over by editing (`kept`).
+     */
+    const liveRef = useRef({ suffix: '', heard: '', kept: '' });
+    const resetLive = () => { liveRef.current = { suffix: '', heard: '', kept: '' }; };
     const getRef = useRef(getDraft);
     getRef.current = getDraft;
     const setRef = useRef(setDraft);
@@ -48,8 +53,11 @@ export function useDictationDraft(getDraft: () => string, setDraft: (next: strin
     }, []);
 
     const [phantomStart, setPhantomStart] = useState<number | null>(null);
-    /** Where this recording's text starts in the draft, and the draft after its last phrase. */
-    const recordingRef = useRef<{ start: number; committed: string | null } | null>(null);
+    /**
+     * Where this recording's text starts in the draft, the draft after its last phrase, the draft without the live
+     * words as we left it, and whether the user changed it.
+     */
+    const recordingRef = useRef<{ start: number; committed: string | null; expected: string; edited: boolean } | null>(null);
     /** The draft as the last finished recording left it, to compare with what is sent. */
     const dictatedRef = useRef<string | null>(null);
     const controlRef = useRef<DictationControl | null>(null);
@@ -75,7 +83,8 @@ export function useDictationDraft(getDraft: () => string, setDraft: (next: strin
     const onActiveChange = useCallback((active: boolean) => {
         if (active) {
             const draft = current();
-            recordingRef.current = { start: draft.length, committed: null };
+            resetLive();
+            recordingRef.current = { start: draft.length, committed: null, expected: draft, edited: false };
             // A separator space is added before the first phrase when needed.
             setPhantomStart(draft.length + (!draft.trim() || /\s$/.test(draft) ? 0 : 1));
         } else {
@@ -110,7 +119,7 @@ export function useDictationDraft(getDraft: () => string, setDraft: (next: strin
             }
             const text = current();
             recordingRef.current = null;
-            suffixRef.current = '';
+            resetLive();
             lastRef.current = null;
             setPhantomStart(null);
             return { text, wasActive };
@@ -118,27 +127,44 @@ export function useDictationDraft(getDraft: () => string, setDraft: (next: strin
         return control?.isActive() ? control.stop().then(finish) : finish(true);
     }, [current]);
 
-    const onPartial = useCallback((text: string) => {
+    /** Put the newest transcript of the phrase being spoken at the end of the draft. */
+    const show = useCallback((text: string) => {
         const before = current();
-        const { draft, suffix } = replaceLiveText(before, suffixRef.current, text);
-        suffixRef.current = suffix;
+        const live = liveRef.current;
+        const rec = recordingRef.current;
+        const intact = before.endsWith(live.suffix);
+        // Edited: what was shown is the user's now; only words spoken after it are still added.
+        if (!intact) {
+            live.kept = live.heard;
+            live.suffix = '';
+        }
+        if (rec && (!intact || before.slice(0, before.length - live.suffix.length) !== rec.expected)) rec.edited = true;
+        const { draft, suffix } = replaceLiveText(before, live.suffix, wordsAfter(live.kept, text));
+        live.suffix = suffix;
+        live.heard = text;
+        if (rec) rec.expected = draft.slice(0, draft.length - suffix.length);
         write(before, draft);
+        return draft;
     }, [current, write]);
 
+    const onPartial = useCallback((text: string) => { show(text); }, [show]);
+
     const onTranscript = useCallback((text: string) => {
-        const before = current();
-        const { draft } = replaceLiveText(before, suffixRef.current, text);
+        const draft = show(text);
         // Committed text stays: the next phrase is appended after it.
-        suffixRef.current = '';
-        write(before, draft);
-        if (recordingRef.current) recordingRef.current.committed = draft;
-    }, [current, write]);
+        resetLive();
+        const rec = recordingRef.current;
+        if (rec) {
+            rec.committed = draft;
+            rec.expected = draft;
+        }
+    }, [show]);
 
     const onFinal = useCallback((text: string) => {
         const rec = recordingRef.current;
         const before = current();
         // Only when the draft is exactly as the last phrase left it.
-        if (!rec || rec.committed === null || before !== rec.committed || suffixRef.current) return;
+        if (!rec || rec.edited || rec.committed === null || before !== rec.committed || liveRef.current.suffix) return;
         const { draft } = replaceLiveText(before.slice(0, rec.start), '', text);
         rec.committed = draft;
         write(before, draft);

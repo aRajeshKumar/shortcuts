@@ -5,8 +5,14 @@
 
 import { mergeChunks } from './wav-encoder';
 
-/** Below this RMS level a chunk counts as silence. */
+/** Below this RMS level a chunk counts as silence, however quiet the room is. */
 export const SILENCE_RMS = 0.012;
+/** In a noisy room, speech has to be this many times louder than the background. */
+export const SPEECH_OVER_NOISE = 1.8;
+/** The background is the quietest chunk heard in this long. */
+const NOISE_WINDOW_MS = 10_000;
+/** Loud sound this long that never rose above its own background is taken for noise, not speech. */
+const NOISE_ONLY_MS = 2000;
 /** A pause this long after speech ends the phrase. */
 export const PAUSE_MS = 700;
 /** A phrase is cut here even without a pause, to keep each request small. */
@@ -44,46 +50,74 @@ export function chunkLevels(chunk: Float32Array): number[] {
 /**
  * Collects microphone chunks for the phrase being spoken. `push` returns true when the phrase has ended (a pause
  * after speech, or the length cap); the caller then `take`s it.
+ *
+ * Speech is what stands out from the background, measured over the recent chunks. Each chunk is judged again as the
+ * measured background drops, so words spoken before the first quiet moment still count.
  */
 export class PhraseSegmenter {
     private chunks: Float32Array[] = [];
+    private levels: number[] = [];
     private samples = 0;
     private speech = false;
-    private silentMs = 0;
+    /** Levels of the recent chunks, kept across phrases. */
+    private recent: number[] = [];
+    private floor = 0;
+    private pushed = 0;
+    private lastSpeech = 0;
 
     constructor(private readonly sampleRate: number) {}
 
     get hasSpeech(): boolean { return this.speech; }
 
+    /** Grows each time more speech arrives, across phrases. */
+    get speechMark(): number { return this.lastSpeech; }
+
     get durationMs(): number { return (this.samples / this.sampleRate) * 1000; }
 
     push(chunk: Float32Array): boolean {
         const chunkMs = (chunk.length / this.sampleRate) * 1000;
-        const loud = rms(chunk) >= SILENCE_RMS;
+        const level = rms(chunk);
+        this.pushed++;
         this.chunks.push(chunk);
+        this.levels.push(level);
         this.samples += chunk.length;
-        if (loud) {
-            if (!this.speech) this.trimLeadIn();
+        // Digital silence before any sound (the start-tone guard, a mic warming up) says nothing about the room.
+        if (level > 0 || this.recent.length) this.recent.push(level);
+        if (this.recent.length * chunkMs > NOISE_WINDOW_MS) this.recent.shift();
+        this.floor = this.recent.length ? Math.min(...this.recent) : 0;
+
+        const threshold = Math.max(SILENCE_RMS, this.floor * SPEECH_OVER_NOISE);
+        let last = this.levels.length - 1;
+        while (last >= 0 && this.levels[last] < threshold) last--;
+        const silentMs = (this.levels.length - 1 - last) * chunkMs;
+        if (last >= 0) {
+            this.lastSpeech = Math.max(this.lastSpeech, this.pushed - (this.levels.length - 1 - last));
+            if (!this.speech) this.trimLeadIn(this.levels.findIndex(l => l >= threshold));
             this.speech = true;
-            this.silentMs = 0;
-        } else {
-            this.silentMs += chunkMs;
         }
-        // Before any speech the clip is kept whole: a quiet microphone that never
+        // Before any speech a quiet clip is kept whole: a quiet microphone that never
         // crosses the threshold still gets its clip sent when recording stops.
-        if (!this.speech) return false;
-        return this.silentMs >= PAUSE_MS || this.durationMs >= MAX_PHRASE_MS;
+        if (!this.speech) {
+            if (this.floor >= SILENCE_RMS) while (this.durationMs > MAX_PHRASE_MS) this.dropOldest();
+            return false;
+        }
+        return silentMs >= PAUSE_MS || this.durationMs >= MAX_PHRASE_MS;
     }
 
-    /** Keep only a short lead-in of the silence before speech (the newest chunk is the loud one). */
-    private trimLeadIn(): void {
+    /** Keep only a short lead-in of the audio before the first speech chunk. */
+    private trimLeadIn(first: number): void {
         let keptMs = 0;
-        let i = this.chunks.length - 1;
+        let i = first;
         while (i > 0 && keptMs < LEAD_IN_MS) {
             i--;
             keptMs += (this.chunks[i].length / this.sampleRate) * 1000;
         }
-        for (const c of this.chunks.splice(0, i)) this.samples -= c.length;
+        while (i-- > 0) this.dropOldest();
+    }
+
+    private dropOldest(): void {
+        this.samples -= this.chunks.shift()!.length;
+        this.levels.shift();
     }
 
     /** The phrase so far, without resetting (for the live preview). */
@@ -92,14 +126,62 @@ export class PhraseSegmenter {
     }
 
     /** The phrase so far; starts a new one. */
-    take(): { samples: Float32Array; hasSpeech: boolean } {
-        const out = { samples: mergeChunks(this.chunks), hasSpeech: this.speech };
+    take(): { samples: Float32Array; hasSpeech: boolean; noiseOnly: boolean } {
+        const out = {
+            samples: mergeChunks(this.chunks),
+            hasSpeech: this.speech,
+            noiseOnly: !this.speech && this.floor >= SILENCE_RMS && this.durationMs >= NOISE_ONLY_MS,
+        };
         this.chunks = [];
+        this.levels = [];
         this.samples = 0;
         this.speech = false;
-        this.silentMs = 0;
         return out;
     }
+}
+
+/** Shorter than this, a phrase is not worth a preview request. */
+const MIN_PREVIEW_MS = 500;
+
+/** Whether the phrase has speech that the preview sent at `previewedMark` did not. */
+export function previewDue(segmenter: PhraseSegmenter, previewedMark: number): boolean {
+    return segmenter.hasSpeech && segmenter.durationMs >= MIN_PREVIEW_MS && segmenter.speechMark > previewedMark;
+}
+
+/** One word, or one character in scripts written without spaces. */
+const WORD = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]|(?:(?![\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}])[\p{L}\p{M}\p{N}'’])+/gu;
+
+/**
+ * The part of `text` (a newer transcript of a phrase) after the words of `heard` (an older one). The engine may have
+ * reworded or re-split them, so letters are compared and the cut is the word boundary closest to `heard`.
+ */
+export function wordsAfter(heard: string, text: string): string {
+    const old = (heard.match(WORD) ?? []).join('').toLowerCase();
+    if (!old) return text;
+    const next = [...text.matchAll(WORD)];
+    // Edit distance from `old` to each prefix of the new letters.
+    const letters = next.map(m => m[0]).join('').toLowerCase();
+    let row = Array.from({ length: letters.length + 1 }, (_, j) => j);
+    for (let i = 0; i < old.length; i++) {
+        const above = row;
+        row = [i + 1];
+        for (let j = 0; j < letters.length; j++) {
+            row.push(Math.min(above[j] + (letters[j] === old[i] ? 0 : 1), above[j + 1] + 1, row[j] + 1));
+        }
+    }
+    let cut = 0;
+    let best = row[0];
+    let end = 0;
+    let bestEnd = 0;
+    next.forEach((m, k) => {
+        end += m[0].length;
+        if (row[end] < best || (row[end] === best && Math.abs(end - old.length) < Math.abs(bestEnd - old.length))) {
+            cut = k + 1;
+            best = row[end];
+            bestEnd = end;
+        }
+    });
+    return cut < next.length ? text.slice(next[cut].index) : '';
 }
 
 /**

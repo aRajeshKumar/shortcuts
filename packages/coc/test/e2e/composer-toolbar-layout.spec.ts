@@ -175,9 +175,14 @@ for (const scenario of [
                         connect(): void;
                         disconnect(): void;
                     } = { onaudioprocess: null, connect() {}, disconnect() {} };
-                    window.feedReplyAudio = () => processor.onaudioprocess?.({
-                        inputBuffer: { getChannelData: () => new Float32Array(16000).fill(0.1) },
-                    });
+                    window.feedReplyAudio = () => {
+                        processor.onaudioprocess?.({
+                            inputBuffer: { getChannelData: () => new Float32Array(1600).fill(0.001) },
+                        });
+                        processor.onaudioprocess?.({
+                            inputBuffer: { getChannelData: () => new Float32Array(16000).fill(0.1) },
+                        });
+                    };
                     return processor;
                 }
                 close() { return Promise.resolve(); }

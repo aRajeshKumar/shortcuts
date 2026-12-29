@@ -16,7 +16,7 @@ import { ServerService } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient } from '../../../api/rpc';
 import { getRawApiBase } from '../../../utils/config';
 import { downsample, encodeWav16 } from './wav-encoder';
-import { PhraseSegmenter, chunkLevels, dictationPrompt, finalPassAudio } from './live-dictation';
+import { PhraseSegmenter, chunkLevels, dictationPrompt, finalPassAudio, previewDue } from './live-dictation';
 import { START_CUE_GUARD_MS, playDictationCue } from './dictation-sounds';
 import { tr } from '../../../../i18n';
 import { isInsecureContext } from '../../../utils/format';
@@ -37,6 +37,8 @@ interface Recorder {
     /** Bumped on every commit so late previews of an earlier phrase are dropped. */
     phrase: number;
     previewInFlight: boolean;
+    /** The segmenter's speech mark when the last preview was asked for. */
+    previewedMark: number;
     /** A phrase was sent during this recording. */
     sentAny: boolean;
     /** Microphone audio before this time (performance.now) may hold the start tone: treated as silence. */
@@ -52,8 +54,6 @@ interface Recorder {
 
 /** How often the phrase being spoken is re-transcribed for the live preview. */
 export const PREVIEW_INTERVAL_MS = 1000;
-/** Shorter than this, a phrase is not worth a preview request. */
-const MIN_PREVIEW_MS = 500;
 
 /** Dictation always talks to the local server: the machine with the microphone. */
 const localServer = () => createRpcClient(ServerService, { apiBase: getRawApiBase() });
@@ -151,12 +151,12 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
 
     /** Queue the phrase so far for transcription; its text is committed in order. */
     const commit = useCallback((rec: Recorder, final = false) => {
-        const { samples, hasSpeech } = rec.segmenter.take();
+        const { samples, hasSpeech, noiseOnly } = rec.segmenter.take();
         rec.phrase++;
         const pcm = downsample(samples, rec.context.sampleRate);
         // A quiet microphone may never cross the speech threshold: then the
-        // whole clip is still sent when recording stops, as before.
-        const send = hasSpeech || (final && !rec.sentAny);
+        // whole clip is still sent when recording stops, unless it is just noise.
+        const send = hasSpeech || (final && !rec.sentAny && !noiseOnly);
         if (!send || pcm.length < 1600) { // under 0.1 s: nothing said
             cbRef.current.onPartial?.('');
             return;
@@ -203,8 +203,10 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
 
     const preview = useCallback(async (rec: Recorder) => {
         if (rec.previewInFlight || pendingRef.current > 0) return;
-        if (!rec.segmenter.hasSpeech || rec.segmenter.durationMs < MIN_PREVIEW_MS) return;
+        if (!previewDue(rec.segmenter, rec.previewedMark)) return;
         const phrase = rec.phrase;
+        const previous = rec.previewedMark;
+        rec.previewedMark = rec.segmenter.speechMark;
         rec.previewInFlight = true;
         try {
             const text = await transcribeWav(encodeWav16(downsample(rec.segmenter.peek(), rec.context.sampleRate)), promptFor(rec), rec.chatContext);
@@ -213,7 +215,8 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
                 cbRef.current.onPartial?.(text.trim());
             }
         } catch {
-            /* a failed preview is harmless: the commit reports real errors */
+            // A failed preview is harmless (the commit reports real errors): ask again.
+            rec.previewedMark = previous;
         } finally {
             rec.previewInFlight = false;
         }
@@ -314,6 +317,7 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
             segmenter: new PhraseSegmenter(context.sampleRate),
             phrase: 0,
             previewInFlight: false,
+            previewedMark: 0,
             sentAny: false,
             guardUntil: cued ? performance.now() + START_CUE_GUARD_MS : 0,
             clips: [],

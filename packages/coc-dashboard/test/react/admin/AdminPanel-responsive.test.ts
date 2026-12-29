@@ -37,6 +37,15 @@ describe('AdminPanel responsive layout inside the admin dialog', () => {
         );
     });
 
+    it('keeps Browser section links usable on narrow panes and shows keyboard focus', () => {
+        expect(adminRedesignCss).toMatch(
+            /@container ar-main \(max-width: 600px\)[\s\S]*?\.ar-section-jump\s*\{[^}]*flex-wrap:\s*nowrap[^}]*overflow-x:\s*auto/
+        );
+        expect(adminRedesignCss).toMatch(
+            /\.admin-redesign :is\(button, a, \[role="button"\], summary\):focus-visible\s*\{[^}]*outline:\s*2px solid var\(--ar-accent\)/
+        );
+    });
+
     it('keys the page-content responsive blocks off the main pane, not the viewport', () => {
         // Provider rows drop their usage bars to a second line in a narrow pane.
         expect(adminRedesignCss).toMatch(
@@ -53,7 +62,7 @@ describe('AdminPanel responsive layout inside the admin dialog', () => {
             /@container ar-main \(max-width: 600px\)[\s\S]*?\.ar-section-jump\s*\{[^}]*flex-wrap:\s*nowrap[^}]*overflow-x:\s*auto/
         );
         expect(adminRedesignCss).toMatch(
-            /@container ar-main \(max-width: 600px\)[\s\S]*?\.ar-section-jump \.ar-btn\s*\{[^}]*flex-shrink:\s*0/
+            /@container ar-main \(max-width: 600px\)[\s\S]*?\.ar-section-jump > \.ar-btn\s*\{[^}]*flex-shrink:\s*0/
         );
     });
 

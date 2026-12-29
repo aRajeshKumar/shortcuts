@@ -51,6 +51,8 @@ const ABORTED: &str = "Request aborted";
 /// How long to wait for the session's tool catalog: the runtime itself waits
 /// up to 60 s for its MCP servers before the first model call.
 const TOOL_INVENTORY_TIMEOUT: Duration = Duration::from_secs(65);
+/// The first list of a CLI takes under a second.
+const MODEL_LIST_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// What runs share: which default models the account lost, and the sessions
 /// whose Autopilot continuations were switched off.
@@ -380,6 +382,7 @@ impl Run {
         self.isolate_plugins().await?;
         self.emit(json!({ "kind": "session", "sessionId": self.session_id() }));
         self.watch_sign_ins();
+        self.list_models().await;
         if self.plan.set_model_after_create {
             let params = ["reasoningEffort", "contextTier"]
                 .into_iter()
@@ -598,6 +601,28 @@ impl Run {
     async fn set_continuation(&self, enabled: bool) -> Result<Js, String> {
         let autopilot = Js::obj(vec![("continuationEnabled", Js::Bool(enabled))]);
         self.call("session.options.update", vec![("autopilot", autopilot)]).await
+    }
+
+    /// Until a session lists its models, the CLI may not know the turn's one
+    /// and sends the prompt over its slower fallback API. Only a speed-up: the
+    /// turn goes on without it.
+    async fn list_models(&self) {
+        let cancelled = self.cancelled.notified();
+        if self.check_cancelled().is_err() {
+            return;
+        }
+        let list = tokio::time::timeout(MODEL_LIST_TIMEOUT, async {
+            self.call("session.model.list", Vec::new()).await
+        });
+        let failed = tokio::select! {
+            listed = list => match listed {
+                Ok(Ok(_)) => return,
+                Ok(Err(error)) => error,
+                Err(_) => "timed out".to_owned(),
+            },
+            () = cancelled => return,
+        };
+        self.log("warn", "Copilot model list is not available", json!({ "error": failed }));
     }
 
     async fn report_tool_inventory(&self) -> Result<(), String> {

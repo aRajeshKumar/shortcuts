@@ -42,8 +42,9 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
             if (line.method === 'models.list') {catalogClients.add(line.cli);}
         }
         return records.filter(line => !catalogClients.has(line.cli)).map(({ cli: _cli, ...line }) => line)
-            // Each client says hello in its own words, which its own tests cover.
-            .filter(line => line.method !== 'connect');
+            // Each client says hello in its own words, which its own tests cover, and
+            // a turn's `session.model.list` only warms the CLI's model catalog.
+            .filter(line => line.method !== 'connect' && line.method !== 'session.model.list');
     };
     const prefer = (promptAutocomplete: unknown) => fs.writeFileSync(path.join(dir, 'data', 'preferences.json'), JSON.stringify({ global: { promptAutocomplete } }));
 

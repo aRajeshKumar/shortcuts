@@ -213,7 +213,8 @@ class Host {
     /** {@link sent}, with the process that was told. */
     private sentTo(): (Sent & { cli?: string })[] {
         const aborted = new Set<unknown>();
-        return this.log('cli.log').filter(({ method }) => method !== 'session.tasks.list')
+        // `session.model.list` only warms the CLI's model catalog, before every prompt.
+        return this.log('cli.log').filter(({ method }) => method !== 'session.tasks.list' && method !== 'session.model.list')
             .filter(({ method, params }) => {
                 const session = (params as { sessionId?: unknown } | undefined)?.sessionId;
                 if (method === 'session.send') {aborted.delete(session);}

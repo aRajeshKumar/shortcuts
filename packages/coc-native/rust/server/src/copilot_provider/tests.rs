@@ -53,10 +53,14 @@ struct Running {
 
 impl Host {
     fn new(node: String) -> Self {
+        Self::with_env(node, &[])
+    }
+
+    fn with_env(node: String, more: &[(&str, &str)]) -> Self {
         let data = tempfile::tempdir().unwrap();
-        let log = data.path().join("cli.log");
-        let auth = "user";
-        let env = [("FAKE_COPILOT_LOG", &*log.to_string_lossy()), ("FAKE_COPILOT_AUTH", auth)];
+        let log = data.path().join("cli.log").to_string_lossy().into_owned();
+        let mut env = vec![("FAKE_COPILOT_LOG", &*log), ("FAKE_COPILOT_AUTH", "user")];
+        env.extend_from_slice(more);
         let clis = setup(node, &env);
         let chats = ChatDatabase::default();
         chats.open(&data.path().to_string_lossy()).unwrap();
@@ -349,6 +353,24 @@ async fn leave_many_ends_parked_clients_but_not_running_turns() {
     host.provider.leave_many(&["chat"]).await.unwrap();
     assert!(!conn.process_running());
     assert!(host.clis.clis.parked("chat").is_none());
+}
+
+#[tokio::test]
+async fn the_session_lists_its_models_before_the_prompt_goes_out() {
+    let host = host!();
+    assert_eq!(host.run(host.turn("hello")).await.0.text, "echo: hello");
+    let log = std::fs::read_to_string(host.data.path().join("cli.log")).unwrap();
+    let at = |method: &str| log.find(&format!("\"method\":\"{method}\""));
+    let listed = at("session.model.list").expect("the models are listed");
+    assert!(listed < at("session.send").expect("the prompt is sent"), "{log}");
+}
+
+#[tokio::test]
+async fn a_model_list_that_never_answers_does_not_hold_back_the_prompt() {
+    let Some(node) = node() else { return eprintln!("skipped: node not found") };
+    let host = Host::with_env(node, &[("FAKE_COPILOT_SILENT_MODEL_LIST", "1")]);
+    assert_eq!(host.run(host.turn("hello")).await.0.text, "echo: hello");
+    assert_eq!(host.sent("session.send").len(), 1);
 }
 
 #[tokio::test]

@@ -434,6 +434,9 @@ function onSession(id, method, params) {
         case 'session.detach':
             write({ jsonrpc: '2.0', id, result: { success: true } });
             return;
+        case 'session.model.list':
+            if (!process.env.FAKE_COPILOT_SILENT_MODEL_LIST) write({ jsonrpc: '2.0', id, result: { success: true } });
+            return;
         case 'session.model.switchTo':
             if (params.modelId && params.modelId === process.env.FAKE_COPILOT_UNAVAILABLE_MODEL) {
                 write({ jsonrpc: '2.0', id, error: { code: -32602, message: `Model "${params.modelId}" is not available.` } });
@@ -507,7 +510,7 @@ function onSession(id, method, params) {
 function onMessage(message) {
     if (message.method === 'session.send') {
         settle(String(message.params?.prompt ?? '').startsWith(TITLE_PROMPT));
-    } else if (message.method !== 'connect' && message.method !== 'session.create') {
+    } else if (!['connect', 'session.create', 'session.model.list'].includes(message.method)) {
         settle(false);
     }
     log(message.method === undefined

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const getCanvas = vi.fn();
 vi.mock('../../../../src/react/features/canvas/canvasRecords', async importOriginal => ({
@@ -31,6 +31,23 @@ describe('ArtifactThumbnail', () => {
         expect(getCanvas).toHaveBeenCalledWith(expect.anything(), 'ws', 'a1');
     });
 
+    it('keeps document links inert while the card stays focusable and clickable', async () => {
+        getCanvas.mockResolvedValue({ content: '[Link](https://example.com)', document: { format: 'markdown' } });
+        const onOpen = vi.fn();
+        render(<button type="button" onClick={onOpen} data-testid="card">
+            <ArtifactThumbnail artifact={{ id: 'a1', title: 'A', kind: 'markdown' }} workspaceId="ws" width={84} height={54} fallback={<i />} />
+        </button>);
+        const link = (await screen.findByTestId('artifact-thumbnail-doc')).querySelector('a');
+        expect(link).not.toBeNull();
+        expect(link?.closest('[inert]')).toBe(screen.getByTestId('artifact-thumbnail'));
+        const card = screen.getByTestId('card');
+        expect(card.hasAttribute('inert')).toBe(false);
+        card.focus();
+        expect(document.activeElement).toBe(card);
+        fireEvent.click(card);
+        expect(onOpen).toHaveBeenCalledOnce();
+    });
+
     it('scales a document preview by the real width of a card that fills it', async () => {
         vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 320, height: 96 } as DOMRect);
         getCanvas.mockResolvedValue({ content: '# Plan', document: { format: 'markdown' } });
@@ -44,6 +61,7 @@ describe('ArtifactThumbnail', () => {
         const frame = await screen.findByTestId('artifact-thumbnail-page');
         expect(frame.getAttribute('sandbox')).toBe('allow-scripts');
         expect(frame.getAttribute('srcdoc')).toContain('Content-Security-Policy');
+        expect(frame.closest('[inert]')).toBe(screen.getByTestId('artifact-thumbnail'));
     });
 
     it('renders an SVG as an image and code as its first lines', async () => {

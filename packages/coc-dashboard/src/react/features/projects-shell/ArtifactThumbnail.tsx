@@ -154,7 +154,7 @@ export function ArtifactThumbnail({ artifact, workspaceId, width, height, fallba
         ? <img alt="" data-testid="artifact-thumbnail-image" className="h-full w-full object-cover object-top" src={image} />
         : loaded && hasPreview(loaded) ? <ThumbnailBody {...loaded} scale={tileWidth / PAGE_WIDTH} /> : null;
     return (
-        <div ref={ref} aria-hidden="true" data-testid="artifact-thumbnail"
+        <div {...{ inert: '' }} ref={ref} aria-hidden="true" data-testid="artifact-thumbnail"
             className="relative flex-none overflow-hidden rounded-md border border-line bg-white dark:border-line-dark dark:bg-page-dark"
             style={{ width: fill ? '100%' : width, height }}>
             {body || <span className="flex h-full w-full items-center justify-center text-[#9a9a9a]">{fallback}</span>}

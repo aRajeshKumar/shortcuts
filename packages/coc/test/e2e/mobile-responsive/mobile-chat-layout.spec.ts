@@ -57,7 +57,7 @@ async function expectNoSidewaysScroll(page: Page) {
 }
 
 test.describe('Mobile chat layout', () => {
-    test('projects look: sidebar is a drawer and the thread composer stays on screen', async ({ page, serverUrl, mockAI }) => {
+    test('projects look: sidebar is a drawer and the thread composer stays on screen', async ({ page, serverUrl, mockAI }, testInfo) => {
         const { wsId, processId, cleanup } = await seedCompletedChat(serverUrl, mockAI, 'mproj');
         try {
             const res = await updateServerSettings(serverUrl, { 'features.projectsShell': true });
@@ -98,11 +98,40 @@ test.describe('Mobile chat layout', () => {
             expect(sendBox!.y + sendBox!.height).toBeLessThanOrEqual(MOBILE.height);
             await expectNoSidewaysScroll(page);
 
+            // The resource panel and chat follow a real touch drag, then settle open and closed.
+            const touch = await page.context().newCDPSession(page);
+            const sendTouch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x?: number) => touch.send('Input.dispatchTouchEvent', {
+                type, touchPoints: x === undefined ? [] : [{ x, y: 180 }],
+            });
+            await sendTouch('touchStart', 320);
+            await sendTouch('touchMove', 220);
+            const panel = page.getByTestId('projects-side-panel');
+            await expect.poll(async () => (await panel.boundingBox())?.x).toBeCloseTo(275, 0);
+            await page.screenshot({ path: testInfo.outputPath('phone-panel-drag.png') });
+            await sendTouch('touchMove', 90);
+            await sendTouch('touchEnd');
+            await expect(panel).toBeVisible();
+            await expect.poll(async () => (await panel.boundingBox())?.x).toBeCloseTo(0, 0);
+            await sendTouch('touchStart', 80);
+            await sendTouch('touchMove', 300);
+            await sendTouch('touchEnd');
+            await expect(panel).toBeHidden();
+            await touch.detach();
+
             // Tapping the backdrop closes a reopened drawer.
             await menu.tap();
             await expect(drawer).toBeVisible();
             await page.getByTestId('projects-sidebar-backdrop').tap({ position: { x: MOBILE.width - 10, y: 10 } });
             await expect(drawer).toHaveCount(0);
+
+            await page.setViewportSize({ width: 1280, height: 812 });
+            await expect.poll(() => panel.evaluate(element => (element as HTMLElement).inert)).toBe(false);
+            await expect.poll(() => panel.evaluate(element => (element as HTMLElement).style.transform)).toBe('');
+            await page.getByRole('button', { name: 'Show right panel', exact: true }).click();
+            await expect(panel).toBeVisible();
+            const automation = panel.getByRole('tab', { name: 'Automation', exact: true });
+            await automation.click();
+            await expect(automation).toHaveAttribute('aria-selected', 'true');
         } finally {
             cleanup();
         }

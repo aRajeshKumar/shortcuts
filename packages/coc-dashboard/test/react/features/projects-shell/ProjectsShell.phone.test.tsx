@@ -210,6 +210,20 @@ describe('ProjectsShell at phone width', () => {
         rerender(<ProjectsShell onAdminOpen={vi.fn()} />);
         expect(screen.getByTestId('projects-mobile-bar')).toBeTruthy();
     });
+
+    it('removes the phone drawer during a drag when resized to desktop', () => {
+        const result = render(<ProjectsShell onAdminOpen={vi.fn()} />);
+        const page = screen.getByTestId('stub-project-view');
+        fireEvent.touchStart(page, { touches: [{ clientX: 100, clientY: 300 }] });
+        fireEvent.touchMove(page, { touches: [{ clientX: 180, clientY: 300 }] });
+        const drawer = screen.getByTestId('projects-sidebar-drawer');
+        expect(drawer.inert).toBe(true);
+        view.mobile = false;
+        result.rerender(<ProjectsShell onAdminOpen={vi.fn()} />);
+        expect(drawer.isConnected).toBe(false);
+        expect(screen.queryByTestId('projects-sidebar-drawer')).toBeNull();
+        expect(screen.getByTestId('projects-sidebar').closest('[inert]')).toBeNull();
+    });
 });
 
 describe('ProjectsShell on wide screens', () => {

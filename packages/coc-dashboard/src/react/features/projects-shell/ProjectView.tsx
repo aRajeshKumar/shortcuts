@@ -85,6 +85,7 @@ import { ProjectContextPanel } from './ProjectContextPanel';
 import { historyStepsToLeave } from '../../hooks/ui/useHistoryStep';
 import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { usePhoneSwipe } from '../../hooks/ui/usePhoneSwipe';
+import { usePhonePanelSwipe } from './usePhonePanelSwipe';
 import { WORKSPACE_PREVIEW_PREFIX } from '../../shared/file-viewer/workspacePreview';
 import {
     GLOBAL_WORKSPACE_ID,
@@ -1050,7 +1051,7 @@ export function scopeHasThreads(scope: ChatScope): boolean {
  * The classic right panel, with Threads and Context as its first two tabs (local and remote projects alike: a remote
  * one routes through its server).
  */
-function ResourcePanel({ scope, chats, chatsTruncated, chatsLoad, taskId, choices, onClose, open, panelChatId = taskId, layoutWidth, threadLookupRef, threadsRequest = 0, covers = false, groupData, chatResolutions }: PanelProps & { open: boolean; covers?: boolean; panelChatId?: string | null; layoutWidth?: number }) {
+function ResourcePanel({ scope, chats, chatsTruncated, chatsLoad, taskId, choices, onClose, open, panelChatId = taskId, layoutWidth, threadLookupRef, threadsRequest = 0, covers = false, groupData, chatResolutions, phonePanel, phonePanelOpen }: PanelProps & { open: boolean; covers?: boolean; panelChatId?: string | null; layoutWidth?: number; phonePanel?: ReturnType<typeof usePhonePanelSwipe>; phonePanelOpen?: boolean }) {
     const workspaceId = scopeWorkspace(scope);
     const project = scope.kind === 'project' ? scope.project : null;
     const { members } = groupData;
@@ -1096,9 +1097,10 @@ function ResourcePanel({ scope, chats, chatsTruncated, chatsLoad, taskId, choice
     // Without host tabs the panel shows and hides itself, as in the classic look.
     return (
         <>
-        <div className={covers ? 'absolute inset-0 z-20 flex min-w-0 bg-white dark:bg-page-dark' : 'flex h-full flex-none'} data-testid="projects-side-panel"
+        <div ref={phonePanel?.setPanel} className={cn(covers ? 'absolute inset-0 z-20 flex min-w-0 bg-white dark:bg-page-dark' : 'flex h-full flex-none', phonePanel && phonePanel.dragging && !phonePanelOpen && 'pointer-events-none')} data-testid="projects-side-panel"
+            aria-hidden={phonePanel && !phonePanelOpen ? true : undefined}
             data-covers={covers ? 'true' : undefined} style={open || !(withThreads || covers) ? undefined : { display: 'none' }}
-            onKeyDown={covers ? event => backOnEscape(event, onClose) : undefined} {...panelSwipe}>
+            onKeyDown={covers ? event => backOnEscape(event, onClose) : undefined} {...(phonePanel ? phonePanel.panelSwipe : panelSwipe)}>
             <UnifiedRightPanel
                 workspaceId={workspaceId}
                 routingRef={scopeRoutingRef(scope)}
@@ -1883,20 +1885,19 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
         { key: 'move-to-project', label: tr('projects.moveToProject'), icon: <MoveIcon />, onClick: () => setMovingId(id) },
     ]), [hasThreads, baseUrl, canMove]);
     // Phone swipes follow the iOS app: left to the Threads panel, right back out of a chat.
-    const chatSwipe = usePhoneSwipe({
-        onSwipeLeft: showPanel ? (narrowThreads?.onOpen ?? openNarrowPanel) : undefined,
-        onSwipeRight: showsThread ? backToProjectChat
+    const phonePanel = usePhonePanelSwipe(isMobile && !wide && showPanel, narrowPanelOpen,
+        narrowThreads?.onOpen ?? openNarrowPanel, closeNarrowPanel,
+        showsThread ? backToProjectChat
             : repoProject && taskId ? () => { window.location.hash = projectHash(repoProject.selectionId); }
-            : undefined,
-    });
+            : undefined, `${selection}|${linkedTaskId}|${remoteChatId}|${remoteChatProcessId}`);
     return (
         <ChatPreferencesProvider workspaceId={workspaceId}>
             <ChatHeaderExtraActionsProvider actions={headerActions}>
             <UnifiedPanelHostProvider host={unifiedHost}>
             <RelayThreadProvider value={relayThreadHost}>
             <NewThreadContext.Provider value={startThread}>
-            <div ref={rowRef} className="relative flex h-full min-w-0" data-testid="projects-view" data-scope={scope.kind} onClickCapture={onChatLinkClick}>
-                <div className="flex min-w-0 flex-1 flex-col" onKeyDown={showsThread ? event => backOnEscape(event, backToProjectChat) : undefined} {...chatSwipe}>
+            <div ref={rowRef} className={cn('relative flex h-full min-w-0', isMobile && !wide && 'overflow-hidden')} data-testid="projects-view" data-scope={scope.kind} onClickCapture={onChatLinkClick}>
+                <div ref={phonePanel.setChat} className="flex min-w-0 flex-1 flex-col" onKeyDown={showsThread ? event => backOnEscape(event, backToProjectChat) : undefined} {...phonePanel.chatSwipe}>
                     {scope.kind === 'project' && scope.project.baseUrl && <ProjectServerOfflineBanner project={scope.project} onRetry={listStatus.retry} />}
                     {groupProject && showsThread && <ProjectThreadBar project={groupProject} title={centerThreadTitle} onBack={backToProjectChat} onDropThread={openThreadInCenter} onOpenPanel={wide ? undefined : openNarrowPanel} actionsRef={remoteChatId && isMobile ? setThreadBarActions : undefined} />}
                     {remoteChatId && scope.kind === 'project'
@@ -1928,7 +1929,7 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
                         ? <OrchestratorPane project={scope.project} menu={projectMenu}                         threads={narrowThreads} onDropThread={openThreadInCenter} />
                         : <NewChatPane scope={scope} chats={chats} chatsLoad={chatsLoad} choices={choices} />}
                 </div>
-                {showPanel && <ResourcePanel scope={scope} chats={chats} chatsTruncated={chatsTruncated} chatsLoad={chatsLoad} taskId={taskId} panelChatId={panelChatId} choices={choices} open={wide ? panelOpen : narrowPanelOpen} onClose={wide ? () => setPanelOpen(false) : closeNarrowPanel} covers={!wide} layoutWidth={rowWidth || undefined}
+                {showPanel && <ResourcePanel scope={scope} chats={chats} chatsTruncated={chatsTruncated} chatsLoad={chatsLoad} taskId={taskId} panelChatId={panelChatId} choices={choices} open={wide ? panelOpen : narrowPanelOpen || phonePanel.dragging} onClose={wide ? () => setPanelOpen(false) : closeNarrowPanel} covers={!wide} layoutWidth={rowWidth || undefined} phonePanel={isMobile && !wide ? phonePanel : undefined} phonePanelOpen={narrowPanelOpen}
                     threadLookupRef={threadLookupRef} threadsRequest={threadsRequest} groupData={groupData} chatResolutions={chatResolutions} />}
                 {hasThreads && !panelOpen && (
                     <button type="button" onClick={() => setPanelOpen(true)} data-testid="projects-panel-open"

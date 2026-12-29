@@ -11,9 +11,11 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import type { ShellChat } from '../../../../src/react/features/projects-shell/projectsModel';
 import type { ShellProject } from '../../../../src/react/features/projects-shell/projectsModel';
 
+const chatRender = vi.hoisted(() => ({ count: 0 }));
 vi.mock('../../../../src/react/features/chat/ChatDetail', () => ({
-    ChatDetail: (props: { taskId: string }) => (
-        <div data-testid={`mock-chat-detail-${props.taskId}`}>
+    ChatDetail: (props: { taskId: string }) => {
+        chatRender.count++;
+        return <div data-testid={`mock-chat-detail-${props.taskId}`}>
             {props.taskId === 'queue_o1' && <>
                 <a data-testid="relay-view-link" href="#chat-references/srv/sandbox-sb1/queue_linked">View thread</a>
                 <a data-testid="relay-view-link" href="#chat-references/srv/sandbox-sb1/queue_unknown">View unknown</a>
@@ -22,8 +24,8 @@ vi.mock('../../../../src/react/features/chat/ChatDetail', () => ({
             {props.taskId !== 'queue_o1' && (
                 <a data-testid="relay-view-link" href="#chat-references/srv/group-p/queue_o1">View orchestrator</a>
             )}
-        </div>
-    ),
+        </div>;
+    },
 }));
 vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => ({
     ...(await importOriginal<object>()),
@@ -189,6 +191,100 @@ describe('Projects look — thread in the center column', () => {
         renderView({ taskId: 'queue_c2' });
         swipe(screen.getByTestId('mock-chat-detail-queue_c2'), 100, 300);
         expect(window.location.hash).toBe('#repos/group-p/project');
+    });
+
+    it('slides the chat and Threads with slow drags, snaps by distance, and restores a cancelled drag', async () => {
+        window.matchMedia = ((query: string) => ({ matches: query === '(max-width: 767px)', media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as typeof window.matchMedia;
+        const width = window.innerWidth;
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: 375 });
+        const now = vi.spyOn(Date, 'now');
+        let time = 0;
+        now.mockImplementation(() => time);
+        try {
+            renderView({});
+            const chat = await screen.findByTestId('mock-chat-detail-queue_o1');
+            const page = screen.getByTestId('projects-view').firstElementChild as HTMLElement;
+            const panel = screen.getByTestId('projects-side-panel');
+            const start = (target: Element, x: number) => fireEvent.touchStart(target, { touches: [{ clientX: x, clientY: 300 }] });
+            const move = (target: Element, x: number) => fireEvent.touchMove(target, { touches: [{ clientX: x, clientY: 300 }] });
+            const end = (target: Element, x: number) => fireEvent.touchEnd(target, { changedTouches: [{ clientX: x, clientY: 300 }] });
+
+            start(chat, 320);
+            move(chat, 280);
+            const renders = chatRender.count;
+            time += 800;
+            move(chat, 250);
+            move(chat, 220);
+            expect(chatRender.count).toBe(renders);
+            expect(panel.style.transform).toBe('translateX(275px)');
+            expect(page.style.transform).toBe('translateX(-100px)');
+            expect(panel.getAttribute('aria-hidden')).toBe('true');
+            expect(panel.inert).toBe(true);
+            end(chat, 220);
+            expect(panel.style.transform).toBe('translateX(375px)');
+            expect(panel.style.transition).toContain('180ms ease-out');
+            await waitFor(() => expect(panel.style.display).toBe('none'));
+
+            start(chat, 320);
+            move(chat, 270);
+            time += 800;
+            move(chat, 100);
+            end(chat, 100);
+            expect(panel.style.transform).toBe('translateX(0px)');
+            expect(panel.getAttribute('aria-hidden')).toBeNull();
+            expect(panel.inert).toBe(false);
+            await waitFor(() => expect(panel.style.transition).toBe(''));
+
+            start(panel, 80);
+            move(panel, 160);
+            expect(panel.style.transform).toBe('translateX(80px)');
+            fireEvent.touchCancel(panel);
+            expect(panel.style.transform).toBe('translateX(0px)');
+            await waitFor(() => expect(panel.style.transition).toBe(''));
+
+            start(panel, 60);
+            move(panel, 120);
+            time += 800;
+            move(panel, 280);
+            end(panel, 280);
+            expect(panel.style.transform).toBe('translateX(375px)');
+            await waitFor(() => expect(panel.style.display).toBe('none'));
+        } finally {
+            now.mockRestore();
+            Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+        }
+    });
+
+    it('leaves nested swipe controls alone and respects reduced motion', async () => {
+        window.matchMedia = ((query: string) => ({ matches: query === '(max-width: 767px)' || query === '(prefers-reduced-motion: reduce)', media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as typeof window.matchMedia;
+        renderView({});
+        const chat = await screen.findByTestId('mock-chat-detail-queue_o1');
+        const panel = screen.getByTestId('projects-side-panel');
+        const control = document.createElement('div');
+        control.dataset.ownSwipe = '';
+        chat.appendChild(control);
+        fireEvent.touchStart(control, { touches: [{ clientX: 300, clientY: 300 }] });
+        fireEvent.touchMove(control, { touches: [{ clientX: 180, clientY: 300 }] });
+        fireEvent.touchEnd(control, { changedTouches: [{ clientX: 180, clientY: 300 }] });
+        expect(panel.style.display).toBe('none');
+
+        fireEvent.touchStart(chat, { touches: [{ clientX: 300, clientY: 300 }] });
+        fireEvent.touchMove(chat, { touches: [{ clientX: 180, clientY: 300 }] });
+        fireEvent.touchCancel(chat);
+        expect(panel.style.transition).toBe('none');
+        await waitFor(() => expect(panel.style.display).toBe('none'));
+    });
+
+    it('leaves the desktop panel unchanged on touch gestures', async () => {
+        window.matchMedia = ((query: string) => ({ matches: query === '(min-width: 1024px)', media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as typeof window.matchMedia;
+        renderView({});
+        const chat = await screen.findByTestId('mock-chat-detail-queue_o1');
+        const panel = screen.getByTestId('projects-side-panel');
+        fireEvent.touchStart(chat, { touches: [{ clientX: 300, clientY: 300 }] });
+        fireEvent.touchMove(chat, { touches: [{ clientX: 180, clientY: 300 }] });
+        fireEvent.touchEnd(chat, { changedTouches: [{ clientX: 180, clientY: 300 }] });
+        expect(panel.style.transform).toBe('');
+        expect(panel.style.display).toBe('');
     });
 
     it('shows no bar when the open chat is the orchestrator', async () => {

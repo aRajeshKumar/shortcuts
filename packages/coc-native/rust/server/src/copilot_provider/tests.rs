@@ -10,9 +10,9 @@ use tokio_util::sync::CancellationToken;
 
 use super::*;
 use crate::chat_turns::{Ask, Prompt, Settings};
-use crate::copilot_clis::tests::{node, setup, Setup};
+use crate::copilot_clis::tests::{node, setup_for, Setup};
 use crate::turn_guard::tests::Answers as Approves;
-use crate::turn_guard::{Approvals, Decision};
+use crate::turn_guard::{Approvals, Approver};
 use crate::turns::Turn;
 
 pub(super) const WAIT: Duration = Duration::from_secs(20);
@@ -62,8 +62,8 @@ impl Host {
         let log = data.path().join("cli.log").to_string_lossy().into_owned();
         let mut env = vec![("FAKE_COPILOT_LOG", &*log), ("FAKE_COPILOT_AUTH", "user")];
         env.extend_from_slice(more);
-        let clis = setup(node, &env);
         let chats = ChatDatabase::default();
+        let clis = setup_for(node, &env, Some(ProviderAccounts::new(chats.clone())));
         chats.open(&data.path().to_string_lossy()).unwrap();
         let chat = json!({
             "id": "chat", "type": "chat", "promptPreview": "Hi", "fullPrompt": "Hi",
@@ -122,16 +122,25 @@ impl Host {
     }
 
     pub(super) fn start(&self, turn: Prepared, decision: Decision) -> Running {
+        let approver = Arc::new(Approves(Ok(decision), Mutex::default()));
+        self.start_asking(turn, approver.clone(), approver)
+    }
+
+    fn start_asking(
+        &self,
+        turn: Prepared,
+        approver: Arc<Approves>,
+        asks: Arc<dyn Approver>,
+    ) -> Running {
         self.chats.live_turns().begin("chat");
         let (events, sent) = mpsc::unbounded_channel();
         let (steers, steered) = mpsc::unbounded_channel();
         let cancel = CancellationToken::new();
-        let approver = Arc::new(Approves(Ok(decision), Mutex::default()));
         let guard = Guard {
             enabled: turn.settings.guard_commands,
             chat: "chat".into(),
             approvals: Approvals::default(),
-            approver: turn.settings.attended.then(|| approver.clone() as _),
+            approver: turn.settings.attended.then_some(asks),
             events: events.clone(),
             stop: cancel.clone(),
         };
@@ -516,4 +525,91 @@ async fn a_session_goes_back_on_a_cli_of_its_own() {
 
     let failed = host.provider.rewind(&rewind("gone")).await;
     assert_eq!(failed, Err(CompactError::Failed("Event not found: gone".into())));
+}
+
+/// Never answers; says what it is asked, and when nobody waits any more.
+struct Waits(mpsc::UnboundedSender<Option<Value>>);
+
+struct Gone(mpsc::UnboundedSender<Option<Value>>);
+
+impl Drop for Gone {
+    fn drop(&mut self) {
+        let _ = self.0.send(None);
+    }
+}
+
+#[async_trait]
+impl Approver for Waits {
+    async fn ask(&self, request: &Value) -> Result<Decision, String> {
+        let _gone = Gone(self.0.clone());
+        let _ = self.0.send(Some(request.clone()));
+        std::future::pending().await
+    }
+}
+
+#[tokio::test]
+async fn a_chat_waits_until_its_account_is_back() {
+    let host = host!();
+    let accounts = host.provider.accounts().unwrap().clone();
+    accounts.choose(COPILOT, Some("me")).unwrap();
+    let (asks, mut asked) = mpsc::unbounded_channel();
+    let nobody = || Arc::new(Approves(Ok(Decision::Deny), Mutex::default()));
+    let mut running = host.start_asking(host.turn("Hi"), nobody(), Arc::new(Waits(asks.clone())));
+    let card = asked.recv().await.unwrap().unwrap();
+    assert_eq!(
+        card,
+        json!({
+            "kind": "provider-account", "provider": "copilot", "name": "Copilot",
+            "computer": coc_base::logging::hostname(), "used": "someone", "source": "sign-in", "wanted": "me",
+        })
+    );
+    assert!(host.sent("session.create").is_empty(), "nothing went to the wrong account");
+    // Another sign-in that is not the right one either: a new card.
+    accounts.look_again();
+    assert_eq!(asked.recv().await.unwrap(), None);
+    assert_eq!(asked.recv().await.unwrap(), Some(card));
+    accounts.choose(COPILOT, Some("someone")).unwrap();
+    running.session().await;
+    let (reply, _) = running.end().await;
+    assert_eq!(reply.error, None);
+    assert_eq!(host.sent("session.send").len(), 1);
+
+    // Stopped while it waits.
+    accounts.choose(COPILOT, None).unwrap();
+    host.provider.leave("chat").await;
+    while asked.try_recv().is_ok() {}
+    let running = host.start_asking(host.turn("Hi"), nobody(), Arc::new(Waits(asks)));
+    assert_eq!(asked.recv().await.unwrap().unwrap()["wanted"], Value::Null);
+    running.cancel.cancel();
+    let (reply, _) = running.end().await;
+    assert_eq!(reply.error.as_deref(), Some("Request aborted"));
+}
+
+#[tokio::test]
+async fn the_person_picks_the_account_or_the_chat_stops() {
+    let host = host!();
+    let accounts = host.provider.accounts().unwrap().clone();
+    let changed = async || {
+        host.provider.leave("chat").await;
+        accounts.choose(COPILOT, Some("me")).unwrap();
+    };
+    changed().await;
+    let (reply, _) = host.start(host.turn("Hi"), Decision::Deny).end().await;
+    let error = reply.error.unwrap();
+    assert!(error.starts_with("Copilot now uses someone on this computer, not me."), "{error}");
+
+    let mut alone = host.turn("Hi");
+    alone.settings.attended = false;
+    let mut scheduled = host.turn("Hi");
+    scheduled.ask.payload["context"] = json!({ "scheduleId": "sch_1" });
+    for turn in [alone, scheduled] {
+        let error = host.start(turn, Decision::ApproveSession).end().await.0.error.unwrap();
+        assert!(error.contains("Sign in under AI providers"), "{error}");
+    }
+    assert!(host.sent("session.create").is_empty());
+
+    let (reply, _) = host.start(host.turn("Hi"), Decision::ApproveSession).end().await;
+    assert_eq!(reply.error, None);
+    host.provider.leave("chat").await;
+    assert_eq!(host.run(host.turn("Hi")).await.0.error, None, "it is the chosen one now");
 }

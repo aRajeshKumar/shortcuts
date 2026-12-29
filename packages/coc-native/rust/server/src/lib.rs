@@ -117,6 +117,7 @@ pub mod pr_watches;
 mod project_clones;
 pub mod project_replies;
 pub mod prompt_completion;
+pub mod provider_accounts;
 pub mod provider_sign_ins;
 pub mod proxy;
 mod proxy_check;
@@ -210,6 +211,7 @@ use crate::dreams::Dreams;
 use crate::freehand::FreehandProvider;
 use crate::own_answers::OwnAnswers;
 use crate::plan_pr_watches::PlanPrWatches;
+use crate::provider_accounts::ProviderAccounts;
 use crate::proxy::{Front, Readiness};
 use crate::remote_relay::RemoteRelay;
 use crate::rpc::Upstream;
@@ -241,7 +243,11 @@ fn chat_turns(stores: &Stores, entry: &Path) -> Result<TurnsHere, String> {
     let wsl = WslAgents::for_process()?;
     let settings = CliSettings::for_process(entry).ok_or_else(no_home)?;
     let home = settings.home.clone();
-    let clis = CopilotClis::new(settings, chats.warmth().clone());
+    let clis = CopilotClis::new(
+        settings,
+        Some(ProviderAccounts::new(chats.clone())),
+        chats.warmth().clone(),
+    );
     let launch = CodexLaunch::for_process(entry).ok_or_else(no_home)?;
     let turns = ChatTurns::new(
         chats.clone(),

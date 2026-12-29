@@ -62,9 +62,12 @@ impl ProviderSignIns {
         self.0.entries.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Start Copilot's sign-in, or answer the one that runs.
+    /// Start Copilot's sign-in, or answer the one that runs. Chats use the
+    /// account from then on, unless it is another one than `expected`: then they
+    /// ask.
     pub(crate) fn start_copilot(
         &self,
+        expected: String,
         launch: Launch,
         catalog: AgentCatalog,
         completion: Option<PromptCompletion>,
@@ -107,7 +110,19 @@ impl ProviderSignIns {
                         completion.renew().await;
                     }
                     let account = agent_accounts::read(COPILOT, &launch).await;
-                    check(&login, account.unwrap_or_default())
+                    let account = check(&login, account.unwrap_or_default());
+                    let asked = expected.is_empty() || expected.eq_ignore_ascii_case(&login);
+                    let chosen = (account.is_ok() && asked).then_some(login.as_str());
+                    match (copilot.accounts(), chosen) {
+                        (Some(accounts), Some(login)) => {
+                            accounts.choose(COPILOT, Some(login)).and(account)
+                        }
+                        (Some(accounts), None) => {
+                            accounts.look_again();
+                            account
+                        }
+                        (None, _) => account,
+                    }
                 }
                 Err(error) => Err(error),
             };
@@ -117,7 +132,8 @@ impl ProviderSignIns {
     }
 
     /// Sign out of the account that Copilot signed in itself. Answers whose
-    /// account it uses after that: another one it knows, or GitHub CLI's.
+    /// account it has after that, another one it knows or GitHub CLI's: chats ask
+    /// before they use it.
     pub(crate) async fn sign_out_copilot(
         &self,
         launch: Launch,
@@ -138,6 +154,9 @@ impl ProviderSignIns {
         // One that ends writes the account it had into the config, so they end first.
         renew().await;
         copilot_cli::sign_out(&launch).await?;
+        if let Some(accounts) = copilot.accounts() {
+            accounts.choose(COPILOT, None)?;
+        }
         // Those that started meanwhile.
         renew().await;
         catalog.forget_models(Some(COPILOT));

@@ -12,6 +12,7 @@ import { AskUserMarkdown } from './AskUserMarkdown';
 import { DangerousCommandApprovalCard } from './DangerousCommandApprovalCard';
 import { LlmToolApprovalCard } from './LlmToolApprovalCard';
 import { ProjectAccessCard } from './ProjectAccessCard';
+import { ProviderAccountCard } from './ProviderAccountCard';
 import { canRunSensitiveInputSink, runSensitiveInputSink } from './sensitiveInputSink';
 import {
     clearAskUserDraft,
@@ -263,6 +264,18 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                 approval={first.approval}
                 options={first.options ?? []}
                 disabled={submissionDisabled}
+                onAnswer={value => void submitAll(false, { questionId: first.questionId, ...answerValue(value) })}
+            />
+        );
+    }
+    if (first?.approval?.kind === 'provider-account') {
+        return (
+            <ProviderAccountCard
+                key={batch.batchId}
+                approval={first.approval}
+                client={cloneClient}
+                disabled={submissionDisabled}
+                error={submitError ?? ''}
                 onAnswer={value => void submitAll(false, { questionId: first.questionId, ...answerValue(value) })}
             />
         );

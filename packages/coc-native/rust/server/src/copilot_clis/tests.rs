@@ -17,6 +17,15 @@ pub(crate) fn node() -> Option<String> {
 /// CLIs that are the core's fake one, with only `env` (and what a program
 /// needs) in their environment.
 pub(crate) fn setup(node: String, env: &[(&str, &str)]) -> Setup {
+    setup_for(node, env, None)
+}
+
+/// [`setup`] for chats that use the account of `accounts`.
+pub(crate) fn setup_for(
+    node: String,
+    env: &[(&str, &str)],
+    accounts: Option<ProviderAccounts>,
+) -> Setup {
     let home = tempfile::tempdir().unwrap();
     let script =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/tests/fixtures/copilot/fake-cli.cjs");
@@ -32,6 +41,7 @@ pub(crate) fn setup(node: String, env: &[(&str, &str)]) -> Setup {
             home: home.path().to_owned(),
             env: all,
         },
+        accounts,
         Warmth::default(),
     );
     Setup { clis, home }
@@ -135,13 +145,13 @@ async fn a_sign_in_that_cannot_be_read_fails_the_start() {
     // The CLI does not say how it is signed in.
     let unknown = setup(node.clone(), &[("FAKE_COPILOT_AUTH", "fail")]);
     unknown.sign_in();
-    let error = unknown.clis.acquire(&CliRequest::default()).await.err().unwrap();
+    let error = unknown.clis.acquire(&CliRequest::default()).await.err().unwrap().to_string();
     assert_eq!(error, "Copilot runtime authentication discovery failed.");
     // Its config is broken: no other account is tried.
     let broken = setup(node, &[]);
     broken.sign_in();
     std::fs::write(broken.home.path().join(".copilot/config.json"), "{ oops").unwrap();
-    let error = broken.clis.acquire(&CliRequest::default()).await.err().unwrap();
+    let error = broken.clis.acquire(&CliRequest::default()).await.err().unwrap().to_string();
     assert!(error.contains("contains invalid credentials"), "{error}");
 }
 
@@ -231,7 +241,7 @@ async fn a_start_that_cannot_work_says_why_and_leaves_nothing() {
         ..CliRequest::default()
     };
     let missing = setup.home.path().join("missing").to_string_lossy().into_owned();
-    let error = setup.clis.acquire(&request(&missing)).await.err().unwrap();
+    let error = setup.clis.acquire(&request(&missing)).await.err().unwrap().to_string();
     assert!(error.contains("does not exist or is not a directory"), "{error}");
     setup.warm("chat").await.release(false).await;
 
@@ -242,9 +252,10 @@ async fn a_start_that_cannot_work_says_why_and_leaves_nothing() {
             home: setup.home.path().to_owned(),
             env: Env::new(),
         },
+        None,
         Warmth::default(),
     );
-    let error = none.acquire(&CliRequest::default()).await.err().unwrap();
+    let error = none.acquire(&CliRequest::default()).await.err().unwrap().to_string();
     assert!(error.starts_with("Copilot CLI runtime not found"), "{error}");
 }
 
@@ -290,4 +301,30 @@ fn the_sign_in_app_is_auth_sdks() {
     let auth = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sdks/auth-sdk/node/src/auth.ts");
     let auth = std::fs::read_to_string(auth).unwrap();
     assert!(auth.contains(&format!("DEFAULT_MICROSOFT_CLIENT_ID = '{MICROSOFT_CLIENT_ID}'")));
+}
+
+#[tokio::test]
+async fn a_cli_with_another_account_is_not_used() {
+    let data = tempfile::tempdir().unwrap();
+    let chats = crate::chat_database::ChatDatabase::default();
+    chats.open(&data.path().to_string_lossy()).unwrap();
+    let accounts = ProviderAccounts::new(chats);
+    accounts.choose(COPILOT, Some("me")).unwrap();
+    let with = |env: &[(&str, &str)]| {
+        let program = node().map(|node| setup_for(node, env, Some(accounts.clone())));
+        program.map(|setup| setup.clis)
+    };
+    let Some(clis) = with(&[("FAKE_COPILOT_AUTH", "gh-cli")]) else { return };
+    let error = clis.acquire(&CliRequest::default()).await.err().unwrap();
+    let StartError::Account(found) = error else { panic!("{error}") };
+    assert_eq!((found.used.as_deref(), found.wanted.as_deref()), (Some("someone"), Some("me")));
+    assert_eq!(found.source, "gh-cli");
+
+    // Nothing to choose: a token of the environment or of the chat's repository,
+    // or a model provider without accounts.
+    for given in ["GH_TOKEN", OTHER_PROVIDER_VAR] {
+        with(&[(given, "x")]).unwrap().acquire(&CliRequest::default()).await.unwrap();
+    }
+    let env = Env::from([("GH_TOKEN".to_owned(), "x".to_owned())]);
+    clis.acquire(&CliRequest { env, ..CliRequest::default() }).await.unwrap();
 }

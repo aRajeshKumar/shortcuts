@@ -62,25 +62,31 @@ async fn copilot(launch: &Launch) -> Result<ProviderAccount, String> {
     let cli = CopilotCli::start(launch).await?;
     let auth = cli.call("account.getCurrentAuth", "{}").await;
     tokio::spawn(cli.stop());
-    let auth = auth?.prop("authInfo");
+    let given = variable(launch, "COPILOT_SDK_AUTH_TOKEN").is_some();
+    Ok(copilot_account(&auth?.prop("authInfo"), given))
+}
+
+/// `auth`: the CLI's `authInfo`; `given`: whether CoC's environment holds the
+/// token that was handed over.
+pub(crate) fn copilot_account(auth: &Js, given: bool) -> ProviderAccount {
     let login = match auth.prop("login") {
         // A token that was handed over is named only here.
         Js::Undef | Js::Null => auth.prop("copilotUser").prop("login"),
         login => login,
     };
-    Ok(match text(auth.prop("type")).as_str() {
+    match text(auth.prop("type")).as_str() {
         "" => ProviderAccount::default(),
         "user" => account("sign-in", login, ""),
         "gh-cli" => account("gh-cli", login, ""),
         "api-key" => account("api-key", login, ""),
         "env" => account("environment", login, &text(auth.prop("envVar"))),
-        "token" if variable(launch, "COPILOT_SDK_AUTH_TOKEN").is_none() => {
+        "token" if !given => {
             // The one that the CLI stored and CoC passed on.
             account("sign-in", login, "")
         }
         "token" => account("environment", login, "COPILOT_SDK_AUTH_TOKEN"),
         _ => account("environment", login, ""),
-    })
+    }
 }
 
 async fn codex(launch: &Launch) -> Result<ProviderAccount, String> {

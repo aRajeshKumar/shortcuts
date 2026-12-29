@@ -403,7 +403,7 @@ pub(crate) async fn sign_in(
     req: CreateProviderSignInRequest,
 ) -> Result<CreateProviderSignInResponse, Answer> {
     let launch = signs_in(&node, &catalog, &req.provider).await?;
-    let sign_in = sign_ins.start_copilot(launch, catalog, completion).map_err(refused)?;
+    let sign_in = sign_ins.start_copilot(req.account, launch, catalog, completion).map_err(refused)?;
     Ok(CreateProviderSignInResponse { sign_in: Some(sign_in) })
 }
 

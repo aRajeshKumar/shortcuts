@@ -203,6 +203,7 @@ impl Distro {
                 home: self.path("windows"),
                 env: self.env.clone(),
             },
+            None,
             coc_server::warmth::Warmth::default(),
         );
         CopilotProvider::new(clis, self.chats.clone(), self.path("windows"), self.wsl.clone())

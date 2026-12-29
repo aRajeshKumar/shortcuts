@@ -46,8 +46,11 @@ export interface AgentProvidersApi {
     queryModel(provider: string, request: ModelQueryRequest): Promise<ProviderModelQueryResponse>;
     /** The account of each provider that is turned on, by provider id. Starts their tools; an older server names none. */
     accounts(): Promise<ProviderAccounts>;
-    /** Starts signing in to a provider with a code, or answers the sign-in to it that runs. */
-    signIn(provider: string): Promise<ProviderSignInSession>;
+    /**
+     * Starts signing in to a provider with a code, or answers the sign-in to it that runs. Chats ask before they use
+     * another account than `account`, when that is given.
+     */
+    signIn(provider: string, account?: string): Promise<ProviderSignInSession>;
     getSignIn(id: string): Promise<ProviderSignInSession>;
     cancelSignIn(id: string): Promise<void>;
     /** Signs out of a provider's own sign-in; answers whose account it uses now. */
@@ -118,7 +121,7 @@ export function agentProvidersApi(client: Pick<CocClient, 'options'>): AgentProv
                 .flatMap(x => x.agentProvider?.account ? [[keyOf(x), x.agentProvider.account]] : []));
         },
 
-        signIn: provider => call(target, async c => toSignIn((await c.createProviderSignIn({ provider })).signIn)),
+        signIn: (provider, account = '') => call(target, async c => toSignIn((await c.createProviderSignIn({ provider, account })).signIn)),
         getSignIn: id => call(target, async c => toSignIn((await c.getProviderSignIn({ id })).signIn)),
         cancelSignIn: id => call(target, async c => { await c.deleteProviderSignIn({ id }); }),
 

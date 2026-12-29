@@ -680,6 +680,9 @@ message DeleteMcpAuthRequestResponse {}
 
 message CreateProviderSignInRequest {
   string provider = 1;
+  // The account that is meant to sign in. When another one does, chats ask
+  // before they use it. Empty: any.
+  string account = 2;
 }
 
 message CreateProviderSignInResponse {

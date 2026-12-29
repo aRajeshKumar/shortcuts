@@ -10,10 +10,14 @@
 //! the sign-in of this computer's CLI passed along: it can't open Windows'
 //! credential store.
 //!
+//! A CLI whose account is not the one that chats use
+//! ([`crate::provider_accounts`]) is stopped again: [`StartError::Account`].
+//!
 //! The sign-in token goes into the CLI's environment only. It is never logged
 //! or kept.
 
 use std::collections::HashMap;
+use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -22,14 +26,18 @@ use coc_base::workspace::node_path_resolve_from;
 use coc_native_core::copilot::stored_token::stored_token;
 use coc_native_core::copilot::trusted_folders::ensure_trusted;
 use coc_native_core::copilot::{CopilotSpawnOptions, HEADLESS_ARGS};
+use coc_native_core::ralph::json::Js;
 use coc_native_core::warm_scopes::{AcquirePath, ReleaseAction, StatusChange, WarmScopes};
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, OnceCell};
 use tokio::task::JoinHandle;
 use tokio::time::{timeout, Instant};
 
+use crate::agent_accounts::copilot_account;
 use crate::agent_catalog as catalog;
 use crate::copilot_turns::Conn;
+use crate::provider_accounts::{Mismatch, ProviderAccounts};
+use crate::provider_sign_ins::COPILOT;
 use crate::warmth::Warmth;
 use crate::wsl_agent::{host_folder, Launch, WslAgent};
 
@@ -56,7 +64,44 @@ const SCOPE_BINDING_VAR: &str = "COPILOT_ENTRA_ONEAUTH_SCOPE_BINDING_MODE";
 const DEFAULT_TTL_MS: f64 = 300_000.0;
 const DEFAULT_PINNED_MAX: f64 = 8.0;
 
+/// With this set, the CLI asks another model provider and needs no account.
+const OTHER_PROVIDER_VAR: &str = "COPILOT_PROVIDER_BASE_URL";
+
 type Env = HashMap<String, String>;
+
+/// Why a chat has no CLI.
+#[derive(Clone, Debug)]
+pub enum StartError {
+    /// The CLI's account is not the one that chats use.
+    Account(Mismatch),
+    Failed(String),
+}
+
+impl fmt::Display for StartError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Self::Account(mismatch) => {
+                write!(
+                    f,
+                    "{mismatch} Sign in under AI providers, or send a message in a chat to choose."
+                )
+            }
+            Self::Failed(message) => f.write_str(message),
+        }
+    }
+}
+
+impl From<String> for StartError {
+    fn from(message: String) -> Self {
+        Self::Failed(message)
+    }
+}
+
+impl From<StartError> for String {
+    fn from(error: StartError) -> Self {
+        error.to_string()
+    }
+}
 
 /// What the CLIs are started with.
 #[derive(Clone, Debug)]
@@ -265,7 +310,7 @@ fn find_runtime(start: &Path) -> Option<PathBuf> {
 }
 
 /// A start of one warm key, shared by the turns that wait for it.
-type Start = Arc<OnceCell<Result<Arc<Conn>, String>>>;
+type Start = Arc<OnceCell<Result<Arc<Conn>, StartError>>>;
 
 struct Warm {
     scopes: WarmScopes,
@@ -279,6 +324,8 @@ struct Warm {
 
 struct Inner {
     settings: CliSettings,
+    /// Whose sign-in chats use; not checked without it (tests).
+    accounts: Option<ProviderAccounts>,
     warm: Mutex<Warm>,
     evictions: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// One writer of the trusted folders at a time.
@@ -320,11 +367,12 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl CopilotClis {
-    pub fn new(settings: CliSettings, warmth: Warmth) -> Self {
+    pub fn new(settings: CliSettings, accounts: Option<ProviderAccounts>, warmth: Warmth) -> Self {
         let ttl = settings.number("COC_WARM_CLIENT_TTL_MS", DEFAULT_TTL_MS);
         let pinned = settings.number("COC_PINNED_WARM_MAX", DEFAULT_PINNED_MAX);
         Self(Arc::new(Inner {
             settings,
+            accounts,
             warm: Mutex::new(Warm {
                 scopes: WarmScopes::new(ttl, pinned),
                 starts: HashMap::new(),
@@ -351,7 +399,7 @@ impl CopilotClis {
     /// A started CLI for one turn: the parked one of its warm key, or a new
     /// one. Wait for it to its end, also when the turn is stopped meanwhile;
     /// only then can the CLI be released.
-    pub async fn acquire(&self, request: &CliRequest) -> Result<CliLease, String> {
+    pub async fn acquire(&self, request: &CliRequest) -> Result<CliLease, StartError> {
         let warm = request.warm_key.as_deref().filter(|key| !key.is_empty());
         let Some(key) = warm.filter(|_| lock(&self.0.warm).scopes.warming_enabled()) else {
             let conn = self.start(request).await?;
@@ -450,7 +498,7 @@ impl CopilotClis {
         // One that still starts is stopped once it has.
         let started = start
             .get_or_init(|| async {
-                Err("The chat's Copilot CLI was stopped while it started".to_owned())
+                Err("The chat's Copilot CLI was stopped while it started".to_owned().into())
             })
             .await;
         if let Ok(conn) = started {
@@ -517,8 +565,42 @@ impl CopilotClis {
         }));
     }
 
-    /// Start a CLI that is ready for sessions.
-    async fn start(&self, request: &CliRequest) -> Result<Arc<Conn>, String> {
+    /// Whose sign-in chats use.
+    pub(crate) fn accounts(&self) -> Option<&ProviderAccounts> {
+        self.0.accounts.as_ref()
+    }
+
+    /// Start a CLI that is ready for sessions, with the account that chats use.
+    async fn start(&self, request: &CliRequest) -> Result<Arc<Conn>, StartError> {
+        let conn = self.start_any(request).await?;
+        let checked = self.check_account(&conn, request).await;
+        if checked.is_err() {
+            stop(Arc::clone(&conn)).await;
+        }
+        checked.map(|()| conn)
+    }
+
+    /// The CLI keeps the account it started with.
+    async fn check_account(&self, conn: &Conn, request: &CliRequest) -> Result<(), StartError> {
+        let Some(accounts) = &self.0.accounts else { return Ok(()) };
+        let given = |name: &str| {
+            let asked = request.env.get(name).is_some_and(|value| !value.is_empty());
+            asked || self.0.settings.var(name).is_some()
+        };
+        if TOKEN_VARS.into_iter().chain([OTHER_PROVIDER_VAR]).any(given) {
+            return Ok(());
+        }
+        let late = |_| "The Copilot CLI did not say how it is signed in.".to_owned();
+        let auth = timeout(PROBE_TIMEOUT, conn.call("account.getCurrentAuth", "{}"));
+        let auth = Js::parse(&auth.await.map_err(late)??).unwrap_or(Js::Undef);
+        let account = copilot_account(&auth.prop("authInfo"), false);
+        match accounts.check(COPILOT, &account)? {
+            Some(mismatch) => Err(StartError::Account(mismatch)),
+            None => Ok(()),
+        }
+    }
+
+    async fn start_any(&self, request: &CliRequest) -> Result<Arc<Conn>, String> {
         let settings = &self.0.settings;
         if let Some(wsl) = &request.wsl {
             let launch = settings.start_in(wsl, &request.env).await?;

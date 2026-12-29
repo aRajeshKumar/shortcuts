@@ -17,7 +17,7 @@ use coc_native_core::codex::items::COC_LLM_TOOLS_MCP_SERVER_NAME;
 use coc_native_core::dreams::iso_from_millis;
 use coc_native_core::ralph::json::Js;
 use serde_json::{json, Value};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinSet;
 use tokio::time::Instant;
 
@@ -27,14 +27,16 @@ use crate::chat_turns::{
     send_options, CocTools, CompactError, Compaction, Event, Heard, Links, McpTokens, Prepared,
     Provider, Reply, Rewind, Steer, TerminalApp,
 };
-use crate::copilot_clis::{CliLease, CliRequest, CopilotClis};
+use crate::copilot_clis::{CliLease, CliRequest, CopilotClis, StartError};
 use crate::copilot_provider::terminal::{Join, Joined, Terminals};
 use crate::copilot_request::{self, cli_request, run_request};
 use crate::copilot_run::{OnTerminal, Run, Shared, Writes};
 use crate::copilot_turns::Conn;
 use crate::one_shot::{OneShots, Question, Reply as Answer, STUCK};
+use crate::provider_accounts::{Mismatch, ProviderAccounts};
+use crate::provider_sign_ins::COPILOT;
 use crate::terminal_messages::Messages;
-use crate::turn_guard::Guard;
+use crate::turn_guard::{Decision, Guard};
 use crate::turn_writes;
 use crate::wsl_agent::{copilot_files, host_images, WslAgent, WslAgents};
 
@@ -308,6 +310,11 @@ impl CopilotProvider {
         terminal::program(&self.home, &self.clis.version().await?).await
     }
 
+    /// Whose sign-in chats use.
+    pub(crate) fn accounts(&self) -> Option<&ProviderAccounts> {
+        self.clis.accounts()
+    }
+
     /// The account has changed: [`CopilotClis::renew`].
     pub(crate) async fn renew(&self) {
         self.clis.renew().await;
@@ -317,7 +324,43 @@ impl CopilotProvider {
     async fn cli_in(&self, folder: &str) -> Result<CliLease, String> {
         let wsl = self.wsl.find("copilot", folder).await?;
         let working_directory = Some(folder.to_owned());
-        self.clis.acquire(&CliRequest { working_directory, wsl, ..CliRequest::default() }).await
+        let request = CliRequest { working_directory, wsl, ..CliRequest::default() };
+        Ok(self.clis.acquire(&request).await?)
+    }
+
+    /// The chat keeps its message until it may start: until its account is back,
+    /// someone signed in, or the person picked another one on the card.
+    async fn settle_account(
+        &self,
+        found: &Mismatch,
+        mut changes: watch::Receiver<()>,
+        links: &Links,
+    ) -> Result<(), String> {
+        let Some(approver) = &links.guard.approver else {
+            return Err(StartError::Account(found.clone()).into());
+        };
+        let request = json!({
+            "kind": "provider-account",
+            "provider": COPILOT,
+            "name": "Copilot",
+            "computer": coc_base::logging::hostname(),
+            "used": found.used,
+            "source": found.source,
+            "wanted": found.wanted,
+        });
+        let said = tokio::select! {
+            biased;
+            () = links.cancel.cancelled() => return Err("Request aborted".into()),
+            _ = changes.changed() => return Ok(()),
+            said = approver.ask(&request) => said?,
+        };
+        match (said, self.clis.accounts()) {
+            (Decision::ApproveOnce, _) => Ok(()),
+            (Decision::ApproveSession, Some(accounts)) if found.used.is_some() => {
+                accounts.choose(COPILOT, found.used.as_deref())
+            }
+            _ => Err(format!("{found} The message was not sent.")),
+        }
     }
 
     /// The turn's request, and the CLI it asks for.
@@ -487,7 +530,23 @@ impl Provider for CopilotProvider {
             }
             return whole(&live, reply.unwrap_or_else(|| failed(ENDED_EARLY.into())));
         }
-        let cli = match self.clis.acquire(&asked).await {
+        let started = loop {
+            // From before the look at the account, to miss no change after it.
+            let changes = self.clis.accounts().map(ProviderAccounts::changes);
+            match (self.clis.acquire(&asked).await, changes) {
+                (Err(StartError::Account(found)), Some(changes)) => {
+                    // A schedule's run would hold up its next ones.
+                    if turn.ask.payload["context"]["scheduleId"].is_string() {
+                        return failed(StartError::Account(found).into());
+                    }
+                    if let Err(message) = self.settle_account(&found, changes, &links).await {
+                        return failed(message);
+                    }
+                }
+                (started, _) => break started,
+            }
+        };
+        let cli = match started {
             Ok(cli) => cli,
             // A CLI that cannot start cannot resume either.
             Err(message) if turn.settings.strict_resume && turn.settings.session_id.is_some() => {

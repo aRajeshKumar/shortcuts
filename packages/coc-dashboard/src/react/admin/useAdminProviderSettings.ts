@@ -249,7 +249,7 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
     }, [addToast, refresh]);
 
     const signedOut = useCallback((name: string, now: ProviderAccount) => {
-        addToast(isSignedOut(now) ? tr('admin.signedOutOfName', { name }) : tr('admin.signedOutNowUses', { name, account: accountName(now) }), 'success');
+        addToast(isSignedOut(now) ? tr('admin.signedOutOfName', { name }) : tr('admin.signedOutOtherAccount', { name, account: accountName(now) }), 'success');
         refresh();
     }, [addToast, refresh]);
 

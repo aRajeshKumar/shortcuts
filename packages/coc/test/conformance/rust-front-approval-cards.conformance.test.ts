@@ -2,7 +2,8 @@
  * What the user has to allow in a chat of coc-server, from the first message to the stored reply: a
  * dangerous command of the agent and a CoC tool that the repo's settings make
  * wait for a yes. Nothing runs before it, nor after a no, nor when the agent
- * dies or the chat is stopped while the card is open. Also how a turn that
+ * dies or the chat is stopped while the card is open. A chat also waits when its
+ * provider has another account than the user's chats use. Also how a turn that
  * runs is stopped or marked failed there. The Copilot CLI is the fake one of other
  * tests. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
@@ -144,4 +145,34 @@ describe.skipIf(why !== undefined)(`Approval cards${why ? ` [skipped: ${why}]` :
         expect(await pending(chat.id)).toEqual([]);
         expect(made()).toBe(answer === 'approve-once');
     }, 60_000);
+
+    it('a chat whose provider has another account than before', async () => {
+        const own = path.join(dir, 'account');
+        // Signed in with `gh` alone, as `someone`.
+        const start = () => startWithoutNode(own, REPO, {}, '', { COPILOT_GITHUB_TOKEN: '', FAKE_COPILOT_AUTH: 'gh-cli' });
+        const chosen = path.join(own, 'data/provider-accounts.json');
+        fs.mkdirSync(path.dirname(chosen), { recursive: true });
+        fs.writeFileSync(chosen, '{ "copilot": "me" }');
+        const [first, firstDir] = [front, dir];
+        front = await start();
+        dir = own;
+        try {
+            await client(ProjectService).createRepo({ id: REPO, rootPath: path.join(own, 'repo'), name: 'account' });
+            const stopped = await waiting('hello');
+            await stopped.answer('deny');
+            await ended(stopped.id, 'failed');
+            const chat = await waiting('hello');
+            const [card] = await pending(chat.id);
+            expect(card.text).toMatch(/^Copilot now uses someone on .+\. Your chats use me\./);
+            expect(card.options).toEqual(['Use someone', 'Check again', 'Stop']);
+            expect(log()).not.toContain('session.send');
+            await chat.answer('approve-session');
+            await ended(chat.id, 'completed');
+            expect(reply(chat.id)).toBe('echo: hello');
+            expect(JSON.parse(fs.readFileSync(chosen, 'utf8'))).toEqual({ copilot: 'someone' });
+        } finally {
+            await front.close();
+            [front, dir] = [first, firstDir];
+        }
+    }, 120_000);
 });

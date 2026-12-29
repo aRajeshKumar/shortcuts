@@ -40,6 +40,20 @@ export interface ProjectAccessApproval {
     readOnly: boolean;
 }
 
+/** A chat that waits, as its provider's account is not the one the user's chats use. */
+export interface ProviderAccountApproval {
+    kind: 'provider-account';
+    provider: string;
+    /** The provider's. */
+    name: string;
+    /** The account it would use now; null when nobody is signed in. */
+    used: string | null;
+    source: string;
+    /** The account of the user's chats; null after a sign-out. */
+    wanted: string | null;
+    computer: string;
+}
+
 /** Data for a pending ask-user question from the AI. */
 export interface AskUserQuestion {
     batchId: string;
@@ -57,7 +71,7 @@ export interface AskUserQuestion {
     index: number;
     batchSize: number;
     /**
-     * Set only on an approval prompt (dangerous-command guard, a gated LLM tool, or adding to a project). Its presence
+     * Set only on an approval prompt (dangerous-command guard, a gated LLM tool, adding to a project, or a provider's account). Its presence
      * is what marks this question as the approval variant; the options come through as an ordinary select, so a client that
      * ignores the field still renders something answerable.
      */
@@ -73,7 +87,7 @@ export interface AskUserQuestion {
         label: string;
         argsJson: string;
         argsTruncated: boolean;
-    } | ProjectAccessApproval;
+    } | ProjectAccessApproval | ProviderAccountApproval;
 }
 
 export interface AskUserBatch {

@@ -1068,5 +1068,6 @@
     "signOutAccountOnComputer": "在 {{computer}} 上让 {{account}} 退出 {{name}}？",
     "signOutAlsoElsewhere": "{{name}} 命令行也会退出登录。聊天会保留，需要有账户才能继续。",
     "signedOutOfName": "已退出 {{name}}",
-    "signedOutNowUses": "已退出登录。{{name}} 现在使用 {{account}}。"
+    "signedOutOtherAccount": "已退出登录。{{name}} 还有 {{account}}，对话使用它之前会先询问。",
+    "approveAsAccount": "请在 GitHub 上以 {{account}} 批准。"
 }

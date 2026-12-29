@@ -1633,5 +1633,17 @@
     "upNextEdit": "Edit task",
     "enterAddsToUpNext": "Enter adds to Up next · hold Ctrl/Cmd to steer",
     "couldNotChangeUpNext": "Could not change the Up next list",
-    "addedReposToThread": "Added {{repos}} to this thread"
+    "addedReposToThread": "Added {{repos}} to this thread",
+    "providerUsesAnotherAccount": "{{name}} now uses {{account}} on {{computer}}",
+    "providerIsSignedOut": "{{name}} is signed out on {{computer}}",
+    "providerNotSignedIn": "{{name}} is not signed in on {{computer}}",
+    "yourChatsUseAccount": "Your chats use {{account}}.",
+    "accountIsFromGitHubCli": "{{account}} is signed in to GitHub CLI there.",
+    "messageKeptUntilSettled": "Your message is kept. It is sent as soon as the account is right.",
+    "stopWithoutSending": "Stop without sending the message",
+    "checkAccountAgain": "Look at the account again, after you signed in elsewhere",
+    "checkAgain": "Check again",
+    "useAccount": "Use {{account}}",
+    "allChatsUseItFromNowOn": "All your chats there use it from now on",
+    "signInAs": "Sign in as {{account}}"
 }

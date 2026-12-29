@@ -327,7 +327,7 @@ describe('accounts', () => {
             mocks.api.accounts.mockResolvedValue({ copilot: account('gh-cli', 'other') });
             await click('provider-sign-out-confirm');
             expect(mocks.api.signOut).toHaveBeenLastCalledWith('copilot');
-            expect(addToast).toHaveBeenCalledWith('Signed out. Copilot now uses other.', 'success');
+            expect(addToast).toHaveBeenCalledWith('Signed out. Chats ask before they use other, which Copilot also has.', 'success');
             expect(screen.queryByTestId('provider-sign-out-copilot')).toBeNull();
             expect(status('copilot').textContent).toBe('Ready · other');
         });
@@ -358,7 +358,7 @@ describe('accounts', () => {
             expect(screen.getByTestId('provider-sign-in-copilot')).toHaveTextContent('keeps the sign-in in a plain file');
             expect(mocks.api.signIn).not.toHaveBeenCalled();
             await click('provider-sign-in-start');
-            expect(mocks.api.signIn).toHaveBeenCalledWith('copilot');
+            expect(mocks.api.signIn).toHaveBeenCalledWith('copilot', '');
             mocks.api.getSignIn.mockResolvedValue(waiting);
             await poll();
             expect(step()).toBe('2Approve on GitHub');

@@ -283,10 +283,14 @@ fn settle_recommended(options: Js, recommended: &Js) -> Result<(Js, Js), ToolErr
     Ok((Js::Arr(stripped.collect()), Js::Num(index)))
 }
 
-/// The card that holds a dangerous command (`kind: 'dangerous-command'`) or a
-/// gated tool call (`'llm-tool'`) until the user decides. Clients that do not
-/// know `approval` still show a usable three-option question.
+/// The card that holds a dangerous command (`kind: 'dangerous-command'`), a
+/// gated tool call (`'llm-tool'`) or a chat whose provider lost its account
+/// (`'provider-account'`) until the user decides. Clients that do not know
+/// `approval` still show a usable question.
 fn approval_payload(request: &Js, ctx: &Js) -> Js {
+    if is(&request.prop("kind"), "provider-account") {
+        return provider_account_payload(request, ctx);
+    }
     let tool = is(&request.prop("kind"), "llm-tool");
     let field = |key: &str| request.prop(key).js_string();
     let question = if tool {
@@ -307,15 +311,58 @@ fn approval_payload(request: &Js, ctx: &Js) -> Js {
             "Block the command and tell the model why.",
         ]
     };
+    let labels = ["Approve once", "Approve for this session", "Deny"];
+    let values = ["approve-once", "approve-session", "deny"];
+    let options = (0..3).map(|at| (values[at], labels[at].to_owned(), descriptions[at]));
+    approval_question(question, options, request, ctx)
+}
+
+/// `used`: the account the provider would use now on `computer`, if any; `wanted`: the one that
+/// chats use, null after a sign-out.
+fn provider_account_payload(request: &Js, ctx: &Js) -> Js {
+    let text = |key: &str| match request.prop(key) {
+        Js::Str(text) => Some(text),
+        _ => None,
+    };
+    let name = request.prop("name").js_string();
+    let computer = request.prop("computer").js_string();
+    let used = text("used");
+    let question = match (&used, text("wanted")) {
+        (Some(used), Some(wanted)) => {
+            format!("{name} now uses {used} on {computer}. Your chats use {wanted}.")
+        }
+        (Some(used), None) => format!("{name} is signed out on {computer}. Go on with {used}?"),
+        (None, Some(wanted)) => {
+            format!("{name} is signed out on {computer}. Your chats use {wanted}.")
+        }
+        (None, None) => format!("{name} is not signed in on {computer}."),
+    };
+    let question = format!("{question}\n\nYour message is kept and sent once this is settled.");
     let options = [
-        ("approve-once", "Approve once"),
-        ("approve-session", "Approve for this session"),
-        ("deny", "Deny"),
+        used.map(|used| {
+            let all = "All your chats there use it from now on.";
+            ("approve-session", format!("Use {used}"), all)
+        }),
+        Some((
+            "approve-once",
+            "Check again".to_owned(),
+            "After you signed in, under AI providers or in a terminal.",
+        )),
+        Some(("deny", "Stop".to_owned(), "Don't send the message.")),
     ];
-    let options = options.iter().zip(descriptions).map(|((value, label), description)| {
+    approval_question(question, options.into_iter().flatten(), request, ctx)
+}
+
+fn approval_question(
+    question: String,
+    options: impl Iterator<Item = (&'static str, String, &'static str)>,
+    request: &Js,
+    ctx: &Js,
+) -> Js {
+    let options = options.map(|(value, label, description)| {
         Js::obj(vec![
-            ("value", Js::str(*value)),
-            ("label", Js::str(*label)),
+            ("value", Js::str(value)),
+            ("label", Js::Str(label)),
             ("description", Js::str(description)),
         ])
     });

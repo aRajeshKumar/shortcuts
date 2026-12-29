@@ -12,7 +12,7 @@
 //! Whether terminals are on and where a repo is are asked for each time
 //! (`terminal-context`).
 
-mod agents;
+pub(crate) mod agents;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};

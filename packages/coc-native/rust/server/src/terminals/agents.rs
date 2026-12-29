@@ -17,7 +17,7 @@ use tokio::sync::oneshot;
 use super::{attach, error, reply, size, Program, State, Terminals, INHERITED_VARS};
 use crate::chat_delivery::ChatLocks;
 use crate::chat_runner::ChatTurns;
-use crate::chat_turns::{Heard, TerminalApp, Written};
+use crate::chat_turns::{Heard, Keys, TerminalApp, Written};
 use crate::services::chat_service::SEND_MESSAGE;
 use crate::services::{Answer, Codec, Registry};
 use coc_native_core::terminal_sessions::TerminalRegistry;
@@ -74,9 +74,19 @@ impl Agents {
     }
 }
 
+/// A folder for what an agent's terminal app is given, tokens too: only this user can
+/// open it. Deleted when dropped.
+pub(crate) fn private_folder(prefix: &str) -> std::io::Result<tempfile::TempDir> {
+    let mut folder = tempfile::Builder::new();
+    folder.prefix(prefix);
+    #[cfg(unix)]
+    folder.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700));
+    folder.tempdir()
+}
+
 /// The program as a terminal of a page runs it.
 fn program(app: TerminalApp) -> (Program, Box<dyn Send>, Option<oneshot::Receiver<String>>) {
-    let TerminalApp { command, args, mut env, cwd, held, end } = app;
+    let TerminalApp { command, args, mut env, cwd, held, end, .. } = app;
     if !cfg!(windows) {
         let own = |name: &str| INHERITED_VARS.contains(&name) || ["PWD", "TERM"].contains(&name);
         env.retain(|(name, _)| !own(name));
@@ -129,6 +139,14 @@ impl Writer {
 }
 
 impl Terminals {
+    /// Presses keys in the terminal `id`.
+    fn keys(&self, id: &str) -> Keys {
+        let (terminals, id) = (self.clone(), id.to_owned());
+        Arc::new(move |keys| {
+            terminals.live(&id).is_some_and(|pty| pty.write(keys.as_bytes()).is_ok())
+        })
+    }
+
     /// The terminal of the chat `from` is the one of `to` now.
     fn now_of(&self, repo: &str, from: &str, to: &str) {
         let mut state = self.state();
@@ -183,7 +201,9 @@ impl Terminals {
                 let writer = Arc::clone(&writer);
                 Box::pin(async move { writer.send(&written).await })
             });
-            let (program, held, end) = program(turns.terminal(&repo, &chat, heard).await?);
+            let mut app = turns.terminal(&repo, &chat, heard).await?;
+            let keys = app.keys.take();
+            let (program, held, end) = program(app);
             let mut state = self.state();
             state.registry.get_or_insert_with(|| TerminalRegistry::new(None, None, None));
             let id = self.start(&mut state, &repo, program, size)?;
@@ -191,6 +211,9 @@ impl Terminals {
             let app =
                 App { chat: chat.clone(), visits: 0, runs_turns, end_reason: None, _held: held };
             state.apps.insert(id.clone(), app);
+            if let Some(keys) = keys {
+                let _ = keys.send(self.keys(&id));
+            }
             show(&mut state, &id, false);
             if let Some(end) = end {
                 tokio::spawn(self.clone().end_when_told(id, end));
@@ -294,6 +317,7 @@ mod tests {
             cwd: "/".into(),
             held: Box::new(Tell(told)),
             end: None,
+            keys: None,
         };
         let (program, held, _) = program(app);
         assert!(program.env.contains(&("TERM".into(), "xterm-256color".into())));

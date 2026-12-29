@@ -50,7 +50,7 @@ afterEach(() => {
 });
 
 describe('a chat\'s own terminal', () => {
-    it.each(['codex', 'copilot'])('opens from the menu of a chat of %s, on that chat', async provider => {
+    it.each(['codex', 'copilot', 'claude'])('opens from the menu of a chat of %s, on that chat', async provider => {
         publish('one', provider);
         publish('two', provider);
         const view = render(panel('one'));
@@ -73,7 +73,7 @@ describe('a chat\'s own terminal', () => {
     });
 
     it.each([
-        ['a chat of another agent', 'claude', {}],
+        ['a chat of another agent', 'opencode', {}],
         ['the setting off', 'codex', { chatAgentTerminalEnabled: false }],
         ['terminals off', 'codex', { terminalEnabled: false }],
     ])('is not offered with %s', async (_, provider, config) => {

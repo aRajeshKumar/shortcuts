@@ -215,6 +215,12 @@ async fn a_new_session_in_the_terminal_leaves_the_chat_its_own() {
 async fn only_who_has_the_token_joins() {
     let host = host!();
     let (app, _heard) = host.open(&host.on("", "s1")).await;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = Path::new(&after(&app, "--plugin-dir")).metadata().unwrap().permissions();
+        assert_eq!(mode.mode() & 0o077, 0, "only this user can read the token");
+    }
     let mut socket = TcpStream::connect(("127.0.0.1", address(&app).0)).await.unwrap();
     socket.write_all(b"guess s1 1\n").await.unwrap();
     let mut answer = Vec::new();

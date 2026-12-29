@@ -5,7 +5,7 @@
 | Provider | How it runs |
 |----------|-------------|
 | Copilot | Pinned Copilot runtime over stdio JSON-RPC, or its own terminal app with `chat.agentTerminal` |
-| Claude | Claude Code CLI over its stream-json protocol |
+| Claude | Claude Code CLI over its stream-json protocol, or its own terminal app with `chat.agentTerminal` |
 | Codex | `codex app-server` over stdio, or a loopback WebSocket with `chat.agentTerminal` |
 | Freehand | Any Agent Client Protocol agent, through the generic ACP client |
 

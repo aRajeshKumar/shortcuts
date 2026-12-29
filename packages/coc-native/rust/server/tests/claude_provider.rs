@@ -3,6 +3,8 @@
 //! where it is. The CLI is a script started directly, which Windows can't do.
 #![cfg(unix)]
 
+mod terminal;
+
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;

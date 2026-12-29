@@ -16,7 +16,7 @@ const TERMINALS_ON: ServerSettings<boolean> = {
     of: features => features?.terminalEnabled !== false && features?.chatAgentTerminalEnabled === true,
 };
 
-const PROVIDERS = ['codex', 'copilot'];
+const PROVIDERS = ['codex', 'copilot', 'claude'];
 
 /** Whether the agent of the chat on screen can be opened in its own terminal. */
 export function useChatTerminalAvailable(owner: ChatAutomationOwner | null, provider: string | undefined): boolean {

@@ -21,18 +21,20 @@ use tokio::task::{AbortHandle, JoinHandle};
 use tokio::time::timeout;
 
 use super::prepare::{self, content, ready, Asker, Cli, Host, Ready};
+use super::terminal::{self, Open, Terminals};
 use super::turn::Command;
 use super::{Handle, Runs};
 use crate::agent_git;
 use crate::chat_turns::{
-    CompactError, Compaction, Event, Links, Prepared, Provider, Reply, Rewind, Steer,
+    CompactError, Compaction, Event, Heard, Links, Prepared, Provider, Reply, Rewind, Steer,
+    TerminalApp,
 };
 use crate::claude_turns::lock;
 use crate::one_shot::{Question, Reply as Answer};
 use crate::rpc::{self, Upstream};
 use crate::turn_guard::Guard;
 use crate::turn_writes;
-use crate::wsl_agent::{host_images, WslAgent, WslAgents};
+use crate::wsl_agent::{host_folder, host_images, WslAgent, WslAgents};
 
 /// Runs prepared chat turns on the Claude Code CLI.
 #[derive(Clone)]
@@ -40,6 +42,7 @@ pub struct ClaudeProvider {
     runs: Runs,
     node: Upstream,
     wsl: WslAgents,
+    terminals: Terminals,
     /// The processes of stopped turns that still end, by chat.
     endings: Arc<Mutex<HashMap<String, JoinHandle<()>>>>,
 }
@@ -81,7 +84,7 @@ impl Drop for Questions {
 
 /// The CLI's `can_use_tool`, asked in ask mode with the guard on: shell calls
 /// go through the guard, and nothing else is allowed.
-async fn permission(guard: &Guard, payload: &Value) -> Value {
+pub(super) async fn permission(guard: &Guard, payload: &Value) -> Value {
     let tool = payload["toolName"].as_str().unwrap_or_default();
     let refused = if is_screened_shell_tool(tool) {
         let command = payload["input"]["command"].as_str().unwrap_or_default();
@@ -129,7 +132,7 @@ fn parsed(text: &str) -> Value {
 
 impl ClaudeProvider {
     pub(crate) fn new(runs: Runs, node: Upstream, wsl: WslAgents) -> Self {
-        Self { runs, node, wsl, endings: Arc::default() }
+        Self { runs, node, wsl, terminals: Terminals::default(), endings: Arc::default() }
     }
 
     /// The CLI to run in `folder`, and what runs it in WSL.
@@ -145,9 +148,17 @@ impl ClaudeProvider {
         Ok((cli, self.wsl.find("claude", folder).await?))
     }
 
-    async fn prepare(&self, turn: &Prepared) -> Result<Ready, String> {
+    /// The chat's reply as it is written.
+    fn writer(&self, turn: &Prepared) -> Result<turn_writes::Reply, String> {
+        turn_writes::Reply::of(&turn.ask.turn.process_id, self.runs.chats.as_ref())
+    }
+
+    async fn prepare(
+        &self,
+        turn: &Prepared,
+        reply: Option<turn_writes::Reply>,
+    ) -> Result<Ready, String> {
         let (cli, wsl) = self.cli(&turn.settings.working_directory).await?;
-        let reply = turn_writes::Reply::of(&turn.ask.turn.process_id, self.runs.chats.as_ref())?;
         let mut turn = turn.clone();
         let chats = self.runs.chats.clone();
         tokio::task::spawn_blocking(move || {
@@ -157,7 +168,7 @@ impl ClaudeProvider {
             if let Some(chats) = chats.filter(|_| wsl.is_none()) {
                 host.add(agent_git::env_of(&chats));
             }
-            ready(&turn, &cli, &host, wsl, Some(reply))
+            ready(&turn, &cli, &host, wsl, reply)
         })
         .await
         .map_err(|error| error.to_string())?
@@ -173,7 +184,7 @@ impl ClaudeProvider {
         let prepared = tokio::select! {
             biased;
             () = links.cancel.cancelled() => return failed("Request aborted".to_owned()),
-            prepared = self.prepare(turn) => prepared,
+            prepared = async { self.prepare(turn, Some(self.writer(turn)?)).await } => prepared,
         };
         let Ready { request, model } = match prepared {
             Ok(ready) => ready,
@@ -200,9 +211,48 @@ impl ClaudeProvider {
     }
 }
 
+const OTHER_SETTINGS: &str = "Claude's terminal was opened with another mode, model or effort. Close it to send with these, or change them back.";
+const IN_TERMINAL: &str = "The chat is open in Claude's terminal. Close that first.";
+
+impl ClaudeProvider {
+    /// Run the turn in the chat's terminal.
+    async fn run_there(&self, open: &Arc<Open>, turn: &Prepared, links: &mut Links) -> Reply {
+        let ready = async {
+            let ready = self.prepare(turn, None).await?;
+            if !turn.ask.from_terminal && !open.runs_as(&ready.request.launch.args) {
+                return Err(OTHER_SETTINGS.to_owned());
+            }
+            Ok((ready.model, self.writer(turn)?))
+        };
+        match ready.await {
+            Ok((model, writer)) => {
+                // One of its own, from while the terminal was on another session.
+                self.runs.close_live(Some(&turn.ask.turn.process_id), None);
+                let reply =
+                    terminal::run(open, &self.terminals.messages, turn, links, writer).await;
+                Reply { model, ..reply }
+            }
+            Err(error) => Reply {
+                error: Some(error),
+                session_id: turn.settings.session_id.clone(),
+                ..Reply::default()
+            },
+        }
+    }
+
+    /// The chat's terminal while it is on `session`.
+    fn terminal_on(&self, chat: &str, session: &str) -> Option<Arc<Open>> {
+        self.terminals.of(chat).filter(|open| open.is_on(session))
+    }
+}
+
 #[async_trait]
 impl Provider for ClaudeProvider {
     async fn run(&self, turn: &Prepared, mut links: Links) -> Reply {
+        let session = turn.settings.session_id.as_deref().unwrap_or_default();
+        if let Some(open) = self.terminal_on(&turn.ask.turn.process_id, session) {
+            return self.run_there(&open, turn, &mut links).await;
+        }
         let (reply, again) = self.attempt(turn, &mut links).await;
         if !again || links.cancel.is_cancelled() {
             return reply;
@@ -213,13 +263,56 @@ impl Provider for ClaudeProvider {
         self.attempt(turn, &mut links).await.0
     }
 
+    async fn terminal(
+        &self,
+        chat: &str,
+        turn: Option<&Prepared>,
+        heard: Heard,
+    ) -> Result<Option<TerminalApp>, String> {
+        // It never joins a CLI that runs: it takes its place.
+        let Some(turn) = turn else { return Ok(None) };
+        let settings = &turn.settings;
+        if settings.session_id.as_ref().is_none_or(String::is_empty) {
+            return Err("Send a message first: Claude has no session for this chat yet.".into());
+        }
+        let ready = self.prepare(turn, None).await?;
+        if ready.request.wsl.is_some() {
+            return Err("Claude's terminal can't be opened for a folder in WSL yet.".into());
+        }
+        self.runs.close_idle(&[chat]).await.map_err(|_| {
+            "The agent is working where a terminal can't join it. Open the terminal when the reply is done."
+        })?;
+        let cwd = host_folder(&settings.working_directory)?;
+        self.terminals.app(chat, ready, cwd, heard).await.map(Some)
+    }
+
+    fn has_message(&self, session: &str, text: &str) -> bool {
+        self.terminals.messages.is_there(session, text)
+    }
+
+    async fn let_go(&self, chat: &str) -> Result<(), String> {
+        // Claude has left the session when it is on another one.
+        let there = self.terminals.of(chat).map(|_| ());
+        there.ok_or_else(|| "Claude's terminal has ended.".to_owned())
+    }
+
+    fn hand_over(&self, from: &str, to: &str, session: &str) -> Result<(), String> {
+        self.terminals.hand_over(from, to, session)
+    }
+
     async fn compact(&self, compaction: &Compaction) -> Result<Js, CompactError> {
+        if self.terminal_on(&compaction.chat, &compaction.session_id).is_some() {
+            return Err(IN_TERMINAL.to_owned().into());
+        }
         // Its CLI would go on with the whole history.
         self.runs.close_live(None, Some(&compaction.session_id));
         self.compact_session(compaction).await
     }
 
     async fn rewind(&self, rewind: &Rewind) -> Result<Option<String>, CompactError> {
+        if self.terminals.is_on(&rewind.session_id) {
+            return Err(IN_TERMINAL.to_owned().into());
+        }
         self.runs.close_live(None, Some(&rewind.session_id));
         let (cli, _) = self.cli(&rewind.working_directory).await?;
         let rewind = rewind.clone();
@@ -246,14 +339,19 @@ impl Provider for ClaudeProvider {
     }
 
     async fn leave(&self, chat: &str) {
+        self.terminals.leave(chat).await;
         self.runs.close_live(Some(chat), None);
     }
 
     async fn leave_many(&self, chats: &[&str]) -> Result<(), String> {
+        for chat in chats {
+            self.terminals.leave(chat).await;
+        }
         self.runs.close_idle(chats).await
     }
 
     async fn stop(&self) {
+        self.terminals.leave_all().await;
         self.runs.close_live(None, None);
         self.runs.stop_in_wsl().await;
     }

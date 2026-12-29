@@ -12,7 +12,7 @@
     "chat.restartAutoResume.label": "重启后继续对话",
     "chat.restartAutoResume.hint": "服务器在对话工作时重启，恢复后会向该对话发送一条“继续”消息。仅适用于最近 24 小时内开始的轮次，每个请求最多两次。使用“定时与唤醒”。",
     "chat.agentTerminal.label": "对话旁的智能体终端",
-    "chat.agentTerminal.hint": "从右侧面板的 + 菜单，在对话旁打开 Codex 或 Copilot 自己的终端。两者是同一个会话：在一侧输入的内容会显示在另一侧。目前支持 Codex 和 Copilot 对话。",
+    "chat.agentTerminal.hint": "从右侧面板的 + 菜单，在对话旁打开 Codex、Copilot 或 Claude 自己的终端。两者是同一个会话：在一侧输入的内容会显示在另一侧。",
     "chat.resolvedThreadArchive.enabled.label": "归档较早的已解决线程",
     "chat.resolvedThreadArchive.enabled.hint": "新功能，仍在开发中：打开之前不会归档任何内容。每天一次，归档解决时间超过下方天数的项目线程。历史记录和搜索会保留。打开、运行中、排队中、已置顶以及关联了 PR 的线程不受影响。",
     "chat.resolvedThreadArchive.days.label": "已解决线程归档时间（天）",

@@ -19,6 +19,7 @@ mod compact;
 mod prepare;
 mod provider;
 mod question;
+mod terminal;
 mod turn;
 
 pub(crate) use prepare::proxy_env;

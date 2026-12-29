@@ -48,7 +48,15 @@ pub(super) fn app(messages: &Messages, lease: Lease, heard: Heard) -> Result<Ter
     }
     let mut env = spawn.env.unwrap_or_default();
     env.push((TOKEN_VAR.to_owned(), at.token));
-    Ok(TerminalApp { command: spawn.command, args, env, cwd, held: Box::new(held), end: None })
+    Ok(TerminalApp {
+        command: spawn.command,
+        args,
+        env,
+        cwd,
+        held: Box::new(held),
+        end: None,
+        keys: None,
+    })
 }
 
 /// Keeps the process while the terminal runs.

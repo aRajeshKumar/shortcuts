@@ -408,7 +408,12 @@ pub struct TerminalApp {
     /// Set when the app itself runs the chat's turns: says when it has to end, and
     /// why if the person has to know.
     pub end: Option<oneshot::Receiver<String>>,
+    /// Gets what presses keys in the terminal, once it runs.
+    pub keys: Option<oneshot::Sender<Keys>>,
 }
+
+/// Presses keys in a terminal; whether it still runs.
+pub type Keys = Arc<dyn Fn(&str) -> bool + Send + Sync>;
 
 const NO_TERMINAL: &str = "This agent's own terminal can't be opened beside a chat yet.";
 

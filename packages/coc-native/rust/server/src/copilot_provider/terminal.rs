@@ -30,6 +30,7 @@ use crate::copilot_run::{Run, Shared};
 use crate::copilot_turns::Conn;
 use crate::npm_registry::{install, registry, Platform, Registry};
 use crate::terminal_messages::Messages;
+use crate::terminals::agents::private_folder;
 
 /// How long the app may take to start the extension.
 const START_TIMEOUT: Duration = Duration::from_secs(60);
@@ -236,6 +237,7 @@ impl Terminals {
             cwd: cwd.unwrap_or_default(),
             held: Box::new(held),
             end: Some(ended),
+            keys: None,
         })
     }
 }
@@ -243,7 +245,7 @@ impl Terminals {
 /// The folder of CoC's plugin, for this one start of the app.
 fn plugin(port: u16, token: &str) -> std::io::Result<tempfile::TempDir> {
     // Only this user can open it.
-    let folder = tempfile::Builder::new().prefix("coc-copilot-").tempdir()?;
+    let folder = private_folder("coc-copilot-")?;
     let about = json!({
         "name": "coc", "version": "1.0.0", "description": "Shows this session in its CoC chat",
         "extensions": "extensions",

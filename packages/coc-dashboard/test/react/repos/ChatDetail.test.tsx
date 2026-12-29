@@ -4531,6 +4531,60 @@ describe('ChatDetail context-popover manual compaction', () => {
 
 
 
+describe('ChatDetail Implement bar in a project orchestrator chat', () => {
+    const wrote = (args: Record<string, unknown>) => ({
+        role: 'assistant', content: 'Planned', timeline: [{
+            type: 'tool-complete',
+            toolCall: {
+                id: 'w', toolName: 'coc_llm_tools-write_artifact', args,
+                result: JSON.stringify({ success: true, artifactId: 'plan-1' }),
+            },
+        }],
+    });
+    const said = (content: string, extra?: object) => ({ role: 'user', content, timeline: [], ...extra });
+    const replied = { role: 'assistant', content: 'OK', timeline: [] };
+    const plan = [said('Plan it'), wrote({ purpose: 'plan', title: 'Three PRs' })];
+    const result = [said('Thread result (ended)\n{}', { turnSource: { source: 'chat' } }), replied];
+    const wakeup = [said('Check in', { turnSource: { source: 'wakeup' } }), replied];
+    const started = [said('Decision: Start the plan? → Start'), replied];
+    const later = [said('What is left?'), replied];
+    const update = [said('Add a step'), wrote({ artifactId: 'plan-1', expectedRevision: 1 })];
+
+    async function renderTurns(turns: object[], orchestrator = true) {
+        localStorage.clear();
+        const payload = { kind: 'chat', mode: 'ask', prompt: 'Plan it', context: { orchestrator } };
+        setupStandardFetch(makeTask({ payload }), makeProcess({
+            metadata: { mode: 'ask', sessionId: 's', orchestrator, planCanvasId: 'plan-1', planFilePath: 'Three PRs' },
+            conversationTurns: turns.map((turn, turnIndex) => ({ ...turn, turnIndex })),
+        }));
+        render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" /></Wrap>);
+        await waitFor(() => expect(screen.queryByTestId('activity-chat-loading')).toBeNull());
+        await waitFor(() => expect(screen.getAllByText(/Planned|OK/).length).toBeGreaterThan(0));
+    }
+
+    it.each([
+        ['right after the plan', plan],
+        ['after a thread result and a wake-up', [...plan, ...result, ...wakeup]],
+        ['after an update to the plan', [...plan, ...later, ...update]],
+    ])('shows %s', async (_name, turns) => {
+        await renderTurns(turns);
+        expect((await screen.findByTestId('implementation-banner')).getAttribute('data-canvas-id')).toBe('plan-1');
+    });
+
+    it.each([
+        ['the plan is started from a decision card', [...plan, ...started, ...result]],
+        ['the user sends a later message', [...plan, ...later]],
+    ])('hides once %s, despite the saved plan path', async (_name, turns) => {
+        await renderTurns(turns);
+        expect(screen.queryByTestId('implementation-banner')).toBeNull();
+    });
+
+    it('leaves an ordinary chat offering its plan after later messages', async () => {
+        await renderTurns([...plan, ...later], false);
+        expect(await screen.findByTestId('implementation-banner')).toBeTruthy();
+    });
+});
+
 describe('ChatDetail failed compaction note', () => {
     const failed = {
         state: 'failed', error: 'Codex thread/resume failed: already has an active writer',

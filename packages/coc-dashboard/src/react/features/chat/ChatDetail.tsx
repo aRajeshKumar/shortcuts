@@ -98,6 +98,7 @@ import { useImplementationRuns } from './hooks/useImplementationRuns';
 import { useTurnPinArchive } from './hooks/useTurnPinArchive';
 import { useDetectedPlanArtifacts } from './hooks/useDetectedPlanArtifacts';
 import { buildImplementTargets } from './implementTargets';
+import { findCurrentPlan } from './currentPlan';
 import { getRalphContext } from '@plusplusoneplusplus/coc-shared/coc';
 import { getStoppedChatResumeUnavailableMessage } from '@plusplusoneplusplus/coc-shared/coc';
 import { useCrons } from './hooks/useCrons';
@@ -691,6 +692,19 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const {
         detectedPlanFile, detectedPlanCanvas, effectivePlanPath, effectivePlanCanvasId, switchablePlanFiles, detectedGoalFile,
     } = useDetectedPlanArtifacts({ createdFiles, turns, planPath, explicitPlanPath, persistedPlanCanvasId: task?.metadata?.planCanvasId });
+
+    // What the Implement bar offers. A project's orchestrator ignores the saved plan path (see findCurrentPlan).
+    const implementPlan = useMemo(() => {
+        if (!isProjectOrchestrator) {
+            return effectivePlanPath
+                ? { planFilePath: effectivePlanPath, planFiles: switchablePlanFiles, planCanvasId: effectivePlanCanvasId }
+                : null;
+        }
+        const canvasId = task?.metadata?.planCanvasId;
+        return findCurrentPlan(turns, typeof canvasId === 'string'
+            ? { canvasId, title: String(task.metadata.planFilePath || canvasId) }
+            : undefined);
+    }, [isProjectOrchestrator, turns, effectivePlanPath, switchablePlanFiles, effectivePlanCanvasId, task?.metadata?.planCanvasId, task?.metadata?.planFilePath]);
 
     const handleCopySelected = useCallback(async () => {
         if (!turnsContainerRef.current || selection.selectedTurns.size === 0) return;
@@ -2288,16 +2302,18 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         return null;
                     })()}
                     {/* Plan file complete — offer one-click handoff to autopilot (thread view only) */}
-                    {effectiveNav.kind === 'thread' && !hidePlanBanners && isTerminal && !planChatBusy && resolveLoadedTaskMode(task) === 'ask' && effectivePlanPath && (
+                    {effectiveNav.kind === 'thread' && !hidePlanBanners && isTerminal && !planChatBusy && resolveLoadedTaskMode(task) === 'ask' && implementPlan && (
                         <ImplementPlanCard
-                            planFilePath={effectivePlanPath}
-                            planFiles={switchablePlanFiles}
-                            planCanvasId={effectivePlanCanvasId}
+                            // The card remembers its selected file, so a newer orchestrator plan needs a fresh one.
+                            key={isProjectOrchestrator ? implementPlan.planFilePath : undefined}
+                            planFilePath={implementPlan.planFilePath}
+                            planFiles={implementPlan.planFiles}
+                            planCanvasId={implementPlan.planCanvasId}
                             workspaceId={workspaceId}
                             workingDirectory={workingDirectory}
                             sourceIsRemote={sourceRemoteInfo.isRemote}
                             sourceBaseUrl={sourceRemoteInfo.baseUrl}
-                            onOpenPlanFile={effectivePlanCanvasId ? undefined : handleOpenPlanFile}
+                            onOpenPlanFile={implementPlan.planCanvasId ? undefined : handleOpenPlanFile}
                             existingRuns={resolvedRuns}
                             availableTargets={implementTargets}
                             sourceProcessId={processId ?? undefined}

@@ -6,7 +6,7 @@
  * orchestrator worded its replies.
  */
 import { parseThreadResultPayload, THREAD_RESULT_PREFIX, threadResultEntries } from '@plusplusoneplusplus/coc-shared/coc';
-import { relayItemsFromTurn, relayPreview } from './relayMessages';
+import { isTypedTurn, relayPreview } from './relayMessages';
 import type { RelayThreadRef } from './relayThreadContext';
 import { locale, tr } from '../../../../i18n';
 
@@ -82,11 +82,6 @@ function turnTime(turn: AwayTurnLike): number | null {
     if (!turn.timestamp) return null;
     const time = new Date(turn.timestamp).getTime();
     return Number.isNaN(time) ? null : time;
-}
-
-/** A user turn that no other chat or server posted: the user typed it. */
-function isTyped(turn: AwayTurnLike): boolean {
-    return turn.role === 'user' && relayItemsFromTurn(turn).length === 0;
 }
 
 /** The thread results a turn carries, raw: one, several, or none. */
@@ -174,7 +169,7 @@ export function buildAwaySummary(
     for (const turn of turns) {
         const time = turnTime(turn);
         if (time == null || time <= left) continue;
-        if (time > back || isTyped(turn) || turn.streaming || turn.turnIndex == null) break;
+        if (time > back || isTypedTurn(turn) || turn.streaming || turn.turnIndex == null) break;
         folded.push({ turn, time });
     }
     const rows: AwayRow[] = [];

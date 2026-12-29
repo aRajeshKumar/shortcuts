@@ -446,6 +446,62 @@ export function scanTurnsForPlanCanvas(
     return null;
 }
 
+/** One write of a plan: a `.plan.md` file, or a plan artifact. */
+export type PlanWrite = { filePath: string } | PlanCanvasRecord;
+
+/**
+ * Every plan write from `turns[from]` on, oldest first. Unlike the scanners above this includes updates. An artifact
+ * update need not repeat `purpose: 'plan'`, so earlier turns (and `known`) say which artifacts are plans.
+ */
+export function scanTurnsForPlanWrites(
+    turns: ClientConversationTurn[],
+    from: number,
+    known?: PlanCanvasRecord,
+): PlanWrite[] {
+    const titles = new Map<string, string>(known ? [[known.canvasId, known.title]] : []);
+    const createdPaths = scanTurnsForCreatedFiles(turns).map(f => f.filePath);
+    const writes: PlanWrite[] = [];
+    const addFile = (path: string) => {
+        if (!path.endsWith('.plan.md')) return;
+        // A patch may name the file relative to its folder.
+        writes.push({ filePath: createdPaths.find(p => p.endsWith(`/${path}`) || p.endsWith(`\\${path}`)) ?? path });
+    };
+    turns.forEach((turn, index) => {
+        const current = index >= from && !turn.deletedAt;
+        const startArgs = buildToolStartArgsMap(turn.timeline);
+        const startStringArgs = buildToolStartStringArgsMap(turn.timeline);
+        const startNames = new Map<string, string>();
+        const calls: ClientToolCall[] = [];
+        for (const item of turn.timeline ?? []) {
+            if (!item.toolCall) continue;
+            if (item.type === 'tool-start' && item.toolCall.id) startNames.set(item.toolCall.id, resolveToolName(item.toolCall));
+            if (item.type === 'tool-complete') calls.push(item.toolCall);
+        }
+        if (calls.length === 0 && turn.toolCalls?.length) calls.push(...turn.toolCalls);
+        if (current) scanTurnsForCreatedFiles([turn]).forEach(f => addFile(f.filePath));
+
+        for (const tc of calls) {
+            const ownName = resolveToolName(tc);
+            const name = normalizeToolName(ownName && ownName !== 'unknown' ? ownName : (tc.id && startNames.get(tc.id)) || ownName);
+            // The created-files scan above misses files a patch only updates.
+            if (current && name === 'apply_patch') {
+                const patch = getApplyPatchText(tc.args) || (tc.id ? startStringArgs.get(tc.id) : '') || '';
+                parseApplyPatchFileChanges(patch).forEach(change => addFile(change.path.trim()));
+            }
+            if (!PLAN_WRITER_TOOLS.has(bareCocToolName(name))) continue;
+            let args: Record<string, any> = typeof tc.args === 'object' && tc.args ? tc.args : {};
+            if (Object.keys(args).length === 0 && tc.id) args = startArgs.get(tc.id) ?? {};
+            if (parseJsonObject(tc.result)?.success === false) continue;
+            const canvasId = parseCanvasIdFromResult(tc.result);
+            if (!canvasId || (args.purpose !== 'plan' && !titles.has(canvasId))) continue;
+            const title = (typeof args.title === 'string' && args.title.trim()) || titles.get(canvasId) || canvasId;
+            titles.set(canvasId, title);
+            if (current) writes.push({ canvasId, title });
+        }
+    });
+    return writes;
+}
+
 /**
  * A CoC LLM tool name without the MCP bridge prefix providers add (`mcp__coc_llm_tools__write_artifact` from
  * Claude/Codex, `coc_llm_tools-write_artifact` from Copilot).

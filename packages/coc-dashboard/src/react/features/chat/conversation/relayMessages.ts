@@ -183,6 +183,11 @@ export function relayItemsFromTurn(turn: RelayTurnLike): RelayItem[] {
     return item ? [item] : [];
 }
 
+/** The user typed this turn: no other chat, automation or delegated result posted it. */
+export function isTypedTurn(turn: RelayTurnLike): boolean {
+    return turn.role === 'user' && !turn.turnSource && relayItemsFromTurn(turn).length === 0;
+}
+
 /** Shown beside a thread result that waits for the user's answer. */
 export const WAITING_LABEL = tr('chat.needsYourAnswer');
 

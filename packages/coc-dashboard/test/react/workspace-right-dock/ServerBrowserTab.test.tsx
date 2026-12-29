@@ -139,6 +139,32 @@ describe('BrowserTab with a server browser', () => {
         expect(ws.sent.filter(message => message.type === 'open')).toHaveLength(2);
     });
 
+    it('names the owning server beside the address and in the menu', async () => {
+        render(ui(<ServerTab viewId={viewId} url="http://localhost:3000/" />));
+        const ws = await tabSocket();
+        ws.receive({ type: 'tabs', tabs: [page(viewId)] });
+        expect(await screen.findByTestId('remote-page-badge')).toHaveTextContent('Remote · devbox');
+        fireEvent.click(screen.getByLabelText('Browser options'));
+        expect(screen.getByTestId('browser-remote-server')).toHaveTextContent('Server: devbox');
+        expect(screen.getByTestId('browser-remote-server')).toHaveTextContent('localhost here means devbox.');
+        expect(screen.getByTestId('browser-remote-server')).not.toHaveTextContent('127.0.0.1');
+        expect(screen.getByTestId('browser-remote-connection')).toHaveTextContent('Connected');
+        expect(screen.getByRole('menuitem', { name: 'Open on this computer' })).toBeEnabled();
+        expect(screen.queryByTestId('browser-engine')).toBeNull();
+        ws.drop(1006);
+        expect(screen.getByTestId('browser-remote-connection')).toHaveTextContent('Not connected');
+    });
+
+    it('shows neither badge nor menu for a page of this computer\'s own server', async () => {
+        mocks.remote = false;
+        render(ui(<ServerTab viewId={viewId} url="http://localhost:3000/" />));
+        const ws = await tabSocket();
+        ws.receive({ type: 'tabs', tabs: [page(viewId)] });
+        await screen.findByTestId('server-browser-view');
+        expect(screen.queryByTestId('remote-page-badge')).toBeNull();
+        expect(screen.queryByLabelText('Browser options')).toBeNull();
+    });
+
     it('loads every address on this computer, and offers the thread\'s own when it is localhost', async () => {
         const view = render(ui(<Tab viewId={viewId} url="https://example.com/" />));
         await waitFor(() => expect(shownServerBrowserChat('scope')?.state).toBe('on'));

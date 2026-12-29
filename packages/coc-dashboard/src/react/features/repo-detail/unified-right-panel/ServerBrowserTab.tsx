@@ -1,7 +1,7 @@
 import { browserApprovalSite } from '@plusplusoneplusplus/coc-shared/coc';
 import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { useCocClient } from '../../../repos/cloneRouting';
-import { desktopBrowserBridge } from '../../../shared/file-path/browser-bridge';
+import { desktopBrowserBridge, openUrlInSystemBrowser } from '../../../shared/file-path/browser-bridge';
 import { BrowserAnnotationButton } from '../../../shared/file-path/BrowserAnnotationButton';
 import { useBrowserPageComments } from '../../../shared/file-path/useBrowserPageComments';
 import { getBrowserSearchEngine } from '../../../utils/config';
@@ -9,9 +9,10 @@ import { isMacPlatform } from '../../../utils/composerKeyboardShortcuts';
 import { isLoopbackUrl } from '../../../utils/isLoopbackUrl';
 import { AppPreviewBar } from './AppPreviewBar';
 import { BrowserAddressBar } from './BrowserAddressBar';
+import { BrowserToolbarMenu } from './BrowserToolbarMenu';
 import { NativeViewNavButtons, nativeViewToolbar, nativeViewToolbarButton } from './NativeViewTab';
 import { ServerBrowserView } from './ServerBrowserView';
-import { ServerPreviewOffer } from './ServerPreviewOffer';
+import { RemotePageBadge, ServerPreviewOffer, useChatServerName } from './ServerPreviewOffer';
 import { SimulatorPane } from './SimulatorPane';
 import { SimulatorPicker } from './SimulatorPicker';
 import { acquireServerBrowser, appViewId, bindServerBrowserPage, boundServerBrowserChat, closeServerBrowserPage, shownChatElsewhere, shownServerBrowserChat, signInServerName, subscribeShownServerBrowserChats, type ServerBrowserChat, type ServerBrowserConnection } from './serverBrowser';
@@ -89,6 +90,8 @@ function ConnectedTab({ connection, viewId, tabId, url, start, active, visible, 
     const simulator = showsApp && tab ? app?.simulator : undefined;
     const appStopped = !app || app.status === 'stopped' || app.status === 'failed';
     const [error, setError] = useState<string | null>(null);
+    const [menuOpen, setMenuOpen] = useState(false);
+    const server = useChatServerName(connection.chat);
     const [seen, markSeen] = useReducer(() => true, false);
     const address = useRef<HTMLInputElement>(null);
     const wanted = useRef(start);
@@ -175,6 +178,7 @@ function ConnectedTab({ connection, viewId, tabId, url, start, active, visible, 
                     onNav={action => { if (action !== 'stop') nav(action); }}
                     testIdPrefix="browser"
                 />
+                <RemotePageBadge chat={connection.chat} />
                 <BrowserAddressBar
                     inputRef={address}
                     url={pageUrl ?? url}
@@ -184,6 +188,14 @@ function ConnectedTab({ connection, viewId, tabId, url, start, active, visible, 
                     onEdit={() => setError(null)}
                     onOpen={openTyped}
                 />
+                {server && <BrowserToolbarMenu
+                    open={menuOpen && active && visible}
+                    onOpenChange={setMenuOpen}
+                    gitZoom={null}
+                    remote={{ name: server, connected }}
+                    canOpenExternal={Boolean(pageUrl ?? url)}
+                    onOpenExternal={() => { const target = pageUrl ?? url; if (target) void openUrlInSystemBrowser(target); }}
+                />}
                 {comments && <BrowserAnnotationButton
                     bridge={annotation} sessionKey={chat.routingRef} viewId={viewId} tabId={tabId}
                     active={active && visible} ready={connected && Boolean(tab) && !tab?.loading} excluded={false}

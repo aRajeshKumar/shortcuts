@@ -1,6 +1,6 @@
 /**
- * A chat on a remote server that runs its own browser: a local address opened beside it shows that
- * server's page, streamed into the panel, and the mouse, keyboard and new windows work.
+ * Local addresses first load on this computer. The panel can then offer a page from the chat's
+ * remote server, streamed into the panel, while new windows preview over the chat.
  */
 
 import * as fs from 'fs';
@@ -29,12 +29,15 @@ const { findChromium } = require('@plusplusoneplusplus/coc-native') as { findChr
 
 /** The color the stream shows at a point of the page. */
 function streamedColor(page: Page, x: number, y: number): Promise<string> {
-    return page.getByTestId('server-browser-canvas').locator('visible=true').evaluate((node, point) => {
-        const canvas = node as HTMLCanvasElement;
-        const scale = canvas.width / canvas.clientWidth;
-        const [r, g, b] = canvas.getContext('2d')!.getImageData(point.x * scale, point.y * scale, 1, 1).data;
-        return [r, g, b].map(value => value > 200 ? 'f' : value < 55 ? '0' : '-').join('');
-    }, { x, y });
+    return page.getByTestId('unified-right-panel')
+        .getByTestId('server-browser-canvas')
+        .locator('visible=true')
+        .evaluate((node, point) => {
+            const canvas = node as HTMLCanvasElement;
+            const scale = canvas.width / canvas.clientWidth;
+            const [r, g, b] = canvas.getContext('2d')!.getImageData(point.x * scale, point.y * scale, 1, 1).data;
+            return [r, g, b].map(value => value > 200 ? 'f' : value < 55 ? '0' : '-').join('');
+        }, { x, y });
 }
 
 test.describe('Server browser', () => {
@@ -81,11 +84,18 @@ test.describe('Server browser', () => {
             await address.press('Enter');
 
             const activeTab = panel.locator('[role="tab"][aria-selected="true"]');
+            await expect(panel.getByTestId('browser-web-fallback')).toBeVisible();
+            await expect(panel.getByTestId('server-preview-offer')).toBeVisible();
+            const previewOffer = panel.getByRole('button', { name: 'Open a preview from Remote host' }).locator('visible=true');
+            await expect(previewOffer).toHaveCount(1);
+            await previewOffer.click();
             await expect(activeTab).toContainText('Dev app', { timeout: 20_000 });
+            await expect(panel.getByTestId('remote-page-badge')).toContainText('Remote · Remote host');
             await expect.poll(() => streamedColor(page, 20, 20)).toBe('f00');
             expect(agents.length).toBeGreaterThan(0);
 
-            const canvas = page.getByTestId('server-browser-canvas').locator('visible=true');
+            const canvas = panel.getByTestId('server-browser-canvas').locator('visible=true');
+            await expect(canvas).toHaveCount(1);
             await canvas.click({ position: { x: 20, y: 20 } });
             await expect.poll(() => streamedColor(page, 20, 20)).toBe('0f0');
             await expect(activeTab).toContainText('Clicked');
@@ -97,14 +107,20 @@ test.describe('Server browser', () => {
             if (process.env.COC_E2E_SHOT) await page.screenshot({ path: process.env.COC_E2E_SHOT });
 
             await canvas.click({ position: { x: 20, y: 180 } });
-            await expect(activeTab).toContainText('Popup page');
+            const popupPreview = page.getByTestId('page-preview');
+            await expect(popupPreview).toContainText('Popup page');
+            await expect(activeTab).toContainText('Typed hi ther');
 
-            // A link in the chat means the remote server's port too.
+            // A chat link opens on the user's own computer; the remote page stays in the panel.
+            const opened = page.context().waitForEvent('page');
             await page.getByRole('link', { name: 'Open the app' }).click();
-            await expect(activeTab).toContainText('Dev app');
-            await expect.poll(() => streamedColor(page, 20, 20)).toBe('f00');
+            const local = await opened;
+            await expect(local).toHaveURL(`http://localhost:${port}/`);
+            await local.close();
+            await expect(activeTab).toContainText('Typed hi ther');
 
             const visibleAddress = panel.getByLabel('Address').locator('visible=true');
+            await expect(visibleAddress).toHaveCount(1);
             await visibleAddress.fill(`localhost:${port}/scroll`);
             await visibleAddress.press('Enter');
             await expect(activeTab).toContainText('Scroll page 0');

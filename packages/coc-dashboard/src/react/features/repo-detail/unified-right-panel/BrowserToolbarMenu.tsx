@@ -6,7 +6,9 @@ import { useAnchoredPanelPosition } from '../../../shared/useAnchoredPanelPositi
 import { NativeViewIcon, nativeViewIconButton, nativeViewToolbarButton } from './NativeViewTab';
 import { tr } from '../../../../i18n';
 
-export function BrowserToolbarMenu({ open, onOpenChange, engine, canOpenExternal, onOpenExternal, onImportCookies, onShareSignIn, onHistory, onDownloads, bridge, gitZoom }: {
+export function BrowserToolbarMenu({ open, onOpenChange, engine, canOpenExternal, onOpenExternal, onImportCookies, onShareSignIn, onHistory, onDownloads, bridge, gitZoom, remote }: {
+    /** Set when this tab's browser runs on another computer's CoC server. */
+    remote?: { name: string; connected: boolean };
     /** Undefined uses shared URL-guest zoom; null hides zoom for other CoC pages. */
     gitZoom?: { percent: number; onChange(percent: number): void } | null;
     open: boolean;
@@ -143,6 +145,11 @@ export function BrowserToolbarMenu({ open, onOpenChange, engine, canOpenExternal
                     onClick={() => { onOpenChange(false); triggerRef.current?.focus(); onHistory(); }}>{tr('repoDetail.history')}</button>}
                 {onDownloads && <button type="button" role="menuitem" className={`w-full text-left ${nativeViewToolbarButton}`}
                     onClick={() => { onOpenChange(false); triggerRef.current?.focus(); onDownloads(); }}>{tr('repoDetail.downloads')}</button>}
+                {remote && <div role="presentation" className="border-b border-[#e5e5e5] px-2 py-1 text-ink-soft dark:border-[#333] dark:text-ink-dark-muted" data-testid="browser-remote-server">
+                    <div className="font-medium text-ink dark:text-ink-dark">{tr('repoDetail.remoteBrowserServer', { name: remote.name })}</div>
+                    <div data-testid="browser-remote-connection">{remote.connected ? tr('repoDetail.remoteBrowserConnected') : tr('repoDetail.remoteBrowserDisconnected')}</div>
+                    <div>{tr('repoDetail.remoteBrowserLocalhost', { name: remote.name })}</div>
+                </div>}
                 {engine && <div role="presentation" className="px-2 py-1 text-ink-soft dark:text-ink-dark-muted" title={tr('repoDetail.thisTabsBrowserEngine')} data-testid="browser-engine">
                     {tr('repoDetail.engineEngine', { engine: browserEngineName(engine) })}
                 </div>}
@@ -177,7 +184,9 @@ export function BrowserToolbarMenu({ open, onOpenChange, engine, canOpenExternal
                         onOpenExternal();
                     }}
                     data-testid="browser-open-external"
-                >{tr('repoDetail.openInSystemBrowser')}</button>
+                    title={remote ? tr('repoDetail.openOnThisComputerHint') : undefined}
+                >{remote ? tr('repoDetail.openOnThisComputer') : tr('repoDetail.openInSystemBrowser')}</button>
+                {remote && <div role="presentation" className="px-2 pb-1 text-ink-soft dark:text-ink-dark-muted">{tr('repoDetail.openOnThisComputerHint')}</div>}
                 {onImportCookies && <button type="button" role="menuitem" className={`w-full text-left ${nativeViewToolbarButton}`}
                     onClick={() => { onOpenChange(false); onImportCookies(); }} data-testid="browser-import-cookies">{tr('repoDetail.importCookies2')}</button>}
                 {onShareSignIn && <button type="button" role="menuitem" className={`w-full text-left ${nativeViewToolbarButton}`}

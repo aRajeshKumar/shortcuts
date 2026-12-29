@@ -1649,17 +1649,15 @@
 .admin-redesign .aip-toolbar {
   padding: 12px 16px;
   border-bottom: 1px solid var(--ar-border);
-  display: grid;
-  grid-template-columns: auto minmax(200px, 1fr) auto auto;
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
   background: var(--ar-bg-1);
 }
-.admin-redesign .aip-toolbar.aip-toolbar-5col {
-  grid-template-columns: auto minmax(180px, 1fr) auto auto;
-}
 .admin-redesign .aip-seg {
   display: inline-flex;
+  flex-shrink: 0;
   border: 1px solid var(--ar-border);
   border-radius: var(--ar-radius-sm);
   overflow: hidden;
@@ -1683,6 +1681,8 @@
   font-weight: 600;
 }
 .admin-redesign .aip-search {
+  flex: 1 1 180px;
+  min-width: 0;
   min-height: 32px;
   border: 1px solid var(--ar-border);
   border-radius: var(--ar-radius-sm);
@@ -1745,8 +1745,8 @@
   background: var(--ar-bg-hover);
 }
 
-/* Narrow admin panes (phones): each model is a card, so its name and switch sit together. */
-@container ar-main (max-width: 640px) {
+/* Use cards when the pane is too narrow for the table and page padding. */
+@container ar-main (max-width: 826px) {
   .admin-redesign .aip-model-table table,
   .admin-redesign .aip-model-table tbody { display: block; min-width: 0; }
   .admin-redesign .aip-model-table thead { display: none; }
@@ -1968,15 +1968,16 @@
   .admin-redesign .aip-page-head {
     grid-template-columns: 1fr;
   }
-  .admin-redesign .aip-toolbar,
-  .admin-redesign .aip-toolbar.aip-toolbar-5col {
+  .admin-redesign .aip-toolbar {
+    display: grid;
     grid-template-columns: 1fr;
   }
   .admin-redesign .aip-seg {
     width: 100%;
+    flex-wrap: wrap;
   }
   .admin-redesign .aip-seg button {
-    flex: 1;
+    flex: 1 0 auto;
   }
 }
 .admin-redesign .ar-workspace-select { display: grid; gap: 8px; min-width: 0; max-width: 280px; }

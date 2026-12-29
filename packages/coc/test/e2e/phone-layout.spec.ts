@@ -45,9 +45,9 @@ test.beforeAll(async () => {
                 if (params.get('view') === 'models') {
                     getOrFetchConfig(configCacheKey.models('copilot'), async () => ({ provider: 'copilot', models })).then(() => {
                         const dialog = params.get('dialog') === '1';
-                        root.render(<div className="admin-redesign" style={{ width: dialog ? 800 : '100%', height: 700 }}>
+                        root.render(<div className="admin-redesign" style={{ width: dialog ? 800 : '100%', maxWidth: 1100, height: 700 }}>
                             <div className="ar-shell"><aside className="ar-sidebar" />
-                                <main className="ar-main"><div className="aip-page"><ProviderModelsSection provider="copilot" available /></div></main>
+                                <main className="ar-main"><div className="ar-page"><div className="aip-page"><ProviderModelsSection provider="copilot" available allProviders={['claude', 'copilot', 'codex', 'freehand']} onProviderChange={() => {}} /></div></div></main>
                             </div>
                         </div>);
                     });
@@ -97,6 +97,32 @@ test('model cards fit a narrow Admin pane on a wide screen', async ({ page }) =>
     }
     expect(await page.getByTestId('provider-models-grid').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
 });
+
+for (const width of [320, 1024, 1280]) {
+    test(`provider tabs and model switch fit the Models card at ${width}px`, async ({ page }) => {
+        await open(page, 'view=models', width, 'light');
+        const card = page.getByTestId('provider-models-section');
+        const tabs = card.locator('[aria-label="Provider"]');
+        await expect(card.getByTestId('provider-model-card')).toHaveCount(23);
+        const cardBox = (await card.boundingBox())!;
+        const tabsBox = (await tabs.boundingBox())!;
+
+        for (const provider of ['claude', 'copilot', 'codex', 'freehand']) {
+            const tab = card.getByTestId(`provider-tab-${provider}`);
+            await expect(tab).toBeVisible();
+            const box = (await tab.boundingBox())!;
+            expect(box.x).toBeGreaterThanOrEqual(Math.max(cardBox.x, tabsBox.x));
+            expect(box.x + box.width).toBeLessThanOrEqual(Math.min(cardBox.x + cardBox.width, tabsBox.x + tabsBox.width));
+        }
+
+        const toggle = card.getByTestId('provider-model-toggle').first();
+        await expect(toggle).toBeVisible();
+        const toggleBox = (await toggle.boundingBox())!;
+        expect(toggleBox.x).toBeGreaterThanOrEqual(cardBox.x);
+        expect(toggleBox.x + toggleBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
+        expect(await card.getByTestId('provider-models-grid').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    });
+}
 
 for (const width of WIDTHS) {
     for (const theme of THEMES) {

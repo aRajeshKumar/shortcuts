@@ -322,6 +322,7 @@ pub fn first_chat(args: &Js) -> ToolResult {
         ("reasoningEffort", text("reasoningEffort")),
         ("effortTier", text("effortTier")),
         ("timeZone", text("timeZone")),
+        ("chatStyle", text("chatStyle")),
     ]))
 }
 

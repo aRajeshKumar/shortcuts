@@ -113,6 +113,8 @@ export interface SandboxFirstChatRequest {
     effortTier?: string;
     /** The user's time zone. */
     timeZone?: string;
+    /** The chat style of the first message; omitted for the default. */
+    chatStyle?: string;
     /** Task attachments (`payload.attachments`) for uploads the content names, sent by another server. */
     attachments?: unknown[];
 }
@@ -675,6 +677,8 @@ export interface StartRemoteProjectChatRequest {
     effortTier?: string;
     /** The user's time zone; a thread a chat starts has that chat's. */
     timeZone?: string;
+    /** The chat style of the first message; a thread a chat starts has that chat's. */
+    chatStyle?: string;
     title?: string;
     /** Orchestrator chat starting this thread (server-internal callers). */
     parentProcessId?: string;

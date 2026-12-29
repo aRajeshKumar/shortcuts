@@ -52,6 +52,7 @@ pub fn sent(asked: SandboxFirstChat) -> Js {
         ("reasoningEffort", Js::Str(asked.reasoning_effort)),
         ("effortTier", Js::Str(asked.effort_tier)),
         ("timeZone", Js::Str(asked.time_zone)),
+        ("chatStyle", Js::Str(asked.chat_style)),
         ("autoCompact", auto_compact.unwrap_or(Js::Undef)),
         ("attachments", Js::parse(&asked.attachments_json).unwrap_or(Js::Undef)),
     ])
@@ -92,6 +93,7 @@ pub(super) fn task(record: &Js, asked: &Js) -> Result<Js, String> {
         ("reasoningEffort", asked.prop("reasoningEffort")),
         ("effortTier", tier),
         ("timeZone", asked.prop("timeZone")),
+        ("chatStyle", asked.prop("chatStyle")),
     ]);
     let made = run_ready("chats.taskSpec", &args, &Js::obj(vec![]), &NoHost);
     let made = made.ok_or("chats.taskSpec had to wait")?;

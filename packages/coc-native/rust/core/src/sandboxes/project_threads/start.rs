@@ -263,6 +263,7 @@ fn chat_options(request: &Js) -> Vec<(&'static str, Js)> {
         ("reasoningEffort", text("reasoningEffort")),
         ("effortTier", text("effortTier")),
         ("timeZone", text("timeZone")),
+        ("chatStyle", text("chatStyle")),
     ]
 }
 
@@ -303,6 +304,7 @@ pub fn new_link(args: &Js, ctx: &Js) -> Result<Js, ToolError> {
         set("reasoningEffort"),
         set("effortTier"),
         set("timeZone"),
+        set("chatStyle"),
         set("title"),
         set("parentProcessId"),
         set("repos"),

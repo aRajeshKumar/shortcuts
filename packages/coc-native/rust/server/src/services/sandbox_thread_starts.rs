@@ -89,6 +89,7 @@ fn asked(request: CreateSandboxThreadRequest) -> Result<Js, Answer> {
         ("effortTier", request.effort_tier),
         ("title", request.title),
         ("timeZone", request.time_zone),
+        ("chatStyle", request.chat_style),
     ];
     let options = options.into_iter().filter(|(_, value)| !value.is_empty());
     asked.extend(options.map(|(key, value)| (key, Js::Str(value))));
@@ -194,10 +195,10 @@ impl Reads {
         detached(started).await.map(|(row, _)| row)
     }
 
-    /// A thread that a chat starts is for the user of that chat.
+    /// A thread that a chat starts is for the user of that chat: same time zone and style.
     async fn in_parents_zone(&self, mut request: Js) -> Result<Js, Answer> {
         let parent = text(&request.prop("parentProcessId"));
-        if parent.is_empty() || request.prop("timeZone").truthy() {
+        if parent.is_empty() {
             return Ok(request);
         }
         let database = self.store()?.database;
@@ -205,9 +206,17 @@ impl Reads {
         let parent = blocking(move || read().map_err(|error| error.to_string())).await;
         let parent = parent.map_err(|error| failed("reading a thread's parent chat", error))?;
         let parent = parent.as_deref().and_then(Js::parse).unwrap_or(Js::Undef);
-        let zone = parent.prop("metadata").prop("timeZone");
-        if zone.truthy() {
+        let metadata = parent.prop("metadata");
+        let zone = metadata.prop("timeZone");
+        if zone.truthy() && !request.prop("timeZone").truthy() {
             request.set("timeZone", zone);
+        }
+        // A non-default style of the starting chat carries over to the first message.
+        let style = metadata.prop("chatStyle");
+        if matches!(&style, Js::Str(s) if !s.is_empty() && s != "default")
+            && !request.prop("chatStyle").truthy()
+        {
+            request.set("chatStyle", style);
         }
         Ok(request)
     }

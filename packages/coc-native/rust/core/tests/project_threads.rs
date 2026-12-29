@@ -59,6 +59,16 @@ fn operations_match_the_typescript() {
 }
 
 #[test]
+fn a_thread_starts_with_the_chat_style_of_its_request() {
+    let chat = |style: Value| {
+        let request = json!({ "content": "Go", "chatStyle": style });
+        thread("firstChat", json!({ "request": request, "content": "Go", "mode": "ask" }))
+    };
+    assert_eq!(chat(json!("direct"))["chatStyle"], json!("direct"));
+    assert_eq!(chat(json!("")).get("chatStyle"), None);
+}
+
+#[test]
 fn work_goes_to_the_folder_with_the_same_repo() {
     let repo = |name: &str, url: &str| json!({ "name": name, "url": url });
     let folders = thread(

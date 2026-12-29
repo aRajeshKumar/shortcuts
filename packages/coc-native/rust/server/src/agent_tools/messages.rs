@@ -160,13 +160,21 @@ impl BoundHost<'_> {
         of
     }
 
-    /// The task of a chat that this one starts, whose user is in the same time zone.
+    /// The task of a chat that this one starts, whose user is in the same time zone
+    /// and, when it is not the default, reads the same chat style.
     async fn with_time_zone(&self, mut spec: Js) -> ToolResult {
         if let Some(chat) = text(self.context, "parentProcessId") {
             let chat = self.record(chat, None).await?.unwrap_or(Js::Undef);
             if let Some(zone) = text(&chat.prop("metadata"), "timeZone") {
                 let mut payload = spec.prop("payload");
                 payload.set("timeZone", Js::Str(zone));
+                spec.set("payload", payload);
+            }
+            if let Some(style) =
+                text(&chat.prop("metadata"), "chatStyle").filter(|s| s != "default")
+            {
+                let mut payload = spec.prop("payload");
+                payload.set("chatStyle", Js::Str(style));
                 spec.set("payload", payload);
             }
         }

@@ -208,6 +208,8 @@ message SandboxFirstChat {
   SandboxAutoCompactSettings auto_compact = 8;
   // As SendMessageRequest.time_zone.
   string time_zone = 9;
+  // The chat style the first message is written in; empty is the default.
+  string chat_style = 10;
 }
 
 // Initial auto-compaction settings for a sandbox chat.
@@ -693,6 +695,8 @@ message CreateSandboxThreadRequest {
   repeated Attachment attachments = 9;
   // As SendMessageRequest.time_zone.
   string time_zone = 10;
+  // As SandboxFirstChat.chat_style.
+  string chat_style = 11;
 }
 
 message RestartSandboxThreadRequest {

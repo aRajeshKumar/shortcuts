@@ -13,7 +13,8 @@ import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { DEFAULT_PROJECT_NOTIFICATIONS, getRepoGroup, PROJECT_INSTRUCTIONS_MAX_LENGTH, type ProjectFields } from '../../repos/repoGroupService';
 import { ensureNotificationPermission } from './projectNotifications';
 import { ModalJobAiControls, useModalJobAiSelection } from '../../shared/ModalJobAiControls';
-import { aiSelectionFromModelChoice, modelChoiceFromAiSelection, type ResolvedComposerAiSelection } from '../../utils/providerSelection';
+import { aiSelectionFromModelChoice, getAgentSelectorProviders, modelChoiceFromAiSelection, type AgentSelectorProvider, type ResolvedComposerAiSelection } from '../../utils/providerSelection';
+import { useAgentProviders } from '../../hooks/useAgentProviders';
 import { AppearancePicker } from './ProjectMenu';
 import { ArtifactsFolderRow } from './ArtifactsFolderRow';
 import { ProjectConfigRows } from './ProjectConfigRows';
@@ -56,16 +57,24 @@ export interface ProjectSettingsDialogProps {
     renderEnvironment: (project: ShellProject) => ReactNode;
     /** Open on General with the instructions box scrolled into view and focused ("Manage" on an instructions update). */
     focus?: 'instructions';
+    /** The page behind the dialog; changing it closes the dialog after preserving edited instructions. */
+    backgroundPageKey?: string;
 }
 
-export function ProjectSettingsDialog({ project, onClose, onArchive, onDelete, onAppearanceSaved, renderEnvironment, focus }: ProjectSettingsDialogProps) {
+export function ProjectSettingsDialog({ project, onClose, onArchive, onDelete, onAppearanceSaved, renderEnvironment, focus, backgroundPageKey }: ProjectSettingsDialogProps) {
     const [section, setSection] = useState<ProjectSettingsSection>('general');
     const [details, setDetails] = useState<Project | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
+    const saveInstructionsBeforeNavigation = useRef<() => Promise<boolean>>(async () => true);
+    const initialBackgroundPageKey = useRef<string | undefined>();
+    const navigationCloseStarted = useRef(false);
     useEffect(() => {
         setSection('general');
         setDetails(null);
         setLoadError(null);
+        saveInstructionsBeforeNavigation.current = async () => true;
+        initialBackgroundPageKey.current = project ? backgroundPageKey : undefined;
+        navigationCloseStarted.current = false;
         if (!project) return;
         let live = true;
         getRepoGroup(project.workspaceId, project.baseUrl)
@@ -73,6 +82,17 @@ export function ProjectSettingsDialog({ project, onClose, onArchive, onDelete, o
             .catch(err => { if (live) setLoadError(getSpaCocClientErrorMessage(err, tr('projects.couldNotLoadTheProjectSettings'))); });
         return () => { live = false; };
     }, [project]);
+    useEffect(() => {
+        if (!project || backgroundPageKey === undefined || backgroundPageKey === initialBackgroundPageKey.current || navigationCloseStarted.current) return;
+        navigationCloseStarted.current = true;
+        void saveInstructionsBeforeNavigation.current().then(saved => {
+            if (saved) {
+                onClose();
+            } else {
+                navigationCloseStarted.current = false;
+            }
+        });
+    }, [backgroundPageKey, onClose, project]);
     if (!project) return null;
 
     return (
@@ -102,6 +122,7 @@ export function ProjectSettingsDialog({ project, onClose, onArchive, onDelete, o
                     {!loadError && !details && section !== 'usage' && section !== 'extensions' && <div className={MUTED}>{tr('common.loading')}</div>}
                     {details && section === 'general' && (
                         <GeneralSection project={project} details={details} onDetails={setDetails} onAppearanceSaved={onAppearanceSaved} focus={focus}
+                            onSaveInstructionsBeforeNavigation={save => { saveInstructionsBeforeNavigation.current = save; }}
                             onArchive={() => { onClose(); onArchive(project); }} onDelete={() => { onClose(); onDelete(project); }} />
                     )}
                     {details && section === 'environment' && (
@@ -186,7 +207,7 @@ function Row({ label, sub, children, testId }: { label: ReactNode; sub?: ReactNo
     );
 }
 
-function GeneralSection({ project, details, onDetails, onAppearanceSaved, onArchive, onDelete, focus }: {
+function GeneralSection({ project, details, onDetails, onAppearanceSaved, onArchive, onDelete, onSaveInstructionsBeforeNavigation, focus }: {
     focus?: 'instructions';
     project: ShellProject;
     details: Project;
@@ -194,6 +215,7 @@ function GeneralSection({ project, details, onDetails, onAppearanceSaved, onArch
     onAppearanceSaved: () => void;
     onArchive: () => void;
     onDelete: () => void;
+    onSaveInstructionsBeforeNavigation: (save: () => Promise<boolean>) => void;
 }) {
     const { save, note } = useSaver(project, onDetails);
     const [name, setName] = useState(details.name);
@@ -209,7 +231,12 @@ function GeneralSection({ project, details, onDetails, onAppearanceSaved, onArch
         box?.scrollIntoView?.({ block: 'center' });
         box?.focus({ preventScroll: true });
     }, [focus]);
-    const local = !project.baseUrl;
+    useEffect(() => {
+        onSaveInstructionsBeforeNavigation(() => instructionsDirty
+            ? save('instructions', { instructions: instructions.trim() ? instructions : '' }, ['instructions'])
+            : Promise.resolve(true));
+        return () => onSaveInstructionsBeforeNavigation(async () => true);
+    }, [instructions, instructionsDirty, onSaveInstructionsBeforeNavigation, save]);
 
     const saveName = async () => {
         const trimmed = name.trim();
@@ -271,18 +298,7 @@ function GeneralSection({ project, details, onDetails, onAppearanceSaved, onArch
             </div>
 
             <div className="pt-3 text-[13px] font-medium">{tr('projects.models')}</div>
-            {local ? (
-                <>
-                    <ModelRow label={tr('projects.orchestrator')} sub={tr('projects.newAndResetOrchestratorChatsStart', { note: ORCHESTRATOR_EFFORT_NOTE })} role="orchestrator"
-                        value={aiSelectionFromModelChoice(details.projectChatModel)} note={note('orchestrator')}
-                        onChange={value => save('orchestrator', { projectChatModel: modelChoiceFromAiSelection(value) }, ['project_chat_model'])} />
-                    <ModelRow label={tr('projects.threads')} sub={tr('projects.threadsTheOrchestratorStartsAndNew')} role="threads"
-                        value={aiSelectionFromModelChoice(details.threadModel)} note={note('threads')}
-                        onChange={value => save('threads', { threadModel: modelChoiceFromAiSelection(value) }, ['thread_model'])} />
-                </>
-            ) : (
-                <div className={cn('py-2', MUTED)}>{tr('projects.setDefaultModelsOnTheServer')}</div>
-            )}
+            <ProjectModelRows project={project} details={details} note={note} save={save} />
 
             {details.projectChatId && <OrchestratorSessionRows key={details.projectChatId} project={project} />}
 
@@ -325,6 +341,33 @@ function GeneralSection({ project, details, onDetails, onAppearanceSaved, onArch
                     className="rounded-lg border border-[#f6caca] bg-[#fdecec] px-3 py-1 text-[12.5px] text-[#c62828] hover:bg-[#fbdcdc] dark:border-[#5c2b2b] dark:bg-[#3a1f1f] dark:text-[#f28b82]">{tr('common.delete')}</button>
             </Row>
         </div>
+    );
+}
+
+function ProjectModelRows({ project, details, note, save }: {
+    project: ShellProject;
+    details: Project;
+    note: (field: string) => ReactNode;
+    save: (field: string, fields: ProjectFields, paths: string[]) => Promise<boolean>;
+}) {
+    const remote = !!project.baseUrl;
+    const providers = useAgentProviders(project.baseUrl, remote);
+    if (remote && providers.loading) return <div className={cn('py-2', MUTED)}>{tr('common.loading')}</div>;
+    if (remote && providers.error) {
+        return <div role="alert" className="py-2 text-[12px] text-danger">{tr('projects.couldNotLoadModelsFromProjectServer')}</div>;
+    }
+    const agentProviders = remote ? getAgentSelectorProviders(providers.providers) : undefined;
+    return (
+        <>
+            <ModelRow label={tr('projects.orchestrator')} sub={tr('projects.newAndResetOrchestratorChatsStart', { note: ORCHESTRATOR_EFFORT_NOTE })} role="orchestrator"
+                baseUrl={project.baseUrl} agentProviders={agentProviders}
+                value={aiSelectionFromModelChoice(details.projectChatModel)} note={note('orchestrator')}
+                onChange={value => save('orchestrator', { projectChatModel: modelChoiceFromAiSelection(value) }, ['project_chat_model'])} />
+            <ModelRow label={tr('projects.threads')} sub={tr('projects.threadsTheOrchestratorStartsAndNew')} role="threads"
+                baseUrl={project.baseUrl} agentProviders={agentProviders}
+                value={aiSelectionFromModelChoice(details.threadModel)} note={note('threads')}
+                onChange={value => save('threads', { threadModel: modelChoiceFromAiSelection(value) }, ['thread_model'])} />
+        </>
     );
 }
 
@@ -375,16 +418,23 @@ function OrchestratorSessionRows({ project }: { project: ShellProject }) {
 }
 
 /** One role's default model. */
-function ModelRow({ label, sub, role, value, note, onChange }: {
+function ModelRow({ label, sub, role, baseUrl, agentProviders, value, note, onChange }: {
     label: string;
     sub: string;
     role: 'orchestrator' | 'threads';
+    baseUrl?: string;
+    agentProviders?: AgentSelectorProvider[];
     value: ResolvedComposerAiSelection | undefined;
     note: ReactNode;
     onChange: (value: ResolvedComposerAiSelection | null) => Promise<boolean>;
 }) {
     const [editing, setEditing] = useState(!!value);
-    const selection = useModalJobAiSelection({ mode: 'autopilot', initialSelection: value });
+    const selection = useModalJobAiSelection({
+        mode: 'autopilot',
+        initialSelection: value,
+        configurationBaseUrl: baseUrl,
+        externalAgentProviders: agentProviders,
+    });
     const resolvedKey = JSON.stringify(selection.resolved);
     const savedKey = useRef(JSON.stringify(value ?? null));
     const onChangeRef = useRef(onChange);

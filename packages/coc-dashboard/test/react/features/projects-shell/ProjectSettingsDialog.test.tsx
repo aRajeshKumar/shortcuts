@@ -13,6 +13,14 @@ const getRepoGroup = vi.fn();
 const saveProjectSettingsPatch = vi.fn();
 const restartProjectChat = vi.fn();
 const resetProjectChat = vi.fn();
+const modalSelectionOptions = vi.fn();
+const repoPreferenceWrites = vi.fn();
+const agentProviderCalls = vi.fn();
+const agentProviderState = vi.hoisted(() => ({
+    loading: false,
+    error: null as string | null,
+    providers: [{ id: 'claude', label: 'Claude', enabled: true, available: true }],
+}));
 let aiSelection: { resolved: Record<string, unknown>; dirty: boolean };
 
 vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal =>
@@ -40,8 +48,26 @@ vi.mock('../../../../src/react/api/rpc', async importOriginal => ({
     }),
 }));
 vi.mock('../../../../src/react/shared/ModalJobAiControls', () => ({
-    useModalJobAiSelection: () => aiSelection,
-    ModalJobAiControls: ({ testIdPrefix }: { testIdPrefix: string }) => <div data-testid={`${testIdPrefix}-ai-controls`} />,
+    useModalJobAiSelection: (options: unknown) => {
+        modalSelectionOptions(options);
+        return {
+            ...aiSelection,
+            setProvider: (provider: string) => {
+                if ((options as { workspaceId?: string }).workspaceId) repoPreferenceWrites(provider);
+            },
+        };
+    },
+    ModalJobAiControls: ({ selection, testIdPrefix }: { selection: { setProvider: (provider: string) => void }; testIdPrefix: string }) => (
+        <div data-testid={`${testIdPrefix}-ai-controls`}>
+            <button type="button" data-testid={`${testIdPrefix}-pick-provider`} onClick={() => selection.setProvider('claude')}>Pick provider</button>
+        </div>
+    ),
+}));
+vi.mock('../../../../src/react/hooks/useAgentProviders', () => ({
+    useAgentProviders: (baseUrl?: string, enabled?: boolean) => {
+        agentProviderCalls(baseUrl, enabled);
+        return { ...agentProviderState, reload: vi.fn() };
+    },
 }));
 
 import { RowMenuButton } from '../../../../src/react/features/projects-shell/RowMenu';
@@ -65,6 +91,11 @@ describe('ProjectSettingsDialog', () => {
         getRepoGroup.mockReset().mockResolvedValue(details);
         restartProjectChat.mockReset().mockResolvedValue(undefined);
         resetProjectChat.mockReset().mockResolvedValue(undefined);
+        modalSelectionOptions.mockReset();
+        repoPreferenceWrites.mockReset();
+        agentProviderCalls.mockReset();
+        agentProviderState.loading = false;
+        agentProviderState.error = null;
         listSavedEnvironments.mockReset().mockResolvedValue({ environments: [] });
         saveProjectSettingsPatch.mockReset().mockImplementation(async (_id, patch) => ({ ...details, ...patch }));
         aiSelection = { resolved: { provider: 'claude', effortTier: 'high' }, dirty: false };
@@ -98,6 +129,58 @@ describe('ProjectSettingsDialog', () => {
         await vi.waitFor(() => expect(saveProjectSettingsPatch).toHaveBeenLastCalledWith('group-p', { instructions: null }, undefined));
     });
 
+    it('saves edited instructions before closing when the page behind it changes', async () => {
+        const props = {
+            project, backgroundPageKey: 'project-a', onClose: vi.fn(), onArchive: vi.fn(), onDelete: vi.fn(),
+            onAppearanceSaved: vi.fn(), renderEnvironment: () => <div />,
+        };
+        const view = render(<ProjectSettingsDialog {...props} />);
+        fireEvent.change(await screen.findByTestId('project-settings-instructions'), { target: { value: 'Keep the draft.' } });
+
+        view.rerender(<ProjectSettingsDialog {...props} backgroundPageKey="project-b" />);
+
+        await vi.waitFor(() => expect(saveProjectSettingsPatch)
+            .toHaveBeenCalledWith('group-p', { instructions: 'Keep the draft.' }, undefined));
+        await vi.waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
+    });
+
+    it('retries saving edited instructions on a later page change after a failed save', async () => {
+        saveProjectSettingsPatch.mockRejectedValueOnce(new Error('offline'));
+        const props = {
+            project, backgroundPageKey: 'project-a', onClose: vi.fn(), onArchive: vi.fn(), onDelete: vi.fn(),
+            onAppearanceSaved: vi.fn(), renderEnvironment: () => <div />,
+        };
+        const view = render(<ProjectSettingsDialog {...props} />);
+        fireEvent.change(await screen.findByTestId('project-settings-instructions'), { target: { value: 'Keep the draft.' } });
+
+        view.rerender(<ProjectSettingsDialog {...props} backgroundPageKey="project-b" />);
+
+        expect(await screen.findByRole('alert')).toHaveTextContent('offline');
+        expect(props.onClose).not.toHaveBeenCalled();
+        expect((screen.getByTestId('project-settings-instructions') as HTMLTextAreaElement).value).toBe('Keep the draft.');
+
+        view.rerender(<ProjectSettingsDialog {...props} backgroundPageKey="project-c" />);
+
+        await vi.waitFor(() => expect(saveProjectSettingsPatch).toHaveBeenCalledTimes(2));
+        await vi.waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
+    });
+
+    it('does not save a hidden instructions draft when navigation changes later', async () => {
+        const props = {
+            project, backgroundPageKey: 'project-a', onClose: vi.fn(), onArchive: vi.fn(), onDelete: vi.fn(),
+            onAppearanceSaved: vi.fn(), renderEnvironment: () => <div />,
+        };
+        const view = render(<ProjectSettingsDialog {...props} />);
+        fireEvent.change(await screen.findByTestId('project-settings-instructions'), { target: { value: 'Discarded by leaving General.' } });
+        fireEvent.click(screen.getByTestId('project-settings-nav-environment'));
+        await screen.findByTestId('project-settings-environment');
+
+        view.rerender(<ProjectSettingsDialog {...props} backgroundPageKey="project-b" />);
+
+        await vi.waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
+        expect(saveProjectSettingsPatch).not.toHaveBeenCalled();
+    });
+
     it('renames on blur and tells the shell to refresh', async () => {
         const props = renderDialog();
         const name = await screen.findByTestId('project-settings-name');
@@ -117,11 +200,30 @@ describe('ProjectSettingsDialog', () => {
         expect(await screen.findByTestId('project-settings-model-threads-choose')).toBeTruthy();
     });
 
-    it('hides model defaults for a remote project', async () => {
+    it('loads and saves model defaults on a remote project server', async () => {
         renderDialog({ project: { ...project, baseUrl: 'http://remote', serverLabel: 'Devbox' } });
-        await screen.findByTestId('project-settings-general');
+        fireEvent.click(await screen.findByTestId('project-settings-model-threads-choose'));
+        expect(agentProviderCalls).toHaveBeenCalledWith('http://remote', true);
+        expect(modalSelectionOptions).toHaveBeenCalledWith(expect.objectContaining({
+            configurationBaseUrl: 'http://remote',
+            externalAgentProviders: [expect.objectContaining({ id: 'claude' })],
+        }));
+        expect(modalSelectionOptions).toHaveBeenCalledWith(expect.not.objectContaining({ workspaceId: expect.anything() }));
+        fireEvent.click(await screen.findByTestId('project-settings-threads-pick-provider'));
+        expect(repoPreferenceWrites).not.toHaveBeenCalled();
+        await vi.waitFor(() => expect(saveProjectSettingsPatch).toHaveBeenCalledWith(
+            'group-p',
+            { models: { threads: { provider: 'claude', effortTier: 'high' } } },
+            'http://remote',
+        ));
+    });
+
+    it('offers no model choices when the remote project server cannot be reached', async () => {
+        agentProviderState.error = 'offline';
+        renderDialog({ project: { ...project, baseUrl: 'http://remote', serverLabel: 'Devbox' } });
+        expect(await screen.findByText(/Could not reach this project's server/)).toBeTruthy();
         expect(screen.queryByTestId('project-settings-model-threads')).toBeNull();
-        expect(screen.getByText(/server that owns this project/)).toBeTruthy();
+        expect(modalSelectionOptions).not.toHaveBeenCalled();
     });
 
     it.each([undefined, 'http://remote'])('restarts the orchestrator on its owning server (%s)', async baseUrl => {

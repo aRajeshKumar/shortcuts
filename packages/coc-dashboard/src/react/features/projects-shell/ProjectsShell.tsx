@@ -492,6 +492,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
             <ProjectSettingsDialog
                 project={settingsFor && !settingsFor.appearanceOnly ? settingsFor.project : null}
                 focus={settingsFor?.focus}
+                backgroundPageKey={JSON.stringify(route)}
                 onClose={() => setSettingsFor(null)}
                 onArchive={target => {
                     archive(target, true).catch(err => setMenuError(getSpaCocClientErrorMessage(err, tr('projects.couldNotArchiveTheProject'))));

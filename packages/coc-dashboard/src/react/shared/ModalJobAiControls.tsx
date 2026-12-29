@@ -7,6 +7,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useCocClient } from '../repos/cloneRouting';
+import { getCocClientFor } from '../api/cocClient';
 import { useRepoPreferences } from '../hooks/preferences/useRepoPreferences';
 import { patchRepoPreferences } from '../api/repoPreferences';
 import { useAgentProviders } from '../hooks/useAgentProviders';
@@ -140,9 +141,10 @@ export function useModalJobAiSelection({
     externalEffortTierMap,
 }: UseModalJobAiSelectionOptions): UseModalJobAiSelectionResult {
     const cloneClient = useCocClient(workspaceId);
-    const repoPreferences = useRepoPreferences(workspaceId, cloneClient);
+    const preferenceClient = configurationBaseUrl ? getCocClientFor(configurationBaseUrl) : cloneClient;
+    const repoPreferences = useRepoPreferences(workspaceId, preferenceClient);
     const pickedProviderRef = useRef<{ client: typeof cloneClient; workspaceId: string; provider: ChatProvider } | null>(null);
-    useEffect(() => { pickedProviderRef.current = null; }, [workspaceId, cloneClient]);
+    useEffect(() => { pickedProviderRef.current = null; }, [workspaceId, preferenceClient]);
     const [provider, setProviderState] = useState<ChatProvider>(() => getSelectableComposerDefaultProvider([]));
     const [effortOverride, setEffortOverrideState] = useState<EffortLevel | null>(null);
     const [selectedEffortTier, setSelectedEffortTier] = useState<EffortTierKey>('medium');
@@ -159,7 +161,10 @@ export function useModalJobAiSelection({
         return () => window.removeEventListener(DASHBOARD_CONFIG_UPDATED_EVENT, onConfigUpdated);
     }, []);
 
-    const { providers: rawAgentProviders, loading: rawProvidersLoading } = useAgentProviders();
+    const { providers: rawAgentProviders, loading: rawProvidersLoading } = useAgentProviders(
+        configurationBaseUrl,
+        externalAgentProviders === undefined,
+    );
     const agentProviders = useMemo(
         () => externalAgentProviders ?? getAgentSelectorProviders(rawAgentProviders),
         [externalAgentProviders, rawAgentProviders, autoRoutingEnabled],
@@ -167,13 +172,18 @@ export function useModalJobAiSelection({
     const providersLoading = externalAgentProviders !== undefined ? false : rawProvidersLoading;
     const providerForClientHooks = getConcreteProviderForClientHooks(provider);
     const autoProviderSelected = provider === 'auto';
-    const { models: availableModels, loading: modelsLoading } = useModels(providerForClientHooks);
+    const { models: availableModels, loading: modelsLoading } = useModels(providerForClientHooks, configurationBaseUrl);
     const pickableModels = selectPickableModels(availableModels);
     const modelCommand = useModelCommand(pickableModels);
     const { effectiveModel: defaultModelId, effectiveModelName: defaultModelLabel } =
-        useDefaultModelForMode(workspaceId, mode, availableModels, providerForClientHooks);
-    const reasoningEfforts = useProviderReasoningEfforts(providerForClientHooks);
-    const { tiers: localEffortTierMap, loading: rawEffortTiersLoading } = useProviderEffortTiers(providerForClientHooks);
+        useDefaultModelForMode(workspaceId, mode, availableModels, providerForClientHooks, configurationBaseUrl);
+    const reasoningEfforts = useProviderReasoningEfforts(providerForClientHooks, configurationBaseUrl);
+    const { tiers: localEffortTierMap, loading: rawEffortTiersLoading } = useProviderEffortTiers(
+        providerForClientHooks,
+        configurationBaseUrl,
+        undefined,
+        externalEffortTierMap === undefined,
+    );
     // When external tier data is provided for this provider, use it instead of the local fetch.
     const resolvedEffortTierMap = externalEffortTierMap !== undefined
         ? (externalEffortTierMap[providerForClientHooks] ?? {})
@@ -252,11 +262,11 @@ export function useModalJobAiSelection({
             return;
         }
         const picked = pickedProviderRef.current;
-        const last = picked?.client === cloneClient && picked.workspaceId === workspaceId
+        const last = picked?.client === preferenceClient && picked.workspaceId === workspaceId
             ? picked.provider
             : repoPreferences?.lastChatProvider;
         setProviderState(isChatProvider(last) && isSelectableProvider(last, agentProviders) ? last : fallbackProvider);
-    }, [workspaceId, agentProviders, initialProvider, repoPreferences, cloneClient]);
+    }, [workspaceId, agentProviders, initialProvider, repoPreferences, preferenceClient]);
 
     useEffect(() => {
         if (!isSelectableProvider(provider, agentProviders)) {
@@ -313,8 +323,8 @@ export function useModalJobAiSelection({
         setDirty(true);
         setProviderState(nextProvider);
         if (workspaceId) {
-            pickedProviderRef.current = { client: cloneClient, workspaceId, provider: nextProvider };
-            patchRepoPreferences(cloneClient, workspaceId, { lastChatProvider: nextProvider })
+            pickedProviderRef.current = { client: preferenceClient, workspaceId, provider: nextProvider };
+            patchRepoPreferences(preferenceClient, workspaceId, { lastChatProvider: nextProvider })
                 .catch(() => { /* non-fatal */ });
         }
     };

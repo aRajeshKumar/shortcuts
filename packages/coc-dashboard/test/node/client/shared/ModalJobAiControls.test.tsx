@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
     getEffortTiers: vi.fn(),
     getRepo: vi.fn(),
     patchRepo: vi.fn(),
+    getClientFor: vi.fn(),
 }));
 
 const mockClient = vi.hoisted(() => () => ({
@@ -50,7 +51,10 @@ vi.mock('../../../../src/react/utils/config', () => ({
 // imports must exist on this mock or the module fails to load.
 vi.mock('../../../../src/react/api/cocClient', () => ({
     getSpaCocClient: mockClient,
-    getCocClientFor: mockClient,
+    getCocClientFor: (baseUrl: string) => {
+        mocks.getClientFor(baseUrl);
+        return mockClient();
+    },
     toSpaCocRequestOptions: (options: unknown) => options,
     translateSpaCocClientError: (err: unknown) => err,
     getSpaCocClientErrorMessage: (err: unknown, fallback: string) =>
@@ -95,11 +99,11 @@ const MODELS = [
 
 function Harness({ workspaceId = 'ws-1', mode = 'ask', initialSelection, catalogOptions }: {
     catalogOptions?: Pick<UseModalJobAiSelectionOptions, 'configurationBaseUrl' | 'externalAgentProviders' | 'externalEffortTierMap'>;
-    workspaceId?: string;
+    workspaceId?: string | null;
     mode?: 'ask' | 'ralph';
     initialSelection?: ResolvedModalJobAiSelection;
 }) {
-    const selection = useModalJobAiSelection({ workspaceId, mode, initialSelection, ...catalogOptions });
+    const selection = useModalJobAiSelection({ workspaceId: workspaceId ?? undefined, mode, initialSelection, ...catalogOptions });
     return (
         <>
             <ModalJobAiControls selection={selection} testIdPrefix="job" />
@@ -184,6 +188,29 @@ describe('ModalJobAiControls', () => {
         } else {
             expect(action).toBeDisabled();
         }
+        expect(mocks.patchRepo).not.toHaveBeenCalled();
+    });
+
+    it('reads and writes every model-selection dependency on the configured server', async () => {
+        render(<Harness catalogOptions={{ configurationBaseUrl: 'https://owner.example' }} />);
+
+        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').textContent).toContain('Codex'));
+        expect(mocks.getClientFor).toHaveBeenCalledWith('https://owner.example');
+        fireEvent.click(screen.getByTestId('agent-selector-chip-btn'));
+        fireEvent.click(screen.getByTestId('agent-option-copilot'));
+
+        expect(mocks.patchRepo).toHaveBeenCalledWith('ws-1', { lastChatProvider: 'copilot' });
+        expect(mocks.getClientFor.mock.calls.every(([baseUrl]) => baseUrl === 'https://owner.example')).toBe(true);
+    });
+
+    it('does not write repo preferences when a server-scoped picker has no workspace', async () => {
+        render(<Harness workspaceId={null} catalogOptions={{ configurationBaseUrl: 'https://owner.example' }} />);
+
+        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').hasAttribute('disabled')).toBe(false));
+        fireEvent.click(screen.getByTestId('agent-selector-chip-btn'));
+        fireEvent.click(screen.getByTestId('agent-option-copilot'));
+
+        expect(mocks.getRepo).not.toHaveBeenCalled();
         expect(mocks.patchRepo).not.toHaveBeenCalled();
     });
 

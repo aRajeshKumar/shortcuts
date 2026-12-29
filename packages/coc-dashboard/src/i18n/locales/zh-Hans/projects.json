@@ -287,7 +287,7 @@
     "newAndResetOrchestratorChatsStart": "新建和重置后的编排器对话使用此模型启动。{{note}}",
     "threads": "线程",
     "threadsTheOrchestratorStartsAndNew": "编排器启动的线程以及这里的新对话使用此模型。",
-    "setDefaultModelsOnTheServer": "请在拥有此项目的服务器上设置默认模型。",
+    "couldNotLoadModelsFromProjectServer": "无法连接此项目的服务器。模型选项不可用。",
     "continueThreadsAutomaticallyWhenUsageLimits": "用量限制重置后自动继续线程",
     "retriesAChatThatStoppedOn": "对话因提供商用量限制而停止时，额度恢复后自动重试。",
     "continueThreadsWhenUsageLimitsReset": "用量限制重置后继续线程",

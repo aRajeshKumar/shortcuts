@@ -289,7 +289,7 @@
     "newAndResetOrchestratorChatsStart": "New and reset orchestrator chats start with this model. {{note}}",
     "threads": "Threads",
     "threadsTheOrchestratorStartsAndNew": "Threads the orchestrator starts, and new chats here, use this.",
-    "setDefaultModelsOnTheServer": "Set default models on the server that owns this project.",
+    "couldNotLoadModelsFromProjectServer": "Could not reach this project's server. Model choices are unavailable.",
     "continueThreadsAutomaticallyWhenUsageLimits": "Continue threads automatically when usage limits reset",
     "retriesAChatThatStoppedOn": "Retries a chat that stopped on a provider usage limit once the quota is back.",
     "continueThreadsWhenUsageLimitsReset": "Continue threads when usage limits reset",

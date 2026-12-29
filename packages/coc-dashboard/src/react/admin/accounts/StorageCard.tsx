@@ -86,12 +86,14 @@ export function StorageCard({ onError, onSuccess }: { onError: (msg: string) => 
             {form && <StorageForm key={form.id} rpc={rpc} provider={form} onDone={added} onCancel={() => setForm(null)} />}
             {session
                 ? <DeviceCodePanel key={session.id} api={signIns} session={session} onDone={connected} onCancel={() => setSession(null)} onError={onError} />
-                : !form && <div className="ar-card-pad" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                : !form && <div className="ar-row">
+                <div className="ar-control">
                     {known.providers.map(provider => (
                         <button key={provider.id} type="button" className="ar-btn ar-btn-primary ar-btn-sm" disabled={busy} data-testid={`storage-connect-${provider.id}`}
                             onClick={() => provider.fields.length ? setForm(provider) : void run(async () => setSession(await signIns.start(provider.id)))}>
                             {tr('admin.connectName', { name: provider.name })}</button>
                     ))}
+                </div>
                 </div>}
         </SettingsCard>
     );

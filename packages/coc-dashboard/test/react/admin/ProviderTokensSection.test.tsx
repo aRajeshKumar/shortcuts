@@ -111,3 +111,14 @@ describe('ADO save', () => {
         expect(screen.getByTestId('ado-save-button')).toBeDisabled();
     });
 });
+
+it('uses shared inset rows for both providers and the storage note', async () => {
+    mocks.get.mockResolvedValue({});
+    await act(async () => { await renderSection(); });
+    for (const id of ['ado-subsection', 'tavily-subsection']) {
+        expect(screen.getByTestId(id).classList.contains('ar-row')).toBe(true);
+    }
+    for (const id of ['ado-org-url-input', 'tavily-api-key-input']) {
+        expect(screen.getByTestId(id).classList.contains('ar-input')).toBe(true);
+    }
+});

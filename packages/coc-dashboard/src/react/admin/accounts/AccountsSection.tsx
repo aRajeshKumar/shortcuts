@@ -92,10 +92,10 @@ export function AccountsSection({ onError, onSuccess }: AccountsSectionProps) {
             <SettingsCard title={tr('admin.gitHubAccounts')}
                 description={tr('admin.clonesPushesAndPullRequestsUse')}
                 data-testid="accounts-github-card">
-                {github.length === 0 && <p className="ar-hint ar-card-pad" data-testid="accounts-github-empty">{tr('admin.noGitHubAccountsYet')}</p>}
+                {github.length === 0 && <p className="ar-row ar-muted" data-testid="accounts-github-empty">{tr('admin.noGitHubAccountsYet')}</p>}
                 {github.map(g => (
                     <div key={g.host} data-testid={`accounts-host-${g.host}`}>
-                        {github.length > 1 && <p className="ar-hint ar-card-pad" style={{ marginTop: 8 }}>{g.host}</p>}
+                        {github.length > 1 && <p className="ar-row ar-muted" style={{ marginTop: 8 }}>{g.host}</p>}
                         {accountRows(g.accounts)}
                     </div>
                 ))}
@@ -106,7 +106,7 @@ export function AccountsSection({ onError, onSuccess }: AccountsSectionProps) {
             <SettingsCard title={tr('admin.azureDevOpsAccounts')}
                 description={tr('admin.usesTheAzureCLIsOwnSign')}
                 data-testid="accounts-ado-card">
-                {ado.length === 0 && <p className="ar-hint ar-card-pad" data-testid="accounts-ado-empty">{tr('admin.noAzureDevOpsAccountsYet')}</p>}
+                {ado.length === 0 && <p className="ar-row ar-muted" data-testid="accounts-ado-empty">{tr('admin.noAzureDevOpsAccountsYet')}</p>}
                 {ado.map(g => <div key={g.host}>{accountRows(g.accounts)}</div>)}
                 <AzureAdd api={api} connected={state?.accounts ?? []} onAdded={refresh} onError={onError} onSuccess={onSuccess} />
             </SettingsCard>
@@ -271,14 +271,16 @@ function GitHubAdd({ api, onAccess, signInAvailable, legacyToken, onAdded, onErr
                     </div>
                 </div>
             )}
-            <div className="ar-card-pad" style={{ display: 'flex', gap: 8, marginTop: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <div className="ar-row ar-row-col">
+                <div className="ar-control">
                 <button type="button" className="ar-btn ar-btn-primary ar-btn-sm" disabled={!signInAvailable || busy || !!session}
                     onClick={signIn} data-testid="github-sign-in">{tr('admin.signInWithGitHub')}</button>
                 {!tokenOpen && <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={() => setTokenOpen(true)} data-testid="github-add-token">{tr('admin.addAToken')}</button>}
                 <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" disabled={busy} onClick={importGhCli}
                     title={tr('admin.copyTheTokensOfTheAccounts')}
                     data-testid="github-import-gh-cli">{tr('admin.importFromGitHubCli')}</button>
-                {!signInAvailable && <span className="ar-hint" data-testid="github-sign-in-unavailable">{tr('admin.gitHubSignInIsNotSet')}</span>}
+                </div>
+                {!signInAvailable && <span className="ar-muted" data-testid="github-sign-in-unavailable">{tr('admin.gitHubSignInIsNotSet')}</span>}
             </div>
         </>
     );
@@ -359,7 +361,7 @@ function AzureAdd({ api, connected, onAdded, onError, onSuccess }: {
             )}
             {cli && (
                 <div data-testid="azure-cli-accounts">
-                    {cli.length === 0 && <p className="ar-hint ar-card-pad">{tr('admin.theAzureCliHasNoSigned')}</p>}
+                    {cli.length === 0 && <p className="ar-row ar-muted">{tr('admin.theAzureCliHasNoSigned')}</p>}
                     {cli.map(a => (
                         <div key={`${a.upn}|${a.tenant}`} className="ar-row" data-testid={`azure-cli-account-${a.upn}`}>
                             <div className="ar-label-block">
@@ -376,7 +378,8 @@ function AzureAdd({ api, connected, onAdded, onError, onSuccess }: {
                 </div>
             )}
             {cliError && <p className="ar-teams-error" role="alert" data-testid="azure-cli-error">{cliError}</p>}
-            <div className="ar-card-pad" style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+            <div className="ar-row">
+                <div className="ar-control">
                 <button type="button" className="ar-btn ar-btn-primary ar-btn-sm" onClick={loadCli} data-testid="azure-cli-list">
                     {cli ? tr('admin.refreshAzureCliAccounts') : tr('admin.connectFromAzureCli')}
                 </button>
@@ -384,6 +387,7 @@ function AzureAdd({ api, connected, onAdded, onError, onSuccess }: {
                     onClick={async () => {
                         try { setSession(await api.startAzureCliSignIn()); } catch (err) { onError(getSpaCocClientErrorMessage(err, tr('admin.couldNotStartAzLogin'))); }
                     }}>{tr('admin.signInAnotherAccount')}</button>
+            </div>
             </div>
         </>
     );
@@ -404,7 +408,7 @@ function RulesCard({ rules, accounts, onSave }: { rules: AccountRuleView[]; acco
             onSave={invalid ? undefined : async () => { setSaving(true); try { await onSave(draft); } finally { setSaving(false); } }}
             onCancel={() => setDraft(rules)}
             data-testid="accounts-rules-card">
-            {draft.length === 0 && <p className="ar-hint">{tr('admin.noRulesEveryRepoUsesIts')}</p>}
+            {draft.length === 0 && <p className="ar-row ar-muted">{tr('admin.noRulesEveryRepoUsesIts')}</p>}
             {draft.map((rule, i) => {
                 const host = ruleHost(rule.pattern);
                 const options = accounts.filter(a => a.host === host);
@@ -428,8 +432,10 @@ function RulesCard({ rules, accounts, onSave }: { rules: AccountRuleView[]; acco
                     </div>
                 );
             })}
-            <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" style={{ marginTop: 8 }}
-                onClick={() => setDraft(d => [...d, { pattern: '', login: '' }])} data-testid="account-rule-add">{tr('admin.addRule')}</button>
+            <div className="ar-row">
+                <div className="ar-control"><button type="button" className="ar-btn ar-btn-ghost ar-btn-sm"
+                onClick={() => setDraft(d => [...d, { pattern: '', login: '' }])} data-testid="account-rule-add">{tr('admin.addRule')}</button></div>
+            </div>
         </SettingsCard>
     );
 }

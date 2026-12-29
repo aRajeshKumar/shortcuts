@@ -43,6 +43,20 @@ describe('AccountsSection', () => {
     const onSuccess = vi.fn();
     beforeEach(() => { mocks.handlers = {}; mocks.requests.length = 0; onError.mockReset(); onSuccess.mockReset(); });
 
+    it.each([false, true])('uses inset rows with accounts present: %s', async populated => {
+        route({ ListAccounts: () => state({ accounts: populated ? [me] : [], githubSignIn: false }) });
+        render(<AccountsSection onError={onError} onSuccess={onSuccess} />);
+        await screen.findByTestId('accounts-rules-card');
+        for (const id of ['github-sign-in', 'azure-cli-list', 'account-rule-add']) {
+            expect(screen.getByTestId(id).closest('.ar-row')).not.toBeNull();
+        }
+        expect(screen.getByTestId('github-sign-in-unavailable').classList.contains('ar-muted')).toBe(true);
+        expect(within(screen.getByTestId('accounts-rules-card')).getByText(/No rules\./).closest('.ar-row')).not.toBeNull();
+        if (!populated) {
+            expect(screen.getByTestId('accounts-github-empty').classList.contains('ar-muted')).toBe(true);
+        }
+    });
+
     it('lists accounts with default and needs-sign-in badges, and makes one default', async () => {
         route({
             ListAccounts: () => (requested('UpdateAccount').length ? state({ accounts: [{ ...me, isDefault: false }, { ...work, isDefault: true }] }) : state()),

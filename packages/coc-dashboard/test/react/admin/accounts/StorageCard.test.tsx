@@ -22,6 +22,14 @@ describe('StorageCard', () => {
     afterEach(() => { vi.useRealTimers(); });
     const show = () => render(<StorageCard onError={onError} onSuccess={onSuccess} />);
 
+    it.each([false, true])('insets Connect controls with accounts present: %s', async populated => {
+        mocks.handlers = { ListStorageAccounts: () => ({ accounts: populated ? [ada] : [], providers }) };
+        show();
+        const connect = await screen.findByTestId('storage-connect-onedrive');
+        expect(connect.closest('.ar-row')).not.toBeNull();
+        expect(connect.parentElement?.classList.contains('ar-control')).toBe(true);
+    });
+
     it('connects an account with a code and removes it', async () => {
         let accounts: unknown[] = [];
         mocks.handlers = {

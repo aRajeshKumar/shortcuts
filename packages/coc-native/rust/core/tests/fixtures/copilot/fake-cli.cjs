@@ -546,6 +546,13 @@ function onMessage(message) {
         case 'connect':
             write({ jsonrpc: '2.0', id, result: { protocolVersion: 3, version: '1.0.0', argv: process.argv.slice(2) } });
             break;
+        case 'plugins.builtin.set':
+            log({ method: 'computer-home', params: { path: process.env.COPILOT_HOME } });
+            write({ jsonrpc: '2.0', id, result: { success: true } });
+            break;
+        case 'plugins.enable':
+            write({ jsonrpc: '2.0', id, result: { success: true } });
+            break;
         case 'echo':
             write({ jsonrpc: '2.0', id, result: params });
             break;

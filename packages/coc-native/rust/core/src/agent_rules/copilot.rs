@@ -78,7 +78,7 @@ pub fn session_params(args: &Js) -> Js {
         same("excludedTools"),
         ("requestPermission", args.prop("requestPermission")),
         ("requestUserInput", args.prop("requestUserInput")),
-        ("requestElicitation", Js::Bool(false)),
+        ("requestElicitation", Js::Bool(args.prop("requestElicitation") == Js::Bool(true))),
         ("requestExitPlanMode", Js::Bool(false)),
         ("requestAutoModeSwitch", Js::Bool(false)),
         ("hooks", Js::Bool(false)),

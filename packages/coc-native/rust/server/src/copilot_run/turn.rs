@@ -300,10 +300,26 @@ impl Run {
             if !data.prop("resolvedByHook").truthy() {
                 self.on_permission(data);
             }
+        } else if kind == "elicitation.requested" {
+            drop(state);
+            self.on_elicitation(to_js(event.get("data")));
+            return true;
         } else if kind == "mcp.oauth_required" {
             drop(state);
             self.on_oauth_required(to_js(event.get("data")));
             return true;
+        }
+        if let Some((control, data)) = self
+            .computer()
+            .filter(|_| matches!(kind, "tool.execution_start" | "tool.execution_complete"))
+            .and_then(|control| {
+                event
+                    .get("data")
+                    .and_then(|data| serde_json::from_str(&data.stringify()).ok())
+                    .map(|data| (control, data))
+            })
+        {
+            control.event(kind, &data);
         }
         let Some(turn) = &mut state.turn else { return false };
         let written = self.terminal.is_some() && typed(event).is_some();

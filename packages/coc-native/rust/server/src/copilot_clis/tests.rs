@@ -48,6 +48,13 @@ pub(crate) fn setup_for(
 }
 
 impl Setup {
+    pub(crate) fn computer(&mut self) {
+        let plugin = self.home.path().join("plugins/computer-use");
+        std::fs::create_dir_all(&plugin).unwrap();
+        std::fs::write(plugin.join("plugin.json"), "{}").unwrap();
+        Arc::get_mut(&mut self.clis.0).unwrap().computer_plugin = Some(plugin);
+    }
+
     fn sign_in(&self) {
         let config = json!({
             "lastLoggedInUser": { "host": "https://github.com", "login": "someone" },
@@ -105,6 +112,7 @@ async fn a_cli_starts_in_its_folder_with_its_own_environment() {
     ] {
         assert_eq!(env(&cli, name).await, value, "{name}");
     }
+
     assert_eq!(args(&cli).await, json!(HEADLESS_ARGS));
     let config = std::fs::read_to_string(setup.home.path().join(".copilot/config.json")).unwrap();
     let config: Value = serde_json::from_str(&config).unwrap();
@@ -115,6 +123,22 @@ async fn a_cli_starts_in_its_folder_with_its_own_environment() {
     let conn = Arc::clone(cli.conn());
     cli.release(true).await;
     assert!(conn.is_closed(), "a CLI without a warm key ends with its turn");
+}
+
+#[test]
+fn computer_use_folder_validation_stays_separate_from_runtime_startup() {
+    let Some(node) = node() else { return };
+    let setup = setup(node, &[]);
+    let folder = setup.home.path().join("computer-workspace");
+    std::fs::create_dir(&folder).unwrap();
+    let request = CliRequest {
+        computer_use: true,
+        working_directory: Some(folder.to_string_lossy().into_owned()),
+        ..CliRequest::default()
+    };
+    assert_eq!(setup.clis.folder(&request).unwrap(), request.working_directory);
+    std::fs::remove_dir(&folder).unwrap();
+    assert!(setup.clis.folder(&request).is_err());
 }
 
 #[tokio::test]
@@ -327,4 +351,41 @@ async fn a_cli_with_another_account_is_not_used() {
     }
     let env = Env::from([("GH_TOKEN".to_owned(), "x".to_owned())]);
     clis.acquire(&CliRequest { env, ..CliRequest::default() }).await.unwrap();
+}
+
+#[tokio::test]
+async fn computer_use_shared_sign_in_does_not_skip_the_account_check() {
+    let Some(node) = node() else { return };
+    let data = tempfile::tempdir().unwrap();
+    let chats = crate::chat_database::ChatDatabase::default();
+    chats.open(&data.path().to_string_lossy()).unwrap();
+    let accounts = ProviderAccounts::new(chats);
+    accounts.choose(COPILOT, Some("me")).unwrap();
+    for signed_in in [true, false] {
+        let variables = if signed_in {
+            vec![("FAKE_COPILOT_AUTH", "user"), ("FAKE_COPILOT_TOKEN", TOKEN)]
+        } else {
+            Vec::new()
+        };
+        let mut setup = setup_for(node.clone(), &variables, Some(accounts.clone()));
+        setup.computer();
+        let isolated = tempfile::tempdir().unwrap();
+        let request = CliRequest {
+            computer_use: true,
+            env: Env::from([(
+                "COPILOT_HOME".into(),
+                isolated.path().to_string_lossy().into_owned(),
+            )]),
+            ..CliRequest::default()
+        };
+        assert_eq!(
+            setup.clis.0.settings.shared_token(&request.env).await.unwrap().is_some(),
+            signed_in
+        );
+        let error = setup.clis.acquire(&request).await.err().unwrap();
+        let StartError::Account(found) = error else { panic!("{error}") };
+        assert_eq!(found.used.as_deref(), signed_in.then_some("someone"));
+        assert_eq!(found.wanted.as_deref(), Some("me"));
+        assert!(request.env.keys().all(|key| !TOKEN_VARS.contains(&key.as_str())));
+    }
 }

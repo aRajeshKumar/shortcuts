@@ -82,6 +82,7 @@ pub fn session_config(request: &Js, plan: &SessionPlan) -> Js {
     take("disabledSkills", disabled);
     take("infiniteSessions", request.get("infiniteSessions").is_some());
     take("mcpServers", given("mcpServers"));
+    take("configDirectory", given("configDirectory"));
     if plan.streaming {
         config.push(("streaming", Js::Bool(true)));
     }
@@ -124,6 +125,12 @@ mod tests {
             config(r#"{"model":"m","reasoningEffort":"high","contextTier":"long","cwd":"/c"}"#);
         assert!(plan.set_model_after_create);
         assert_eq!(config, "{}");
+    }
+
+    #[test]
+    fn isolated_computer_configuration_is_forwarded() {
+        let (_, config) = config(r#"{"configDirectory":"/isolated/computer"}"#);
+        assert_eq!(config, r#"{"configDirectory":"/isolated/computer"}"#);
     }
 
     #[test]

@@ -82,6 +82,9 @@ export interface AskUserQuestion {
         description: string;
         matchedSegment: string;
     } | {
+        kind: 'computer-use';
+        message: string;
+    } | {
         kind: 'llm-tool';
         toolName: string;
         label: string;

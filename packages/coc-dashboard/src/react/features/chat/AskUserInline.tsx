@@ -340,7 +340,8 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                             <p className="text-[13px] leading-5" data-testid="ask-user-approval-headline">
                                                 {question.approval.kind === 'llm-tool'
                                                     ? tr('chat.allowToolToRun', { tool: serverText(question.approval.label) })
-                                                    : question.approval.kind === 'dangerous-command' ? tr('chat.allowCommandToRun') : question.question.split('\n')[0]}
+                                                    : question.approval.kind === 'computer-use' ? tr('chat.allowComputerControl')
+                                                        : question.approval.kind === 'dangerous-command' ? tr('chat.allowCommandToRun') : question.question.split('\n')[0]}
                                             </p>
                                         ) : (
                                             <AskUserMarkdown
@@ -351,6 +352,12 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                         )}
                                         {question.approval?.kind === 'dangerous-command' && <DangerousCommandApprovalCard approval={question.approval} />}
                                         {question.approval?.kind === 'llm-tool' && <LlmToolApprovalCard approval={question.approval} />}
+                                        {question.approval?.kind === 'computer-use' && (
+                                            <div className="mt-2 space-y-2">
+                                                <p>{question.approval.message}</p>
+                                                <p className="text-ink-soft dark:text-ink-dark-muted">{tr('chat.computerUseScope')}</p>
+                                            </div>
+                                        )}
                                     </div>
                                 </div>
                                 {/* An approval prompt answers only through its three options. */}

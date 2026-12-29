@@ -655,6 +655,9 @@ impl TurnEnd {
             state.lock().unwrap_or_else(PoisonError::into_inner).round = number;
             let mark = self.live.mark();
             let mut reply = round(next.clone()).await;
+            if next.settings.computer_use {
+                reply.session_id = None;
+            }
             if reply.error.is_some() {
                 break merge_round(total.take(), reply);
             }
@@ -704,13 +707,21 @@ impl TurnEnd {
                 break merged;
             }
             next.prompt.prompt = turn_goal::continuation(condition, &reason);
+            if next.settings.computer_use {
+                next.prompt.prompt.push_str("\n\nEarlier rounds of this goal:\n");
+                next.prompt
+                    .prompt
+                    .push_str(&turn_goal::transcript(&rounds, turn_goal::TRANSCRIPT_MAX));
+            }
             next.settings.attachments.clear();
             next.settings.strict_resume = false;
             if let Value::Object(payload) = &mut next.ask.payload {
                 // Not `enqueue` either, which no mode at all would mean.
                 payload.insert("deliveryMode".into(), Value::Null);
             }
-            if let Some(session) = merged.session_id.clone() {
+            if next.settings.computer_use {
+                next.settings.session_id = None;
+            } else if let Some(session) = merged.session_id.clone() {
                 next.settings.session_id = Some(session);
             }
             previous = Some(reason);
@@ -737,9 +748,12 @@ impl TurnEnd {
         self,
         settings: Option<&Settings>,
         prompt: Option<&Prompt>,
-        reply: Reply,
+        mut reply: Reply,
         cancelled: bool,
     ) -> Outcome {
+        if settings.is_some_and(|settings| settings.computer_use) {
+            reply.session_id = None;
+        }
         let TurnEnd { live, turns, ending } = self;
         // coc's `settleSteering`: no more steering.
         live.close_steering();
@@ -1012,6 +1026,12 @@ impl Ending {
     /// coc's `onSessionCreated`: the provider session is bound to the chat in
     /// one write, and announced.
     async fn session(&self, settings: &Settings, id: String) -> Result<(), String> {
+        if settings.computer_use {
+            self.update(vec![("activeProviderSession", Js::Null), ("sdkSessionId", Js::Null)])
+                .await?;
+            self.changed().await;
+            return Ok(());
+        }
         let picked = Picked::from(settings);
         if picked.strict.as_ref().is_some_and(|strict| *strict != id) {
             // Strict resume keeps the stopped session; the turn fails at its end.

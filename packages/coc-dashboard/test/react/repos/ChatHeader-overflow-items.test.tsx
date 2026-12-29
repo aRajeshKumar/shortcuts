@@ -39,6 +39,17 @@ function props(overrides: Partial<BuildProps> = {}): BuildProps {
 }
 
 describe('buildOverflowItems', () => {
+    it('offers computer use only when the owning host supplies the action', () => {
+        expect(buildOverflowItems('wide', props()).some(item => item.key === 'computer-use')).toBe(false);
+        const onToggleComputerUse = vi.fn();
+        const item = buildOverflowItems('wide', props({ onToggleComputerUse, computerUseEnabled: false }))
+            .find(item => item.key === 'computer-use');
+        expect(item?.label).toBe('Enable computer use');
+        item?.onClick?.();
+        expect(onToggleComputerUse).toHaveBeenCalledOnce();
+        expect(buildOverflowItems('wide', props({ onToggleComputerUse, computerUseEnabled: true }))
+            .find(item => item.key === 'computer-use')?.label).toBe('Disable computer use');
+    });
     it('orders medium-tier rows by group with info last', () => {
         const items = buildOverflowItems('medium', props());
         expect(items.map(i => i.key)).toEqual([

@@ -68,6 +68,7 @@ import { useChatRestart } from './hooks/useChatRestart';
 import { useChatSidePanels } from './hooks/useChatSidePanels';
 import { usePublishChatToPanel } from './hooks/usePublishChatToPanel';
 import { ChatHeader } from './ChatHeader';
+import { ComputerUsePanel } from './ComputerUsePanel';
 import { ConversationArea } from './ConversationArea';
 import { useQuickAskSidenotes } from './quick-ask/useQuickAskSidenotes';
 import { ChatComposerPrChips } from './conversation/ChatComposerPrChips';
@@ -2056,6 +2057,38 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     }, [hideHeader, headerMetadata, taskId]);
 
     const showMiniMap = !loading && variant !== 'floating' && !isMobile;
+    const [computerHost, setComputerHost] = useState<{ client: typeof client; chatId: string; supported: boolean }>();
+    const computerSupported = computerHost?.client === client && computerHost.chatId === processId && computerHost.supported;
+    const [computerSaving, setComputerSaving] = useState(false);
+    const [computerError, setComputerError] = useState('');
+    useEffect(() => {
+        let disposed = false;
+        setComputerHost(undefined);
+        if (!processId || !owningWorkspaceId || conversationProvider !== 'copilot') { return; }
+        void chatRpc(client).getComputerUse({ workspaceId: owningWorkspaceId, chatId: processId })
+            .then(view => { if (!disposed) { setComputerHost({ client, chatId: processId, supported: view.supported }); } })
+            .catch(() => { if (!disposed) { setComputerHost(undefined); } });
+        return () => { disposed = true; };
+    }, [client, processId, owningWorkspaceId, conversationProvider]);
+    const toggleComputerUse = async () => {
+        if (!processId || isActiveGeneration) { return; }
+        setComputerSaving(true);
+        setComputerError('');
+        const computerUse = metadataProcess?.metadata?.computerUse !== true;
+        try {
+            await chatRpc(client).updateChat({
+                chat: { id: processId, metadata: { computerUse } },
+                updateMask: { paths: ['metadata'] },
+            });
+            const update = (previous: AIProcess | undefined) => previous ? { ...previous, metadata: { ...previous.metadata, computerUse } } : previous;
+            setProcessDetails(update);
+            setTask((previous: typeof task) => previous ? { ...previous, metadata: { ...previous.metadata, computerUse } } : previous);
+        } catch (failure) {
+            setComputerError(getSpaCocClientErrorMessage(failure, tr('chat.computerUpdateFailed')));
+        } finally {
+            setComputerSaving(false);
+        }
+    };
 
     if (currentReadError?.notFound && unavailableAction) {
         return (
@@ -2071,6 +2104,18 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     return (
         <ToolOutputLoaderProvider value={toolOutputLoader}>
         <div className="flex-1 flex flex-col min-h-0" data-testid="activity-chat-detail" {...(workspaceId ? { 'data-ws-id': workspaceId } : {})}>
+            {computerSupported && metadataProcess?.metadata?.computerUse === true && processId && conversationProvider === 'copilot' && !isProjectOrchestrator && (
+                <ComputerUsePanel
+                    client={client}
+                    workspaceId={owningWorkspaceId || ''}
+                    chatId={processId}
+                    enabled={metadataProcess?.metadata?.computerUse === true}
+                    running={isActiveGeneration}
+                    readOnly={!!readOnly || effectiveConversationMode === 'ask'}
+                    onStop={() => { void handleStop(); }}
+                />
+            )}
+            {computerError && <p role="alert" className="text-danger">{computerError}</p>}
             {!hideHeader && (
                 <ChatHeader
                     task={task}
@@ -2110,6 +2155,9 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     pinPending={conversationPin.pending}
                     onTogglePin={conversationPin.available && !readOnly ? conversationPin.togglePin : undefined}
                     onShowPad={chatPadEnabled && processId ? chatPadView.reveal : undefined}
+                    onToggleComputerUse={computerSupported && !readOnly && effectiveConversationMode !== 'ask' && !isProjectOrchestrator ? () => { void toggleComputerUse(); } : undefined}
+                    computerUseEnabled={metadataProcess?.metadata?.computerUse === true}
+                    computerUsePending={computerSaving}
                     isArchived={conversationArchive.isArchived}
                     archivePending={conversationArchive.pending}
                     onToggleArchive={conversationArchive.available && !readOnly ? conversationArchive.toggleArchive : undefined}

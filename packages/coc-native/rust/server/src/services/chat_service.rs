@@ -20,6 +20,7 @@ use coc_api::v1::{
     ListChatsRequest, ListChatsResponse, ListMessagesRequest, ListMessagesResponse, Message,
     MessageView, UpdateChatRequest, UpdateChatResponse, UpdateMessageRequest,
     UpdateMessageResponse,
+    GetComputerUseRequest, GetComputerUseResponse,
 };
 use coc_api::Name;
 use coc_native_core::ralph::json::Js;
@@ -38,7 +39,7 @@ use super::chat_reads::{blocking, ChatReads};
 use super::chat_send::Sends;
 use super::cli_sessions;
 use super::project_service::not_open;
-use super::{failed, page_offset, Answer, Registry};
+use super::{failed, page_offset, Answer, Code, ConnectError, Registry};
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::values::{is_true, object, text};
 use crate::chat_messages::{
@@ -51,6 +52,7 @@ use crate::services::ServiceContext;
 pub const SERVICE: &str = "ChatService";
 pub const LIST_MESSAGES: &str = "coc.v1.ChatService/ListMessages";
 pub const GET_CHAT: &str = "coc.v1.ChatService/GetChat";
+pub const GET_COMPUTER_USE: &str = "coc.v1.ChatService/GetComputerUse";
 pub const LIST_CHATS: &str = "coc.v1.ChatService/ListChats";
 pub const SEARCH_CHATS: &str = "coc.v1.ChatService/SearchChats";
 pub const GET_ATTACHMENT: &str = "coc.v1.ChatService/GetAttachment";
@@ -124,9 +126,32 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     registry.register_unary(UPDATE_CHAT, on(&queue, update_chat));
     registry.register_unary(UPDATE_MESSAGE, on(&queue, update_message));
     register_read(registry, &chats, GET_ATTACHMENT, chat_lookups::attachment);
+    register_read(registry, &chats, GET_COMPUTER_USE, computer_use);
     register_read(registry, &chats, LIST_RECENT_PROMPTS, chat_lookups::recent_prompts);
     register_read(registry, &chats, LIST_CHAT_GROUPS, chat_lookups::groups);
     cli_sessions::register(registry, &context.node, &chats);
+}
+
+fn computer_use(database: &Database, request: &GetComputerUseRequest) -> Read<GetComputerUseResponse> {
+    if request.chat_id.is_empty() || request.workspace_id.is_empty() {
+        return Err(ConnectError::new(Code::InvalidArgument, "A chat and its owning workspace are required.").into());
+    }
+    let process = get_process_head_json(database, &request.chat_id, false)
+        .map_err(|error| failed("reading the computer's chat", error))?;
+    let process = process.as_deref().and_then(Js::parse)
+        .ok_or_else(|| Answer::from(ConnectError::new(Code::NotFound, "Chat not found")))?;
+    let entry = crate::chats::Entry::whole(&process)?;
+    if entry.workspace != request.workspace_id {
+        return Err(ConnectError::new(Code::NotFound, "Chat not found in this workspace").into());
+    }
+    let snapshot = crate::computer_use::snapshot(&request.workspace_id, &request.chat_id);
+    Ok(GetComputerUseResponse {
+        supported: cfg!(any(windows, target_os = "macos")),
+        active: snapshot.active,
+        approved: snapshot.approved,
+        mime_type: snapshot.mime_type,
+        image_base64: snapshot.image,
+    })
 }
 
 /// `answer` as a method's handler, called on `of`.

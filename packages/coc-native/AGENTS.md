@@ -76,6 +76,7 @@ The CoC server and its command line (`coc-server`), its rules and stores, and a 
 
 - Secrets stay in native memory or the OS store, and never appear in errors or logs.
 - Each provider pins the selected account. No silent fallback and no import from another tool unless the caller asks.
+- Computer Use runs only in opted-in, attended Copilot writing turns on native macOS/Windows, with an isolated runtime profile and fresh session. App consent goes through SDK elicitation and the turn's cards, never a rewritten approval store. Session-wide control grants end with that turn. Live images stay in the active turn's memory and never trigger extra desktop capture.
 
 ### Process store
 - `store::tool_output` stores each tool call's args and result once per turn. Every turn insert packs `tool_calls` and `timeline`, and every read that returns turn rows (sync rows, pooled JSON reads, history pages, truncation) resolves them. A new turn read must do the same. Values are compared and copied as raw JSON text, never re-encoded. `rust/core/tests/fixtures/tool_output/golden.json` pins the TypeScript it replaced.

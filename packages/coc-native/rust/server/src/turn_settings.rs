@@ -613,6 +613,11 @@ async fn settings(
         .is_nullish(),
     };
     let timeout = ask.config["timeoutMs"].as_f64().filter(|_| first);
+    let computer_use = provider == "copilot"
+        && attended
+        && !orchestrator
+        && chat_mode != "ask"
+        && ask.chat["metadata"]["computerUse"] == true;
     Ok(Settings {
         // The runner's: it comes with the turn.
         sign_ins: false,
@@ -624,8 +629,8 @@ async fn settings(
         reasoning_effort: effort.effort,
         chat_effort: new_chat_effort,
         context_tier: effort.long_context.then(|| "long_context".to_owned()),
-        session_id: continues.session_id,
-        strict_resume: continues.strict,
+        session_id: continues.session_id.filter(|_| !computer_use),
+        strict_resume: continues.strict && !computer_use,
         plugin_directories: plugins(&context, provider, repo, &ask.turn.process_id)?,
         working_directory: context.folder,
         additional_directories: strings(&project["additionalDirectories"]),
@@ -650,6 +655,7 @@ async fn settings(
         terminal: context.terminal,
         guard_commands: context.guard_commands && mode != "autopilot",
         attended,
+        computer_use,
     })
 }
 

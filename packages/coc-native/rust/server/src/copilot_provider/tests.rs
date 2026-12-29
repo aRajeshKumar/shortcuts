@@ -17,6 +17,75 @@ use crate::turns::Turn;
 
 pub(super) const WAIT: Duration = Duration::from_secs(20);
 
+fn computer_form(app: &str) -> Value {
+    json!({"elicitationSource":"computer-use","message":format!("Copilot Computer Use wants to use {app}."),
+        "requestedSchema":{"type":"object","properties":{"choice":{"type":"string","enum":["allow","always"]}}}})
+}
+
+#[tokio::test]
+async fn computer_all_apps_is_only_for_this_control_session_and_stop_revokes_it() {
+    let (events, _) = mpsc::unbounded_channel();
+    let approved = Arc::new(Approves(Ok(Decision::ApproveSession), Mutex::default()));
+    let cancel = CancellationToken::new();
+    let answers = Answers {
+        approve: true,
+        guard: Guard {
+            enabled: false,
+            chat: "computer-test".into(),
+            approvals: Approvals::default(),
+            approver: Some(approved.clone()),
+            events: events.clone(),
+            stop: cancel.clone(),
+        },
+        mcp_tokens: Arc::new(Token),
+        events,
+        computer: Some(Control::begin("workspace".into(), "computer-test".into())),
+    };
+    for app in ["Calculator", "Notepad"] {
+        let answer = answers.answer("elicitation", computer_form(app)).await.unwrap();
+        assert_eq!(answer.prop("action"), Js::str("accept"));
+        assert_eq!(answer.prop("content").prop("choice"), Js::str("allow"));
+    }
+    assert_eq!(approved.1.lock().unwrap().len(), 1);
+    cancel.cancel();
+    assert_eq!(
+        answers.answer("elicitation", computer_form("Another")).await.unwrap().prop("action"),
+        Js::str("decline")
+    );
+    let mut next = answers.clone();
+    next.guard.stop = CancellationToken::new();
+    next.computer = Some(Control::begin("workspace".into(), "next-control-test".into()));
+    next.answer("elicitation", computer_form("Calculator")).await.unwrap();
+    assert_eq!(approved.1.lock().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn computer_consent_refuses_unattended_and_unknown_forms() {
+    let (events, _) = mpsc::unbounded_channel();
+    let answers = Answers {
+        approve: true,
+        guard: Guard {
+            enabled: false,
+            chat: "unattended-computer-test".into(),
+            approvals: Approvals::default(),
+            approver: None,
+            events: events.clone(),
+            stop: CancellationToken::new(),
+        },
+        mcp_tokens: Arc::new(Token),
+        events,
+        computer: Some(Control::begin("workspace".into(), "unattended-computer-test".into())),
+    };
+    for request in
+        [computer_form("Calculator"), json!({"elicitationSource":"other","message":"Approve"})]
+    {
+        assert_eq!(
+            answers.answer("elicitation", request).await.unwrap().prop("action"),
+            Js::str("decline")
+        );
+    }
+}
+
 macro_rules! host {
     () => {
         match node() {
@@ -58,12 +127,19 @@ impl Host {
     }
 
     fn with_env(node: String, more: &[(&str, &str)]) -> Self {
+        Self::with_options(node, more, false)
+    }
+
+    fn with_options(node: String, more: &[(&str, &str)], computer: bool) -> Self {
         let data = tempfile::tempdir().unwrap();
         let log = data.path().join("cli.log").to_string_lossy().into_owned();
         let mut env = vec![("FAKE_COPILOT_LOG", &*log), ("FAKE_COPILOT_AUTH", "user")];
         env.extend_from_slice(more);
         let chats = ChatDatabase::default();
-        let clis = setup_for(node, &env, Some(ProviderAccounts::new(chats.clone())));
+        let mut clis = setup_for(node, &env, Some(ProviderAccounts::new(chats.clone())));
+        if computer {
+            clis.computer();
+        }
         chats.open(&data.path().to_string_lossy()).unwrap();
         let chat = json!({
             "id": "chat", "type": "chat", "promptPreview": "Hi", "fullPrompt": "Hi",
@@ -216,7 +292,10 @@ async fn a_turn_answers_and_its_reply_is_stored_as_it_streams() {
     let server = &created["mcpServers"]["coc_llm_tools"];
     assert_eq!(server["headers"]["Authorization"], "Bearer secret");
     assert_eq!((&server["type"], &server["timeout"]), (&json!("http"), &json!(2_147_483_647)));
-    assert_eq!(created["excludedTools"], json!(["builtin:ask_user"]));
+    assert_eq!(
+        created["excludedTools"],
+        json!(["builtin:ask_user", "computer-use-exec_js", "computer-use-exec_js_reset"])
+    );
     assert!(host.sent("session.send")[0].get("mode").is_none(), "a first message has no mode");
 }
 
@@ -612,4 +691,94 @@ async fn the_person_picks_the_account_or_the_chat_stops() {
     assert_eq!(reply.error, None);
     host.provider.leave("chat").await;
     assert_eq!(host.run(host.turn("Hi")).await.0.error, None, "it is the chosen one now");
+}
+
+#[tokio::test]
+async fn computer_use_waits_for_the_chosen_account_before_sending() {
+    let Some(node) = node() else { return };
+    let host = Host::with_options(node, &[("FAKE_COPILOT_TOKEN", "gho_test1234")], true);
+    let accounts = host.provider.accounts().unwrap().clone();
+    accounts.choose(COPILOT, Some("me")).unwrap();
+    let (asks, mut asked) = mpsc::unbounded_channel();
+    let mut turn = host.turn("Hi");
+    turn.settings.computer_use = true;
+    let mut running = host.start_asking(
+        turn,
+        Arc::new(Approves(Ok(Decision::Deny), Mutex::default())),
+        Arc::new(Waits(asks)),
+    );
+    let card = asked.recv().await.unwrap().unwrap();
+    assert_eq!(card["kind"], "provider-account");
+    assert_eq!(card["used"], "someone");
+    assert!(host.sent("session.create").is_empty());
+    let home = host.sent("computer-home")[0]["path"].as_str().unwrap().to_owned();
+    assert!(std::path::Path::new(&home).is_dir());
+    accounts.choose(COPILOT, Some("someone")).unwrap();
+    running.session().await;
+    let (reply, _) = running.end().await;
+    assert_eq!(reply.error, None);
+    assert_eq!(reply.session_id, None);
+    assert!(host.sent("computer-home").iter().all(|entry| entry["path"] == home));
+    assert_eq!(host.sent("session.send").len(), 1);
+    assert!(!std::path::Path::new(&home).exists());
+    accounts.choose(COPILOT, Some("me")).unwrap();
+    let mut scheduled = host.turn("Hi");
+    scheduled.settings.computer_use = true;
+    scheduled.ask.payload["context"] = json!({ "scheduleId": "sch_1" });
+    let (reply, _) = host.start(scheduled, Decision::ApproveSession).end().await;
+    assert!(reply.error.unwrap().contains("Sign in under AI providers"));
+    assert_eq!(host.sent("session.send").len(), 1);
+}
+
+#[tokio::test]
+async fn computer_use_without_sign_in_waits_and_rechecks_or_cleans_up_on_stop() {
+    let Some(node) = node() else { return };
+    let files = tempfile::tempdir().unwrap();
+    let signed_out = files.path().join("signed-out");
+    let path = signed_out.to_string_lossy().into_owned();
+    let host = Host::with_options(
+        node,
+        &[("FAKE_COPILOT_TOKEN", "gho_test1234"), ("FAKE_COPILOT_SIGNED_OUT", &path)],
+        true,
+    );
+    let accounts = host.provider.accounts().unwrap().clone();
+    accounts.choose(COPILOT, Some("someone")).unwrap();
+    for stopped in [true, false] {
+        std::fs::write(&signed_out, "").unwrap();
+        let (asks, mut asked) = mpsc::unbounded_channel();
+        let mut turn = host.turn("Hi");
+        turn.settings.computer_use = true;
+        let mut running = host.start_asking(
+            turn,
+            Arc::new(Approves(Ok(Decision::Deny), Mutex::default())),
+            Arc::new(Waits(asks)),
+        );
+        let card = asked.recv().await.unwrap().unwrap();
+        assert_eq!(card["kind"], "provider-account");
+        assert_eq!(card["used"], Value::Null);
+        assert!(host.sent("session.create").is_empty());
+        let home = host.sent("computer-home").last().unwrap()["path"].as_str().unwrap().to_owned();
+        assert!(std::path::Path::new(&home).is_dir());
+        if stopped {
+            running.cancel.cancel();
+        } else {
+            std::fs::remove_file(&signed_out).unwrap();
+            accounts.look_again();
+            running.session().await;
+        }
+        let (reply, _) = running.end().await;
+        if stopped {
+            assert_eq!(reply.error.as_deref(), Some("Request aborted"));
+            assert!(host.sent("session.send").is_empty());
+        } else {
+            assert_eq!(reply.error, None);
+            assert_eq!(host.sent("session.send").len(), 1);
+            assert_eq!(
+                host.sent("computer-home").last().unwrap()["path"],
+                home,
+                "the retry keeps the same isolated folder"
+            );
+        }
+        assert!(!std::path::Path::new(&home).exists());
+    }
 }

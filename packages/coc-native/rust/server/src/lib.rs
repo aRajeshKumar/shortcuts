@@ -41,6 +41,7 @@ pub mod codex_provider;
 pub mod codex_turns;
 pub mod command_line;
 mod compaction;
+mod computer_use;
 mod copilot_cli;
 pub mod copilot_clis;
 pub mod copilot_provider;

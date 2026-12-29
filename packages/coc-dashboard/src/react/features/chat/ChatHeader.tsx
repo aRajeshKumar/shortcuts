@@ -119,6 +119,9 @@ export interface ChatHeaderProps {
     onTogglePin?: () => void;
     /** Reopens a hidden or empty Chat Pad; omit when the pad feature is off. */
     onShowPad?: () => void;
+    onToggleComputerUse?: () => void;
+    computerUseEnabled?: boolean;
+    computerUsePending?: boolean;
     /** Persisted archive state (drives the Archive / Unarchive overflow action). */
     isArchived?: boolean;
     /** True while an archive/unarchive request is in flight. */
@@ -161,6 +164,9 @@ export function buildOverflowItems(
         pinPending?: boolean;
         onTogglePin?: () => void;
         onShowPad?: () => void;
+        onToggleComputerUse?: () => void;
+        computerUseEnabled?: boolean;
+        computerUsePending?: boolean;
         isArchived?: boolean;
         archivePending?: boolean;
         onToggleArchive?: () => void;
@@ -178,6 +184,15 @@ export function buildOverflowItems(
     const windowItems: OverflowMenuItem[] = [];
     const cleanup: OverflowMenuItem[] = [];
     const info: OverflowMenuItem[] = [];
+    if (props.onToggleComputerUse) {
+        conversation.push({
+            key: 'computer-use',
+            label: tr(props.computerUseEnabled ? 'chat.disableComputerUse' : 'chat.enableComputerUse'),
+            icon: <CodeIcon />,
+            onClick: props.onToggleComputerUse,
+            disabled: props.computerUsePending || props.cleanupBlocked,
+        });
+    }
 
     // Pin / Unpin — every tier; reflects the persisted pin state.
     if (props.onTogglePin) {
@@ -368,6 +383,9 @@ export function ChatHeader({
     pinPending = false,
     onTogglePin,
     onShowPad,
+    onToggleComputerUse,
+    computerUseEnabled,
+    computerUsePending,
     isArchived = false,
     archivePending = false,
     onToggleArchive,
@@ -462,6 +480,9 @@ export function ChatHeader({
         pinPending,
         onTogglePin,
         onShowPad,
+        onToggleComputerUse,
+        computerUseEnabled,
+        computerUsePending,
         isArchived,
         archivePending,
         onToggleArchive,
@@ -475,7 +496,7 @@ export function ChatHeader({
         ...(oneRow && onToggleExplorer ? [{ key: 'explorer', label: explorerOpen ? tr('chat.hideFileExplorer') : tr('chat.browseWorkspaceFiles'), onClick: onToggleExplorer }] : []),
         ...(oneRow && app ? [{ key: 'simulator', label: tr('repoDetail.simulator'), onClick: () => {}, render: (close: () => void) => <SimulatorButton {...app} openApp={() => { app.openApp(); close(); }} menuItem className="flex min-h-10 w-full items-center gap-2.5 px-2 text-left text-ink dark:text-ink-dark" /> }] : []),
         ...(extraActions ? extraActions(taskId) : []),
-    ]), [extraActions, isPinned, pinPending, onTogglePin, onShowPad, isArchived, archivePending, onToggleArchive, onDelete, cleanupBlocked, oneRow, hasArtifacts, onOpenAgents, onToggleExplorer, explorerOpen, app, copied, tier, task, loading, turns, isPending, variant, isPopOut, isMobile, taskId, copiedHtml, onFloat, onPopOut, isFloating, onToggleSelecting, isSelecting, onFork, forking, onStartFreshSameContext, startingFreshSameContext]); // eslint-disable-line react-hooks/exhaustive-deps
+    ]), [onToggleComputerUse, computerUseEnabled, computerUsePending, extraActions, isPinned, pinPending, onTogglePin, onShowPad, isArchived, archivePending, onToggleArchive, onDelete, cleanupBlocked, oneRow, hasArtifacts, onOpenAgents, onToggleExplorer, explorerOpen, app, copied, tier, task, loading, turns, isPending, variant, isPopOut, isMobile, taskId, copiedHtml, onFloat, onPopOut, isFloating, onToggleSelecting, isSelecting, onFork, forking, onStartFreshSameContext, startingFreshSameContext]); // eslint-disable-line react-hooks/exhaustive-deps
 
     return (
         <div

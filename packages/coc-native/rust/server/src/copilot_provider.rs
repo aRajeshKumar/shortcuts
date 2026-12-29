@@ -27,6 +27,7 @@ use crate::chat_turns::{
     send_options, CocTools, CompactError, Compaction, Event, Heard, Links, McpTokens, Prepared,
     Provider, Reply, Rewind, Steer, TerminalApp,
 };
+use crate::computer_use::{self, Control};
 use crate::copilot_clis::{CliLease, CliRequest, CopilotClis, StartError};
 use crate::copilot_provider::terminal::{Join, Joined, Terminals};
 use crate::copilot_request::{self, cli_request, run_request};
@@ -157,13 +158,48 @@ struct Answers {
     guard: Guard,
     mcp_tokens: Arc<dyn McpTokens>,
     events: mpsc::UnboundedSender<Event>,
+    computer: Option<Arc<Control>>,
 }
 
 impl Answers {
     async fn answer(&self, kind: &str, payload: Value) -> Result<Js, String> {
         let request = &payload["request"];
         match kind {
+            "elicitation" => {
+                let declined = || Js::from_value(&json!({ "action": "decline" }));
+                let Some(message) = computer_use::app_request(&payload) else {
+                    return Ok(declined());
+                };
+                let Some(control) = &self.computer else { return Ok(declined()) };
+                let Some(approver) = &self.guard.approver else { return Ok(declined()) };
+                let mut all = control.all_apps.lock().await;
+                if self.guard.stop.is_cancelled() {
+                    return Ok(declined());
+                }
+                if !*all {
+                    let request = json!({ "kind": "computer-use", "message": message });
+                    let answer = tokio::select! {
+                        biased;
+                        () = self.guard.stop.cancelled() => Decision::Deny,
+                        answer = approver.ask(&request) => answer?,
+                    };
+                    if answer == Decision::Deny || self.guard.stop.is_cancelled() {
+                        return Ok(declined());
+                    }
+                    *all = answer == Decision::ApproveSession;
+                }
+                control.approved();
+                Ok(Js::from_value(&json!({ "action": "accept", "content": { "choice": "allow" } })))
+            }
             "permission" => {
+                if request["kind"] == "mcp" && request["serverName"] == "computer-use" {
+                    let allowed = self.computer.is_some()
+                        && !self.guard.stop.is_cancelled()
+                        && request["managedApprovalRequired"] != true;
+                    return Ok(Js::from_value(
+                        &json!({ "kind": if allowed { "approve-once" } else { "reject" } }),
+                    ));
+                }
                 if request["kind"] == "shell" {
                     let command = request["fullCommandText"].as_str().unwrap_or_default();
                     if let Err(feedback) = self.guard.check(command).await {
@@ -377,6 +413,20 @@ impl CopilotProvider {
         let options = Js::from_value(&options);
         let tools = turn.tools.as_ref().map(coc_tools);
         let mut request = run_request(&options, tools.as_ref(), &self.home);
+        let workspace =
+            turn.ask.chat["metadata"]["workspaceId"].as_str().unwrap_or(&turn.ask.turn.repo_id);
+        request.set("workspaceId", Js::str(workspace));
+        if turn.settings.computer_use && request.prop("mcpServers").get("computer-use").is_some() {
+            return Err("The MCP server name computer-use is reserved for the bundled Copilot helper. Remove the conflicting MCP configuration before enabling Computer Use.".into());
+        }
+        if !turn.settings.computer_use {
+            let mut excluded = match request.prop("excludedTools") {
+                Js::Arr(excluded) => excluded,
+                _ => Vec::new(),
+            };
+            excluded.extend(["computer-use-exec_js", "computer-use-exec_js_reset"].map(Js::str));
+            request.set("excludedTools", Js::Arr(excluded));
+        }
         for want in ["Chunks", "Usage", "ToolInventory", "BackgroundTasks"] {
             request.set(&format!("wants{want}"), Js::Bool(true));
         }
@@ -409,7 +459,13 @@ impl CopilotProvider {
         terminal: Option<Messages>,
     ) -> Option<Reply> {
         let Links { events, mut steers, cancel, guard, mcp_tokens, .. } = links;
-        let answers = Answers { approve, guard, mcp_tokens, events: events.clone() };
+        let answers = Answers {
+            approve,
+            guard,
+            mcp_tokens,
+            events: events.clone(),
+            computer: run.computer(),
+        };
         let mut stopped = false;
         let mut steerable = true;
         // Questions still open when the turn ends are dropped with this.
@@ -494,21 +550,47 @@ impl Provider for CopilotProvider {
             Ok(wsl) => wsl,
             Err(message) => return failed(message),
         };
-        let (request, asked) = match self.request(turn, wsl.clone()) {
+        let (mut request, mut asked) = match self.request(turn, wsl.clone()) {
             Ok(request) => request,
             Err(message) => return failed(message),
+        };
+        let computer_home = if turn.settings.computer_use {
+            if wsl.is_some() {
+                return failed("Computer Use cannot control a Windows desktop from WSL.".into());
+            }
+            match tempfile::Builder::new().prefix("coc-computer-use-").tempdir() {
+                Ok(home) => {
+                    let folder = home.path().to_string_lossy().into_owned();
+                    asked.env.insert("COPILOT_HOME".into(), folder.clone());
+                    asked.warm_key = None;
+                    asked.pin = false;
+                    request.set("configDirectory", Js::str(folder));
+                    Some(home)
+                }
+                Err(error) => {
+                    return failed(format!(
+                        "Computer Use configuration could not be isolated: {error}"
+                    ))
+                }
+            }
+        } else {
+            None
         };
         // While Copilot's terminal shows the chat, it goes on there.
         let chat = &turn.ask.turn.process_id;
         let session = turn.settings.session_id.as_deref().unwrap_or_default();
-        let terminal = match self.terminals.of(chat) {
+        let terminal = match self.terminals.of(chat).filter(|_| !turn.settings.computer_use) {
             Some(open) => tokio::select! {
                 joined = open.joined(session) => joined,
                 () = links.cancel.cancelled() => return failed("Request aborted".into()),
             },
             None => None,
         };
-        let said = self.terminals.messages.take(session, turn.ask.text(), None);
+        let said = if turn.settings.computer_use {
+            None
+        } else {
+            self.terminals.messages.take(session, turn.ask.text(), None)
+        };
         if said.as_ref().is_some_and(|said| said.starts.is_none()) {
             let joined = JOINED_EARLIER.to_owned();
             return Reply { text: joined, error: None, ..failed(String::new()) };
@@ -557,8 +639,12 @@ impl Provider for CopilotProvider {
         let (run, mut lines) =
             copilot_request::start(cli.conn(), &self.shared, request, Some(writes), None);
         let reply = Self::follow(&run, &mut lines, links, approve, wsl, None).await;
-        let reply = whole(&live, reply.unwrap_or_else(|| failed(ENDED_EARLY.into())));
+        let mut reply = whole(&live, reply.unwrap_or_else(|| failed(ENDED_EARLY.into())));
+        if turn.settings.computer_use {
+            reply.session_id = None;
+        }
         cli.release(reply.error.is_none() && !cancel.is_cancelled()).await;
+        drop(computer_home);
         reply
     }
 

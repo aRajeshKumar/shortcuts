@@ -71,6 +71,26 @@ function makeBatch(questions: AskUserQuestion[] = [makeQuestion()]): AskUserBatc
 }
 
 describe('AskUserInline', () => {
+    it('shows the target application and submits session-wide computer consent', async () => {
+        const question = makeQuestion({
+            question: 'Allow application control?',
+            approval: { kind: 'computer-use', message: 'Copilot Computer Use wants to use Calculator.' },
+            options: [
+                { value: 'approve-once', label: 'Allow this application' },
+                { value: 'approve-session', label: 'Allow all for this session' },
+                { value: 'deny', label: 'Deny' },
+            ],
+            defaultValue: 'deny',
+        });
+        render(<AskUserInline batch={makeBatch([question])} processId="proc-1" onAnswered={vi.fn()} />);
+        expect(screen.getByText('Copilot Computer Use wants to use Calculator.')).toBeInTheDocument();
+        fireEvent.click(screen.getByDisplayValue('approve-session'));
+        fireEvent.click(screen.getByTestId('ask-user-submit-all-btn'));
+        await waitFor(() => expect(mocks.processes.askUserResponse).toHaveBeenCalledWith(
+            'proc-1', { batchId: 'batch-1', answers: [{ questionId: 'q-1', answer: 'approve-session' }] },
+        ));
+    });
+
     it('badges the recommended option', () => {
         render(<AskUserInline batch={makeBatch([makeQuestion({ recommended: 1 })])} processId="proc-1" onAnswered={vi.fn()} />);
         const badges = screen.getAllByTestId('ask-user-option-recommended');

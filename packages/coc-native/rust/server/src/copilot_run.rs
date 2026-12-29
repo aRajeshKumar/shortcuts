@@ -46,6 +46,7 @@ use tokio::sync::{mpsc, oneshot, Notify};
 use tokio::task::JoinSet;
 
 use crate::agents_at_work::at_work;
+use crate::computer_use::Control;
 use crate::copilot_turns::Conn;
 use crate::turn_writes::LiveTurn;
 use auth::AuthRouter;
@@ -92,6 +93,7 @@ pub(crate) struct OnTerminal {
 
 /// One turn in progress.
 pub(crate) struct Run {
+    computer: Mutex<Option<Arc<Control>>>,
     conn: Weak<Conn>,
     shared: Shared,
     request: Js,
@@ -163,6 +165,12 @@ impl Run {
     ) -> Arc<Self> {
         let win32 = cfg!(windows) && !request.prop("inWsl").truthy();
         Arc::new(Self {
+            computer: Mutex::new((request.prop("computerUse") == Js::Bool(true)).then(|| {
+                Control::begin(
+                    request.prop("workspaceId").js_string(),
+                    request.prop("processId").js_string(),
+                )
+            })),
             conn: Arc::downgrade(conn),
             shared,
             plan: session_config::plan(&request, win32),
@@ -181,6 +189,10 @@ impl Run {
             todos: tokio::sync::Mutex::default(),
             detaching: tokio::sync::Mutex::default(),
         })
+    }
+
+    pub(crate) fn computer(&self) -> Option<Arc<Control>> {
+        lock(&self.computer).clone()
     }
 
     /// Tell the rest of the server something: the one way out of a run.
@@ -317,6 +329,9 @@ impl Run {
         if let Some(auth) = &self.auth {
             auth.close();
         }
+        if let Some(control) = self.computer() {
+            control.revoke();
+        }
         self.cancelled.notify_waiters();
     }
 
@@ -386,6 +401,9 @@ impl Run {
         }
         self.forget();
         lock(&self.asks).take();
+        if let Some(control) = lock(&self.computer).take() {
+            control.revoke();
+        }
         self.emit(json!({ "kind": "done", "result": render(&result) }));
     }
 
@@ -579,6 +597,7 @@ impl Run {
                 ("config", session_config::session_config(&self.request, &self.plan)),
                 ("requestPermission", Js::Bool(true)),
                 ("requestUserInput", Js::Bool(self.flag("wantsUserInput"))),
+                ("requestElicitation", Js::Bool(self.flag("computerUse"))),
             ]),
         )?;
         let answer = self.send(method, &params).await?;
@@ -777,6 +796,25 @@ impl Run {
             vec![("requestId", id.clone()), ("result", result), ("decisionContext", context)],
         )
         .await
+    }
+
+    /// The helper's app-consent form, answered through the turn's approval cards.
+    pub(crate) fn on_elicitation(self: &Arc<Self>, data: Js) {
+        let run = Arc::clone(self);
+        self.tokio.spawn(async move {
+            let result = match run.ask("elicitation", &data).await {
+                Ok(result) => result,
+                Err(_) => Js::from_value(&json!({ "action": "decline" })),
+            };
+            let params = vec![("requestId", data.prop("requestId")), ("result", result)];
+            if let Err(error) = run.call("session.ui.handlePendingElicitation", params).await {
+                run.log(
+                    "error",
+                    "Computer Use consent could not be delivered",
+                    json!({ "error": error }),
+                );
+            }
+        });
     }
 
     /// `userInput.request` (ask_user): the rest of the server answers it.

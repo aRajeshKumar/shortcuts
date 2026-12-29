@@ -86,6 +86,7 @@ const CALLS: Call[] = [
     ['ChatService/SendMessage', made => ({ chatId: made.claude, text: 'more', delivery: 'DELIVERY_MODE_STEER' })],
     ['ChatService/SendMessage', made => ({ chatId: made.chat, workspaceId: REPO, text: 'aside', sideNote: { sideNoteId: 'note', turnIndex: 0, anchor: { quotedText: 'hello', prefix: '', suffix: '' } } })],
     ['ChatService/GetAttachment', made => ({ chatId: made.chat, messageId: made.message, attachmentId: '0' })],
+    ['ChatService/GetComputerUse', made => ({ workspaceId: REPO, chatId: made.chat })],
     ['ChatService/AnswerQuestion', made => ({ chatId: made.chat, questionId: 'none', answer: 'yes' })],
     ['ChatService/UpdateMessage', made => ({ message: { id: made.message, chatId: made.chat, pinned: true }, updateMask: 'pinned' })],
     ['ChatService/UpdateMessage', made => ({ message: { id: made.message, chatId: made.chat, parts: [{ text: 'hello again' }] }, updateMask: 'text' })],

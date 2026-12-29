@@ -477,6 +477,85 @@ async fn a_follow_up_is_stored_with_the_chats_new_state() {
 }
 
 #[tokio::test]
+async fn a_turn_after_computer_use_starts_without_a_deleted_session() {
+    for stopped in [false, true] {
+        let setup = follow_up_chat();
+        let picked = Settings { computer_use: true, session_id: None, ..settings(false) };
+        let mut steps = vec![
+            Step::Report(Event::Session("temporary-control-session".into())),
+            Step::Text("Controlled."),
+        ];
+        if stopped {
+            steps.push(Step::UntilStopped);
+        }
+        run_with(
+            &setup,
+            Start::FollowUp,
+            vec![(steps, answered("Controlled."))],
+            None,
+            stopped,
+            vec![],
+            picked,
+            Prompt { prompt: "Control the app".into(), ..Prompt::default() },
+        )
+        .await;
+        let chat = setup.chat();
+        assert!(chat["sdkSessionId"].is_null(), "{chat}");
+        assert!(chat["activeProviderSession"].is_null(), "{chat}");
+        assert!(!chat["metadata"]["stoppedChatResume"]
+            .to_string()
+            .contains("temporary-control-session"));
+        let ran = run_with(
+            &setup,
+            Start::FollowUp,
+            vec![(vec![Step::Text("Continued.")], answered("Continued."))],
+            None,
+            false,
+            vec![],
+            settings(false),
+            Prompt { prompt: "Continue with the saved chat history".into(), ..Prompt::default() },
+        )
+        .await;
+        assert_eq!(ran.seen[0].1, None);
+        assert!(setup.turns().iter().any(|turn| turn["content"] == "Controlled."));
+    }
+}
+
+#[tokio::test]
+async fn a_computer_use_goals_second_round_has_no_temporary_session() {
+    let setup = follow_up_chat();
+    let checker = Arc::new(Checker(
+        StdMutex::new(vec![
+            Ok(r#"{"verdict":"not_met","reason":"keep working"}"#.into()),
+            Ok(r#"{"verdict":"met","reason":"done"}"#.into()),
+        ]),
+        StdMutex::default(),
+    ));
+    let ran = run_with(
+        &setup,
+        Start::FollowUp,
+        vec![
+            (
+                vec![Step::Report(Event::Session("temporary-control-session".into()))],
+                answered("First"),
+            ),
+            (vec![Step::Text("Second")], answered("Second")),
+        ],
+        Some(checker),
+        false,
+        vec![],
+        Settings { computer_use: true, session_id: None, ..settings(false) },
+        Prompt { prompt: "/goal finish the app task".into(), ..Prompt::default() },
+    )
+    .await;
+    assert_eq!(ran.seen.len(), 2);
+    assert_eq!(ran.seen[1].1, None);
+    assert!(ran.seen[1].0.contains("Earlier rounds of this goal:"));
+    assert!(ran.seen[1].0.contains("First"));
+    assert!(setup.chat()["sdkSessionId"].is_null());
+}
+
+#[tokio::test]
 async fn tools_and_suggestions_are_part_of_the_turn() {
     let setup = follow_up_chat();
     let steps = vec![

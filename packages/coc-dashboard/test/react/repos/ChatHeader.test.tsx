@@ -664,11 +664,12 @@ describe('ChatHeader', () => {
             mockBreakpoint.isMobile = true;
             const agents = vi.fn();
             const explorer = vi.fn();
+            const computerUse = vi.fn();
             const title = 'Research Copilot SDK computer use on Mac and Windows';
             render(<ProjectsNavMenuContext.Provider value={{ open: false, inboxCount: 0, onOpen: vi.fn(), host: () => () => {} }}>
                 <div style={{ width: 375 }}>
                     <ProjectThreadBar project={{ selectionId: 'group-p', workspaceId: 'group-p', name: 'CoC', kind: 'group', icon: 'code', color: 'blue' }} title={title} onBack={vi.fn()} />
-                    <ChatHeader {...defaultProps({ title, onOpenAgents: agents, onToggleExplorer: explorer })} />
+                    <ChatHeader {...defaultProps({ title, onOpenAgents: agents, onToggleExplorer: explorer, onToggleComputerUse: computerUse })} />
                 </div>
             </ProjectsNavMenuContext.Provider>);
             expect(screen.getByTestId('projects-thread-bar-title')).toHaveTextContent(title);
@@ -680,8 +681,10 @@ describe('ChatHeader', () => {
             expect(screen.getByTestId('chat-artifacts-menu-slot').dataset.request).toBe('1');
             fireEvent.click(screen.getByTestId('overflow-item-agents'));
             fireEvent.click(screen.getByTestId('overflow-item-explorer'));
+            fireEvent.click(screen.getByTestId('overflow-item-computer-use'));
             expect(agents).toHaveBeenCalledOnce();
             expect(explorer).toHaveBeenCalledOnce();
+            expect(computerUse).toHaveBeenCalledOnce();
         });
 
         it('keeps the action group inline (single row, not wrapped) at wide and medium', () => {

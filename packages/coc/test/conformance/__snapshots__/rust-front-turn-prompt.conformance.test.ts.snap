@@ -2562,6 +2562,8 @@ exports[`Rust front turn prompt of copilot > in a new session, with what was sai
   "switched": {
     "excluded": [
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "off": [
       "gone",
@@ -2610,6 +2612,8 @@ exports[`Rust front turn prompt of copilot > in a new session, with what was sai
       "Task",
       "Agent",
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "folders": [
       "DIR/repo",
@@ -2647,6 +2651,8 @@ exports[`Rust front turn prompt of copilot > in browser mode 1`] = `
   "browser": {
     "excluded": [
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "off": [
       "gone",
@@ -2675,6 +2681,8 @@ exports[`Rust front turn prompt of copilot > in browser mode 1`] = `
   "browser later": {
     "excluded": [
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "off": [
       "gone",
@@ -2702,6 +2710,10 @@ exports[`Rust front turn prompt of copilot > in browser mode 1`] = `
     ],
   },
   "browser on a commit": {
+    "excluded": [
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
+    ],
     "off": [
       "gone",
     ],
@@ -2727,6 +2739,10 @@ exports[`Rust front turn prompt of copilot > in browser mode 1`] = `
     ],
   },
   "browser on a task": {
+    "excluded": [
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
+    ],
     "off": [
       "gone",
     ],
@@ -2749,6 +2765,8 @@ exports[`Rust front turn prompt of copilot > in browser mode 1`] = `
   "browser stays on": {
     "excluded": [
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "off": [
       "gone",
@@ -2773,6 +2791,8 @@ exports[`Rust front turn prompt of copilot > in browser mode 1`] = `
   "no browser": {
     "excluded": [
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "off": [
       "gone",
@@ -2803,6 +2823,10 @@ exports[`Rust front turn prompt of copilot > in browser mode 1`] = `
 exports[`Rust front turn prompt of copilot > when a chat writes a task file 1`] = `
 {
   "from a feature": {
+    "excluded": [
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
+    ],
     "off": [
       "gone",
     ],
@@ -2846,6 +2870,10 @@ src/main.ts",
     ],
   },
   "from a feature, deep": {
+    "excluded": [
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
+    ],
     "off": [
       "gone",
     ],
@@ -2887,6 +2915,10 @@ src/main.ts",
     ],
   },
   "new folder": {
+    "excluded": [
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
+    ],
     "off": [
       "gone",
     ],
@@ -2924,6 +2956,10 @@ src/main.ts",
     ],
   },
   "no folder": {
+    "excluded": [
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
+    ],
     "off": [
       "gone",
     ],
@@ -2960,6 +2996,10 @@ The plan file should include:
     ],
   },
   "picked folder": {
+    "excluded": [
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
+    ],
     "off": [
       "gone",
     ],
@@ -2991,6 +3031,10 @@ Rules: pick the most relevant folder or create a new one (kebab-case, ≤3 words
     ],
   },
   "picked folder and name": {
+    "excluded": [
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
+    ],
     "off": [
       "gone",
     ],
@@ -3010,6 +3054,10 @@ Rules: pick the most relevant folder or create a new one (kebab-case, ≤3 words
     ],
   },
   "unusable related.yaml": {
+    "excluded": [
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
+    ],
     "off": [
       "gone",
     ],
@@ -3043,6 +3091,8 @@ exports[`Rust front turn prompt of copilot > with a first message 1`] = `
   "ask": {
     "excluded": [
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "off": [
       "gone",
@@ -3092,6 +3142,8 @@ You have access to the \`tavily_web_search\` tool. Use it proactively when the u
   "autopilot": {
     "excluded": [
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "off": [
       "gone",
@@ -3120,6 +3172,8 @@ Run the tests.
   "images": {
     "excluded": [
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "off": [
       "gone",
@@ -3148,6 +3202,8 @@ Run the tests.
   "long": {
     "excluded": [
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "off": [
       "gone",
@@ -3173,6 +3229,8 @@ Read the file to examine its contents. Focus on the parts relevant to the user's
   "no repo": {
     "excluded": [
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "prompt": [
       "#0",
@@ -3196,6 +3254,8 @@ Read the file to examine its contents. Focus on the parts relevant to the user's
   "skills": {
     "excluded": [
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "off": [
       "gone",
@@ -3228,6 +3288,8 @@ Apply the selected skill(s) to the request that follows.
   "styled": {
     "excluded": [
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "off": [
       "gone",
@@ -3257,6 +3319,8 @@ Every step, please.
   "unstyled": {
     "excluded": [
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "off": [
       "gone",
@@ -3285,6 +3349,10 @@ Every step, please.
 exports[`Rust front turn prompt of copilot > with a first message about a commit, a note or comments 1`] = `
 {
   "commit": {
+    "excluded": [
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
+    ],
     "off": [
       "gone",
     ],
@@ -3315,6 +3383,8 @@ Commit message: Fix it",
   "grilling": {
     "excluded": [
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "off": [
       "gone",
@@ -3341,6 +3411,10 @@ Commit message: Fix it",
     ],
   },
   "note": {
+    "excluded": [
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
+    ],
     "off": [
       "gone",
     ],
@@ -3360,6 +3434,8 @@ Commit message: Fix it",
   "pull request": {
     "excluded": [
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "off": [
       "gone",
@@ -3413,6 +3489,8 @@ exports[`Rust front turn prompt of copilot > with a first message in a project 1
       "Task",
       "Agent",
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "folders": [
       "DIR/repo",
@@ -3442,6 +3520,8 @@ Your read-only restriction applies to this chat only, not to del… 16771 charac
   "project": {
     "excluded": [
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "folders": [
       "DIR/repo",
@@ -3488,6 +3568,8 @@ A folder shared by every chat in this project and kept after chats end. Look the
   "sandbox": {
     "excluded": [
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "folders": [
       "DIR/data/repos/PROJECT/files",
@@ -3531,6 +3613,8 @@ exports[`Rust front turn prompt of copilot > with a follow-up 1`] = `
   "again": {
     "excluded": [
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "off": [
       "gone",
@@ -3553,6 +3637,8 @@ exports[`Rust front turn prompt of copilot > with a follow-up 1`] = `
   "back to ask": {
     "excluded": [
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "off": [
       "gone",
@@ -3578,6 +3664,8 @@ exports[`Rust front turn prompt of copilot > with a follow-up 1`] = `
   "commit": {
     "excluded": [
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "off": [
       "gone",
@@ -3604,6 +3692,8 @@ exports[`Rust front turn prompt of copilot > with a follow-up 1`] = `
   "compacted": {
     "excluded": [
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "off": [
       "gone",
@@ -3630,6 +3720,8 @@ exports[`Rust front turn prompt of copilot > with a follow-up 1`] = `
   "first": {
     "excluded": [
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "off": [
       "gone",
@@ -3656,6 +3748,8 @@ exports[`Rust front turn prompt of copilot > with a follow-up 1`] = `
   "new style": {
     "excluded": [
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "off": [
       "gone",
@@ -3679,6 +3773,8 @@ exports[`Rust front turn prompt of copilot > with a follow-up 1`] = `
   "no style": {
     "excluded": [
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "off": [
       "gone",
@@ -3701,6 +3797,8 @@ exports[`Rust front turn prompt of copilot > with a follow-up 1`] = `
   "note": {
     "excluded": [
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "off": [
       "gone",
@@ -3728,6 +3826,8 @@ exports[`Rust front turn prompt of copilot > with a follow-up 1`] = `
   "nothing noted": {
     "excluded": [
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "off": [
       "gone",
@@ -3761,6 +3861,8 @@ Continue this conversation. The user's next message follows.",
   "open questions": {
     "excluded": [
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "off": [
       "gone",
@@ -3793,6 +3895,8 @@ If the user has already answered one of them in chat (in the message below or in
   "other rules": {
     "excluded": [
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "off": [
       "gone",
@@ -3821,6 +3925,8 @@ Name no files.
   "skills and images": {
     "excluded": [
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "off": [
       "gone",
@@ -3847,6 +3953,8 @@ Name no files.
   "to autopilot": {
     "excluded": [
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "off": [
       "gone",
@@ -3901,6 +4009,8 @@ exports[`Rust front turn prompt of copilot > with a follow-up in a project 1`] =
       "Task",
       "Agent",
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "folders": [
       "DIR/repo",
@@ -3932,6 +4042,8 @@ exports[`Rust front turn prompt of copilot > with a follow-up in a project 1`] =
   "project": {
     "excluded": [
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "folders": [
       "DIR/repo",
@@ -3968,6 +4080,8 @@ exports[`Rust front turn prompt of copilot > with a follow-up in a project 1`] =
   "project again": {
     "excluded": [
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "folders": [
       "DIR/repo",
@@ -3998,6 +4112,8 @@ exports[`Rust front turn prompt of copilot > with a follow-up in a project 1`] =
   "sandbox": {
     "excluded": [
       "builtin:ask_user",
+      "computer-use-exec_js",
+      "computer-use-exec_js_reset",
     ],
     "folders": [
       "DIR/data/repos/PROJECT/files",

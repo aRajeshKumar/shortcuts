@@ -43,6 +43,7 @@ pub fn cli_request(options: &Js) -> CliRequest {
     let env = options.prop("environmentVariables").spread_entries();
     let warm = options.prop("keepWarm").truthy();
     CliRequest {
+        computer_use: options.prop("computerUse") == Js::Bool(true),
         working_directory: text(options, "workingDirectory"),
         env: env.into_iter().map(|(name, value)| (name, value.js_string())).collect(),
         warm_key: text(options, "warmKey").filter(|_| warm),

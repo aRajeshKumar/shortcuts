@@ -284,7 +284,7 @@ fn settle_recommended(options: Js, recommended: &Js) -> Result<(Js, Js), ToolErr
 }
 
 /// The card that holds a dangerous command (`kind: 'dangerous-command'`), a
-/// gated tool call (`'llm-tool'`) or a chat whose provider lost its account
+/// gated tool call (`'llm-tool'`), computer control (`'computer-use'`) or a chat whose provider lost its account
 /// (`'provider-account'`) until the user decides. Clients that do not know
 /// `approval` still show a usable question.
 fn approval_payload(request: &Js, ctx: &Js) -> Js {
@@ -292,13 +292,22 @@ fn approval_payload(request: &Js, ctx: &Js) -> Js {
         return provider_account_payload(request, ctx);
     }
     let tool = is(&request.prop("kind"), "llm-tool");
+    let computer = is(&request.prop("kind"), "computer-use");
     let field = |key: &str| request.prop(key).js_string();
-    let question = if tool {
+    let question = if computer {
+        format!("Allow Copilot to control this application on the chat's machine?\n\n{}\n\nVisible application content may be sent to Copilot.", field("message"))
+    } else if tool {
         format!("Allow the {} tool to run?\n\n{}", field("label"), field("argsJson"))
     } else {
         format!("Allow this command to run?\n\n{}", field("command"))
     };
-    let descriptions = if tool {
+    let descriptions = if computer {
+        [
+            "Allow this application for the current control session.",
+            "Allow all applications requested by Computer Use until this turn ends or you press Stop. Other tool and OS permissions still apply.",
+            "Do not allow control of this application.",
+        ]
+    } else if tool {
         [
             "Run this tool call now. Ask again next time.",
             "Run it, and stop asking about this tool for the rest of this chat.",
@@ -311,9 +320,23 @@ fn approval_payload(request: &Js, ctx: &Js) -> Js {
             "Block the command and tell the model why.",
         ]
     };
-    let labels = ["Approve once", "Approve for this session", "Deny"];
-    let values = ["approve-once", "approve-session", "deny"];
-    let options = (0..3).map(|at| (values[at], labels[at].to_owned(), descriptions[at]));
+    let options = if computer {
+        [
+            ("approve-once", "Allow this application"),
+            ("approve-session", "Allow all for this session"),
+            ("deny", "Deny"),
+        ]
+    } else {
+        [
+            ("approve-once", "Approve once"),
+            ("approve-session", "Approve for this session"),
+            ("deny", "Deny"),
+        ]
+    };
+    let options = options
+        .into_iter()
+        .zip(descriptions)
+        .map(|((value, label), description)| (value, label.to_owned(), description));
     approval_question(question, options, request, ctx)
 }
 
@@ -1092,4 +1115,47 @@ fn answered_question(id: &Js, question: &Js, answer: &Js) -> Option<Js> {
         ("typed", Js::Str(typed.join(", "))),
         ("skipped", Js::Bool(left)),
     ]))
+}
+
+#[cfg(test)]
+mod computer_approval_tests {
+    use super::*;
+
+    #[test]
+    fn control_card_offers_session_only_choices_and_defaults_to_deny() {
+        let request =
+            Js::obj(vec![("kind", Js::str("computer-use")), ("message", Js::str("Calculator"))]);
+        let card = approval_payload(&request, &Js::Undef);
+        assert_eq!(card.prop("defaultValue"), Js::str("deny"));
+        let Js::Arr(options) = card.prop("options") else { panic!("options") };
+        assert_eq!(options[1].prop("value"), Js::str("approve-session"));
+        assert_eq!(options[1].prop("label"), Js::str("Allow all for this session"));
+        assert!(options[1].prop("description").js_string().contains("turn ends"));
+        assert!(card.prop("question").js_string().contains("Calculator"));
+    }
+
+    #[test]
+    fn account_and_tool_cards_keep_their_choices_separate_from_computer_control() {
+        let account = Js::obj(vec![
+            ("kind", Js::str("provider-account")),
+            ("name", Js::str("Copilot")),
+            ("computer", Js::str("host")),
+            ("used", Js::str("current-account")),
+            ("wanted", Js::str("chat-account")),
+        ]);
+        let card = approval_payload(&account, &Js::Undef);
+        let Js::Arr(options) = card.prop("options") else { panic!("options") };
+        assert_eq!(options[0].prop("value"), Js::str("approve-session"));
+        assert_eq!(options[0].prop("label"), Js::str("Use current-account"));
+        assert_eq!(options[1].prop("label"), Js::str("Check again"));
+        assert_eq!(card.prop("approval"), account);
+        assert_eq!(card.prop("defaultValue"), Js::str("deny"));
+
+        let tool = Js::obj(vec![("kind", Js::str("llm-tool")), ("label", Js::str("tool"))]);
+        let card = approval_payload(&tool, &Js::Undef);
+        let Js::Arr(options) = card.prop("options") else { panic!("options") };
+        assert_eq!(options[0].prop("label"), Js::str("Approve once"));
+        assert_eq!(options[1].prop("label"), Js::str("Approve for this session"));
+        assert_eq!(card.prop("approval"), tool);
+    }
 }

@@ -24,6 +24,9 @@ service ChatService {
   // with the matching message and a snippet of it.
   rpc SearchChats(SearchChatsRequest) returns (SearchChatsResponse);
   rpc GetChat(GetChatRequest) returns (GetChatResponse);
+  // Ephemeral latest Computer Use image from this chat's active turn.
+  // No extra desktop capture is triggered; images expire after 30 seconds.
+  rpc GetComputerUse(GetComputerUseRequest) returns (GetComputerUseResponse);
   // CreateChat starts a chat with its first message and returns the chat.
   rpc CreateChat(CreateChatRequest) returns (CreateChatResponse);
   rpc UpdateChat(UpdateChatRequest) returns (UpdateChatResponse);
@@ -101,6 +104,20 @@ service ChatService {
   // existing chat when the session was already imported into the repo.
   // NOT_FOUND when the session has no readable history.
   rpc ImportCopilotCliSession(ImportCopilotCliSessionRequest) returns (ImportCopilotCliSessionResponse);
+}
+
+message GetComputerUseRequest {
+  string workspace_id = 1;
+  string chat_id = 2;
+}
+
+message GetComputerUseResponse {
+  bool active = 1;
+  bool approved = 2;
+  string mime_type = 3;
+  string image_base64 = 4;
+  // True only on the owning server's native macOS/Windows host.
+  bool supported = 5;
 }
 
 enum ChatKind {

@@ -169,6 +169,9 @@ pub struct Settings {
     /// timer starts the turn, what would be asked is refused.
     #[serde(skip)]
     pub attended: bool,
+    /// Explicit chat opt-in. Control grants last only until this turn ends.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub computer_use: bool,
     /// Look for MCP servers that want the user to sign in ([`Event::SignIn`]).
     #[serde(skip)]
     pub sign_ins: bool,

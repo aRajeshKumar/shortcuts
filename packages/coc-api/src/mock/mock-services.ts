@@ -539,6 +539,11 @@ export function createMockServices(options: MockServiceOptions = {}) {
 
     const sideNotes = createMockSideNotes(chatId => store.data.chats.some(c => c.id === chatId));
     const chat: ServiceImpl<typeof ChatService> & ChatWatches = {
+        getComputerUse: (request) => {
+            const chat = store.chat(request.chatId);
+            if (chat.metadata?.workspaceId !== request.workspaceId) { throw new ConnectError('Chat belongs to another workspace', Code.NotFound); }
+            return { active: false, approved: false, mimeType: '', imageBase64: '', supported: true };
+        },
         listChats: (req) => {
             if (req.projectFeed) {
                 const project = store.data.projects.find(p => p.id === req.projectId);

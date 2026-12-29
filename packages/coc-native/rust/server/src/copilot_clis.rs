@@ -224,11 +224,18 @@ impl CliSettings {
         extra: &Env,
     ) -> Result<CopilotSpawnOptions, String> {
         let token = self.shared_token(extra).await?;
+        let given = WSL_TOKEN_VARS.iter().any(|name| {
+            extra.get(*name).is_some_and(|value| !value.is_empty()) || self.var(name).is_some()
+        });
+        if token.is_none() && !given {
+            return Err("Sign in with the Copilot CLI using a supported GitHub account.".into());
+        }
         self.launch_in(wsl, extra, token.as_deref())
     }
 
     /// The token of the account this computer's CLI is signed in to, for one in
-    /// WSL. `None` when the environment names a token.
+    /// WSL or an isolated computer-use CLI. `None` when signed out or the
+    /// environment names a token; the chat's account check still runs.
     async fn shared_token(&self, extra: &Env) -> Result<Option<String>, String> {
         let given = |name: &str| {
             extra.get(name).is_some_and(|value| !value.is_empty()) || self.var(name).is_some()
@@ -323,6 +330,8 @@ struct Warm {
 }
 
 struct Inner {
+    #[cfg(test)]
+    computer_plugin: Option<PathBuf>,
     settings: CliSettings,
     /// Whose sign-in chats use; not checked without it (tests).
     accounts: Option<ProviderAccounts>,
@@ -351,6 +360,7 @@ pub struct CliLease {
 /// Which CLI a turn asks for.
 #[derive(Clone, Debug, Default)]
 pub struct CliRequest {
+    pub computer_use: bool,
     pub working_directory: Option<String>,
     /// Added to the CLI's environment.
     pub env: Env,
@@ -371,6 +381,8 @@ impl CopilotClis {
         let ttl = settings.number("COC_WARM_CLIENT_TTL_MS", DEFAULT_TTL_MS);
         let pinned = settings.number("COC_PINNED_WARM_MAX", DEFAULT_PINNED_MAX);
         Self(Arc::new(Inner {
+            #[cfg(test)]
+            computer_plugin: None,
             settings,
             accounts,
             warm: Mutex::new(Warm {
@@ -603,14 +615,58 @@ impl CopilotClis {
     async fn start_any(&self, request: &CliRequest) -> Result<Arc<Conn>, String> {
         let settings = &self.0.settings;
         if let Some(wsl) = &request.wsl {
+            if request.computer_use {
+                return Err(
+                    "Computer Use needs a native macOS or Windows desktop; WSL is not supported."
+                        .into(),
+                );
+            }
             let launch = settings.start_in(wsl, &request.env).await?;
             return connect(launch, Some(Arc::clone(wsl))).await;
         }
         // First: the folder may go into the file that this reads.
-        let token = self.stored_token().await?;
+        let explicit_token = TOKEN_VARS.iter().any(|name| {
+            request.env.get(*name).is_some_and(|value| !value.is_empty())
+                || settings.var(name).is_some()
+        });
+        let token = if request.computer_use && !explicit_token {
+            settings.shared_token(&request.env).await?
+        } else {
+            self.stored_token().await?
+        };
         let cwd = self.folder(request)?;
         let launch = settings.launch(cwd.as_deref(), &request.env, token.as_deref())?;
-        connect(launch, None).await
+        let plugin = request
+            .computer_use
+            .then(|| {
+                #[cfg(test)]
+                if let Some(plugin) = &self.0.computer_plugin {
+                    return Ok(plugin.clone());
+                }
+                Self::computer_plugin(Path::new(&launch.command))
+            })
+            .transpose()?;
+        let conn = connect(launch, None).await?;
+        if let Some(plugin) = plugin {
+            let enabled = async {
+                conn.call("plugins.builtin.set", &json!({ "paths": [plugin] }).to_string()).await?;
+                conn.call(
+                    "plugins.enable",
+                    &json!({
+                        "names": ["computer-use"], "workingDirectory": cwd,
+                    })
+                    .to_string(),
+                )
+                .await?;
+                Ok::<(), String>(())
+            }
+            .await;
+            if let Err(error) = enabled {
+                conn.dispose().await;
+                return Err(format!("Computer Use could not be enabled: {error}"));
+            }
+        }
+        Ok(conn)
     }
 
     /// The version of the CLI that chats run on.
@@ -675,6 +731,18 @@ impl CopilotClis {
             }
         }
         Ok(cwd)
+    }
+
+    fn computer_plugin(runtime: &Path) -> Result<PathBuf, String> {
+        if !cfg!(any(windows, target_os = "macos")) {
+            return Err(
+                "Computer Use is available here only on native macOS and Windows desktops.".into(),
+            );
+        }
+        let root = runtime.parent().and_then(Path::parent).and_then(Path::parent);
+        root.map(|root| root.join("plugins/computer-use"))
+            .filter(|plugin| plugin.join("plugin.json").is_file())
+            .ok_or_else(|| "The installed Copilot runtime has no bundled Computer Use plugin. Update its platform package.".into())
     }
 
     /// The token the CLI kept in its config file, when it is the sign-in to
@@ -808,6 +876,9 @@ async fn signed_in_token(conn: &Conn) -> Result<Option<String>, String> {
         serde_json::from_str::<Value>(&answer).map_err(|error| error.to_string())
     };
     let auth = &ask("account.getCurrentAuth").await?["authInfo"];
+    if auth.is_null() {
+        return Ok(None);
+    }
     if !["user", "env", "gh-cli", "token"].iter().any(|kind| auth["type"] == *kind) {
         return Err("Sign in with the Copilot CLI using a supported GitHub account.".into());
     }

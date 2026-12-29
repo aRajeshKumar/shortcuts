@@ -18,6 +18,13 @@ export function ciLabel(checks: CheckStatusSummary | null): { text: string; tone
     return null;
 }
 
+/** Short status shared by PR chips and summaries; hover cards keep their separate lines. */
+export function shortPrStatus(pr: { state: string; checks: CheckStatusSummary | null; merge?: PrMergeInfo } | null | undefined): { text: string; tone: CiTone } | null {
+    if (!pr || (pr.state !== 'open' && pr.state !== 'draft')) {return null;}
+    if (pr.merge?.mergeability === 'conflicting') {return { text: tr('shared.mergeConflicts'), tone: 'fail' };}
+    return ciLabel(pr.checks);
+}
+
 /** A status line's tone: the CI tones, or `neutral` for plain information. */
 export type PrStatusTone = CiTone | 'neutral';
 

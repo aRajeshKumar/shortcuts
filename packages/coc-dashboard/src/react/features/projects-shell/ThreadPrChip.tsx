@@ -19,7 +19,7 @@ import { buildCheckRowsFromChecks } from '../pull-requests/pr-derived-data';
 import { summarizeCheckRows, type CheckStatusSummary } from '../pull-requests/PrChecksSummary';
 import { CI_TONE, HoverCard, PR_BADGE_COLORS, PR_STATE_COLORS, PrStateIcon, type CiTone, type PrCardInfo } from '../../shared/link-chips/PrHoverCard';
 import { LivePrCardContent } from '../../shared/link-chips/LivePrCard';
-import { ciLabel, prMergeInfo, type PrMergeInfo } from '../../shared/link-chips/prStatusModel';
+import { ciLabel, shortPrStatus, prMergeInfo, type PrMergeInfo } from '../../shared/link-chips/prStatusModel';
 import { findWorkspaceForPr, loadLinkChip, readLinkChip, useLinkChip, useLinkChipsVersion, type LinkChipEntry } from '../../shared/link-chips/linkChipData';
 import { PR_CHIP_STATE_LABELS, parsePrLinkHref, prChipState, type PrChipState } from '../../shared/link-chips/linkChipModel';
 import { locale, tr } from '../../../i18n';
@@ -193,7 +193,7 @@ export function ThreadPrChip({ pr }: { pr: ThreadPrRef }) {
     const state = status.state;
     const href = data?.url ?? pr.url;
     // CI matters only while the PR is open.
-    const ci = data && (data.state === 'open' || data.state === 'draft') ? ciLabel(data.checks) : null;
+    const ci = shortPrStatus(data);
     const label = number ? `#${number}` : `${pr.name ?? ''} PR`.trim();
     const ariaLabel = data
         ? `${data.title} · ${status.label}${ci ? ` · ${ci.text}` : ''}`
@@ -265,7 +265,7 @@ export function ThreadPrSummary({ prs }: { prs: Array<{ key: string; ref: Thread
     const merged = entries.filter(e => threadPrState(e) === 'merged');
     const closed = entries.filter(e => threadPrState(e) === 'closed');
     const open = entries.filter(e => !merged.includes(e) && !closed.includes(e));
-    const tones = open.map(e => ciLabel(e.data?.checks ?? null)?.tone);
+    const tones = open.map(e => shortPrStatus(e.data)?.tone);
     const failing = tones.filter(tone => tone === 'fail').length;
     const groups = [
         { state: 'open' as const, entries: open, label: tr('projects.countOpen', { count: open.length }) },
@@ -307,7 +307,7 @@ function PrSummaryRow({ entry }: { entry: ThreadPrEntry }) {
     const number = ref.number ?? (ref.url ? String(parsePrLinkHref(ref.url)?.number ?? '') : '');
     const repo = prRepoLabel(href, ref.name).split('/').pop();
     const state = threadPrState(entry) ?? null;
-    const ci = data && (data.state === 'open' || data.state === 'draft') ? ciLabel(data.checks) : null;
+    const ci = shortPrStatus(data);
     const body = (
         <>
             <span className={`flex-none ${state ? PR_STATE_COLORS[state] : 'text-[#6e7781] dark:text-gh-ink-dark-soft'}`}><PrStateIcon state={state} /></span>

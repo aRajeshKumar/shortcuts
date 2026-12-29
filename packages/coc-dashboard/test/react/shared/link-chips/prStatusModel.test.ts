@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { latestVotes, mergeLine, prMergeInfo, reviewLine } from '../../../../src/react/shared/link-chips/prStatusModel';
+import { shortPrStatus, ciLabel, latestVotes, mergeLine, prMergeInfo, reviewLine } from '../../../../src/react/shared/link-chips/prStatusModel';
 
 const r = (id: string, vote: string, isRequired = false) => ({ identity: { id, displayName: id.toUpperCase() }, vote, isRequired });
 
@@ -53,5 +53,28 @@ describe('mergeLine', () => {
         expect(prMergeInfo({ mergeability: { state: 'conflicting' }, autoMerge: { state: 'armed' } }, 'github'))
             .toEqual({ mergeability: 'conflicting', autoMerge: 'armed', provider: 'github' });
         expect(prMergeInfo(null)).toEqual({});
+    });
+});
+
+describe('shortPrStatus', () => {
+    const checks = { total: 1, passing: 1, failing: 0, pending: 0, skipped: 0, warning: 0, cancelled: 0, unknown: 0 };
+
+    it.each(['open', 'draft'])('prioritizes conflicts for %s PRs with any checks', state => {
+        for (const ci of [checks, { ...checks, passing: 0, pending: 1 }, { ...checks, passing: 0, failing: 1 }, null]) {
+            expect(shortPrStatus({ state, checks: ci, merge: { mergeability: 'conflicting', autoMerge: 'armed' } }))
+                .toEqual({ text: 'Merge conflicts', tone: 'fail' });
+        }
+    });
+
+    it.each(['mergeable', 'blocked', 'unknown', undefined])('preserves CI for mergeability %s', mergeability => {
+        expect(shortPrStatus({ state: 'open', checks, merge: { mergeability } })).toEqual(ciLabel(checks));
+        expect(shortPrStatus({ state: 'draft', checks: null, merge: { mergeability } })).toBeNull();
+    });
+
+    it('hides short status for finished or unavailable PRs', () => {
+        for (const state of ['merged', 'closed']) {
+            expect(shortPrStatus({ state, checks, merge: { mergeability: 'conflicting' } })).toBeNull();
+        }
+        expect(shortPrStatus(null)).toBeNull();
     });
 });

@@ -15,7 +15,7 @@ vi.mock('../../../../src/react/contexts/ReposContext', () => ({
     useReposOptional: () => ({ repos: [{ workspace: { id: 'ws1', remoteUrl: 'https://github.com/o/r.git' }, gitInfo: { remoteUrl: 'https://github.com/o/r.git' } }] }),
 }));
 
-import { ThreadPrChip, ThreadPrList, ciLabel, prRepoLabel, splitMergedPrs, threadPrStatus, type ThreadPrEntry } from '../../../../src/react/features/projects-shell/ThreadPrChip';
+import { ThreadPrChip, ThreadPrList, ThreadPrSummary, ciLabel, prRepoLabel, splitMergedPrs, threadPrStatus, type ThreadPrEntry } from '../../../../src/react/features/projects-shell/ThreadPrChip';
 import { ThreadOutputsBar } from '../../../../src/react/features/projects-shell/ThreadList';
 import { clearLinkChipCache } from '../../../../src/react/shared/link-chips/linkChipData';
 
@@ -41,6 +41,33 @@ describe('ThreadPrChip', () => {
         clearLinkChipCache();
         getForOrigin.mockReset();
         getChecksForOrigin.mockReset();
+    });
+
+    it.each(['open', 'draft'])('shows conflicts instead of passing checks for a %s PR', async status => {
+        getForOrigin.mockResolvedValue({ id: '9', number: 9, title: 'Fix it', status, url: 'https://github.com/o/r/pull/9', sourceBranch: 'a', targetBranch: 'main', mergeability: { state: 'conflicting' } });
+        getChecksForOrigin.mockResolvedValue({ checks: [{ id: '1', name: 'security', status: 'success', source: 'github-checks' }] });
+        render(<ThreadPrChip pr={{ workspaceId: 'ws1', number: '9' }} />);
+        await waitFor(() => expect(screen.getByTestId('projects-thread-pr-ci')).toHaveTextContent('Merge conflicts'));
+        expect(screen.getByTestId('projects-thread-pr-ci')).toHaveAttribute('data-tone', 'fail');
+        expect(screen.getByTestId('projects-thread-pr')).not.toHaveTextContent('Checks passing');
+        fireEvent.mouseEnter(screen.getByTestId('pr-hover-trigger'));
+        await screen.findByTestId('link-chip-pr-card', {}, { timeout: 2000 });
+        expect(screen.getByTestId('pr-card-ci')).toHaveTextContent('Checks passing');
+    });
+
+    it('counts conflicts as failing in the header summary and shows them in its rows', async () => {
+        getForOrigin.mockImplementation(async (_origin: string, number: string) => ({
+            id: number, number: Number(number), title: `PR ${number}`, status: 'open',
+            url: `https://github.com/o/r/pull/${number}`, sourceBranch: 'a', targetBranch: 'main',
+            mergeability: { state: number === '9' ? 'conflicting' : 'mergeable' },
+        }));
+        getChecksForOrigin.mockResolvedValue({ checks: [{ id: '1', name: 'security', status: 'success', source: 'github-checks' }] });
+        render(<ThreadPrSummary prs={['9', '10'].map(number => ({ key: number, ref: { workspaceId: 'ws1', number } }))} />);
+        await screen.findByText('1 failing');
+        fireEvent.mouseEnter(screen.getByTestId('projects-thread-pr-summary-hover'));
+        const rows = await screen.findAllByTestId('projects-thread-pr-summary-row');
+        expect(rows[0]).toHaveTextContent('Merge conflicts');
+        expect(rows[1]).toHaveTextContent('Checks passing');
     });
 
     it('loads a bound PR\'s state and CI by workspace and number', async () => {

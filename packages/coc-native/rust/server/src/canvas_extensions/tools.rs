@@ -5,6 +5,7 @@ use coc_native_core::canvas_extensions::instances::Record;
 use coc_native_core::canvas_extensions::Owner;
 use coc_native_core::ralph::json::Js;
 use futures_util::future::join_all;
+use serde_json::{json, Value};
 use tokio_util::sync::CancellationToken;
 
 use super::canvases::{object, required, Open};
@@ -227,6 +228,23 @@ impl CanvasExtensions {
             self.installed(workspace).await.map_err(|error| error.message)?;
         let installed = installed.into_iter().map(|found| (found.key, found.description)).collect();
         Ok((installed, failures))
+    }
+
+    /// The extension canvases that are open in the chat, as a turn is told of
+    /// them.
+    pub(crate) async fn open_canvases(&self, owner: &Owner) -> Result<Vec<Value>, String> {
+        let saved = self.saved(owner).await.map_err(|error| error.message)?;
+        let open = saved.iter().filter(|record| !record.closed()).map(|record| {
+            let (canvas, instance) = (to_js(&record.canvas), to_js(&record.instance));
+            json!({
+                "canvasId": record.id(),
+                "instanceId": instance.prop("instanceId").js_string(),
+                "title": canvas.prop("title").js_string(),
+                "extensionKey": record.extension_key(),
+                "declaredCanvasId": instance.prop("canvasId").js_string(),
+            })
+        });
+        Ok(open.collect())
     }
 
     /// The key and name of each extension of the chat, with the tools it brings

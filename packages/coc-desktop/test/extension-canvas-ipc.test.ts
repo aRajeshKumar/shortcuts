@@ -43,7 +43,8 @@ async function harness() {
     const open = mocks.handle.mock.calls.find(([channel]) => channel === ipc.EXTENSION_CANVAS_OPEN_CHANNEL)![1];
     const adopt = mocks.handle.mock.calls.find(([channel]) => channel === ipc.EXTENSION_CANVAS_ADOPT_CHANNEL)![1];
     const close = mocks.on.mock.calls.find(([channel]) => channel === ipc.EXTENSION_CANVAS_CLOSE_CHANNEL)![1];
-    return { ipc, open, adopt, close, setServer: (value: string | undefined) => { server = value; } };
+    const read = mocks.handle.mock.calls.find(([channel]) => channel === ipc.EXTENSION_CANVAS_READ_CHANNEL)![1];
+    return { ipc, open, adopt, read, close, setServer: (value: string | undefined) => { server = value; } };
 }
 
 beforeEach(() => {
@@ -54,7 +55,7 @@ beforeEach(() => {
     mocks.fetch.mockImplementation(async () => response());
     mocks.create.mockImplementation(() => ({
         embed: 'webview', src: 'http://127.0.0.1:8123/', partition: 'owner-token',
-        adopt: vi.fn(), close: vi.fn(),
+        adopt: vi.fn(), close: vi.fn(), read: vi.fn(async () => ({ title: 'Counter', text: '5', truncated: false })),
     }));
 });
 afterEach(async () => {
@@ -82,6 +83,18 @@ describe('extension canvas IPC', () => {
         const sink = mocks.create.mock.calls[0][1];
         sink.state({ status: 'loaded' });
         expect(owner.sender.send).toHaveBeenCalledWith(h.ipc.EXTENSION_CANVAS_STATE_CHANNEL, { viewId: 'view', status: 'loaded' });
+    });
+
+    it('reads only an open view of the window that asks', async () => {
+        const h = await harness();
+        const owner = event();
+        expect(() => h.read(owner, 'view')).toThrow('still opening');
+        await h.open(owner, 'view', 'workspace', 'canvas-1');
+        expect(await h.read(owner, 'view')).toEqual({ title: 'Counter', text: '5', truncated: false });
+        expect(() => h.read(event(sender(2)), 'view')).toThrow('still opening');
+        expect(() => h.read({ ...owner, senderFrame: {} }, 'view')).toThrow('Invalid canvas guest');
+        h.close(owner, 'view');
+        expect(() => h.read(owner, 'view')).toThrow('still opening');
     });
 
     it('reloads only the saved identity on explicit reload and validates the flag before I/O', async () => {
@@ -211,12 +224,12 @@ describe('extension canvas IPC', () => {
         const owner = event();
         await h.open(owner, 'view', 'workspace', 'canvas-1');
         h.ipc.registerExtensionCanvasIpc(() => 'http://127.0.0.1:4000/');
-        expect(mocks.handle).toHaveBeenCalledTimes(2);
+        expect(mocks.handle).toHaveBeenCalledTimes(3);
         h.ipc.disposeExtensionCanvasIpc();
         expect(mocks.create.mock.results[0].value.close).toHaveBeenCalledOnce();
         expect(mocks.dispose).toHaveBeenCalledOnce();
         expect(mocks.removeHandler.mock.calls).toEqual([
-            [h.ipc.EXTENSION_CANVAS_OPEN_CHANNEL], [h.ipc.EXTENSION_CANVAS_ADOPT_CHANNEL],
+            [h.ipc.EXTENSION_CANVAS_OPEN_CHANNEL], [h.ipc.EXTENSION_CANVAS_ADOPT_CHANNEL], [h.ipc.EXTENSION_CANVAS_READ_CHANNEL],
         ]);
         expect(owner.sender.listenerCount('did-start-navigation')).toBe(0);
         expect(await h.open(owner, 'view', 'workspace', 'canvas-1')).toMatchObject({ ok: false });

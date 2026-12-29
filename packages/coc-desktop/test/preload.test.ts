@@ -194,6 +194,10 @@ describe('preload bridge', () => {
         expect(invoke).toHaveBeenLastCalledWith('coc-desktop:extension-canvas-open', 'view', 'workspace', 'canvas', true);
         await api.adopt('view', 10);
         expect(invoke).toHaveBeenLastCalledWith('coc-desktop:extension-canvas-adopt', 'view', 10);
+        const page = { title: 'Board', text: '3 tasks', truncated: false };
+        invoke.mockResolvedValueOnce(page);
+        expect(await api.read('view')).toEqual(page);
+        expect(invoke).toHaveBeenLastCalledWith('coc-desktop:extension-canvas-read', 'view');
         api.close('view');
         expect(send).toHaveBeenLastCalledWith('coc-desktop:extension-canvas-close', 'view');
         const callback = vi.fn();

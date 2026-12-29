@@ -89,6 +89,7 @@ const HTML_PAGE_VIEW_PREFIX = 'html-page:';
 const HTML_PAGE_SESSION_KEY = 'html-page';
 const EXTENSION_CANVAS_OPEN_CHANNEL = 'coc-desktop:extension-canvas-open';
 const EXTENSION_CANVAS_ADOPT_CHANNEL = 'coc-desktop:extension-canvas-adopt';
+const EXTENSION_CANVAS_READ_CHANNEL = 'coc-desktop:extension-canvas-read';
 const EXTENSION_CANVAS_CLOSE_CHANNEL = 'coc-desktop:extension-canvas-close';
 const EXTENSION_CANVAS_STATE_CHANNEL = 'coc-desktop:extension-canvas-state';
 const BROWSER_VIEW_OPEN_CHANNEL = 'coc-desktop:browser-view-open';
@@ -609,6 +610,8 @@ const api = {
         > => ipcRenderer.invoke(EXTENSION_CANVAS_OPEN_CHANNEL, viewId, workspaceId, canvasId, reload),
         adopt: (viewId: string, guestId: number): Promise<void> =>
             ipcRenderer.invoke(EXTENSION_CANVAS_ADOPT_CHANNEL, viewId, guestId),
+        read: (viewId: string): Promise<{ title: string; text: string; truncated: boolean }> =>
+            ipcRenderer.invoke(EXTENSION_CANVAS_READ_CHANNEL, viewId),
         close: (viewId: string) => ipcRenderer.send(EXTENSION_CANVAS_CLOSE_CHANNEL, viewId),
         onState: (callback: (state: ExtensionCanvasGuestState & { viewId: string }) => void) => {
             const listener = (_event: unknown, state: ExtensionCanvasGuestState & { viewId: string }) => callback(state);

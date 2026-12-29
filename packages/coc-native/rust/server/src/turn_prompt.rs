@@ -24,7 +24,7 @@ use coc_native_core::executors::prompt_text::{
     resolve_selected_skill_references,
 };
 use coc_native_core::executors::turn_context::{
-    browser_mode_prompt, browser_mode_requested, turn_text, CanvasExtension, TurnText,
+    browser_mode_prompt, browser_mode_requested, turn_text, CanvasExtension, OpenCanvas, TurnText,
     THREAD_RESOLVE_GUIDANCE, THREAD_RESOLVE_TOOL,
 };
 use coc_native_core::executors::{
@@ -75,6 +75,8 @@ pub struct Tools {
     pub guidance: String,
     /// The installed canvas extensions, when the turn has the tools for them.
     pub canvas_extensions: Option<Vec<Extension>>,
+    /// The extension canvases that are open in the chat.
+    pub open_canvases: Vec<Open>,
     /// Which browser the `browser` tool drives, when that is known.
     pub browser_guidance: Option<String>,
     /// For a project's own chat: its threads, or what changed about them.
@@ -86,6 +88,17 @@ pub struct Tools {
 pub struct Extension {
     pub extension_key: String,
     pub description: Option<String>,
+}
+
+/// An extension canvas that is open in the chat.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Open {
+    pub canvas_id: String,
+    pub instance_id: String,
+    pub title: String,
+    pub extension_key: String,
+    pub declared_canvas_id: String,
 }
 
 impl Tools {
@@ -696,7 +709,7 @@ impl Writer<'_> {
     }
 
     /// The tools' guidance, and what goes before the message: a project's
-    /// threads and the browser note.
+    /// threads, the open extension canvases and the browser note.
     fn context_text(&self, orchestrator: bool, browser: bool) -> Result<(String, String), String> {
         let repo = self.repo.unwrap_or_default();
         let project_chat = is_group_id(repo) || repo.starts_with(SANDBOX_PREFIX);
@@ -706,6 +719,13 @@ impl Writer<'_> {
                 description: extension.description.as_deref(),
             });
             extensions.collect::<Vec<_>>()
+        });
+        let open = self.tools.open_canvases.iter().map(|open| OpenCanvas {
+            id: &open.canvas_id,
+            instance_id: &open.instance_id,
+            title: &open.title,
+            extension_key: &open.extension_key,
+            declared_canvas_id: &open.declared_canvas_id,
         });
         let browser = self.browser_prompt(browser)?;
         Ok(turn_text(&TurnText {
@@ -719,6 +739,7 @@ impl Writer<'_> {
             thread_resolve_tool_name: THREAD_RESOLVE_TOOL,
             thread_resolve_guidance: THREAD_RESOLVE_GUIDANCE,
             project_threads_digest: &self.tools.threads_digest,
+            open_canvases: &open.collect::<Vec<_>>(),
             browser_prompt: &browser,
         }))
     }

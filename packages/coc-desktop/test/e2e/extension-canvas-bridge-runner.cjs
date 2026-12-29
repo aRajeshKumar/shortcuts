@@ -140,11 +140,19 @@ app.whenReady().then(async () => {
             canvasId: 'workspace:interactive/counter', instanceId: 'saved-instance', input: { count: 5 },
         });
         const component = path.resolve(__dirname, '../../../coc-dashboard/src/react/features/canvas/CopilotExtensionCanvasView.tsx');
+        const relay = path.resolve(__dirname, '../../../coc-dashboard/src/react/shared/extension-pages/socket-relay.ts');
         const bundle = buildSync({
             stdin: { contents: `
                 import React from 'react';
                 import { createRoot } from 'react-dom/client';
                 import { CopilotExtensionCanvasView, parseExtensionRuntimeReload } from ${JSON.stringify(component)};
+                import { createExtensionPageSocketRelay } from ${JSON.stringify(relay)};
+                window.connectExtensionPages = url => new Promise(resolve => {
+                    const socket = new WebSocket(url);
+                    const pages = createExtensionPageSocketRelay({ send: message => socket.send(JSON.stringify(message)) });
+                    socket.onmessage = event => pages.onMessage(JSON.parse(event.data));
+                    socket.onopen = () => { pages.onOpen(); resolve(); };
+                });
                 const root = createRoot(document.getElementById('react-root'));
                 window.renderExtensionCanvases = records => root.render(records.map(record =>
                     <div key={record.id} data-canvas-id={record.id} style={{height: 320, width: 600}}>
@@ -269,6 +277,17 @@ app.whenReady().then(async () => {
             } catch { return false; }
         }
         await until(() => renderedVersion('recovered'));
+        // The agent is told which canvases are open, and reads what their pages show.
+        const unread = await tool('read_canvas', { canvasId: opened.canvasId });
+        assert.equal(unread.pageError, 'No CoC desktop window shows this extension page now');
+        await main.webContents.executeJavaScript(`window.connectExtensionPages(${JSON.stringify(front.url.replace('http', 'ws') + '/ws')})`);
+        const { page } = await tool('read_canvas', { canvasId: opened.canvasId });
+        assert.match(page.text, /recovered/);
+        assert.match(page.text, /5/);
+        assert.equal(page.truncated, false);
+        const prompts = await fs.readFile(path.join(root, 'cli.log'), 'utf8');
+        assert.ok(prompts.includes('Extension canvases open in this chat'), 'The prompt names the open canvases');
+        assert.ok(prompts.includes(`canvasId ${opened.canvasId}`));
         const beforeReload = (await visibleGuests()).map(value => value.id);
         await fs.writeFile(helperPath, "export const version = 'tool-reloaded';\n");
         assert.equal(await fs.readFile(entryPath, 'utf8'), entrySource);
@@ -309,7 +328,7 @@ app.whenReady().then(async () => {
         assert.deepEqual(consoleErrors, [], `Renderer console/page errors: ${consoleErrors.join('\n')}`);
         console.log('E2E::' + JSON.stringify({
             sdk: true, preload: true, savedReopen: true, agentActionSse: true, external: true, restoredAfterRestart: true,
-            importedCodeReload: true, freshGuest: true, invalidCodeRecovery: true, consoleErrors: 0,
+            pageRead: true, importedCodeReload: true, freshGuest: true, invalidCodeRecovery: true, consoleErrors: 0,
             toolReload: true, multipleVisibleInstances: true, reloadMarkerNoLoop: true,
         }));
     } finally {

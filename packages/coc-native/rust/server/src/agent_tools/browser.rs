@@ -1,7 +1,7 @@
 //! The `browser` tool: which browser a command goes to, and the screenshots it
 //! saves. The server's own Chromium takes them while the settings say so, and the
 //! desktop window that shows the chat's workspace otherwise. Also what the tools
-//! for chats ask the open dashboard.
+//! for chats ask the open dashboard and the extension pages it shows.
 
 use std::fs::{create_dir_all, remove_file, OpenOptions};
 use std::io::{ErrorKind, Write};
@@ -77,6 +77,14 @@ impl BoundHost<'_> {
                 };
                 browsers.desktop.discover(arg(0), arg(1)).await.map_err(ToolError::new)
             }
+            "extensions.page" => match self.host.tools.0.browsers.get() {
+                Some(browsers) => {
+                    let workspace = self.context.prop("workspaceId");
+                    let read = browsers.desktop.read_extension_page(workspace, arg(0));
+                    read.await.map_err(ToolError::new)
+                }
+                None => Err(ToolError::new("No desktop window can be asked here")),
+            },
             _ => return None,
         })
     }

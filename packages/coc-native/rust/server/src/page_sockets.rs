@@ -1,5 +1,6 @@
 //! The dashboard's own live connection, `/ws`: agent commands for the browser of
-//! one open desktop window, and questions to one open dashboard. Which window
+//! one open desktop window, and questions to one open dashboard or about the
+//! extension page a window shows. Which window
 //! serves what is decided by `coc_native_core::live_relays`; this module gives
 //! it sockets, time limits and callers.
 //!
@@ -11,7 +12,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use bytes::Bytes;
-use coc_native_core::live_relays::{browser::BrowserRelay, dashboard::DashboardRelay};
+use coc_native_core::live_relays::{
+    browser::BrowserRelay, dashboard::DashboardRelay, extension_page::ExtensionPageRelay,
+};
 use coc_native_core::llm_tools::browser_sites;
 use coc_native_core::ralph::json::Js;
 use futures_util::{SinkExt, StreamExt};
@@ -39,6 +42,7 @@ const QUESTION_LIMIT: Duration = Duration::from_secs(10);
 enum Relay {
     Browser,
     Dashboard,
+    ExtensionPage,
 }
 
 enum Outcome {
@@ -74,6 +78,7 @@ struct Call {
 struct State {
     browser: BrowserRelay,
     dashboard: DashboardRelay,
+    extension_page: ExtensionPageRelay,
     pages: HashMap<u32, Page>,
     last_page: u32,
     calls: HashMap<String, Call>,
@@ -102,6 +107,7 @@ impl State {
                 self.browser.run(&Js::obj(op))
             }
             Relay::Dashboard => self.dashboard.run(&Js::obj(op)),
+            Relay::ExtensionPage => self.extension_page.run(&Js::obj(op)),
         };
         decided.expect("this module names only operations the relays know")
     }
@@ -189,7 +195,7 @@ impl State {
             fields.extend([op(name), client.clone(), client_id.clone()]);
             fields
         };
-        use Relay::{Browser, Dashboard};
+        use Relay::{Browser, Dashboard, ExtensionPage};
         match string(&message, "type").as_str() {
             "ping" => {
                 let _ = from.send.send(Message::text(json!({ "type": "pong" }).to_string()));
@@ -206,6 +212,12 @@ impl State {
                 let mut reply = with("reply", &["reply"]);
                 reply.push(("kind", Js::str(if chats { "chats" } else { "workspaces" })));
                 self.run(Dashboard, reply, None);
+            }
+            "extension-page-capability" => {
+                self.run(ExtensionPage, with("advertise", &["canvases"]), None);
+            }
+            "extension-page-result" => {
+                self.run(ExtensionPage, with("reply", &["reply"]), None);
             }
             "browser-capability" => {
                 let fields = ["workspaceId", "focused", "background", "humanTakeoverSupported"];
@@ -242,7 +254,7 @@ impl State {
 
     fn disconnect(&mut self, page: u32) {
         let Some(gone) = self.pages.remove(&page) else { return };
-        for relay in [Relay::Browser, Relay::Dashboard] {
+        for relay in [Relay::Browser, Relay::Dashboard, Relay::ExtensionPage] {
             let client = ("client", Js::Num(page.into()));
             let disconnect = vec![op("disconnect"), client, ("clientId", Js::str(&*gone.id))];
             self.run(relay, disconnect, None);
@@ -265,6 +277,7 @@ impl Default for PageSockets {
         let state = State {
             browser: BrowserRelay::default(),
             dashboard: DashboardRelay::default(),
+            extension_page: ExtensionPageRelay::default(),
             pages: HashMap::new(),
             last_page: 0,
             calls: HashMap::new(),
@@ -404,6 +417,13 @@ impl PageSockets {
     pub async fn discover(&self, workspace: Js, query: Js) -> Result<Js, String> {
         let request = Js::obj(vec![("workspaceId", workspace), ("query", query)]);
         self.ask(Relay::Dashboard, "ask", request, QUESTION_LIMIT).await
+    }
+
+    /// What the desktop window that shows the extension canvas has on its page.
+    /// Dropping this stops the question.
+    pub async fn read_extension_page(&self, workspace: Js, canvas: Js) -> Result<Js, String> {
+        let request = Js::obj(vec![("workspaceId", workspace), ("canvasId", canvas)]);
+        self.ask(Relay::ExtensionPage, "ask", request, QUESTION_LIMIT).await
     }
 
     async fn ask(
@@ -599,6 +619,31 @@ mod tests {
         assert_eq!(call.await.unwrap(), (json!({ "aborted": true }), Duration::ZERO));
         assert_eq!(next(&mut got)["type"], "browser-turn-finished");
         assert_eq!(next(&mut got), json!({ "type": "browser-command-cancel", "id": id }));
+    }
+
+    #[tokio::test]
+    async fn an_extension_page_is_read_from_the_window_that_shows_it() {
+        let (pages, mut got) = window();
+        let read = |canvas: &'static str| {
+            let pages = pages.clone();
+            tokio::spawn(
+                async move { pages.read_extension_page(Js::str("w"), Js::str(canvas)).await },
+            )
+        };
+        let canvases = json!([{ "workspaceId": "w", "canvasId": "a" }]);
+        let shows = json!({ "type": "extension-page-capability", "canvases": canvases });
+        pages.state().message(1, &shows.to_string());
+        let call = read("a");
+        let sent = got.recv().await.unwrap();
+        let sent: Value = serde_json::from_str(sent.to_text().unwrap()).unwrap();
+        assert_eq!(sent["request"]["canvasId"], "a");
+        let page = json!({ "title": "Board", "text": "3 tasks", "truncated": false });
+        let reply = json!({ "id": sent["request"]["id"], "page": page });
+        let result = json!({ "type": "extension-page-result", "reply": reply });
+        pages.state().message(1, &result.to_string());
+        assert_eq!(call.await.unwrap().unwrap().stringify().unwrap(), page.to_string());
+        assert!(read("b").await.unwrap().unwrap_err().contains("No CoC desktop window shows"));
+        assert!(pages.state().calls.is_empty());
     }
 
     #[tokio::test]

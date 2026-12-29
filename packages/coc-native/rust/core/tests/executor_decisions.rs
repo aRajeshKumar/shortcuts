@@ -251,6 +251,7 @@ mod turn {
                 thread_resolve_tool_name: i["threadResolveToolName"].as_str().unwrap(),
                 thread_resolve_guidance: i["threadResolveGuidance"].as_str().unwrap(),
                 project_threads_digest: i["projectThreadsDigest"].as_str().unwrap(),
+                open_canvases: &[],
                 browser_prompt: i["browserPrompt"].as_str().unwrap(),
             });
             assert_eq!(json!(guidance), case["out"]["toolGuidance"], "{i}");

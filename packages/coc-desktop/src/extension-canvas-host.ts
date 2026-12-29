@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { BrowserHostError } from './browser-host-contract';
 import { authorizeBrowserWebview, isBrowserEmbedder } from './browser-webview-guard';
 import { classifyExtensionCanvasNavigation, extensionCanvasUrl, isExtensionCanvasPermissionGranted } from './extension-canvas-policy';
+import { EXTENSION_PAGE_READER, extensionPageText, type ExtensionPageText } from './extension-canvas-reader';
 import { attachFindBarGuest } from './find-bar-host';
 import { tr } from './i18n';
 
@@ -16,8 +17,13 @@ export interface ExtensionCanvasGuest {
     src: string;
     partition: string;
     adopt(guestId: number): void;
+    /** What the page shows now, for the chat's agent. */
+    read(): Promise<ExtensionPageText>;
     close(): void;
 }
+
+/** Isolated, so that the page's own scripts can't change the DOM functions the reader uses. */
+const READER_WORLD = 1001;
 
 interface Entry {
     contents?: WebContents;
@@ -121,6 +127,11 @@ export class ExtensionCanvasHost {
                     throw new BrowserHostError('not-found', 'Canvas guest is closed.');
                 }
                 entry.authorization!.adopt(guestId);
+            },
+            read: async () => {
+                if (!entry.contents || entry.closed) throw new BrowserHostError('not-found', 'The extension page is still opening.');
+                return extensionPageText(await entry.contents.executeJavaScriptInIsolatedWorld(
+                    READER_WORLD, [{ code: EXTENSION_PAGE_READER }]));
             },
             close: entry.close,
         };

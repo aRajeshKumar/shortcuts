@@ -71,10 +71,20 @@ impl OwnTurnTools {
             .into_iter()
             .map(|(key, description)| json!({ "extensionKey": key, "description": description }))
             .collect();
+        let owner = Owner { workspace_id: workspace.clone(), process_id: turn.chat.clone() };
+        match extensions.open_canvases(&owner).await {
+            Ok(open) => answer["told"]["openCanvases"] = json!(open),
+            Err(error) => {
+                eprintln!("[coc-server] the open extension canvases are not in this turn: {error}");
+                answer["told"]["guidance"] = json!(format!(
+                    "{}\n\nCanvas extension notice: tell the user that the open extension canvases could not be listed: {error}",
+                    answer["told"]["guidance"].as_str().unwrap_or_default(),
+                ));
+            }
+        }
         if turn.place.orchestrator {
             return Ok(());
         }
-        let owner = Owner { workspace_id: workspace.clone(), process_id: turn.chat.clone() };
         let brought = extensions.brought(&owner).await.unwrap_or_else(|error| {
             eprintln!("[coc-server] the tools of canvas extensions are not in this turn: {error}");
             Vec::new()

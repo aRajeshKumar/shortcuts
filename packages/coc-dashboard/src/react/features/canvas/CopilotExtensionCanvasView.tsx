@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useCloneBaseUrl } from '../../repos/cloneRouting';
 import { resolveCloneRoute } from '../../repos/cloneRegistry';
 import { useWorkspaceOwner } from '../../repos/workspaceOwnerContext';
+import { addOpenExtensionPage, type ExtensionPageText } from '../../shared/extension-pages/openPages';
 import { randomId } from '../../utils/randomId';
 import { tr } from '../../../i18n';
 
@@ -11,6 +12,7 @@ export interface ExtensionCanvasBridge {
         | { ok: false; message: string }
     >;
     adopt(viewId: string, guestId: number): Promise<void>;
+    read(viewId: string): Promise<ExtensionPageText>;
     close(viewId: string): void;
     onState(callback: (state: {
         viewId: string; status: 'loading' | 'loaded' | 'failed' | 'reopen'; error?: string;
@@ -81,9 +83,11 @@ export function CopilotExtensionCanvasView({
         let guest: (HTMLElement & { getWebContentsId(): number }) | undefined;
         setStatus('loading');
         setError(undefined);
+        const removePage = addOpenExtensionPage({ workspaceId, canvasId, read: () => bridge.read(viewId) });
         const fail = (reason: unknown) => {
             if (disposed || failed) return;
             failed = true;
+            removePage();
             setStatus('failed');
             setError(reason instanceof Error ? reason.message : String(reason));
             guest?.remove();
@@ -153,6 +157,7 @@ export function CopilotExtensionCanvasView({
         void open(undefined, reload);
         return () => {
             disposed = true;
+            removePage();
             unsubscribe();
             guest?.remove();
             bridge.close(viewId);

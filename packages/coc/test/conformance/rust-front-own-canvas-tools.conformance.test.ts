@@ -89,6 +89,12 @@ describe.skipIf(why !== undefined)(`Canvas extensions, tool scripts and chat too
         expect(await call('fail_tool')).toContain('tool broke');
         const log = fs.readFileSync(path.join(dir, 'cli.log'), 'utf8');
         expect(log).toContain(`${REPO}:session-tools`);
+        const canvasId = /canvasId (\S+), instanceId \\*"tools\\*"/.exec(log)?.[1];
+        expect(canvasId, 'the open canvases are told with the message').toBeDefined();
+        const answer = await call('read_canvas', { canvasId });
+        expect(JSON.parse(answer.slice(answer.indexOf('{')))).toMatchObject({
+            success: true, instanceId: 'tools', pageError: 'No CoC desktop window shows this extension page now',
+        });
     }, 120_000);
 
     it('lets an extension list and call the tools of its chat', async () => {

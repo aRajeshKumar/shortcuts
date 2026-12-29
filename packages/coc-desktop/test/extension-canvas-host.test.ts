@@ -72,6 +72,7 @@ async function harness() {
             id: guestId++, hostWebContents: owner, session: profile,
             getType: () => 'webview', isDestroyed: vi.fn(() => false),
             getURL: () => url, close: vi.fn(), setWindowOpenHandler: vi.fn(),
+            executeJavaScriptInIsolatedWorld: vi.fn(),
         });
         mocks.app!.emit('web-contents-created', {}, guest);
         owner.emit('did-attach-webview', {}, guest);
@@ -112,6 +113,17 @@ describe('extension canvas guest boundary', () => {
         expect(blocked.preventDefault).toHaveBeenCalledOnce();
         expect(opened.guest.eventNames()).not.toContain('before-input-event');
         expect(opened.guest.eventNames()).not.toContain('page-title-updated');
+    });
+
+    it('reads the page outside its own script world and cuts long pages', async () => {
+        const { handle, guest } = (await harness()).open();
+        guest.executeJavaScriptInIsolatedWorld.mockResolvedValueOnce({ title: 'Board', text: '3 tasks' });
+        expect(await handle.read()).toEqual({ title: 'Board', text: '3 tasks', truncated: false });
+        expect(guest.executeJavaScriptInIsolatedWorld.mock.calls[0][0]).toBeGreaterThan(999);
+        guest.executeJavaScriptInIsolatedWorld.mockResolvedValueOnce({ title: 't'.repeat(600), text: 'x'.repeat(20_001) });
+        expect(await handle.read()).toEqual({ title: 't'.repeat(512), text: 'x'.repeat(20_000), truncated: true });
+        handle.close();
+        await expect(handle.read()).rejects.toThrow('still opening');
     });
 
     it('shares in-memory storage only within an extension key, not attachment tokens', async () => {

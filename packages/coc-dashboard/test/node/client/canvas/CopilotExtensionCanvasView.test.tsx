@@ -10,6 +10,7 @@ import {
 import {
     registerCloneBaseUrls, resetCloneRegistryForTests,
 } from '../../../../src/react/repos/cloneRegistry';
+import { openExtensionPages } from '../../../../src/react/shared/extension-pages/openPages';
 import { WorkspaceOwnerContext } from '../../../../src/react/repos/workspaceOwnerContext';
 
 const ready = {
@@ -20,6 +21,7 @@ const ready = {
 let bridge: {
     open: ReturnType<typeof vi.fn>;
     adopt: ReturnType<typeof vi.fn>;
+    read: ReturnType<typeof vi.fn>;
     close: ReturnType<typeof vi.fn>;
     onState: ReturnType<typeof vi.fn>;
 };
@@ -53,6 +55,7 @@ beforeEach(() => {
     bridge = {
         open: vi.fn().mockResolvedValue(ready),
         adopt: vi.fn().mockResolvedValue(undefined),
+        read: vi.fn().mockResolvedValue({ title: 'Board', text: '3 tasks', truncated: false }),
         close: vi.fn(),
         onState: vi.fn(listener => { stateListener = listener; return unsubscribe; }),
     };
@@ -67,6 +70,21 @@ afterEach(() => {
 });
 
 describe('Copilot extension guest', () => {
+    it('lets the agent read the current page until it fails or closes', async () => {
+        const view = mount();
+        const [page] = openExtensionPages();
+        expect(page).toMatchObject({ workspaceId: 'ws-local', canvasId: 'saved-canvas' });
+        expect(await page.read()).toEqual({ title: 'Board', text: '3 tasks', truncated: false });
+        const viewId = bridge.open.mock.calls[0][0];
+        expect(bridge.read).toHaveBeenCalledWith(viewId);
+        act(() => stateListener({ viewId, status: 'failed', error: 'Load failed' }));
+        expect(openExtensionPages()).toEqual([]);
+        fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+        expect(openExtensionPages()).toHaveLength(1);
+        view.unmount();
+        expect(openExtensionPages()).toEqual([]);
+    });
+
     it('replaces the build guest with the server-confirmed runtime and bounds automatic handoffs', async () => {
         const runtime = { ...ready, src: 'http://127.0.0.1:4320/runtime/', partition: 'fresh-token' };
         bridge.open.mockResolvedValueOnce(ready).mockResolvedValueOnce(runtime);

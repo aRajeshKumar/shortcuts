@@ -26,6 +26,7 @@ With `canvasExtensions.enabled` (on by default), CoC runs Copilot canvas extensi
 
 - The server (`canvas_extensions*` in coc-native) runs each extension as a separate Node process per conversation and speaks the Copilot SDK protocol to it.
 - The page shows in an isolated desktop guest that accepts only saved canvas ids.
+- Each message tells the agent which canvases are open in the chat (id, instance and title). `read_canvas` returns the text the page shows now, read from the desktop window that shows it. With no such window, it returns `pageError`.
 - Extensions can offer tools, commands and prompts. These follow the chat's tool policy.
 - Reload stops only that conversation's extension, then reopens its saved instances.
 

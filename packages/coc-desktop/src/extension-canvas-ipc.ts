@@ -6,6 +6,7 @@ import { extensionCanvasUrl } from './extension-canvas-policy';
 
 export const EXTENSION_CANVAS_OPEN_CHANNEL = 'coc-desktop:extension-canvas-open';
 export const EXTENSION_CANVAS_ADOPT_CHANNEL = 'coc-desktop:extension-canvas-adopt';
+export const EXTENSION_CANVAS_READ_CHANNEL = 'coc-desktop:extension-canvas-read';
 export const EXTENSION_CANVAS_CLOSE_CHANNEL = 'coc-desktop:extension-canvas-close';
 export const EXTENSION_CANVAS_STATE_CHANNEL = 'coc-desktop:extension-canvas-state';
 
@@ -143,6 +144,12 @@ export function registerExtensionCanvasIpc(serverUrl: () => string | undefined):
         if (!guest) throw new Error('Canvas guest is unavailable.');
         guest.adopt(guestId);
     });
+    ipcMain.handle(EXTENSION_CANVAS_READ_CHANNEL, (event, viewId: unknown) => {
+        if (!trusted(event) || !validViewId(viewId)) throw new Error('Invalid canvas guest owner or identity.');
+        const guest = owners.get(event.sender.id)?.views.get(viewId)?.guest;
+        if (!guest) throw new Error('The extension page is still opening.');
+        return guest.read();
+    });
     const closeListener = (event: Electron.IpcMainEvent, viewId: unknown) => {
         if (!trusted(event) || !validViewId(viewId)) return;
         const owner = owners.get(event.sender.id);
@@ -155,6 +162,7 @@ export function registerExtensionCanvasIpc(serverUrl: () => string | undefined):
         host.dispose();
         ipcMain.removeHandler(EXTENSION_CANVAS_OPEN_CHANNEL);
         ipcMain.removeHandler(EXTENSION_CANVAS_ADOPT_CHANNEL);
+        ipcMain.removeHandler(EXTENSION_CANVAS_READ_CHANNEL);
         ipcMain.removeListener(EXTENSION_CANVAS_CLOSE_CHANNEL, closeListener);
         dispose = undefined;
     };

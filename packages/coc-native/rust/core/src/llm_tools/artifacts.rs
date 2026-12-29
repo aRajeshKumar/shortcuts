@@ -445,9 +445,15 @@ async fn read_extension(canvas: &Js, ctx: &Js, host: &impl Host) -> Result<Js, T
         .find(|item| item.prop("extension").prop("extensionKey").strict_eq(&key))
         .cloned()
         .unwrap_or(Js::Undef);
+    let page = match host.call("extensions.page", vec![canvas.prop("id")]).await {
+        Ok(page) => ("page", page),
+        Err(error) => ("pageError", Js::Str(error.message)),
+    };
     Ok(Js::obj(vec![
         ("success", Js::Bool(true)),
         ("canvasId", canvas.prop("id")),
+        ("title", canvas.prop("title")),
+        page,
         ("revision", canvas.prop("revision")),
         ("type", canvas.prop("type")),
         ("instanceId", instance.prop("instanceId")),

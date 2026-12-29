@@ -1,6 +1,6 @@
-//! The two relays that send a request to one open dashboard window over
-//! `/ws` and wait for its answer: browser commands ([`browser`]) and dashboard
-//! discovery ([`dashboard`]).
+//! The relays that send a request to one open dashboard window over `/ws` and
+//! wait for its answer: browser commands ([`browser`]), dashboard discovery
+//! ([`dashboard`]) and what an extension canvas shows ([`extension_page`]).
 //!
 //! Each relay decides which window serves a request, which answers count, and
 //! when a waiting call ends. It holds no socket, promise or timer: an
@@ -17,6 +17,7 @@
 pub mod browser;
 mod browser_result;
 pub mod dashboard;
+pub mod extension_page;
 
 use crate::ralph::json::Js;
 

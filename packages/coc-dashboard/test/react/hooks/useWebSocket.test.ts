@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useWebSocket } from '../../../src/react/hooks/useWebSocket';
 
+import { addOpenExtensionPage } from '../../../src/react/shared/extension-pages/openPages';
 import { publishDashboardTopology } from '../../../src/react/shared/dashboard-discovery/topology';
 
 // ── Minimal WebSocket mock ────────────────────────────────────────────
@@ -88,6 +89,29 @@ describe('useWebSocket', () => {
         expect(JSON.parse(socket.send.mock.lastCall![0])).toEqual({ type: 'dashboard-discovery-clear' });
         hook.unmount();
         publishDashboardTopology(null, []);
+    });
+
+    it('names the open extension pages and reads them for the server', async () => {
+        const hook = renderHook(() => useWebSocket({ onMessage: vi.fn(), discoveryRelay: true }));
+        act(() => hook.result.current.connect());
+        const socket = MockWebSocket.last;
+        const sent = () => JSON.parse(socket.send.mock.lastCall![0]);
+        const ask = async (id: string, canvasId: string) => {
+            await act(async () => socket._message({ type: 'extension-page-request', request: { id, workspaceId: 'w', canvasId } }));
+            return sent();
+        };
+        const text = { title: 'Board', text: '3 tasks', truncated: false };
+        const read = vi.fn().mockResolvedValue(text);
+        const remove = addOpenExtensionPage({ workspaceId: 'w', canvasId: 'a', read });
+        act(() => socket._open());
+        expect(sent()).toEqual({ type: 'extension-page-capability', canvases: [{ workspaceId: 'w', canvasId: 'a' }] });
+        expect(await ask('1', 'a')).toEqual({ type: 'extension-page-result', reply: { id: '1', page: text } });
+        read.mockRejectedValueOnce(new Error('The extension page is still opening.'));
+        expect(await ask('2', 'a')).toEqual({ type: 'extension-page-result', reply: { id: '2', error: 'The extension page is still opening.' } });
+        remove();
+        expect(sent()).toEqual({ type: 'extension-page-capability', canvases: [] });
+        expect(await ask('3', 'a')).toEqual({ type: 'extension-page-result', reply: { id: '3', error: 'The extension page was closed' } });
+        hook.unmount();
     });
 
     beforeEach(() => {

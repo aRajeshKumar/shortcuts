@@ -127,7 +127,7 @@
   "errors": {
     "agent": [
       {
-        "await": 5
+        "await": 7
       },
       {
         "out": "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"second\":true}}\n{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"s\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\"}}}\n{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"Invalid params\",\"data\":{\"field\":\"cwd\"}}}\n"

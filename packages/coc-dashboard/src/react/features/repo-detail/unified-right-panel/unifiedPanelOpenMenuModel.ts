@@ -19,6 +19,7 @@
  */
 
 import { isRepoGroupWorkspaceId } from '../../../repos/virtualWorkspaceIds';
+import { GLOBAL_WORKSPACE_ID } from '../../projects-shell/projectsModel';
 import { normalizeRemoteUrl } from '@plusplusoneplusplus/coc-shared/git/normalize-url';
 import type { OpenUnifiedTabInput } from './unifiedPanelTabsModel';
 import { canvasPageInput, hasExplicitUrlScheme, normalizeBrowserUrl } from './unifiedBrowserTabs';
@@ -167,7 +168,9 @@ export function openMenuActions(input: OpenMenuActionsInput): OpenMenuAction[] {
     }
     if (input.gitAvailable === true) actions.push({ id: 'git', label: tr('repoDetail.git'), ...repoGate });
     actions.push({ id: 'work-items', label: tr('repoDetail.workItems'), hint: tr('repoDetail.web'), ...webGate });
-    actions.push({ id: 'pull-requests', label: tr('repoDetail.pullRequests'), hint: tr('repoDetail.web'), ...webGate });
+    // The global workspace is no repository, so it has no pull requests to list.
+    const hasPullRequests = input.targetWorkspaceId !== GLOBAL_WORKSPACE_ID;
+    if (hasPullRequests) actions.push({ id: 'pull-requests', label: tr('repoDetail.pullRequests'), hint: tr('repoDetail.web'), ...webGate });
     actions.push({ id: 'notes', label: tr('repoDetail.notes') });
     if (input.settingsAvailable) actions.push({ id: 'settings', label: tr('common.settings') });
     // A blank browser tab. It belongs to the target's concrete workspace (its site-session identity) but loads
@@ -196,7 +199,7 @@ export function openMenuActions(input: OpenMenuActionsInput): OpenMenuAction[] {
     if (input.chatId !== null && input.chatHasChanges === true) {
         actions.push({ id: 'changes', label: tr('repoDetail.changes') });
     }
-    actions.push({ id: 'coc-pull-requests', label: tr('repoDetail.coCPullRequests'), ...repoGate });
+    if (hasPullRequests) actions.push({ id: 'coc-pull-requests', label: tr('repoDetail.coCPullRequests'), ...repoGate });
     return actions;
 }
 

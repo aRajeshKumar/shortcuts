@@ -30,6 +30,12 @@ function ids(actions: readonly OpenMenuAction[]): string[] {
 }
 
 describe('openMenuActions', () => {
+    it('offers no pull requests in a global chat', () => {
+        const actions = ids(openMenuActions({ targetWorkspaceId: 'global-workspace-00', chatId: 'chat-1' }));
+        expect(actions).not.toContain('pull-requests');
+        expect(actions).not.toContain('coc-pull-requests');
+    });
+
     it('offers terminal, explorer, notes, browser and canvas for a concrete repo with a chat', () => {
         const actions = openMenuActions({ targetWorkspaceId: REPO, chatId: 'chat-1' });
         expect(ids(actions)).toEqual(['terminal', 'explorer', 'work-items', 'pull-requests', 'notes', 'browser', 'canvas', 'coc-pull-requests']);

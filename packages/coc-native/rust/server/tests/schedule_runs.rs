@@ -726,9 +726,14 @@ async fn a_ralph_run_ends_with_its_session() {
         (run.task_id.as_deref(), run.process_id.as_deref()),
         (Some("loop"), Some("queue_loop"))
     );
-    server.until("the pages", || !server.asked("event/schedule-run").is_empty()).await;
-    let queued = server.asked("event/schedule-run").pop().unwrap();
-    let queued: Value = serde_json::from_str(queued["run"].as_str().unwrap()).unwrap();
+    let queued = || {
+        server.asked("event/schedule-run").into_iter().find_map(|event| {
+            let run: Value = serde_json::from_str(event["run"].as_str().unwrap()).unwrap();
+            (run["ralphSessionId"] == first["sessionId"]).then_some(run)
+        })
+    };
+    server.until("the pages", || queued().is_some()).await;
+    let queued = queued().unwrap();
     assert_eq!(queued["ralphSessionId"], first["sessionId"]);
     assert!(first["goal"].as_str().unwrap().contains("Follow the instruction /repo/do.md."));
     let iteration = |session: &Value, id: &str| {

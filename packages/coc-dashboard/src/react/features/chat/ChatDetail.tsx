@@ -2013,12 +2013,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         setPendingProvider, sendFollowUp, setError, onOpenProcess,
     });
 
-    const scrollToBottom = () => {
-        if (conversationContainerRef.current) {
-            conversationContainerRef.current.scrollTop = conversationContainerRef.current.scrollHeight;
-        }
-    };
-
     const handleOpenPlanFile = useCallback((filePath: string) => {
         if (!filePath.toLowerCase().endsWith('.md')) return;
         // Same routing as an in-chat plan link: a right side panel note tab when
@@ -2200,7 +2194,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         isScrolledUp={isScrolledUp}
                         scrollRef={conversationContainerRef}
                         turnsContainerRef={turnsContainerRef}
-                        onScrollToBottom={scrollToBottom}
+                        onScrollToBottom={jumpToNewest}
                         isPending={isPending}
                         task={task}
                         fullTask={fullTask}

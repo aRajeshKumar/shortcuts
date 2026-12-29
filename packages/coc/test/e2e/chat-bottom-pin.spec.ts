@@ -81,10 +81,16 @@ test.describe('chat opens pinned to the newest message', () => {
             expect(await page.locator(SCROLLER).evaluate(el => el.scrollTop)).toBe(before);
             await expect(page.getByTestId('scroll-to-bottom-btn')).toHaveClass(/visible/);
 
-            // Back at the bottom (jump-down button), the pin holds again.
-            await page.getByTestId('scroll-to-bottom-btn').click();
-            await expect.poll(() => gap(page)).toBe(0);
-            await growLastMessage(page, 120);
+            // Growth before the jump's scroll event must not lose the pin.
+            await page.getByTestId('scroll-to-bottom-btn').evaluate((button, selector) => {
+                (button as HTMLButtonElement).click();
+                const scroller = document.querySelector(selector)!;
+                const turns = scroller.querySelectorAll('[data-turn-index]');
+                const late = document.createElement('div');
+                late.setAttribute('data-testid', 'late-growth');
+                late.style.height = '120px';
+                turns[turns.length - 1].parentElement!.appendChild(late);
+            }, SCROLLER);
             await expect.poll(() => gap(page)).toBe(0);
 
             // Cached reopen: open another chat, then come back without a reload.

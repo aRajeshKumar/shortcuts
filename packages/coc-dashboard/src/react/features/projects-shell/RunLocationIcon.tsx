@@ -141,13 +141,18 @@ function sandboxStatus(location: RunLocation): string[] {
 export function RunLocationCard({ location }: { location: RunLocation }) {
     const tip = runLocationTip(location);
     const sandbox = location.kind === 'local-sandbox' || location.kind === 'remote-sandbox';
+    const at = sandbox && location.branch ? tip.line.indexOf(location.branch) : -1;
+    const before = at < 0 ? tip.line : tip.line.slice(0, at);
+    const after = at < 0 ? '' : tip.line.slice(at + (location.branch?.length ?? 0));
     return (
         <div data-testid="run-location-tip" className="max-w-[362px] select-text cursor-auto">
-            <div className="font-semibold text-[#1a1a1a] dark:text-[#f0f0f0]">{tip.heading}</div>
-            {sandbox && sandboxStatus(location).map(status => <div key={status}>{status}</div>)}
+            <div>
+                <span className="font-semibold text-[#1a1a1a] dark:text-[#f0f0f0]">{tip.heading}</span>
+                {sandbox && sandboxStatus(location).map(status => <span key={status}> · {status}</span>)}
+            </div>
             {sandbox && location.branch ? (
                 <div className="flex items-start gap-1.5">
-                    <span className="min-w-0 break-all">{tip.line.slice(0, tip.line.length - location.branch.length)}<span data-testid="run-location-branch">{location.branch}</span></span>
+                    <span className="min-w-0 break-all">{before}<span data-testid="run-location-branch">{location.branch}</span>{after}</span>
                     <CopyBranchButton branch={location.branch} />
                 </div>
             ) : (

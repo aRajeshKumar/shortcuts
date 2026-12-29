@@ -200,8 +200,9 @@ export function remoteChatNote(chat: SandboxThread): string | null {
     if (chat.state === SandboxThreadState.STARTED && !isLocalSandboxChat(chat) && !chat.baseUrl) return tr('projects.whereCantBeReachedRightNow', { where });
     if (chat.sandboxState === SandboxState.REMOVED) return tr('projects.theSandboxWasDeletedSendingA');
     if (chat.sandboxState === SandboxState.PARKED) {
+        // Where the work is kept, and how to continue, show in the run location hover.
         const unpushed = unpushedCommitCount(chat);
-        return tr('projects.theSandboxIsClosedItsWork', { keptBranches: chat.keptBranches.length ? chat.keptBranches.join(', ') : chat.branch || tr('projects.itsBranch'), value: unpushed ? ` ${commitCountText(unpushed)}.` : '' });
+        return unpushed ? `${commitCountText(unpushed)}.` : null;
     }
     return null;
 }

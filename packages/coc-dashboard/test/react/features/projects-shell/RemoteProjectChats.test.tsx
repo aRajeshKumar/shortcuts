@@ -118,7 +118,7 @@ describe('remoteChatNote / remoteChatLabel', () => {
     });
     it('adds the commits not pushed to the parked sandbox note', () => {
         const parked = chat({ sandboxState: SandboxState.PARKED, branch: 'coc/x', keptBranches: [], unpushedCommits: 1 });
-        expect(remoteChatNote(parked)).toBe('The sandbox is closed; its work is kept on coc/x. 1 commit not pushed. Send a message to continue and it comes back.');
+        expect(remoteChatNote(parked)).toBe('1 commit not pushed.');
     });
 
     it('shows the current run after an earlier admission failure', () => {
@@ -132,9 +132,7 @@ describe('remoteChatNote / remoteChatLabel', () => {
         expect(remoteChatNote(chat({ state: SandboxThreadState.UNCERTAIN, chatStatus: '' }))).toMatch(/did not confirm/);
         expect(remoteChatNote(chat({ online: false }))).toBe('Build box is offline.');
         expect(remoteChatNote(chat({ sandboxState: SandboxState.REMOVED }))).toBe('The sandbox was deleted. Sending a message brings it back from its pushed branch, if it was pushed.');
-        expect(remoteChatNote(chat({ sandboxState: SandboxState.PARKED, branch: 'coc/fix-1' }))).toBe('The sandbox is closed; its work is kept on coc/fix-1. Send a message to continue and it comes back.');
-        expect(remoteChatNote(chat({ sandboxState: SandboxState.PARKED, branch: 'coc/fix-1', keptBranches: ['coc/item18b-page-watch'] }))).toBe('The sandbox is closed; its work is kept on coc/item18b-page-watch. Send a message to continue and it comes back.');
-        expect(remoteChatNote(chat({ sandboxState: SandboxState.PARKED, branch: 'coc/fix-1', keptBranches: ['coc/fix-1', 'coc/next'] }))).toContain('kept on coc/fix-1, coc/next.');
+        expect(remoteChatNote(chat({ sandboxState: SandboxState.PARKED, branch: 'coc/fix-1' }))).toBeNull();
         expect(remoteChatNote(chat())).toBeNull();
         // A started thread whose host didn't answer the listing comes without a URL: say so instead of a blank panel.
         expect(remoteChatNote(chat({ online: true, baseUrl: '' }))).toBe("Build box can't be reached right now. The thread shows here once it is back.");
@@ -791,7 +789,7 @@ describe('RemoteChatPane', () => {
     });
 
     it('restores a closed sandbox from its kept branch', async () => {
-        listed(chat({ sandboxState: SandboxState.PARKED }));
+        listed(chat({ sandboxState: SandboxState.PARKED, unpushedCommits: 1 }));
         render(<RemoteChatPane project={project} linkId="rc1" />);
         const restore = await screen.findByTestId('projects-sandbox-restore');
         // One compact row: the closed note and its Restore button share it.

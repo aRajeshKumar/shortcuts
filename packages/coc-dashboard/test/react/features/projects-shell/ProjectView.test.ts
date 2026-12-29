@@ -405,7 +405,7 @@ describe('finished work not pushed', () => {
         expect(line({ pullRequests: pr(SandboxPullRequestState.CLOSED) })).toBe('Finished, 3 commits not pushed');
         expect(line({ chatStatus: 'running' })).not.toMatch(/not pushed/);
         expect(line({ unpushedCommits: 0, sandboxState: SandboxState.PARKED, branch: 'coc/x', keptBranches: [] }))
-            .toBe('The sandbox is closed; its work is kept on coc/x. Send a message to continue and it comes back.');
+            .not.toMatch(/sandbox is closed/);
     });
 });
 

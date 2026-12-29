@@ -37,8 +37,8 @@ describe('run location model', () => {
             .toEqual({ kind: 'remote-sandbox', machine: 'ubuntu-arm', branch: 'coc/a', closed: 'parked', sandboxState: SandboxState.PARKED });
         expect(sandboxRunLocation(null, { serverId: 'local', sandboxState: SandboxState.REMOVED })).toEqual({ kind: 'local-sandbox', machine: 'MBP', closed: 'removed', sandboxState: SandboxState.REMOVED, online: true });
         expect(sandboxRunLocation(null, { serverId: 'local', sandboxState: SandboxState.READY })).toEqual({ kind: 'local-sandbox', machine: 'MBP', sandboxState: SandboxState.READY, online: true });
-        expect(runLocationTip({ kind: 'remote-sandbox', machine: 'ubuntu-arm', branch: 'coc/a', closed: 'parked' }).line).toBe('Sandbox closed; work kept on coc/a');
-        expect(runLocationTip({ kind: 'remote-sandbox', machine: 'ubuntu-arm', closed: 'parked' }).line).toBe('Sandbox closed');
+        expect(runLocationTip({ kind: 'remote-sandbox', machine: 'ubuntu-arm', branch: 'coc/a', closed: 'parked' }).line).toBe('Sandbox closed; work kept on coc/a. Send a message to continue and it comes back.');
+        expect(runLocationTip({ kind: 'remote-sandbox', machine: 'ubuntu-arm', closed: 'parked' }).line).toBe('Sandbox closed. Send a message to continue and it comes back.');
         expect(runLocationTip({ kind: 'local-sandbox', machine: 'MBP', branch: 'coc/a', closed: 'removed' }).line).toBe('Sandbox deleted; work was on coc/a');
     });
 });
@@ -107,11 +107,11 @@ describe('RunLocationIcon', () => {
             render(<RunLocationIcon location={{ kind: 'remote-sandbox', machine: 'ubuntu-arm', branch: 'coc/a', closed: 'parked' }} />);
             const icon = screen.getByTestId('run-location-icon');
             expect(icon).toHaveAttribute('data-closed', 'parked');
-            expect(icon).toHaveAttribute('aria-label', 'Runs on ubuntu-arm. Sandbox closed; work kept on coc/a');
+            expect(icon).toHaveAttribute('aria-label', 'Runs on ubuntu-arm. Sandbox closed; work kept on coc/a. Send a message to continue and it comes back.');
             expect(icon.querySelector('path[d="M1.5 1.5 14.5 14.5"]')).not.toBeNull();
             fireEvent.mouseEnter(screen.getByTestId('run-location-icon-hover'));
             act(() => { vi.advanceTimersByTime(300); });
-            expect(screen.getByTestId('run-location-tip')).toHaveTextContent('Sandbox closed; work kept on coc/a');
+            expect(screen.getByTestId('run-location-tip')).toHaveTextContent('Sandbox closed; work kept on coc/a. Send a message to continue and it comes back.');
             expect(screen.getByTestId('run-location-branch')).toHaveTextContent('coc/a');
             expect(screen.getByTestId('run-location-copy-branch')).toBeInTheDocument();
         } finally {
@@ -144,7 +144,7 @@ describe('RunLocationIcon', () => {
             const icon = screen.getByTestId('run-location-icon');
             fireEvent.focus(icon);
             act(() => { vi.advanceTimersByTime(300); });
-            expect(screen.getByTestId('run-location-tip')).toHaveTextContent(`Runs on Build boxDisconnected${stateText}In its own sandbox · coc/a`);
+            expect(screen.getByTestId('run-location-tip')).toHaveTextContent(`Runs on Build box · Disconnected · ${stateText}In its own sandbox · coc/a`);
             expect(icon).toHaveAttribute('aria-label', `Runs on Build box. Disconnected. ${stateText}. In its own sandbox · coc/a`);
         } finally {
             vi.useRealTimers();
@@ -157,7 +157,7 @@ describe('RunLocationIcon', () => {
             render(<RunLocationIcon location={sandboxRunLocation(null, { serverId: 'local', online: false, sandboxState: SandboxState.READY })} focusable />);
             fireEvent.focus(screen.getByTestId('run-location-icon'));
             act(() => { vi.advanceTimersByTime(300); });
-            expect(screen.getByTestId('run-location-tip')).toHaveTextContent('Runs on this computer (MBP)ConnectedSandbox ready');
+            expect(screen.getByTestId('run-location-tip')).toHaveTextContent('Runs on this computer (MBP) · Connected · Sandbox ready');
         } finally {
             vi.useRealTimers();
         }
@@ -188,7 +188,7 @@ describe('ThreadList rows', () => {
             vi.spyOn(row, 'matches').mockReturnValue(true);
             fireEvent.focus(row);
             act(() => { vi.advanceTimersByTime(300); });
-            expect(screen.getByTestId('run-location-tip')).toHaveTextContent('Runs on Build boxConnectedSandbox readyIn its own sandbox · coc/a');
+            expect(screen.getByTestId('run-location-tip')).toHaveTextContent('Runs on Build box · Connected · Sandbox readyIn its own sandbox · coc/a');
             expect(onOpen).not.toHaveBeenCalled();
             fireEvent.mouseEnter(screen.getByTestId('projects-thread-location-hover'));
             fireEvent.mouseLeave(screen.getByTestId('projects-thread-location-hover'));

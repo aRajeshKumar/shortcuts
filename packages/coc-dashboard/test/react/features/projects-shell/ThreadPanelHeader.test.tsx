@@ -102,15 +102,21 @@ describe('ThreadPanelHeader', () => {
         expect(screen.queryByTestId('projects-thread-outputs-bar')).toBeNull();
     });
 
-    it('shows a chip for each PR even without artifacts, including merged PRs', () => {
+    it('keeps a lone PR as a chip and folds several into one summary button that lists them', () => {
         render(<ThreadOutputsBar item={{ id: 't', title: 'T', subtitle: '', state: 'done', pullRequests: [
             { name: 'a', url: 'https://github.com/o/a/pull/1', state: 'merged' },
             { name: 'b', url: 'https://github.com/o/b/pull/2', state: 'merged' },
+            { name: 'b', url: 'https://github.com/o/b/pull/3', state: 'open' },
         ] }} />);
-        expect(screen.getAllByTestId('projects-thread-pr').map(chip => chip.getAttribute('href'))).toEqual([
-            'https://github.com/o/a/pull/1', 'https://github.com/o/b/pull/2',
+        expect(screen.queryByTestId('projects-thread-pr')).toBeNull();
+        const summary = screen.getByTestId('projects-thread-pr-summary');
+        expect(summary.textContent).toBe('1 open·2 merged▾');
+        fireEvent.click(summary);
+        const rows = screen.getAllByTestId('projects-thread-pr-summary-row');
+        expect(rows.map(row => row.getAttribute('href'))).toEqual([
+            'https://github.com/o/b/pull/3', 'https://github.com/o/a/pull/1', 'https://github.com/o/b/pull/2',
         ]);
-        expect(screen.queryByTestId('projects-thread-merged-prs')).toBeNull();
+        expect(rows[0].textContent).toBe('b #3');
     });
 
     it('keeps many artifacts on one line: what fits, then a "+N" button listing all', () => {

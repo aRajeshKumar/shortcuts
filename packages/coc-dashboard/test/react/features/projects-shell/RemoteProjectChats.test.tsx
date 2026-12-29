@@ -882,6 +882,26 @@ describe('RemoteChatPane in the thread panel header', () => {
         slot.closest('[data-sandbox-actions-row]')?.remove();
     });
 
+    it('groups several PRs under one "Pull requests" menu entry', async () => {
+        vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+        listed(chat({ pullRequests: [{ repo: 'app', url: 'https://github.com/o/app/pull/1' }, { repo: 'app', url: 'https://github.com/o/app/pull/2' }] }));
+        const slot = headerSlot(500);
+        render(<RemoteChatPane project={project} linkId="rc1" embedded headerActions={slot} />);
+        await screen.findByTestId('chat-detail');
+        await waitFor(() => expect(screen.queryByTestId('projects-sandbox-pr')).toBeNull());
+        const open = vi.fn();
+        vi.stubGlobal('open', open);
+        fireEvent.click(screen.getByTestId('projects-sandbox-more'));
+        expect(screen.queryByTestId('projects-sandbox-pr-link')).toBeNull();
+        expect(screen.getByTestId('projects-sandbox-pr-links')).toHaveTextContent('Pull requests (2)');
+        fireEvent.click(screen.getByTestId('projects-sandbox-pr-links'));
+        const links = screen.getAllByTestId('projects-sandbox-pr-link');
+        expect(links.map(link => link.textContent)).toEqual(['app #1', 'app #2']);
+        fireEvent.click(links[1]);
+        expect(open).toHaveBeenCalledWith('https://github.com/o/app/pull/2', '_blank', 'noopener,noreferrer');
+        slot.closest('[data-sandbox-actions-row]')?.remove();
+    });
+
     it('measures the whole row on resize without changing the threshold when controls fold', async () => {
         let resize: ResizeObserverCallback = () => {};
         const observe = vi.fn();
@@ -935,6 +955,7 @@ describe('RemoteChatPane in the thread panel header', () => {
         await screen.findByTestId('chat-detail');
         expect(screen.queryByTestId('projects-sandbox-pr')).toBeNull();
         fireEvent.click(screen.getByTestId('projects-sandbox-more'));
+        fireEvent.click(screen.getByTestId('projects-sandbox-pr-links'));
         expect(screen.getAllByTestId('projects-sandbox-pr-link')).toHaveLength(2);
         slot.closest('[data-sandbox-actions-row]')?.remove();
     });

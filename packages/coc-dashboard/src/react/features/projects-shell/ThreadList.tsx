@@ -15,7 +15,7 @@ import { isStalledByOfflineHost, useThreadHostStates, type ThreadHost, type Thre
 import { RowMenuButton, type RowMenuItem } from './RowMenu';
 import { threadDragProps, useSelectableRowText } from './threadDrag';
 import { HoverCard } from '../../shared/link-chips/PrHoverCard';
-import { ThreadPrChip, ThreadPrList, threadPrSource, type ThreadPrData } from './ThreadPrChip';
+import { ThreadPrList, ThreadPrSummary, threadPrSource, type ThreadPrData } from './ThreadPrChip';
 import { useThreadRowMotion } from './threadRowMotion';
 import { hasPullRequestsToReview, itemStage, timeAgo, type ShellChat, type ThreadResolution } from './projectsModel';
 import type { SandboxPullRequestState } from '@plusplusoneplusplus/coc-shared/coc';
@@ -634,7 +634,7 @@ export function ThreadOutputsBar({ item, onOpenArtifact }: { item: ThreadItem; o
     const rest = artifacts.length - shown.length;
     return (
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-            {prs.map(pr => <ThreadPrChip key={pr.key} pr={pr.ref} />)}
+            <ThreadPrSummary prs={prs} />
             {artifacts.length > 0 && <div ref={barRef} role="list" aria-label={tr('projects.outputs')} data-testid="projects-thread-outputs-bar" className="flex min-w-[min(100%,12rem)] flex-1 flex-nowrap items-center gap-x-3 overflow-hidden py-0.5">
                 {shown.map(a => (
                     <span role="listitem" key={a.id} className="min-w-0 shrink-0">

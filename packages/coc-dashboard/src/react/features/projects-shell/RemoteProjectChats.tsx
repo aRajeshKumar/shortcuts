@@ -33,6 +33,7 @@ import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
 import { getRemoteServerEntry, useRemoteServerEntry } from '../remote-shell/remoteConnectionStatus';
 import { RunLocationIcon, sandboxRunLocation } from './RunLocationIcon';
 import { PrLinkChip } from '../../shared/link-chips/PrLinkChip';
+import { parsePrLinkHref } from '../../shared/link-chips/linkChipModel';
 import { startProjectThread } from './projectActions';
 import { ResolveTasksDialog } from './ResolveTasksDialog';
 import { SandboxCloseConfirmDialog, closeCheckFromListing, closeCheckNeedsConfirm } from './SandboxCloseConfirm';
@@ -803,7 +804,10 @@ function SandboxActions({ project, chat, onChanged, onMove, header, slot }: { pr
     const menu: SandboxMenuItem[] = [
         ...(compact ? [
             { id: 'pr', label: prLabel, title: tr('projects.openOrUpdateAPullRequest'), onSelect: () => void createPrs() },
-            ...chat.pullRequests.map((pr, index) => ({ id: `pr-link-${index}`, testId: 'pr-link', label: tr('projects.openRepoPr', { repo: pr.repo }), title: pr.url, onSelect: () => { window.open(pr.url, '_blank', 'noopener,noreferrer'); } })),
+            ...(chat.pullRequests.length > 1 ? [{
+                id: 'pr-links', testId: 'pr-links', label: tr('projects.pullRequestsCount', { count: chat.pullRequests.length }),
+                items: chat.pullRequests.map((pr, index) => ({ id: `pr-link-${index}`, testId: 'pr-link', label: `${pr.repo} #${parsePrLinkHref(pr.url)?.number ?? index + 1}`, title: pr.url, onSelect: () => { window.open(pr.url, '_blank', 'noopener,noreferrer'); } })),
+            }] : chat.pullRequests.map(pr => ({ id: 'pr-link-0', testId: 'pr-link', label: tr('projects.openRepoPr', { repo: pr.repo }), title: pr.url, onSelect: () => { window.open(pr.url, '_blank', 'noopener,noreferrer'); } }))),
         ] : []),
         ...(branchRoute && compact ? [{ id: 'branch-changes-open', label: tr('git.branchChanges'), title: tr('projects.viewThreadBranchChanges'), onSelect: () => setViewingBranch(true) }] : []),
         ...(isLocalSandboxChat(chat) ? [{ id: 'apply', label: tr('projects.applyToMyFolders'), title: tr('projects.squashThisChatsCommitsIntoYour'), onSelect: () => void apply() }] : []),

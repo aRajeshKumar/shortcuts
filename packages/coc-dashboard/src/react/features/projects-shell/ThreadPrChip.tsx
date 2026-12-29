@@ -6,7 +6,7 @@
  * workspace, or while loading or after a failed read, the pill shows the sandbox host's last reported state outlined,
  * or "Checking…" / "Unknown" when there is none.
  */
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import type { PullRequestCheck } from '@plusplusoneplusplus/coc-shared/coc';
 import { useReposOptional } from '../../contexts/ReposContext';
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
@@ -164,6 +164,14 @@ export function threadPrCardInfo(pr: ThreadPrRef, entry: LinkChipEntry<ThreadPrD
     };
 }
 
+function ChecksSpinner({ label }: { label: string }) {
+    return (
+        <span role="img" aria-label={label} className={`inline-flex flex-none ${CI_TONE.running}`}>
+            <svg aria-hidden="true" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" className="animate-spin motion-reduce:animate-none"><path d="M8 1.8a6.2 6.2 0 1 1-6.2 6.2" /></svg>
+        </span>
+    );
+}
+
 export function ThreadPrChip({ pr }: { pr: ThreadPrRef }) {
     const repos = useReposOptional()?.repos ?? [];
     const { key, number, repo, load } = threadPrSource(pr, repos);
@@ -227,6 +235,82 @@ export function splitMergedPrs(entries: readonly ThreadPrEntry[]): { chips: Thre
     return { chips: entries.filter(e => threadPrState(e) !== 'merged'), merged };
 }
 
+/** The thread header's PRs: a lone one keeps its chip; several become one "8 open · 5 merged" button that lists them. */
+export function ThreadPrSummary({ prs }: { prs: Array<{ key: string; ref: ThreadPrRef }> }) {
+    const entries = useThreadPrEntries(prs);
+    const tick = useMinuteTick();
+    const repos = useReposOptional()?.repos ?? [];
+    useEffect(() => {
+        if (tick === 0 || prs.length < 2) return;
+        for (const pr of prs) {
+            const source = threadPrSource(pr.ref, repos);
+            if (source.key) loadLinkChip(source.key, source.load);
+        }
+    }, [tick]);
+    if (prs.length < 2) return <>{prs.map(pr => <ThreadPrChip key={pr.key} pr={pr.ref} />)}</>;
+
+    const merged = entries.filter(e => threadPrState(e) === 'merged');
+    const closed = entries.filter(e => threadPrState(e) === 'closed');
+    const open = entries.filter(e => !merged.includes(e) && !closed.includes(e));
+    const tones = open.map(e => ciLabel(e.data?.checks ?? null)?.tone);
+    const failing = tones.filter(tone => tone === 'fail').length;
+    const groups = [
+        { state: 'open' as const, entries: open, label: tr('projects.countOpen', { count: open.length }) },
+        { state: 'merged' as const, entries: merged, label: tr('projects.countMerged', { count: merged.length }) },
+        { state: 'closed' as const, entries: closed, label: tr('projects.countClosed', { count: closed.length }) },
+    ].filter(group => group.entries.length > 0);
+    return (
+        <HoverCard testId="projects-thread-pr-summary-hover" openOnClick className="inline-flex flex-none" card={() => (
+            <div data-testid="projects-thread-pr-summary-list" className="w-[420px] max-w-full max-h-[60vh] overflow-y-auto">
+                {groups.map(group => (
+                    <div key={group.state} role="group" aria-label={group.label}>
+                        <div className="px-2.5 pt-1.5 text-[11px] text-[#8a8a8a]">{group.label}</div>
+                        {group.entries.map(e => <PrSummaryRow key={e.key} entry={e} />)}
+                    </div>
+                ))}
+            </div>
+        )}>
+            <button type="button" aria-haspopup="true" data-testid="projects-thread-pr-summary"
+                className="inline-flex items-center gap-1.5 rounded-full border border-line px-2 py-0.5 text-[11.5px] text-ink hover:bg-[#ececec] dark:border-line-dark dark:text-[#e0e0e0] dark:hover:bg-hover-dark">
+                {groups.map((group, index) => (
+                    <Fragment key={group.state}>
+                        {index > 0 && <span aria-hidden="true" className="text-[#8a8a8a]">·</span>}
+                        <span className="inline-flex items-center gap-1">
+                            <span className={PR_STATE_COLORS[group.state]}><PrStateIcon state={group.state} /></span>{group.label}
+                        </span>
+                    </Fragment>
+                ))}
+                {failing > 0 && <span className={CI_TONE.fail}>{tr('projects.countFailing', { count: failing })}</span>}
+                {tones.includes('running') && <ChecksSpinner label={tr('shared.checksRunning')} />}
+                <span aria-hidden="true" className="text-[10px] text-[#8a8a8a]">▾</span>
+            </button>
+        </HoverCard>
+    );
+}
+
+function PrSummaryRow({ entry }: { entry: ThreadPrEntry }) {
+    const { ref, data } = entry;
+    const href = data?.url ?? ref.url;
+    const number = ref.number ?? (ref.url ? String(parsePrLinkHref(ref.url)?.number ?? '') : '');
+    const repo = prRepoLabel(href, ref.name).split('/').pop();
+    const state = threadPrState(entry) ?? null;
+    const ci = data && (data.state === 'open' || data.state === 'draft') ? ciLabel(data.checks) : null;
+    const body = (
+        <>
+            <span className={`flex-none ${state ? PR_STATE_COLORS[state] : 'text-[#6e7781] dark:text-gh-ink-dark-soft'}`}><PrStateIcon state={state} /></span>
+            <span className="flex-none text-[#8a8a8a]">{repo} #{number}</span>
+            <span className="min-w-0 flex-1 truncate text-ink dark:text-[#e0e0e0]" title={data?.title}>{data?.title}</span>
+            {ci && (ci.tone === 'running'
+                ? <ChecksSpinner label={ci.text} />
+                : <span className={`flex-none ${CI_TONE[ci.tone]}`}>{ci.text}</span>)}
+        </>
+    );
+    const className = 'flex min-w-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[12px] no-underline hover:bg-hover dark:hover:bg-[#37373d]';
+    return href
+        ? <a href={href} target="_blank" rel="noreferrer" data-testid="projects-thread-pr-summary-row" className={className} onClick={event => event.stopPropagation()}>{body}</a>
+        : <div data-testid="projects-thread-pr-summary-row" className={className}>{body}</div>;
+}
+
 /** `owner/repo` (GitHub) or `project/repo` (Azure DevOps) from a PR URL. */
 export function prRepoLabel(url: string | undefined, fallback?: string): string {
     const ref = url ? parsePrLinkHref(url) : null;
@@ -234,8 +318,8 @@ export function prRepoLabel(url: string | undefined, fallback?: string): string 
     return `${ref.owner ?? ref.project ?? ref.organization ?? ''}/${ref.repo}`.replace(/^\//, '');
 }
 
-/** A row's PR chips, with merged PRs folded into one chip when there are several. */
-export function ThreadPrList({ prs }: { prs: Array<{ key: string; ref: ThreadPrRef }> }) {
+/** The row PRs with their live detail, loading what is missing. */
+function useThreadPrEntries(prs: Array<{ key: string; ref: ThreadPrRef }>): ThreadPrEntry[] {
     const repos = useReposOptional()?.repos ?? [];
     useLinkChipsVersion();
     const sources = prs.map(pr => ({ ...pr, source: threadPrSource(pr.ref, repos) }));
@@ -244,11 +328,15 @@ export function ThreadPrList({ prs }: { prs: Array<{ key: string; ref: ThreadPrR
         for (const s of sources) if (s.source.key) loadLinkChip(s.source.key, s.source.load);
         // `sources` is derived from `keys`; reloading on its identity would refetch every render.
     }, [keys]);
-    const entries: ThreadPrEntry[] = sources.map(s => {
+    return sources.map(s => {
         const entry = s.source.key ? readLinkChip<ThreadPrData>(s.source.key) : null;
         return { key: s.key, ref: s.ref, data: entry?.status === 'ready' ? entry.value : null };
     });
-    const { chips, merged } = splitMergedPrs(entries);
+}
+
+/** A row's PR chips, with merged PRs folded into one chip when there are several. */
+export function ThreadPrList({ prs }: { prs: Array<{ key: string; ref: ThreadPrRef }> }) {
+    const { chips, merged } = splitMergedPrs(useThreadPrEntries(prs));
     return (
         <>
             {chips.map(e => <ThreadPrChip key={e.key} pr={e.ref} />)}

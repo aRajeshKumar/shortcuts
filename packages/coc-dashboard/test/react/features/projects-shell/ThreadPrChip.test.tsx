@@ -69,6 +69,17 @@ describe('ThreadPrChip', () => {
         expect(getChecksForOrigin).toHaveBeenCalledTimes(1);
     });
 
+    it('summarizes several PRs with their CI trouble and lists titles', async () => {
+        getForOrigin.mockImplementation(async (_ws: string, number: string) => ({ id: number, number: Number(number), title: `Title ${number}`, status: 'open', url: `https://github.com/o/r/pull/${number}`, sourceBranch: 'a', targetBranch: 'main' }));
+        getChecksForOrigin.mockResolvedValue({ checks: [{ id: '1', name: 'ci', status: 'failure', source: 'github-checks' }] });
+        render(<ThreadOutputsBar item={{ id: 't', title: 'T', subtitle: '', state: 'done', boundPrs: [{ workspaceId: 'ws1', number: '9' }, { workspaceId: 'ws1', number: '10' }] }} />);
+        await waitFor(() => expect(screen.getByTestId('projects-thread-pr-summary').textContent).toBe('2 open2 failing▾'));
+        fireEvent.click(screen.getByTestId('projects-thread-pr-summary'));
+        expect(screen.getAllByTestId('projects-thread-pr-summary-row').map(row => row.textContent)).toEqual([
+            expect.stringContaining('#9Title 9'), expect.stringContaining('#10Title 10'),
+        ]);
+    });
+
     it('hides CI once the PR is merged', async () => {
         getForOrigin.mockResolvedValue({ id: '9', number: 9, title: 'Fix it', status: 'merged', url: 'https://github.com/o/r/pull/9', sourceBranch: 'a', targetBranch: 'main' });
         getChecksForOrigin.mockResolvedValue({ checks: [{ id: '1', name: 'ci', status: 'failure', source: 'github-checks' }] });

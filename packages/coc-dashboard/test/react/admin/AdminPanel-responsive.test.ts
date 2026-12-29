@@ -16,6 +16,15 @@ const adminRedesignCss = readFileSync(
  * container instead.
  */
 describe('AdminPanel responsive layout inside the admin dialog', () => {
+    it('uses consistent row height and hover feedback for settings controls', () => {
+        expect(adminRedesignCss).toMatch(
+            /\.ar-row\s*\{[^}]*min-height:\s*56px[^}]*padding:\s*12px 20px/
+        );
+        expect(adminRedesignCss).toMatch(
+            /\.ar-row:hover\s*\{[^}]*background:\s*color-mix/
+        );
+    });
+
     it('keys the page-content responsive blocks off the main pane, not the viewport', () => {
         // Provider rows drop their usage bars to a second line in a narrow pane.
         expect(adminRedesignCss).toMatch(

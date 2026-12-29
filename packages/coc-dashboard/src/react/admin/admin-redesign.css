@@ -824,8 +824,12 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 14px 20px;
+  min-height: 56px;
+  padding: 12px 20px;
   border-bottom: 1px solid var(--ar-border);
+}
+.admin-redesign .ar-row:hover {
+  background: color-mix(in srgb, var(--ar-bg-hover) 55%, transparent);
 }
 /* Content placed straight in a card body lines up with the rows' inner padding. */
 .admin-redesign .ar-card-pad {

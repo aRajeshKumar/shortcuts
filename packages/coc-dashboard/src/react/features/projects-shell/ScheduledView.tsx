@@ -10,7 +10,7 @@
 
 import { useProjectListStatus } from './ProjectListStatus';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CronEntry, Schedule, ScheduleRunRecord } from '@plusplusoneplusplus/coc-shared/coc';
+import { plainChatFailure, type CronEntry, type Schedule, type ScheduleRunRecord } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientFor, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { cn } from '../../ui';
 import { formatRelativeTime } from '../../utils/format';
@@ -450,41 +450,71 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
                             const lastRun = schedule.isRunning ? undefined : schedule.lastRun;
                             // "Missed at 1:00 AM: CoC was not running" says it all; a late run says so after "ran …".
                             const missed = lastRun?.status === 'missed';
+                            const failed = lastRun?.status === 'failed';
                             const timing = lastRun ? describeRunTiming(lastRun) : null;
+                            const runSummary = [
+                                active ? timeUntil(schedule.nextRun) : '',
+                                schedule.isRunning
+                                    ? tr('projects.scheduleRunning')
+                                    : missed
+                                    ? timing
+                                    : lastRun && !failed
+                                    ? tr(LAST_RUN_TEXT[lastRun.status] ?? 'projects.runRanTime', { time: formatRelativeTime(lastRun.startedAt) })
+                                    : '',
+                                missed || failed ? '' : timing,
+                                missed || failed ? '' : plainChatFailure(lastRun?.error),
+                            ].filter(Boolean).join(' · ');
+                            const failureSummary = failed
+                                ? [
+                                    tr('projects.runFailedTime', { time: formatRelativeTime(lastRun.startedAt) }),
+                                    timing,
+                                    plainChatFailure(lastRun.error),
+                                ].filter(Boolean).join(' · ')
+                                : '';
                             return (
-                                <div key={key} data-testid="projects-scheduled-row" className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
-                                    <div className="flex min-w-0 flex-1 flex-col max-sm:basis-full">
-                                        <a
-                                            href={scheduleHash(source.selectionId, schedule.id)}
-                                            className="truncate text-[14px] font-semibold text-accent hover:underline dark:text-[#4fc3f7]"
-                                            data-testid="projects-scheduled-open-detail"
+                                <div key={key} data-testid="projects-scheduled-row" className="flex items-center gap-3 px-4 py-3 max-sm:flex-col max-sm:items-stretch max-sm:gap-2">
+                                    <div className="flex min-w-0 flex-1 items-center gap-x-3 gap-y-1 max-md:flex-col max-md:items-stretch">
+                                        <div className="flex min-w-0 flex-1 flex-col">
+                                            <a
+                                                href={scheduleHash(source.selectionId, schedule.id)}
+                                                className="truncate text-[14px] font-semibold text-accent hover:underline dark:text-[#4fc3f7]"
+                                                data-testid="projects-scheduled-open-detail"
+                                            >
+                                                {schedule.name}
+                                            </a>
+                                            <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-ink-soft dark:text-ink-dark-soft">
+                                                <span className="truncate" title={describeScheduleNextRun(schedule)}>{scheduleWhen(schedule)} · {source.name}{schedule.targetType === 'script' ? ` ${tr('projects.script')}` : ''}</span>
+                                                <ServerName source={source} testId="projects-scheduled-server" />
+                                            </span>
+                                        </div>
+                                        <span
+                                            className="line-clamp-2 min-w-0 flex-1 break-words text-[12px] leading-4 text-ink-soft dark:text-ink-dark-soft"
+                                            title={[describeScheduleNextRun(schedule), failureSummary].filter(Boolean).join('\n') || undefined}
+                                            data-testid="projects-scheduled-run-summary"
                                         >
-                                            {schedule.name}
-                                        </a>
-                                        <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-ink-soft dark:text-ink-dark-soft">
-                                            <span className="truncate" title={describeScheduleNextRun(schedule)}>{scheduleWhen(schedule)} · {source.name}{schedule.targetType === 'script' ? ` ${tr('projects.script')}` : ''}</span>
-                                            <ServerName source={source} testId="projects-scheduled-server" />
+                                            {runSummary}
+                                            {runSummary && failureSummary ? ' · ' : ''}
+                                            {failureSummary && (lastRun?.processId
+                                                ? (
+                                                    <a
+                                                        href={chatHash(source.selectionId, lastRun.processId)}
+                                                        className="font-medium text-gh-danger hover:underline dark:text-red-400"
+                                                        title={`${tr('chat.openRunChat')}: ${failureSummary}`}
+                                                        data-testid="projects-scheduled-failed-run"
+                                                    >
+                                                        {failureSummary}
+                                                    </a>
+                                                )
+                                                : <span className="font-medium text-gh-danger dark:text-red-400">{failureSummary}</span>)}
                                         </span>
                                     </div>
-                                    <span className="min-w-0 max-sm:basis-full text-[12px] leading-4 text-ink-soft dark:text-ink-dark-soft" title={describeScheduleNextRun(schedule)} data-testid="projects-scheduled-run-summary">
-                                        {[
-                                            active ? timeUntil(schedule.nextRun) : '',
-                                            schedule.isRunning
-                                                ? tr('projects.scheduleRunning')
-                                                : missed
-                                                ? timing
-                                                : lastRun
-                                                ? tr(LAST_RUN_TEXT[lastRun.status] ?? 'projects.runRanTime', { time: formatRelativeTime(lastRun.startedAt) })
-                                                : '',
-                                            missed ? '' : timing,
-                                            missed ? '' : lastRun?.error,
-                                        ].filter(Boolean).join(' · ')}
-                                    </span>
-                                    <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', STATUS_STYLE[schedule.status] ?? 'bg-hover-soft text-ink-soft dark:text-ink-dark-soft dark:bg-hover-dark-soft')}>{STATUS_TEXT[schedule.status] ?? schedule.status}</span>
-                                    <button type="button" className={button} disabled={busy === key || schedule.isRunning} onClick={() => act(entry, 'run')} data-testid="projects-scheduled-run">{tr('projects.runNow')}</button>
-                                    <button type="button" className={button} disabled={busy === key} onClick={() => act(entry, active ? 'pause' : 'resume')} data-testid="projects-scheduled-toggle">
-                                        {active ? tr('projects.pause') : tr('projects.resume')}
-                                    </button>
+                                    <div className="ml-auto flex shrink-0 items-center gap-2 max-sm:ml-0 max-sm:w-full max-sm:justify-end" data-testid="projects-scheduled-controls">
+                                        <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', STATUS_STYLE[schedule.status] ?? 'bg-hover-soft text-ink-soft dark:text-ink-dark-soft dark:bg-hover-dark-soft')}>{STATUS_TEXT[schedule.status] ?? schedule.status}</span>
+                                        <button type="button" className={button} disabled={busy === key || schedule.isRunning} onClick={() => act(entry, 'run')} data-testid="projects-scheduled-run">{tr('projects.runNow')}</button>
+                                        <button type="button" className={button} disabled={busy === key} onClick={() => act(entry, active ? 'pause' : 'resume')} data-testid="projects-scheduled-toggle">
+                                            {active ? tr('projects.pause') : tr('projects.resume')}
+                                        </button>
+                                    </div>
                                 </div>
                             );
                         })}

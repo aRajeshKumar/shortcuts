@@ -10,6 +10,13 @@ describe('plainChatFailure', () => {
         expect(plainChatFailure(text)).toBe(SANDBOX_CLOSED_MESSAGE);
     });
 
+    it('removes repeated provider and execution wrappers', () => {
+        expect(plainChatFailure('Copilot SDK error: Copilot session error: Execution failed: Request timed out'))
+            .toBe('Request timed out');
+        expect(plainChatFailure('Execution failed: Copilot session error: Permission denied'))
+            .toBe('Permission denied');
+    });
+
     it('leaves other text alone, including a missing folder outside a sandbox', () => {
         const other = 'Error: Copilot SDK error: Working directory /work/app does not exist or is not a directory.';
         expect(plainChatFailure(other)).toBe(other);

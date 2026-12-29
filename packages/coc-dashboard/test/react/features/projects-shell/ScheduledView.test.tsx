@@ -208,7 +208,15 @@ describe('ScheduledView', () => {
         list.mockImplementation(async (ws: string) => ws === 'ws-a' ? [schedule('s1', {
             name: 'Nightly',
             nextRun: new Date(Date.now() + 22 * 60 * 60_000).toISOString(),
-            lastRun: { id: 'run-1', scheduleId: 's1', startedAt: new Date(Date.now() - 2 * 60 * 60_000).toISOString(), status: 'failed', trigger: 'cron' },
+            lastRun: {
+                id: 'run-1',
+                scheduleId: 's1',
+                startedAt: new Date(Date.now() - 2 * 60 * 60_000).toISOString(),
+                status: 'failed',
+                trigger: 'cron',
+                processId: 'failed-chat',
+                error: 'Copilot SDK error: Copilot session error: Execution failed: Request timed out',
+            },
         })] : []);
         run.mockResolvedValue({});
         disable.mockResolvedValue({});
@@ -216,7 +224,19 @@ describe('ScheduledView', () => {
         await waitFor(() => expect(screen.getAllByTestId('projects-scheduled-row')).toHaveLength(1));
         expect(screen.getByText('Every day at 9:00 AM · web-app')).toBeTruthy();
         expect(screen.getByTestId('projects-scheduled-open-detail').getAttribute('href')).toBe('#scheduled/ws-a/s1');
-        expect(screen.getByTestId('projects-scheduled-run-summary').textContent).toMatch(/^in 22h · failed 2h ago$/);
+        expect(screen.getByTestId('projects-scheduled-run-summary').textContent).toMatch(/^in 22h · failed 2h ago · Request timed out$/);
+        const failedRun = screen.getByTestId('projects-scheduled-failed-run');
+        expect(failedRun.getAttribute('href')).toBe('#repos/ws-a/chats/failed-chat');
+        expect(failedRun.className).toContain('text-gh-danger');
+        expect(failedRun.textContent).not.toContain('Copilot');
+        const row = screen.getByTestId('projects-scheduled-row');
+        const controls = screen.getByTestId('projects-scheduled-controls');
+        expect(row.className).not.toContain('flex-wrap');
+        expect(row.className).toContain('max-sm:flex-col');
+        expect(row.className).toContain('max-sm:items-stretch');
+        expect(controls.className).toContain('shrink-0');
+        expect(controls.className).toContain('max-sm:w-full');
+        expect(controls.className).toContain('max-sm:justify-end');
         fireEvent.click(screen.getByTestId('projects-scheduled-run'));
         await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Started "Nightly".'));
         expect(run).toHaveBeenCalledWith('ws-a', 's1');

@@ -38,7 +38,7 @@ export function UpPill({ testId, shown, className, icon, onClick, children }: {
             type="button"
             data-testid={testId}
             className={cn(
-                'absolute top-2 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 h-9 sm:h-8 px-3 rounded-full whitespace-nowrap',
+                'absolute top-2 left-1/2 -translate-x-1/2 z-[25] flex items-center gap-1.5 h-9 sm:h-8 px-3 rounded-full whitespace-nowrap',
                 'text-xs font-medium shadow-md transition-opacity',
                 className,
                 !shown && 'invisible pointer-events-none opacity-0',

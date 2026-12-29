@@ -1909,7 +1909,8 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                         isScript
                             ? 'relative mb-1 flex min-h-[16px] flex-wrap items-center gap-1.5'
                             : cn(
-                                'turn-action-bar absolute z-20 flex flex-nowrap items-center rounded-lg p-0.5',
+                                'turn-action-bar absolute flex flex-nowrap items-center rounded-lg p-0.5',
+                                moreOpen ? 'z-30' : 'z-20',
                                 '-top-4 right-2 border border-line bg-white shadow-sm dark:border-line-dark dark:bg-panel-dark',
                                 'transition-opacity',
                                 moreOpen

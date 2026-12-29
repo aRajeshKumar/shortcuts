@@ -800,7 +800,7 @@ export function ConversationArea({
             <button
                 data-testid="scroll-to-bottom-btn"
                 className={cn(
-                    'absolute bottom-4 right-4 z-10 flex items-center justify-center w-11 h-11 sm:w-8 sm:h-8 rounded-full bg-accent text-white shadow-md hover:bg-accent-strong text-sm pointer-events-none opacity-0 transition-opacity',
+                    'absolute bottom-4 right-4 z-[25] flex items-center justify-center w-11 h-11 sm:w-8 sm:h-8 rounded-full bg-accent text-white shadow-md hover:bg-accent-strong text-sm pointer-events-none opacity-0 transition-opacity',
                     isScrolledUp && 'visible pointer-events-auto opacity-100',
                 )}
                 onClick={onScrollToBottom}

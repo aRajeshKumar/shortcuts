@@ -151,6 +151,24 @@ test.describe('chat opens pinned to the newest message', () => {
             await expect.poll(() => gap(page)).toBe(0);
             await expect(button).toBeVisible();
 
+            const message = page.locator('.chat-message').last();
+            const bar = message.getByTestId('turn-action-bar');
+            const pillBox = await button.boundingBox();
+            expect(pillBox).not.toBeNull();
+            // Align a real message action bar with the pill to exercise their stacking order.
+            await bar.evaluate((el, box) => {
+                const rect = el.getBoundingClientRect();
+                el.style.transform = `translate(${box!.x + box!.width - rect.right}px, ${box!.y - rect.top}px)`;
+            }, pillBox);
+            await page.mouse.move(pillBox!.x + pillBox!.width / 2, pillBox!.y + pillBox!.height + 8);
+            await expect(bar).toBeVisible();
+            await expect(button).toBeVisible();
+            await expect.poll(() => button.evaluate(el => {
+                const rect = el.getBoundingClientRect();
+                return el.contains(document.elementFromPoint(rect.right - 4, rect.top + rect.height / 2));
+            })).toBe(true);
+            await bar.evaluate(el => { el.style.transform = ''; });
+
             await button.click();
             const divider = page.getByTestId('unread-divider');
             await expect(divider).toBeInViewport();

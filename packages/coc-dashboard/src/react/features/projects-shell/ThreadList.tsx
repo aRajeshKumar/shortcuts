@@ -13,6 +13,7 @@ import { ListStallHint } from '../chat/StreamStallNote';
 import { ThreadStageDot } from './ThreadStateDot';
 import { isStalledByOfflineHost, useThreadHostStates, type ThreadHost, type ThreadHostState } from './threadConnection';
 import { RowMenuButton, type RowMenuItem } from './RowMenu';
+import { threadDragProps } from './threadDrag';
 import { HoverCard } from '../../shared/link-chips/PrHoverCard';
 import { ThreadPrChip, ThreadPrList, threadPrSource, type ThreadPrData } from './ThreadPrChip';
 import { useThreadRowMotion } from './threadRowMotion';
@@ -432,6 +433,7 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                             const menuItems = threadMenuItems(item, actions);
                             return (
                                 <div key={item.id} ref={motion.ref('row', item.id)} data-testid="projects-panel-thread-item"
+                                    {...(renaming === item.id ? {} : threadDragProps(item.id))}
                                     className={cn('group/thread relative flex items-start rounded-lg hover:bg-[#ececec] dark:hover:bg-hover-dark',
                                         item.id === taskId && 'bg-hover dark:bg-[#2f2f33]')}>
                                     <span ref={motion.ref('dot', item.id)} className="mt-2 flex h-5 w-7 flex-none items-center justify-center"><ThreadStageDot stage={itemStage(item)} failed={item.state === 'failed'} host={item.hostState} /></span>

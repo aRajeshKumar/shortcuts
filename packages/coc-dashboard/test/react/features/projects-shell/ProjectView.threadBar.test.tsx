@@ -134,6 +134,27 @@ describe('Projects look — thread in the center column', () => {
         expect(window.location.hash).toBe('#repos/group-p/project?thread=queue_c2');
     });
 
+    it('opens a thread dragged from the list onto the project chat header, and swaps it for one dropped on the bar', async () => {
+        const data = new Map<string, string>();
+        const dataTransfer = { get types() { return [...data.keys()]; }, setData: (type: string, value: string) => data.set(type, value), getData: (type: string) => data.get(type) ?? '' };
+        const view = renderView({});
+        await screen.findByTestId('mock-chat-detail-queue_o1');
+        const header = screen.getByTestId('projects-orchestrator-header');
+        // Anything else dragged over the header is left alone (fireEvent returns true when not prevented).
+        expect(fireEvent.dragOver(header, { dataTransfer: { types: ['Files'] } })).toBe(true);
+
+        const row = (await screen.findAllByTestId('projects-panel-thread-item')).find(el => el.textContent?.includes('Fix the export button'))!;
+        fireEvent.dragStart(row, { dataTransfer });
+        expect(fireEvent.dragOver(header, { dataTransfer })).toBe(false);
+        fireEvent.drop(header, { dataTransfer });
+        expect(window.location.hash).toBe('#repos/group-p/remote-chats/link1');
+
+        view.unmount();
+        renderView({ taskId: 'queue_c2' });
+        fireEvent.drop(screen.getByTestId('projects-thread-bar'), { dataTransfer });
+        expect(window.location.hash).toBe('#repos/group-p/remote-chats/link1');
+    });
+
     it('shows no bar when the open chat is the orchestrator', async () => {
         renderView({ taskId: 'queue_o1' });
         await waitFor(() => expect(screen.getAllByTestId('mock-chat-detail-queue_o1').length).toBeGreaterThan(0));

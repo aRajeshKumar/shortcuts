@@ -13,8 +13,11 @@ import { tr } from '../../../i18n';
 import type { ChatTopic } from '@plusplusoneplusplus/coc-api';
 import { ChatTitleIcon } from './ChatTitleIcon';
 import { RowMenuButton } from './RowMenu';
+import { threadDragProps } from './threadDrag';
 
 export interface ThreadPanelHeaderProps {
+    /** The thread's row id: its title can then be dragged to the middle column. */
+    dragId?: string;
     title: string;
     topic?: ChatTopic;
     /** The thread's stage, in the same words as the list's groups. */
@@ -65,11 +68,11 @@ function PinIcon({ filled }: { filled: boolean }) {
 
 const ICON_BUTTON = 'flex h-7 w-7 flex-none items-center justify-center rounded-md text-ink-soft no-underline hover:bg-[#ececec] hover:text-ink dark:text-ink-dark-soft dark:hover:bg-hover-dark dark:hover:text-white';
 
-export function ThreadPanelHeader({ title, topic, stage, failed = false, href, meta, onBack, outputs, location, actionsRef, pinned = false, onTogglePin, onMark, resolved = false }: ThreadPanelHeaderProps) {
+export function ThreadPanelHeader({ dragId, title, topic, stage, failed = false, href, meta, onBack, outputs, location, actionsRef, pinned = false, onTogglePin, onMark, resolved = false }: ThreadPanelHeaderProps) {
     return (
         <div className="flex flex-none flex-col gap-0.5 border-b border-line px-1.5 py-0.5 dark:border-[#2b2b2b]" data-testid="projects-panel-thread-header">
             <div className="flex min-w-0 items-center gap-x-1" data-sandbox-actions-row>
-                <div className="flex min-w-0 flex-1 items-center gap-1">
+                <div className="flex min-w-0 flex-1 items-center gap-1" {...(dragId ? threadDragProps(dragId) : {})}>
                     <button type="button" onClick={onBack} aria-label={tr('projects.backToThreads')} title={tr('projects.backToThreadsEsc')} data-testid="projects-panel-back" className={ICON_BUTTON}>
                         {BACK_ICON}
                     </button>

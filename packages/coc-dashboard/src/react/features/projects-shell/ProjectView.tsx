@@ -32,6 +32,7 @@ import { aiSelectionFromModelChoice, type ResolvedComposerAiSelection } from '..
 import { NewThreadButton, RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnPicker, SandboxSetupEditor, isLocalSandboxChat, commitCountText, remoteChatNote, runServerLabel, unpushedCommitCount, sandboxChatRoute, useRemoteProjectChats } from './RemoteProjectChats';
 import { WorkspaceOwnerContext } from '../../repos/workspaceOwnerContext';
 import { cn, Dialog } from '../../ui';
+import { THREAD_DROP_HIGHLIGHT, useThreadDrop } from './threadDrag';
 import { ChatHeaderAccessoryProvider, ChatHeaderExtraActionsProvider, type ChatHeaderExtraActions } from '../chat/ChatHeaderExtraActions';
 import { MoveIcon } from '../chat/icons/ChatMenuIcons';
 import { CanvasPanel } from '../canvas/CanvasPanel';
@@ -926,7 +927,7 @@ function ProjectThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     const threadView = open && (
         <div className="flex min-h-0 flex-1 flex-col outline-none" data-testid="projects-panel-thread" tabIndex={-1}
             onKeyDown={event => backOnEscape(event, back)}>
-            <ThreadPanelHeader title={open.title} topic={open.topic ?? openMeta?.metadataProcess?.topic} stage={itemStage(open)} failed={open.state === 'failed'} meta={openMeta} onBack={back} location={open.location}
+            <ThreadPanelHeader dragId={group ? open.id : undefined} title={open.title} topic={open.topic ?? openMeta?.metadataProcess?.topic} stage={itemStage(open)} failed={open.state === 'failed'} meta={openMeta} onBack={back} location={open.location}
                 pinned={!!open.pinnedAt} onTogglePin={rows.some(r => r.id === open.id) ? () => pinThread(open.id, !open.pinnedAt) : undefined}
                 resolved={open.resolved} onMark={actions.onMark && rows.some(r => r.id === open.id) && canResolve(open) ? () => actions.onMark!(open.id, !open.resolved) : undefined}
                 actionsRef={open.linkId ? setHeaderActions : undefined}
@@ -1220,7 +1221,9 @@ function NarrowPanelButton({ onOpen }: { onOpen: () => void }) {
  * Above a thread opened in a project's center column (where the project chat
  * normally is): which project it belongs to, its title, and a way back.
  */
-export function ProjectThreadBar({ project, title, onBack, onOpenPanel, actionsRef }: {
+export function ProjectThreadBar({ project, title, onBack, onOpenPanel, actionsRef, onDropThread }: {
+    /** Another thread dragged onto the bar takes this one's place. */
+    onDropThread?: (threadId: string) => void;
     project: ShellProject;
     title: string | null;
     onBack: () => void;
@@ -1231,8 +1234,9 @@ export function ProjectThreadBar({ project, title, onBack, onOpenPanel, actionsR
 }) {
     // On phones this is the page's top row: the menu joins it, and the chat's own header below names the thread.
     const navMenu = useHostedNavMenu();
+    const { over, dropProps } = useThreadDrop(onDropThread);
     return (
-        <nav aria-label={tr('projects.thread')} className={cn('flex min-w-0 flex-none items-center gap-1.5 border-b border-[#e5e5e5] text-[13px] dark:border-[#2b2b2b]', navMenu ? 'h-11 px-1' : 'h-9 px-2.5')} data-testid="projects-thread-bar" data-sandbox-actions-row>
+        <nav {...dropProps} aria-label={tr('projects.thread')} className={cn('flex min-w-0 flex-none items-center gap-1.5 border-b border-[#e5e5e5] text-[13px] dark:border-[#2b2b2b]', navMenu ? 'h-11 px-1' : 'h-9 px-2.5', over && THREAD_DROP_HIGHLIGHT)} data-testid="projects-thread-bar" data-sandbox-actions-row>
             {navMenu && <NavMenuButton menu={navMenu} />}
             <button type="button" onClick={onBack} aria-label={tr('projects.backToNameChat', { name: project.name })} title={tr('projects.backToNameChatEsc', { name: project.name })} data-testid="projects-thread-bar-back"
                 className="flex h-7 w-7 max-md:h-9 max-md:w-9 flex-none items-center justify-center rounded-md text-[#555] hover:bg-[#eaeaea] dark:text-[#b0b0b0] dark:hover:bg-[#2f2f2f]">
@@ -1450,10 +1454,11 @@ export function NarrowThreadsButton({ status, onOpen }: NarrowThreadsEntry) {
 }
 
 /** The project chat header: the project's icon and name, its ⋯ menu, and Settings on the right. */
-export function ProjectChatHeader({ project, menu, extra, threads }: { project: ShellProject; menu?: ProjectHeaderMenu; extra?: ProjectMenuExtra; threads?: NarrowThreadsEntry }) {
+export function ProjectChatHeader({ project, menu, extra, threads, onDropThread }: { project: ShellProject; menu?: ProjectHeaderMenu; extra?: ProjectMenuExtra; threads?: NarrowThreadsEntry; onDropThread?: (threadId: string) => void }) {
     const navMenu = useHostedNavMenu();
+    const { over, dropProps } = useThreadDrop(onDropThread);
     return (
-        <div className={cn('flex h-[52px] flex-none items-center border-b border-[#e5e5e5] dark:border-[#2b2b2b]', navMenu ? 'gap-1.5 pl-1 pr-2' : 'gap-2.5 px-3.5')} data-testid="projects-orchestrator-header">
+        <div {...dropProps} className={cn('flex h-[52px] flex-none items-center border-b border-[#e5e5e5] dark:border-[#2b2b2b]', navMenu ? 'gap-1.5 pl-1 pr-2' : 'gap-2.5 px-3.5', over && THREAD_DROP_HIGHLIGHT)} data-testid="projects-orchestrator-header">
             {navMenu && <NavMenuButton menu={navMenu} />}
             <ProjectIcon icon={project.icon} color={project.color} size="lg" className="max-[400px]:!hidden" />
             <h1 className="m-0 min-w-0 truncate text-[15px] font-medium text-ink dark:text-[#e0e0e0]">{project.name}</h1>
@@ -1532,7 +1537,7 @@ export function ProjectPausedBanner({ paused, busy, onResume }: { paused: Projec
     );
 }
 
-export function OrchestratorPane({ project, menu, threads }: { project: ShellProject; menu?: ProjectHeaderMenu; threads?: NarrowThreadsEntry }) {
+export function OrchestratorPane({ project, menu, threads, onDropThread }: { project: ShellProject; menu?: ProjectHeaderMenu; threads?: NarrowThreadsEntry; onDropThread?: (threadId: string) => void }) {
     const { members, orchestratorId, models, paused, error, reload } = useGroupMembers(project);
     const controls = useProjectRunControls(project, paused, !!orchestratorId, reload);
     let body: JSX.Element;
@@ -1584,7 +1589,7 @@ export function OrchestratorPane({ project, menu, threads }: { project: ShellPro
     }
     return (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="projects-orchestrator">
-            <ProjectChatHeader project={project} menu={menu} extra={members !== null ? controls.extra : undefined} threads={threads} />
+            <ProjectChatHeader project={project} menu={menu} extra={members !== null ? controls.extra : undefined} threads={threads} onDropThread={onDropThread} />
             {paused && <ProjectPausedBanner paused={paused} busy={controls.busy === 'resume'} onResume={() => controls.run('resume')} />}
             {controls.note && (
                 <div role={controls.note.error ? 'alert' : 'status'} data-testid="projects-run-note"
@@ -1737,6 +1742,10 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
         }
         window.location.hash = withPanelThread(projectHash(selection), threadId);
     }, [selection, centerPanelThread, setPanelOpen]);
+    // A thread dragged onto the middle column's header opens there; the new hash drops `?thread=`, so it leaves the panel.
+    const openThreadInCenter = useCallback((threadId: string) => {
+        window.location.hash = panelThreadPageHash(selection, threadId);
+    }, [selection]);
     // A chat's thread in the side panel: the Threads tab's own lookup, or (tab not mounted) the listed chats and sandbox threads.
     const panelThreadFor = (chatId: string): string | null => threadLookupRef.current?.(chatId)
         ?? (findChatForTask(chats, chatId) ? chatId : null)
@@ -1858,7 +1867,7 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
             <div ref={rowRef} className="relative flex h-full min-w-0" data-testid="projects-view" data-scope={scope.kind} onClickCapture={onChatLinkClick}>
                 <div className="flex min-w-0 flex-1 flex-col" onKeyDown={showsThread ? event => backOnEscape(event, backToProjectChat) : undefined}>
                     {scope.kind === 'project' && scope.project.baseUrl && <ProjectServerOfflineBanner project={scope.project} onRetry={listStatus.retry} />}
-                    {groupProject && showsThread && <ProjectThreadBar project={groupProject} title={centerThreadTitle} onBack={backToProjectChat} onOpenPanel={wide ? undefined : openNarrowPanel} actionsRef={remoteChatId && isMobile ? setThreadBarActions : undefined} />}
+                    {groupProject && showsThread && <ProjectThreadBar project={groupProject} title={centerThreadTitle} onBack={backToProjectChat} onDropThread={openThreadInCenter} onOpenPanel={wide ? undefined : openNarrowPanel} actionsRef={remoteChatId && isMobile ? setThreadBarActions : undefined} />}
                     {remoteChatId && scope.kind === 'project'
                         ? <RemoteChatPane key={`${remoteChatId}|${remoteChatProcessId ?? ''}`} project={scope.project} linkId={remoteChatId} processId={remoteChatProcessId} headerActions={isMobile ? threadBarActions : undefined} />
                         : taskId
@@ -1883,7 +1892,7 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
                             </ChatHeaderAccessoryProvider>}
                           </>
                         : scope.kind === 'project' && scope.project.kind === 'group'
-                        ? <OrchestratorPane project={scope.project} menu={projectMenu} threads={narrowThreads} />
+                        ? <OrchestratorPane project={scope.project} menu={projectMenu}                         threads={narrowThreads} onDropThread={openThreadInCenter} />
                         : <NewChatPane scope={scope} chats={chats} chatsLoad={chatsLoad} choices={choices} />}
                 </div>
                 {showPanel && <ResourcePanel scope={scope} chats={chats} chatsTruncated={chatsTruncated} chatsLoad={chatsLoad} taskId={taskId} panelChatId={panelChatId} choices={choices} open={wide ? panelOpen : narrowPanelOpen} onClose={wide ? () => setPanelOpen(false) : closeNarrowPanel} covers={!wide} layoutWidth={rowWidth || undefined}

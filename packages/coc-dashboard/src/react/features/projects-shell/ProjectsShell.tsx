@@ -320,7 +320,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     }), [chatsState.loaded, chatsState.error, chatsState.refresh, chatsState.total, chatsState.truncated, chatsState.loadOlder, chatsState.loadingOlder, chatsState.olderError]);
     // Chats someone resolved leave Recents; they stay in Search and their lists.
     const recents = useMemo(() => recentsState.chats.filter(chat => !isMarkedResolved(chat.summary)), [recentsState.chats]);
-    // Local projects' sandbox threads join the Inbox, wherever they run; opening the Inbox reads again at once.
+    // Every reachable server contributes its projects' threads; opening the Inbox reads again at once.
     const [inboxRead, setInboxRead] = useState<InboxReadState | undefined>(undefined);
     const inbox = useInbox(allProjects, route.kind === 'inbox', setInboxRead);
     const projectStatuses = useMemo(() => mergeProjectStatuses(feedStatuses, inbox, inboxRead?.activity), [feedStatuses, inbox, inboxRead?.activity]);
@@ -352,7 +352,8 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     if (route.kind === 'invalid') {
         main = <div role="alert" className="p-4 text-sm text-danger">{tr('layout.invalidLink')}</div>;
     } else if (route.kind === 'inbox') {
-        main = <InboxView items={inbox} projects={allProjects} read={inboxRead} unreachable={unreachable} unreadable={unreadable} />;
+        main = <InboxView items={inbox} projects={allProjects} read={inboxRead} unreachable={unreachable}
+            unreadable={[...unreadable, ...(inboxRead?.unreadableServers ?? [])]} />;
     } else if (route.kind === 'plugins') {
         main = <PluginsPage />;
     } else if (route.kind === 'messages') {

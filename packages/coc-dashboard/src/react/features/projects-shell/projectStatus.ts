@@ -93,14 +93,15 @@ export function repoCountLabel(count: number | undefined): string | null {
     return tr('projects.countRepos', { count });
 }
 
-/** Projects whose sandbox threads this computer's Inbox lists: its own projects. Remote ones list theirs on their server. */
+/** Projects whose sandbox threads the Inbox lists: local projects and projects on reachable connected servers. */
 export function inboxProjects(projects: readonly ShellProject[]): ShellProject[] {
-    return projects.filter(p => !p.baseUrl && p.kind === 'group');
+    return projects.filter(p => p.kind === 'group' && (!p.serverLabel || (!!p.baseUrl && !p.offline)));
 }
 
 /** Identifies the projects whose sandbox listings a read covers. */
 export function inboxProjectsKey(projects: readonly ShellProject[]): string {
-    return inboxProjects(projects).map(project => `${project.selectionId}\u0000${project.name}`).join('\u0001');
+    return inboxProjects(projects).map(project =>
+        `${project.selectionId}\u0000${project.name}\u0000${project.baseUrl ?? ''}\u0000${project.serverLabel ?? ''}`).join('\u0001');
 }
 
 /** True once a read that covered exactly the listed projects has ended (or failed), so their activity times will not change again. */

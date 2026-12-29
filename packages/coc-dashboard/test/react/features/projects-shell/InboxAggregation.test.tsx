@@ -14,7 +14,13 @@ import { sandboxThread, ts } from '../../../helpers/sandbox-rpc';
 const mockSummaries = vi.fn();
 vi.mock('../../../../src/react/api/cocClient', async importOriginal => ({
     ...(await importOriginal<object>()),
-    getSpaCocClient: () => ({ processes: { summaries: (...args: unknown[]) => mockSummaries(...args) } }),
+    getSpaCocClient: () => ({ options: { baseUrl: '' } }),
+    getCocClientFor: (baseUrl?: string) => ({ options: { baseUrl: baseUrl ?? '' } }),
+}));
+vi.mock('../../../../src/react/api/chatReads', () => ({
+    chatReads: (client: { options: { baseUrl: string } }) => ({
+        summaries: (query: unknown) => mockSummaries(query, client.options.baseUrl),
+    }),
 }));
 const mockSetChatResolved = vi.fn();
 vi.mock('../../../../src/react/api/chatUpdates', async importOriginal => ({
@@ -31,7 +37,11 @@ vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => 
     updateProjectThreads: (...args: unknown[]) => mockUpdateProjectThreads(...args),
 }));
 
-import { buildInbox, inboxAttentionCount, InboxView, sandboxActivity, useInbox, type InboxItem, type InboxReadState, type ProjectSandboxThreads } from '../../../../src/react/features/projects-shell/InboxView';
+import {
+    buildInbox, inboxAttentionCount, InboxView, sandboxActivity, useInbox, type InboxItem, type InboxReadState,
+    type ProjectSandboxThreads, INBOX_REFRESH_MS, INBOX_REMOTE_SETTLE_MS,
+} from '../../../../src/react/features/projects-shell/InboxView';
+import { REMOTE_READ_TIMEOUT_MS } from '../../../../src/react/features/projects-shell/ArtifactsView';
 import { inboxReadSettled, mergeProjectStatuses } from '../../../../src/react/features/projects-shell/projectStatus';
 import { buildChats, type ProcessSummaryLike, type ShellProject } from '../../../../src/react/features/projects-shell/projectsModel';
 import { panelThreads } from '../../../../src/react/features/projects-shell/ProjectView';
@@ -40,7 +50,7 @@ import { groupThreads } from '../../../../src/react/features/projects-shell/Thre
 const NOW = Date.parse('2026-12-14T06:00:00Z');
 const coc = { workspaceId: 'group-coc', selectionId: 'group-coc', name: 'CoC', kind: 'group' } as ShellProject;
 const life = { workspaceId: 'group-life', selectionId: 'group-life', name: 'My Life', kind: 'group' } as ShellProject;
-const remoteCoc = { workspaceId: 'group-coc', selectionId: 'remote:box:group-coc', name: 'CoC (box)', kind: 'group', baseUrl: 'http://box' } as ShellProject;
+const remoteCoc = { workspaceId: 'group-coc', selectionId: 'remote:box:group-coc', name: 'CoC', kind: 'group', baseUrl: 'http://box', serverLabel: 'box' } as ShellProject;
 
 type LinkInit = MessageInitShape<typeof SandboxThreadSchema>;
 
@@ -96,6 +106,16 @@ describe('buildInbox with project sandbox threads', () => {
         ]);
         expect(items.map(i => i.key)).toEqual(['group-coc|sandbox:a', 'group-life|sandbox:b', 'queue_x']);
         expect(items.map(i => i.sandbox?.project.name ?? null)).toEqual(['CoC', 'My Life', null]);
+    });
+
+    it('uses the project copy when its sandbox host also reports the chat', () => {
+        const remote = remoteLink('shared', { workspaceId: 'sandbox-shared', chatId: 'queue_shared' });
+        const items = buildInbox([
+            { summary: { id: 'queue_shared', workspaceId: 'sandbox-shared', status: 'running' }, project: remoteCoc },
+        ], NOW, [{ project: coc, links: [remote] }]);
+        expect(items.map(i => [i.key, i.sandbox?.project.selectionId])).toEqual([
+            ['group-coc|sandbox:shared', 'group-coc'],
+        ]);
     });
 
     it('lists a thread whose sandbox is still being made, after working ones', () => {
@@ -196,17 +216,119 @@ describe('buildInbox with project sandbox threads', () => {
 });
 
 describe('useInbox', () => {
-    it('reads working chats on their own page and every local project listing, not remote ones', async () => {
+    it('reads every reachable project from its owner server', async () => {
         mockSummaries.mockImplementation(async (query: { status?: string[] }) => query.status
             ? { summaries: [{ id: 'queue_old', workspaceId: 'ws-repo', status: 'running', activityAt: '2026-12-13T06:00:00Z' }] }
             : { summaries: [] });
         mockListSandboxThreads.mockImplementation(async (id: string) => id === 'group-coc' ? [remoteLink('dictation')] : [link('b')]);
         const { result } = renderHook(() => useInbox([coc, life, remoteCoc]));
-        await waitFor(() => expect(result.current).toHaveLength(3));
-        expect(result.current.map(i => i.key).sort()).toEqual(['group-coc|sandbox:dictation', 'group-life|sandbox:b', 'queue_old']);
-        expect(mockSummaries).toHaveBeenCalledWith({ status: ['running', 'queued', 'cancelling'], limit: 200 });
-        expect(mockListSandboxThreads.mock.calls.map(c => c[0]).sort()).toEqual(['group-coc', 'group-life']);
-        expect(mockGetRepoGroup).toHaveBeenCalledTimes(2);
+        await waitFor(() => expect(result.current).toHaveLength(4));
+        expect(result.current.map(i => i.key).sort()).toEqual([
+            'group-coc|sandbox:dictation',
+            'group-life|sandbox:b',
+            'queue_old',
+            'remote:box:group-coc|sandbox:dictation',
+        ]);
+        expect(mockSummaries).toHaveBeenCalledWith({ status: ['running', 'queued', 'cancelling'], limit: 200 }, expect.any(String));
+        expect(mockListSandboxThreads.mock.calls).toEqual(expect.arrayContaining([
+            ['group-coc', undefined],
+            ['group-life', undefined],
+            ['group-coc', 'http://box'],
+        ]));
+        expect(mockGetRepoGroup).toHaveBeenCalledTimes(3);
+    });
+
+    it('names an older remote server unreadable without dropping local rows', async () => {
+        mockSummaries.mockImplementation(async (query: { status?: string[] }) => query.status
+            ? { summaries: [{ id: 'queue_local', workspaceId: 'group-life', status: 'running' }] }
+            : { summaries: [] });
+        mockListSandboxThreads.mockImplementation(async (_id: string, baseUrl?: string) => {
+            if (baseUrl) throw new Error('method is not implemented');
+            return [];
+        });
+        const states: InboxReadState[] = [];
+        const { result } = renderHook(() => useInbox([life, remoteCoc], false, state => states.push(state)));
+        await waitFor(() => expect(result.current.map(i => i.key)).toEqual(['group-life|queue_local']));
+        await waitFor(() => expect(states.at(-1)?.unreadableServers).toEqual(['box']));
+        expect(states.at(-1)?.status).toBe('ready');
+    });
+
+    it('does not read an offline server and settles after a slow remote has had a short chance to answer', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        const offline = { ...remoteCoc, selectionId: 'remote:off:group-coc', baseUrl: 'http://off', serverLabel: 'off', offline: true };
+        try {
+            mockSummaries.mockImplementation(async (query: { status?: string[] }, baseUrl: string) => {
+                if (baseUrl === 'http://box') return new Promise<never>(() => {});
+                return query.status
+                    ? { summaries: [{ id: 'queue_local', workspaceId: 'group-life', status: 'running' }] }
+                    : { summaries: [] };
+            });
+            mockListSandboxThreads.mockImplementation((_id: string, baseUrl?: string) => {
+                if (baseUrl === 'http://off') throw new Error('offline server was read');
+                return Promise.resolve([]);
+            });
+            const states: InboxReadState[] = [];
+            const view = renderHook(() => useInbox([life, remoteCoc, offline], false, state => states.push(state)));
+            await waitFor(() => expect(view.result.current.map(i => i.key)).toEqual(['group-life|queue_local']));
+            expect(inboxReadSettled(states.at(-1), [life, remoteCoc, offline], false)).toBe(false);
+            await act(async () => { await vi.advanceTimersByTimeAsync(INBOX_REMOTE_SETTLE_MS); });
+            expect(inboxReadSettled(states.at(-1), [life, remoteCoc, offline], false)).toBe(true);
+            expect(states.at(-1)?.unreadableServers).toEqual([]);
+            expect(mockSummaries.mock.calls.filter(call => call[1] === 'http://box')).toHaveLength(2);
+            await act(async () => { await vi.advanceTimersByTimeAsync(REMOTE_READ_TIMEOUT_MS - INBOX_REMOTE_SETTLE_MS); });
+            expect(states.at(-1)?.unreadableServers).toEqual(['box']);
+            await act(async () => { await vi.advanceTimersByTimeAsync(INBOX_REFRESH_MS * 2 - REMOTE_READ_TIMEOUT_MS); });
+            expect(mockSummaries.mock.calls.filter(call => call[1] === 'http://box')).toHaveLength(4);
+            expect(mockListSandboxThreads).not.toHaveBeenCalledWith('group-coc', 'http://off');
+            view.unmount();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('keeps cached remote rows, count and sandboxes while opening or leaving restarts the reads', async () => {
+        mockSummaries.mockResolvedValue({ summaries: [] });
+        let hangRemote = false;
+        mockListSandboxThreads.mockImplementation((_id: string, baseUrl?: string) => {
+            if (baseUrl === 'http://box' && hangRemote) return new Promise<never>(() => {});
+            return Promise.resolve(baseUrl === 'http://box' ? [remoteLink('ask', { pendingQuestions: 1 })] : []);
+        });
+        const states: InboxReadState[] = [];
+        const view = renderHook(({ active }) => useInbox([life, remoteCoc], active, state => states.push(state)), {
+            initialProps: { active: false },
+        });
+        await waitFor(() => expect(view.result.current.map(i => i.key)).toEqual(['remote:box:group-coc|sandbox:ask']));
+        await waitFor(() => expect(states.at(-1)?.covered).toBeTruthy());
+        expect(inboxAttentionCount(view.result.current)).toBe(1);
+        expect(states.at(-1)?.sandboxes?.some(entry => entry.project.selectionId === remoteCoc.selectionId)).toBe(true);
+        const covered = states.at(-1)?.covered;
+        hangRemote = true;
+        view.rerender({ active: true });
+        expect(view.result.current.map(i => i.key)).toEqual(['remote:box:group-coc|sandbox:ask']);
+        expect(inboxAttentionCount(view.result.current)).toBe(1);
+        expect(states.at(-1)?.sandboxes?.some(entry => entry.project.selectionId === remoteCoc.selectionId)).toBe(true);
+        expect(states.at(-1)?.covered).toBe(covered);
+        view.rerender({ active: false });
+        expect(view.result.current.map(i => i.key)).toEqual(['remote:box:group-coc|sandbox:ask']);
+        expect(inboxAttentionCount(view.result.current)).toBe(1);
+        expect(states.at(-1)?.sandboxes?.some(entry => entry.project.selectionId === remoteCoc.selectionId)).toBe(true);
+    });
+
+    it('keeps a cold local failure visible beside rows from a working remote', async () => {
+        mockSummaries.mockImplementation(async (query: { status?: string[] }, baseUrl: string) => {
+            if (!baseUrl) throw new Error('local down');
+            return query.status
+                ? { summaries: [{ id: 'queue_remote', workspaceId: 'group-coc', status: 'running' }] }
+                : { summaries: [] };
+        });
+        mockListSandboxThreads.mockResolvedValue([]);
+        let read: InboxReadState | undefined;
+        const { result } = renderHook(() => useInbox([life, remoteCoc], false, state => { read = state; }));
+        await waitFor(() => expect(result.current.map(i => i.key)).toEqual(['remote:box:group-coc|queue_remote']));
+        await waitFor(() => expect(read?.status).toBe('failed'));
+        render(<InboxView items={result.current} projects={[life, remoteCoc]} read={read} />);
+        expect(screen.getByTestId('projects-inbox-error').textContent).toContain('Could not load your threads.');
+        expect(screen.getByTestId('projects-inbox-item')).toBeTruthy();
     });
 
     it('keeps a project last good listing when a read fails', async () => {
@@ -229,7 +351,7 @@ describe('useInbox', () => {
         mockListSandboxThreads.mockResolvedValue([link('ask', { chatStatus: 'completed', pendingQuestions: 1 })]);
         mockGetRepoGroup.mockResolvedValue({ threadMarks: { 'sandbox:ask': { resolved: true, at: '2026-12-14T05:59:00Z' } } });
         const { result } = renderHook(() => useInbox([coc]));
-        await waitFor(() => expect(mockGetRepoGroup).toHaveBeenCalledWith('group-coc'));
+        await waitFor(() => expect(mockGetRepoGroup).toHaveBeenCalledWith('group-coc', undefined));
         await new Promise(r => setTimeout(r, 0));
         expect(result.current).toEqual([]);
     });
@@ -323,6 +445,18 @@ describe('InboxView sandbox rows', () => {
         expect(retry).toHaveBeenCalled();
     });
 
+    it('opens and resolves a remote project thread on its owner server', async () => {
+        const [remoteItem] = buildInbox([], NOW, [{ project: remoteCoc, links: [remoteLink('dictation')] }]);
+        mockUpdateProjectThreads.mockResolvedValue({});
+        const retry = vi.fn();
+        render(<InboxView items={[remoteItem]} projects={[remoteCoc]} read={{ status: 'ready', retry }} />);
+        expect(screen.getByTestId('projects-inbox-owner').textContent).toBe('CoC on box');
+        expect(screen.getByTestId('projects-inbox-item').getAttribute('href')).toBe('#repos/remote%3Abox%3Agroup-coc/remote-chats/dictation');
+        await act(async () => { fireEvent.click(screen.getByTestId('projects-inbox-resolve')); });
+        expect(mockUpdateProjectThreads).toHaveBeenCalledWith('group-coc', { threadId: 'sandbox:dictation', resolved: true }, 'http://box');
+        expect(retry).toHaveBeenCalledWith('http://box');
+    });
+
     it('hides a row immediately and lets it return after a refresh and reopen', async () => {
         let finish!: () => void;
         mockUpdateProjectThreads.mockReturnValue(new Promise<void>(resolve => { finish = resolve; }));
@@ -407,6 +541,7 @@ describe('Inbox row details, as the Threads panel shows them', () => {
             expect(screen.getByTestId('projects-inbox-time').textContent).toBe('2h');
             const prs = screen.getByTestId('projects-inbox-prs');
             expect(prs.textContent).toContain('#42');
+            expect(prs.firstElementChild).toHaveClass('sm:w-[80px]');
             // The chips sit outside the row link, so they open their own cards.
             expect(screen.getByTestId('projects-inbox-item').contains(prs)).toBe(false);
         } finally {

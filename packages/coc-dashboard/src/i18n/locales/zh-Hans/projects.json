@@ -55,7 +55,7 @@
     "thisComputer": "此电脑",
     "sandboxOnServer": "{{value}} 上的沙盒",
     "inbox": "收件箱",
-    "threadsThatNeedYouFailedIn": "需要你处理、最近一天内失败、正在工作，或已完成但有提交未推送的线程，涵盖此电脑上的所有项目，无论其沙盒在哪里运行。",
+    "threadsThatNeedYouFailedIn": "需要你处理、最近一天内失败、正在工作，或已完成但有提交未推送的线程，涵盖此电脑和已连接服务器上的所有项目。",
     "couldNotResolveTheThread": "无法将线程标记为已解决。",
     "couldNotLoadYourThreads": "无法加载你的线程。",
     "tryAgain": "重试",

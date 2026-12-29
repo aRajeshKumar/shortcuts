@@ -37,7 +37,7 @@ vi.mock('../../../../src/react/api/serverChanges', () => ({
 }));
 
 import { formatResidualTasksStatus } from '@plusplusoneplusplus/coc-shared/coc';
-import { feedProjectStatus, mergeProjectStatuses, projectStatusParts, repoCountLabel } from '../../../../src/react/features/projects-shell/projectStatus';
+import { feedProjectStatus, inboxProjects, mergeProjectStatuses, projectStatusParts, repoCountLabel } from '../../../../src/react/features/projects-shell/projectStatus';
 import { ProjectActivityFeed } from '../../../../src/react/features/projects-shell/ProjectActivityFeed';
 
 const row = (section: 'running' | 'queued' | 'history', item: Record<string, unknown>) =>
@@ -106,6 +106,17 @@ describe('mergeProjectStatuses', () => {
         expect(merged.get('group-a')).toEqual({ working: 2, needsYou: 1, queued: 0, lastActivityAt: '2026-03-01T00:00:00Z', repoCount: 2 });
         expect(merged.get('group-b')).toEqual({ working: 0, needsYou: 0, queued: 0, lastActivityAt: '2026-04-01T00:00:00Z' });
         expect(feeds.get('group-a')!.working).toBe(1);
+    });
+});
+
+describe('inboxProjects', () => {
+    it('includes reachable projects from every server and skips repos and offline remotes', () => {
+        expect(inboxProjects([
+            project('group-local'),
+            project('repo-local', { kind: 'repo' }),
+            project('remote:box:group-r', { workspaceId: 'group-r', baseUrl: 'http://box', serverLabel: 'box' }),
+            project('remote:off:group-o', { workspaceId: 'group-o', baseUrl: 'http://off', serverLabel: 'off', offline: true }),
+        ]).map(p => p.selectionId)).toEqual(['group-local', 'remote:box:group-r']);
     });
 });
 

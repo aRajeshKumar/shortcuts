@@ -7,15 +7,27 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 
 const summaries = vi.fn();
-vi.mock('../../../../src/react/api/cocClient', () => ({ getSpaCocClient: () => ({}) }));
-vi.mock('../../../../src/react/api/chatReads', () => ({ chatReads: () => ({ summaries }) }));
+vi.mock('../../../../src/react/api/cocClient', () => ({
+    getSpaCocClient: () => ({ options: { baseUrl: '' } }),
+    getCocClientFor: (baseUrl?: string) => ({ options: { baseUrl: baseUrl ?? '' } }),
+}));
+vi.mock('../../../../src/react/api/chatReads', () => ({
+    chatReads: (client: { options: { baseUrl: string } }) => ({
+        summaries: (query: unknown) => summaries(query, client.options.baseUrl),
+    }),
+}));
 vi.mock('../../../../src/react/repos/repoGroupService', () => ({ listSandboxThreads: vi.fn(async () => []) }));
 
 import { serverChangesFake, emitServerChange } from '../../../helpers/server-changes';
-import { InboxView, useInbox, type InboxReadState, INBOX_REFRESH_MS, INBOX_SIGNAL_GAP_MS, INBOX_SIGNALLED_REFRESH_MS } from '../../../../src/react/features/projects-shell/InboxView';
+import {
+    InboxView, useInbox, type InboxReadState, INBOX_REFRESH_MS, INBOX_REMOTE_BACKGROUND_SIGNAL_GAP_MS,
+    INBOX_SIGNAL_GAP_MS, INBOX_SIGNALLED_REFRESH_MS,
+} from '../../../../src/react/features/projects-shell/InboxView';
+import type { ShellProject } from '../../../../src/react/features/projects-shell/projectsModel';
 
 // Two summaries reads (recent + working) per load.
 const loads = () => summaries.mock.calls.length / 2;
+const remoteLoads = () => summaries.mock.calls.filter(call => call[1] === 'http://box').length / 2;
 
 describe('useInbox with server change signals', () => {
     beforeEach(() => {
@@ -48,6 +60,29 @@ describe('useInbox with server change signals', () => {
         expect(loads()).toBe(3);
     });
 
+    it('spaces a remote server signal by 15 seconds while the Inbox is in the background', async () => {
+        serverChangesFake.live = true;
+        const remote = {
+            workspaceId: 'group-r', selectionId: 'remote:box:group-r', name: 'Remote', kind: 'group',
+            baseUrl: 'http://box', serverLabel: 'box',
+        } as ShellProject;
+        renderHook(() => useInbox([remote], false));
+        await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+        expect(remoteLoads()).toBe(1);
+        await act(async () => { await vi.advanceTimersByTimeAsync(INBOX_REMOTE_BACKGROUND_SIGNAL_GAP_MS); });
+        await act(async () => { emitServerChange('chats', [], [], 'http://box'); await vi.advanceTimersByTimeAsync(0); });
+        expect(remoteLoads()).toBe(2);
+        await act(async () => {
+            emitServerChange('chats', [], [], 'http://box');
+            await vi.advanceTimersByTimeAsync(INBOX_SIGNAL_GAP_MS);
+        });
+        expect(remoteLoads()).toBe(2);
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(INBOX_REMOTE_BACKGROUND_SIGNAL_GAP_MS - INBOX_SIGNAL_GAP_MS);
+        });
+        expect(remoteLoads()).toBe(3);
+    });
+
     it('does not say nothing needs you when the first read failed, and recovers on Try again', async () => {
         summaries.mockRejectedValue(new Error('Failed to fetch'));
         let read: InboxReadState | undefined;
@@ -62,6 +97,13 @@ describe('useInbox with server change signals', () => {
         expect(read?.status).toBe('ready');
         view.rerender(<InboxView items={result.current} projects={[]} read={read} />);
         expect(screen.getByText('Nothing needs you right now.')).toBeTruthy();
+    });
+
+    it('calls Try again without passing its click event as a server URL', () => {
+        const retry = vi.fn();
+        render(<InboxView items={[]} projects={[]} read={{ status: 'failed', retry }} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+        expect(retry).toHaveBeenCalledWith();
     });
 
     it('names an offline server with the Servers link and an unreadable one as could not read', () => {

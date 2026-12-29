@@ -1,5 +1,5 @@
 /**
- * Inbox rows for chats in this computer's sandboxes open as sandbox threads
+ * Inbox rows for chats in any connected computer's sandboxes open as sandbox threads
  * of the project whose links name the sandbox (no sandbox hosting needed).
  * Unlinked sandbox chats navigate to their own address for lookup by the shell.
  */
@@ -9,9 +9,11 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 
 const mockResolve = vi.fn();
 vi.mock('../../../../src/react/api/chatUpdates', () => ({
+    chatTargetForClient: vi.fn(),
     setChatResolved: (...args: unknown[]) => mockResolve(...args),
 }));
 vi.mock('../../../../src/react/api/cocClient', () => ({
+    getCocClientFor: () => ({}),
     getSpaCocClient: () => ({}),
 }));
 const mockListSandboxThreads = vi.fn();
@@ -24,7 +26,7 @@ import type { ShellProject } from '../../../../src/react/features/projects-shell
 
 const coc = { workspaceId: 'group-coc', selectionId: 'group-coc', name: 'CoC', kind: 'group' } as unknown as ShellProject;
 const other = { workspaceId: 'group-x', selectionId: 'group-x', name: 'X', kind: 'group' } as unknown as ShellProject;
-const remote = { workspaceId: 'group-r', selectionId: 'remote:s:group-r', name: 'R', kind: 'group', baseUrl: 'http://r' } as unknown as ShellProject;
+const remote = { workspaceId: 'group-r', selectionId: 'remote:s:group-r', name: 'R', kind: 'group', baseUrl: 'http://r', serverLabel: 's' } as unknown as ShellProject;
 const summary = (id: string, workspaceId: string) => ({ id, workspaceId, title: `Chat ${id}` }) as never;
 
 beforeEach(() => {
@@ -41,8 +43,7 @@ describe('resolveSandboxInboxHref', () => {
             : [{ id: 'linkX', sandboxId: 'sb9', workspaceId: 'sandbox-sb9', chatId: 'queue_9' }]);
         expect(await resolveSandboxInboxHref(summary('queue_1', 'sandbox-sb1'), [other, coc, remote])).toBe('#repos/group-coc/remote-chats/link1');
         expect(await resolveSandboxInboxHref(summary('queue_2', 'sandbox-sb1'), [other, coc])).toBe('#repos/group-coc/remote-chats/link1/queue_2');
-        // Remote projects' links live on their servers, not here.
-        expect(mockListSandboxThreads).not.toHaveBeenCalledWith('group-r');
+        expect(mockListSandboxThreads).toHaveBeenCalledWith('group-r', 'http://r');
     });
 
     it('returns null only when no project links the sandbox', async () => {
@@ -84,7 +85,7 @@ describe('InboxView', () => {
         const retry = vi.fn();
         render(<InboxView items={items} projects={[coc]} read={{ status: 'ready', retry }} />);
         await act(async () => { fireEvent.click(screen.getByTestId('projects-inbox-resolve')); });
-        expect(mockResolve).toHaveBeenCalledWith('queue_1', true);
+        expect(mockResolve).toHaveBeenCalledWith('queue_1', true, undefined);
         expect(retry).toHaveBeenCalled();
     });
 });

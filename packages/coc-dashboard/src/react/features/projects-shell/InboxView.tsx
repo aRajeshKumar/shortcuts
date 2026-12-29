@@ -1,13 +1,12 @@
 /**
  * Inbox — threads that need you (an unanswered question) or failed in the last day, plus what is working now, across
- * every project on this computer.
+ * every project on this computer and connected servers.
  *
  * Two sources, merged into one list:
- *   - this server's chats (`processes.summaries`), and
- *   - each local project's sandbox threads, read the same way its Threads panel reads them (`remote-chats`). Those
- *     threads may run on this computer or on a remote server, whose chats this server's process list never holds. A
- *     chat in a sandbox here that a project lists comes from the project's listing only, so it shows once, under the
- *     project's name.
+ *   - each server's chats (`processes.summaries`), and
+ *   - each project owner's sandbox threads, read the same way its Threads panel reads them (`remote-chats`).
+ *     A sandbox host's chat that its project also lists comes from the project listing only, so it shows once, under
+ *     the project's name.
  */
 
 import { inboxProjects, inboxProjectsKey } from './projectStatus';
@@ -16,12 +15,12 @@ import { chatReads } from '../../api/chatReads';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SandboxThread } from '@plusplusoneplusplus/coc-api';
 import type { AIProcessStatus } from '@plusplusoneplusplus/coc-shared/coc';
-import { getSpaCocClient } from '../../api/cocClient';
-import { setChatResolved } from '../../api/chatUpdates';
+import { getCocClientFor, getSpaCocClient } from '../../api/cocClient';
+import { chatTargetForClient, setChatResolved } from '../../api/chatUpdates';
 import { isRepoGroupWorkspaceId } from '../../repos/virtualWorkspaceIds';
 import { startProjectThread } from './projectActions';
 import { ResolveTasksDialog, type ResolveTasksAsk } from './ResolveTasksDialog';
-import { UnreadableServers, splitServerNames } from './ArtifactsView';
+import { REMOTE_READ_TIMEOUT_MS, UnreadableServers, splitServerNames } from './ArtifactsView';
 import { ThreadStateBadge } from './ThreadStateDot';
 import { getRepoGroup, listSandboxThreads, updateProjectThreads, type ProjectThreadsState } from '../../repos/repoGroupService';
 import { notPushedLine, panelThreads, threadStatusLine } from './ProjectView';
@@ -37,10 +36,33 @@ export const INBOX_REFRESH_MS = 10000;
 export const INBOX_SIGNALLED_REFRESH_MS = 30_000;
 /** Least time between two signalled re-reads. */
 export const INBOX_SIGNAL_GAP_MS = 3_000;
+/** Remote servers signal through a tunnel less often while the Inbox is not open. */
+export const INBOX_REMOTE_BACKGROUND_SIGNAL_GAP_MS = 15_000;
+/** A remote may keep loading after project cards are allowed to settle. */
+export const INBOX_REMOTE_SETTLE_MS = 2_000;
 export const INBOX_LIMIT = 200;
 const FAILED_WINDOW_MS = 24 * 60 * 60 * 1000;
 /** Statuses read on their own, so a long-running chat is never pushed off the recent page. */
 const WORKING_STATUSES: AIProcessStatus[] = ['running', 'queued', 'cancelling'];
+
+function remoteTimeout<T>(read: Promise<T>, enabled: boolean): Promise<T> {
+    if (!enabled) return read;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('timed out')), REMOTE_READ_TIMEOUT_MS);
+    });
+    return Promise.race([read, timeout]).finally(() => clearTimeout(timer));
+}
+
+interface ServerRead {
+    summaries: InboxSummary[];
+    sandboxes: ProjectSandboxThreads[];
+    failed: boolean;
+    /** At least one read has succeeded; a later failure keeps that good data. */
+    succeeded: boolean;
+    unreadable: boolean;
+    label?: string;
+}
 
 export interface InboxItem {
     /** Row key, unique across the Inbox. */
@@ -61,9 +83,11 @@ export interface InboxItem {
     fixLink?: ThreadItem['fixLink'];
     /** Its tasks that still wait. */
     upNext?: ThreadItem['upNext'];
-    /** A chat on this server. */
+    /** A chat on its project's server, or on this server outside a project. */
     summary?: ProcessSummaryLike;
-    /** A thread in one of a local project's sandboxes, on this computer or a remote server. */
+    /** The project that owns a summary chat; set for rows read from connected servers. */
+    project?: ShellProject;
+    /** A thread in one of a project's sandboxes, on this computer or a remote server. */
     sandbox?: InboxSandboxThread;
 }
 
@@ -78,7 +102,7 @@ export interface InboxSandboxThread {
     where: string;
 }
 
-/** One local project's sandbox threads, and its Resolve marks when they matter. */
+/** One project's sandbox threads, and its Resolve marks when they matter. */
 export interface ProjectSandboxThreads {
     project: ShellProject;
     links: readonly SandboxThread[];
@@ -107,15 +131,27 @@ export function sandboxWhere(link: SandboxThread): string {
 }
 
 /** Inbox rows: needs-you first, then failed (last day), working, queued; newest activity first within each. */
-export function buildInbox(summaries: readonly ProcessSummaryLike[], now = Date.now(), projects: readonly ProjectSandboxThreads[] = []): InboxItem[] {
-    const listedHere = new Set(projects.flatMap(p => p.links.filter(isLocalSandboxChat).map(link => link.workspaceId)));
+export interface InboxSummary {
+    summary: ProcessSummaryLike;
+    project?: ShellProject;
+}
+
+function inboxSummary(value: ProcessSummaryLike | InboxSummary): InboxSummary {
+    return 'summary' in value ? value : { summary: value };
+}
+
+export function buildInbox(summaries: readonly (ProcessSummaryLike | InboxSummary)[], now = Date.now(), projects: readonly ProjectSandboxThreads[] = []): InboxItem[] {
+    const listedHere = new Set(projects.flatMap(p => p.links.map(link => link.workspaceId)));
     const items: InboxItem[] = [];
     const seen = new Set<string>();
-    for (const summary of summaries) {
-        if (seen.has(summary.id)) continue;
-        seen.add(summary.id);
+    for (const value of summaries) {
+        const { summary, project } = inboxSummary(value);
+        const key = project ? `${project.selectionId}|${summary.id}` : summary.id;
+        if (seen.has(key)) continue;
+        seen.add(key);
         if (summary.archived || listedHere.has(summary.workspaceId ?? '') || isThreadResolved(summaryStageInput(summary))) continue;
-        items.push({ key: summary.id, title: chatTitle(summary), state: threadState(summary), activityAt: summary.activityAt ?? summary.startTime, preview: threadStatusLine(summary), summary, ...(summary.upNextCount ? { upNext: { chatId: summary.id, count: summary.upNextCount } } : {}) });
+        items.push({ key, title: chatTitle(summary), state: threadState(summary), activityAt: summary.activityAt ?? summary.startTime, preview: threadStatusLine(summary), summary,
+            ...(project ? { project } : {}), ...(summary.upNextCount ? { upNext: { chatId: summary.id, count: summary.upNextCount } } : {}) });
     }
     for (const { project, links, threads } of projects) {
         const byId = new Map(links.map(link => [link.id, link]));
@@ -160,11 +196,11 @@ export function sandboxActivity(projects: readonly ProjectSandboxThreads[]): Map
     return out;
 }
 
-/** One local project's sandbox threads, from this server (which asks each sandbox's server). */
+/** One project's sandbox threads, from its owning server (which asks each sandbox's server). */
 export async function loadProjectSandboxThreads(project: ShellProject): Promise<ProjectSandboxThreads> {
-    const links = await listSandboxThreads(project.workspaceId);
+    const links = await listSandboxThreads(project.workspaceId, project.baseUrl);
     if (!links.length) return { project, links };
-    const threads = await getRepoGroup(project.workspaceId)
+    const threads = await getRepoGroup(project.workspaceId, project.baseUrl)
         .then(details => ({ adoptedAt: details.adoptedAt, threadMarks: details.threadMarks }))
         .catch(() => undefined);
     return threads ? { project, links, threads } : { project, links };
@@ -177,13 +213,15 @@ export async function loadProjectSandboxThreads(project: ShellProject): Promise<
 export interface InboxReadState {
     /** `loading` until the first read ends; `failed` while the recent-threads read fails and nothing was read yet. */
     status: 'loading' | 'ready' | 'failed';
-    retry: () => void | Promise<void>;
+    retry: (baseUrl?: string) => void | Promise<void>;
     /** Newest sandbox thread activity per project selection id, from the last read. */
     activity?: ReadonlyMap<string, string>;
     /** The projects (`inboxProjectsKey`) the read that ended covered; compare with the current list before trusting `activity`. */
     covered?: string;
     /** The last read's sandbox thread listings, one per project (the sidebar's pinned sandbox threads come from them). */
     sandboxes?: readonly ProjectSandboxThreads[];
+    /** Online connected servers whose Inbox read failed. */
+    unreadableServers?: readonly string[];
 }
 
 export function useInbox(projects: readonly ShellProject[] = [], active = false, onState?: (state: InboxReadState) => void): InboxItem[] {
@@ -192,64 +230,144 @@ export function useInbox(projects: readonly ShellProject[] = [], active = false,
     const [activity, setActivity] = useState<ReadonlyMap<string, string> | undefined>(undefined);
     const [covered, setCovered] = useState<string | undefined>(undefined);
     const [sandboxes, setSandboxes] = useState<readonly ProjectSandboxThreads[] | undefined>(undefined);
-    const reloadRef = useRef<() => void>(() => {});
-    const refreshWaiters = useRef<Array<() => void>>([]);
-    const retry = useCallback(() => new Promise<void>(resolve => {
-        refreshWaiters.current.push(resolve);
-        reloadRef.current();
-    }), []);
+    const [unreadableServers, setUnreadableServers] = useState<readonly string[]>([]);
+    const reloadRef = useRef<(baseUrl?: string) => Promise<void>>(async () => {});
+    const retry = useCallback((baseUrl?: string) => reloadRef.current(baseUrl), []);
     const onStateRef = useRef(onState);
     onStateRef.current = onState;
-    useEffect(() => { onStateRef.current?.({ status, retry, activity, covered, sandboxes }); }, [status, retry, activity, covered, sandboxes]);
+    useEffect(() => { onStateRef.current?.({ status, retry, activity, covered, sandboxes, unreadableServers }); },
+        [status, retry, activity, covered, sandboxes, unreadableServers]);
     const owners = useMemo(() => inboxProjects(projects), [projects]);
     const ownersKey = inboxProjectsKey(projects);
     const ownersRef = useRef(owners);
     ownersRef.current = owners;
     const lastGood = useRef(new Map<string, ProjectSandboxThreads>());
+    const serverReads = useRef(new Map<string, ServerRead>());
     useEffect(() => {
         let live = true;
-        const load = async () => {
-            const waiters = refreshWaiters.current.splice(0);
+        const byServer = new Map<string, { baseUrl?: string; label?: string; projects: ShellProject[] }>();
+        for (const project of ownersRef.current) {
+            const key = project.baseUrl ?? '';
+            const server = byServer.get(key) ?? { baseUrl: project.baseUrl, label: project.serverLabel, projects: [] };
+            server.projects.push(project);
+            byServer.set(key, server);
+        }
+        const projectIds = new Set(ownersRef.current.map(project => project.selectionId));
+        for (const id of [...lastGood.current.keys()]) {
+            if (!projectIds.has(id)) lastGood.current.delete(id);
+        }
+        if (!byServer.has('')) byServer.set('', { projects: [] });
+        const reads = serverReads.current;
+        for (const key of [...reads.keys()]) {
+            if (!byServer.has(key)) reads.delete(key);
+        }
+        for (const [key, read] of reads) {
+            const server = byServer.get(key)!;
+            const projects = new Map(server.projects.map(project => [project.selectionId, project]));
+            read.summaries = read.summaries.flatMap(({ summary, project }) => {
+                if (!project) return key === '' ? [{ summary }] : [];
+                const current = projects.get(project.selectionId);
+                return current ? [{ summary, project: current }] : [];
+            });
+            read.sandboxes = read.sandboxes.flatMap(entry => {
+                const project = projects.get(entry.project.selectionId);
+                return project ? [{ ...entry, project }] : [];
+            });
+            read.label = server.label;
+        }
+        const completed = new Set<string>();
+        let remoteGraceEnded = false;
+        const feeds = new Map<string, ReturnType<typeof startLiveRead>>();
+        const waiters = new Map<string, Array<() => void>>();
+        const publish = () => {
+            if (!live) return;
+            const all = [...reads.values()];
+            const summaries = all.flatMap(read => read.summaries);
+            const listed = all.flatMap(read => read.sandboxes);
+            const failed = all.filter(read => read.unreadable && read.label).map(read => read.label!);
+            const nextItems = buildInbox(summaries, Date.now(), listed);
+            setItems(nextItems);
+            setActivity(sandboxActivity(listed));
+            setSandboxes(listed);
+            setUnreadableServers([...new Set(failed)].sort((a, b) => a.localeCompare(b)));
+            const remotesEnded = [...byServer.keys()].filter(key => key !== '').every(key => completed.has(key));
+            if (completed.has('') && (remotesEnded || remoteGraceEnded)) setCovered(inboxProjectsKey(ownersRef.current));
+            const local = reads.get('');
+            const localColdFailure = local?.failed && !local.succeeded;
+            setStatus(localColdFailure ? 'failed' : !local?.succeeded && !completed.has('') ? 'loading' : 'ready');
+        };
+        const load = async (key: string, server: { baseUrl?: string; label?: string; projects: ShellProject[] }) => {
+            const completing = waiters.get(key)?.splice(0) ?? [];
+            const previous = reads.get(key);
             try {
-                const processes = chatReads(getSpaCocClient());
-                const current = ownersRef.current;
-                const [recent, working, sandboxes] = await Promise.all([
+                const client = getCocClientFor(server.baseUrl);
+                const processes = chatReads(client);
+                const [recent, working, sandboxReads] = await remoteTimeout(Promise.all([
                     processes.summaries({ limit: INBOX_LIMIT }),
                     processes.summaries({ status: WORKING_STATUSES, limit: INBOX_LIMIT }).catch(() => null),
-                    Promise.all(current.map(project => loadProjectSandboxThreads(project)
-                        .then(found => { lastGood.current.set(project.selectionId, found); return found; })
+                    Promise.all(server.projects.map(project => loadProjectSandboxThreads(project)
+                        .then(found => {
+                            lastGood.current.set(project.selectionId, found);
+                            return { found, failed: false };
+                        })
                         .catch(() => {
                             const kept = lastGood.current.get(project.selectionId);
-                            return kept ? { ...kept, project } : null;
+                            return { found: kept ? { ...kept, project } : null, failed: true };
                         }))),
-                ]);
+                ]), !!server.baseUrl);
                 if (!live) return;
+                const projectByWorkspace = new Map(server.projects.map(project => [project.workspaceId, project]));
                 const summaries = [...(working?.summaries ?? []), ...recent.summaries] as unknown as ProcessSummaryLike[];
-                const listed = sandboxes.filter((s): s is ProjectSandboxThreads => s !== null);
-                setItems(buildInbox(summaries, Date.now(), listed));
-                setActivity(sandboxActivity(listed));
-                setSandboxes(listed);
-                setCovered(inboxProjectsKey(current));
-                setStatus('ready');
+                const owned = server.baseUrl ? summaries.flatMap(summary => {
+                    const project = projectByWorkspace.get(summary.workspaceId ?? '');
+                    return project ? [{ summary, project }] : [];
+                }) : summaries.map(summary => {
+                    const project = projectByWorkspace.get(summary.workspaceId ?? '');
+                    return project ? { summary, project } : { summary };
+                });
+                const listed = sandboxReads.map(read => read.found).filter((s): s is ProjectSandboxThreads => s !== null);
+                reads.set(key, {
+                    summaries: owned, sandboxes: listed, failed: false, succeeded: true,
+                    unreadable: sandboxReads.some(read => read.failed), label: server.label,
+                });
+                completed.add(key);
+                publish();
             } catch {
-                // Keep the last good list; with none, say the read failed.
-                if (live) {
-                    setStatus(prev => (prev === 'ready' ? prev : 'failed'));
-                    setCovered(inboxProjectsKey(ownersRef.current));
-                }
+                if (!live) return;
+                reads.set(key, previous ? { ...previous, failed: true, unreadable: true, label: server.label } :
+                    { summaries: [], sandboxes: [], failed: true, succeeded: false, unreadable: true, label: server.label });
+                completed.add(key);
+                publish();
             } finally {
-                waiters.forEach(resolve => resolve());
+                completing.forEach(resolve => resolve());
             }
         };
-        const inbox = startLiveRead({
-            read: load, everyMs: INBOX_REFRESH_MS,
-            signals: { client: getSpaCocClient(), topics: ['chats', 'sandboxes'], gapMs: INBOX_SIGNAL_GAP_MS, everyMs: INBOX_SIGNALLED_REFRESH_MS },
-        });
-        reloadRef.current = inbox.refresh;
+        for (const [key, server] of byServer) {
+            const client = server.baseUrl ? getCocClientFor(server.baseUrl) : getSpaCocClient();
+            const inbox = startLiveRead({
+                read: () => load(key, server), everyMs: INBOX_REFRESH_MS,
+                signals: {
+                    client, topics: ['chats', 'sandboxes'],
+                    gapMs: server.baseUrl && !active ? INBOX_REMOTE_BACKGROUND_SIGNAL_GAP_MS : INBOX_SIGNAL_GAP_MS,
+                    everyMs: INBOX_SIGNALLED_REFRESH_MS,
+                },
+            });
+            feeds.set(key, inbox);
+        }
+        const settle = setTimeout(() => {
+            remoteGraceEnded = true;
+            publish();
+        }, INBOX_REMOTE_SETTLE_MS);
+        publish();
+        reloadRef.current = baseUrl => Promise.all([...feeds].filter(([key]) => baseUrl === undefined || key === baseUrl).map(([key, feed]) => new Promise<void>(resolve => {
+            waiters.set(key, [...(waiters.get(key) ?? []), resolve]);
+            feed.refresh();
+        }))).then(() => undefined);
         return () => {
             live = false;
-            inbox.stop();
-            refreshWaiters.current.splice(0).forEach(resolve => resolve());
+            clearTimeout(settle);
+            for (const feed of feeds.values()) feed.stop();
+            for (const pending of waiters.values()) pending.splice(0).forEach(resolve => resolve());
         };
     }, [ownersKey, active]);
     return items;
@@ -258,16 +376,15 @@ export function useInbox(projects: readonly ShellProject[] = [], active = false,
 const SANDBOX_WORKSPACE_PREFIX = 'sandbox-';
 
 /**
- * Where an Inbox row for a chat in one of this computer's sandboxes opens. The chat's own workspace (`sandbox-<id>`)
- * is not a project, so it opens as a sandbox thread of the project that started it: the local project whose sandbox
- * chat links name that workspace. Null when no project links it; failed reads are reported to the caller.
+ * Where an Inbox row for a chat in a sandbox opens. The chat's own workspace (`sandbox-<id>`) is not a project, so it
+ * opens as a sandbox thread of the project that started it. Null when no project links it; failed reads are reported.
  */
 export async function resolveSandboxInboxHref(summary: ProcessSummaryLike, projects: readonly ShellProject[]): Promise<string | null> {
     const workspaceId = summary.workspaceId ?? '';
     if (!workspaceId.startsWith(SANDBOX_WORKSPACE_PREFIX)) return null;
     const sandboxId = workspaceId.slice(SANDBOX_WORKSPACE_PREFIX.length);
     const found = await Promise.allSettled(inboxProjects(projects).map(async project => {
-        const link = (await listSandboxThreads(project.workspaceId))
+        const link = (await listSandboxThreads(project.workspaceId, project.baseUrl))
             .find(chat => chat.workspaceId === workspaceId || chat.sandboxId === sandboxId);
         return link ? remoteChatHash(project.selectionId, link.id, link.chatId === summary.id ? undefined : summary.id) : null;
     }));
@@ -285,7 +402,7 @@ function resolveItem(item: InboxItem): Promise<unknown> {
         const { project, threadId } = item.sandbox;
         return updateProjectThreads(project.workspaceId, { threadId, resolved: true }, project.baseUrl);
     }
-    return setChatResolved(item.summary!.id, true);
+    return setChatResolved(item.summary!.id, true, item.project ? chatTargetForClient(getCocClientFor(item.project.baseUrl)) : undefined);
 }
 
 export function InboxView({ items, projects, read, unreachable = [], unreadable = [] }: {
@@ -308,7 +425,7 @@ export function InboxView({ items, projects, read, unreachable = [], unreadable 
         void (async () => {
             try {
                 await resolveItem(item);
-                await read?.retry();
+                await read?.retry((item.sandbox?.project ?? item.project)?.baseUrl ?? '');
             } catch {
                 setResolveError(true);
             } finally {
@@ -317,8 +434,9 @@ export function InboxView({ items, projects, read, unreachable = [], unreadable 
         })();
     };
     const askAboutTasks = (item: InboxItem, tasks: NonNullable<InboxItem['upNext']>) => {
-        const owner = item.sandbox?.project.workspaceId ?? item.summary?.workspaceId;
-        const startThread = isRepoGroupWorkspaceId(owner) ? (text: string) => startProjectThread(owner!, text, item.sandbox?.project.baseUrl) : undefined;
+        const project = item.sandbox?.project ?? item.project;
+        const owner = project?.workspaceId ?? item.summary?.workspaceId;
+        const startThread = isRepoGroupWorkspaceId(owner) ? (text: string) => startProjectThread(owner!, text, project?.baseUrl) : undefined;
         setResolveTasks({ ...tasks, ...(startThread ? { startThread } : {}), resolve: () => resolve(item) });
     };
     const visible = items.filter(item => !resolving.has(item.key));
@@ -332,23 +450,26 @@ export function InboxView({ items, projects, read, unreachable = [], unreadable 
                 </div>
                 <UnreadableServers servers={split.failed} offline={split.offline} />
                 {resolveError && <div role="alert">{tr('projects.couldNotResolveTheThread')}</div>}
-                {visible.length === 0 && read?.status === 'failed' && (
+                {read?.status === 'failed' && (
                     <div role="alert" data-testid="projects-inbox-error" className="flex items-center gap-2 text-[13px] text-ink-soft dark:text-ink-dark-soft">
                         <span>{tr('projects.couldNotLoadYourThreads')}</span>
-                        <button type="button" onClick={read.retry} className="rounded border border-[#c8c8c8] px-2 py-0.5 text-[12px] hover:bg-hover-soft dark:border-line-dark dark:hover:bg-hover-dark-soft">{tr('projects.tryAgain')}</button>
+                        <button type="button" onClick={() => { void read.retry(); }} className="rounded border border-[#c8c8c8] px-2 py-0.5 text-[12px] hover:bg-hover-soft dark:border-line-dark dark:hover:bg-hover-dark-soft">{tr('projects.tryAgain')}</button>
                     </div>
                 )}
                 {visible.length === 0 && read?.status === 'loading' && <div role="status" className="text-[13px] text-ink-soft dark:text-ink-dark-soft">{tr('common.loading')}</div>}
                 {visible.length === 0 && (!read || read.status === 'ready') && <div className="text-[13px] text-ink-soft dark:text-ink-dark-soft">{tr('projects.nothingNeedsYouRightNow')}</div>}
                 {visible.map((item, index) => {
-                    const { summary, sandbox: thread, state } = item;
+                    const { summary, project, sandbox: thread, state } = item;
                     const workspaceId = summary?.workspaceId ?? '';
                     // A chat in a sandbox here that no local project lists.
                     const loose = !thread && workspaceId.startsWith(SANDBOX_WORKSPACE_PREFIX);
                     const href = thread
                         ? remoteChatHash(thread.project.selectionId, thread.linkId, thread.processId)
-                        : chatHash(workspaceId, summary!.id);
-                    const owner = thread ? thread.project.name : names.get(workspaceId) ?? (loose ? tr('projects.sandbox') : workspaceId === GLOBAL_WORKSPACE_ID ? tr('projects.noProject') : tr('projects.workspaceNoLongerListed'));
+                        : chatHash(project?.selectionId ?? workspaceId, summary!.id);
+                    const ownerProject = thread?.project ?? project;
+                    const ownerName = ownerProject
+                        ? `${ownerProject.name}${ownerProject.serverLabel ? ` ${tr('projects.onServerLabel', { serverLabel: ownerProject.serverLabel })}` : ''}`
+                        : names.get(workspaceId) ?? (loose ? tr('projects.sandbox') : workspaceId === GLOBAL_WORKSPACE_ID ? tr('projects.noProject') : tr('projects.workspaceNoLongerListed'));
                     const ago = timeAgo(item.activityAt);
                     const prs = (item.pullRequests ?? []).map(pr => ({ key: pr.url, ref: { url: pr.url, name: pr.name, state: pr.state } }));
                     return (
@@ -370,7 +491,7 @@ export function InboxView({ items, projects, read, unreachable = [], unreadable 
                                     </span>
                                     {item.preview && <span data-testid="projects-inbox-preview" className="truncate text-[12.5px] text-[#424242] dark:text-[#bdbdbd]">{item.preview}</span>}
                                     <span className="truncate text-[12px] text-ink-soft dark:text-ink-dark-soft">
-                                        <span data-testid="projects-inbox-owner">{owner}</span>
+                                        <span data-testid="projects-inbox-owner">{ownerName}</span>
                                         {thread && <span data-testid="projects-inbox-where" className="text-[#8a8a8a] dark:text-[#858585]"> · {thread.where}</span>}
                                     </span>
                                 </span>
@@ -382,8 +503,11 @@ export function InboxView({ items, projects, read, unreachable = [], unreadable 
                                 </div>
                             )}
                             {prs.length > 0 && (
-                                <div data-testid="projects-inbox-prs" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 pb-2.5 pl-3 pr-3 sm:pl-4 sm:pr-4">
-                                    <ThreadPrList prs={prs} />
+                                <div data-testid="projects-inbox-prs" className="flex min-w-0 items-start gap-3 px-3 pb-2.5 sm:px-4">
+                                    <span aria-hidden="true" className="invisible flex-none sm:w-[80px]"><ThreadStateBadge state={state} /></span>
+                                    <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
+                                        <ThreadPrList prs={prs} />
+                                    </span>
                                 </div>
                             )}
                             <button type="button" onClick={() => (item.upNext ? askAboutTasks(item, item.upNext) : resolve(item))} data-testid="projects-inbox-resolve"

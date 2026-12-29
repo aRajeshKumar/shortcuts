@@ -56,7 +56,7 @@
     "thisComputer": "this computer",
     "sandboxOnServer": "Sandbox on {{value}}",
     "inbox": "Inbox",
-    "threadsThatNeedYouFailedIn": "Threads that need you, failed in the last day, are working now, or finished with commits not pushed, across every project on this computer, wherever its sandboxes run.",
+    "threadsThatNeedYouFailedIn": "Threads that need you, failed in the last day, are working now, or finished with commits not pushed, across every project on this computer and connected servers.",
     "couldNotResolveTheThread": "Could not resolve the thread.",
     "couldNotLoadYourThreads": "Could not load your threads.",
     "tryAgain": "Try again",

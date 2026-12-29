@@ -6,6 +6,7 @@
  */
 
 import { ArtifactThumbnail } from './ArtifactThumbnail';
+import { SwipeActionRow } from './SwipeActionRow';
 import { RunLocationIcon, type RunLocation } from './RunLocationIcon';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../../ui';
@@ -433,7 +434,9 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                         {!(group.label && isCollapsed(group.label)) && (expanded.has(group.label) ? group.items : group.items.slice(0, GROUP_PAGE_SIZE)).map(item => {
                             const menuItems = threadMenuItems(item, actions);
                             return (
-                                <div key={item.id} ref={motion.ref('row', item.id)} data-testid="projects-panel-thread-item"
+                                <SwipeActionRow key={item.id} rowRef={motion.ref('row', item.id)} data-testid="projects-panel-thread-item"
+                                    swipeActions={renaming === item.id ? [] : menuItems.filter(entry => entry.id === 'pin' || entry.id === 'resolve')}
+                                    onSwipeAction={id => runMenu(item, id)}
                                     data-row-menu-context={menuItems.length > 0 ? item.id : undefined}
                                     {...(renaming === item.id ? {} : threadDragProps(item.id))}
                                     onMouseDown={renaming === item.id ? undefined : rowText.onMouseDown}
@@ -471,7 +474,7 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                                                 contextMenuTargetId={item.id} />
                                         </div>
                                     )}
-                                </div>
+                                </SwipeActionRow>
                             );
                         })}
                         {!(group.label && isCollapsed(group.label)) && group.items.length > GROUP_PAGE_SIZE && (

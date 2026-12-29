@@ -364,7 +364,7 @@ function ProviderRow({ id, providers, children }: { id: Provider; providers: Adm
     const [signing, setSigning] = useState<'in' | 'out' | null>(null);
     const canInstall = (id === 'codex' || id === 'claude') && (installStatus === 'not-installed' || installStatus === 'install-failed');
     // A token in the environment decides the account, whoever signs in, and a proxy has its own.
-    const hasSignIn = id === 'copilot' || (id === 'codex' && !settings.codexBaseUrl && !canInstall && installStatus !== 'installing');
+    const hasSignIn = id === 'copilot' || ((id === 'codex' || id === 'claude') && !settings[PROXY_SETTINGS[id].field] && !canInstall && installStatus !== 'installing');
     const canSignIn = hasSignIn && !!account && ['', 'sign-in', 'gh-cli'].includes(account.source);
     const showDetail = status.tone === 'warn' && status.detail;
 

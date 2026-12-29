@@ -99,6 +99,12 @@ describe('useTerminalWebSocket', () => {
         );
     });
 
+    it.each([['', 'ws://localhost'], ['http://127.0.0.1:4000', 'ws://127.0.0.1:4000']])('shows a provider sign-in of the server at "%s"', (signInServer, origin) => {
+        const { result } = renderHook(() => useTerminalWebSocket({ signInServer, onMessage: vi.fn() }));
+        act(() => { result.current.connect('sign-in-1', 80, 24); });
+        expect(MockWebSocket.last.url).toBe(`${origin}/ws/provider-sign-in?workspaceId=sign-in-1&cols=80&rows=24`);
+    });
+
     it('AC-07: opens a remote clone PTY against the remote server', () => {
         registerCloneBaseUrls([{ workspaceId: 'remote-ws', baseUrl: 'http://127.0.0.1:4000' }]);
         const { result } = renderHook(() =>

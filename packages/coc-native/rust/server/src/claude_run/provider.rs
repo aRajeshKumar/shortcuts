@@ -23,7 +23,7 @@ use tokio::time::timeout;
 use super::prepare::{self, content, ready, Asker, Cli, Host, Ready};
 use super::terminal::{self, Open, Terminals};
 use super::turn::Command;
-use super::{Handle, Runs};
+use super::{Handle, Request, Runs};
 use crate::agent_git;
 use crate::chat_turns::{
     CompactError, Compaction, Event, Heard, Links, Prepared, Provider, Reply, Rewind, Steer,
@@ -31,6 +31,7 @@ use crate::chat_turns::{
 };
 use crate::claude_turns::lock;
 use crate::one_shot::{Question, Reply as Answer};
+use crate::provider_accounts::{Mismatch, ProviderAccounts};
 use crate::rpc::{self, Upstream};
 use crate::turn_guard::Guard;
 use crate::turn_writes;
@@ -43,8 +44,23 @@ pub struct ClaudeProvider {
     node: Upstream,
     wsl: WslAgents,
     terminals: Terminals,
+    accounts: Option<ProviderAccounts>,
     /// The processes of stopped turns that still end, by chat.
     endings: Arc<Mutex<HashMap<String, JoinHandle<()>>>>,
+}
+
+/// How a try at a turn ended.
+enum Tried {
+    Done(Reply),
+    /// The CLI ended without taking the prompt: nothing ran, so it can be sent again.
+    NotTaken(Reply),
+    /// The CLI has another account than chats use, and did not get the prompt.
+    Account(Mismatch),
+}
+
+fn not_run(turn: &Prepared, error: String) -> Reply {
+    let session_id = turn.settings.session_id.clone();
+    Reply { error: Some(error), session_id, ..Reply::default() }
 }
 
 /// The run of a chat's turn in [`Runs`], for the operations on it
@@ -131,8 +147,27 @@ fn parsed(text: &str) -> Value {
 }
 
 impl ClaudeProvider {
-    pub(crate) fn new(runs: Runs, node: Upstream, wsl: WslAgents) -> Self {
-        Self { runs, node, wsl, terminals: Terminals::default(), endings: Arc::default() }
+    pub(crate) fn new(
+        runs: Runs,
+        node: Upstream,
+        wsl: WslAgents,
+        accounts: Option<ProviderAccounts>,
+    ) -> Self {
+        let (terminals, endings) = (Terminals::default(), Arc::default());
+        Self { runs, node, wsl, terminals, accounts, endings }
+    }
+
+    /// What the account of a new CLI is checked against. Not in WSL, nor for a chat
+    /// with a proxy or a sign-in of its own.
+    fn checks(&self, turn: &Prepared, request: &Request) -> Option<ProviderAccounts> {
+        let set = |name: &str| {
+            let mut env = request.launch.env.iter().flatten();
+            env.any(|(key, value)| key == name && !value.is_empty())
+        };
+        let own = turn.settings.environment_variables.as_ref();
+        let own = own.is_some_and(|own| own.contains_key("CLAUDE_CONFIG_DIR"));
+        let checked = request.wsl.is_none() && !own && !set("ANTHROPIC_BASE_URL");
+        self.accounts.clone().filter(|_| checked)
     }
 
     /// The CLI to run in `folder`, and what runs it in WSL.
@@ -174,22 +209,19 @@ impl ClaudeProvider {
         .map_err(|error| error.to_string())?
     }
 
-    /// One try at the turn. `true` when the CLI ended without taking the
-    /// prompt: nothing ran, so it can be sent again.
-    async fn attempt(&self, turn: &Prepared, links: &mut Links) -> (Reply, bool) {
-        let resumed = turn.settings.session_id.clone();
-        let failed = |error: String| {
-            (Reply { error: Some(error), session_id: resumed.clone(), ..Reply::default() }, false)
-        };
+    /// One try at the turn.
+    async fn attempt(&self, turn: &Prepared, links: &mut Links) -> Tried {
+        let failed = |error: String| Tried::Done(not_run(turn, error));
         let prepared = tokio::select! {
             biased;
             () = links.cancel.cancelled() => return failed("Request aborted".to_owned()),
             prepared = async { self.prepare(turn, Some(self.writer(turn)?)).await } => prepared,
         };
-        let Ready { request, model } = match prepared {
+        let Ready { mut request, model } = match prepared {
             Ok(ready) => ready,
             Err(error) => return failed(error),
         };
+        request.accounts = self.checks(turn, &request);
         let session_id = request.session_id.clone();
         let (handle, lines) = match self.runs.start(chat_run(&turn.ask.turn.process_id), request) {
             Ok(started) => started,
@@ -232,11 +264,7 @@ impl ClaudeProvider {
                     terminal::run(open, &self.terminals.messages, turn, links, writer).await;
                 Reply { model, ..reply }
             }
-            Err(error) => Reply {
-                error: Some(error),
-                session_id: turn.settings.session_id.clone(),
-                ..Reply::default()
-            },
+            Err(error) => not_run(turn, error),
         }
     }
 
@@ -253,14 +281,30 @@ impl Provider for ClaudeProvider {
         if let Some(open) = self.terminal_on(&turn.ask.turn.process_id, session) {
             return self.run_there(&open, turn, &mut links).await;
         }
-        let (reply, again) = self.attempt(turn, &mut links).await;
-        if !again || links.cancel.is_cancelled() {
-            return reply;
+        let mut sent = false;
+        loop {
+            // From before the look at the account, to miss no change after it.
+            let changes = self.accounts.as_ref().map(ProviderAccounts::changes);
+            match self.attempt(turn, &mut links).await {
+                Tried::Done(reply) => return reply,
+                Tried::NotTaken(reply) => {
+                    if sent || links.cancel.is_cancelled() {
+                        return reply;
+                    }
+                    sent = true;
+                    eprintln!(
+                        "[coc-server] Claude ended the turn without taking the prompt; sending it once more"
+                    );
+                }
+                Tried::Account(found) => {
+                    let checked = self.accounts.as_ref().zip(changes);
+                    let (accounts, changes) = checked.expect("they found it");
+                    if let Err(error) = accounts.settle(turn, found, changes, &links).await {
+                        return not_run(turn, error);
+                    }
+                }
+            }
         }
-        eprintln!(
-            "[coc-server] Claude ended the turn without taking the prompt; sending it once more"
-        );
-        self.attempt(turn, &mut links).await.0
     }
 
     async fn terminal(
@@ -368,7 +412,7 @@ struct Follow<'a> {
 }
 
 impl Follow<'_> {
-    async fn run(mut self, mut lines: mpsc::UnboundedReceiver<Value>) -> (Reply, bool) {
+    async fn run(mut self, mut lines: mpsc::UnboundedReceiver<Value>) -> Tried {
         let (mut stopped, mut steers) = (false, true);
         loop {
             tokio::select! {
@@ -388,7 +432,7 @@ impl Follow<'_> {
                 line = lines.recv() => {
                     let Some(line) = line else {
                         self.reply.error.get_or_insert("Claude ended without a result".into());
-                        return (self.reply, false);
+                        return Tried::Done(self.reply);
                     };
                     if line["kind"] == "done" {
                         return self.done(&line);
@@ -466,7 +510,10 @@ impl Follow<'_> {
         }
     }
 
-    fn done(mut self, line: &Value) -> (Reply, bool) {
+    fn done(mut self, line: &Value) -> Tried {
+        if let Ok(mismatch) = serde_json::from_value(line["mismatch"].clone()) {
+            return Tried::Account(mismatch);
+        }
         let result = &line["result"];
         let text = |key: &str| result[key].as_str().map(str::to_owned);
         if result["success"] == true {
@@ -476,6 +523,9 @@ impl Follow<'_> {
         } else {
             self.reply.error = Some(text("error").unwrap_or_default());
         }
-        (self.reply, line["retry"] == true)
+        match line["retry"] == true {
+            true => Tried::NotTaken(self.reply),
+            false => Tried::Done(self.reply),
+        }
     }
 }

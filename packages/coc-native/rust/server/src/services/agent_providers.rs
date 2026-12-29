@@ -33,7 +33,7 @@ use crate::live_config;
 use crate::npm_registry::{self, Platform, Registry};
 use crate::one_shot::{OneShots, Question};
 use crate::prompt_completion::PromptCompletion;
-use crate::provider_accounts::{CODEX, COPILOT};
+use crate::provider_accounts::{CLAUDE, CODEX, COPILOT};
 use crate::provider_sign_ins::ProviderSignIns;
 use crate::rpc::{self, Upstream};
 
@@ -436,6 +436,7 @@ async fn signs_in(
     let id = match known(id)? {
         COPILOT => COPILOT,
         CODEX => CODEX,
+        CLAUDE => CLAUDE,
         id => return Err(invalid(&format!("CoC can't sign in to {id}"))),
     };
     let launch = Providers::ask(node, catalog, false).await?.provider(id)?.launch.clone();

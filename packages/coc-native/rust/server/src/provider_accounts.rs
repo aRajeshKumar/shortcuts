@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use coc_api::v1::ProviderAccount;
 use coc_native_core::settings_files::write_atomic;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tokio::sync::watch;
 
@@ -24,6 +25,7 @@ use crate::turn_guard::Decision;
 
 pub const COPILOT: &str = "copilot";
 pub const CODEX: &str = "codex";
+pub const CLAUDE: &str = "claude";
 
 const FILE: &str = "provider-accounts.json";
 
@@ -41,7 +43,7 @@ struct Inner {
 }
 
 /// Why a chat may not start: the account in use is not the chosen one.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Mismatch {
     pub provider: String,
     /// `None`: nobody is signed in.
@@ -57,6 +59,7 @@ pub fn name_of(id: &str) -> &str {
     match id {
         COPILOT => "Copilot",
         CODEX => "Codex",
+        CLAUDE => "Claude",
         _ => id,
     }
 }
@@ -215,21 +218,22 @@ impl ProviderAccounts {
                 Err(StartError::Account(found)) => found,
                 started => return started,
             };
-            // A schedule's run would hold up its next ones.
-            if turn.ask.payload["context"]["scheduleId"].is_string() {
-                return Err(StartError::Held(StartError::Account(found).into()));
-            }
-            self.settle(found, changes, links).await.map_err(StartError::Held)?;
+            self.settle(turn, found, changes, links).await.map_err(StartError::Held)?;
         }
     }
 
-    async fn settle(
+    /// Keep the message of `turn` until something changed after `changes` or the
+    /// person said to go on; the error is why it may not.
+    pub(crate) async fn settle(
         &self,
+        turn: &Prepared,
         found: Mismatch,
         mut changes: watch::Receiver<()>,
         links: &Links,
     ) -> Result<(), String> {
-        let Some(approver) = &links.guard.approver else {
+        // A schedule's run would hold up its next ones.
+        let scheduled = turn.ask.payload["context"]["scheduleId"].is_string();
+        let Some(approver) = links.guard.approver.as_ref().filter(|_| !scheduled) else {
             return Err(StartError::Account(found).into());
         };
         let request = json!({

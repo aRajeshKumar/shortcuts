@@ -20,6 +20,9 @@ vi.mock('../../../src/react/api/agentProviders', async original => ({ ...await o
     client.options.baseUrl ? { accounts: () => mocks.remoteAccounts(client.options.baseUrl) } : mocks.api }));
 vi.mock('../../../src/react/utils/serverRegistry', async original => ({ ...await original<object>(), fetchRemoteServers: mocks.fetchRemoteServers }));
 vi.mock('../../../src/react/shared/useAgentProvidersQuota', async original => ({ ...await original<object>(), fetchProviderQuota: mocks.fetchProviderQuota }));
+vi.mock('../../../src/react/features/terminal/TerminalPanel', () => ({
+    TerminalPanel: ({ workspaceId, signInServer }: { workspaceId: string; signInServer?: string }) => <div data-testid="sign-in-terminal">{workspaceId} at &quot;{signInServer}&quot;</div>,
+}));
 vi.mock('../../../src/react/utils/config', async original => ({ ...await original<object>(), applyRuntimeConfigPatch: mocks.applyRuntimeConfigPatch }));
 
 const { AIProviderPage } = await import('../../../src/react/admin/AIProviderPage');
@@ -352,7 +355,6 @@ describe('accounts', () => {
 
         it('goes from the code to the checked account', async () => {
             await show();
-            expect(screen.queryByTestId('btn-sign-in-claude')).toBeNull();
             await click('btn-sign-in-copilot');
             expect(step()).toBe('1Get a code');
             expect(screen.getByTestId('provider-sign-in-copilot')).toHaveTextContent('keeps the sign-in in a plain file');
@@ -415,6 +417,28 @@ describe('accounts', () => {
             expect(mocks.api.signIn).toHaveBeenCalledWith('codex', '');
             expect(panel).toHaveTextContent('Approve it while ChatGPT is signed in to the account you want.');
             expect(panel).not.toHaveTextContent('GitHub\'s page');
+        });
+
+        it('signs in to Claude in its own terminal', async () => {
+            mocks.api.accounts.mockResolvedValue({ copilot: account('gh-cli', 'octocat'), claude: account('') });
+            await show();
+            await click('btn-sign-in-claude');
+            const panel = screen.getByTestId('provider-sign-in-claude');
+            const steps = () => within(panel).getAllByRole('listitem').map(item => item.textContent);
+            expect(steps()).toEqual(['1Open the terminal', '2Sign in there', '3Check the account']);
+            expect(panel).toHaveTextContent('Only Claude Code itself may sign you in to Claude.');
+            await click('provider-sign-in-start');
+            expect(mocks.api.signIn).toHaveBeenCalledWith('claude', '');
+            expect(screen.queryByTestId('sign-in-terminal')).toBeNull();
+            mocks.api.getSignIn.mockResolvedValue(session({ state: 'waiting', userCode: '', verificationUri: '', expiresAt: Date.now() + 600_000 }));
+            await poll();
+            expect(steps()[0]).toBe('✓Open the terminal');
+            expect(screen.getByTestId('sign-in-terminal')).toHaveTextContent('s at ""');
+            expect(panel).toHaveTextContent('paste it into the terminal and press Enter');
+            expect(screen.queryByTestId('sign-in-code')).toBeNull();
+            mocks.api.getSignIn.mockResolvedValue(session({ state: 'checking' }));
+            await poll();
+            expect(screen.queryByTestId('sign-in-terminal')).toBeNull();
         });
 
         it('is not offered when the environment decides the account', async () => {

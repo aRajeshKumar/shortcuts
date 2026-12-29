@@ -443,6 +443,7 @@ pub(super) fn question(asker: &Asker<'_>, asked: &Question) -> Result<Request, S
         context_usage_timeout: host.context_usage_timeout()?,
         live: None,
         reply: None,
+        accounts: None,
     })
 }
 
@@ -611,6 +612,7 @@ pub(super) fn ready(
         context_usage_timeout: host.context_usage_timeout()?,
         live,
         reply,
+        accounts: None,
     };
     Ok(Ready { request, model: plan.model })
 }

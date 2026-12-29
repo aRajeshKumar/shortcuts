@@ -1,5 +1,5 @@
-//! Signing in to an agent provider from CoC, with a code that the person enters
-//! on another page, and signing out of it.
+//! Signing in to an agent provider from CoC, and signing out of it. The person
+//! approves it on the provider's own page.
 //!
 //! The provider's own tool signs in and keeps the sign-in where it always does.
 //! Only the code, the address and the account's name come out of it.
@@ -8,6 +8,9 @@
 //!   terminal app of the same version, in a terminal nobody sees.
 //! - Codex: an app-server of its own. It stores the new account before it checks
 //!   it, so one that failed may have changed the account too.
+//! - Claude: Anthropic lets no other program sign people in, so that is Claude Code
+//!   itself, in a terminal that the person sees and types the code into
+//!   ([`crate::terminals`]). Until it is done the account of before stays.
 //!
 //! There is one sign-in per provider at a time, and it lives in this process.
 
@@ -25,14 +28,17 @@ use tokio::sync::mpsc;
 use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 
-use crate::agent_accounts::{self, CODEX_TOKEN_VARIABLE};
+use crate::agent_accounts::{self, CLAUDE_TOKEN_VARIABLES, CODEX_TOKEN_VARIABLE};
 use crate::agent_catalog::{AgentCatalog, Launch};
+use crate::claude_run::Runs;
 use crate::codex_provider::CodexProvider;
 use crate::copilot_cli;
 use crate::copilot_provider::CopilotProvider;
 use crate::prompt_completion::PromptCompletion;
-use crate::provider_accounts::{name_of, ProviderAccounts, CODEX, COPILOT};
+use crate::provider_accounts::{name_of, ProviderAccounts, CLAUDE, CODEX, COPILOT};
 use crate::services::pull_request_cache::now_ms;
+use crate::terminals::sign_ins::Ended;
+use crate::terminals::Terminals;
 
 /// How long a code can be used: Codex's own limit, and GitHub's, which Copilot does
 /// not say.
@@ -40,6 +46,7 @@ const CODE_LIFE: Duration = Duration::from_secs(15 * 60);
 /// How long the tool gets for all of it.
 const LIMIT: Duration = Duration::from_secs(17 * 60);
 const CANCELLED: &str = "Sign-in was cancelled.";
+const CLOSED: &str = "Claude's sign-in ended before it was done.";
 const EXPIRED: &str = "The code expired. Start again.";
 /// How long signing out may take, which also ends the sign-in at the provider.
 const SIGN_OUT_TIMEOUT: Duration = Duration::from_secs(30);
@@ -53,13 +60,16 @@ struct Users {
     accounts: ProviderAccounts,
     copilot: Arc<CopilotProvider>,
     codex: Arc<CodexProvider>,
+    claude: Runs,
 }
 
 impl Users {
     /// Let nothing that runs with the account of `provider` take another turn.
     async fn renew(&self, provider: &str, completion: Option<&PromptCompletion>) {
-        if provider == CODEX {
-            return self.codex.renew().await;
+        match provider {
+            CODEX => return self.codex.renew().await,
+            CLAUDE => return self.claude.renew(),
+            _ => {}
         }
         self.copilot.renew().await;
         if let Some(completion) = completion {
@@ -74,15 +84,23 @@ struct Entry {
     ended: bool,
 }
 
-#[derive(Default)]
 struct Inner {
     users: OnceLock<Users>,
+    /// The ones that the person types into.
+    terminals: Terminals,
     /// The last one of each provider.
     entries: Mutex<HashMap<String, Entry>>,
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct ProviderSignIns(Arc<Inner>);
+
+impl Default for ProviderSignIns {
+    fn default() -> Self {
+        let terminals = Terminals::of_sign_ins();
+        Self(Arc::new(Inner { users: OnceLock::new(), terminals, entries: Mutex::default() }))
+    }
+}
 
 impl ProviderSignIns {
     pub fn connect(
@@ -90,9 +108,21 @@ impl ProviderSignIns {
         accounts: &ProviderAccounts,
         copilot: &Arc<CopilotProvider>,
         codex: &Arc<CodexProvider>,
+        claude: &Runs,
     ) {
         let (copilot, codex) = (Arc::clone(copilot), Arc::clone(codex));
-        let _ = self.0.users.set(Users { accounts: accounts.clone(), copilot, codex });
+        let (accounts, claude) = (accounts.clone(), claude.clone());
+        let _ = self.0.users.set(Users { accounts, copilot, codex, claude });
+    }
+
+    /// The terminals of the sign-ins that need one, by the sign-in's id.
+    pub(crate) fn terminals(&self) -> &Terminals {
+        &self.0.terminals
+    }
+
+    /// End the tools that still sign in.
+    pub(crate) fn stop(&self) {
+        self.0.terminals.stop();
     }
 
     fn users(&self) -> Result<Users, String> {
@@ -103,7 +133,7 @@ impl ProviderSignIns {
         self.0.entries.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Start signing in to `provider` ([`COPILOT`] or [`CODEX`]), or answer the
+    /// Start signing in to `provider` ([`COPILOT`], [`CODEX`] or [`CLAUDE`]), or answer the
     /// sign-in that runs. Chats use the account from then on, unless it is another
     /// one than `expected`: then they ask.
     pub(crate) fn start(
@@ -130,10 +160,14 @@ impl ProviderSignIns {
         let entry = Entry { sign_in: sign_in.clone(), cancel: cancel.clone(), ended: false };
         entries.insert(provider.to_owned(), entry);
         drop(entries);
-        let sign_ins = self.clone();
+        let (sign_ins, id) = (self.clone(), sign_in.id.clone());
         tokio::spawn(async move {
             let signed_in = match provider {
                 CODEX => sign_ins.codex(&launch, &cancel).await.map(|()| None),
+                CLAUDE => {
+                    let done = sign_ins.claude(&id, &expected, &launch, &cancel).await;
+                    done.map(|()| None)
+                }
                 _ => sign_ins.copilot(&users, &launch, &cancel).await.map(Some),
             };
             if signed_in.is_ok() {
@@ -204,6 +238,35 @@ impl ProviderSignIns {
         })
     }
 
+    /// Claude Code asks for the code in the terminal of the sign-in `id`.
+    async fn claude(
+        &self,
+        id: &str,
+        expected: &str,
+        launch: &Launch,
+        cancel: &CancellationToken,
+    ) -> Result<(), String> {
+        let mut args = launch.args.clone();
+        args.extend(["auth", "login"].map(str::to_owned));
+        if !expected.is_empty() {
+            args.push(format!("--email={expected}"));
+        }
+        let started = self.0.terminals.sign_in(id, (launch.command.clone(), args), launch.env());
+        let mut ended = started.map_err(|error| format!("Claude did not start: {error}"))?;
+        self.waiting(CLAUDE, Code::default());
+        let stopped = tokio::select! {
+            biased;
+            () = cancel.cancelled() => CANCELLED,
+            () = tokio::time::sleep(LIMIT) => "The sign-in took too long. Start again.",
+            ended = &mut ended => return claude_outcome(ended.ok()),
+        };
+        let (terminals, id) = (self.0.terminals.clone(), id.to_owned());
+        let _ = tokio::task::spawn_blocking(move || terminals.end_sign_in(&id)).await;
+        // The account may change until its end.
+        let _ = ended.await;
+        Err(stopped.to_owned())
+    }
+
     /// Sign out of the account that `provider` signed in itself. Answers whose
     /// account it has after that, such as another one it knows or GitHub CLI's:
     /// chats ask before they use it.
@@ -228,6 +291,8 @@ impl ProviderSignIns {
             let done =
                 tokio::task::spawn_blocking(work).await.map_err(|error| error.to_string())?;
             done.map_err(|error| format!("Codex did not sign out: {error}"))?;
+        } else if provider == CLAUDE {
+            claude_sign_out(&launch).await?;
         } else {
             copilot_cli::sign_out(&launch).await?;
         }
@@ -243,7 +308,8 @@ impl ProviderSignIns {
             entry.sign_in.state = AccountSignInState::Waiting.into();
             entry.sign_in.user_code = code.code;
             entry.sign_in.verification_uri = code.address;
-            entry.sign_in.expires_at = now_ms() as i64 + CODE_LIFE.as_millis() as i64;
+            let life = if provider == CLAUDE { LIMIT } else { CODE_LIFE };
+            entry.sign_in.expires_at = now_ms() as i64 + life.as_millis() as i64;
         }
     }
 
@@ -291,8 +357,11 @@ impl ProviderSignIns {
 fn refuse_token(provider: &str, launch: &Launch, to: &str) -> Result<(), String> {
     let env = launch.env();
     let set = |name: &&&str| env.iter().any(|(key, value)| key == **name && !value.is_empty());
-    let variables: &[&str] =
-        if provider == CODEX { &[CODEX_TOKEN_VARIABLE] } else { &COPILOT_TOKEN_VARIABLES };
+    let variables: &[&str] = match provider {
+        CODEX => &[CODEX_TOKEN_VARIABLE],
+        CLAUDE => &CLAUDE_TOKEN_VARIABLES,
+        _ => &COPILOT_TOKEN_VARIABLES,
+    };
     match variables.iter().find(set) {
         Some(variable) => Err(format!(
             "{variable} in CoC's environment decides {}'s account. Remove it and restart CoC to {to}.",
@@ -319,6 +388,35 @@ fn check(
         return Err(format!("{who} signed in, but {name} uses {used}."));
     }
     Ok(account)
+}
+
+/// How Claude Code's sign-in ended. Of what it wrote, only its reason goes on: the
+/// rest holds the code that the person typed.
+fn claude_outcome(ended: Option<Ended>) -> Result<(), String> {
+    static WHY: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"Couldn't log in: ([^\r\n]+)").expect("valid regex"));
+    let Some(Ended { done, said }) = ended else { return Err(CLOSED.to_owned()) };
+    if done {
+        return Ok(());
+    }
+    let said = plain(&said);
+    let why = WHY.captures_iter(&said).last();
+    Err(why.map_or_else(
+        || CLOSED.to_owned(),
+        |why| format!("Claude did not sign in: {}", why[1].trim()),
+    ))
+}
+
+async fn claude_sign_out(launch: &Launch) -> Result<(), String> {
+    let mut command = agent_accounts::claude_command(launch, &["auth", "logout"]);
+    let output = tokio::time::timeout(SIGN_OUT_TIMEOUT, command.output()).await;
+    let output = output.map_err(|_| "Claude did not sign out in time.")?;
+    let output = output.map_err(|error| format!("Claude did not start: {error}"))?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let said = String::from_utf8_lossy(&output.stdout);
+    Err(format!("Claude did not sign out: {}", said.trim()))
 }
 
 /// Ends the tool when nobody waits for it any more.
@@ -440,6 +538,17 @@ mod tests {
         ] {
             assert_eq!(outcome(&format!("{text}{said}")), expected);
         }
+    }
+
+    #[test]
+    fn claude_s_reason_goes_on_without_the_code() {
+        let ended = |done, said: &str| claude_outcome(Some(Ended { done, said: said.into() }));
+        let typed = "Paste code here if prompted > secret#state\r\n";
+        assert_eq!(ended(true, typed), Ok(()));
+        assert_eq!(ended(false, typed), Err(CLOSED.to_owned()));
+        assert_eq!(claude_outcome(None), Err(CLOSED.to_owned()));
+        let failed = format!("{typed}\x1b[31mCouldn't log in: no network\r\n\x1b[0m");
+        assert_eq!(ended(false, &failed), Err("Claude did not sign in: no network".to_owned()));
     }
 
     #[test]

@@ -8,6 +8,7 @@ use std::time::Duration;
 use coc_api::v1::ProviderAccount;
 use coc_native_core::codex::rpc as codex_rpc;
 use coc_native_core::ralph::json::Js;
+use serde_json::Value;
 
 use crate::agent_catalog::Launch;
 use crate::copilot_cli::CopilotCli;
@@ -16,7 +17,9 @@ use crate::copilot_cli::CopilotCli;
 const TIMEOUT: Duration = Duration::from_secs(45);
 /// Codex signs in with it before anything else.
 pub(crate) const CODEX_TOKEN_VARIABLE: &str = "CODEX_ACCESS_TOKEN";
-const CLAUDE_TOKEN_VARIABLES: [&str; 2] = ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN"];
+/// Claude Code uses these before its sign-in; the last one is an API key.
+pub(crate) const CLAUDE_TOKEN_VARIABLES: [&str; 3] =
+    ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"];
 
 /// The account of `provider`; `None` for one without accounts.
 pub(crate) async fn read(provider: &str, launch: &Launch) -> Option<ProviderAccount> {
@@ -115,11 +118,12 @@ pub(crate) fn codex_account(answer: &Js, given: bool) -> ProviderAccount {
     }
 }
 
-async fn claude(launch: &Launch) -> Result<ProviderAccount, String> {
+/// Claude Code with `args`; only what it writes to stdout is kept.
+pub(crate) fn claude_command(launch: &Launch, args: &[&str]) -> tokio::process::Command {
     let mut command = tokio::process::Command::new(&launch.command);
     command
         .args(&launch.args)
-        .args(["auth", "status", "--json"])
+        .args(args)
         .env_clear()
         .envs(launch.env())
         .stdin(Stdio::null())
@@ -127,9 +131,14 @@ async fn claude(launch: &Launch) -> Result<ProviderAccount, String> {
         .kill_on_drop(true);
     #[cfg(windows)]
     command.creation_flags(0x0800_0000);
-    let output = command.output().await.map_err(|error| {
-        coc_native_core::child_process::spawn_error_message(&launch.command, &error)
-    })?;
+    command
+}
+
+async fn claude(launch: &Launch) -> Result<ProviderAccount, String> {
+    let output =
+        claude_command(launch, &["auth", "status", "--json"]).output().await.map_err(|error| {
+            coc_native_core::child_process::spawn_error_message(&launch.command, &error)
+        })?;
     // Signed out is exit code 1, with the same answer.
     let answer = Js::parse(&String::from_utf8_lossy(&output.stdout));
     let answer = answer.ok_or("Claude Code did not say which account it uses")?;
@@ -156,9 +165,23 @@ fn claude_account(answer: &Js, token: Option<&str>) -> ProviderAccount {
     }
 }
 
+/// `account`: what a CLI that runs says of its own account when it starts.
+pub(crate) fn running_claude_account(account: &Value) -> ProviderAccount {
+    let text = |key: &str| account[key].as_str().unwrap_or_default();
+    let is = |source: &str, variable: &str| self::account(source, Js::str(text("email")), variable);
+    match (text("apiProvider"), text("apiKeySource"), text("tokenSource")) {
+        ("" | "firstParty", "", "none") => ProviderAccount::default(),
+        ("" | "firstParty", "", "" | "claude.ai") => is("sign-in", ""),
+        ("" | "firstParty", "", variable) => is("environment", variable),
+        ("" | "firstParty", key, _) => is("api-key", key),
+        _ => is("cloud", ""),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     fn is(source: &str, name: &str, variable: &str) -> ProviderAccount {
         account(source, Js::str(name), variable)
@@ -211,6 +234,29 @@ mod tests {
             (r#"{"loggedIn":true,"apiProvider":"bedrock"}"#, None, is("cloud", "", "")),
         ] {
             assert_eq!(claude_account(&Js::parse(answer).unwrap(), token), expected, "{answer}");
+        }
+    }
+
+    #[test]
+    fn a_claude_that_runs_says_whose_it_is() {
+        for (says, expected) in [
+            (json!({"tokenSource":"none","apiProvider":"firstParty"}), ProviderAccount::default()),
+            (
+                json!({"email":"a@b.c","subscriptionType":"Claude Max","apiProvider":"firstParty"}),
+                is("sign-in", "a@b.c", ""),
+            ),
+            (json!({"subscriptionType":"pro"}), is("sign-in", "", "")),
+            (
+                json!({"tokenSource":"CLAUDE_CODE_OAUTH_TOKEN","apiProvider":"firstParty"}),
+                is("environment", "", "CLAUDE_CODE_OAUTH_TOKEN"),
+            ),
+            (
+                json!({"tokenSource":"claude.ai","apiKeySource":"ANTHROPIC_API_KEY","apiProvider":"firstParty"}),
+                is("api-key", "", "ANTHROPIC_API_KEY"),
+            ),
+            (json!({"apiProvider":"bedrock"}), is("cloud", "", "")),
+        ] {
+            assert_eq!(running_claude_account(&says), expected, "{says}");
         }
     }
 }

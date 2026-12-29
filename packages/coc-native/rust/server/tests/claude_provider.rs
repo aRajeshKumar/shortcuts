@@ -19,6 +19,7 @@ use coc_server::chat_turns::{
 };
 use coc_server::claude_run::ClaudeProvider;
 use coc_server::claude_turns::ClaudeTurns;
+use coc_server::provider_accounts::ProviderAccounts;
 use coc_server::turn_guard::{Approvals, Approver, Decision, Guard};
 use coc_server::turns::Turn;
 use coc_server::wsl_agent::WslAgents;
@@ -89,7 +90,11 @@ async fn setup(cli: Value) -> Setup {
     insert_process_json(&chats.get().unwrap(), &chat.to_string(), "[]").unwrap();
     let turns = ClaudeTurns::writing_to(Some(chats.clone()));
     let (node, _) = node_answering([("claude-cli", NodeAnswer::from(cli))]);
-    let provider = turns.provider(node, WslAgents::for_process().unwrap());
+    let provider = turns.provider(
+        node,
+        WslAgents::for_process().unwrap(),
+        Some(ProviderAccounts::new(chats.clone())),
+    );
     Setup { turns, chats, provider, folder }
 }
 
@@ -228,6 +233,59 @@ async fn the_guard_decides_a_dangerous_command_and_nothing_else_is_asked() {
     assert!(reply.text.contains(r#""behavior":"deny""#), "{}", reply.text);
     assert_eq!(user.1.lock().unwrap().len(), 1);
     assert!(outside.rest().iter().any(|event| matches!(event, Event::Guarded(_))));
+}
+
+#[tokio::test]
+async fn a_message_waits_while_claude_has_another_account_than_chats_use() {
+    let setup = scripted().await;
+    let (account, log) = (setup.folder.path().join("account"), setup.folder.path().join("log"));
+    let turn = |prompt: &str| {
+        let mut turn = setup.turn(prompt);
+        let env = json!({
+            "FAKE_CLAUDE_ACCOUNT_FILE": account, "FAKE_CLAUDE_LOG": log, "ANTHROPIC_BASE_URL": "",
+        });
+        turn.settings.environment_variables = env.as_object().cloned();
+        turn
+    };
+    let sent = |prompt: &str| std::fs::read_to_string(&log).unwrap().contains(prompt);
+    std::fs::write(&account, "me@example.com").unwrap();
+    let (first, _) = setup.reply(turn("stream one")).await;
+    assert_eq!((first.error, first.text.as_str()), (None, "Hello there"));
+
+    // The person takes the other one.
+    std::fs::write(&account, "work@example.com").unwrap();
+    let user = Arc::new(User(Decision::ApproveSession, Mutex::default()));
+    let (mut outside, run) = setup.start(turn("stream two"), Some(user.clone()));
+    let reply = tokio::time::timeout(WAIT, run).await.expect("the turn ends").unwrap();
+    assert_eq!((reply.error, reply.text.as_str()), (None, "Hello there"));
+    let asked = user.1.lock().unwrap().clone();
+    let asked = asked.iter().map(|asked| (&asked["name"], &asked["used"], &asked["wanted"]));
+    let expected = (&json!("Claude"), &json!("work@example.com"), &json!("me@example.com"));
+    assert_eq!(asked.collect::<Vec<_>>(), [expected]);
+    // The session of the CLI that got nothing is not the chat's.
+    let sessions = outside.rest().into_iter().filter(|e| matches!(e, Event::Session(_)));
+    assert_eq!(sessions.count(), 2);
+
+    // Signed out, and nobody to ask or a no: it is never sent.
+    std::fs::remove_file(&account).unwrap();
+    let (reply, _) = setup.reply(turn("stream three")).await;
+    let error = reply.error.unwrap();
+    assert!(error.starts_with("Claude is signed out on this computer."), "{error}");
+    let user = Arc::new(User(Decision::Deny, Mutex::default()));
+    let (_, run) = setup.start(turn("stream four"), Some(user));
+    let reply = tokio::time::timeout(WAIT, run).await.unwrap().unwrap();
+    assert!(reply.error.unwrap().ends_with("The message was not sent."));
+    assert!(sent("stream two") && !sent("stream three") && !sent("stream four"));
+    assert_eq!(setup.turns.runs().run_count(), 0);
+
+    // With a proxy or a folder of its own the chat has its own sign-in.
+    let mut own = turn("stream five");
+    own.settings
+        .environment_variables
+        .as_mut()
+        .unwrap()
+        .insert("ANTHROPIC_BASE_URL".into(), "http://127.0.0.1:1".into());
+    assert_eq!(setup.reply(own).await.0.error, None);
 }
 
 /// A 1x1 PNG.

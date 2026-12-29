@@ -277,7 +277,8 @@ fn chat_turns(stores: &Stores, entry: &Path) -> Result<TurnsHere, String> {
 impl TurnsHere {
     fn runners(&self, node: &Upstream, dreams: Option<&Dreams>) -> Vec<Arc<dyn turns::Runner>> {
         self.wsl.connect(node);
-        let claude = self.claude.provider(node.clone(), self.wsl.clone());
+        let claude =
+            self.claude.provider(node.clone(), self.wsl.clone(), Some(self.accounts.clone()));
         let providers: Providers = vec![
             ("copilot", self.copilot.clone()),
             ("codex", self.codex.clone()),
@@ -492,6 +493,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                                 &turns_here.accounts,
                                 &turns_here.copilot,
                                 &turns_here.codex,
+                                turns_here.claude.runs(),
                             );
                         }
                         if let Some(servers) = &stores.language_servers {
@@ -684,6 +686,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
     }
     for terminals in [&stores.terminals, &stores.chat_terminals].into_iter().flatten() {
         terminals.stop();
+    }
+    if let Some(sign_ins) = &stores.provider_sign_ins {
+        sign_ins.stop();
     }
     if let Some(servers) = &stores.remote_servers {
         servers.stop();

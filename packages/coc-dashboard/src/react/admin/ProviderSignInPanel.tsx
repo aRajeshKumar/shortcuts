@@ -1,10 +1,11 @@
-/** Signing in to an AI provider with a code: what happens, the code, and the check of the account. */
+/** Signing in to an AI provider: what happens, the code or Claude's own terminal, and the check of the account. */
 import { useMemo, useState } from 'react';
 import type { ProviderAccount } from '@plusplusoneplusplus/coc-api';
 import { agentProvidersApi, type ProviderSignInSession } from '../api/agentProviders';
 import type { CocClient } from '../api/coc-client';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { DeviceCodePanel } from './accounts/DeviceCodePanel';
+import { TerminalPanel } from '../features/terminal/TerminalPanel';
 import { useAdminServer } from './adminTarget';
 import { tr } from '../../i18n';
 
@@ -49,9 +50,12 @@ export function ProviderSignInPanel({ provider, name, server, account = '', onDo
     const state = session?.status.state;
     const current = state === 'waiting' ? 1 : state === 'checking' ? 2 : 0;
     const codex = provider === 'codex';
+    /** Only Claude Code itself may sign people in to Claude, so they see it at work. */
+    const claude = provider === 'claude';
     /** Whose page takes the code. */
-    const site = codex ? 'ChatGPT' : 'GitHub';
-    const steps = [tr('admin.stepGetACode'), tr('admin.stepApproveOnSite', { site }), tr('admin.stepCheckTheAccount')];
+    const site = claude ? 'Claude' : codex ? 'ChatGPT' : 'GitHub';
+    const first = claude ? tr('admin.stepOpenTheTerminal') : tr('admin.stepGetACode');
+    const steps = [first, claude ? tr('admin.stepSignInThere') : tr('admin.stepApproveOnSite', { site }), tr('admin.stepCheckTheAccount')];
     return (
         <section className="aip-sign-in" aria-label={label ? tr('admin.signInToNameOnComputer', { name, computer: label }) : tr('admin.signInToName', { name })} data-testid={`provider-sign-in-${provider}`}>
             <ol className="aip-steps">
@@ -63,17 +67,24 @@ export function ProviderSignInPanel({ provider, name, server, account = '', onDo
             </ol>
             {account && <p>{tr('admin.approveAsAccount', { site, account })}</p>}
             {session ? <>
-                <DeviceCodePanel key={session.id} api={api} session={session} onDone={done} onCancel={onClose} />
-                {state === 'starting' && !codex && <p className="aip-provider-meta">{tr('admin.firstSignInDownloads', { name })}</p>}
-                {state === 'waiting' && <p className="aip-provider-meta">{codex ? tr('admin.nextCoCChecksTheChatGptAccount') : tr('admin.nextCoCChecksTheAccount')}</p>}
+                <DeviceCodePanel key={session.id} api={api} session={session} onDone={done} onCancel={onClose} waiting={claude && (
+                    <>
+                        <p>{tr('admin.signInInTheTerminal')}</p>
+                        <div className="aip-sign-in-terminal">
+                            <TerminalPanel sessionId={`sign-in-${session.id}`} workspaceId={session.id} signInServer={client.options.baseUrl ?? ''} isActive focusRequest={1} />
+                        </div>
+                    </>
+                ) || undefined} />
+                {state === 'starting' && !codex && !claude && <p className="aip-provider-meta">{tr('admin.firstSignInDownloads', { name })}</p>}
+                {state === 'waiting' && <p className="aip-provider-meta">{claude ? tr('admin.nextCoCChecksTheClaudeAccount') : codex ? tr('admin.nextCoCChecksTheChatGptAccount') : tr('admin.nextCoCChecksTheAccount')}</p>}
             </> : <>
                 {error && <p className="aip-field-error" role="alert" data-testid="provider-sign-in-error">{error}</p>}
-                <p>{tr('admin.codeToEnterOnSite', { site })}</p>
+                <p>{claude ? tr('admin.claudeSignsInItself') : tr('admin.codeToEnterOnSite', { site })}</p>
                 {codex && <p className="aip-provider-meta">{tr('admin.allowDeviceCodeSignIn')}</p>}
-                <p className="aip-provider-meta">{codex ? tr('admin.commandLineSignsInToo', { name }) : tr('admin.signInKeptInAFile', { name })}</p>
+                <p className="aip-provider-meta">{codex || claude ? tr('admin.commandLineSignsInToo', { name }) : tr('admin.signInKeptInAFile', { name })}</p>
                 <div className="aip-inline">
                     <button type="button" className="ar-btn ar-btn-primary ar-btn-sm" disabled={busy} onClick={() => void start()} data-testid="provider-sign-in-start">
-                        {error ? tr('admin.tryAgain') : tr('admin.stepGetACode')}
+                        {error ? tr('admin.tryAgain') : first}
                     </button>
                     <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={onClose}>{tr('common.cancel')}</button>
                 </div>

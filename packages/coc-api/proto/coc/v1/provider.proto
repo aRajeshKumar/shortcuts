@@ -73,15 +73,17 @@ message ProviderAccount {
   string error = 4;
 }
 
-// A sign-in to a provider with a code, which the provider's own tool runs on
-// this server. It is gone when the server restarts.
+// A sign-in to a provider, which the provider's own tool runs on this server.
+// Copilot and Codex have a code to enter on their page. Claude's tool asks for its
+// code itself, in the terminal at /ws/provider-sign-in?workspaceId=<id>, which
+// speaks the messages of /ws/terminal. It is gone when the server restarts.
 message ProviderSignIn {
   string id = 1;
-  // "copilot".
+  // "copilot", "codex" or "claude".
   string provider = 2;
   // FAILED: `error` says why, and the account of before is still in use.
   AccountSignInState state = 3;
-  // WAITING: the code to enter at `verification_uri`.
+  // WAITING: the code to enter at `verification_uri`; empty for Claude.
   string user_code = 4;
   string verification_uri = 5;
   // Milliseconds since the epoch.

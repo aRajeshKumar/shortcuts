@@ -14,6 +14,7 @@ use bytes::Bytes;
 use serde_json::{json, Value};
 use tokio::sync::oneshot;
 
+use super::sign_ins::Ended;
 use super::{attach, error, reply, size, Program, State, Terminals, INHERITED_VARS};
 use crate::chat_delivery::ChatLocks;
 use crate::chat_runner::ChatTurns;
@@ -41,12 +42,36 @@ pub(super) struct Agents {
 pub(super) struct App {
     chat: String,
     /// Counts the times a page came or left.
-    visits: u64,
+    pub(super) visits: u64,
     /// It runs the chat's turns.
     runs_turns: bool,
     /// Why it had to end, for the page.
     pub(super) end_reason: Option<String>,
+    /// A sign-in that waits for its end.
+    over: Option<oneshot::Sender<Ended>>,
     _held: Box<dyn Send>,
+}
+
+impl App {
+    pub(super) fn of_sign_in(over: oneshot::Sender<Ended>) -> Self {
+        Self {
+            chat: String::new(),
+            visits: 0,
+            runs_turns: false,
+            end_reason: None,
+            over: Some(over),
+            _held: Box::new(()),
+        }
+    }
+
+    /// The program ended, `done` or not; `said`: what it wrote, unless someone closed
+    /// its terminal.
+    pub(super) fn is_over(&mut self, done: bool, said: Option<(String, bool)>) {
+        if let Some(over) = self.over.take() {
+            let (done, (said, _)) = (done && said.is_some(), said.unwrap_or_default());
+            let _ = over.send(Ended { done, said });
+        }
+    }
 }
 
 impl Agents {
@@ -208,8 +233,14 @@ impl Terminals {
             state.registry.get_or_insert_with(|| TerminalRegistry::new(None, None, None));
             let id = self.start(&mut state, &repo, program, size)?;
             let runs_turns = end.is_some();
-            let app =
-                App { chat: chat.clone(), visits: 0, runs_turns, end_reason: None, _held: held };
+            let app = App {
+                chat: chat.clone(),
+                visits: 0,
+                runs_turns,
+                end_reason: None,
+                over: None,
+                _held: held,
+            };
             state.apps.insert(id.clone(), app);
             if let Some(keys) = keys {
                 let _ = keys.send(self.keys(&id));
@@ -331,6 +362,7 @@ mod tests {
                 visits: 0,
                 runs_turns: false,
                 end_reason: None,
+                over: None,
                 _held: held,
             },
         );

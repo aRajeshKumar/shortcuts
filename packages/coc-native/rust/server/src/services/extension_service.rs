@@ -53,6 +53,7 @@ use crate::one_shot::OneShots;
 use crate::own_chat_histories::json_of;
 use crate::rpc::{self, Upstream};
 use crate::sandbox_plugins::SandboxPlugins;
+use crate::terminals;
 
 pub const SERVICE: &str = "ExtensionService";
 
@@ -99,6 +100,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         agent_providers::query_model(ask_node.clone(), of.clone(), models.clone(), req)
     });
     if let Some(sign_ins) = &stores.provider_sign_ins {
+        terminals::register_sign_ins(registry, sign_ins.terminals());
         let (of, ask_node) = (sign_ins.clone(), node.clone());
         let (providers, completion) = (catalog.clone(), stores.prompt_completion.clone());
         registry.register_unary("coc.v1.ExtensionService/CreateProviderSignIn", move |req| {

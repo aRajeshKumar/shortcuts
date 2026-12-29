@@ -25,6 +25,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 use crate::chat_database::ChatDatabase;
 use crate::claude_run::{ClaudeProvider, Runs};
 use crate::internal::{ChannelError, ErrorCode};
+use crate::provider_accounts::ProviderAccounts;
 use crate::rpc::Upstream;
 use crate::wsl_agent::{WslAgent, WslAgents};
 
@@ -374,7 +375,13 @@ impl ClaudeTurns {
     }
 
     /// The queue's way to run whole turns here, on the same live sessions.
-    pub fn provider(&self, node: Upstream, wsl: WslAgents) -> ClaudeProvider {
-        ClaudeProvider::new(self.runs.clone(), node, wsl)
+    /// They check their account against `accounts`, when given.
+    pub fn provider(
+        &self,
+        node: Upstream,
+        wsl: WslAgents,
+        accounts: Option<ProviderAccounts>,
+    ) -> ClaudeProvider {
+        ClaudeProvider::new(self.runs.clone(), node, wsl, accounts)
     }
 }

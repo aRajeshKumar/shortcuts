@@ -168,7 +168,7 @@ impl Distro {
             "../../../coc/test/fixtures/claude-remote/fake-claude.cjs",
         );
         let turns = ClaudeTurns::writing_to(Some(self.chats.clone()));
-        turns.provider(self.upstream.clone(), self.wsl.clone())
+        turns.provider(self.upstream.clone(), self.wsl.clone(), None)
     }
 
     fn codex(&self) -> impl Provider + Clone {

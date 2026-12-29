@@ -200,8 +200,10 @@ export const ProviderAccountSchema: GenMessage<ProviderAccount> = /*@__PURE__*/
   messageDesc(file_coc_v1_provider, 1);
 
 /**
- * A sign-in to a provider with a code, which the provider's own tool runs on
- * this server. It is gone when the server restarts.
+ * A sign-in to a provider, which the provider's own tool runs on this server.
+ * Copilot and Codex have a code to enter on their page. Claude's tool asks for its
+ * code itself, in the terminal at /ws/provider-sign-in?workspaceId=<id>, which
+ * speaks the messages of /ws/terminal. It is gone when the server restarts.
  *
  * @generated from message coc.v1.ProviderSignIn
  */
@@ -212,7 +214,7 @@ export type ProviderSignIn = Message<"coc.v1.ProviderSignIn"> & {
   id: string;
 
   /**
-   * "copilot".
+   * "copilot", "codex" or "claude".
    *
    * @generated from field: string provider = 2;
    */
@@ -226,7 +228,7 @@ export type ProviderSignIn = Message<"coc.v1.ProviderSignIn"> & {
   state: AccountSignInState;
 
   /**
-   * WAITING: the code to enter at `verification_uri`.
+   * WAITING: the code to enter at `verification_uri`; empty for Claude.
    *
    * @generated from field: string user_code = 4;
    */

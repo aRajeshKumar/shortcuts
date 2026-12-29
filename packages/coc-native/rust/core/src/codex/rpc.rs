@@ -110,7 +110,7 @@ pub fn sign_out(spawn: &CodexAppServerSpawnOptions, timeout: Duration) -> Result
 }
 
 /// What the person enters to sign in, and where.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SignInCode {
     pub code: String,
     pub address: String,

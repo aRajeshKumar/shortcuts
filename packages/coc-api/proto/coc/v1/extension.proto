@@ -132,7 +132,7 @@ service ExtensionService {
   rpc UpdateMcpAuthRequest(UpdateMcpAuthRequestRequest) returns (UpdateMcpAuthRequestResponse);
   rpc DeleteMcpAuthRequest(DeleteMcpAuthRequestRequest) returns (DeleteMcpAuthRequestResponse);
 
-  // Signs in to an agent provider ("copilot") with a code; poll
+  // Signs in to an agent provider ("copilot", "codex", "claude"); poll
   // GetProviderSignIn. The one that runs already is answered again. Its account
   // takes the place of the one before when it is DONE, and a chat uses it from
   // its next message on. FailedPrecondition: a token in the server's environment
@@ -141,7 +141,7 @@ service ExtensionService {
   rpc GetProviderSignIn(GetProviderSignInRequest) returns (GetProviderSignInResponse);
   // Cancels a sign-in in progress.
   rpc DeleteProviderSignIn(DeleteProviderSignInRequest) returns (DeleteProviderSignInResponse);
-  // Signs out of the account that an agent provider ("copilot") signed in itself
+  // Signs out of the account that an agent provider signed in itself
   // on this server, for its other programs there too. A chat follows from its next
   // message on. FailedPrecondition: there is no such sign-in, a token in the
   // server's environment decides the account, or a sign-in is in progress.

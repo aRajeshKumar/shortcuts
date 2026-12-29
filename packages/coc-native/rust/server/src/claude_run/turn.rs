@@ -22,7 +22,9 @@ use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
 use super::{AskError, Ending, Handle, Out, Request, Session};
+use crate::agent_accounts::running_claude_account;
 use crate::claude_turns::{lock, Query};
+use crate::provider_accounts::{Mismatch, CLAUDE};
 
 const ABORTED: &str = "Claude Code process aborted by user";
 /// How long the stream stays quiet after the background tasks drained before
@@ -55,6 +57,8 @@ pub(super) struct Done {
     pub(super) lost: bool,
     pub(super) live: bool,
     pub(super) closed: Vec<String>,
+    /// The turn did not run: the CLI has another account than chats use.
+    mismatch: Option<Mismatch>,
 }
 
 impl Done {
@@ -80,6 +84,7 @@ impl Done {
             "killed": self.killed,
             "live": self.live,
             "closed": self.closed,
+            "mismatch": self.mismatch,
         })
     }
 }
@@ -107,6 +112,10 @@ struct Turn<'a> {
     out: &'a Arc<Out>,
     stop: watch::Receiver<bool>,
     session: Session,
+    /// The turn's own message, until the CLI said whose account it has.
+    unsent: Option<String>,
+    /// That is not the one that chats use.
+    mismatch: Option<Mismatch>,
     /// The turn may leave its session open.
     live: bool,
     turn: ClaudeTurn,
@@ -151,6 +160,8 @@ pub(super) async fn run(
         stop: handle.stop.subscribe(),
         live,
         turn: ClaudeTurn::new(prompt.clone(), request.session_id.clone(), live),
+        unsent: (request.accounts.is_some() && !session.reused).then(|| prompt.clone()),
+        mismatch: None,
         session,
         clock: now,
         timers: TurnTimers::new(TurnTimersConfig {
@@ -174,7 +185,11 @@ pub(super) async fn run(
         ends: handle.ending.clone(),
         questions: Arc::default(),
     };
-    let end = match turn.push_message(&request.content, Some(&prompt)) {
+    let sent = match turn.unsent {
+        Some(_) => Ok(true),
+        None => turn.push_message(&request.content, Some(&prompt)),
+    };
+    let end = match sent {
         Ok(_) => turn.follow(inbox).await,
         Err(message) => End::Thrown(message),
     };
@@ -336,7 +351,20 @@ impl Turn<'_> {
         match line["kind"].as_str() {
             Some("initialized") => {
                 let account = line["response"].get("account").cloned().unwrap_or_else(|| json!({}));
+                if let Some(accounts) = &self.request.accounts {
+                    self.mismatch = accounts.check(CLAUDE, &running_claude_account(&account))?;
+                    if let Some(mismatch) = &self.mismatch {
+                        return Err(mismatch.to_string());
+                    }
+                }
                 self.out.emit(json!({ "kind": "account", "info": account }));
+                if let Some(prompt) = self.unsent.take() {
+                    self.push_message(&self.request.content, Some(&prompt))?;
+                }
+            }
+            Some("initializeFailed") if self.unsent.is_some() => {
+                let why = line["message"].as_str().unwrap_or_default();
+                return Err(format!("Claude did not say which account it uses: {why}"));
             }
             Some("request") => self.answer(&line),
             Some("cancel") => {
@@ -468,6 +496,7 @@ impl Turn<'_> {
         match command {
             Command::Steer { content, answer } => {
                 let steered = !self.input_ended
+                    && self.unsent.is_none()
                     && self.turn.steer_allowed()
                     && self.push_message(&content, None).unwrap_or(false);
                 let _ = answer.send(steered);
@@ -660,6 +689,7 @@ impl Turn<'_> {
             }
         }
         done.killed = self.aborted;
+        done.mismatch = self.mismatch.take();
         let keep = self.settled && self.stays_open() && !self.aborted && !done.thrown;
         if !keep {
             if self.live {

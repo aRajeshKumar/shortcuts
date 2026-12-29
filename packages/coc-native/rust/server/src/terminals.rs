@@ -7,12 +7,13 @@
 //! exited with [`Terminals::stop`], so they can be restarted.
 //!
 //! A second set ([`Terminals::of_agents`]) runs the agents' own terminals beside
-//! their chats ([`agents`]).
+//! their chats ([`agents`]), and a third one what signs in to a provider ([`sign_ins`]).
 //!
 //! Whether terminals are on and where a repo is are asked for each time
 //! (`terminal-context`).
 
 pub(crate) mod agents;
+pub(crate) mod sign_ins;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -210,6 +211,8 @@ pub struct Terminals {
     node: Arc<OnceLock<Upstream>>,
     /// Only of the agents' terminals.
     agents: Option<Arc<agents::Agents>>,
+    /// Only of the sign-ins' terminals.
+    sign_ins: bool,
 }
 
 impl Terminals {
@@ -418,8 +421,10 @@ impl Terminals {
                 for client in state.clients.values_mut() {
                     client.sessions.remove(id);
                 }
-                let app = state.apps.remove(id);
-                if let (Some(_), Some(registry)) = (&app, &mut state.registry) {
+                let mut app = state.apps.remove(id);
+                if let (Some(app), Some(registry)) = (&mut app, &mut state.registry) {
+                    let done = exit.exit_code == 0 && exit.signal.is_none_or(|signal| signal == 0);
+                    app.is_over(done, registry.scrollback(id));
                     // It is opened again from its chat.
                     registry.destroy(id);
                 }
@@ -473,7 +478,10 @@ impl Terminals {
     }
 
     async fn serve(self, mut socket: Socket, repo: String, chat: String) {
-        let checked = if repo.is_empty() {
+        let checked = if self.sign_ins {
+            let (data_dir, root_path) = (String::new(), None);
+            Ok(Context { enabled: true, agents: false, data_dir, root_path })
+        } else if repo.is_empty() {
             Err((4001, "Missing workspaceId parameter", "Missing workspaceId"))
         } else {
             match self.context(&repo).await {
@@ -509,7 +517,7 @@ impl Terminals {
         });
         let client = {
             let mut state = self.state();
-            if self.agents.is_none() {
+            if self.agents.is_none() && !self.sign_ins {
                 state.registry(&context);
             }
             state.next_client += 1;
@@ -564,6 +572,7 @@ impl Terminals {
     fn on_message(&self, client: u64, repo: &str, context: &Context, message: &Value) {
         let id = message["sessionId"].as_str().unwrap_or_default();
         match message["type"].as_str().unwrap_or_default() {
+            "terminal-create" if self.sign_ins => self.open_sign_in(client, repo, message),
             "terminal-create" => {
                 let root = context.root_path.as_deref().expect("checked by `serve`");
                 let mut state = self.state();
@@ -754,4 +763,9 @@ pub fn register(registry: &mut Registry, terminals: &Terminals) {
 /// Serve the live connections of the agents' terminals.
 pub fn register_agents(registry: &mut Registry, terminals: &Terminals) {
     registry.accept_sockets(agents::SOCKET_PATH, terminals.sockets());
+}
+
+/// Serve the live connections of the sign-ins' terminals.
+pub fn register_sign_ins(registry: &mut Registry, terminals: &Terminals) {
+    registry.accept_sockets(sign_ins::SOCKET_PATH, terminals.sockets());
 }

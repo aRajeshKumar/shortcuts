@@ -32,11 +32,41 @@ const path = require('path');
 
 const { loopReply, withoutGoal } = require(path.resolve(__dirname, '../../../../coc-native/rust/core/tests/fixtures/loop-replies.cjs'));
 
-// `claude auth status --json`; signed out is exit code 1.
+// FAKE_CLAUDE_ACCOUNT_FILE names the file with the email of who is signed in.
+const accountFile = process.env.FAKE_CLAUDE_ACCOUNT_FILE;
+const signedIn = () => {
+    if (!accountFile) {return process.env.FAKE_CLAUDE_SIGNED_OUT ? '' : 'claude@example.com';}
+    return require('fs').existsSync(accountFile) ? require('fs').readFileSync(accountFile, 'utf8') : '';
+};
+
+// `claude auth status --json` (signed out is exit code 1), `logout`, and `login`,
+// where the code is who signs in, or `bad`.
 if (process.argv[2] === 'auth') {
-    const signedIn = !process.env.FAKE_CLAUDE_SIGNED_OUT;
-    require('fs').writeSync(1, JSON.stringify(signedIn ? { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', email: 'claude@example.com' } : { loggedIn: false, authMethod: 'none' }));
-    process.exit(signedIn ? 0 : 1);
+    const fs = require('fs');
+    const [, what, option] = process.argv.slice(2);
+    if (what === 'login') {
+        if (!process.stdin.isTTY) {process.exit(2);}
+        console.log(`Opening browser to sign in…\nIf the browser didn't open, visit: https://claude.example/authorize?${option ?? ''}`);
+        process.stdout.write('Paste code here if prompted > ');
+        process.stdin.once('data', data => {
+            const code = data.toString().trim();
+            if (code === 'bad') {
+                console.log("\nCouldn't log in: Request failed with status code 400");
+                process.exit(1);
+            }
+            fs.writeFileSync(accountFile, code);
+            console.log('\nLogin successful.');
+            process.exit(0);
+        });
+        return;
+    }
+    if (what === 'logout') {
+        fs.rmSync(accountFile, { force: true });
+        process.exit(0);
+    }
+    const email = signedIn();
+    fs.writeSync(1, JSON.stringify(email ? { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', email } : { loggedIn: false, authMethod: 'none' }));
+    process.exit(email ? 0 : 1);
 }
 
 const lastLine = !!process.env.FAKE_CLAUDE_LAST_LINE;
@@ -179,7 +209,7 @@ function onMessage(message) {
     switch (request.subtype) {
         case 'initialize':
             hooks = request.hooks || {};
-            ok({ models: [{ value: 'sonnet', displayName: 'Sonnet', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high'] }], commands: [{ name: 'compact' }], account: { subscriptionType: 'pro' } });
+            ok({ models: [{ value: 'sonnet', displayName: 'Sonnet', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high'] }], commands: [{ name: 'compact' }], account: !accountFile ? { subscriptionType: 'pro' } : signedIn() ? { email: signedIn(), subscriptionType: 'pro' } : { tokenSource: 'none' } });
             break;
         case 'get_context_usage':
             ok({ totalTokens: 42, maxTokens: 1000, rawMaxTokens: 1000 });

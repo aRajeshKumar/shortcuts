@@ -39,6 +39,7 @@ use crate::agents_at_work::at_work;
 use crate::chat_database::ChatDatabase;
 use crate::claude_turns::{invalid, lock, Query};
 use crate::internal::ChannelError;
+use crate::provider_accounts::ProviderAccounts;
 use crate::turn_writes::Reply;
 use crate::wsl_agent::WslAgent;
 use turn::{Command, Done};
@@ -62,6 +63,8 @@ pub(crate) struct Request {
     live: Option<LiveRequest>,
     /// The chat's reply, when it is written here.
     reply: Option<Reply>,
+    /// What a new CLI's account is checked against before it gets the prompt.
+    accounts: Option<ProviderAccounts>,
 }
 
 struct LiveRequest {
@@ -350,6 +353,12 @@ impl Runs {
                 false
             }
         }
+    }
+
+    /// Let no CLI that runs take another turn: its account is not the one that chats
+    /// use any more.
+    pub(crate) fn renew(&self) {
+        self.close_live(None, None);
     }
 
     fn close_live(&self, key: Option<&str>, session_id: Option<&str>) -> Vec<String> {

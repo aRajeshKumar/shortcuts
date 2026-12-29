@@ -28,6 +28,8 @@ export interface TerminalPanelProps {
     routingRef?: string | null;
     /** Show this chat's agent in its own terminal, not a shell. */
     agentChatId?: string;
+    /** Show the provider sign-in `workspaceId` of the server at this address (empty: the page's). */
+    signInServer?: string;
     focusRequest?: number;
     isActive: boolean;
     /**
@@ -108,6 +110,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
     workspaceId,
     routingRef,
     agentChatId,
+    signInServer,
     focusRequest = 0,
     isActive,
     readOnly = false,
@@ -127,6 +130,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
     const { connect, disconnect, closePendingCreate, sendInput, sendResize, initialConnectionFailed } = useTerminalWebSocket({
         routingRef,
         agentChatId,
+        signInServer,
         onConnect: onConnected,
         onMessage: (msg) => {
             const term = xtermRef.current;

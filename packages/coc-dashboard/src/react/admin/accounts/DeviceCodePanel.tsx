@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { secondsLeft } from './accountsModel';
 import { tr } from '../../../i18n';
@@ -14,14 +14,15 @@ interface DeviceSession {
 
 /**
  * Polls a sign-in session until it ends. Meanwhile it shows the code to enter at the sign-in page, or, when there is
- * none, takes the one which that page shows.
+ * none, takes the one which that page shows. `waiting` takes the place of both.
  */
-export function DeviceCodePanel<S extends DeviceSession>({ api, session, onDone, onCancel, onError }: {
+export function DeviceCodePanel<S extends DeviceSession>({ api, session, onDone, onCancel, onError, waiting }: {
     api: { getSignIn: (id: string) => Promise<S>; cancelSignIn: (id: string) => Promise<void>; answerSignIn?: (id: string, code: string) => Promise<void> };
     session: S;
     onDone: (session: S) => void;
     onCancel: () => void;
     onError?: (message: string) => void;
+    waiting?: ReactNode;
 }) {
     const [current, setCurrent] = useState(session);
     const [now, setNow] = useState(Date.now());
@@ -60,7 +61,7 @@ export function DeviceCodePanel<S extends DeviceSession>({ api, session, onDone,
     return (
         <div className="ar-row" data-testid="device-code-panel">
             <div className="ar-label-block">
-                {status.state === 'waiting' ? <>
+                {status.state === 'waiting' ? waiting ?? <>
                     {status.userCode ? <>
                         <div className="ar-name"><Tr k="admin.enterThisCodeAtVerificationUri" vars={{ verificationUri: status.verificationUri }} tags={{ link }} /></div>
                         <div style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 22, letterSpacing: 2, margin: '6px 0' }} data-testid="device-code">{status.userCode}</div>

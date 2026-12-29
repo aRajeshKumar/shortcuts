@@ -1683,6 +1683,8 @@
 .admin-redesign .aip-sign-in .ar-row { padding: 0; border: 0; background: none; }
 .admin-redesign .aip-sign-in .ar-row .ar-name { display: block; }
 .admin-redesign .aip-sign-in a { color: var(--ar-accent); text-decoration: underline; }
+.admin-redesign .aip-sign-in-terminal { height: 280px; margin: 8px 0; padding: 6px; border: 1px solid var(--ar-border); border-radius: 6px; overflow: hidden; }
+.admin-redesign .aip-sign-in .ar-row:has(.aip-sign-in-terminal) { flex-direction: column; align-items: stretch; }
 .admin-redesign .aip-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; color: var(--ar-text-mute); }
 .admin-redesign .aip-steps li { display: flex; align-items: center; gap: 6px; }
 .admin-redesign .aip-steps span { display: grid; place-items: center; width: 18px; height: 18px; border: 1px solid var(--ar-border); border-radius: 50%; font-size: 11px; }

@@ -250,11 +250,12 @@ const boundChats = new Map<string, ServerBrowserChat>();
 export function bindServerBrowserPage(viewId: string, chat: ServerBrowserChat): void { boundChats.set(viewId, chat); }
 export function boundServerBrowserChat(viewId: string): ServerBrowserChat | undefined { return boundChats.get(viewId); }
 
-/** The panel tab was closed: close its page too. */
+/** The panel tab was closed: close its page too. An app keeps its page, which its agent uses and which shows over the chat. */
 export function closeServerBrowserPage(viewId: string): void {
     const chat = boundChats.get(viewId);
     if (!chat) return;
     boundChats.delete(viewId);
+    if (viewId === appViewId(chat.processId)) return;
     connections.get(chatKey(chat))?.connection.send({ type: 'close', tab: viewId });
 }
 

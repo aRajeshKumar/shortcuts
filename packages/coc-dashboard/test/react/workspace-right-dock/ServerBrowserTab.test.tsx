@@ -519,6 +519,10 @@ describe('useServerBrowserChat', () => {
 
         fireEvent.click(screen.getByLabelText('Open in the App tab'));
         expect(revealed).toHaveBeenCalled();
+        // Closing the tab leaves the page, which the phone and the agent still use.
+        const before = ws.sent.length;
+        closeServerBrowserPage(view);
+        expect(ws.sent.slice(before)).toEqual([]);
         fireEvent.click(screen.getByLabelText(/^Hide/));
         expect(screen.queryByTestId('simulator-phone')).toBeNull();
         expect(own.readyState).toBe(3);

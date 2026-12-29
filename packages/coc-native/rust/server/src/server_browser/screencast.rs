@@ -293,6 +293,23 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_resize_waits_for_the_picture_being_taken() {
+        let mut fake = Fake::new();
+        let taking = Arc::clone(&fake.tab);
+        let taking = tokio::spawn(async move { taking.picture(js!({})).await });
+        let picture = fake.command("Page.captureScreenshot").await;
+        let resized = Arc::clone(&fake.tab);
+        let resizing = tokio::spawn(async move { resized.resize(402.0, 874.0).await });
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(fake.commands.try_recv().is_err());
+        fake.chromium.answer(&picture, js!({ "data": "c2hhcnA=" }));
+        let resize = fake.command("Emulation.setDeviceMetricsOverride").await;
+        assert_eq!(number(&resize.prop("params"), "width"), 402.0);
+        fake.chromium.answer(&resize, js!({}));
+        assert!(taking.await.unwrap().is_ok() && resizing.await.unwrap().is_ok());
+    }
+
+    #[tokio::test]
     async fn sharp_picture_is_discarded_if_the_page_moves_on() {
         for changed_frame in [false, true] {
             let mut fake = Fake::new();

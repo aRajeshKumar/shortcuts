@@ -422,6 +422,8 @@ impl Tab {
     pub async fn resize(&self, width: f64, height: f64) -> Result<(), String> {
         let side = |value: f64| (value + 0.5).floor().clamp(100.0, 4000.0);
         self.state().size = (side(width), side(height));
+        // Once Chromium has taken a picture, it puts back the size from before it.
+        let _no_picture = self.pictures.lock().await;
         self.cdp("Emulation.setDeviceMetricsOverride", self.metrics()).await.map(drop)
     }
 

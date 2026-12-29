@@ -47,7 +47,8 @@ describe('ThreadPrChip', () => {
         getForOrigin.mockResolvedValue({ id: '9', number: 9, title: 'Fix it', status: 'open', url: 'https://github.com/o/r/pull/9', sourceBranch: 'a', targetBranch: 'main' });
         getChecksForOrigin.mockResolvedValue({ checks: [{ id: '1', name: 'ci', status: 'running', source: 'github-checks' }] });
         render(<ThreadPrChip pr={{ workspaceId: 'ws1', number: '9' }} />);
-        await waitFor(() => expect(screen.getByTestId('projects-thread-pr-ci').textContent).toBe('Checks running'));
+        await waitFor(() => expect(screen.getByRole('img', { name: 'Checks running' })).toBe(screen.getByTestId('projects-thread-pr-ci')));
+        expect(screen.getByTestId('projects-thread-pr-ci').textContent).toBe('');
         const chip = screen.getByTestId('projects-thread-pr');
         expect(chip.getAttribute('data-state')).toBe('open');
         expect(chip.getAttribute('href')).toBe('https://github.com/o/r/pull/9');
@@ -61,7 +62,7 @@ describe('ThreadPrChip', () => {
             <ThreadPrList prs={[{ key: 'row', ref: { url: 'https://github.com/o/r/pull/9', name: 'r' } }]} />
             <ThreadOutputsBar item={{ id: 't', title: 'T', subtitle: '', state: 'done', boundPrs: [{ workspaceId: 'ws1', number: '9' }] }} />
         </>);
-        await waitFor(() => expect(screen.getAllByTestId('projects-thread-pr-ci').map(chip => chip.textContent)).toEqual(['Checks running', 'Checks running']));
+        await waitFor(() => expect(screen.getAllByTestId('projects-thread-pr-ci').map(chip => chip.getAttribute('aria-label'))).toEqual(['Checks running', 'Checks running']));
         expect(screen.getAllByTestId('projects-thread-pr').map(chip => chip.getAttribute('href'))).toEqual([
             'https://github.com/o/r/pull/9', 'https://github.com/o/r/pull/9',
         ]);

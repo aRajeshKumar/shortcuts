@@ -195,8 +195,12 @@ export function ThreadPrChip({ pr }: { pr: ThreadPrRef }) {
             <span className="flex-none">{label}</span>
             <span data-testid="projects-thread-pr-state" data-source={status.source}
                 className={`flex-none rounded-full px-1.5 text-[10.5px] font-medium leading-4 ${statusPillClass(status)}`}>{status.label}</span>
-            {ci && <span aria-hidden="true" className="flex-none text-[#8a8a8a]">—</span>}
-            {ci && <span data-testid="projects-thread-pr-ci" data-tone={ci.tone} className={`truncate ${CI_TONE[ci.tone]}`}>{ci.text}</span>}
+            {ci && ci.tone !== 'running' && <span aria-hidden="true" className="flex-none text-[#8a8a8a]">—</span>}
+            {ci && (ci.tone === 'running'
+                ? <span role="img" aria-label={ci.text} data-testid="projects-thread-pr-ci" data-tone={ci.tone} className={`inline-flex flex-none ${CI_TONE[ci.tone]}`}>
+                    <svg aria-hidden="true" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" className="animate-spin motion-reduce:animate-none"><path d="M8 1.8a6.2 6.2 0 1 1-6.2 6.2" /></svg>
+                </span>
+                : <span data-testid="projects-thread-pr-ci" data-tone={ci.tone} className={`truncate ${CI_TONE[ci.tone]}`}>{ci.text}</span>)}
         </>
     );
     const className = 'inline-flex min-w-0 max-w-full items-center gap-1 text-[11.5px] text-ink-soft no-underline hover:underline dark:text-ink-dark-soft';

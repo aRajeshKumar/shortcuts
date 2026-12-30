@@ -24,6 +24,16 @@ fn thread_questions_are_directed_to_the_project_list() {
 }
 
 #[test]
+fn separate_investigations_start_a_new_thread_and_bugs_keep_their_area_thread() {
+    let guidance = profile::guidance();
+    assert!(guidance.contains("Investigations get their own thread"));
+    assert!(guidance
+        .contains("When unsure whether an investigation is closely related, start a new thread"));
+    assert!(guidance.contains("keep one fixes thread per area"));
+    assert!(!guidance.contains("Do not start a new thread by default"));
+}
+
+#[test]
 fn orchestrator_profile_matches_the_typescript() {
     let golden = golden();
     let o = &golden["orchestrator"];

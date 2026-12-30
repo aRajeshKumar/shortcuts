@@ -884,7 +884,7 @@
             "update",
             "task"
           ],
-          "description": "Required with `thread`. update: about what the thread does now (a correction, an answer, a detail, \"continue\", \"stop\"); it joins the running turn. task: new work, also in the same area; it goes on the thread's Up next list and starts as a turn of its own once the current task is finished, or at once when the thread is idle. When unsure, use task. Send one message for each task."
+          "description": "Required with `thread`. update: about what the thread does now (a correction, an answer, a detail, \"continue\", \"stop\"); it joins the running turn. task: new work that belongs in this thread, such as another bug in the area it is fixing; it goes on the thread's Up next list and starts as a turn of its own once the current task is finished, or at once when the thread is idle. When unsure, use task. Send one message for each task. For unrelated work, or an investigation that is not about this thread's work, omit `thread` to start a new one instead."
         },
         "content": {
           "type": "string",

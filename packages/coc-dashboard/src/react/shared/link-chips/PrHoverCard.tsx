@@ -10,6 +10,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { formatRelativeTime } from '../../utils/format';
+import { formatTimestamp } from '../../features/pull-requests/pr-utils';
 import { PR_CHIP_STATE_LABELS, type PrChipState } from './linkChipModel';
 import type { PrStatusLine, PrStatusTone } from './prStatusModel';
 import { tr } from '../../../i18n';
@@ -92,6 +93,7 @@ export interface PrCardInfo {
     stateNote?: string;
     author?: { name: string; avatarUrl?: string };
     createdAt?: string;
+    mergedAt?: string;
     additions?: number;
     deletions?: number;
     changedFiles?: number;
@@ -109,7 +111,7 @@ function Dot() {
 }
 
 export function PrCardContent({ info }: { info: PrCardInfo }) {
-    const { title, state, author, createdAt, additions, deletions, changedFiles, ci, review, merge } = info;
+    const { title, state, author, createdAt, mergedAt, additions, deletions, changedFiles, ci, review, merge } = info;
     const meta: React.ReactNode[] = [];
     if (author) {
         meta.push(
@@ -121,7 +123,11 @@ export function PrCardContent({ info }: { info: PrCardInfo }) {
             </span>,
         );
     }
-    if (createdAt) {meta.push(<span key="age" className="whitespace-nowrap">{formatRelativeTime(createdAt)}</span>);}
+    if (createdAt) {
+        meta.push(<span key="age" className="whitespace-nowrap" title={formatTimestamp(createdAt)}>
+            {tr('pullRequests.openedCreatedAt', { createdAt: formatRelativeTime(createdAt) })}
+        </span>);
+    }
     const hasDiff = additions !== undefined || deletions !== undefined || changedFiles !== undefined;
     const diff = hasDiff && (
         <span className="ml-auto inline-flex items-center gap-1.5 whitespace-nowrap text-[12.5px]" data-testid="pr-card-diff">
@@ -155,6 +161,11 @@ export function PrCardContent({ info }: { info: PrCardInfo }) {
                         <span className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[12.5px] ${pillClass}`} data-testid="pr-card-state"
                             title={info.stateNote}>
                             <PrStateIcon state={state} />{PR_CHIP_STATE_LABELS[state]}
+                        </span>
+                    )}
+                    {state === 'merged' && mergedAt && (
+                        <span className="whitespace-nowrap" title={formatTimestamp(mergedAt)} data-testid="pr-card-merged-at">
+                            {formatRelativeTime(mergedAt)}
                         </span>
                     )}
                     {ci && (

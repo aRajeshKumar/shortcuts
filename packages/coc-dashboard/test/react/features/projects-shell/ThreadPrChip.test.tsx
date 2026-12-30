@@ -109,11 +109,14 @@ describe('ThreadPrChip', () => {
     });
 
     it('hides CI once the PR is merged', async () => {
-        getForOrigin.mockResolvedValue({ id: '9', number: 9, title: 'Fix it', status: 'merged', url: 'https://github.com/o/r/pull/9', sourceBranch: 'a', targetBranch: 'main' });
+        const mergedAt = new Date(Date.now() - 2 * 60_000).toISOString();
+        getForOrigin.mockResolvedValue({ id: '9', number: 9, title: 'Fix it', status: 'merged', url: 'https://github.com/o/r/pull/9', sourceBranch: 'a', targetBranch: 'main', mergedAt });
         getChecksForOrigin.mockResolvedValue({ checks: [{ id: '1', name: 'ci', status: 'failure', source: 'github-checks' }] });
         render(<ThreadPrChip pr={{ workspaceId: 'ws1', number: '9' }} />);
         await waitFor(() => expect(screen.getByTestId('projects-thread-pr').getAttribute('data-state')).toBe('merged'));
         expect(screen.queryByTestId('projects-thread-pr-ci')).toBeNull();
+        fireEvent.mouseEnter(screen.getByTestId('pr-hover-trigger'));
+        expect(await screen.findByTestId('pr-card-merged-at')).toHaveTextContent('2m ago');
     });
 
     it('reads a PR of an unregistered repo by the repo\'s URL', async () => {

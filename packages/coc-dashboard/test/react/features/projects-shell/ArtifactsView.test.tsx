@@ -215,6 +215,11 @@ describe('ArtifactsView', () => {
         rerender(<ArtifactsView sources={sources} open={parseOpen(location.hash)} />);
         expect(screen.getByTestId('canvas-panel-stub').textContent).toBe('group-a/p');
         expect(screen.getByTestId('projects-artifacts-open-chat').getAttribute('href')).toBe('#repos/group-a/chats/chat-9');
+        const back = screen.getByTestId('projects-artifacts-back');
+        expect(back.querySelector('svg')?.getAttribute('width')).toBe('15');
+        expect(back.querySelector('path')?.getAttribute('d')).toBe('M13 8H3.5M7.5 3.5 3 8l4.5 4.5');
+        expect(back.getAttribute('aria-label')).toBe('Back to artifacts');
+        expect(screen.queryByTestId('projects-artifacts-siblings')).toBeNull();
         fireEvent.click(screen.getByTestId('projects-artifacts-back'));
         expect(location.hash).toBe('#artifacts');
         rerender(<ArtifactsView sources={sources} open={parseOpen(location.hash)} />);
@@ -344,6 +349,9 @@ describe('ArtifactsView', () => {
                 await waitFor(() => expect(screen.getAllByTestId('projects-artifacts-card').length).toBeGreaterThan(0));
                 rerender(<ArtifactsView sources={sources()} open={{ selectionId: 'sandbox-run', artifactId: 'p3' }} />);
                 expect(screen.getByTestId('projects-artifacts-siblings').textContent).toContain('1 / 3');
+                expect(screen.getByTestId('projects-artifacts-back').querySelector('path')?.getAttribute('d')).toBe('M13 8H3.5M7.5 3.5 3 8l4.5 4.5');
+                expect(screen.getByTestId('projects-artifacts-prev').textContent).toBe('‹');
+                expect(screen.getByTestId('projects-artifacts-next').textContent).toBe('›');
                 expect((screen.getByTestId('projects-artifacts-prev') as HTMLButtonElement).disabled).toBe(true);
                 fireEvent.click(screen.getByTestId('projects-artifacts-next'));
                 expect(location.hash).toBe('#artifacts/sandbox-run/p2');

@@ -977,7 +977,9 @@ function ProjectThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
                             titleFallback={openArtifact.title || tr('projects.untitled')}
                             headerLeading={<>
                                 <button type="button" onClick={() => setOpenArtifact(null)} aria-label={tr('projects.backToThreads')} data-testid="projects-panel-back"
-                                    className="flex-none rounded-md px-1.5 text-[16px] leading-none text-ink-soft dark:text-ink-dark-soft hover:bg-[#ececec] dark:hover:bg-hover-dark max-md:inline-flex max-md:min-h-10 max-md:min-w-10 max-md:items-center max-md:justify-center">‹</button>
+                                    className="inline-flex flex-none items-center justify-center rounded-md px-1.5 text-[16px] leading-none text-ink-soft hover:bg-[#ececec] dark:text-ink-dark-soft dark:hover:bg-hover-dark max-md:min-h-10 max-md:min-w-10">
+                                    <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M13 8H3.5M7.5 3.5 3 8l4.5 4.5" /></svg>
+                                </button>
                                 {navigation}
                             </>} />
                     </SandboxFileLinkOriginProvider>

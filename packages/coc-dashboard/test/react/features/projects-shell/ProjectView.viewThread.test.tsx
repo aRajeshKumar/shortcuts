@@ -393,6 +393,10 @@ describe('Projects look — an open artifact in the Threads tab', () => {
         await waitFor(() => expect(screen.getByTestId('mock-remote-chat-pane')).toBeTruthy());
         fireEvent.click(screen.getByTestId('mock-artifact-card'));
         await waitFor(() => expect(screen.getByTestId('mock-canvas-panel')).toBeTruthy());
+        const back = screen.getByTestId('projects-panel-back');
+        expect(back.querySelector('svg')?.getAttribute('width')).toBe('15');
+        expect(back.querySelector('path')?.getAttribute('d')).toBe('M13 8H3.5M7.5 3.5 3 8l4.5 4.5');
+        expect(back.getAttribute('aria-label')).toBe('Back to threads');
         fireEvent.click(screen.getByTestId('projects-panel-back'));
         expect(screen.queryByTestId('projects-panel-artifact')).toBeNull();
         expect(screen.getByTestId('mock-remote-chat-pane').textContent).toBe('link1:');

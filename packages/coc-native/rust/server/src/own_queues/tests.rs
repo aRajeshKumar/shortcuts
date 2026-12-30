@@ -81,6 +81,22 @@ impl Server {
         register_workspace_json(&self.database(), &workspace.to_string()).unwrap();
     }
 
+    fn project(&self) -> String {
+        let create = json!({
+            "op": "create", "groupId": "", "workspaces": [], "exclusiveWriter": false,
+            "input": { "name": "P", "members": [] },
+        });
+        let data_dir = self.directory.path().to_str().unwrap();
+        let made =
+            ops::run(data_dir, &Js::from_value(&create), "2026-01-01T00:00:00.000Z").unwrap();
+        register_workspace_json(&self.database(), &made.stringify().unwrap()).unwrap();
+        text(&made, "id").to_owned()
+    }
+
+    fn group(&self, project: &str) -> Js {
+        read_group(self.directory.path().to_str().unwrap(), project, false).unwrap()
+    }
+
     async fn ask(&self, name: &str, body: Value) -> Value {
         self.queues.answer(name, &body).await.unwrap().unwrap().expect("a body it knows")
     }
@@ -432,27 +448,100 @@ async fn a_new_chat_s_settings_come_from_the_config() {
 #[tokio::test]
 async fn a_project_keeps_its_live_orchestrator() {
     let server = Server::new("{}");
-    let data_dir = server.directory.path().to_str().unwrap().to_owned();
-    let create = json!({
-        "op": "create", "groupId": "", "workspaces": [], "exclusiveWriter": false,
-        "input": { "name": "P", "members": [] },
-    });
-    let made = ops::run(&data_dir, &Js::from_value(&create), "2026-01-01T00:00:00.000Z").unwrap();
-    let project = text(&made, "id").to_owned();
-    register_workspace_json(&server.database(), &made.stringify().unwrap()).unwrap();
+    let project = server.project();
     let task = || {
         chat_task(json!({
             "prompt": "hi", "workspaceId": project, "context": { "orchestrator": true },
         }))
     };
     let orchestrator = || {
-        let group = read_group(&data_dir, &project, false).unwrap();
+        let group = server.group(&project);
         text(&group, "orchestratorProcessId").to_owned()
     };
     let first = server.add(task()).await;
     assert_eq!(orchestrator(), format!("queue_{first}"));
     server.add(task()).await;
     assert_eq!(orchestrator(), format!("queue_{first}"));
+    delete_process(&server.database(), &format!("queue_{first}")).unwrap();
+    server.add(task()).await;
+    assert_eq!(orchestrator(), format!("queue_{first}"));
+}
+
+#[test]
+fn a_project_claims_its_orchestrator_before_enqueue() {
+    for stale in [false, true] {
+        let server = Server::new("{}");
+        let project = server.project();
+        assert_eq!(server.group(&project).prop("adoptedAt"), Js::Undef);
+        // A vanished orchestrator does not prevent a new claim, even before enqueue.
+        if stale {
+            let claim = json!({
+                "op": "claimOrchestrator", "groupId": project, "processId": "queue_missing",
+            });
+            ops::run(
+                server.directory.path().to_str().unwrap(),
+                &Js::from_value(&claim),
+                "2026-01-01T00:00:00.000Z",
+            )
+            .unwrap();
+        }
+        let task = chat_task(json!({
+            "prompt": "hi", "workspaceId": project, "context": { "orchestrator": true },
+        }));
+        let added = server
+            .queues
+            .0
+            .add_with(Js::from_value(&task), Place::Global, |queue, task| {
+                let id = text(&task, "id");
+                let group = server.group(&project);
+                assert_eq!(text(&group, "orchestratorProcessId"), format!("queue_{id}"));
+                assert!(group.prop("adoptedAt").truthy());
+                assert!(server.chat(id).is_some());
+                assert_eq!(server.task(id), Js::Undef);
+                server.queues.0.queues.make(queue, "enqueue", &[task])
+            })
+            .unwrap()
+            .unwrap();
+        assert_ne!(server.task(&added), Js::Undef);
+    }
+}
+
+#[tokio::test]
+async fn a_refused_orchestrator_leaves_no_chat_or_claim() {
+    for existing in [false, true] {
+        let server = Server::new("{}");
+        let project = server.project();
+        let task = || {
+            chat_task(json!({
+                "prompt": "hi", "workspaceId": project, "context": { "orchestrator": true },
+            }))
+        };
+        let previous =
+            if existing { format!("queue_{}", server.add(task()).await) } else { String::new() };
+        server.ask("queue-context", json!({ "repoId": project, "create": true })).await;
+        server.change("enterDrainMode", json!([])).await;
+        let mut refused = task();
+        refused["id"] = "refused".into();
+        let added = server
+            .queues
+            .0
+            .add_with(Js::from_value(&refused), Place::Global, |queue, task| {
+                let group = server.group(&project);
+                let expected = if existing { &*previous } else { "queue_refused" };
+                assert_eq!(text(&group, "orchestratorProcessId"), expected);
+                assert!(group.prop("adoptedAt").truthy());
+                server.queues.0.queues.make(queue, "enqueue", &[task])
+            })
+            .unwrap();
+        assert_eq!(added, Err("Queue is draining — no new tasks accepted".into()));
+        assert!(server.chat("refused").is_none());
+        assert_eq!(server.task("refused"), Js::Undef);
+        assert_eq!(text(&server.group(&project), "orchestratorProcessId"), previous);
+        server.change("exitDrainMode", json!([])).await;
+        let retry = server.add(task()).await;
+        let expected = if existing { previous } else { format!("queue_{retry}") };
+        assert_eq!(text(&server.group(&project), "orchestratorProcessId"), expected);
+    }
 }
 
 /// The context of a run of the schedule `s1` of the repo `repo`.

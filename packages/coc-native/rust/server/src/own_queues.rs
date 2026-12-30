@@ -2,7 +2,8 @@
 //! model depends on, and every change of a queue, which [`TaskQueues`] makes and
 //! stores right away.
 //!
-//! A new chat is stored before its task is queued, so that its first turn finds it.
+//! A new chat is stored and its project's orchestrator claimed before its task
+//! is queued, so that its first turn finds both.
 //!
 //! These answers never wait for a chat's lock: who asks may hold it.
 
@@ -37,7 +38,7 @@ use crate::chats::GLOBAL_WORKSPACE;
 use crate::live_config::LiveConfig;
 use crate::running_work::{head, update, RunningWork};
 use crate::services::extension_service::disabled_tools;
-use crate::services::project_changes::claim_orchestrator;
+use crate::services::project_changes::{claim_orchestrator, release_orchestrator};
 use crate::services::queue_rows::QUEUE_PREFIX;
 use crate::stores::Stores;
 use crate::task_queues::{RepoQueue, TaskQueues};
@@ -582,7 +583,16 @@ impl Inner {
 
     /// The queue is that of the task's folder, else of its workspace, else as
     /// `place` says.
-    fn add(&self, mut task: Js, place: Place) -> Result<Result<String, String>, String> {
+    fn add(&self, task: Js, place: Place) -> Result<Result<String, String>, String> {
+        self.add_with(task, place, |queue, task| self.queues.make(queue, "enqueue", &[task]))
+    }
+
+    fn add_with(
+        &self,
+        mut task: Js,
+        place: Place,
+        enqueue: impl FnOnce(u64, Js) -> Result<Js, String>,
+    ) -> Result<Result<String, String>, String> {
         let database = self.database()?;
         let mut payload = task.prop("payload");
         let mut state = self.lock();
@@ -618,9 +628,28 @@ impl Inner {
         let chat = format!("{QUEUE_PREFIX}{id}");
         // Its first turn may start as soon as it is queued.
         let stored = is_new_chat(&task) && self.store_chat(&database, &chat, &task)?;
-        if let Err(refused) = self.queues.make(queue, "enqueue", &[task.clone()]) {
+        let project = project_of(&task);
+        if let Some(project) = project.as_ref() {
+            let queued = |chat: &str| {
+                let task = chat.strip_prefix(QUEUE_PREFIX);
+                task.is_some_and(|id| {
+                    self.queues.read(None, |q| q.tasks.task(id).is_some()).contains(&true)
+                })
+            };
+            let data_dir = Path::new(&self.data_dir).to_owned();
+            if let Err(error) =
+                claim_orchestrator(&database, data_dir, project.clone(), &chat, queued)
+            {
+                eprintln!("[Queue] Could not record the project orchestrator: {error}");
+            }
+        }
+        if let Err(refused) = enqueue(queue, task.clone()) {
             if stored {
                 delete_process(&database, &chat).map_err(|error| error.to_string())?;
+                if let Some(project) = project {
+                    let data_dir = Path::new(&self.data_dir).to_owned();
+                    release_orchestrator(&database, data_dir, &project, &chat)?;
+                }
             }
             return Ok(Err(refused));
         }
@@ -633,18 +662,6 @@ impl Inner {
             let now = iso_from_millis(now_millis());
             if let Err(error) = note_chat::bind(&database, &workspace, &note, &id, &now) {
                 eprintln!("[Queue] note-chat bind failed taskId={id} notePath={note}: {error}");
-            }
-        }
-        if let Some(project) = project_of(&task) {
-            let queued = |chat: &str| {
-                let task = chat.strip_prefix(QUEUE_PREFIX);
-                task.is_some_and(|id| {
-                    self.queues.read(None, |q| q.tasks.task(id).is_some()).contains(&true)
-                })
-            };
-            let data_dir = Path::new(&self.data_dir).to_owned();
-            if let Err(error) = claim_orchestrator(&database, data_dir, project, &chat, queued) {
-                eprintln!("[Queue] Could not record the project orchestrator: {error}");
             }
         }
         Ok(Ok(id))

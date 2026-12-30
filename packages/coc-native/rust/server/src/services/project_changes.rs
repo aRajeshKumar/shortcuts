@@ -392,6 +392,28 @@ pub(crate) fn claim_orchestrator(
     })
 }
 
+/// Undo a refused new chat's claim without clearing another chat's claim.
+pub(crate) fn release_orchestrator(
+    database: &Database,
+    data_dir: PathBuf,
+    project: &str,
+    chat: &str,
+) -> Result<(), String> {
+    let release = || {
+        let _held = lock(&data_dir.to_string_lossy()).map_err(refused)?;
+        let known = Known::read(database, data_dir.clone())?;
+        let current = known.group(project).map(|group| text(&group, "orchestratorProcessId"));
+        if current.as_deref() != Some(chat) {
+            return Ok(());
+        }
+        run_op(&known, "claimOrchestrator", project, vec![("processId", Js::str(""))]).map(drop)
+    };
+    release().map_err(|answer| match answer {
+        Answer::Error(error) => error.message,
+        _ => "the project can't be changed".into(),
+    })
+}
+
 /// One of `repo_groups`'s operations on a project, stamped now.
 pub(super) fn run_op(
     known: &Known,

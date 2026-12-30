@@ -45,7 +45,20 @@ export interface UnifiedCanvasUpdateArgs {
 
 /** `(ownerWorkspaceId, canvasId)` → the newest event seen for that canvas. */
 const events = new Map<string, CanvasUpdatedEvent>();
+/** Workspace id → how many events its canvases have had. */
+const changes = new Map<string, number>();
+/** Listeners by event key, or by workspace id for any canvas in it. */
 const listeners = new Map<string, Set<() => void>>();
+
+function listen(key: string, listener: () => void): () => void {
+    const set = listeners.get(key) ?? new Set();
+    listeners.set(key, set);
+    set.add(listener);
+    return () => {
+        set.delete(listener);
+        if (set.size === 0 && listeners.get(key) === set) listeners.delete(key);
+    };
+}
 
 function eventKey(ownerWorkspaceId: string, canvasId: string): string {
     return `${ownerWorkspaceId}\n${canvasId}`;
@@ -66,6 +79,8 @@ export function publishUnifiedCanvasEvent(
     if (current && event.revision <= current.revision) return false;
     events.set(key, event);
     listeners.get(key)?.forEach(listener => listener());
+    changes.set(ownerWorkspaceId, (changes.get(ownerWorkspaceId) ?? 0) + 1);
+    listeners.get(ownerWorkspaceId)?.forEach(listener => listener());
     return true;
 }
 
@@ -80,20 +95,18 @@ export function useUnifiedCanvasEvent(
 ): CanvasUpdatedEvent | null {
     const key = eventKey(ownerWorkspaceId, canvasId);
     return useSyncExternalStore(
-        useCallback(listener => {
-            let set = listeners.get(key);
-            if (!set) {
-                set = new Set();
-                listeners.set(key, set);
-            }
-            set.add(listener);
-            return () => {
-                set!.delete(listener);
-                if (set!.size === 0) listeners.delete(key);
-            };
-        }, [key]),
+        useCallback(listener => listen(key, listener), [key]),
         useCallback(() => events.get(key) ?? null, [key]),
         () => null,
+    );
+}
+
+/** Goes up whenever a canvas or artifact of the workspace is written, so a list of them can be read again. */
+export function useWorkspaceCanvasChanges(workspaceId: string): number {
+    return useSyncExternalStore(
+        useCallback(listener => listen(workspaceId, listener), [workspaceId]),
+        useCallback(() => changes.get(workspaceId) ?? 0, [workspaceId]),
+        () => 0,
     );
 }
 
@@ -101,6 +114,7 @@ export function useUnifiedCanvasEvent(
 export function clearUnifiedCanvasEvents(): void {
     const keys = [...events.keys(), ...listeners.keys()];
     events.clear();
+    changes.clear();
     for (const key of new Set(keys)) listeners.get(key)?.forEach(listener => listener());
 }
 

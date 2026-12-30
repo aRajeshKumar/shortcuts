@@ -6,7 +6,7 @@
 import { useEffect, useState } from 'react';
 import { timestampMs } from '@bufbuild/protobuf/wkt';
 import type { File } from '@plusplusoneplusplus/coc-api';
-import { getSpaCocClient } from '../../api/cocClient';
+import { getCocClientFor } from '../../api/cocClient';
 import { artifactIdOf, listArtifactFiles, revisionOf } from '../canvas/canvasRecords';
 import { ArtifactThumbnail } from './ArtifactThumbnail';
 import { artifactIcon, type ThreadArtifact } from './ThreadList';
@@ -46,16 +46,16 @@ export function sortArtifacts(list: readonly File[]): File[] {
 }
 
 /** Artifacts of a workspace, or of one chat in it. Null while loading or when the server refuses (an older server). */
-export function useArtifacts(workspaceId: string | null, processId: string | undefined, refreshKey: string): File[] | null {
+export function useArtifacts(workspaceId: string | null, processId: string | undefined, refreshKey: string, baseUrl?: string): File[] | null {
     const [list, setList] = useState<File[] | null>(null);
     useEffect(() => {
         if (!workspaceId) { setList(null); return; }
         let cancelled = false;
-        listArtifactFiles(getSpaCocClient(), workspaceId, processId)
+        listArtifactFiles(getCocClientFor(baseUrl), workspaceId, processId)
             .then(items => { if (!cancelled) setList(sortArtifacts(items)); })
             .catch(() => { if (!cancelled) setList(null); });
         return () => { cancelled = true; };
-    }, [workspaceId, processId, refreshKey]);
+    }, [workspaceId, processId, refreshKey, baseUrl]);
     return list;
 }
 

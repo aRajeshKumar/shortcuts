@@ -10,6 +10,10 @@ Both are saved records linked to a chat. They open in the right panel, in a pop-
 
 Tools create and read them (see [LLM tools](../llm-tools.md)); `FileService` serves them. Records live in the owning workspace, so a thread's artifact belongs to its sandbox and references carry the server and workspace.
 
+## Where an artifact opens
+
+In the Projects view on desktop widths, an artifact opens over the window (`ArtifactPopup`): the chat's artifacts on the left, the chat that made it on the right. `MovableChat` moves the mounted chat into the pop-up, so a half-typed message stays. Phones show the artifact alone, and elsewhere it opens as a right-panel tab.
+
 ## Rules
 
 - Every save checks the revision. When the AI writes a newer version while the user has unsaved edits, ask; never overwrite.

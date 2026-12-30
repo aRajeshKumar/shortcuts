@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } fr
 import ReactDOM from 'react-dom';
 import { cn } from './cn';
 import { useBreakpoint } from '../hooks/ui/useBreakpoint';
+import { isField, menuTakesEscape } from './escapeKey';
 import { usePortalContainer } from './usePortalContainer';
 import { tr } from '../../i18n';
 
@@ -33,9 +34,15 @@ export interface DialogProps {
     /** Opt in to keyboard focus containment and restoration for modal readers. */
     trapFocus?: boolean;
     returnFocusRef?: RefObject<HTMLElement | null>;
+    /**
+     * The dialog holds live app views, such as a chat. Their menus and popovers show above it, and an Escape that
+     * an open menu or a field uses is left to it. Presses inside still reach the document, where file links and
+     * outside-press handlers listen.
+     */
+    hostsViews?: boolean;
 }
 
-export function Dialog({ open, onClose, onMinimize, title, children, footer, className, id, disableClose, renderHeader, hidden, dense, borderless, trapFocus, returnFocusRef }: DialogProps) {
+export function Dialog({ open, onClose, onMinimize, title, children, footer, className, id, disableClose, renderHeader, hidden, dense, borderless, trapFocus, returnFocusRef, hostsViews }: DialogProps) {
     const { isMobile } = useBreakpoint();
     const portalContainer = usePortalContainer(open);
     const panelRef = useRef<HTMLDivElement>(null);
@@ -110,12 +117,19 @@ export function Dialog({ open, onClose, onMinimize, title, children, footer, cla
     // Before paint, so Escape works as soon as the dialog can be seen.
     useLayoutEffect(() => {
         if (!open || hidden) return;
+        // Asked before the views see the key: by the time it reaches the document, a menu may have closed itself.
+        let taken = false;
+        const claim = (e: KeyboardEvent) => { taken = !!hostsViews && menuTakesEscape(e.target); };
         const handler = (e: KeyboardEvent) => {
-            if (e.key === 'Escape' && isTopDialog()) onClose();
+            if (e.key === 'Escape' && !taken && !(hostsViews && e.defaultPrevented && isField(e.target)) && isTopDialog()) onClose();
         };
+        window.addEventListener('keydown', claim, true);
         document.addEventListener('keydown', handler);
-        return () => document.removeEventListener('keydown', handler);
-    }, [open, hidden, onClose]);
+        return () => {
+            window.removeEventListener('keydown', claim, true);
+            document.removeEventListener('keydown', handler);
+        };
+    }, [open, hidden, onClose, hostsViews]);
 
     if (!open || !portalContainer) return null;
 
@@ -123,7 +137,7 @@ export function Dialog({ open, onClose, onMinimize, title, children, footer, cla
 
     const overlayClass = isMobile
         ? 'fixed inset-0 z-[10002] bg-white dark:bg-panel-dark'
-        : 'fixed inset-0 z-[10002] flex items-center justify-center bg-black/40 dark:bg-black/60';
+        : cn('fixed inset-0 flex items-center justify-center bg-black/40 dark:bg-black/60', hostsViews ? 'z-[45]' : 'z-[10002]');
 
     const desktopBase = cn(
         'relative w-full max-h-[90vh] overflow-hidden rounded-lg bg-white dark:bg-panel-dark shadow-xl flex flex-col',
@@ -148,8 +162,8 @@ export function Dialog({ open, onClose, onMinimize, title, children, footer, cla
             id={id}
             data-testid="dialog-overlay"
             className={overlayClass}
-            onClick={isMobile ? undefined : (onMinimize ?? onClose)}
-            onMouseDown={e => e.stopPropagation()}
+            onClick={isMobile ? undefined : e => { if (e.target === e.currentTarget || !hostsViews) (onMinimize ?? onClose)(); }}
+            onMouseDown={hostsViews ? undefined : e => e.stopPropagation()}
             style={hidden ? { display: 'none' } : undefined}
             aria-hidden={hidden || undefined}
         >
@@ -160,7 +174,7 @@ export function Dialog({ open, onClose, onMinimize, title, children, footer, cla
                 aria-label={trapFocus ? title : undefined}
                 tabIndex={trapFocus ? -1 : undefined}
                 className={isMobile ? panelClass : panelClass}
-                onClick={e => e.stopPropagation()}
+                onClick={hostsViews ? undefined : e => e.stopPropagation()}
             >
                 {renderHeader
                     ? renderHeader()

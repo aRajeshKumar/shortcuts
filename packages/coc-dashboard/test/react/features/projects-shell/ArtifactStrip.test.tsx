@@ -12,7 +12,7 @@ import { recordsClient } from '../../../helpers/canvas-rpc';
 const list = vi.fn();
 // Artifact lists are FileService ListFiles on the workspace's artifacts root.
 vi.mock('../../../../src/react/api/cocClient', () => ({
-    getSpaCocClient: () => recordsClient({ listFiles: (req: unknown) => list(req) }),
+    getCocClientFor: () => recordsClient({ listFiles: (req: unknown) => list(req) }),
 }));
 
 import { ArtifactStrip, artifactKindLabel, artifactTimeLabel, sortArtifacts, useArtifacts } from '../../../../src/react/features/projects-shell/ArtifactStrip';

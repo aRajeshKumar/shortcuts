@@ -19,6 +19,7 @@ import { canvasEmbedTabInput } from '../features/repo-detail/unified-right-panel
 import { openUnifiedPanelTab } from '../features/repo-detail/unified-right-panel/unifiedPanelOpen';
 import { useWorkspacesWithRemoteOptional } from '../repos/workspacesWithRemote';
 import { useThreadArtifactOpener } from './ArtifactCard';
+import { useBreakpoint } from '../hooks/ui/useBreakpoint';
 import { isArtifactCanvasType } from './canvasLink';
 import { ExcalidrawPreview } from './ExcalidrawPreview';
 import { MarkdownView } from './MarkdownView';
@@ -87,8 +88,9 @@ function useCanvasEmbedOpen(workspaceId: string, canvasId: string, title: string
     const owner = useWorkspaceOwner(workspaceId);
     const host = useCanvasTabHostForChat(chatId);
     const workspaces = useWorkspacesWithRemoteOptional();
-    // A thread in a project's Threads panel has no panel host; its viewer opens artifacts.
-    const thread = useThreadArtifactOpener();
+    // In the Projects view an artifact opens over the window; phones keep the panel tab where there is one.
+    const around = useThreadArtifactOpener();
+    const { isMobile } = useBreakpoint();
 
     const input = useMemo(
         () =>
@@ -109,13 +111,9 @@ function useCanvasEmbedOpen(workspaceId: string, canvasId: string, title: string
         [host, workspaceId, canvasId, title, type, workspaces, owner],
     );
 
-    const openInThread = host === null && thread !== null && isArtifactCanvasType(type);
-    if (!openInThread && (host === null || input === null)) return null;
-
-    return () => {
-        if (host && input) openUnifiedPanelTab(host.workspaceId, input);
-        else thread?.({ artifactId: canvasId, title }, workspaceId);
-    };
+    if (around && isArtifactCanvasType(type) && (host === null || !isMobile)) return () => { around({ artifactId: canvasId, title }, workspaceId); };
+    if (host === null || input === null) return null;
+    return () => { openUnifiedPanelTab(host.workspaceId, input); };
 }
 
 /** An extension page never runs in the card; where it can be shown, the card offers to open it. */
@@ -281,9 +279,8 @@ function CanvasEmbedContent({ workspaceId, canvasId, disclosureState, sourceOwne
                         className="shrink-0 rounded px-1.5 py-1 text-[11px] text-[#657188] hover:bg-[#eef1f6] hover:text-[#172033] focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent dark:text-ink-dark-soft dark:hover:bg-raised-dark dark:hover:text-ink-dark"
                         onClick={open}
                         data-testid="canvas-embed-open-in-panel"
-                        title={tr('shared.openAsATabInThe')}
                     >
-                        {tr('shared.openInPanel')}
+                        {tr('shared.open')}
                     </button>
                 )}
             </div>

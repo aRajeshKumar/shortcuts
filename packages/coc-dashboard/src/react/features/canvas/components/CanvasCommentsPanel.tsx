@@ -123,7 +123,7 @@ export function CanvasCommentsPanel({
                             onChange={e => onCommentDraftChange(e.target.value)}
                             onKeyDown={e => {
                                 if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); onSubmitComment(); }
-                                if (e.key === 'Escape') onCancelComment();
+                                if (e.key === 'Escape') { e.preventDefault(); onCancelComment(); }
                             }}
                             data-testid="canvas-panel-comment-input"
                         />

@@ -77,6 +77,7 @@ export { ReferenceList, normalizeRefPath, deduplicateReferenceFiles } from './Re
 // ── Dialogs ────────────────────────────────────────────────────────────
 export { RenameDialog } from './RenameDialog';
 export type { RenameDialogProps } from './RenameDialog';
+export { isField, menuTakesEscape } from './escapeKey';
 
 // ── Adapters ───────────────────────────────────────────────────────────
 export { CommentPanelAdapter } from './CommentPanelAdapter';

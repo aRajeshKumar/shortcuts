@@ -265,6 +265,8 @@ function CanvasPanelBody({
                 ? 'fixed inset-0 z-50 flex flex-col min-h-0 bg-[#fafafa] dark:bg-page-dark'
                 : 'flex flex-col h-full min-h-0 bg-[#fafafa] dark:bg-page-dark'}
             data-testid="canvas-panel"
+            role={isFullscreen ? 'dialog' : undefined}
+            aria-label={isFullscreen ? panelTitle : undefined}
             data-fullscreen={isFullscreen ? 'true' : 'false'}
         >
             <CanvasPanelHeader

@@ -2,7 +2,7 @@
  * Artifact cards: the artifacts a chat wrote, shown under the assistant turn that wrote them and listed in the chat
  * header's "Artifacts (N)" menu.
  *
- * A thread shown in a project's Threads panel opens it in that panel's viewer instead (`ChatArtifactOpenerProvider`).
+ * The Projects view opens it over the window, beside its chat (`ChatArtifactOpenerProvider`).
  */
 
 import { createContext, useCallback, useContext, useMemo } from 'react';
@@ -19,6 +19,7 @@ import { canvasEmbedTabInput } from '../features/repo-detail/unified-right-panel
 import { openUnifiedPanelTab } from '../features/repo-detail/unified-right-panel/unifiedPanelOpen';
 import { useWorkspacesWithRemoteOptional } from '../repos/workspacesWithRemote';
 import { ImageArtifactPreview } from './ImageArtifactPreview';
+import { useBreakpoint } from '../hooks/ui/useBreakpoint';
 import { tr } from '../../i18n';
 
 const KIND_ICONS: Record<string, string> = {
@@ -34,26 +35,27 @@ export function artifactKindLabel(kind: string): string {
 
 type OpenableArtifact = Pick<ChatArtifactRef, 'artifactId' | 'title'> & { kind?: string };
 
-/** Opens an artifact stored in `workspaceId` in the viewer around a thread, and says whether it did. */
+/** Opens an artifact stored in `workspaceId` in the viewer around a chat, and says whether it did. */
 export type ChatArtifactOpener = (ref: OpenableArtifact, workspaceId: string) => boolean;
 
 const ChatArtifactOpenerContext = createContext<ChatArtifactOpener | null>(null);
 
-/** Gives the chats below it (a thread in a project's Threads panel) the viewer that opens their artifacts. */
+/** Gives the chats below it (in the Projects view) the viewer that opens their artifacts. */
 export const ChatArtifactOpenerProvider = ChatArtifactOpenerContext.Provider;
 
-/** The viewer around the thread this chat is shown in, or null. */
+/** The viewer around this chat, or null. */
 export function useThreadArtifactOpener(): ChatArtifactOpener | null {
     return useContext(ChatArtifactOpenerContext);
 }
 
-/** The viewer for this chat's artifacts: the panel showing it, else the one around the thread; null when there is none. */
+/** The viewer for this chat's artifacts: the one around it, else (and first on phones) the panel showing it; null when there is none. */
 function useChatArtifactViewer(workspaceId: string | undefined, chatId: string | undefined): ChatArtifactOpener | null {
     const host = useCanvasTabHostForChat(chatId);
-    const thread = useContext(ChatArtifactOpenerContext);
+    const around = useContext(ChatArtifactOpenerContext);
+    const { isMobile } = useBreakpoint();
     const workspaces = useWorkspacesWithRemoteOptional();
     return useMemo(() => {
-        if (host === null) return thread;
+        if (host === null || (around && !isMobile)) return around;
         if (!workspaceId) return null;
         return (ref, ownerWorkspaceId) => {
             if (ownerWorkspaceId !== workspaceId && ownerWorkspaceId !== host.workspaceId) return false;
@@ -69,7 +71,7 @@ function useChatArtifactViewer(workspaceId: string | undefined, chatId: string |
             if (input) openUnifiedPanelTab(host.workspaceId, input);
             return input !== null;
         };
-    }, [host, thread, workspaceId, workspaces]);
+    }, [host, around, isMobile, workspaceId, workspaces]);
 }
 
 /** A function that opens an artifact of this chat in a viewer, or null when none shows the chat. */
@@ -160,7 +162,6 @@ export function ArtifactCard({ artifact, onOpen, workspaceId }: { artifact: Chat
             type="button"
             className={`${className} hover:bg-panel dark:hover:bg-raised-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent`}
             onClick={() => onOpen(artifact)}
-            title={preview ? undefined : tr('shared.openAsATabInThe')}
             data-testid="artifact-card"
             data-artifact-id={artifact.artifactId}
         >

@@ -14,7 +14,7 @@ import { ProjectServerOfflineBanner, useServerOffline } from './RemoteSectionSta
 import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import type { Repo } from '@plusplusoneplusplus/coc-api';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import type { MouseEvent as ReactMouseEvent, MutableRefObject } from 'react';
+import type { MouseEvent as ReactMouseEvent, MutableRefObject, ReactNode } from 'react';
 import { useContainerWidth } from '../chat/hooks/useContainerWidth';
 import { ChatDetail } from '../chat/ChatDetail';
 import { ICON_BTN_CLASS } from '../chat/ChatHeader';
@@ -36,7 +36,6 @@ import { cn, Dialog } from '../../ui';
 import { THREAD_DROP_HIGHLIGHT, useThreadDrop } from './threadDrag';
 import { ChatHeaderAccessoryProvider, ChatHeaderExtraActionsProvider, ChatHeaderPanelToggleProvider, type ChatHeaderExtraActions } from '../chat/ChatHeaderExtraActions';
 import { MoveIcon } from '../chat/icons/ChatMenuIcons';
-import { CanvasPanel } from '../canvas/CanvasPanel';
 import { UnifiedRightPanel, type UnifiedPanelHostTab } from '../repo-detail/unified-right-panel/UnifiedRightPanel';
 import { CanvasTabGuestProvider, UnifiedPanelHostProvider, useUnifiedPanelHost } from '../repo-detail/unified-right-panel/unifiedPanelHost';
 import { useWorkspaceDock } from '../repo-detail/useWorkspaceDock';
@@ -50,11 +49,10 @@ import type { ContentSearchOverlayMatch } from '../repo-detail/content-search/Co
 import { openContentSearchMatch } from '../repo-detail/content-search/contentSearchOpen';
 import { revisionOf } from '../canvas/canvasRecords';
 import { ChatArtifactOpenerProvider, type ChatArtifactOpener } from '../../shared/ArtifactCard';
-import { buildRemoteCloneKey } from '../../repos/cloneIdentity';
 import { ArtifactStrip, artifactIdOf, artifactKindOf, useArtifacts } from './ArtifactStrip';
-import { ThreadArtifactGallery } from './ThreadArtifactGallery';
-import { mergeThreadArtifacts, sandboxFileLinkOrigin, sandboxThreadArtifacts } from './threadArtifacts';
-import { SandboxFileLinkOriginProvider } from '../../shared/file-path/SandboxFileLinkOrigin';
+import { ArtifactPopup, ChatArtifactView, chatArtifact, type OpenArtifact } from './ArtifactPopup';
+import { MovableChat } from './MovableChat';
+import { mergeThreadArtifacts, sandboxThreadArtifacts } from './threadArtifacts';
 import { useThreadPrBindings } from './useThreadPrBindings';
 import { AttachDialog } from './ProjectDialogs';
 import { ProjectGitNavigator } from './ProjectGitNavigator';
@@ -754,6 +752,7 @@ function ProjectThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
 }) {
     const [openId, setOpenId] = usePanelThread();
     const [openArtifact, setOpenArtifact] = useState<ThreadArtifact | null>(null);
+    const { isMobile } = useBreakpoint();
     const [openMeta, setOpenMeta] = useState<ChatHeaderMetadata | null>(null);
     // Where an opened sandbox thread puts its actions: in the header row, not a row of its own.
     const [headerActions, setHeaderActions] = useState<HTMLDivElement | null>(null);
@@ -844,6 +843,13 @@ function ProjectThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
         state: openMeta?.metadataProcess ? summaryStageInput(openMeta.metadataProcess).state : 'done',
     } : null);
     const openWorkspace = taskWorkspaceId(chats, openId, pendingRestart?.item.id === openId ? pendingRestart.workspaceId : scopeWorkspace(scope));
+    // On desktop widths an artifact opens over the window, beside the chat of the thread that made it.
+    const shownSource = openArtifact ? openArtifact.source ?? (artifactWorkspace ? { workspaceId: artifactWorkspace } : null) : null;
+    const popup = !!shownSource && !isMobile;
+    const [popupSlot, setPopupSlot] = useState<HTMLDivElement | null>(null);
+    const [popupActions, setPopupActions] = useState<HTMLDivElement | null>(null);
+    const artifactThread = popup ? open ?? rows.find(row => row.artifacts?.some(a => a.id === openArtifact?.id)) ?? null : null;
+    const chatWorkspace = artifactThread && artifactThread.id !== openId ? taskWorkspaceId(chats, artifactThread.id, scopeWorkspace(scope)) : openWorkspace;
     const openProcess = (id: string) => {
         if (!open) return;
         const nextId = open.linkId ? `sandbox:${open.linkId}:${id}` : id;
@@ -917,29 +923,32 @@ function ProjectThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     };
     // Opens a card or link of the opened thread in the viewer its header button uses, on the server the thread runs on.
     // Its identity stays fixed: it is a context value that every turn reads, so a new one per render would redraw them all.
-    const openerState = useRef({ sandboxLinks, project, openWorkspace, scope, baseUrl, members });
-    openerState.current = { sandboxLinks, project, openWorkspace, scope, baseUrl, members };
+    const openerState = useRef<Parameters<typeof chatArtifact>[2] | null>(null);
+    openerState.current = { sandboxLinks, project, workspaceIds: [chatWorkspace, scopeWorkspace(scope)], baseUrl, members: members ?? [] };
     const openChatArtifact = useCallback<ChatArtifactOpener>((ref, wsId) => {
-        const { sandboxLinks: links, project: proj, openWorkspace: openWs, scope: sc, baseUrl: base, members: projectRepos } = openerState.current;
-        const link = links.find(l => l.workspaceId === wsId);
-        const route = link && proj ? sandboxChatRoute(proj, link)
-            : wsId === openWs || wsId === scopeWorkspace(sc)
-                ? (base ? { baseUrl: base, selectionId: buildRemoteCloneKey(proj?.serverId ?? base, wsId) } : {})
-                : null;
-        if (!route) return false;
-        const fileLinkOrigin = link ? sandboxFileLinkOrigin(link, projectRepos ?? [], proj ?? undefined) : undefined;
-        setOpenArtifact({
-            id: ref.artifactId, title: ref.title, ...(ref.kind ? { kind: ref.kind } : {}),
-            source: { workspaceId: wsId, ...route },
-            ...(fileLinkOrigin ? { fileLinkOrigin } : {}),
-        });
+        const artifact = chatArtifact(ref, wsId, openerState.current!);
+        if (!artifact) return false;
+        setOpenArtifact(artifact);
         return true;
     }, []);
+    const threadChat = (thread: ThreadItem, workspaceId: string) => (
+        // The panel shows the main chat's tabs, so an embedded thread keeps its own surfaces.
+        <UnifiedPanelHostProvider host={null}>
+            <CanvasTabGuestProvider guest={canvasGuest}>
+                <ChatArtifactOpenerProvider value={openChatArtifact}>
+                    {thread.linkId && project
+                        ? <RemoteChatPane key={thread.id} project={project} linkId={thread.linkId} processId={thread.processId} embedded headerActions={popup ? popupActions : headerActions} onHeaderMetadataChange={setOpenMeta} onOpenProcess={openProcess} onUnavailable={back} projectRepos={members ?? []} />
+                        : <ChatDetail key={thread.id} taskId={thread.id} workspaceId={workspaceId}
+                            sourceBaseUrl={baseUrl} sourceSelectionId={selection} onOpenProcess={openProcess} standalone hideHeader onHeaderMetadataChange={setOpenMeta} unavailableAction={{ kind: 'close', onClick: back }} />}
+                </ChatArtifactOpenerProvider>
+            </CanvasTabGuestProvider>
+        </UnifiedPanelHostProvider>
+    );
     // The opened thread, Claude-app style: one header row, then the live transcript and composer. The list stays
     // mounted underneath (hidden), so going back lands where the user left it.
     const threadView = open && (
         <div className="flex min-h-0 flex-1 flex-col outline-none" data-testid="projects-panel-thread" tabIndex={-1}
-            onKeyDown={event => backOnEscape(event, back)}>
+            onKeyDown={popup ? undefined : event => backOnEscape(event, back)}>
             <ThreadPanelHeader dragId={group ? open.id : undefined} title={open.title} topic={open.topic ?? openMeta?.metadataProcess?.topic} stage={itemStage(open)} failed={open.state === 'failed'} meta={openMeta} onBack={back} location={open.location}
                 pinned={!!open.pinnedAt} onTogglePin={rows.some(r => r.id === open.id) ? () => pinThread(open.id, !open.pinnedAt) : undefined}
                 resolved={open.resolved} onMark={actions.onMark && rows.some(r => r.id === open.id) && canResolve(open) ? () => actions.onMark!(open.id, !open.resolved) : undefined}
@@ -947,59 +956,37 @@ function ProjectThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
                 outputs={<ThreadOutputsBar item={open} onOpenArtifact={actions.onOpenArtifact} />}
                 href={open.linkId ? remoteChatHash(selection, open.linkId, open.processId) : chatHash(selection, open.id)} />
             <div className="flex min-h-0 flex-1 flex-col">
-                {/* The panel shows the main chat's tabs, so an embedded thread keeps its own surfaces. */}
-                <UnifiedPanelHostProvider host={null}>
-                    <CanvasTabGuestProvider guest={canvasGuest}>
-                    <ChatArtifactOpenerProvider value={openChatArtifact}>
-                    {open.linkId && project
-                        ? <RemoteChatPane key={open.id} project={project} linkId={open.linkId} processId={open.processId} embedded headerActions={headerActions} onHeaderMetadataChange={setOpenMeta} onOpenProcess={openProcess} onUnavailable={back} projectRepos={members ?? []} />
-                        : <ChatDetail key={open.id} taskId={open.id} workspaceId={openWorkspace}
-                            sourceBaseUrl={baseUrl} sourceSelectionId={selection} onOpenProcess={openProcess} standalone hideHeader onHeaderMetadataChange={setOpenMeta} unavailableAction={{ kind: 'close', onClick: back }} />}
-                    </ChatArtifactOpenerProvider>
-                    </CanvasTabGuestProvider>
-                </UnifiedPanelHostProvider>
+                <MovableChat slot={popup ? popupSlot : null}>{threadChat(open, openWorkspace)}</MovableChat>
             </div>
         </div>
     );
-    const artifactSource = openArtifact ? openArtifact.source ?? (artifactWorkspace ? { workspaceId: artifactWorkspace } : null) : null;
-    if (openArtifact && artifactSource) {
-        const panel = (
-            <ThreadArtifactGallery artifacts={open?.artifacts ?? []} currentId={openArtifact.id}
-                onSelect={artifact => setOpenArtifact(current => current ? {
-                    ...artifact,
-                    source: artifact.source ?? current.source,
-                    fileLinkOrigin: artifact.fileLinkOrigin ?? current.fileLinkOrigin,
-                } : artifact)}>
-                {navigation => (
-                    <SandboxFileLinkOriginProvider origin={openArtifact.fileLinkOrigin ?? null}>
-                        <CanvasPanel key={`${artifactSource.baseUrl ?? ''}|${artifactSource.workspaceId}|${openArtifact.id}`} workspaceId={artifactSource.workspaceId}
-                            routingRef={artifactSource.baseUrl ? undefined : null} canvasId={openArtifact.id} liveEvent={null}
-                            titleFallback={openArtifact.title || tr('projects.untitled')}
-                            headerLeading={<>
-                                <button type="button" onClick={() => setOpenArtifact(null)} aria-label={tr('projects.backToThreads')} data-testid="projects-panel-back"
-                                    className="inline-flex flex-none items-center justify-center rounded-md px-1.5 text-[16px] leading-none text-ink-soft hover:bg-[#ececec] dark:text-ink-dark-soft dark:hover:bg-hover-dark max-md:min-h-10 max-md:min-w-10">
-                                    <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M13 8H3.5M7.5 3.5 3 8l4.5 4.5" /></svg>
-                                </button>
-                                {navigation}
-                            </>} />
-                    </SandboxFileLinkOriginProvider>
-                )}
-            </ThreadArtifactGallery>
-        );
+    const shownArtifact = openArtifact && shownSource ? { ...openArtifact, source: shownSource } : null;
+    const threadArtifacts = (artifactThread ?? open)?.artifacts;
+    if (shownArtifact && !popup) {
         return (
             <div className="flex min-h-0 flex-1 flex-col" data-testid="projects-panel-artifact">
-                <div className="flex min-h-0 flex-1 flex-col">
-                    {artifactSource.baseUrl
-                        ? <WorkspaceOwnerContext.Provider value={{ workspaceId: artifactSource.workspaceId, baseUrl: artifactSource.baseUrl, selectionId: artifactSource.selectionId ?? artifactSource.workspaceId }}>{panel}</WorkspaceOwnerContext.Provider>
-                        : panel}
-                </div>
+                <ChatArtifactView artifact={shownArtifact} artifacts={threadArtifacts ?? []} onSelect={setOpenArtifact}
+                    leading={<button type="button" onClick={() => setOpenArtifact(null)} aria-label={tr('projects.backToThreads')} data-testid="projects-panel-back"
+                        className="inline-flex flex-none items-center justify-center rounded-md px-1.5 text-[16px] leading-none text-ink-soft hover:bg-[#ececec] dark:text-ink-dark-soft dark:hover:bg-hover-dark max-md:min-h-10 max-md:min-w-10">
+                            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M13 8H3.5M7.5 3.5 3 8l4.5 4.5" /></svg>
+                        </button>} />
             </div>
         );
     }
+    const artifactPopup = shownArtifact && (
+        <ArtifactPopup artifact={shownArtifact} artifacts={threadArtifacts} onSelect={setOpenArtifact} onClose={() => setOpenArtifact(null)}
+            chat={artifactThread ? {
+                id: artifactThread.processId ?? (artifactThread.linkId ? null : artifactThread.id), title: artifactThread.title, stage: itemStage(artifactThread), failed: artifactThread.state === 'failed',
+                // The opened thread's chat moves in from the panel; another thread's is not in the page yet.
+                ...(open ? { slotRef: setPopupSlot } : { content: threadChat(artifactThread, chatWorkspace) }),
+                ...(artifactThread.linkId ? { actionsRef: setPopupActions } : {}),
+            } : undefined} />
+    );
     return (
         <>
         {resolveTasks && <ResolveTasksDialog ask={resolveTasks} onClose={() => setResolveTasks(null)} />}
         {threadView}
+        {artifactPopup}
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#fafafa] dark:bg-[#1b1b1b]" style={open ? { display: 'none' } : undefined}>
             <ArtifactStrip artifacts={stripArtifacts}
                 sourceOf={a => threadFiles.find(t => t.file === a)?.source ?? (artifactWorkspace ? { workspaceId: artifactWorkspace } : undefined)}
@@ -1578,7 +1565,7 @@ export function ProjectPausedBanner({ paused, busy, onResume }: { paused: Projec
     );
 }
 
-export function OrchestratorPane({ project, menu, threads, onDropThread }: { project: ShellProject; menu?: ProjectHeaderMenu; threads?: NarrowThreadsEntry; onDropThread?: (threadId: string) => void }) {
+export function OrchestratorPane({ project, menu, threads, onDropThread, chatSlot = null }: { project: ShellProject; menu?: ProjectHeaderMenu; threads?: NarrowThreadsEntry; onDropThread?: (threadId: string) => void; chatSlot?: HTMLElement | null }) {
     const { members, orchestratorId, models, paused, error, reload } = useGroupMembers(project);
     const controls = useProjectRunControls(project, paused, !!orchestratorId, reload);
     let body: JSX.Element;
@@ -1599,9 +1586,11 @@ export function OrchestratorPane({ project, menu, threads, onDropThread }: { pro
     } else if (orchestratorId) {
         // An old chat link sent here keeps its `?turnIndex=`: jump to that turn.
         body = (
-            <ChatDetail key={`orchestrator|${project.selectionId}|${orchestratorId}`} taskId={orchestratorId} workspaceId={project.workspaceId}
-                sourceBaseUrl={project.baseUrl} sourceSelectionId={project.selectionId} hideHeader
-                targetTurnIndex={turnIndexFromHash(window.location.hash)} />
+            <MovableChat key={`orchestrator|${project.selectionId}|${orchestratorId}`} slot={chatSlot}>
+                <ChatDetail taskId={orchestratorId} workspaceId={project.workspaceId}
+                    sourceBaseUrl={project.baseUrl} sourceSelectionId={project.selectionId} hideHeader
+                    targetTurnIndex={turnIndexFromHash(window.location.hash)} />
+            </MovableChat>
         );
     } else {
         body = (
@@ -1894,6 +1883,28 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
         window.addEventListener('hashchange', follow);
         return () => window.removeEventListener('hashchange', follow);
     }, [groupProject, wide, selection, chats, sandboxLinks, sandboxLinksError]);
+    // On desktop widths an artifact of the chat in the middle opens over the window, and the chat moves in beside it.
+    const [openArtifact, setOpenArtifact] = useState<OpenArtifact | null>(null);
+    const [chatSlot, setChatSlot] = useState<HTMLDivElement | null>(null);
+    useEffect(() => setOpenArtifact(null), [selection, taskId, remoteChatId, remoteChatProcessId, threadsRequest]);
+    const openerState = useRef<Parameters<typeof chatArtifact>[2] | null>(null);
+    openerState.current = { project: scope.kind === 'project' ? scope.project : null, sandboxLinks: sandboxLinks ?? [], workspaceIds: [chatWorkspace, workspaceId], baseUrl, members: members ?? [] };
+    const openChatArtifact = useCallback<ChatArtifactOpener>((ref, wsId) => {
+        const artifact = chatArtifact(ref, wsId, openerState.current!);
+        if (artifact) setOpenArtifact(artifact);
+        return !!artifact;
+    }, []);
+    const centerItem = centerPanelThread ? listedThreads.find(thread => thread.id === centerPanelThread) : undefined;
+    const centerChat = taskId ? findChatForTask(chats, taskId) : null;
+    const chatPopup = openArtifact && !isMobile ? (
+        <ArtifactPopup artifact={openArtifact} onSelect={setOpenArtifact} onClose={() => setOpenArtifact(null)}
+            chat={{
+                id: taskId ?? (remoteChatId ? remoteChatProcessId || centerSandbox?.chatId || null : orchestratorId),
+                title: centerThreadTitle ?? (centerChat ? (centerChat.thread ?? centerChat.chat).title : scope.kind === 'project' ? scope.project.name : tr('projects.untitledChat')),
+                ...(centerItem ? { stage: itemStage(centerItem), failed: centerItem.state === 'failed' } : {}),
+                slotRef: setChatSlot,
+            }} />
+    ) : null;
     const startThread = useMemo(() => (groupProject ? (text: string) => startProjectThread(groupProject.workspaceId, text, groupProject.baseUrl) : null), [groupProject]);
     const narrowThreads = useMemo<NarrowThreadsEntry | undefined>(() => (groupProject ? { status, onOpen: () => { setNarrowPanelOpen(true); setThreadsRequest(n => n + 1); } } : undefined), [groupProject, status]);
     const headerActions = useMemo<ChatHeaderExtraActions | null>(() => (hasThreads || baseUrl || !canMove ? null : id => [
@@ -1912,11 +1923,16 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
             <RelayThreadProvider value={relayThreadHost}>
             <NewThreadContext.Provider value={startThread}>
             <div ref={rowRef} className={cn('relative flex h-full min-w-0', isMobile && !wide && 'overflow-hidden')} data-testid="projects-view" data-scope={scope.kind} onClickCapture={onChatLinkClick}>
-                <div ref={phonePanel.setChat} className="flex min-w-0 flex-1 flex-col" onKeyDown={showsThread ? event => backOnEscape(event, backToProjectChat) : undefined} {...phonePanel.chatSwipe}>
+                <div ref={phonePanel.setChat} className="flex min-w-0 flex-1 flex-col" onKeyDown={showsThread && !chatPopup ? event => backOnEscape(event, backToProjectChat) : undefined} {...phonePanel.chatSwipe}>
+                    {/* Under the pop-up the panel can't be seen: links and new artifact versions stay with the chat. */}
+                    <UnifiedPanelHostProvider host={chatPopup ? null : unifiedHost}>
+                    <ChatArtifactOpenerProvider value={isMobile ? null : openChatArtifact}>
                     {scope.kind === 'project' && scope.project.baseUrl && <ProjectServerOfflineBanner project={scope.project} onRetry={listStatus.retry} />}
                     {groupProject && showsThread && <ProjectThreadBar project={groupProject} title={centerThreadTitle} onBack={backToProjectChat} onDropThread={openThreadInCenter} onOpenPanel={wide ? undefined : openNarrowPanel} actionsRef={remoteChatId && isMobile ? setThreadBarActions : undefined} />}
                     {remoteChatId && scope.kind === 'project'
-                        ? <RemoteChatPane key={`${remoteChatId}|${remoteChatProcessId ?? ''}`} project={scope.project} linkId={remoteChatId} processId={remoteChatProcessId} headerActions={isMobile ? threadBarActions : undefined} />
+                        ? <MovableChat key={`${remoteChatId}|${remoteChatProcessId ?? ''}`} slot={chatPopup ? chatSlot : null}>
+                            <RemoteChatPane project={scope.project} linkId={remoteChatId} processId={remoteChatProcessId} headerActions={isMobile ? threadBarActions : undefined} />
+                          </MovableChat>
                         : taskId
                         ? <>
                             {repoProject && <RepoBackBar project={repoProject} onOpenPanel={wide ? undefined : openNarrowPanel} />}
@@ -1934,15 +1950,20 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
                                 {!wide && !showsThread && !repoProject && <NarrowPanelButton onOpen={openNarrowPanel} />}
                             </>}>
                                 <ChatHeaderPanelToggleProvider toggle={wide && !hasThreads ? <PanelToggleButton workspaceId={workspaceId} /> : null}>
-                                <ChatDetail key={`${selection}|${taskId}|${chatWorkspace}`} taskId={taskId} workspaceId={chatWorkspace} sourceBaseUrl={baseUrl} sourceSelectionId={selection} onOpenProcess={id => { window.location.hash = chatHash(selection, id); }}
+                                <MovableChat key={`${selection}|${taskId}|${chatWorkspace}`} slot={chatPopup ? chatSlot : null}>
+                                <ChatDetail hideHeader={!!chatPopup} taskId={taskId} workspaceId={chatWorkspace} sourceBaseUrl={baseUrl} sourceSelectionId={selection} onOpenProcess={id => { window.location.hash = chatHash(selection, id); }}
                                     unavailableAction={{ kind: 'new', onClick: () => { window.location.hash = NEW_GLOBAL_CHAT_HASH; } }}
                                     onChatDeleted={() => { window.location.hash = newChatHash(selection); }} />
+                                </MovableChat>
                                 </ChatHeaderPanelToggleProvider>
                             </ChatHeaderAccessoryProvider>}
                           </>
                         : scope.kind === 'project' && scope.project.kind === 'group'
-                        ? <OrchestratorPane project={scope.project} menu={projectMenu}                         threads={narrowThreads} onDropThread={openThreadInCenter} />
+                        ? <OrchestratorPane project={scope.project} menu={projectMenu} threads={narrowThreads} onDropThread={openThreadInCenter} chatSlot={chatPopup ? chatSlot : null} />
                         : <NewChatPane scope={scope} chats={chats} chatsLoad={chatsLoad} choices={choices} />}
+                    {chatPopup}
+                    </ChatArtifactOpenerProvider>
+                    </UnifiedPanelHostProvider>
                 </div>
                 {showPanel && <ResourcePanel scope={scope} chats={chats} chatsTruncated={chatsTruncated} chatsLoad={chatsLoad} taskId={taskId} panelChatId={panelChatId} choices={choices} open={wide ? panelOpen : narrowPanelOpen || phonePanel.dragging} onClose={wide ? () => setPanelOpen(false) : closeNarrowPanel} covers={!wide} layoutWidth={rowWidth || undefined} phonePanel={isMobile && !wide ? phonePanel : undefined} phonePanelOpen={narrowPanelOpen}
                     threadLookupRef={threadLookupRef} threadsRequest={threadsRequest} groupData={groupData} chatResolutions={chatResolutions} />}

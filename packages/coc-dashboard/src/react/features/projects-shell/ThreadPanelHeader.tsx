@@ -12,6 +12,7 @@ import { RunLocationIcon, type RunLocation } from './RunLocationIcon';
 import { SimulatorButton } from '../repo-detail/unified-right-panel/SimulatorButton';
 import { tr } from '../../../i18n';
 import type { ChatTopic } from '@plusplusoneplusplus/coc-api';
+import { isField, menuTakesEscape } from '../../ui/escapeKey';
 import { ChatTitleIcon } from './ChatTitleIcon';
 import { RowMenuButton } from './RowMenu';
 import { threadDragProps } from './threadDrag';
@@ -117,9 +118,7 @@ export function ThreadPanelHeader({ dragId, title, topic, stage, failed = false,
  */
 export function backOnEscape(event: ReactKeyboardEvent, onBack: () => void): void {
     if (event.key !== 'Escape' || event.defaultPrevented) return;
-    const target = event.target;
-    if (target instanceof Element && target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"], [role="listbox"]')) return;
-    if (document.querySelector('[role="dialog"], [role="menu"]')) return;
+    if (isField(event.target) || menuTakesEscape(event.target)) return;
     event.preventDefault();
     onBack();
 }

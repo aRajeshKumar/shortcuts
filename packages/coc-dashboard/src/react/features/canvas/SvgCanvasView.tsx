@@ -67,13 +67,15 @@ export function SvgCanvasView({ source, sourceHtml }: SvgCanvasViewProps) {
             :host { display: block; width: 100%; height: 100%; }
             .svg-canvas-content { width: max-content; min-width: 1px; transform-origin: 0 0; }
             svg { display: block; max-width: none; }
+            /* With no width of its own, a drawing would collapse to nothing in a max-content box. */
+            svg:not([width]), svg[width$="%"] { width: ${dimensions.width}px; height: auto; }
             ${SELECTABLE_SELECTOR} { cursor: text; }
         `;
         const content = document.createElement('div');
         content.className = 'svg-canvas-content';
         content.innerHTML = sanitized.svg;
         shadowRoot.replaceChildren(style, content);
-    }, [sanitized]);
+    }, [sanitized, dimensions]);
 
     useEffect(() => {
         const content = hostRef.current?.shadowRoot?.querySelector<HTMLElement>('.svg-canvas-content');

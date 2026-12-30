@@ -50,6 +50,8 @@
     "backToArtifacts": "Back to artifacts",
     "previousImage": "Previous image",
     "nextImage": "Next image",
+    "previousArtifact": "Previous artifact",
+    "nextArtifact": "Next artifact",
     "openChat": "Open chat",
     "noProject": "No project",
     "workspaceNoLongerListed": "Workspace no longer listed",

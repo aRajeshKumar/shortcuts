@@ -52,6 +52,7 @@ import { revisionOf } from '../canvas/canvasRecords';
 import { ChatArtifactOpenerProvider, type ChatArtifactOpener } from '../../shared/ArtifactCard';
 import { buildRemoteCloneKey } from '../../repos/cloneIdentity';
 import { ArtifactStrip, artifactIdOf, artifactKindOf, useArtifacts } from './ArtifactStrip';
+import { ThreadArtifactGallery } from './ThreadArtifactGallery';
 import { mergeThreadArtifacts, sandboxFileLinkOrigin, sandboxThreadArtifacts } from './threadArtifacts';
 import { SandboxFileLinkOriginProvider } from '../../shared/file-path/SandboxFileLinkOrigin';
 import { useThreadPrBindings } from './useThreadPrBindings';
@@ -963,13 +964,25 @@ function ProjectThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     const artifactSource = openArtifact ? openArtifact.source ?? (artifactWorkspace ? { workspaceId: artifactWorkspace } : null) : null;
     if (openArtifact && artifactSource) {
         const panel = (
-            <SandboxFileLinkOriginProvider origin={openArtifact.fileLinkOrigin ?? null}>
-                <CanvasPanel key={`${artifactSource.baseUrl ?? ''}|${artifactSource.workspaceId}|${openArtifact.id}`} workspaceId={artifactSource.workspaceId}
-                    routingRef={artifactSource.baseUrl ? undefined : null} canvasId={openArtifact.id} liveEvent={null}
-                    titleFallback={openArtifact.title || tr('projects.untitled')}
-                    headerLeading={<button type="button" onClick={() => setOpenArtifact(null)} aria-label={tr('projects.backToThreads')} data-testid="projects-panel-back"
-                        className="flex-none rounded-md px-1.5 text-[16px] leading-none text-ink-soft dark:text-ink-dark-soft hover:bg-[#ececec] dark:hover:bg-hover-dark max-md:inline-flex max-md:min-h-10 max-md:min-w-10 max-md:items-center max-md:justify-center">‹</button>} />
-            </SandboxFileLinkOriginProvider>
+            <ThreadArtifactGallery artifacts={open?.artifacts ?? []} currentId={openArtifact.id}
+                onSelect={artifact => setOpenArtifact(current => current ? {
+                    ...artifact,
+                    source: artifact.source ?? current.source,
+                    fileLinkOrigin: artifact.fileLinkOrigin ?? current.fileLinkOrigin,
+                } : artifact)}>
+                {navigation => (
+                    <SandboxFileLinkOriginProvider origin={openArtifact.fileLinkOrigin ?? null}>
+                        <CanvasPanel key={`${artifactSource.baseUrl ?? ''}|${artifactSource.workspaceId}|${openArtifact.id}`} workspaceId={artifactSource.workspaceId}
+                            routingRef={artifactSource.baseUrl ? undefined : null} canvasId={openArtifact.id} liveEvent={null}
+                            titleFallback={openArtifact.title || tr('projects.untitled')}
+                            headerLeading={<>
+                                <button type="button" onClick={() => setOpenArtifact(null)} aria-label={tr('projects.backToThreads')} data-testid="projects-panel-back"
+                                    className="flex-none rounded-md px-1.5 text-[16px] leading-none text-ink-soft dark:text-ink-dark-soft hover:bg-[#ececec] dark:hover:bg-hover-dark max-md:inline-flex max-md:min-h-10 max-md:min-w-10 max-md:items-center max-md:justify-center">‹</button>
+                                {navigation}
+                            </>} />
+                    </SandboxFileLinkOriginProvider>
+                )}
+            </ThreadArtifactGallery>
         );
         return (
             <div className="flex min-h-0 flex-1 flex-col" data-testid="projects-panel-artifact">

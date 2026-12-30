@@ -67,9 +67,10 @@ function ImageViewport({ src, title }: { src: string; title: string }) {
     const buttonClass = 'h-8 min-w-8 rounded px-2 text-ink hover:bg-hover disabled:opacity-40 dark:text-ink-dark dark:hover:bg-hover-dark';
     return (
         <div className="relative h-full min-h-[200px] overflow-hidden bg-white dark:bg-page-dark" data-testid="image-artifact-view">
-            <div ref={viewport} className="flex h-full w-full touch-none select-none items-center justify-center overflow-hidden p-3"
+            <div ref={viewport} className="flex h-full w-full select-none items-center justify-center overflow-hidden p-3"
                 data-testid="image-artifact-viewport"
-                style={{ cursor: view.scale > 1 ? (dragging ? 'grabbing' : 'grab') : 'default' }}
+                data-own-swipe={view.scale > 1 ? '' : undefined}
+                style={{ cursor: view.scale > 1 ? (dragging ? 'grabbing' : 'grab') : 'default', touchAction: view.scale > 1 ? 'none' : 'pan-y' }}
                 onPointerDown={event => {
                     if (event.button !== 0 || view.scale <= 1) return;
                     event.preventDefault();

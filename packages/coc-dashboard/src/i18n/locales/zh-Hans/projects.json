@@ -49,6 +49,8 @@
     "backToArtifacts": "返回产物",
     "previousImage": "上一张图片",
     "nextImage": "下一张图片",
+    "previousArtifact": "上一个产物",
+    "nextArtifact": "下一个产物",
     "openChat": "打开对话",
     "noProject": "无项目",
     "workspaceNoLongerListed": "工作区已不在列表中",

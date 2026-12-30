@@ -23,9 +23,13 @@ vi.mock('../../../../src/react/features/projects-shell/RemoteProjectChats', asyn
     const { memo } = await import('react');
     const { TurnArtifactCards, useChatArtifactLinkClick } = await import('../../../../src/react/shared/ArtifactCard');
     const base = { projectId: 'group-p', createdAt: ts('2026-12-14T00:00:00Z'), updatedAt: ts('2026-12-14T00:00:00Z') };
+    const artifacts = [
+        { id: 'doc-1', title: 'The doc', kind: 'markdown' },
+        { id: 'image-2', title: 'The image', kind: 'image' },
+    ];
     const chats = [
-        sandboxThread({ ...base, id: 'link1', serverId: 'local', sandboxId: 'sb1', workspaceId: 'sandbox-sb1', title: 'Local thread', chatId: 'queue_a' }),
-        sandboxThread({ ...base, id: 'link2', serverId: 'srv2', baseUrl: 'http://srv2:4000', online: true, sandboxId: 'sb2', workspaceId: 'sandbox-sb2', title: 'Remote thread', chatId: 'queue_b' }),
+        sandboxThread({ ...base, id: 'link1', serverId: 'local', sandboxId: 'sb1', workspaceId: 'sandbox-sb1', title: 'Local thread', chatId: 'queue_a', artifacts }),
+        sandboxThread({ ...base, id: 'link2', serverId: 'srv2', baseUrl: 'http://srv2:4000', online: true, sandboxId: 'sb2', workspaceId: 'sandbox-sb2', title: 'Remote thread', chatId: 'queue_b', artifacts }),
     ];
     const workspaces: Record<string, string> = { link1: 'sandbox-sb1', link2: 'sandbox-sb2' };
     const Turn = memo(function Turn({ ws }: { ws: string }) {
@@ -96,6 +100,10 @@ describe('Threads panel: a thread\'s documents open in the panel viewer', () => 
         expect(screen.getByTestId('projects-panel-artifact')).toHaveTextContent('The doc');
         expect(screen.getByTestId('mock-canvas-header')).toContainElement(screen.getByTestId('projects-panel-back'));
         expect(screen.getAllByText('The doc')).toHaveLength(1);
+        expect(screen.getByTestId('projects-thread-artifact-navigation')).toHaveTextContent('1 / 2');
+        fireEvent.click(screen.getByRole('button', { name: 'Next artifact' }));
+        expect((await screen.findByTestId('mock-canvas-panel')).dataset.canvas).toBe('image-2');
+        expect(screen.getByTestId('projects-thread-artifact-navigation')).toHaveTextContent('2 / 2');
         fireEvent.click(screen.getByTestId('projects-panel-back'));
         expect(await screen.findByTestId('artifact-card')).toBeTruthy();
     });

@@ -10,13 +10,16 @@ const viewport = () => screen.getByTestId('image-artifact-viewport');
 describe('image artifact navigation', () => {
     it('zooms within limits and resets to fit', () => {
         render(<ImageArtifactView {...props} />);
+        expect(viewport().style.touchAction).toBe('pan-y');
         const out = screen.getByRole('button', { name: 'Zoom out' });
         const into = screen.getByRole('button', { name: 'Zoom in' });
         expect(out).toBeDisabled();
         fireEvent.click(into);
         expect(img().style.transform).toContain('scale(1.5)');
+        expect(viewport().style.touchAction).toBe('none');
         fireEvent.click(out);
         expect(out).toBeDisabled();
+        expect(viewport().style.touchAction).toBe('pan-y');
         for (let i = 0; i < 10; i++) fireEvent.click(into);
         expect(into).toBeDisabled();
         expect(img().style.transform).toContain('scale(8)');

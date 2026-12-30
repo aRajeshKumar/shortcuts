@@ -15,10 +15,18 @@ export function SourceBadge({ source, isDefault }: { source?: string; isDefault?
                 s === 'file' || s === 'config' ? 'ar-src-config' :
                     '';
     const modifiedClass = isDefault === false ? ' ar-src-modified' : '';
-    const label = isDefault === false ? tr('admin.modifiedLower') : s;
+    const sourceName =
+        s === 'file' || s === 'config' ? tr('admin.sourceConfigFile') :
+            s === 'cli' ? tr('admin.sourceCommandLine') :
+                s === 'env' ? tr('admin.sourceEnvironment') :
+                    s === 'default' ? tr('admin.sourceBuiltInDefault') : s;
+    const label = isDefault === false ? tr('admin.modifiedLower') : sourceName;
     const title = isDefault === false
-        ? tr('admin.valueDiffersFromTheBuiltIn', { s })
-        : tr('admin.sourceOf', { source: s });
+        ? tr('admin.valueDiffersFromTheBuiltIn', { s: sourceName })
+        : s === 'file' || s === 'config' ? tr('admin.valueSetInConfigFile')
+            : s === 'cli' ? tr('admin.valueSetOnCommandLine')
+                : s === 'env' ? tr('admin.valueSetInEnvironment')
+                    : tr('admin.sourceOf', { source: sourceName });
     return <span className={`ar-src ${variant}${modifiedClass}`.trim()} title={title}>{label}</span>;
 }
 

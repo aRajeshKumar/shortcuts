@@ -428,11 +428,23 @@ describe('AdminPanel', () => {
             await act(async () => { renderWithProviders(); });
             await gotoSettingsSubTab('appearance');
             await waitFor(() => expect(screen.getByTestId('tool-compactness-full')).toBeDefined());
-            expect(screen.getByText('file')).toBeDefined();
+            expect(screen.getByText('config file').title).toBe("This value is set in CoC's config file.");
         });
     });
 
     describe('Appearance preferences and cancel', () => {
+        it('shows title-case theme options without changing their values', async () => {
+            mockFetch.mockImplementation(() => Promise.resolve(new Response(
+                JSON.stringify({ resolved: {}, sources: {}, models: [], effortTiers: {}, defaults: {} }),
+                { headers: { 'content-type': 'application/json' } },
+            )));
+            await act(async () => { renderWithProviders(); });
+            await gotoSettingsSubTab('appearance');
+            const select = screen.getByTestId('pref-theme') as HTMLSelectElement;
+            expect(Array.from(select.options, option => [option.value, option.text]))
+                .toEqual([['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']]);
+        });
+
         it('persists prompt autocomplete AI toggles as global preferences from Appearance', async () => {
             let capturedBody: any = null;
             mockFetch.mockImplementation((url: string, options?: any) => {

@@ -51,7 +51,7 @@ async function routeServerConfig(
             return route.fulfill({
                 status: 200,
                 contentType: 'application/json',
-                body: JSON.stringify({ values: reply.resolved ?? {}, sources, defaults: {}, revision: '1' }),
+                body: JSON.stringify({ values: reply.resolved ?? {}, sources, defaults: reply.defaults ?? {}, revision: '1' }),
             });
         },
         continue: () => route.continue(),
@@ -248,6 +248,32 @@ test.describe('Admin: Configuration section', () => {
 // ================================================================
 
 test.describe('Admin: Display settings', () => {
+
+    test('theme labels and the config file tag fit at 375px', async ({ page, serverUrl }) => {
+        await page.setViewportSize({ width: 375, height: 812 });
+        await routeServerConfig(page, route => route.fulfill({
+            status: 200,
+            body: JSON.stringify({
+                ...MOCK_CONFIG_RESPONSE,
+                sources: { ...MOCK_CONFIG_RESPONSE.sources, toolCompactness: 'file' },
+                defaults: { toolCompactness: MOCK_CONFIG_RESPONSE.resolved.toolCompactness },
+            }),
+        }));
+        await navigateToAdmin(page, serverUrl);
+        await expect(page.getByTestId('pref-theme').locator('option')).toHaveText(['Auto', 'Light', 'Dark']);
+        const row = page.getByTestId('tool-compactness-full').locator('xpath=ancestor::*[contains(@class, "ar-row")]');
+        const badge = row.locator('.ar-src');
+        await expect(badge).toHaveText('config file');
+        await expect(badge).toHaveAttribute('title', "This value is set in CoC's config file.");
+        await expect(badge).toBeVisible();
+        expect(await row.evaluate(el => {
+            const bounds = el.getBoundingClientRect();
+            return Array.from(el.querySelectorAll('.ar-src, .ar-seg')).every(control => {
+                const rect = control.getBoundingClientRect();
+                return rect.left >= bounds.left && rect.right <= bounds.right && rect.right <= 375;
+            }) && el.scrollWidth <= el.clientWidth;
+        })).toBe(true);
+    });
 
     test('tool compactness Minimal button sends PUT via page save', async ({ page, serverUrl }) => {
         await routeServerConfig(page, (route, req) => {

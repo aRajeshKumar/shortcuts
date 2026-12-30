@@ -819,7 +819,6 @@
   border: 1px solid var(--ar-border);
   color: var(--ar-text-dim);
   background: transparent;
-  text-transform: uppercase;
   letter-spacing: 0.04em;
   display: inline-block;
 }

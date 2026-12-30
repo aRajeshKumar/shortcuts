@@ -131,15 +131,24 @@ test.describe('Admin Panel (008)', () => {
             cacheWriteTokens: '18200', totalTokens: '14225400', turnCount: 2,
             displayedUsdCost: 4.25, displayedUsdCostSource: 'estimated',
         };
+        const unknown = {
+            inputTokens: '1000', outputTokens: '500', cacheReadTokens: '0',
+            cacheWriteTokens: '0', totalTokens: '1500', turnCount: 1,
+            pricingUnavailable: true,
+        };
+        const partial = {
+            ...usage, inputTokens: '14101000', outputTokens: '125900',
+            totalTokens: '14226900', turnCount: 3, pricingUnavailable: true,
+        };
         const model = 'gpt-5.3-codex-with-a-long-model-name';
         await page.route('**/rpc/coc.v1.ServerService/ListTokenUsage', route => route.fulfill({
             contentType: 'application/json',
             body: JSON.stringify({
                 days: [
-                    { date: '2026-12-28', byModel: { [model]: usage, 'gpt-4o': usage }, total: usage },
+                    { date: '2026-12-28', byModel: { [model]: usage, auto: unknown }, total: partial },
                     { date: '2026-12-29', byModel: { 'gpt-4o': usage }, total: usage },
                 ],
-                models: [model, 'gpt-4o'], generatedAt: '2026-12-29T12:00:00Z', timeZone: 'UTC',
+                models: [model, 'auto', 'gpt-4o'], generatedAt: '2026-12-29T12:00:00Z', timeZone: 'UTC',
             }),
         }));
         await page.route('**/rpc/coc.v1.ServerService/ListTurnPerformance', route => route.fulfill({
@@ -174,6 +183,16 @@ test.describe('Admin Panel (008)', () => {
         expect((await row.boundingBox())!.height).toBeLessThan(120);
         expect(await row.locator('td').first().evaluate(el => getComputedStyle(el).whiteSpace)).toBe('nowrap');
         await expect(row).toContainText('· USD $4.25');
+        await expect(first).toContainText('· at least USD $4.25, some usage has no price');
+        await expect(first.locator('[title]')).toHaveAttribute('title', /Some usage has no price/);
+        const unknownRow = table.locator('tbody tr').nth(2);
+        await expect(unknownRow).toContainText('auto');
+        await expect(unknownRow).toContainText('· no price known');
+        await expect(unknownRow.locator('[title]').last()).toHaveAttribute('title', /Displayed USD: no price known/);
+        await expect(table.locator('tfoot tr').first()).toContainText('· at least USD $8.50, some usage has no price');
+        for (const cell of await table.locator('tbody td:last-child, tfoot td:last-child').all()) {
+            expect(await cell.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        }
         const scroll = view.getByTestId('turn-performance-scroll');
         await expect(scroll.locator('tbody')).toContainText('27.4');
         expect(await scroll.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);

@@ -154,7 +154,7 @@ function UsageCell({
                 <span className="text-ink-soft dark:text-ink-dark-soft">{' '}{tr('models.cacheWriteTokensCacheWrite', { cacheWriteTokens: fmt(usage.cacheWriteTokens) })}</span>
                 {displayedCost && (
                     // Some usage has no price, so the sum is a floor, not the total.
-                    <span className="text-ink-soft dark:text-ink-dark-soft">{' '}{tr('models.usdValue', { value: usage.pricingUnavailable ? tr('models.displayedCostUnpriced', { displayedCost }) : displayedCost })}</span>
+                    <span className="text-ink-soft dark:text-ink-dark-soft">{' '}{usage.pricingUnavailable ? tr('models.displayedCostUnpriced', { displayedCost }) : tr('models.usdValue', { value: displayedCost })}</span>
                 )}
                 {pricingUnavailable && (
                     <span className="text-ink-soft dark:text-ink-dark-soft">{' '}{tr('models.usdPricingUnavailable')}</span>

@@ -333,7 +333,7 @@ describe('UsageStatsView', () => {
 
         expect(document.body.textContent).not.toContain('$12.50');
         expect(document.body.textContent).not.toMatch(/premium\s+units/i);
-        expect(screen.getAllByText('· USD pricing unavailable')).toHaveLength(4);
+        expect(screen.getAllByText('· no price known')).toHaveLength(4);
     });
 
     it('shows native Claude USD, estimated Codex USD, and explicit unavailable pricing', () => {
@@ -411,9 +411,10 @@ describe('UsageStatsView', () => {
         expect(screen.getAllByText('· USD $1.50')).toHaveLength(2);
         expect(screen.getAllByTitle(/Displayed USD: \$1\.50 \(pricing estimate\)/)).toHaveLength(2);
         // The totals include unpriced usage, so their USD is a floor.
-        expect(screen.getAllByText('· USD ≥ $1.62 + unpriced')).toHaveLength(2);
+        expect(screen.getAllByText('· at least USD $1.62, some usage has no price')).toHaveLength(2);
         expect(screen.getAllByTitle(/Displayed USD: \$1\.62 \(mixed native\/estimate\)/)).toHaveLength(2);
-        expect(screen.getAllByText('· USD pricing unavailable')).toHaveLength(2);
-        expect(screen.getAllByTitle(/Displayed USD: pricing unavailable/)).toHaveLength(2);
+        expect(screen.getAllByText('· no price known')).toHaveLength(2);
+        expect(screen.getAllByTitle(/Displayed USD: no price known/)).toHaveLength(2);
+        expect(screen.getAllByTitle(/Some usage has no price/)).toHaveLength(4);
     });
 });

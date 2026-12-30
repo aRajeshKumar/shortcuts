@@ -25,6 +25,8 @@ Routes are hashes such as `#repos/<selection>/chats/<id>`. `layout/dashboardRout
 
 `features/repo-detail/unified-right-panel/` is the one place for files, diffs, notes, artifacts, web pages and tools. CoC tools open as `coc://` pages (Git, terminal, settings, artifact, canvas and others). Its rules are in [repo-detail](../../../../../packages/coc-dashboard/src/react/features/repo-detail/AGENTS.md).
 
+The Projects shell remembers each project's open panel thread or Threads view during the app session. Returning to a project restores its selection; a deleted thread falls back to Threads. Explicit chat and thread links keep their destination.
+
 ## Performance rules
 
 - Opening a chat again should cost at most two requests. Load only what the first paint needs; defer the rest.

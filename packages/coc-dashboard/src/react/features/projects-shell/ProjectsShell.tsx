@@ -76,6 +76,7 @@ import { isShellRouteHash, useProjectPageLinks } from './projectPageLinks';
 import { reconnectServer } from '../../utils/serverRegistry';
 import { getRemoteServerEntry } from '../remote-shell/remoteConnectionStatus';
 import { tr } from '../../../i18n';
+import { useProjectPanelSelection } from './useProjectPanelSelection';
 
 /**
  * The shell's route. Admin is an overlay over the current view, so an admin hash keeps the route underneath: the open
@@ -428,6 +429,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         host: hostNav,
     } : null), [isMobile, drawerOpen, inboxCount, hostNav]);
 
+    const restoredPanelThread = useProjectPanelSelection(route, project?.kind === 'group' ? project.selectionId : null);
     let main: JSX.Element;
     if (route.kind === 'invalid') {
         main = <div role="alert" className="p-4 text-sm text-danger">{tr('layout.invalidLink')}</div>;
@@ -471,6 +473,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     } else {
         const projectKey = project ? pinKey({ kind: 'project', selectionId: project.selectionId }) : null;
         main = <ProjectView scope={scope} chats={chats} chatsTruncated={chatsTruncated} chatsLoad={chatsLoad} taskId={route.kind === 'chat' ? route.taskId : null} choices={choices}
+            restoredPanelThread={restoredPanelThread}
             remoteChatId={route.kind === 'remote-chat' ? route.linkId : null}
             remoteChatProcessId={route.kind === 'remote-chat' ? route.processId ?? null : null}
             status={project ? projectStatuses.get(project.selectionId) : undefined}

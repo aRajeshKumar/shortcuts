@@ -20,6 +20,7 @@ import { openLogStream } from '../../api/logs';
 import { cn } from '../../ui/cn';
 import { tr } from '../../../i18n';
 import { Tr } from '../../../i18n/Tr';
+import './logs.css';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -191,27 +192,27 @@ function LogRow({ entry, search }: { entry: LogEntry; search: string }) {
         <Fragment>
             <div
                 className={cn(
-                    'flex items-start gap-2 py-0.5 px-3 font-mono text-xs leading-5 hover:bg-black/[0.03] dark:hover:bg-white/[0.04]',
+                    'log-row flex items-start gap-2 py-0.5 px-3 font-mono text-xs leading-5 hover:bg-black/[0.03] dark:hover:bg-white/[0.04]',
                     rowTextClass(entry.level),
                 )}
                 data-testid="log-row"
                 data-level={entry.level}
             >
-                <span className="shrink-0 text-[#888] dark:text-[#777] w-[90px]">{formatTs(entry.ts)}</span>
-                <span className={cn('shrink-0 inline-block rounded px-1 text-[10px] font-semibold uppercase w-[44px] text-center', levelBadgeClass(entry.level))}>
+                <span className="shrink-0 text-[#888] dark:text-[#777] w-[90px]" data-testid="log-time">{formatTs(entry.ts)}</span>
+                <span className={cn('shrink-0 inline-block rounded px-1 text-[10px] font-semibold uppercase w-[44px] text-center', levelBadgeClass(entry.level))} data-testid="log-level">
                     {entry.level}
                 </span>
                 {entry.component && (
-                    <span className="shrink-0 text-[#888] dark:text-[#666] w-[80px] truncate" title={entry.component}>
+                    <span className="shrink-0 text-[#888] dark:text-[#666] w-[80px] truncate" title={entry.component} data-testid="log-component">
                         {entry.component}
                     </span>
                 )}
-                <span className="flex-1 min-w-0 break-words whitespace-pre-wrap">
+                <span className="log-message flex-1 min-w-0 break-words whitespace-pre-wrap" data-testid="log-message">
                     {highlightText(entry.msg, search)}
                 </span>
                 {method && (
                     <span
-                        className={cn('shrink-0 inline-block rounded px-1 text-[10px] font-semibold uppercase', methodBadgeClass(method))}
+                        className={cn('log-inline-field shrink-0 inline-block rounded px-1 text-[10px] font-semibold uppercase', methodBadgeClass(method))}
                         data-testid="log-field-method"
                     >
                         {method}
@@ -219,7 +220,7 @@ function LogRow({ entry, search }: { entry: LogEntry; search: string }) {
                 )}
                 {path && (
                     <span
-                        className="shrink-0 text-[#888] dark:text-[#666] max-w-[200px] truncate"
+                        className="log-inline-field shrink-0 text-[#888] dark:text-[#666] max-w-[200px] truncate"
                         title={path}
                         data-testid="log-field-path"
                     >
@@ -228,25 +229,25 @@ function LogRow({ entry, search }: { entry: LogEntry; search: string }) {
                 )}
                 {status !== undefined && (
                     <span
-                        className={cn('shrink-0 font-semibold', statusTextClass(status))}
+                        className={cn('log-inline-field shrink-0 font-semibold', statusTextClass(status))}
                         data-testid="log-field-status"
                     >
                         {status}
                     </span>
                 )}
                 {durationMs !== undefined && (
-                    <span className="shrink-0 text-[#888] dark:text-[#666]" data-testid="log-field-duration">
+                    <span className="log-inline-field shrink-0 text-[#888] dark:text-[#666]" data-testid="log-field-duration">
                         {tr('layout.durationMsMs', { durationMs })}
                     </span>
                 )}
                 {resource && (
-                    <span className="shrink-0 text-[#888] dark:text-[#666]" data-testid="log-field-resource">
+                    <span className="log-inline-field shrink-0 text-[#888] dark:text-[#666]" data-testid="log-field-resource">
                         {resource}
                     </span>
                 )}
                 {id && (
                     <span
-                        className="shrink-0 text-[#888] dark:text-[#666] max-w-[80px] truncate"
+                        className="log-inline-field shrink-0 text-[#888] dark:text-[#666] max-w-[80px] truncate"
                         title={id}
                         data-testid="log-field-id"
                     >
@@ -255,7 +256,7 @@ function LogRow({ entry, search }: { entry: LogEntry; search: string }) {
                 )}
                 {hasUnknown && (
                     <button
-                        className="shrink-0 text-[#888] dark:text-[#666] hover:text-accent px-0.5 leading-none"
+                        className="log-expand-toggle shrink-0 text-[#888] dark:text-[#666] hover:text-accent px-0.5 leading-none"
                         onClick={() => setExpanded(v => !v)}
                         title={expanded ? tr('layout.collapseDetails') : tr('layout.expandDetails')}
                         data-testid="log-expand-toggle"
@@ -267,7 +268,7 @@ function LogRow({ entry, search }: { entry: LogEntry; search: string }) {
             </div>
             {expanded && hasUnknown && (
                 <div
-                    className="font-mono text-xs text-[#888] dark:text-[#666] bg-black/[0.03] dark:bg-white/[0.03] px-[130px] py-0.5 flex flex-wrap gap-x-4"
+                    className="log-row-details font-mono text-xs text-[#888] dark:text-[#666] bg-black/[0.03] dark:bg-white/[0.03] px-[130px] py-0.5 flex flex-wrap gap-x-4"
                     data-testid="log-row-details"
                 >
                     {unknownFields.map(k => (
@@ -422,7 +423,7 @@ export function LogsView() {
     }[sseStatus];
 
     return (
-        <div id="view-logs" className="flex flex-col h-full overflow-hidden" data-testid="logs-view">
+        <div id="view-logs" className="logs-view flex flex-col h-full overflow-hidden" data-testid="logs-view">
             {/* Toolbar */}
             <div className="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-line dark:border-line-dark bg-panel dark:bg-panel-dark shrink-0">
                 <div className="flex items-center gap-1">

@@ -109,6 +109,46 @@ function getFooterText(): string {
     return document.querySelector('[data-testid="logs-view"] > div:last-child')?.textContent ?? '';
 }
 
+describe('LogsView — responsive row content', () => {
+    it('keeps one message, metadata and inline fields in the same row', () => {
+        const { getByTestId, getAllByTestId } = render(<LogsView />);
+        act(() => FakeLogStream.latest().emitLogEntry(makeEntry({
+            msg: 'Request handled successfully',
+            component: 'http-server-with-a-long-name',
+            method: 'GET', path: '/api/logs', status: 200, durationMs: 12,
+            resource: 'logs', id: 'request-1',
+        })));
+        fireEvent.change(getByTestId('log-search'), { target: { value: 'handled' } });
+
+        const row = getByTestId('log-row');
+        expect(getAllByTestId('log-message')).toHaveLength(1);
+        expect(getByTestId('log-message').textContent).toBe('Request handled successfully');
+        expect(getByTestId('log-message').querySelector('mark')?.textContent).toBe('handled');
+        expect(getByTestId('log-component').getAttribute('title')).toBe('http-server-with-a-long-name');
+        for (const field of ['time', 'level', 'component', 'message', 'field-method', 'field-path', 'field-status', 'field-duration', 'field-resource', 'field-id']) {
+            expect(getByTestId(`log-${field}`).parentElement).toBe(row);
+        }
+    });
+
+    it('expands and collapses details without duplicating a message with no component', () => {
+        const { getByTestId, queryByTestId } = render(<LogsView />);
+        act(() => FakeLogStream.latest().emitLogEntry(makeEntry({
+            msg: 'Connection failed',
+            reason: 'a-long-unbroken-detail-value',
+        })));
+
+        expect(queryByTestId('log-component')).toBeNull();
+        expect(queryByTestId('log-row-details')).toBeNull();
+        fireEvent.click(getByTestId('log-expand-toggle'));
+        expect(getByTestId('log-expand-toggle').getAttribute('aria-expanded')).toBe('true');
+        expect(getByTestId('log-row-details').textContent).toBe('reason: "a-long-unbroken-detail-value"');
+        expect(getByTestId('log-row-details').previousElementSibling).toBe(getByTestId('log-row'));
+        expect(getByTestId('log-message').textContent).toBe('Connection failed');
+        fireEvent.click(getByTestId('log-expand-toggle'));
+        expect(queryByTestId('log-row-details')).toBeNull();
+    });
+});
+
 // ── SSE connection lifecycle ───────────────────────────────────────────────
 
 describe('LogsView — SSE connection lifecycle', () => {

@@ -11,7 +11,7 @@ import { test as base, expect } from './fixtures/server-fixture';
 
 type LogLevel = 'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal';
 
-interface FakeEntry { level?: LogLevel; msg: string; component?: string }
+interface FakeEntry { level?: LogLevel; msg: string; component?: string; fields?: Record<string, unknown> }
 
 const test = base.extend<{ showLog(entries: FakeEntry[]): Promise<void> }>({
     /** The log is these lines, and no line follows: the stream stays open. */
@@ -23,8 +23,8 @@ const test = base.extend<{ showLog(entries: FakeEntry[]): Promise<void> }>({
         });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         await use(async entries => {
-            const json = Buffer.from(JSON.stringify({ entries: entries.map(({ level = 'info', msg, component }) => ({
-                time: new Date().toISOString(), level: `LOG_LEVEL_${level.toUpperCase()}`, message: msg, component,
+            const json = Buffer.from(JSON.stringify({ entries: entries.map(({ level = 'info', msg, component, fields }) => ({
+                time: new Date().toISOString(), level: `LOG_LEVEL_${level.toUpperCase()}`, message: msg, component, fields,
             })) }));
             const head = Buffer.alloc(5);
             head.writeUInt32BE(json.length, 1);
@@ -57,6 +57,70 @@ test.describe('Logs view — empty state', () => {
 // ── Log rendering ──────────────────────────────────────────────────────────
 
 test.describe('Logs view — rendering fake log data', () => {
+    test('uses full-width messages and normal detail padding at 375px, preserving wide rows', async ({ page, serverUrl, showLog }) => {
+        await page.setViewportSize({ width: 375, height: 812 });
+        await showLog([{
+            msg: 'Request completed with a message that should use the full phone width rather than a narrow strip.',
+            component: 'http-server-with-a-long-name',
+            fields: {
+                method: 'GET', path: '/api/logs', status: 200, durationMs: 12,
+                resource: 'resource-'.repeat(30), id: 'request-1',
+                reason: 'detail-'.repeat(50),
+            },
+        }, { msg: 'A message without a component' }]);
+        await page.goto(serverUrl + '/#logs');
+        await expect(logRows(page)).toHaveCount(2);
+        const row = logRows(page).first();
+        await row.getByTestId('log-expand-toggle').click();
+
+        const measure = () => row.evaluate(el => {
+            const rect = (testId: string) => el.querySelector<HTMLElement>(`[data-testid="${testId}"]`)!.getBoundingClientRect();
+            const rowRect = el.getBoundingClientRect();
+            const style = getComputedStyle(el);
+            const time = rect('log-time');
+            const level = rect('log-level');
+            const component = rect('log-component');
+            const message = rect('log-message');
+            const details = el.nextElementSibling as HTMLElement;
+            const detailsStyle = getComputedStyle(details);
+            return {
+                contentWidth: rowRect.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+                messageWidth: message.width,
+                messageLeft: message.left - rowRect.left,
+                metadataTops: [time.top, level.top, component.top],
+                metadataBottom: Math.max(time.bottom, level.bottom, component.bottom),
+                metadataWidths: [time.width, level.width, component.width],
+                messageTop: message.top,
+                fieldTop: rect('log-field-method').top,
+                messageBottom: message.bottom,
+                detailPadding: [parseFloat(detailsStyle.paddingLeft), parseFloat(detailsStyle.paddingRight)],
+                detailContentWidth: details.clientWidth - parseFloat(detailsStyle.paddingLeft) - parseFloat(detailsStyle.paddingRight),
+                overflows: [el.scrollWidth > el.clientWidth, details.scrollWidth > details.clientWidth],
+            };
+        });
+
+        const phone = await measure();
+        expect(phone.metadataWidths).toEqual([90, 44, 80]);
+        expect(Math.max(...phone.metadataTops) - Math.min(...phone.metadataTops)).toBeLessThanOrEqual(1);
+        expect(phone.messageTop).toBeGreaterThanOrEqual(phone.metadataBottom);
+        expect(phone.messageWidth).toBeGreaterThan(300);
+        expect(Math.abs(phone.messageWidth - phone.contentWidth)).toBeLessThanOrEqual(1);
+        expect(phone.messageLeft).toBe(12);
+        expect(phone.fieldTop).toBeGreaterThanOrEqual(phone.messageBottom);
+        expect(phone.detailPadding).toEqual([12, 12]);
+        expect(phone.detailContentWidth).toBeGreaterThan(300);
+        expect(phone.overflows).toEqual([false, false]);
+        const plainMessage = await logRows(page).nth(1).getByTestId('log-message').boundingBox();
+        expect(plainMessage!.width).toBeGreaterThan(300);
+
+        await page.setViewportSize({ width: 1440, height: 900 });
+        const wide = await measure();
+        expect(wide.metadataWidths).toEqual([90, 44, 80]);
+        expect(wide.messageTop).toBe(wide.metadataTops[0]);
+        expect(wide.messageLeft).toBe(250);
+        expect(wide.detailPadding).toEqual([130, 130]);
+    });
+
     test('history entries are rendered in the log list', async ({ page, serverUrl, showLog }) => {
         await showLog([
             { level: 'info', msg: 'Server started successfully', component: 'http' },

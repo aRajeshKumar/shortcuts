@@ -31,7 +31,7 @@ vi.mock('../../../../src/react/ui', () => ({
             </button>
         );
     },
-    QueueFollowUpButton: ({ disabled, ctrlHeld, onSend, label, ...rest }: any) => {
+    QueueFollowUpButton: ({ disabled, ctrlHeld, onSend, label, title, ...rest }: any) => {
         const testId = rest['data-testid'] ?? 'activity-chat-send-btn';
         const steering = ctrlHeld;
         const text = steering ? 'Steer' : (label ?? 'Send');
@@ -41,7 +41,7 @@ vi.mock('../../../../src/react/ui', () => ({
                 className={steering ? 'bg-[#e8912d] text-white hover:bg-[#c97a25] border border-transparent' : 'bg-white border border-line-strong'}
                 onClick={() => onSend(steering ? 'immediate' : 'enqueue')}
                 data-testid={testId}
-                title={steering ? 'Release Ctrl to queue instead' : 'Send (Enter) · Ctrl+Enter to steer AI · Shift+Enter for newline'}
+                title={title ?? (steering ? 'Release Ctrl to queue instead' : 'Send (Enter) · Ctrl+Enter to steer AI · Shift+Enter for newline')}
             >
                 {steering ? '⚡' : '✉'} {text}
             </button>
@@ -157,11 +157,12 @@ describe('FollowUpInputArea – single send button (new stacked layout)', () => 
         expect(getSendButton().textContent).toContain('Send');
     });
 
-    it('shows Stop button when active generation is true, even if sending is false', () => {
-        render(<FollowUpInputArea {...defaultProps({ isActiveGeneration: true, sending: false })} />);
+    it.each([false, true])('shows a usable Send next to Stop while a turn runs (sending: %s)', (sending) => {
+        render(<FollowUpInputArea {...defaultProps({ isActiveGeneration: true, sending })} />);
         expect(screen.getByTestId('activity-chat-stop-btn')).toBeTruthy();
-        expect(screen.queryByTestId('activity-chat-send-btn')).toBeNull();
-        expect(screen.queryByTestId('split-send-group')).toBeNull();
+        expect(getSendButton().hasAttribute('disabled')).toBe(false);
+        expect(getSendButton().textContent).toContain('Queue');
+        expect(getSendButton().title).toContain('Enter queues for after this turn');
     });
 
     it('keeps Send visible but disabled during local request submission', () => {
@@ -189,32 +190,22 @@ describe('FollowUpInputArea – single send button (new stacked layout)', () => 
         expect(getSendButton().textContent).not.toContain('Queue follow-up');
     });
 
-    it('shows Stop button when Ctrl is held and active generation is true', () => {
-        mockModHeld = true;
-        render(<FollowUpInputArea {...defaultProps({ isActiveGeneration: true })} />);
-        expect(screen.getByTestId('activity-chat-stop-btn')).toBeTruthy();
-        expect(screen.queryByTestId('activity-chat-send-btn')).toBeNull();
-        expect(screen.queryByTestId('split-send-group')).toBeNull();
+    it('blocks Send while the turn is being stopped', () => {
+        render(<FollowUpInputArea {...defaultProps({ isActiveGeneration: true, isCancelling: true, inputDisabled: true })} />);
+        expect(getSendButton().hasAttribute('disabled')).toBe(true);
     });
 
-    it('shows a Queue mode hint next to Stop during active generation', () => {
-        render(<FollowUpInputArea {...defaultProps({ isActiveGeneration: true })} />);
-        const hint = screen.getByTestId('follow-up-delivery-mode-hint');
-        expect(hint.getAttribute('data-mode')).toBe('queue');
-        expect(hint.textContent).toContain('Queue');
-    });
-
-    it('switches the mode hint to Steer while Ctrl/Cmd is held during active generation', () => {
-        mockModHeld = true;
-        render(<FollowUpInputArea {...defaultProps({ isActiveGeneration: true })} />);
-        const hint = screen.getByTestId('follow-up-delivery-mode-hint');
-        expect(hint.getAttribute('data-mode')).toBe('steer');
-        expect(hint.textContent).toContain('Steer');
-    });
-
-    it('hides the mode hint when no turn is running', () => {
-        render(<FollowUpInputArea {...defaultProps()} />);
-        expect(screen.queryByTestId('follow-up-delivery-mode-hint')).toBeNull();
+    it.each([
+        { name: 'queues in a chat', props: {}, held: false, label: 'Queue', mode: 'enqueue' },
+        { name: 'adds a task to a project thread', props: { addsTasks: true }, held: false, label: 'Up next', mode: 'up-next' },
+        { name: 'steers with Ctrl/Cmd held', props: { addsTasks: true }, held: true, label: 'Steer', mode: 'immediate' },
+    ])('a click on Send while a turn runs $name', ({ props, held, label, mode }) => {
+        mockModHeld = held;
+        const onSend = vi.fn(async () => {});
+        render(<FollowUpInputArea {...defaultProps({ isActiveGeneration: true, onSend, ...props })} />);
+        expect(getSendButton().textContent).toContain(label);
+        getSendButton().click();
+        expect(onSend.mock.calls).toEqual([[undefined, mode]]);
     });
 
     it('shows modifier-held tooltip when Ctrl is held', () => {
@@ -239,7 +230,6 @@ describe('FollowUpInputArea – single send button (new stacked layout)', () => 
 
         it('adds a task to a thread that works, and steers with Ctrl', () => {
             expect(press({ addsTasks: true, isActiveGeneration: true })).toEqual([[undefined, 'up-next']]);
-            expect(screen.getByTestId('follow-up-delivery-mode-hint').textContent).toContain('Up next');
             expect(press({ addsTasks: true, isActiveGeneration: true }, { ctrlKey: true })).toEqual([[undefined, 'immediate']]);
         });
 

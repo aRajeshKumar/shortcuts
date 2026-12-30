@@ -9,6 +9,8 @@ export interface QueueFollowUpButtonProps {
     onSend: (deliveryMode?: DeliveryMode) => void;
     /** Label shown for the default (queue) action. Defaults to "Send". */
     label?: string;
+    /** Tooltip that replaces the default one, e.g. while a turn runs. */
+    title?: string;
     /** Display the keyboard-shortcut hint (⌘↵) on the right of the button. */
     showShortcutHint?: boolean;
     /** Use a 32px mobile/tablet hit area while preserving the compact desktop size. */
@@ -30,7 +32,7 @@ export interface QueueFollowUpButtonProps {
  * keyboard shortcut hint inline, separated from the label by a thin vertical divider rather than a boxed kbd.
  */
 export function QueueFollowUpButton(props: QueueFollowUpButtonProps) {
-    const { disabled, ctrlHeld, onSend, label = tr('ui.send'), showShortcutHint = true, mobileTapTarget = false, iconOnly = false } = props;
+    const { disabled, ctrlHeld, onSend, label = tr('ui.send'), title, showShortcutHint = true, mobileTapTarget = false, iconOnly = false } = props;
     const testId = props['data-testid'] ?? 'activity-chat-send-btn';
     const steering = ctrlHeld;
     const buttonLabel = steering ? tr('ui.steer') : label;
@@ -51,9 +53,9 @@ export function QueueFollowUpButton(props: QueueFollowUpButtonProps) {
             onClick={() => onSend(steering ? 'immediate' : 'enqueue')}
             data-testid={testId}
             aria-label={buttonLabel}
-            title={steering
+            title={title ?? (steering
                 ? tr('ui.releaseCtrlToQueueInstead')
-                : tr('ui.sendEnterCtrlEnterToSteer')}
+                : tr('ui.sendEnterCtrlEnterToSteer'))}
         >
             {steering ? (
                 <span aria-hidden="true">⚡</span>

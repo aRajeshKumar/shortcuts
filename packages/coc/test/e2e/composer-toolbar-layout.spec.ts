@@ -19,7 +19,7 @@ declare global {
 
 // Use the full dashboard and real CSS/layout. Only server replies are faked;
 // ResizeObserver, the composer, Plugins and Dictate are not mocked.
-async function open(page: Page, hash: string, width: number, answerText = 'Message received.') {
+async function open(page: Page, hash: string, width: number, answerText = 'Message received.', running = false) {
     await page.setViewportSize({ width, height: 768 });
     await page.addInitScript(() => {
         Object.assign(window, {
@@ -58,11 +58,11 @@ async function open(page: Page, hash: string, width: number, answerText = 'Messa
     const chats = ['queue_project', 'queue_thread'].map(id => ({
         id, title: id === 'queue_project' ? 'Toolbar layout' : 'Fix the composer',
         projectId: project.id, kind: id === 'queue_project' ? 'CHAT_KIND_PROJECT_CHAT' : 'CHAT_KIND_THREAD',
-        state: 'CHAT_STATE_IDLE', mode: 'CHAT_MODE_AUTOPILOT',
+        state: running ? 'CHAT_STATE_RUNNING' : 'CHAT_STATE_IDLE', mode: 'CHAT_MODE_AUTOPILOT',
         model: { provider: 'copilot', model: 'gpt-5', effort: 'medium' },
         createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z',
         metadata: { workspaceId: project.id, provider: 'copilot', mode: 'autopilot', chatStyle: 'direct' },
-        detail: { workspaceId: project.id, type: 'chat', status: 'completed', sdkSessionId: `session-${id}`,
+        detail: { workspaceId: project.id, type: 'chat', status: running ? 'running' : 'completed', sdkSessionId: `session-${id}`,
             promptPreview: 'Keep Send inside the message box', mode: 'autopilot',
             extra: { config: { mode: 'autopilot' } } },
     }));
@@ -109,11 +109,10 @@ async function open(page: Page, hash: string, width: number, answerText = 'Messa
     await page.goto(`http://coc.test/${hash}`);
 }
 
-async function expectSendInside(card: Locator) {
-    await expect(card.getByRole('button', { name: 'Send', exact: true })).toBeVisible();
+async function expectSendInside(card: Locator, name = 'Send') {
+    await expect(card.getByRole('button', { name, exact: true })).toBeVisible();
     await expect.poll(() => card.evaluate(el => {
         const send = el.querySelector<HTMLButtonElement>('[data-testid="activity-chat-send-btn"]');
-        // Stop takes its place while a reply runs.
         if (!send) return null;
         const button = send.getBoundingClientRect();
         const box = el.getBoundingClientRect();
@@ -416,5 +415,28 @@ for (const scenario of [
         await checkSelectors();
         await expectSendInside(card);
         expect(await page.evaluate(() => window.composerOverflows)).toEqual([]);
+    });
+}
+
+for (const width of [1024, 375, 320]) {
+    test(`a message can be sent by click while a reply runs: ${width}px`, async ({ page }) => {
+        await page.exposeFunction('captureComposerOverflow', async () => {});
+        await open(page, '#repos/group-test/chats/queue_thread', width, undefined, true);
+        const card = page.locator('[data-testid="chat-input-bar"]:visible').first();
+        await expectSendInside(card, 'Up next');
+        const stop = card.getByRole('button', { name: 'Stop', exact: true });
+        await expect(stop).toBeVisible();
+        const box = (await card.boundingBox())!;
+        const stopBox = (await stop.boundingBox())!;
+        expect(stopBox.x + stopBox.width).toBeLessThanOrEqual(box.x + box.width);
+        const input = card.getByRole('textbox', { name: 'Message' });
+        await input.fill('One more thing.');
+        await page.screenshot({ path: test.info().outputPath('running.png') });
+        const sent = page.waitForRequest(request => request.url().endsWith('/SendMessage'));
+        await card.getByRole('button', { name: 'Up next', exact: true }).click();
+        const request = (await sent).postDataJSON();
+        expect(request.text).toBe('One more thing.');
+        expect(request.options.deliveryMode).toBe('up-next');
+        await expect(input).toHaveText('');
     });
 }

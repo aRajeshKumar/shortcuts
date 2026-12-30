@@ -532,6 +532,14 @@ export function FollowUpInputArea({
         },
     });
 
+    // What Enter and a plain click on Send do; with Ctrl/Cmd held both steer.
+    const plainDelivery: SendDelivery = addsTasks && isActiveGeneration ? 'up-next' : 'enqueue';
+    const plainSendLabel = selectedMode === 'ralph' ? tr('chat.promoteToRalph')
+        : !isActiveGeneration ? tr('chat.send')
+            : addsTasks ? tr('chat.upNext') : tr('chat.queue');
+    const runningSendTitle = modHeld ? tr('chat.enterSteersTheRunningTurnRelease')
+        : addsTasks ? tr('chat.enterAddsToUpNext') : tr('chat.enterQueuesForAfterThisTurn');
+
     // Shared handler for the editor key events, used by both layouts.
     function handleEditorKeyDown(e: React.KeyboardEvent<HTMLElement>) {
         // Priority 1-3: model, `/`, `#repo` and file popups, then ghost text.
@@ -557,7 +565,7 @@ export function FollowUpInputArea({
                 void onSend(undefined, 'immediate');
             } else if (!e.shiftKey) {
                 e.preventDefault();
-                void onSend(undefined, addsTasks && isActiveGeneration ? 'up-next' : 'enqueue');
+                void onSend(undefined, plainDelivery);
             }
         }
     }
@@ -775,7 +783,7 @@ export function FollowUpInputArea({
         <button
             type="button"
             className={cn(
-                'shrink-0 inline-flex items-center justify-center rounded-md bg-danger-bright text-white hover:bg-[#d93636] disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:bg-danger-bright',
+                'shrink-0 ml-1 inline-flex items-center justify-center rounded-md bg-danger-bright text-white hover:bg-[#d93636] disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:bg-danger-bright',
                 'h-8 w-8 lg:h-[24px] lg:w-[26px]',
             )}
             onClick={() => {
@@ -796,28 +804,6 @@ export function FollowUpInputArea({
                 </svg>
             )}
         </button>
-    );
-
-    // While a turn runs the Send button is replaced by Stop, so this pill
-    // shows what Enter will do: queue by default, steer while Ctrl/Cmd is held.
-    const deliveryModeHint = (
-        <span
-            role="status"
-            className={cn(
-                'shrink-0 inline-flex items-center justify-center rounded-md h-[22px] w-[22px] mr-1 self-center text-[10px] font-medium border',
-                modHeld
-                    ? 'bg-[#e8912d] text-white border-transparent'
-                    : 'text-[#5a5a5a] dark:text-ink-dark-faint border-line-strong dark:border-line-dark',
-            )}
-            data-testid="follow-up-delivery-mode-hint"
-            data-mode={modHeld ? 'steer' : 'queue'}
-            title={modHeld
-                ? tr('chat.enterSteersTheRunningTurnRelease')
-                : addsTasks ? tr('chat.enterAddsToUpNext') : tr('chat.enterQueuesForAfterThisTurn')}
-        >
-            <span aria-hidden="true">{modHeld ? '⚡' : '↵'}</span>
-            <span className="sr-only">{modHeld ? tr('chat.steer') : addsTasks ? tr('chat.upNext') : tr('chat.queue')}</span>
-        </span>
     );
 
     const effortTierSelector = (inOverflow = false) => (
@@ -1352,17 +1338,16 @@ export function FollowUpInputArea({
                             />
                             <span aria-hidden="true" data-testid="chat-toolbar-divider-send" className="inline-block [@container_(max-width:339px)]:hidden w-px h-[14px] bg-line dark:bg-line-dark mx-1 self-center shrink-0" />
                             <WarmIndicatorDot status={warmStatus} className="mr-1 self-center" />
-                            {isActiveGeneration && deliveryModeHint}
-                            {isActiveGeneration ? stopButton : (
-                                <QueueFollowUpButton
-                                    disabled={inputDisabled || sending || settingsPending}
-                                    ctrlHeld={modHeld}
-                                    onSend={(dm) => { void onSend(undefined, dm); }}
-                                    label={selectedMode === 'ralph' ? tr('chat.promoteToRalph') : tr('chat.send')}
-                                    mobileTapTarget={true}
-                                    iconOnly
-                                />
-                            )}
+                            <QueueFollowUpButton
+                                disabled={inputDisabled || (sending && !isActiveGeneration) || settingsPending}
+                                ctrlHeld={modHeld}
+                                onSend={(dm) => { void onSend(undefined, dm === 'immediate' ? dm : plainDelivery); }}
+                                label={plainSendLabel}
+                                title={isActiveGeneration ? runningSendTitle : undefined}
+                                mobileTapTarget={true}
+                                iconOnly
+                            />
+                            {isActiveGeneration && stopButton}
                         </div>
                         <ProviderSwitchConfirmDialog
                             source={currentProvider}

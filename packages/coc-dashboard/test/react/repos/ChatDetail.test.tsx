@@ -3424,12 +3424,12 @@ describe('ChatDetail', () => {
             rerender(<Wrap><ChatDetail taskId="task-2" /></Wrap>);
             await waitFor(() => {
                 expect(screen.getByTestId('activity-chat-send-btn')).toBeTruthy();
+                expect(screen.queryByTestId('activity-chat-stop-btn')).toBeNull();
             });
 
             rerender(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
             await waitFor(() => {
                 expect(screen.getByTestId('activity-chat-stop-btn')).toBeTruthy();
-                expect(screen.queryByTestId('activity-chat-send-btn')).toBeNull();
             });
         });
     });

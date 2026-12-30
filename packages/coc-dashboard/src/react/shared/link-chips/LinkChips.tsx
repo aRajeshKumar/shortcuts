@@ -183,6 +183,7 @@ export function prChipCardInfo(prRef: PrLinkRef, entry: { status: string; value?
         repoLabel, title: pr.title, state,
         ...(name ? { author: { name, ...(pr.author?.avatarUrl ? { avatarUrl: pr.author.avatarUrl } : {}) } } : {}),
         ...(createdAt ? { createdAt } : {}),
+        ...(pr.mergedAt ? { mergedAt: pr.mergedAt } : {}),
         ...(pr.diffStats ? { additions: pr.diffStats.additions, deletions: pr.diffStats.deletions, changedFiles: pr.diffStats.changedFiles } : {}),
     };
 }

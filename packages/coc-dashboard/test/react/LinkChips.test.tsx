@@ -115,7 +115,7 @@ describe('useLinkChips', () => {
     });
 
     it('shortens a bare PR URL and shows the PR card', async () => {
-        mock.prGet.mockResolvedValue(prDetail('merged'));
+        mock.prGet.mockResolvedValue({ ...prDetail('merged'), mergedAt: new Date(Date.now() - 2 * 60_000).toISOString() });
         const url = 'https://github.com/acme/app/pull/1264';
         render(<Host html={`<p><a href="${url}">${url}</a></p>`} />);
         const link = screen.getByText('app #1264').closest('a')!;
@@ -133,6 +133,7 @@ describe('useLinkChips', () => {
         expect(card).toHaveTextContent('+24');
         expect(card).toHaveTextContent('2 files');
         expect(card).toHaveTextContent('Merged');
+        expect(screen.getByTestId('pr-card-merged-at')).toHaveTextContent('2m ago');
     });
 
     it('shows an open Azure DevOps PR\'s checks, reviews and merge state on hover', async () => {

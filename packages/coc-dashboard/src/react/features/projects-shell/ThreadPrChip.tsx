@@ -44,6 +44,7 @@ export interface ThreadPrData {
     changedFiles?: number;
     author?: { name: string; avatarUrl?: string };
     createdAt?: string;
+    mergedAt?: string;
     /** Mergeability and auto-merge / auto-complete, from the detail. */
     merge?: PrMergeInfo;
 }
@@ -72,6 +73,7 @@ export async function loadThreadPr(repo: RepoData, number: string): Promise<Thre
         ...(pr.diffStats ? { additions: pr.diffStats.additions, deletions: pr.diffStats.deletions, changedFiles: pr.diffStats.changedFiles } : {}),
         ...(authorName ? { author: { name: authorName, ...(pr.author?.avatarUrl ? { avatarUrl: pr.author.avatarUrl } : {}) } } : {}),
         ...(typeof createdAt === 'string' ? { createdAt } : {}),
+        ...(pr.mergedAt ? { mergedAt: pr.mergedAt } : {}),
     };
 }
 
@@ -166,6 +168,7 @@ export function threadPrCardInfo(pr: ThreadPrRef, entry: LinkChipEntry<ThreadPrD
         repoLabel, title: data.title, state: data.state,
         ...(data.author ? { author: data.author } : {}),
         ...(data.createdAt ? { createdAt: data.createdAt } : {}),
+        ...(data.mergedAt ? { mergedAt: data.mergedAt } : {}),
         ...(data.additions !== undefined ? { additions: data.additions } : {}),
         ...(data.deletions !== undefined ? { deletions: data.deletions } : {}),
         ...(data.changedFiles !== undefined ? { changedFiles: data.changedFiles } : {}),

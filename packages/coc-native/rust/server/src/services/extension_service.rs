@@ -1062,7 +1062,15 @@ fn marketplace_extension(market: &Json) -> Extension {
         name: name.to_owned(),
         description: string(market, "description"),
         source: match text(source, "kind") {
-            "github" => github(source, '#', text(source, "ref")),
+            "github" => {
+                let repo = github(source, ':', text(source, "path"));
+                let reference = text(source, "ref");
+                if reference.is_empty() {
+                    repo
+                } else {
+                    format!("{repo}#{reference}")
+                }
+            }
             _ => string(source, "path"),
         },
         installed: true,

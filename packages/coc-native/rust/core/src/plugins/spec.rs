@@ -146,19 +146,26 @@ pub fn plugin_source_url(source: &Json, marketplace: Option<&Json>) -> Option<St
     } else {
         return None;
     }
-    let rel = source.get("path");
+    let rel = if kind == Some("path") && market.is_some() {
+        Some(Json::Str(marketplace_repo_path(
+            marketplace.expect("a GitHub marketplace has a record"),
+            source.get("path").and_then(Json::as_str).unwrap_or(""),
+        )))
+    } else {
+        source.get("path").cloned()
+    };
     let base = format!(
         "https://{}/{}/{}",
         js_string(host.as_ref()),
         js_string(owner.as_ref()),
         js_string(repo.as_ref())
     );
-    if !truthy(reference.as_ref()) && !truthy(rel) {
+    if !truthy(reference.as_ref()) && !truthy(rel.as_ref()) {
         return Some(base);
     }
     let reference = reference.map_or_else(|| "HEAD".to_owned(), |r| js_string(Some(&r)));
-    let tail = if truthy(rel) {
-        let rel = js_string(rel);
+    let tail = if truthy(rel.as_ref()) {
+        let rel = js_string(rel.as_ref());
         format!("/{}", rel.split('/').map(encode_uri_component).collect::<Vec<_>>().join("/"))
     } else {
         String::new()
@@ -205,7 +212,7 @@ pub fn resolve_local_spec(spec: &str, cwd: &str, home: &str) -> String {
 }
 
 /// The source a marketplace spec names: `{ kind: 'local', path }` or
-/// `{ kind: 'github', host, owner, repo, ref? }`.
+/// `{ kind: 'github', host, owner, repo, ref?, path? }`.
 pub fn parse_marketplace_spec(spec: &str, cwd: &str, home: &str) -> Result<Json, PluginError> {
     if is_local_spec(spec) {
         return Ok(obj(vec![
@@ -213,7 +220,7 @@ pub fn parse_marketplace_spec(spec: &str, cwd: &str, home: &str) -> Result<Json,
             ("path", Json::Str(resolve_local_spec(spec, cwd, home))),
         ]));
     }
-    let gh = parse_github_spec(spec).filter(|gh| gh.get("path").is_none());
+    let gh = parse_github_spec(spec);
     let Some(Json::Obj(entries)) = gh else {
         return Err(PluginError::input(format!(
             "Not a marketplace source: {spec}. Use owner/repo, owner/repo#ref, a GitHub URL or a local folder."
@@ -222,6 +229,13 @@ pub fn parse_marketplace_spec(spec: &str, cwd: &str, home: &str) -> Result<Json,
     let mut out = vec![("kind".to_owned(), Json::Str("github".into()))];
     out.extend(entries);
     Ok(Json::Obj(out))
+}
+
+/// Repo-relative path of an entry inside a GitHub marketplace's selected folder.
+pub(super) fn marketplace_repo_path(marketplace: &Json, rel: &str) -> String {
+    let base =
+        marketplace.get("source").and_then(|s| s.get("path")).and_then(Json::as_str).unwrap_or("");
+    normalize_repo_path(&format!("{base}/{rel}"))
 }
 
 /// What an install spec names: `{ kind: 'catalog', name, marketplace }`

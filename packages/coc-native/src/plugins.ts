@@ -86,7 +86,7 @@ export interface MarketplaceEntry {
 export interface GitHubRepoRef { host: string; owner: string; repo: string }
 
 export type MarketplaceSource =
-    | { kind: 'github'; host: string; owner: string; repo: string; ref?: string }
+    | { kind: 'github'; host: string; owner: string; repo: string; ref?: string; path?: string }
     | { kind: 'local'; path: string };
 
 export interface MarketplaceRecord {
@@ -105,7 +105,7 @@ export interface MarketplaceRecord {
 
 export type InstalledSource =
     | { kind: 'github'; host: string; owner: string; repo: string; path?: string; ref?: string; sha: string }
-    /** A folder inside its GitHub marketplace repo, at the marketplace's commit. */
+    /** A repo-relative folder inside its GitHub marketplace repo, at the marketplace's commit. */
     | { kind: 'marketplace'; path: string; sha: string }
     /** Loaded in place from a local folder; never copied or deleted by CoC. */
     | { kind: 'local'; path: string };

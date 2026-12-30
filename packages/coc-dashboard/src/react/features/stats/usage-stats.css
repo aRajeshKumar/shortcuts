@@ -1,0 +1,49 @@
+.usage-stats-view {
+    container: usage-stats / inline-size;
+}
+
+/* Keep one set of rows and formatters, as in the Settings model table. */
+@container usage-stats (max-width: 639px) {
+    .usage-stats-table,
+    .usage-stats-table tbody,
+    .usage-stats-table tfoot {
+        display: block;
+        min-width: 0;
+    }
+
+    .usage-stats-table thead {
+        display: none;
+    }
+
+    .usage-stats-table tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        padding: 8px 12px;
+        gap: 4px;
+    }
+
+    .usage-stats-table td {
+        display: block;
+        min-width: 0;
+        max-width: none;
+        padding: 0;
+    }
+
+    .usage-stats-table .usage-group-heading {
+        padding-bottom: 4px;
+        font-weight: 600;
+    }
+
+    .usage-stats-table td:last-child {
+        overflow-wrap: anywhere;
+    }
+
+    .usage-stats-view select,
+    .usage-stats-view button {
+        max-width: 100%;
+    }
+
+    .usage-stats-view > div {
+        overflow-wrap: anywhere;
+    }
+}

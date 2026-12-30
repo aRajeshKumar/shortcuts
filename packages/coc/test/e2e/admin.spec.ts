@@ -125,6 +125,72 @@ test.describe('Admin Panel (008)', () => {
         await expect(page.locator('#admin-dialog')).toHaveCount(0);
     });
 
+    test('usage and costs stacks phone rows without page overflow and keeps the wide table', async ({ page, serverUrl }) => {
+        const usage = {
+            inputTokens: '14100000', outputTokens: '125400', cacheReadTokens: '9500000',
+            cacheWriteTokens: '18200', totalTokens: '14225400', turnCount: 2,
+            displayedUsdCost: 4.25, displayedUsdCostSource: 'estimated',
+        };
+        const model = 'gpt-5.3-codex-with-a-long-model-name';
+        await page.route('**/rpc/coc.v1.ServerService/ListTokenUsage', route => route.fulfill({
+            contentType: 'application/json',
+            body: JSON.stringify({
+                days: [
+                    { date: '2026-12-28', byModel: { [model]: usage, 'gpt-4o': usage }, total: usage },
+                    { date: '2026-12-29', byModel: { 'gpt-4o': usage }, total: usage },
+                ],
+                models: [model, 'gpt-4o'], generatedAt: '2026-12-29T12:00:00Z', timeZone: 'UTC',
+            }),
+        }));
+        await page.route('**/rpc/coc.v1.ServerService/ListTurnPerformance', route => route.fulfill({
+            contentType: 'application/json',
+            body: JSON.stringify({
+                groups: [{
+                    key: { provider: 'copilot' }, turnCount: 2, outputTokens: '125400',
+                    ttftMs: { p50: 3200, p90: 8100, p99: 19400 },
+                    tpsGeneration: { p50: 27.4, p90: 41.2, p99: 52 },
+                }],
+                groupBy: ['provider'], totalEvents: 2, generatedAt: '2026-12-29T12:00:00Z',
+            }),
+        }));
+        await page.setViewportSize({ width: 375, height: 900 });
+        await navigateToAdmin(page, serverUrl);
+        await page.locator('.ar-mobile-tab-select').selectOption('tool:stats');
+        const view = page.locator('.usage-stats-view');
+        const table = view.locator('.usage-stats-table');
+        await expect(table.locator('tbody tr')).toHaveCount(5);
+        const texts = await table.locator('td').allTextContents();
+        await expect(table.locator('thead')).toBeHidden();
+        const first = table.locator('tbody tr').first();
+        const date = await first.locator('td').nth(0).boundingBox();
+        const summary = await first.locator('td').nth(1).boundingBox();
+        expect(date!.y + date!.height).toBeLessThanOrEqual(summary!.y);
+        const row = table.locator('tbody tr').nth(1);
+        const name = await row.locator('td').nth(0).boundingBox();
+        const tokens = await row.locator('td').nth(1).boundingBox();
+        const tableBox = await table.boundingBox();
+        expect(tokens!.y).toBeGreaterThanOrEqual(name!.y + name!.height);
+        expect(tokens!.width).toBeGreaterThanOrEqual(tableBox!.width - 26);
+        expect((await row.boundingBox())!.height).toBeLessThan(120);
+        expect(await row.locator('td').first().evaluate(el => getComputedStyle(el).whiteSpace)).toBe('nowrap');
+        await expect(row).toContainText('· USD $4.25');
+        const scroll = view.getByTestId('turn-performance-scroll');
+        await expect(scroll.locator('tbody')).toContainText('27.4');
+        expect(await scroll.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+        await scroll.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+        expect(await scroll.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
+        for (const target of [view, view.locator(':scope > div').last(), page.locator('#admin-dialog'), page.locator('html')]) {
+            expect(await target.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        }
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await expect(table.locator('thead')).toBeVisible();
+        expect(await table.evaluate(el => getComputedStyle(el).display)).toBe('table');
+        expect(await row.evaluate(el => getComputedStyle(el).display)).toBe('table-row');
+        expect(await table.locator('[data-testid="usage-date-header"]').evaluate(el => (el as HTMLElement).style.width)).toBe('110px');
+        expect(await table.locator('thead th').nth(1).evaluate(el => (el as HTMLElement).style.width)).toBe('200px');
+        expect(await table.locator('td').allTextContents()).toEqual(texts);
+    });
+
     // ----------------------------------------------------------------
     // TC4: Preview Wipe
     // ----------------------------------------------------------------

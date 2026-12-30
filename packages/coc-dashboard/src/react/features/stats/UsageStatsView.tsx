@@ -3,6 +3,7 @@ import { useTokenUsageStats } from '../chat/hooks/useTokenUsageStats';
 import { TurnPerformanceView } from './TurnPerformanceView';
 import type { ClientTokenUsageStatsEntry, ClientTokenUsage } from '../../types/dashboard';
 import { tr } from '../../../i18n';
+import './usage-stats.css';
 
 const DAY_OPTIONS = [
     { label: tr('models.last7Days'), value: 7 },
@@ -185,7 +186,7 @@ function DateGroupRow({
         <>
             {/* Day total summary row */}
             <tr className={`border-b border-line dark:border-line-dark ${bgClass}`}>
-                <td className="px-3 py-1.5 align-top font-mono text-ink dark:text-ink-dark whitespace-nowrap" rowSpan={modelsWithUsage.length + 1}>
+                <td className="usage-group-heading px-3 py-1.5 align-top font-mono text-ink dark:text-ink-dark whitespace-nowrap" rowSpan={modelsWithUsage.length + 1}>
                     {entry.date}
                 </td>
                 <td className={`${tdClass} font-semibold text-ink dark:text-ink-dark`}>
@@ -220,7 +221,7 @@ export function UsageStatsView() {
     const grandTotal = entries ? sumUsage(entries) : null;
 
     return (
-        <div className="flex flex-col h-full overflow-hidden text-ink dark:text-ink-dark">
+        <div className="usage-stats-view flex flex-col h-full min-w-0 max-w-full overflow-hidden text-ink dark:text-ink-dark">
             {/* Controls bar */}
             <div className="flex items-center gap-3 px-4 py-2 border-b border-line dark:border-line-dark shrink-0 flex-wrap">
                 <select
@@ -274,7 +275,7 @@ export function UsageStatsView() {
                 )}
 
                 {!loading && !error && data && entries && entries.length > 0 && grandTotal && (
-                    <table className="w-full text-xs border-collapse">
+                    <table className="usage-stats-table w-full text-xs border-collapse">
                         <thead className="sticky top-0 bg-[#ffffff] dark:bg-page-dark z-10">
                             <tr>
                                 <th className={thClass} style={{ width: '110px' }} data-testid="usage-date-header"
@@ -298,7 +299,7 @@ export function UsageStatsView() {
                         <tfoot>
                             {/* Grand total row */}
                             <tr className="border-t-2 border-line dark:border-line-dark font-semibold">
-                                <td className="px-3 py-1.5 align-top font-mono text-ink dark:text-ink-dark whitespace-nowrap" rowSpan={data.models.length + 1}>
+                                <td className="usage-group-heading px-3 py-1.5 align-top font-mono text-ink dark:text-ink-dark whitespace-nowrap" rowSpan={data.models.length + 1}>
                                     {tr('models.total')}
                                 </td>
                                 <td className={`${tdClass} font-semibold text-ink dark:text-ink-dark`}>

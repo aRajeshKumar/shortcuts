@@ -139,39 +139,41 @@ export function TurnPerformanceView() {
             )}
 
             {!loading && !error && groups && groups.length > 0 && (
-                <table className="w-full text-xs border-collapse">
-                    <thead>
-                        <tr>
-                            <th className={thClass}>{tr('models.group')}</th>
-                            <th className={thClass}>{tr('models.turns')}</th>
-                            <th className={thClass}>{tr('models.ttftP50')}</th>
-                            <th className={thClass}>{tr('models.ttftP90')}</th>
-                            <th className={thClass}>{tr('models.ttftP99')}</th>
-                            <th className={thClass}>{tr('models.tpsP50')}</th>
-                            <th className={thClass}>{tr('models.tpsP90')}</th>
-                            <th className={thClass}>{tr('models.tpsP99')}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {groups.map((group, i) => (
-                            <tr
-                                key={JSON.stringify(group.key)}
-                                className={`border-b border-line dark:border-line-dark ${i % 2 === 0 ? '' : 'bg-hover-soft dark:bg-raised-dark'}`}
-                            >
-                                <td className={`${tdClass} text-ink dark:text-ink-dark truncate max-w-[240px]`} title={groupLabel(group)}>
-                                    {groupLabel(group)}
-                                </td>
-                                <td className={tdClass}>{group.turnCount}</td>
-                                <td className={tdClass}>{fmtMs(group.ttftMs?.p50)}</td>
-                                <td className={tdClass}>{fmtMs(group.ttftMs?.p90)}</td>
-                                <td className={tdClass}>{fmtMs(group.ttftMs?.p99)}</td>
-                                <td className={tdClass}>{fmtTps(group.tpsGeneration?.p50)}</td>
-                                <td className={tdClass}>{fmtTps(group.tpsGeneration?.p90)}</td>
-                                <td className={tdClass}>{fmtTps(group.tpsGeneration?.p99)}</td>
+                <div className="max-w-full overflow-x-auto" data-testid="turn-performance-scroll">
+                    <table className="w-full text-xs border-collapse">
+                        <thead>
+                            <tr>
+                                <th className={thClass}>{tr('models.group')}</th>
+                                <th className={thClass}>{tr('models.turns')}</th>
+                                <th className={thClass}>{tr('models.ttftP50')}</th>
+                                <th className={thClass}>{tr('models.ttftP90')}</th>
+                                <th className={thClass}>{tr('models.ttftP99')}</th>
+                                <th className={thClass}>{tr('models.tpsP50')}</th>
+                                <th className={thClass}>{tr('models.tpsP90')}</th>
+                                <th className={thClass}>{tr('models.tpsP99')}</th>
                             </tr>
-                        ))}
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody>
+                            {groups.map((group, i) => (
+                                <tr
+                                    key={JSON.stringify(group.key)}
+                                    className={`border-b border-line dark:border-line-dark ${i % 2 === 0 ? '' : 'bg-hover-soft dark:bg-raised-dark'}`}
+                                >
+                                    <td className={`${tdClass} text-ink dark:text-ink-dark truncate max-w-[240px]`} title={groupLabel(group)}>
+                                        {groupLabel(group)}
+                                    </td>
+                                    <td className={tdClass}>{group.turnCount}</td>
+                                    <td className={tdClass}>{fmtMs(group.ttftMs?.p50)}</td>
+                                    <td className={tdClass}>{fmtMs(group.ttftMs?.p90)}</td>
+                                    <td className={tdClass}>{fmtMs(group.ttftMs?.p99)}</td>
+                                    <td className={tdClass}>{fmtTps(group.tpsGeneration?.p50)}</td>
+                                    <td className={tdClass}>{fmtTps(group.tpsGeneration?.p90)}</td>
+                                    <td className={tdClass}>{fmtTps(group.tpsGeneration?.p99)}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
             )}
         </div>
     );

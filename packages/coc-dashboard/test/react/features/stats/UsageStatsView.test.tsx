@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { UsageStatsView } from '../../../../src/react/features/stats/UsageStatsView';
 import type { ClientTokenUsage, ClientTokenUsageStatsResponse } from '../../../../src/react/types/dashboard';
 
@@ -57,6 +57,35 @@ afterEach(() => {
 });
 
 describe('UsageStatsView', () => {
+    it('keeps a single set of grouped rows and totals for the phone and wide layouts', () => {
+        const model = 'gpt-5.3-codex-with-a-long-model-name';
+        (useTokenUsageStats as ReturnType<typeof vi.fn>).mockReturnValue(makeHookResult({
+            data: {
+                entries: [
+                    makeEntry('2025-07-10', model, { inputTokens: 2000, displayedUsdCost: 1.25 }),
+                    makeEntry('2025-07-11', 'gpt-4o', { inputTokens: 3000, displayedUsdCost: 2.5 }),
+                ],
+                models: [model, 'gpt-4o', 'unused-model'],
+                generatedAt: '2025-07-11T12:00:00Z',
+                totalDays: 2,
+            },
+        }));
+        const { container } = render(<UsageStatsView />);
+        const table = screen.getByRole('table');
+        const rows = Array.from(table.querySelectorAll<HTMLTableRowElement>('tbody tr'));
+        expect(rows).toHaveLength(4);
+        expect(rows[0].querySelector('.usage-group-heading')?.textContent).toBe('2025-07-10');
+        expect(rows[2].querySelector('.usage-group-heading')?.textContent).toBe('2025-07-11');
+        expect(within(rows[1]).getByText(model).getAttribute('title')).toBe(model);
+        expect(within(rows[1]).getByText('· USD $1.25')).toBeTruthy();
+        expect(within(rows[3]).getByText('· USD $2.50')).toBeTruthy();
+        const footer = table.querySelector('tfoot')!;
+        expect(within(footer).getByText('↓5.0k total')).toBeTruthy();
+        expect(within(footer).getByText('· USD $3.75')).toBeTruthy();
+        expect(within(footer).getByText('—')).toBeTruthy();
+        expect(container.querySelectorAll('.usage-stats-table')).toHaveLength(1);
+    });
+
     it('renders without crashing while loading', () => {
         (useTokenUsageStats as ReturnType<typeof vi.fn>).mockReturnValue(
             makeHookResult({ loading: true })

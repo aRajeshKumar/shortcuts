@@ -109,6 +109,16 @@ describe('TurnPerformanceView', () => {
         expect(screen.getByText(/419 turns/)).toBeTruthy();
     });
 
+    it('puts the wide percentile table in its own scroll region', () => {
+        mockedHook.mockReturnValue(makeHookResult({ data: makeResponse([makeGroup()]) }));
+        render(<TurnPerformanceView />);
+        const scroll = screen.getByTestId('turn-performance-scroll');
+        expect(scroll.classList.contains('overflow-x-auto')).toBe(true);
+        expect(scroll.classList.contains('max-w-full')).toBe(true);
+        expect(screen.getByRole('table').parentElement).toBe(scroll);
+        expect(screen.getAllByRole('columnheader')).toHaveLength(8);
+    });
+
     it('renders — for null distribution values (e.g. TTFT-less groups)', () => {
         mockedHook.mockReturnValue(makeHookResult({
             data: makeResponse([

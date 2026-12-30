@@ -1,4 +1,5 @@
 {
+    "countThreadResults": "{{count}} results",
     "computerUse": "Computer use",
     "enableComputerUse": "Enable computer use",
     "disableComputerUse": "Disable computer use",

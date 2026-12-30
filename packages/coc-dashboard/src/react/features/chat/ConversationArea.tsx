@@ -8,8 +8,9 @@ import { Spinner } from '../../ui';
 import { ConversationTurnBubble } from './conversation/ConversationTurnBubble';
 import { PROMPT_NOT_DELIVERED_REASON } from '@plusplusoneplusplus/coc-shared/coc';
 import { projectSteeringSections } from './conversation/steeringSections';
-import { orchestratorRuns, steeredThreadResults } from './conversation/relayMessages';
-import { OrchestratorRunRow } from './conversation/RelayRow';
+import { orchestratorRuns, relayItemsFromTurn, steeredThreadResults } from './conversation/relayMessages';
+import { threadResultRuns } from './conversation/threadResultRuns';
+import { OrchestratorRunRow, ThreadResultRunRow } from './conversation/RelayRow';
 import { CompactionBubble, CompactionErrorNote } from './CompactionBubble';
 import { DateDivider, dateDividerFor } from './conversation/DateDivider';
 import { UnreadDivider, useUnreadDivider } from './conversation/UnreadDivider';
@@ -590,11 +591,21 @@ export function ConversationArea({
                                 const run = { first: indexes[0], keys, open: keys.some(k => openRunKeys.has(k)) };
                                 return indexes.map(index => [index, run] as const);
                             }));
+                            const resultRuns = new Map((isSelecting || (awaySummary && !awayExpanded) ? [] : threadResultRuns(sortedTurns, unreadTurnIndex))
+                                .filter(indexes => indexes.every(index => !steeredResults[index].length))
+                                .flatMap(indexes => {
+                                    const keys = indexes.map(index => `${taskId}|result|${sections[index].key}`);
+                                    const run = { first: indexes[0], keys, open: keys.some(k => openRunKeys.has(k)),
+                                        latest: relayItemsFromTurn(sortedTurns[indexes[indexes.length - 1]])[0] };
+                                    return indexes.map(index => [index, run] as const);
+                                }));
                             return sections.map(({ turn, key, logicalTurn }, i) => {
                                 const emptyReply = emptyReplyDisplay(sortedTurns, i);
                                 if (emptyReply === 'hide') return null;
                                 const run = runs.get(i);
                                 if (run && !run.open && i !== run.first) return null;
+                                const resultRun = resultRuns.get(i);
+                                if (resultRun && !resultRun.open && i !== resultRun.first) return null;
                                 if (turn.turnIndex != null && awayHidden.has(turn.turnIndex)) return null;
                                 const awayCardHere = !!awaySummary && turn.turnIndex === awaySummary.turnIndices[0];
                                 const idx = turn.turnIndex ?? i;
@@ -672,14 +683,17 @@ export function ConversationArea({
                                         {run?.first === i && (
                                             <OrchestratorRunRow count={run.keys.length} open={run.open} onToggle={row => toggleRun(run, row)} />
                                         )}
-                                        {(!awayCardHere || awayExpanded) && (!run || run.open) && (isCompactionResultTurn(turn) && !isSelecting ? (
+                                        {resultRun?.first === i && (
+                                            <ThreadResultRunRow item={resultRun.latest} count={resultRun.keys.length} open={resultRun.open} onToggle={row => toggleRun(resultRun, row)} />
+                                        )}
+                                        {(!awayCardHere || awayExpanded) && (!run || run.open) && (!resultRun || resultRun.open) && (isCompactionResultTurn(turn) && !isSelecting ? (
                                             <CompactionDivider title={turn.content} summary={turn.compactionSummary} wsId={wsId} />
                                         ) : (
                                         <div
                                             className={cn(
                                                 'flex items-start gap-2',
                                                 isSelecting && 'cursor-pointer',
-                                                run && 'pl-4',
+                                                (run || resultRun) && 'pl-4',
                                                 isSelected && 'ring-2 ring-accent ring-offset-1 rounded-lg',
                                             )}
                                             onClick={isSelecting ? (e: React.MouseEvent) => onTurnClick?.(idx, e) : undefined}

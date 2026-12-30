@@ -248,6 +248,22 @@ export function OrchestratorRunRow({ count, open, onToggle }: { count: number; o
     );
 }
 
+/** Repeated results from one thread, with every original result available when opened. */
+export function ThreadResultRunRow({ item, count, open, onToggle }: {
+    item: RelayItem; count: number; open: boolean; onToggle: (row: HTMLElement) => void;
+}) {
+    return (
+        <button type="button" aria-expanded={open} data-testid="thread-result-run" onClick={event => onToggle(event.currentTarget)}
+            className="flex w-full min-w-0 items-center gap-1.5 bg-transparent p-0 py-1 text-left text-[13px] text-ink-soft hover:text-ink dark:text-ink-dark-soft dark:hover:text-ink-dark">
+            <KindMark item={item} />
+            <ItemLabel item={item} first />
+            <span className="flex-none text-ink-faint">{tr('chat.countThreadResults', { count })}</span>
+            <span className="min-w-0 flex-1 truncate text-ink-faint" title={relayPreview(item.content)}>{relayPreview(item.content)}</span>
+            <Chevron open={open} />
+        </button>
+    );
+}
+
 /** The open questions of each thread that waits on the user, answerable here, whether or not the row is open. */
 export function WaitingQuestions({ items }: { items: RelayItem[] }) {
     const waiting = items.filter(item => item.waiting && (item.target.chatId || item.target.threadId));

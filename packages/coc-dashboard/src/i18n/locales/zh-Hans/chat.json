@@ -1,4 +1,5 @@
 {
+    "countThreadResults": "{{count}} 条结果",
     "computerUse": "电脑操作",
     "enableComputerUse": "启用电脑操作",
     "disableComputerUse": "停用电脑操作",
